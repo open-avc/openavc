@@ -29,6 +29,7 @@ from openavc.api.error_messages import (
 )
 from openavc.api.panel_access import Admission, admit as admit_panel
 from openavc.api.ws_macros import cancel_macro, execute_macro
+from openavc.cloud.protocol import PERSON_HERE
 from openavc.api.ws_send import (
     DISCONNECTS,
     error_frame,
@@ -630,8 +631,14 @@ _PANEL_ALLOWED_TYPES = frozenset({
     "ui.press", "ui.release", "ui.hold", "ui.toggle_off", "ui.change",
     "ui.select", "ui.route", "ui.submit",
     "ui.page", "command", "macro.execute", "macro.cancel", "state.set", "pong",
-    "event.subscribe", "event.unsubscribe", "event.emit",
+    "event.subscribe", "event.unsubscribe", "event.emit", PERSON_HERE,
 })
+
+
+# Messages taken and left: the answer to the heartbeat's ping, and a Remote
+# Access page's word that somebody is at it, which is the cloud's to read on
+# its way through (openavc/cloud/protocol.py PERSON_HERE).
+_TAKEN_AS_THEY_ARE = frozenset({"pong", PERSON_HERE})
 
 
 async def _dispatch_text(ws: WebSocket, text: str, client_type: str) -> None:
@@ -928,8 +935,8 @@ async def _handle_message(
         task.add_done_callback(_bg_tasks.discard)
         await _send_ws(ws, {"type": "event.emit.ack", "event": event})
 
-    elif msg_type == "pong":
-        pass  # Heartbeat response — no action needed
+    elif msg_type in _TAKEN_AS_THEY_ARE:
+        pass
 
     elif msg_type == "isc.send":
         # Send event to a specific ISC peer

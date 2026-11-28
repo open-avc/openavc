@@ -5,7 +5,8 @@
  * from JSON definitions, and sends user interactions back to the server.
  */
 
-import { NOT_APPROVED_CLOSE, PanelAccess } from './modules/access.js';
+import { NOT_APPROVED_CLOSE, PanelAccess, inRemoteSession } from './modules/access.js';
+import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/person_here.js';
 import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS, afterNotReady } from './modules/not_ready.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
@@ -339,6 +340,7 @@ class PanelApp {
         if (this.embedded) {
             this._setupEditModeListener();
         }
+        this._watchForPerson();
         if (this.editMode) {
             this._hideLoadingState();
             if (this.statusEl) {
@@ -601,9 +603,25 @@ class PanelApp {
         location.reload();
     }
 
+    /** Somebody touching or typing on a panel opened through Remote Access
+     *  says so to the session (modules/person_here.js). The Builder's canvas
+     *  and Preview hand it to the Programmer that frames them, which says it
+     *  for both; a panel on the system's own address says nothing. */
+    _watchForPerson() {
+        if (this.embedded) {
+            this._stopWatchingForPerson = watchForPerson(window, () => {
+                this._postToParent({ type: PERSON_HERE_TO_BUILDER });
+                return true;
+            });
+        } else if (inRemoteSession()) {
+            this._stopWatchingForPerson = watchForPerson(window, () => this.send({ type: PERSON_HERE }));
+        }
+    }
+
+    /** Send `msg` on the socket; answers whether it left. */
     send(msg) {
         // Edit mode: no WS, bindings must not fire even if pointer events leak through
-        if (this.editMode) return;
+        if (this.editMode) return false;
         // Which control a failure coming back is about. The error frame carries
         // the sentence and the interaction, not the element, and does not need
         // to: one finger presses one thing at a time, and the only thing this
@@ -612,7 +630,9 @@ class PanelApp {
         this.macroRuns.claimFrom(msg);
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify(msg));
+            return true;
         }
+        return false;
     }
 
     setConnectionStatus(connected) {

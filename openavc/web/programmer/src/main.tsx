@@ -9,6 +9,7 @@ import htmlWorker from "monaco-editor/languages/features/html/html.worker?worker
 import tsWorker from "monaco-editor/languages/features/typescript/ts.worker?worker";
 import App from "./App";
 import { installFetchAuth } from "./api/auth";
+import { startPersonHere } from "./api/personHere";
 import "./styles/global.css";
 
 // Bundle Monaco locally instead of fetching from cdn.jsdelivr.net at runtime.
@@ -53,6 +54,8 @@ loader.config({ monaco });
 // Patch fetch to add Authorization headers from stored credentials before
 // any module makes a request (App.tsx already calls fetch on mount).
 installFetchAuth();
+// Through Remote Access, tell the session when somebody touches or types here.
+startPersonHere();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

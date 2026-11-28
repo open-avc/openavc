@@ -63,7 +63,7 @@ const SESSION_REFUSALS = new Set([401, 403, 404]);
 
 /** True when this page was opened through the cloud's Remote Access
  *  (`/tunnel/<id>/panel/`). */
-function inRemoteSession() {
+export function inRemoteSession() {
     return basePath().startsWith('/tunnel/');
 }
 

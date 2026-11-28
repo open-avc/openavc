@@ -110,7 +110,7 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
     assert DEFAULT_CAPABILITIES == [
         "monitoring", "remote_access", "fleet_update", "diagnostics", "tunnel",
         "trusted_certs", "tunnel_video", "saved_logins", "saved_command_params",
-        "panel_software_update",
+        "panel_software_update", "person_here",
     ]
     for capability in CAPABILITY_GATED.values():
         assert capability in DEFAULT_CAPABILITIES

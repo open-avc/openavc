@@ -295,6 +295,7 @@ SCENARIOS = [
     "remote_session_the_clouds_refusals_end_it",
     "remote_session_other_answers_leave_it_standing",
     "remote_session_the_case_files_closes",
+    "person_here_through_remote_access",
     "remote_session_the_clouds_close_ends_it_at_once",
     "remote_session_a_drop_asks_once_and_stops_reconnecting",
     "remote_session_a_drop_that_is_not_the_end_reconnects",

@@ -5342,6 +5342,43 @@ const tests = {
     // How the panel's socket closed, by the case file: the cloud's own code
     // for an ended session says so, and no other code does; on the system's
     // own address no code does.
+    // A panel opened through Remote Access says somebody is at it, on its
+    // socket, when they touch or type on it, once a minute
+    // (modules/person_here.js); one on the system's own address says nothing,
+    // and the Builder's canvas or Preview hands it to the Programmer instead.
+    async person_here_through_remote_access() {
+        const watched = async (path, setUp) => {
+            const sent = [];
+            const posted = [];
+            await atPath(path, async () => {
+                const app = mkApp();
+                app.ws = { readyState: 1, send: (raw) => sent.push(JSON.parse(raw)), close() {} };
+                app._postToParent = (msg) => posted.push(msg);
+                if (setUp) setUp(app);
+                app._watchForPerson();
+                try {
+                    window.dispatchEvent(new window.Event('pointerdown'));
+                    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }));
+                    window.dispatchEvent(new window.Event('mousemove'));
+                } finally {
+                    if (app._stopWatchingForPerson) app._stopWatchingForPerson();
+                }
+            });
+            return { sent, posted };
+        };
+        const remote = await watched('/tunnel/t1/panel/');
+        assert(JSON.stringify(remote.sent) === JSON.stringify([{ type: 'person.here' }]),
+            `one note on the socket, got ${JSON.stringify(remote.sent)}`);
+        assert(remote.posted.length === 0, 'nothing posted to a parent');
+        const local = await watched('/panel/');
+        assert(local.sent.length === 0 && local.posted.length === 0,
+            `nothing on the system's own address, got ${JSON.stringify(local)}`);
+        const framed = await watched('/tunnel/t1/panel/', (app) => { app.embedded = true; });
+        assert(framed.sent.length === 0, 'a framed panel sends nothing on its socket');
+        assert(JSON.stringify(framed.posted) === JSON.stringify([{ type: 'openavc:person-here' }]),
+            `a framed panel tells the Programmer once, got ${JSON.stringify(framed.posted)}`);
+    },
+
     async remote_session_the_case_files_closes() {
         const app = mkApp();
         await atPath('/tunnel/t1/panel/', async () => {

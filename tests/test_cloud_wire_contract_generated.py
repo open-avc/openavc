@@ -207,8 +207,11 @@ def test_every_downstream_example_reads_as_sent(m):
 def test_a_since_newer_than_the_last_release_fails_a_different_cut():
     problems = contract_gen.unshipped_sinces("9.0.0", previous="8.0.0")
     assert problems == []
+    # A candidate counts its final's entries as its own: what is left is only
+    # what main carries for a later release.
     problems = contract_gen.unshipped_sinces("0.41.0-rc1", previous="0.40.0")
-    assert problems == []
+    assert problems == contract_gen.unshipped_sinces("0.41.0", previous="0.41.0")
+    assert not any(p.endswith("since 0.41.0") for p in problems)
     problems = contract_gen.unshipped_sinces("1.0.0", previous="0.40.0")
     assert any(p.startswith("first_contract_release") for p in problems)
 

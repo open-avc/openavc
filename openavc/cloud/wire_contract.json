@@ -179,7 +179,8 @@
                 "tunnel_video",
                 "saved_logins",
                 "saved_command_params",
-                "panel_software_update"
+                "panel_software_update",
+                "person_here"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -503,7 +504,8 @@
                 "tunnel_video",
                 "saved_logins",
                 "saved_command_params",
-                "panel_software_update"
+                "panel_software_update",
+                "person_here"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -547,7 +549,8 @@
                     "tunnel_video",
                     "saved_logins",
                     "saved_command_params",
-                    "panel_software_update"
+                    "panel_software_update",
+                    "person_here"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -1974,7 +1977,8 @@
                 "tunnel_video",
                 "saved_logins",
                 "saved_command_params",
-                "panel_software_update"
+                "panel_software_update",
+                "person_here"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -3608,6 +3612,11 @@
         "value": "panel_software_update",
         "since": "0.41.0",
         "description": "This release can stage a panel software update (panel_software_update)."
+      },
+      {
+        "value": "person_here",
+        "since": "0.41.1",
+        "description": "This release's panel and Programmer, opened through Remote Access, say when somebody touches or types on them (tunnel_page_messages' person.here), so the session's idle limit can count only that."
       }
     ],
     "deployment_modes": [
@@ -3997,6 +4006,13 @@
         "value": "preview",
         "since": "0.37.0",
         "description": "The Programmer's panel preview; needs a signed-in session."
+      }
+    ],
+    "tunnel_page_messages": [
+      {
+        "value": "person.here",
+        "since": "0.41.1",
+        "description": "Somebody touched, clicked or typed on the page: sent at most once a minute, and only by a page opened through Remote Access."
       }
     ]
   },

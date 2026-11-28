@@ -306,14 +306,19 @@ const QUEUEABLE_TYPES = new Set([
   "command", "macro.execute", "state.set",
 ]);
 
-export function send(msg: Record<string, unknown>): void {
+/** Send `msg` now; answers whether it left. One that did not is queued when
+ *  its type is a command's, and dropped otherwise. */
+export function send(msg: Record<string, unknown>): boolean {
   if (served && socket?.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(msg));
-  } else if (typeof msg.type === "string" && QUEUEABLE_TYPES.has(msg.type)) {
+    return true;
+  }
+  if (typeof msg.type === "string" && QUEUEABLE_TYPES.has(msg.type)) {
     // Queue command-type messages for retry on reconnect
     if (sendQueue.length >= MAX_SEND_QUEUE) {
       sendQueue.shift(); // Drop oldest
     }
     sendQueue.push(msg);
   }
+  return false;
 }

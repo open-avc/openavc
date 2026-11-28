@@ -769,6 +769,10 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "A pushed project's saved-parameter marker keeps the parameter saved here.", since=FIRST_CONTRACT_RELEASE),
         Entry("panel_software_update",
               "This release can stage a panel software update (panel_software_update).", since=FIRST_CONTRACT_RELEASE),
+        Entry("person_here",
+              "This release's panel and Programmer, opened through Remote Access, say when somebody "
+              "touches or types on them (tunnel_page_messages' person.here), so the session's idle "
+              "limit can count only that.", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (
@@ -896,6 +900,12 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("panel", "A touch panel; the default."),
         Entry("programmer", "The Programmer IDE; needs a signed-in session."),
         Entry("preview", "The Programmer's panel preview; needs a signed-in session.", since="0.37.0"),
+    ),
+    # What a page opened through Remote Access sends on its own socket for the
+    # cloud to read on the way through. This instance takes it and does nothing.
+    "tunnel_page_messages": (
+        Entry("person.here", "Somebody touched, clicked or typed on the page: sent at most once a "
+                             "minute, and only by a page opened through Remote Access.", since="0.41.1"),
     ),
 }
 
