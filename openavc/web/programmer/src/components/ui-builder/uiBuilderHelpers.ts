@@ -65,12 +65,6 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = [
   { type: "custom", label: "Custom Control", category: "display", description: "Your own HTML/CSS/JS, running in its own box on the page" },
 ];
 
-/** THE name a control type goes by in the Builder (its palette entry's), or
- *  the type itself for one the palette does not list. */
-export function elementTypeName(type: string): string {
-  return ELEMENT_TYPES.find((t) => t.type === type)?.label ?? type;
-}
-
 // --- Screen presets ---
 
 export interface ScreenPreset {

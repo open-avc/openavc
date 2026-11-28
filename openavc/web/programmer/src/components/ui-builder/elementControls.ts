@@ -5,11 +5,13 @@
  * has one home, so no two controls edit the same thing, and a foundational
  * token (the Theme section's) is never repeated here. Each type is one entry
  * in `ELEMENT_SECTIONS`, in the order the sections are drawn; its section is
- * named as the element palette names the type (`elementTypeName`,
- * uiBuilderHelpers.ts), so the Studio and the rest of the Builder call a type
- * one thing. `hasElementSection` is which types a control clicked in the
+ * named as the element palette names the type (`sectionName`, from
+ * `ELEMENT_TYPES` in uiBuilderHelpers.ts), so the Studio and the rest of the
+ * Builder call a type one thing. `hasElementSection` is which types a control clicked in the
  * preview can open.
  */
+
+import { ELEMENT_TYPES } from "./uiBuilderHelpers";
 
 /** Where a control's value lives: a theme variable, or the element type's default. */
 export type ControlSource = { kind: "var"; key: string } | { kind: "default"; key: string };
@@ -200,6 +202,12 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
     ],
   },
 ];
+
+/** The name a section is drawn under: the palette's name for its type, or the
+ *  type itself for one the palette does not list. */
+export function sectionName(section: ElementSection): string {
+  return ELEMENT_TYPES.find((t) => t.type === section.type)?.label ?? section.type;
+}
 
 /** The types in the order their sections are drawn (the arrow keys walk it). */
 export const ELEMENT_ORDER = ELEMENT_SECTIONS.map((section) => section.type);

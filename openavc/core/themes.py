@@ -62,7 +62,7 @@ __all__ = [
     "BUILTIN_DIR", "CustomDir", "ID_PATTERN", "MODES", "SETTINGS_OVER_THEME", "VARIABLES",
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
     "blank_settings_over_theme", "check_theme", "find_theme", "is_builtin", "light_fallback",
-    "project_themes_dir",
+    "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
 ]
@@ -148,6 +148,15 @@ def blank_settings_over_theme() -> dict[str, Any]:
     """Each setting over a theme at its blank, keyed by setting: what choosing a
     theme writes. A fresh copy each call, so a caller's write to a map stays its own."""
     return {entry.setting: copy.deepcopy(entry.blank) for entry in SETTINGS_OVER_THEME}
+
+
+def settings_set_over_theme(settings: Any) -> list[str]:
+    """The settings over a theme that ``settings`` (a project's ``ui.settings``) sets,
+    in the table's order: each one holding anything but its blank."""
+    return [
+        entry.setting for entry in SETTINGS_OVER_THEME
+        if getattr(settings, entry.setting, entry.blank) not in (entry.blank, None)
+    ]
 
 
 # --- The lookup ---------------------------------------------------------------

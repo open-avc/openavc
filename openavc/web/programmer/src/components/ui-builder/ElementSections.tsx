@@ -12,12 +12,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ColorField } from "./ColorField";
 import { CSS_VAR_FALLBACKS } from "./colorUtils";
-import { ELEMENT_ORDER, ELEMENT_SECTIONS, hasElementSection, type ElementControl } from "./elementControls";
+import { ELEMENT_ORDER, ELEMENT_SECTIONS, hasElementSection, sectionName, type ElementControl } from "./elementControls";
 import { ResetToSaved, StudioSection } from "./StudioParts";
 import {
   differsFromSaved, elementDefaultsOf, variablesOf, withElementDefault, withVariable, type ThemeDraft,
 } from "./themeEdits";
-import { displayStyleValue, elementTypeName, storeStyleValue } from "./uiBuilderHelpers";
+import { displayStyleValue, storeStyleValue } from "./uiBuilderHelpers";
 
 type Refs = Record<string, HTMLDetailsElement | null>;
 type ElementDefaults = Record<string, Record<string, unknown>>;
@@ -43,21 +43,21 @@ export function ElementSections({ draft }: { draft: ThemeDraft }) {
   return (
     <StudioSection title="Elements">
       <div ref={bodyRef} style={{ padding: 10 }}>
-        {ELEMENT_SECTIONS.map(({ type, controls }) => (
-          <details key={type} ref={(el) => { refs.current[type] = el; }} style={{ marginBottom: 6 }}>
+        {ELEMENT_SECTIONS.map((section) => (
+          <details key={section.type} ref={(el) => { refs.current[section.type] = el; }} style={{ marginBottom: 6 }}>
             <summary
               style={{ cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--text-primary)", padding: "4px 0" }}
             >
-              {elementTypeName(type)}
+              {sectionName(section)}
             </summary>
             <div style={{ paddingLeft: 12, paddingTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
-              {controls.map((control) => (
+              {section.controls.map((control) => (
                 <ControlRow
                   key={`${control.source.kind}:${control.source.key}`}
                   control={control}
-                  value={valueOf(type, control, current)}
-                  saved={valueOf(type, control, asSaved)}
-                  onChange={setter(type, control)}
+                  value={valueOf(section.type, control, current)}
+                  saved={valueOf(section.type, control, asSaved)}
+                  onChange={setter(section.type, control)}
                 />
               ))}
             </div>
