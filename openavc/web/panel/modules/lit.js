@@ -15,8 +15,9 @@
  * own style.
  */
 
-/** Relative luminance of the dark text colour, #111111. */
-const DARK = 0.00518;
+/** The dark text colour, and its relative luminance (worked out, not typed in). */
+const DARK_TEXT = '#111111';
+const DARK = relativeLuminance([0x11, 0x11, 0x11]);
 
 /** The lit look over a control whose own style is `ownStyle`. */
 export function litStyle(ownStyle) {
@@ -52,7 +53,7 @@ export function readableTextOn(color) {
     const lum = relativeLuminance(rgb);
     const onWhite = 1.05 / (lum + 0.05);
     const onDark = (lum + 0.05) / (DARK + 0.05);
-    return onDark >= onWhite ? '#111111' : '#ffffff';
+    return onDark >= onWhite ? DARK_TEXT : '#ffffff';
 }
 
 /** [r, g, b] 0-255 from a hex or rgb()/rgba() colour, or null. */
