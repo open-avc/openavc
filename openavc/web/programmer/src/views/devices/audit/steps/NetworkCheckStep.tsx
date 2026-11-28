@@ -26,27 +26,15 @@ import { buttonStyle, headingStyle, panelStyle, spinStyle } from "../auditStyles
 /** Step 2: the network check as it runs, then the verdict. */
 export function NetworkCheckStep() {
   const session = useAuditStore((s) => s.session);
-  const refusal = useAuditStore((s) => s.checkRefusal);
   const [showWhy, setShowWhy] = useState(false);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
-  const [starting, setStarting] = useState(false);
 
   const check = session?.check ?? null;
   if (!session || !check) return null;
   const activities = new Map(check.activities.map((a) => [a.key, a]));
   const result = check.result;
   const finished = check.status === "done" || check.status === "failed";
-  const idle = check.status === "idle";
-
-  const start = async () => {
-    setStarting(true);
-    try {
-      await startCheck(session.session_id);
-    } finally {
-      setStarting(false);
-    }
-  };
 
   const download = async () => {
     setError("");
@@ -92,12 +80,7 @@ export function NetworkCheckStep() {
         })}
       </ol>
 
-      {check.status === "failed" && <ErrorLine text={check.error} />}
-      {idle && refusal && (
-        <div style={{ marginTop: "var(--space-md)" }}>
-          <ErrorLine text={refusal} />
-        </div>
-      )}
+      <CheckHeld check={check} sessionId={session.session_id} />
 
       {result && (
         <div style={{ ...panelStyle, marginTop: "var(--space-lg)" }}>
@@ -141,17 +124,6 @@ export function NetworkCheckStep() {
       )}
 
       <div style={{ marginTop: "var(--space-lg)", display: "flex", gap: "var(--space-sm)" }}>
-        {idle && (
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={starting}
-            style={buttonStyle("primary", starting)}
-          >
-            {starting && <Loader2 size={14} style={spinStyle} />}
-            Start the network check
-          </button>
-        )}
         <button
           type="button"
           onClick={() => void download()}
@@ -170,6 +142,44 @@ export function NetworkCheckStep() {
           Continue
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Why the check stopped, or, while it has not run, the Start button. */
+function CheckHeld({ check, sessionId }: { check: audit.AuditCheckState; sessionId: string }) {
+  if (check.status === "failed") return <ErrorLine text={check.error} />;
+  if (check.status === "idle") return <StartCheck sessionId={sessionId} />;
+  return null;
+}
+
+/** While the check has not run (its start was refused, or did not reach the
+ *  server): why, and the button that starts it. */
+function StartCheck({ sessionId }: { sessionId: string }) {
+  const refusal = useAuditStore((s) => s.checkRefusal);
+  const [starting, setStarting] = useState(false);
+
+  const start = async () => {
+    setStarting(true);
+    try {
+      await startCheck(sessionId);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: "var(--space-md)" }}>
+      {refusal && <ErrorLine text={refusal} />}
+      <button
+        type="button"
+        onClick={() => void start()}
+        disabled={starting}
+        style={buttonStyle("primary", starting)}
+      >
+        {starting && <Loader2 size={14} style={spinStyle} />}
+        Start the network check
+      </button>
     </div>
   );
 }
