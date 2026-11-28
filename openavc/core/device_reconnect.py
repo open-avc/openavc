@@ -238,8 +238,10 @@ class DeviceReconnectMixin:
 
         The one place that rule lives, for every path that has just
         classified a failure (a first connect, a drop, a reconnect attempt,
-        the Reconnect button, a resume after a pause): see :meth:`_pause_reconnect_for_auth` for why a
-        refused login is never retried on its own. True when it paused.
+        the Reconnect button, a resume after a pause), and for the end of a
+        setup action, which asks it of the device's standing reason: see
+        :meth:`_pause_reconnect_for_auth` for why a refused login is never
+        retried on its own. True when it paused.
         """
         if code != AUTH_FAILED:
             return False

@@ -477,3 +477,66 @@ async def test_transient_permanent_fault_does_not_stop_a_recovering_device(dm):
 
     assert driver.connect_attempts == 6
     assert dm.state.get("device.d1.reconnect_failed") is None
+
+
+# --- A setup action on a device that refused its login ----------------------
+
+
+async def _let_a_started_loop_dial() -> None:
+    """Long enough for a retry loop started by mistake (its wait zeroed) to
+    send its first login."""
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def test_a_setup_run_handed_back_unconnected_sends_no_further_login(
+    dm, monkeypatch
+):
+    """The device's first login was refused, and a setup action ran on it
+    without bringing it up (the handler failed, or never reconnected). The
+    run was a person's action, not a new login: handing the connection back
+    leaves the retry paused instead of sending the refused login again."""
+    _register("acme_auth", _AuthRejectDriver)
+    monkeypatch.setattr(dm, "_reconnect_delay", lambda device_id, attempt: 0.0)
+    try:
+        await dm.add_device({
+            "id": "d1", "driver": "acme_auth", "name": "D1",
+            "config": {"host": "192.0.2.1"},
+        })
+        driver = dm._devices["d1"]
+        assert driver.connect_attempts == 1
+
+        await dm.begin_setup("d1", driver)
+        await dm.end_setup("d1", driver)
+        await _let_a_started_loop_dial()
+
+        assert driver.connect_attempts == 1
+        assert "d1" not in dm._reconnect_tasks
+        assert "d1" not in dm._intentional_disconnect
+        assert dm.state.get("device.d1.offline_reason") == "auth_failed"
+        assert dm.state.get("device.d1.reconnect_failed") is True
+    finally:
+        await dm._cancel_reconnect("d1")
+        _unregister("acme_auth")
+
+
+async def test_a_setup_run_on_an_unreachable_device_hands_it_back_to_the_retry(dm):
+    """Only a refused login holds the retry: a device that is just not
+    answering goes back to retrying when the run ends."""
+    _register("acme_dead", _UnreachableDriver)
+    try:
+        await dm.add_device({
+            "id": "d1", "driver": "acme_dead", "name": "D1",
+            "config": {"host": "192.0.2.1"},
+        })
+        driver = dm._devices["d1"]
+
+        await dm.begin_setup("d1", driver)
+        assert "d1" not in dm._reconnect_tasks
+        await dm.end_setup("d1", driver)
+
+        assert "d1" in dm._reconnect_tasks
+        assert dm.state.get("device.d1.reconnect_failed") is None
+    finally:
+        await dm._cancel_reconnect("d1")
+        _unregister("acme_dead")

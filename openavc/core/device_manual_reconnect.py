@@ -19,7 +19,9 @@ transport reads as a drop and starts a retry loop racing the attempt. Reconnect
 takes it off again when its one attempt ends, whatever happened; a setup action
 holds it for the whole run, so ``reconnect_in_place`` leaves the list alone. A
 failed attempt goes back to the retry loop unless the device refused its login
-(more logins can trip a lockout).
+(more logins can trip a lockout), and so does a setup action's hand-back: a
+device whose standing reason is a refused login stays paused when the run ends
+without bringing it up.
 
 Mixed into DeviceManager (core/device_manager.py). Logs under the device
 manager's name, which is how the log view files a line as the device's.
@@ -162,13 +164,19 @@ class DeviceManualReconnectMixin:
         """Re-enable auto-reconnect after a setup action on ``driver``. If the
         device didn't come back online during the run (the handler didn't
         reconnect, or its reconnect failed), resume the normal auto-reconnect
-        loop so it keeps trying. Nothing when the device no longer runs that
-        instance: removed, or replaced by one that starts on its own terms.
+        loop so it keeps trying, unless the device's standing reason is a
+        refused login: the run was a person's action, and the loop's first
+        attempt would send that login again. Nothing when the device no
+        longer runs that instance: removed, or replaced by one that starts on
+        its own terms.
         """
         if self._devices.get(device_id) is not driver:
             return
         self._intentional_disconnect.discard(device_id)
-        if not driver.get_state("connected"):
+        if driver.get_state("connected"):
+            return
+        reason = self.state.get(f"device.{device_id}.offline_reason") or ""
+        if not self._paused_for_refused_login(device_id, reason):
             self._start_reconnect(device_id)
 
     async def reconnect_in_place(self, device_id: str, driver: BaseDriver) -> None:
