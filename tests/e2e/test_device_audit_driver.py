@@ -421,6 +421,7 @@ def test_the_network_check_waits_while_a_project_device_uses_the_device(
     (through the API here; a resume by hand leaves the same) does not run its
     network check. The network step says which device and what to do, and its
     Start button runs the check once the device is paused."""
+    import time
     from urllib.request import Request
 
     handle = server_factory(
@@ -437,6 +438,14 @@ def test_the_network_check_waits_while_a_project_device_uses_the_device(
         with urlopen(request, timeout=30) as resp:
             return json.loads(resp.read())
 
+    def lobby_runs() -> bool:
+        rows = _get(base, "/api/audit/conflicts?address=127.0.0.1")["devices"]
+        return any(r["device_id"] == "lobby" and r["running"] for r in rows)
+
+    deadline = time.monotonic() + EXPECT_TIMEOUT / 1000
+    while not lobby_runs():
+        assert time.monotonic() < deadline, "Lobby Display never started running"
+        time.sleep(0.2)
     post("/api/audit/sessions", {"address": "127.0.0.1"})
 
     page.goto(f"{base}/programmer/#devices", wait_until="domcontentloaded")

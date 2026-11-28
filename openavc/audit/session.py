@@ -693,8 +693,8 @@ class AuditManager:
 
     async def _rearm_pauses(self, session: AuditSession) -> None:
         """Reset each held pause's backstop. A removed device is let go, and
-        so is one the person resumed by hand (the check before connecting
-        then says it is running)."""
+        so is one the person resumed by hand (the network check and Connect
+        then refuse while it runs: ``sandbox.refuse_while_shared``)."""
         if self._devices is None:
             return
         from openavc.core.device_manager import PAUSED_FOR_AUDIT
