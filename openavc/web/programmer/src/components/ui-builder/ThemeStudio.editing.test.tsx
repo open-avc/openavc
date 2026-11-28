@@ -264,6 +264,34 @@ describe("the Elements section", () => {
     expect(set).not.toHaveAttribute("title");
   });
 
+  // The built-in themes' gauge fill follows their accent (`var(accent)`): the
+  // field shows the colour the preview draws, the theme's own accent, and says
+  // so; a colour of its own replaces it, and the reset puts the accent back.
+  it("shows a colour that follows the accent as the accent, marked", async () => {
+    const following = customTheme();
+    following.element_defaults.gauge = { gauge_color: "var(accent)" };
+    getTheme.mockImplementation(async () => following);
+    await loaded();
+    const row = () => controlRow("Gauge", "Gauge Color");
+    expect(textIn(row()).value).toBe("#3366ff");
+    expect(within(row()).getByText("Follows Accent")).toBeTruthy();
+    fireEvent.change(textIn(tokenRow("Accent")), { target: { value: "#abcdef" } });
+    expect(textIn(row()).value).toBe("#abcdef");
+    expect(working().element_defaults.gauge.gauge_color).toBe("var(accent)");
+    fireEvent.change(textIn(row()), { target: { value: "#010101" } });
+    expect(working().element_defaults.gauge.gauge_color).toBe("#010101");
+    expect(within(row()).queryByText("Follows Accent")).toBeNull();
+    fireEvent.click(within(row()).getByTitle("Reset to saved: var(accent)"));
+    expect(working().element_defaults.gauge.gauge_color).toBe("var(accent)");
+    expect(within(row()).getByText("Follows Accent")).toBeTruthy();
+    // A colour of its own made to follow the accent by typing the reference.
+    const list = () => controlRow("List", "Selected Item");
+    fireEvent.change(textIn(list()), { target: { value: "var(accent)" } });
+    expect(working().element_defaults.list.item_active_bg).toBe("var(accent)");
+    expect(textIn(list()).value).toBe("#abcdef");
+    expect(within(list()).getByText("Follows Accent")).toBeTruthy();
+  });
+
   it("drops a cleared element default, and the element's entry once it is empty", async () => {
     await loaded();
     fireEvent.change(textIn(controlRow("Label", "Text Color")), { target: { value: "" } });

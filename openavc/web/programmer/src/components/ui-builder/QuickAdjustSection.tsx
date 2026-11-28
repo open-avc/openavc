@@ -130,7 +130,7 @@ export function QuickAdjustSection({ draft }: { draft: ThemeDraft }) {
         <Adjustment
           label="Brand Accent"
           modified={changed("accent")}
-          hint="Active buttons, slider fills, fader handles, focus rings, and highlights"
+          hint="Active buttons, slider fills, fader handles, focus rings, gauge fills, selected list rows and active matrix routes"
         >
           <AccentPicker accent={accent} onSet={(v) => onSetVar("accent", v)} />
         </Adjustment>

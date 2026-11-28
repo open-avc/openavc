@@ -9,6 +9,7 @@
  */
 import type { MasterElement, ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { PropertiesPanel } from "../../components/ui-builder/PropertiesPanel";
+import { ThemeDrawnContext, type ThemeDrawn } from "../../components/ui-builder/PropertySections/themeDrawn";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import type { ThemeDefaults, ThemeSummary } from "./builderTheme";
 import type { ElementEdits } from "./useElementEdits";
@@ -19,8 +20,12 @@ export interface BuilderPropertiesProps {
   masters: MasterElement[];
   project: ProjectConfig;
   /** The theme the project draws (`id`), its defaults (and as the theme holds
-   *  them, `ownDefaults`) and the theme list. */
-  theme: { id: string; defaults: ThemeDefaults; ownDefaults: ThemeDefaults; themes: ThemeSummary[] };
+   *  them, `ownDefaults`), which of them follow a theme variable (`follows`)
+   *  and the theme list. */
+  theme: {
+    id: string; defaults: ThemeDefaults; ownDefaults: ThemeDefaults;
+    follows: Record<string, Record<string, string>>; themes: ThemeSummary[];
+  };
   /** What the theme list chooses with; none while the Theme Studio is open. */
   onThemeChange: ((id: string) => void) | undefined;
   onOpenStylesheet: () => void;
@@ -36,10 +41,17 @@ function masterSelected(masters: MasterElement[], id: string | null): MasterElem
   return id ? masters.find((m) => m.id === id) || null : null;
 }
 
+/** The theme's colours for the type the Properties panel shows (a master over a control, as it does). */
+function themeDrawnFor(theme: BuilderPropertiesProps["theme"], shown: { type: string } | null): ThemeDrawn {
+  return shown ? { defaults: theme.defaults[shown.type], follows: theme.follows[shown.type] } : {};
+}
+
 export function BuilderProperties({ page, masters, project, theme, onThemeChange, onOpenStylesheet, edits }: BuilderPropertiesProps) {
   const selectedElementId = useUIBuilderStore((s) => s.selectedElementId);
   const selectedElementIds = useUIBuilderStore((s) => s.selectedElementIds);
   const selectedMasterElementId = useUIBuilderStore((s) => s.selectedMasterElementId);
+  const element = controlSelected(page, selectedElementId);
+  const master = masterSelected(masters, selectedMasterElementId);
   return (
     <div
       style={{
@@ -49,26 +61,28 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
         background: "var(--bg-surface)",
       }}
     >
-      <PropertiesPanel
-        element={controlSelected(page, selectedElementId)}
-        selectedElementIds={selectedElementIds}
-        masterElement={masterSelected(masters, selectedMasterElementId)}
-        page={page}
-        project={project}
-        themeDefaults={theme.defaults}
-        themeOwnDefaults={theme.ownDefaults}
-        themes={theme.themes}
-        currentThemeId={theme.id}
-        onThemeChange={onThemeChange}
-        onOpenStylesheet={onOpenStylesheet}
-        onChange={edits.editControl}
-        onRenameElement={edits.rename}
-        onPageChange={edits.editPage}
-        onReparent={edits.reparent}
-        onMasterElementChange={edits.editMaster}
-        onDemoteMaster={edits.demote}
-        onDeleteMaster={edits.deleteMaster}
-      />
+      <ThemeDrawnContext.Provider value={themeDrawnFor(theme, master && page ? master : element)}>
+        <PropertiesPanel
+          element={element}
+          selectedElementIds={selectedElementIds}
+          masterElement={master}
+          page={page}
+          project={project}
+          themeDefaults={theme.defaults}
+          themeOwnDefaults={theme.ownDefaults}
+          themes={theme.themes}
+          currentThemeId={theme.id}
+          onThemeChange={onThemeChange}
+          onOpenStylesheet={onOpenStylesheet}
+          onChange={edits.editControl}
+          onRenameElement={edits.rename}
+          onPageChange={edits.editPage}
+          onReparent={edits.reparent}
+          onMasterElementChange={edits.editMaster}
+          onDemoteMaster={edits.demote}
+          onDeleteMaster={edits.deleteMaster}
+        />
+      </ThemeDrawnContext.Provider>
     </div>
   );
 }

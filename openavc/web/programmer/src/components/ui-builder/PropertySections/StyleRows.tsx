@@ -5,23 +5,45 @@
  * kept as they were; a colour cleared is the field removed, so the theme's
  * colour shows again.
  */
+import type { ComponentProps } from "react";
+import { FollowsMark } from "../../shared/FollowsMark";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
 import { CheckboxRow, FieldRow, type FieldProps } from "./FieldRow";
+import { useThemeColour } from "./themeDrawn";
 
 interface StyleRowProps extends FieldProps {
   field: string;
   label: string;
 }
 
-/** One colour in the element's style, cleared back to the theme's. */
+/** One colour in the element's style, cleared back to the theme's, which it
+ *  shows while unset. */
 export function StyleColorRow({ element, onChange, field, label }: StyleRowProps) {
   return (
     <FieldRow label={label}>
-      <InlineColorPicker size="md" clearable
+      <ThemeColorPicker field={field} size="md" clearable
         value={String(element.style?.[field] || "")}
         onChange={(v) => onChange({ style: { ...element.style, [field]: v || undefined } })}
       />
     </FieldRow>
+  );
+}
+
+/**
+ * A colour picker for one key of a control's style, showing the theme's colour
+ * for it while the control has none of its own (`placeholder`, else the
+ * theme's from `ThemeDrawnContext`) and, when that colour follows one of the
+ * theme's colours, saying so.
+ */
+export function ThemeColorPicker({ field, ...picker }: ComponentProps<typeof InlineColorPicker> & { field: string }) {
+  const theme = useThemeColour(field);
+  const placeholder = picker.placeholder || theme.placeholder;
+  const follows = !picker.value && placeholder ? theme.follows : undefined;
+  return (
+    <>
+      <InlineColorPicker {...picker} placeholder={placeholder} />
+      {follows && <FollowsMark label={follows} />}
+    </>
   );
 }
 

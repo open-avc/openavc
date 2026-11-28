@@ -17,27 +17,8 @@ import { CSS_VAR_FALLBACKS } from "./colorUtils";
 import { DEFAULT_FONT, FONT_CHOICES, radiusPx } from "./quickAdjust";
 import { ResetToSaved, StudioSection } from "./StudioParts";
 import { differsFromSaved, variablesOf, withInfo, withVariable, type ThemeDraft } from "./themeEdits";
+import { THEME_TOKENS, type ThemeToken } from "./themeTokens";
 import { displayStyleValue, storeStyleValue } from "./uiBuilderHelpers";
-
-interface ThemeToken {
-  key: string;
-  label: string;
-  kind: "color" | "number" | "font";
-  hint?: string;
-}
-
-const THEME_TOKENS: readonly ThemeToken[] = [
-  { key: "panel_bg", label: "Page Background", kind: "color", hint: "Behind every page" },
-  { key: "panel_text", label: "Text Color", kind: "color", hint: "Default text on labels, sliders, gauges, lists, inputs" },
-  { key: "surface", label: "Surface", kind: "color", hint: "Slider tracks, dropdowns, text inputs, list rows, fader track, keypad display" },
-  { key: "surface_border", label: "Surface Border", kind: "color", hint: "Thin border around surfaces above" },
-  { key: "accent", label: "Accent", kind: "color", hint: "Slider fill, fader handle, focus, active button, page nav text" },
-  { key: "danger", label: "Danger", kind: "color", hint: "Red zone of level meters, mute indicators, error states" },
-  { key: "success", label: "Success", kind: "color", hint: "Green zone of level meters, OK states" },
-  { key: "warning", label: "Warning", kind: "color", hint: "Yellow zone of level meters, lock indicators, caution states" },
-  { key: "border_radius", label: "Border Radius (px)", kind: "number", hint: "Roundness of every element. 0 sharp, 16+ very round" },
-  { key: "font_family", label: "Font Family", kind: "font", hint: "Typeface across the entire panel" },
-];
 
 const INFO_LABEL = { width: 70, fontSize: 11, color: "var(--text-secondary)" };
 

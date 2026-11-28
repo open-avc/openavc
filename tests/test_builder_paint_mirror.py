@@ -16,6 +16,10 @@ change to either side alone fails here.
   over the style the panel paints a control with (``theme.js`` ``styleFor``:
   the theme's own defaults for its type, the control's style over them). The
   panel writes rem and the swatch px, at the panel's reference rem.
+- A theme default that names a variable, ``var(name)``: ``themeReferences.ts``
+  against ``theme.js``'s ``styleFor`` (its ``drawnDefaults``), the variable as
+  the page draws it, the stylesheet's own for one the theme leaves out, a CSS
+  custom property left as written, a name that is no variable no default.
 - The warning that a stylesheet class takes over what a control's look draws:
   ``customCssHelpers.ts``'s ``FEEDBACK_STYLE_KEYS`` against the CSS property
   ``paint.js``'s ``applyStyle`` writes each key to, found by painting every
@@ -74,6 +78,31 @@ SHADOW_CASES = [
     {"theme": {}, "own": {}},
 ]
 
+#: A theme's defaults for a control's type that name variables, the variables
+#: the panel draws with (the theme's, the project's settings over them), and
+#: the control's own style.
+REFERENCE_CASES = [
+    # The accent the project draws, a variable the theme leaves out, a CSS
+    # custom property, a name that is no variable, and values that name none.
+    {
+        "defaults": {
+            "gauge_color": "var(accent)", "gauge_bg_color": "var( surface )", "border_color": "var(--brand)",
+            "text_color": "var(nothing)", "bg_color": "transparent", "border_width": 0, "icon": None,
+        },
+        "variables": {"accent": "#e91e63"},
+        "own": {},
+    },
+    # A variable left blank is the stylesheet's own; the control's colour wins.
+    {"defaults": {"item_active_bg": "var(accent)"}, "variables": {"accent": ""}, "own": {}},
+    {"defaults": {"item_active_bg": "var(accent)"}, "variables": {"accent": "#00bcd4"}, "own": {"item_active_bg": "#123123"}},
+    # A variable that is no theme variable but the theme sets (a picture's name).
+    {"defaults": {"bg_color": "var(brand_colour)"}, "variables": {"brand_colour": "#336699"}, "own": {}},
+    # No variables at all: every reference is the stylesheet's own.
+    {"defaults": {"crosspoint_active_color": "var(accent)"}, "variables": None, "own": {}},
+    # The glow takes a text colour that follows a variable.
+    {"defaults": {"text_color": "var(panel_text)", "box_shadow": "glow"}, "variables": {"panel_text": "#fafafa"}, "own": {}},
+]
+
 _LENGTH = re.compile(r"(-?\d*\.?\d+)(rem|px)")
 
 
@@ -100,7 +129,9 @@ def painted(tmp_path_factory) -> dict:
     if reason:
         gates.skip_or_fail(gates.NODE, reason)
     cases = tmp_path_factory.mktemp("builder-paint-mirror") / "cases.json"
-    cases.write_text(json.dumps({"colours": COLOURS, "shadows": SHADOW_CASES}), encoding="utf-8")
+    cases.write_text(
+        json.dumps({"colours": COLOURS, "shadows": SHADOW_CASES, "references": REFERENCE_CASES}), encoding="utf-8"
+    )
     proc = subprocess.run(
         ["node", str(HARNESS), str(PANEL_MODULES), str(UI_BUILDER), str(cases)],
         capture_output=True,
@@ -174,6 +205,24 @@ def test_the_shadow_cases_draw_each_kind(painted):
     assert any(d and d.startswith("0 0 0.8571rem #") for d in drawn)
     assert any(d and "rgba(33,150,243,0.5)" in d for d in drawn)
     assert "0 0 3px #ff0000" in drawn
+
+
+# --- A theme default that names a variable ---------------------------------------
+
+
+def test_a_default_naming_a_variable_is_drawn_the_same_in_the_builder_as_on_the_panel(painted):
+    differ = [case for case in painted["references"] if case["panel"] != case["builder"]]
+    assert not differ, "the Builder and the panel draw a theme default that names a variable differently:\n" + "\n".join(
+        map(repr, differ)
+    )
+
+
+def test_the_reference_cases_reach_each_kind(painted):
+    """Parity over references that all resolve the same way passes for free."""
+    first = painted["references"][0]["panel"]
+    assert first["gauge_color"] == "#e91e63" and first["gauge_bg_color"] == "#2a2a4a"
+    assert first["border_color"] == "var(--brand)" and "text_color" not in first
+    assert painted["references"][1]["panel"]["item_active_bg"] == "#2196F3"
 
 
 # --- What a class takes over from a look ---------------------------------------

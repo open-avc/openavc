@@ -9,6 +9,7 @@ import {
 import { panelStyle, SHADOW_CHOICES, shadowCss } from "../shadowSwatch";
 import { AssetPicker } from "../AssetPicker";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
+import { ThemeColorPicker } from "./StyleRows";
 
 interface StylePropertiesProps {
   element: UIElement;
@@ -192,7 +193,7 @@ export function StyleProperties({
             isOverridden={isOverridden("item_active_bg")}
             onReset={() => handleReset("item_active_bg")}
           >
-            <InlineColorPicker size="md"
+            <ThemeColorPicker field="item_active_bg" size="md"
               value={String(style.item_active_bg || "")}
               onChange={(v) => handleStyleChange("item_active_bg", v)}
               placeholder={String(themeDefaults?.item_active_bg || "")}

@@ -8,7 +8,8 @@
 //
 // argv[2] = the panel's modules folder (openavc/web/panel/modules)
 // argv[3] = the Builder's ui-builder folder (src/components/ui-builder)
-// argv[4] = a JSON file: { "colours": [...], "shadows": [{ theme, own }, ...] }
+// argv[4] = a JSON file: { "colours": [...], "shadows": [{ theme, own }, ...],
+//   "references": [{ defaults, variables, own }, ...] }
 //   A shadow case's `own` value {"$undefined": true} is a key the Builder holds
 //   as undefined, which the saved project, and so the panel, leaves out.
 //
@@ -22,6 +23,10 @@
 //            the shadows cases) the box-shadow each side draws (null for none):
 //            the panel's applyStyle over theme.js styleFor, the Builder's
 //            shadowCss over its panelStyle
+//   references: per case, the style each side paints a control with when the
+//            theme's defaults for its type name variables: the panel's
+//            styleFor with those variables applied, the Builder's panelStyle
+//            over its drawnElementDefaults (themeReferences.ts)
 //   feedback: { panel, clears, builder }: every style key the panel's applyStyle
 //            reads with the CSS properties it lands on, the properties
 //            clearStateColours clears (what a look writes), and the Builder's
@@ -107,6 +112,14 @@ function shadowCases({ paint, styleFor, swatch }, cases) {
   });
 }
 
+function referenceCases({ styleFor, swatch, refs }, cases) {
+  return cases.map(({ defaults, variables, own }) => ({
+    defaults, variables, own,
+    panel: styleFor.call({ elementDefaults: { acme: defaults }, variables }, "acme", own),
+    builder: swatch.panelStyle(refs.drawnElementDefaults({ acme: defaults }, variables), "acme", own),
+  }));
+}
+
 /**
  * Every key applyStyle reads from a style, each given a marker value, and the
  * CSS properties whose written value carries that marker. A key read only once
@@ -154,6 +167,7 @@ async function main() {
   const colorUtils = builderModule("colorUtils.ts");
   const swatch = builderModule("shadowSwatch.ts");
   const cssHelpers = builderModule("customCssHelpers.ts");
+  const refs = builderModule("themeReferences.ts");
   const out = {
     colours: cases.colours.map((colour) => ({
       panel: panelRead(lit, colour),
@@ -164,6 +178,7 @@ async function main() {
       choices: swatch.SHADOW_CHOICES.map((c) => c.value),
       cases: shadowCases({ paint, styleFor, swatch }, cases.shadows),
     },
+    references: referenceCases({ styleFor, swatch, refs }, cases.references),
     feedback: {
       panel: panelKeyTable(paint),
       clears: lookClears(paint),

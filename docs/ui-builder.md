@@ -613,7 +613,7 @@ you approve it from the notice or the Dashboard's **Panels** card (see
 ## Panel Settings
 
 Click the gear icon in the UI Builder toolbar to open Panel Settings:
-- **Accent Color**: primary color used for buttons and highlights. Leave it blank to use the theme's accent, which the field then shows.
+- **Accent Color**: primary color used for buttons and highlights, and in the built-in themes for gauge fills, the selected row of a list and connected routes in a matrix. Leave it blank to use the theme's accent, which the field then shows.
 - **Font Family**: the panel's font. **Theme font** uses the theme's, named beside it.
 - **Lock Code**: optional PIN of up to 6 digits, required when the panel opens and after its idle timeout
 - **Idle Timeout**: seconds of inactivity before the panel returns to the idle page, up to 86400 (one day); 0 turns it off
@@ -969,7 +969,7 @@ Visual cards show a mini panel mockup rendered with each theme's actual colors a
 
 The first section in the editor. Four composed controls that cover the most common tweaks without touching individual color pickers:
 
-- **Brand Accent** -- single color picker that sets the accent color used across active buttons, slider fills, fader handles, and focus rings.
+- **Brand Accent** -- single color picker that sets the accent color used across active buttons, slider fills, fader handles, focus rings, gauge fills, selected list rows and connected matrix routes.
 - **Roundness** -- segmented control (Sharp / Standard / Round) that sets the corner radius for every element.
 - **Surface Style** -- segmented control (Flat / Layered / Outlined) that batch-updates border widths, box shadows, and surface borders across all element types.
 - **Typography** -- segmented control (Sans / Serif / Mono) that sets the panel font.
@@ -978,7 +978,7 @@ Each control shows a "modified" label when its value differs from the saved them
 
 ### Theme tokens and element defaults
 
-Below Quick Adjust, the **Theme** section exposes every color variable (background, text, accent, surface, status colors, border radius, font). The **Elements** section exposes per-element-type styling: button colors, slider track colors, gauge fill, list item backgrounds, matrix crosspoint colors, and more. Page Nav, Camera Preset, and Keypad have their own sections so you can override their colors independently of buttons. Clearing a color reverts that element to the theme or button default it inherits, and the field shows the inherited value so you always see what the panel actually renders.
+Below Quick Adjust, the **Theme** section exposes every color variable (background, text, accent, surface, status colors, border radius, font). The **Elements** section exposes per-element-type styling: button colors, slider track colors, gauge fill, list item backgrounds, matrix crosspoint colors, and more. Page Nav, Camera Preset, and Keypad have their own sections so you can override their colors independently of buttons. Clearing a color reverts that element to the theme or button default it inherits, and the field shows the inherited value so you always see what the panel actually renders. A color that follows one of the theme's colors shows that color and says **Follows Accent** (or the color it follows): the built-in themes' gauge fill, selected list row and connected matrix route follow the accent. Pick or type a color to give it one of its own, or type `var(accent)` to make it follow the accent again. The Properties panel says the same beside a control's color while the control has none of its own.
 
 Modified values turn accent-colored, and a reset icon appears to revert any value to its saved state.
 

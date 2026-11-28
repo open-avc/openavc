@@ -17,6 +17,7 @@ import { ResetToSaved, StudioSection } from "./StudioParts";
 import {
   differsFromSaved, elementDefaultsOf, variablesOf, withElementDefault, withVariable, type ThemeDraft,
 } from "./themeEdits";
+import { drawnValue, followedLabel, followedVariable } from "./themeReferences";
 import { displayStyleValue, storeStyleValue } from "./uiBuilderHelpers";
 
 type Refs = Record<string, HTMLDetailsElement | null>;
@@ -57,6 +58,7 @@ export function ElementSections({ draft }: { draft: ThemeDraft }) {
                   control={control}
                   value={valueOf(section.type, control, current)}
                   saved={valueOf(section.type, control, asSaved)}
+                  variables={current.vars}
                   onChange={setter(section.type, control)}
                 />
               ))}
@@ -159,13 +161,15 @@ interface ControlRowProps {
   control: ElementControl;
   value: unknown;
   saved: unknown;
+  /** The theme's variables, which a value that follows one is drawn from. */
+  variables: Record<string, unknown>;
   onChange: (next: unknown) => void;
 }
 
 const isBoxShadow = (control: ElementControl) =>
   control.source.kind === "default" && control.source.key === "box_shadow";
 
-function ControlRow({ control, value, saved, onChange }: ControlRowProps) {
+function ControlRow({ control, value, saved, variables, onChange }: ControlRowProps) {
   const modified = differsFromSaved(value, saved);
   const tall = isBoxShadow(control);
   return (
@@ -183,7 +187,7 @@ function ControlRow({ control, value, saved, onChange }: ControlRowProps) {
         >
           {control.label}
         </label>
-        {controlField(control, value, onChange)}
+        {controlField(control, value, variables, onChange)}
         {modified && <ResetToSaved saved={saved} size={10} onReset={() => onChange(saved)} />}
       </div>
       {control.hint && (
@@ -196,8 +200,10 @@ function ControlRow({ control, value, saved, onChange }: ControlRowProps) {
 }
 
 /** The field a control is edited in, by its type. */
-function controlField(control: ElementControl, value: unknown, onChange: (next: unknown) => void) {
-  if (control.type === "color") return colorField(control, value, onChange);
+function controlField(
+  control: ElementControl, value: unknown, variables: Record<string, unknown>, onChange: (next: unknown) => void,
+) {
+  if (control.type === "color") return colorField(control, value, variables, onChange);
   if (control.type === "number") return lengthField(control.source.key, value, onChange);
   const text = String(value ?? "");
   if (isBoxShadow(control)) {
@@ -228,11 +234,23 @@ function controlField(control: ElementControl, value: unknown, onChange: (next: 
 /**
  * A colour. A cleared colour that lives in a variable inherits the panel's own
  * default for it; one that lives in the element defaults inherits from the
- * theme, with no one value to name.
+ * theme, with no one value to name. An element default that follows one of the
+ * theme's colours shows that colour as the panel draws it, marked.
  */
-function colorField(control: ElementControl, value: unknown, onChange: (next: unknown) => void) {
+function colorField(
+  control: ElementControl, value: unknown, variables: Record<string, unknown>, onChange: (next: unknown) => void,
+) {
   const inherits = control.source.kind === "var" ? CSS_VAR_FALLBACKS[control.source.key] : undefined;
-  return <ColorField value={value} inherits={inherits} fontSize={10} onChange={onChange} />;
+  return (
+    <ColorField value={value} inherits={inherits} follows={followed(value, variables)} fontSize={10} onChange={onChange} />
+  );
+}
+
+/** The theme colour a value follows and the colour it draws; none for a value that follows none it can draw. */
+function followed(value: unknown, variables: Record<string, unknown>): { label: string; colour: string } | undefined {
+  const variable = followedVariable(value);
+  const colour = drawnValue(value, variables);
+  return variable && colour != null ? { label: followedLabel(variable), colour: String(colour) } : undefined;
 }
 
 /** A length typed in pixels and stored in rem; emptied, it is cleared. */

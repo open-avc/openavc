@@ -19,7 +19,8 @@
  * `variablesOver` over its `fallbackTheme`).
  *
  * `effectiveThemeDefaults` is the Builder's copy of where the panel's
- * stylesheet gets each control's look: the theme's own `element_defaults`,
+ * stylesheet gets each control's look: the theme's own `element_defaults`
+ * (one that names a variable drawn as that variable, themeReferences.ts),
  * then, from the variables the panel draws with, the button colours for the
  * button-like types, the accent and surface for the interactive ones, the
  * panel text colour for the rest, and the corner radius and font for all. A
@@ -40,6 +41,7 @@ import type { ThemeSummary } from "../../api/systemClient";
 import type { UISettings } from "../../api/types";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
+import { drawnElementDefaults, followedVariables } from "../../components/ui-builder/themeReferences";
 
 export type ThemeDefaults = Record<string, Record<string, unknown>>;
 
@@ -122,15 +124,25 @@ export function variablesOver(variables: Record<string, unknown> | null, setting
   return { ...namedValues(own), ...variablesSetOver(settings) };
 }
 
+/** The variables the panel draws a theme with (`null` or undefined: one that
+ *  cannot be had, or is not read yet), with the project's settings over them. */
+function themeVariablesOver(theme: ThemeFile | null | undefined, settings: ThemeSettings): Record<string, unknown> {
+  return variablesOver(theme ? namedValues(theme.variables) ?? {} : null, settings);
+}
+
+/** Each type's defaults as the theme holds them, each one that names a
+ *  variable drawn as that variable: what the panel merges under a control's
+ *  style (theme.js `styleFor`). */
+function ownDefaultsOf(theme: ThemeFile | null | undefined, settings: ThemeSettings): ThemeDefaults {
+  return drawnElementDefaults(theme?.element_defaults, themeVariablesOver(theme, settings));
+}
+
 /** Every type's effective defaults for a theme (`null`: one that cannot be
  *  had, which the panel draws as its fallback), with the project's settings
  *  over its variables. */
 export function effectiveThemeDefaults(theme: ThemeFile | null, settings?: ThemeSettings): ThemeDefaults {
-  const vars = variablesOver(theme ? namedValues(theme.variables) ?? {} : null, settings);
-  const out: ThemeDefaults = {};
-  for (const [type, defaults] of Object.entries(theme?.element_defaults || {})) {
-    out[type] = { ...(defaults as Record<string, unknown>) };
-  }
+  const vars = themeVariablesOver(theme, settings);
+  const out: ThemeDefaults = drawnElementDefaults(theme?.element_defaults, vars);
   fillButtonColours(out, vars);
   fillInteractive(out, vars);
   fillPanelText(out, vars);
@@ -242,7 +254,8 @@ export function blankThemeId(settings: ThemeChoice): string {
  * project replaced). From it, each control type's defaults, with the
  * project's settings painted over the theme as the panel paints them, each
  * type's defaults as the theme holds them (`ownDefaults`, which the panel merges
- * under a control's style: theme.js `styleFor`), and the theme's own variables,
+ * under a control's style: theme.js `styleFor`), which of those follow a theme
+ * variable (`follows`, so a field can say so), and the theme's own variables,
  * as saved. A theme that cannot be read shows the
  * defaults of the panel's fallback for it, and its variables are null, as
  * they are until the first read answers (no defaults until then). `id` is the
@@ -272,13 +285,11 @@ export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
     () => (theme === undefined ? {} : effectiveThemeDefaults(theme, settings)),
     [theme, settings],
   );
-  // Each type's defaults as the theme holds them, before the stylesheet's
-  // colours are filled in: what the panel merges under a control's style.
-  const ownDefaults = useMemo(
-    () => (namedValues(theme?.element_defaults) ?? {}) as ThemeDefaults,
-    [theme],
-  );
+  // Before the stylesheet's colours are filled in.
+  const ownDefaults = useMemo(() => ownDefaultsOf(theme, settings), [theme, settings]);
+  // Which of those follow a variable, and which: `{ gauge: { gauge_color: "accent" } }`.
+  const follows = useMemo(() => followedVariables(theme?.element_defaults), [theme]);
   const variables = useMemo(() => (theme ? theme.variables ?? {} : null), [theme]);
   const refetch = useCallback(() => setFetchKey((k) => k + 1), []);
-  return { id: themeId, themes, loadThemes, defaults, ownDefaults, variables, refetch };
+  return { id: themeId, themes, loadThemes, defaults, ownDefaults, follows, variables, refetch };
 }

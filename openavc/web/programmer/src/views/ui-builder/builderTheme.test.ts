@@ -50,6 +50,21 @@ describe("useBuilderTheme", () => {
     expect(result.current.defaults.button?.text_color).toBe("#cccccc");
   });
 
+  // A default that names a variable is drawn as that variable, the project's
+  // settings over the theme, as the panel draws it; `follows` says which.
+  it("returns a default that follows the accent in the accent the project draws", async () => {
+    answer({
+      variables: { accent: "#2196f3" },
+      element_defaults: { gauge: { gauge_color: "var(accent)", gauge_bg_color: "#202020" }, list: { item_active_bg: "var(accent)" } },
+    });
+    const settings = { theme_id: "dark-default", accent_color: "#e91e63" };
+    const { result } = renderHook(() => useBuilderTheme(settings));
+    await waitFor(() => expect(result.current.defaults.gauge?.gauge_color).toBe("#e91e63"));
+    expect(result.current.defaults.list?.item_active_bg).toBe("#e91e63");
+    expect(result.current.ownDefaults.gauge).toEqual({ gauge_color: "#e91e63", gauge_bg_color: "#202020" });
+    expect(result.current.follows).toEqual({ gauge: { gauge_color: "accent" }, list: { item_active_bg: "accent" } });
+  });
+
   it("returns no variables for a theme the server does not have", async () => {
     answer({ variables: { accent: "#D4AF37" } });
     const { result, rerender } = renderHook(({ id }) => useBuilderTheme(useMemo(() => ({ theme_id: id }), [id])), { initialProps: { id: "luxury" } });
