@@ -6,6 +6,8 @@ import {
   customTheme, builtinTheme, themeById, renderStudio, tokenRow, controlRow, elementSection,
   sectionBody, textIn, studioProject,
 } from "../../test/themeStudioFixtures";
+import { ELEMENT_ORDER } from "./elementControls";
+import { ELEMENT_TYPES } from "./uiBuilderHelpers";
 
 const { getTheme, preview } = vi.hoisted(() => ({ getTheme: vi.fn(), preview: vi.fn() }));
 vi.mock("../../api/restClient", async (original) => ({
@@ -506,13 +508,20 @@ describe("a control clicked in the preview", () => {
       ["button", "Button"], ["page_nav", "Page Nav"], ["camera_preset", "Camera Preset"], ["keypad", "Keypad"],
       ["label", "Label"], ["slider", "Slider"], ["fader", "Fader"], ["select", "Select"], ["text_input", "Text Input"],
       ["status_led", "Status LED"], ["gauge", "Gauge"], ["level_meter", "Level Meter"], ["list", "List"],
-      ["matrix", "Matrix"], ["group", "Group"], ["image", "Image"], ["clock", "Clock"],
+      ["matrix", "Matrix"], ["group", "Container"], ["image", "Image"], ["clock", "Clock"],
     ];
     for (const [type, name] of types) {
       post({ type: "openavc:theme-element-click", elementType: type });
       expect([...sectionBody("Elements").querySelectorAll("details")].filter((d) => d.open))
         .toEqual([elementSection(name)]);
     }
+  });
+
+  it("names each section as the element palette names its type", async () => {
+    await loaded();
+    const names = [...sectionBody("Elements").querySelectorAll("details > summary")].map((s) => s.textContent);
+    const palette = new Map(ELEMENT_TYPES.map((t) => [t.type, t.label]));
+    expect(names).toEqual(ELEMENT_ORDER.map((type) => palette.get(type)));
   });
 
   it("can open the same section again after it was closed", async () => {

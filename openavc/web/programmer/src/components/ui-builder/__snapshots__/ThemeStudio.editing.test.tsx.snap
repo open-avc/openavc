@@ -527,7 +527,7 @@ exports[`the Elements section > lists the element types in order, each with its 
         "",
       ],
     ],
-    "name": "Group",
+    "name": "Container",
   },
   {
     "controls": [

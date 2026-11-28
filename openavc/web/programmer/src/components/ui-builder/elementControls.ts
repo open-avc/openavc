@@ -4,8 +4,10 @@
  * (`kind: "var"`) or the type's element default (`kind: "default"`). A value
  * has one home, so no two controls edit the same thing, and a foundational
  * token (the Theme section's) is never repeated here. Each type is one entry
- * in `ELEMENT_SECTIONS`, in the order the sections are drawn, with the name its
- * section shows; `hasElementSection` is which types a control clicked in the
+ * in `ELEMENT_SECTIONS`, in the order the sections are drawn; its section is
+ * named as the element palette names the type (`elementTypeName`,
+ * uiBuilderHelpers.ts), so the Studio and the rest of the Builder call a type
+ * one thing. `hasElementSection` is which types a control clicked in the
  * preview can open.
  */
 
@@ -37,10 +39,9 @@ const BOX_SHADOW_CONTROL: ElementControl = {
   hint: "CSS syntax, e.g. '0 2px 4px rgba(0,0,0,0.3)' or 'none'",
 };
 
-/** One element type's section: its type, the name it is drawn under, its controls. */
+/** One element type's section: its type and its controls. */
 export interface ElementSection {
   type: string;
-  label: string;
   controls: ElementControl[];
 }
 
@@ -50,7 +51,6 @@ export interface ElementSection {
 export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   {
     type: "button",
-    label: "Button",
     controls: [
       // Button colors live as CSS variables, so they're the base for camera
       // presets and keypad keys (which use the same vars) and the border for
@@ -65,7 +65,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "page_nav",
-    label: "Page Nav",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Page nav is transparent by default; set a color to fill it" },
       { label: "Text", type: "color", source: { kind: "default", key: "text_color" }, hint: "Defaults to Accent" },
@@ -75,7 +74,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "camera_preset",
-    label: "Camera Preset",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Defaults to Button Background" },
       { label: "Text", type: "color", source: { kind: "default", key: "text_color" }, hint: "Defaults to Button Text" },
@@ -85,7 +83,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "keypad",
-    label: "Keypad",
     controls: [
       { label: "Container Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "The number keys themselves use the Button colors" },
       { label: "Text Color", type: "color", source: { kind: "default", key: "text_color" }, hint: "Label and entry-display text" },
@@ -94,7 +91,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "label",
-    label: "Label",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" } },
       { label: "Text Color", type: "color", source: { kind: "default", key: "text_color" }, hint: "Overrides Page Text just for labels" },
@@ -103,7 +99,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "slider",
-    label: "Slider",
     controls: [
       { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Track uses Surface, fill uses Accent" },
       { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
@@ -113,7 +108,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "fader",
-    label: "Fader",
     controls: [
       { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Track uses Surface, handle uses Accent" },
       { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
@@ -122,7 +116,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "select",
-    label: "Select",
     controls: [
       { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "The dropdown itself uses Surface" },
       { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
@@ -131,7 +124,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "text_input",
-    label: "Text Input",
     controls: [
       { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "The input itself uses Surface" },
       { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
@@ -140,7 +132,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "status_led",
-    label: "Status LED",
     controls: [
       { label: "Active Color", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Color shown when bound state is true" },
       { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
@@ -149,7 +140,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "gauge",
-    label: "Gauge",
     controls: [
       { label: "Gauge Color", type: "color", source: { kind: "default", key: "gauge_color" }, hint: "Filled portion" },
       { label: "Gauge Background", type: "color", source: { kind: "default", key: "gauge_bg_color" }, hint: "Empty portion" },
@@ -160,7 +150,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "level_meter",
-    label: "Level Meter",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Zone colors come from Success / Warning / Danger" },
       ...STANDARD_BORDER_CONTROLS,
@@ -170,7 +159,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "list",
-    label: "List",
     controls: [
       { label: "Item Background", type: "color", source: { kind: "default", key: "item_bg" } },
       { label: "Selected Item", type: "color", source: { kind: "default", key: "item_active_bg" }, hint: "Highlighted row" },
@@ -181,7 +169,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "matrix",
-    label: "Matrix",
     controls: [
       { label: "Active Route", type: "color", source: { kind: "default", key: "crosspoint_active_color" }, hint: "Crosspoint dot when route is connected" },
       { label: "Inactive Route", type: "color", source: { kind: "default", key: "crosspoint_inactive_color" } },
@@ -191,7 +178,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "group",
-    label: "Group",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" } },
       { label: "Title Color", type: "color", source: { kind: "default", key: "text_color" }, hint: "Group label text" },
@@ -200,7 +186,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "image",
-    label: "Image",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" } },
       ...STANDARD_BORDER_CONTROLS,
@@ -208,7 +193,6 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
   },
   {
     type: "clock",
-    label: "Clock",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" } },
       { label: "Text Color", type: "color", source: { kind: "default", key: "text_color" } },

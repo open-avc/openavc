@@ -1,6 +1,6 @@
 /**
  * The Theme Studio's Elements section: one collapsible section per element
- * type (`elementControls.ts`), each control writing a theme variable or the
+ * type (`elementControls.ts`), named as the palette names the type, each control writing a theme variable or the
  * type's element default, marked and resettable while it differs from the
  * saved theme. The section also decides which type's section is open: a
  * control clicked in the preview (the panel posts its type, same origin only)
@@ -17,7 +17,7 @@ import { ResetToSaved, StudioSection } from "./StudioParts";
 import {
   differsFromSaved, elementDefaultsOf, variablesOf, withElementDefault, withVariable, type ThemeDraft,
 } from "./themeEdits";
-import { displayStyleValue, storeStyleValue } from "./uiBuilderHelpers";
+import { displayStyleValue, elementTypeName, storeStyleValue } from "./uiBuilderHelpers";
 
 type Refs = Record<string, HTMLDetailsElement | null>;
 type ElementDefaults = Record<string, Record<string, unknown>>;
@@ -43,12 +43,12 @@ export function ElementSections({ draft }: { draft: ThemeDraft }) {
   return (
     <StudioSection title="Elements">
       <div ref={bodyRef} style={{ padding: 10 }}>
-        {ELEMENT_SECTIONS.map(({ type, label, controls }) => (
+        {ELEMENT_SECTIONS.map(({ type, controls }) => (
           <details key={type} ref={(el) => { refs.current[type] = el; }} style={{ marginBottom: 6 }}>
             <summary
               style={{ cursor: "pointer", fontSize: 12, fontWeight: 600, color: "var(--text-primary)", padding: "4px 0" }}
             >
-              {label}
+              {elementTypeName(type)}
             </summary>
             <div style={{ paddingLeft: 12, paddingTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
               {controls.map((control) => (

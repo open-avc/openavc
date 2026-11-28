@@ -485,15 +485,17 @@ export class PanelTheme {
 
 /**
  * The name the picker shows for each kind of control, which is the name of the
- * Theme Studio section its click opens (ELEMENT_SECTIONS in the Builder's
- * elementControls.ts; tests/test_theme_studio_names_mirror.py holds the two
- * equal). A kind with no section shows its type.
+ * Theme Studio section its click opens: the name the Builder's element palette
+ * gives the type (ELEMENT_TYPES in uiBuilderHelpers.ts, for each type
+ * ELEMENT_SECTIONS in elementControls.ts has a section for;
+ * tests/test_theme_studio_names_mirror.py holds the two equal). A kind with no
+ * section shows its type.
  */
 export const THEME_STUDIO_NAMES = {
     button: 'Button', label: 'Label', slider: 'Slider', fader: 'Fader',
     select: 'Select', text_input: 'Text Input', status_led: 'Status LED',
     gauge: 'Gauge', level_meter: 'Level Meter', list: 'List', matrix: 'Matrix',
-    group: 'Group', image: 'Image', clock: 'Clock',
+    group: 'Container', image: 'Image', clock: 'Clock',
     page_nav: 'Page Nav', camera_preset: 'Camera Preset', keypad: 'Keypad',
 };
 
