@@ -6,7 +6,8 @@ template, or a script ``handler:`` whose ``respond()`` calls pass it literal
 text. This reads each reply as source, never by running the handler: a
 template's ``{state.key}`` refs are filled from ``initial_state``, the reply is
 split into the lines the driver reads, and each line is asked of the driver's
-response rules (``reply_reading.ReplyRules.reads``).
+response rules as the runtime selects them, each gate judged against the
+simulator's starting state (``reply_reading.ReplyRules.reads``).
 
 A reply no rule reads is a finding only when the handler answers a query the
 driver polls (``send_coverage.query_answering_handlers``) and no reply it sends
@@ -32,7 +33,8 @@ from __future__ import annotations
 import ast
 import dataclasses
 import textwrap
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from typing import Any
 
 from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.handler_checks import CAPTURE_REF
@@ -51,11 +53,15 @@ def check_response_parsing(
     sim_handlers: list,
     sim_initial: dict,
     driver_def: dict,
+    sim_state: Mapping[str, Any] | None = None,
 ) -> None:
-    """Check that simulator responses match driver response patterns.
+    """Check that the driver's response rules read what the simulator answers.
+
+    ``sim_state`` is the state the simulator starts in, which a rule's
+    ``only_when:`` gate is judged against; with none, every gate is open.
 
     This is the round-trip check: we simulate what the handler would respond
-    with, then verify the response matches at least one response pattern.
+    with, then verify a response rule reads it, as the runtime selects one.
 
     A reply that matches nothing is only a *finding* when the driver asked a
     question and got no answer it can read. On a protocol that acknowledges
@@ -91,7 +97,7 @@ def check_response_parsing(
     if not responses:
         return
 
-    rules = ReplyRules.of(responses, effective_config(driver_def), driver_def)
+    rules = ReplyRules.of(driver_def, effective_config(driver_def), sim_state)
     answering = query_answering_handlers(sim_handlers, driver_def)
     acknowledgements: list[str] = []
 
@@ -212,7 +218,7 @@ def _warn_unread_answer(result: ValidationResult, handler_def: dict, reply: str)
     result.warning(
         "response_parsing",
         f"Simulator answers a query this driver polls with a reply no "
-        f"response rule matches: handler={pattern_key!r}, "
+        f"response rule reads: handler={pattern_key!r}, "
         f"response={reply!r}. Nothing reads that answer, so "
         f"the state behind the query never updates."
     )
@@ -224,7 +230,7 @@ def _report_acknowledgements(result: ValidationResult, acknowledgements: list[st
     shown = examples([repr(a) for a in acknowledgements], _ACK_EXAMPLES, " (+{} more)")
     result.info(
         "response_parsing",
-        f"{len(acknowledgements)} simulator reply/replies match no driver "
+        f"{len(acknowledgements)} simulator reply/replies are read by no driver "
         f"response rule, none of them the only answer to a polled query. "
         f"That is the shape of a write acknowledgement, which carries no state: "
         f"{shown}. A polled query whose answer nothing parses warns "

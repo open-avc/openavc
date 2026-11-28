@@ -67,9 +67,11 @@ def _notifying(notifications, **changes) -> dict:
     return definition
 
 
-# The json rules' keys are the ones the compile reads: the mappings: entries
-# here name no state variable, so the runtime reads none of them, and a body
-# carrying only "zone" or "ignored" is one the driver ignores.
+# The json rules as the running driver reads them: the mappings: entries here
+# name no state variable, the child_set: entry names no child type, and
+# ``label[0]`` is no path the walk reads (it takes ``label.0``), so a body
+# carrying only "zone", "ignored", "outputs" or "label" is one the driver
+# ignores.
 _JSON_RULES = [
     {"json": True, "set": {"power": {"key": "status.power"}, "name": "label[0]"}},
     {"json": True, "mappings": [{"key": "zone.level"}, "skipped", {"path": "ignored"}]},
@@ -290,9 +292,12 @@ CASES: dict[str, dict] = {
         polling={"queries": ["PWR?"]},
         simulator={"command_handlers": [{"receive": "PWR\\?", "respond": "PWR 1>PWR 0>"}]},
     ),
-    # ── what raises today ──
+    # ── rules the checker refuses ──
+    # A rule that is not a mapping is passed over, as the running driver
+    # passes over it, so the driver has no rule and the round trip is not run.
     "rule_not_a_mapping": _notifying({"level": "LVL {value}"}, responses=["^LVL$"]),
-    # A set: that is not a mapping reads nothing, as the compile reads it.
+    # A set: that is not a mapping reads nothing, as the compile reads it, so
+    # the one rule there is reads no notification.
     "json_set_not_a_mapping": _notifying(
         {"level": "LVL {value}"}, responses=[{"json": True, "set": ["level"]}],
     ),
@@ -523,9 +528,9 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                              "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
  'framing_empty_delimiter_skipped': [('info',
                                       'response_parsing',
-                                      '1 simulator reply/replies match no driver response '
-                                      'rule, none of them the only answer to a polled query. That is '
-                                      'the shape of a write acknowledgement, which carries no '
+                                      '1 simulator reply/replies are read by no driver response '
+                                      'rule, none of them the only answer to a polled query. That '
+                                      'is the shape of a write acknowledgement, which carries no '
                                       "state: 'R'. A polled query whose answer nothing parses "
                                       'warns instead.')],
  'framing_raising_handler': [('info',
@@ -533,35 +538,37 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                               "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
  'framing_udp_skipped': [('info',
                           'response_parsing',
-                          '1 simulator reply/replies match no driver response rule, none of '
+                          '1 simulator reply/replies are read by no driver response rule, none of '
                           'them the only answer to a polled query. That is the shape of a write '
                           "acknowledgement, which carries no state: 'R'. A polled query whose "
                           'answer nothing parses warns instead.')],
  'framing_unframed_many': [('info',
                             'response_parsing',
-                            '5 simulator reply/replies match no driver response rule, none of '
-                            'them the only answer to a polled query. That is the shape of a write '
-                            "acknowledgement, which carries no state: 'R0', 'R1', 'R2', 'R3' "
-                            '(+1 more). A polled query whose answer nothing parses warns '
-                            'instead.'),
+                            '5 simulator reply/replies are read by no driver response rule, none '
+                            'of them the only answer to a polled query. That is the shape of a '
+                            "write acknowledgement, which carries no state: 'R0', 'R1', 'R2', 'R3' "
+                            '(+1 more). A polled query whose answer nothing parses warns instead.'),
                            ('error',
                             'reply_framing',
                             "5 of 5 simulator replies come back without the '\\\\r\\\\n' this "
                             'driver splits incoming bytes on, so the driver never completes a '
                             "frame and reads nothing they carry: 'C0' -> b'R0'; 'C1' -> b'R1'; "
-                            "'C2' -> b'R2'; +2 more. A reply written by hand (a respond: "
-                            'template or a respond() call in a handler) is sent verbatim, so '
-                            'end it with the delimiter; only the handlers the simulator '
-                            'generates are terminated for you.')],
- 'json_set_not_a_mapping': [],
+                            "'C2' -> b'R2'; +2 more. A reply written by hand (a respond: template "
+                            'or a respond() call in a handler) is sent verbatim, so end it with '
+                            'the delimiter; only the handlers the simulator generates are '
+                            'terminated for you.')],
+ 'json_set_not_a_mapping': [('warning',
+                             'notifications',
+                             "notification 'level' emits 'LVL 3', which no driver response rule "
+                             'reads, so the driver will ignore it')],
  'notification_boolean_formatted': [('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
                                      "'\\\\r\\\\n'."),
                                     ('warning',
                                      'notifications',
-                                     "notification 'power' emits 'POWER 1' which matches no "
-                                     'driver response pattern, so the driver will ignore it')],
+                                     "notification 'power' emits 'POWER 1', which no driver "
+                                     'response rule reads, so the driver will ignore it')],
  'notification_boolean_key_capitalised': [('info',
                                            'reply_framing',
                                            '2 simulator replies checked, all terminated with '
@@ -588,59 +595,65 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                     "'\\\\r\\\\n'."),
                                    ('warning',
                                     'notifications',
-                                    "notification 'input' value key 'hdmi3' is not one of the "
-                                    "enum values ['hdmi1', 'hdmi2']"),
+                                    "notification 'input' value key 'hdmi3' is not one of the enum "
+                                    "values ['hdmi1', 'hdmi2']"),
                                    ('warning',
                                     'notifications',
-                                    "notification 'input' emits 'INP 3' which matches no "
-                                    'driver response pattern, so the driver will ignore it'),
+                                    "notification 'input' emits 'INP 3', which no driver response "
+                                    'rule reads, so the driver will ignore it'),
                                    ('warning',
                                     'notifications',
-                                    "notification 'input' emits 'INP 1' which matches no "
-                                    'driver response pattern, so the driver will ignore it')],
+                                    "notification 'input' emits 'INP 1', which no driver response "
+                                    'rule reads, so the driver will ignore it')],
  'notification_enum_star': [('info',
                              'reply_framing',
                              "2 simulator replies checked, all terminated with '\\\\r\\\\n'."),
                             ('warning',
                              'notifications',
-                             "notification 'input' emits 'INP hdmi1' which matches no driver "
-                             'response pattern, so the driver will ignore it')],
- 'notification_json_child_key': [],
+                             "notification 'input' emits 'INP hdmi1', which no driver response "
+                             'rule reads, so the driver will ignore it')],
+ 'notification_json_child_key': [('warning',
+                                  'notifications',
+                                  'notification \'level\' emits \'{"outputs": [1, 2]}\', which no '
+                                  'driver response rule reads, so the driver will ignore it')],
  'notification_json_list_of_two': [('warning',
                                     'notifications',
-                                    'notification \'level\' emits \'[{"zone": 1}, {"zone": '
-                                    "2}]' which matches no driver response pattern, so the "
-                                    'driver will ignore it')],
+                                    'notification \'level\' emits \'[{"zone": 1}, {"zone": 2}]\', '
+                                    'which no driver response rule reads, so the driver will '
+                                    'ignore it')],
  'notification_json_list_unwrap': [('warning',
                                     'notifications',
-                                    'notification \'level\' emits \'[{"zone": 1}]\' which matches no '
-                                    'driver response pattern, so the driver will ignore it')],
+                                    'notification \'level\' emits \'[{"zone": 1}]\', which no '
+                                    'driver response rule reads, so the driver will ignore it')],
  'notification_json_mapping_key': [('warning',
                                     'notifications',
-                                    'notification \'level\' emits \'{"zone": {"level": 4}}\' which matches no '
-                                    'driver response pattern, so the driver will ignore it')],
+                                    'notification \'level\' emits \'{"zone": {"level": 4}}\', '
+                                    'which no driver response rule reads, so the driver will '
+                                    'ignore it')],
  'notification_json_not_json': [('warning',
                                  'notifications',
-                                 "notification 'level' emits 'zone {value' which matches no "
-                                 'driver response pattern, so the driver will ignore it')],
+                                 "notification 'level' emits 'zone {value', which no driver "
+                                 'response rule reads, so the driver will ignore it')],
  'notification_json_path_only_mapping': [('warning',
                                           'notifications',
-                                          'notification \'level\' emits \'{"ignored": 1}\' '
-                                          'which matches no driver response pattern, so the '
-                                          'driver will ignore it')],
+                                          'notification \'level\' emits \'{"ignored": 1}\', which '
+                                          'no driver response rule reads, so the driver will '
+                                          'ignore it')],
  'notification_json_reads': [],
  'notification_json_rules_only': [('warning',
                                    'notifications',
-                                   "notification 'level' emits 'LEVEL=3' which matches no "
-                                   'driver response pattern, so the driver will ignore it')],
+                                   "notification 'level' emits 'LEVEL=3', which no driver response "
+                                   'rule reads, so the driver will ignore it')],
  'notification_json_set_by_path': [],
- 'notification_json_set_shorthand': [],
+ 'notification_json_set_shorthand': [('warning',
+                                      'notifications',
+                                      'notification \'name\' emits \'{"label": ["a"]}\', which no '
+                                      'driver response rule reads, so the driver will ignore it')],
  'notification_no_rules': [],
  'notification_not_json_rule_keys': [('warning',
                                       'notifications',
-                                      'notification \'level\' emits \'{"quality": 1}\' which '
-                                      'matches no driver response pattern, so the driver will '
-                                      'ignore it')],
+                                      'notification \'level\' emits \'{"quality": 1}\', which no '
+                                      'driver response rule reads, so the driver will ignore it')],
  'notification_own_terminator': [('info',
                                   'reply_framing',
                                   "2 simulator replies checked, all terminated with '>'.")],
@@ -654,8 +667,8 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                      "'\\\\r\\\\n'."),
                                     ('warning',
                                      'notifications',
-                                     "notification 'power' emits 'POWER ON' which matches no "
-                                     'driver response pattern, so the driver will ignore it')],
+                                     "notification 'power' emits 'POWER ON', which no driver "
+                                     'response rule reads, so the driver will ignore it')],
  'notification_star_default_from_type': [('info',
                                           'reply_framing',
                                           '2 simulator replies checked, all terminated with '
@@ -666,32 +679,30 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                        "'\\\\r\\\\n'."),
                                       ('warning',
                                        'notifications',
-                                       "notification 'level' emits 'LEVEL=3' which matches no "
-                                       'driver response pattern, so the driver will ignore it')],
+                                       "notification 'level' emits 'LEVEL=3', which no driver "
+                                       'response rule reads, so the driver will ignore it')],
  'notification_star_from_initial': [('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
                                      "'\\\\r\\\\n'."),
                                     ('warning',
                                      'notifications',
-                                     "notification 'level' emits 'LEVEL=7' which matches no "
-                                     'driver response pattern, so the driver will ignore it')],
+                                     "notification 'level' emits 'LEVEL=7', which no driver "
+                                     'response rule reads, so the driver will ignore it')],
  'notification_state_ref': [('info',
                              'reply_framing',
                              "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
  'notification_unknown_key': [('info',
                                'reply_framing',
-                               '2 simulator replies checked, all terminated with '
-                               "'\\\\r\\\\n'."),
+                               "2 simulator replies checked, all terminated with '\\\\r\\\\n'."),
                               ('warning',
                                'notifications',
-                               "notification key 'volume' is not a state variable or "
-                               'initial_state key, so it only fires if a handler writes that '
-                               'key'),
+                               "notification key 'volume' is not a state variable or initial_state "
+                               'key, so it only fires if a handler writes that key'),
                               ('warning',
                                'notifications',
-                               "notification 'volume' emits 'VOL ' which matches no driver "
-                               'response pattern, so the driver will ignore it')],
+                               "notification 'volume' emits 'VOL ', which no driver response rule "
+                               'reads, so the driver will ignore it')],
  'notification_unknown_state_ref': [('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
@@ -723,11 +734,11 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                   'simulator.notifications must be a mapping')],
  'parsing_acknowledgements': [('info',
                                'response_parsing',
-                               '5 simulator reply/replies match no driver response rule, none '
-                               'of them the only answer to a polled query. That is the shape of a '
-                               "write acknowledgement, which carries no state: 'ACK', 'OK1', "
-                               "'OK2', 'OK3' (+1 more). A polled query whose answer nothing "
-                               'parses warns instead.')],
+                               '5 simulator reply/replies are read by no driver response rule, '
+                               'none of them the only answer to a polled query. That is the shape '
+                               "of a write acknowledgement, which carries no state: 'ACK', 'OK1', "
+                               "'OK2', 'OK3' (+1 more). A polled query whose answer nothing parses "
+                               'warns instead.')],
  'parsing_bad_regex_rule': [('error',
                              'reply_framing',
                              "1 of 2 simulator replies come back without the '\\\\r\\\\n' this "
@@ -765,23 +776,23 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                          'for you.')],
  'parsing_named_query_and_on_connect': [('warning',
                                          'response_parsing',
-                                         'Simulator answers a query this driver polls with a '
-                                         "reply no response rule matches: handler='PWR 1', "
-                                         "response='DONE'. Nothing reads that answer, so the "
-                                         'state behind the query never updates.'),
+                                         'Simulator answers a query this driver polls with a reply '
+                                         "no response rule reads: handler='PWR 1', "
+                                         "response='DONE'. Nothing reads that answer, so the state "
+                                         'behind the query never updates.'),
                                         ('warning',
                                          'response_parsing',
-                                         'Simulator answers a query this driver polls with a '
-                                         "reply no response rule matches: handler='NAME\\\\?', "
-                                         "response='NAME IS X'. Nothing reads that answer, so "
-                                         'the state behind the query never updates.'),
+                                         'Simulator answers a query this driver polls with a reply '
+                                         "no response rule reads: handler='NAME\\\\?', "
+                                         "response='NAME IS X'. Nothing reads that answer, so the "
+                                         'state behind the query never updates.'),
                                         ('info',
                                          'response_parsing',
-                                         '1 simulator reply/replies match no driver response '
+                                         '1 simulator reply/replies are read by no driver response '
                                          'rule, none of them the only answer to a polled query. '
                                          'That is the shape of a write acknowledgement, which '
-                                         "carries no state: 'ARMED'. A polled query whose "
-                                         'answer nothing parses warns instead.'),
+                                         "carries no state: 'ARMED'. A polled query whose answer "
+                                         'nothing parses warns instead.'),
                                         ('info',
                                          'reply_framing',
                                          '2 simulator replies checked, all terminated with '
@@ -796,56 +807,55 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
  'parsing_query_answer_unread': [('warning',
                                   'response_parsing',
                                   'Simulator answers a query this driver polls with a reply no '
-                                  "response rule matches: handler='PWR\\\\?', response='POWER "
-                                  "IS ON'. Nothing reads that answer, so the state behind the "
-                                  'query never updates.'),
+                                  "response rule reads: handler='PWR\\\\?', response='POWER IS "
+                                  "ON'. Nothing reads that answer, so the state behind the query "
+                                  'never updates.'),
                                  ('info',
                                   'reply_framing',
                                   '3 simulator replies checked, all terminated with '
                                   "'\\\\r\\\\n'.")],
  'parsing_script_handler': [('info',
                              'response_parsing',
-                             '2 simulator reply/replies match no driver response rule, none of '
-                             'them the only answer to a polled query. That is the shape of a write '
-                             "acknowledgement, which carries no state: 'POWER?', 'NAME X'. A "
+                             '2 simulator reply/replies are read by no driver response rule, none '
+                             'of them the only answer to a polled query. That is the shape of a '
+                             "write acknowledgement, which carries no state: 'POWER?', 'NAME X'. A "
                              'polled query whose answer nothing parses warns instead.'),
                             ('error',
                              'reply_framing',
                              "2 of 4 simulator replies come back without the '\\\\r\\\\n' this "
                              'driver splits incoming bytes on, so the driver never completes a '
-                             "frame and reads nothing they carry: 'PWR?' -> b'POWER?'; 'NAME?' "
-                             "-> b'NAME 1'. A reply written by hand (a respond: template or a "
-                             'respond() call in a handler) is sent verbatim, so end it with '
-                             'the delimiter; only the handlers the simulator generates are '
-                             'terminated for you.')],
+                             "frame and reads nothing they carry: 'PWR?' -> b'POWER?'; 'NAME?' -> "
+                             "b'NAME 1'. A reply written by hand (a respond: template or a "
+                             'respond() call in a handler) is sent verbatim, so end it with the '
+                             'delimiter; only the handlers the simulator generates are terminated '
+                             'for you.')],
  'parsing_serial_own_terminator': [('info',
                                     'reply_framing',
                                     "3 simulator replies checked, all terminated with '>'.")],
  'parsing_state_ref_resolved': [('warning',
                                  'response_parsing',
                                  'Simulator answers a query this driver polls with a reply no '
-                                 "response rule matches: handler='LVL\\\\?', "
-                                 "response='LEVEL=5'. Nothing reads that answer, so the state "
-                                 'behind the query never updates.'),
+                                 "response rule reads: handler='LVL\\\\?', response='LEVEL=5'. "
+                                 'Nothing reads that answer, so the state behind the query never '
+                                 'updates.'),
                                 ('error',
                                  'reply_framing',
-                                 "1 of 3 simulator replies come back without the '\\\\r\\\\n' "
-                                 'this driver splits incoming bytes on, so the driver never '
-                                 "completes a frame and reads nothing they carry: 'LVL?' -> "
-                                 "b'LEVEL=5'. A reply written by hand (a respond: template or "
-                                 'a respond() call in a handler) is sent verbatim, so end it '
-                                 'with the delimiter; only the handlers the simulator '
-                                 'generates are terminated for you.')],
+                                 "1 of 3 simulator replies come back without the '\\\\r\\\\n' this "
+                                 'driver splits incoming bytes on, so the driver never completes a '
+                                 "frame and reads nothing they carry: 'LVL?' -> b'LEVEL=5'. A "
+                                 'reply written by hand (a respond: template or a respond() call '
+                                 'in a handler) is sent verbatim, so end it with the delimiter; '
+                                 'only the handlers the simulator generates are terminated for '
+                                 'you.')],
  'parsing_then_query_answer': [('warning',
                                 'response_parsing',
                                 'Simulator answers a query this driver polls with a reply no '
-                                "response rule matches: handler='LVL\\\\?', response='LEVEL "
-                                "4'. Nothing reads that answer, so the state behind the query "
-                                'never updates.'),
+                                "response rule reads: handler='LVL\\\\?', response='LEVEL 4'. "
+                                'Nothing reads that answer, so the state behind the query never '
+                                'updates.'),
                                ('info',
                                 'reply_framing',
-                                '2 simulator replies checked, all terminated with '
-                                "'\\\\r\\\\n'.")],
+                                "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
  'push_gate_http_http_listener': [],
  'push_gate_http_list_type': [('warning',
                                'notifications',
@@ -890,4 +900,4 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                     'reply_framing',
                     "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
  'push_gate_udp': [],
- 'rule_not_a_mapping': ('raises', 'AttributeError', "'str' object has no attribute 'get'")}
+ 'rule_not_a_mapping': []}

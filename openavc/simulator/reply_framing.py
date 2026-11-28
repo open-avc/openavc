@@ -75,6 +75,9 @@ def check_reply_framing(
     """
     if simulator is None:
         return
+    # The state a reply rule's gate is judged against: the simulator's own,
+    # before the probes move it.
+    starting = simulator.state
     config = effective_config(driver_def)
     delimiter = frame_delimiter(driver_def, config)
     if delimiter is None:
@@ -86,7 +89,7 @@ def check_reply_framing(
     if not probes:
         return
     heard = _ask_the_simulator(simulator, probes, delimiter)
-    _report_framing(result, heard, raw_delimiter, driver_def)
+    _report_framing(result, heard, raw_delimiter, ReplyRules.of(driver_def, config, starting))
 
 
 @dataclasses.dataclass
@@ -138,13 +141,13 @@ def _ask_the_simulator(sim: Any, probes: list[str], terminator: bytes) -> _Heard
 
 
 def _report_framing(
-    result: ValidationResult, heard: _Heard, raw_delimiter: str, driver_def: dict,
+    result: ValidationResult, heard: _Heard, raw_delimiter: str, rules: ReplyRules,
 ) -> None:
     """Replies that trail text after their last delimiter are judged apart;
     replies with no delimiter at all are the error; otherwise, when every
     reply ends in it, the count is noted."""
     if heard.trailing:
-        _report_trailing_text(result, heard.trailing, raw_delimiter, driver_def)
+        _report_trailing_text(result, heard.trailing, raw_delimiter, rules)
     if heard.unframed:
         _report_unframed(result, heard, raw_delimiter)
     elif heard.replies and not heard.trailing:
@@ -175,7 +178,7 @@ def _report_trailing_text(
     result: ValidationResult,
     trailing: list[tuple[str, bytes, bool]],
     raw_delimiter: str,
-    driver_def: dict,
+    rules: ReplyRules,
 ) -> None:
     """Judge replies that end with text after their last delimiter.
 
@@ -188,15 +191,12 @@ def _report_trailing_text(
     is a reply line that lost its delimiter: it is read one reply late, joined
     to the start of the next one.
     """
-    rules = ReplyRules.regex_only(
-        driver_def.get("responses") or [], effective_config(driver_def)
-    )
     shown = examples([example for example, _, _ in trailing], _FRAMING_EXAMPLES, "; +{} more", "; ")
     texts = sorted({text.decode("utf-8", errors="replace").strip() for _, text, _ in trailing})
 
     def read_alone(text: bytes) -> bool:
         line = text.decode("utf-8", errors="replace").strip()
-        return rules.matches_a_pattern(line)
+        return rules.reads(line)
 
     if all(opens and read_alone(text) for _, text, opens in trailing):
         result.info(

@@ -24,6 +24,12 @@ The rules worth knowing before changing anything here:
   unread for the poll loop's unread-replies check; one no rule matched is
   also told to a contract observer.
 
+Which rule reads a line is decided by module functions the runtime and the
+simulator validator both call: ``first_text_rule`` (the first that matches
+and whose gate is open), ``text_rules`` (the table a line is offered once the
+json rules have or have not read it) and ``line_read`` (the whole order, as
+``_read_text_reply`` walks it, without writing).
+
 ``TextReplies`` is a mixin ``ConfigurableDriver`` inherits, so every name
 stays on the driver object. From its host it needs ``device_id``, the
 compiled ``_compiled_responses``, ``_json_responses`` and
@@ -45,7 +51,7 @@ from openavc.drivers.child_placement import (
     unplaceable,
 )
 from openavc.drivers.contract_events import UNMATCHED_RESPONSE
-from openavc.drivers.json_replies import JSON_PATH_MISSING, extract_json_path
+from openavc.drivers.json_replies import JSON_PATH_MISSING, extract_json_path, json_body_read
 from openavc.drivers.reply_guard import TEXT
 from openavc.utils.logger import get_logger
 
@@ -137,6 +143,36 @@ def _item_id(item: re.Match[str] | None, place: int, start: Any, id_group: Any) 
     return _UNREAD if raw_id is None else raw_id
 
 
+def first_text_rule(
+    rules: list[Any], text: str, applies: Callable[[Any], bool]
+) -> tuple[Any, re.Match[str]] | None:
+    """The first compiled regex rule whose pattern finds ``text`` and whose
+    ``only_when:`` gate is open (``applies``), with its match; None when
+    none does. A rule whose gate is shut has not taken the line, so a later
+    rule may."""
+    for rule in rules:
+        match = rule[0].search(text)
+        if match and applies(rule[4]):
+            return rule, match
+    return None
+
+
+def text_rules(responses: list[Any], after_json: list[Any], read_by_json: bool) -> list[Any]:
+    """The regex rules a line is offered: every one, or once a json rule
+    has read the body, the ``after_json`` ones alone."""
+    return after_json if read_by_json else responses
+
+
+def line_read(text: str, tables: Any, applies: Callable[[Any], bool]) -> bool:
+    """Whether a rule reads one framed line, in the order the runtime offers
+    it (``_read_text_reply``): the json rules, then the first regex rule of
+    the table that leaves. ``tables`` is a ``CompiledProtocol``. A rule's
+    children are taken as placed."""
+    read_by_json = json_body_read(text, tables.json_responses, applies)
+    eligible = text_rules(tables.responses, tables.after_json_responses, read_by_json)
+    return read_by_json or first_text_rule(eligible, text, applies) is not None
+
+
 class TextReplies:
     """Regex reply rules, for ``ConfigurableDriver``."""
 
@@ -182,22 +218,22 @@ class TextReplies:
         """Apply the first rule that matches and applies; False when none
         does. After the json rules read the body, only the after_json rules
         are offered it."""
-        eligible = self._after_json_responses if read_by_json else self._compiled_responses
-        for rule in eligible:
-            match = rule[0].search(text)
-            # Before anything is written, and before the throttle: a rule
-            # that does not apply right now has not consumed this frame.
-            if match and self._rule_applies(rule[4]):
-                # Read unless the rule says it placed nothing it could: one
-                # that fails reading it has still read it (reply_guard).
-                read = True
-                try:
-                    with self._rule_guard(TEXT, rule, text=text):
-                        read = self._apply_text_rule(rule, match)
-                finally:
-                    self._count_text_read(text, read, read_by_json)
-                return True
-        return False
+        eligible = text_rules(self._compiled_responses, self._after_json_responses, read_by_json)
+        # Before anything is written, and before the throttle: a rule that
+        # does not apply right now has not consumed this frame.
+        chosen = first_text_rule(eligible, text, self._rule_applies)
+        if chosen is None:
+            return False
+        rule, match = chosen
+        # Read unless the rule says it placed nothing it could: one that
+        # fails reading it has still read it (reply_guard).
+        read = True
+        try:
+            with self._rule_guard(TEXT, rule, text=text):
+                read = self._apply_text_rule(rule, match)
+        finally:
+            self._count_text_read(text, read, read_by_json)
+        return True
 
     def _count_text_read(self, text: str, read: bool, read_by_json: bool) -> None:
         """Count a line a rule matched: read, or (its only children placed

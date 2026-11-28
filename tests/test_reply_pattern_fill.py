@@ -30,7 +30,7 @@ from openavc.drivers.driver_loader import read_driver_file
 from openavc.drivers.driver_model import read_driver
 from openavc.drivers.pattern_fill import fill_pattern
 from openavc.simulator.driver_sends import filled_rules
-from openavc.simulator.reply_reading import compile_response_patterns
+from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.validate import validate_yaml_driver
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 
@@ -160,8 +160,9 @@ def test_a_field_with_no_default_leaves_the_placeholder_and_is_not_refused() -> 
 
 
 def test_the_validator_compiles_a_pattern_whose_config_value_holds_a_parenthesis() -> None:
-    patterns = compile_response_patterns([_LEVEL_RULE], {"unit": "("})
-    assert [p.pattern for p in patterns] == [r"\(LVL(\d+)"]
+    rules = ReplyRules.of(_widget([_LEVEL_RULE]), {"unit": "("}, None)
+    assert [rule[0].pattern for rule in rules.tables.responses] == [r"\(LVL(\d+)"]
+    assert rules.reads("(LVL42")
 
 
 def test_the_simulator_fills_a_pattern_escaped_and_an_osc_address_as_it_is() -> None:

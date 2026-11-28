@@ -269,7 +269,7 @@ def test_a_reply_is_split_on_the_drivers_own_terminator():
         )
     )
     assert not result.warnings, [i.message for i in result.warnings]
-    assert not any("match no driver response rule" in i.message for i in result.infos)
+    assert not any("are read by no driver response rule" in i.message for i in result.infos)
 
 
 def test_an_unreadable_reply_still_warns_on_a_terminator_framed_driver():

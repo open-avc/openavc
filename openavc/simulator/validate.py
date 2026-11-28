@@ -23,10 +23,11 @@ Checks performed:
                           (OSC drivers: command/poll addresses match handler
                           address patterns, response addresses, or the
                           simulator's built-in system addresses)
-    3. Response parsing — the answer to a query the driver polls matches one
-                          of the driver's response patterns (a reply to a
-                          write is an acknowledgement: counted, not warned;
-                          handler_replies)
+    3. Response parsing — the answer to a query the driver polls is read by
+                          one of the driver's response rules, as the runtime
+                          selects them (a reply to a write is an
+                          acknowledgement: counted, not warned;
+                          handler_replies, reply_reading)
     4. Poll coverage    — every polling query, and every response rule's
                           then_query, has a matching handler (each_child
                           queries are checked with a sample child id)
@@ -160,6 +161,9 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
 
     # ── Check 0: the simulator, built once for every check that asks one ──
     simulator = built_simulator(result, driver_def)
+    # What it holds before any check sends it a line: a reply rule's gate is
+    # judged against it.
+    starting_state = simulator.state if simulator is not None else None
 
     # ── Check 1: State variable coverage ──
     _check_state_coverage(result, state_vars, sim_initial, sim)
@@ -178,7 +182,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
         check_command_coverage(result, commands, sim_handlers, driver_def)
 
         # ── Check 3: Response parsing (round-trip) ──
-        check_response_parsing(result, sim_handlers, sim_initial, driver_def)
+        check_response_parsing(result, sim_handlers, sim_initial, driver_def, starting_state)
 
         # ── Check 4: Poll query coverage: the poll, then_query, read_back ──
         check_poll_coverage(result, queries, sim_handlers, driver_def)
@@ -200,7 +204,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
     check_templates(result, sim_handlers, known_keys)
 
     # ── Check 9: Notification templates ──
-    check_notifications(result, sim, driver_def, known_keys)
+    check_notifications(result, sim, driver_def, known_keys, starting_state)
 
     # ── Check 10: Declarative controls schema ──
     check_controls(result, sim, known_keys)

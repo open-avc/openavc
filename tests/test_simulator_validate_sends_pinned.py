@@ -407,16 +407,17 @@ FRAMING_ORDER: list = [('error',
 EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                                              'response_parsing',
                                              'Simulator answers a query this driver polls with a '
-                                             "reply no response rule matches: handler='INFO\\\\?', "
+                                             "reply no response rule reads: handler='INFO\\\\?', "
                                              "response='EH'. Nothing reads that answer, so the "
                                              'state behind the query never updates.'),
                                             ('info',
                                              'response_parsing',
-                                             '1 simulator reply/replies match no driver response '
-                                             'rule, none of them the only answer to a polled query. '
-                                             'That is the shape of a write acknowledgement, which '
-                                             "carries no state: 'HUH'. A polled query whose answer "
-                                             'nothing parses warns instead.'),
+                                             '1 simulator reply/replies are read by no driver '
+                                             'response rule, none of them the only answer to a '
+                                             'polled query. That is the shape of a write '
+                                             "acknowledgement, which carries no state: 'HUH'. A "
+                                             'polled query whose answer nothing parses warns '
+                                             'instead.'),
                                             ('info',
                                              'reply_framing',
                                              '2 simulator replies checked, all terminated with '
@@ -431,7 +432,7 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'command_enum_pair': [],
  'command_handler_regex_that_does_not_compile': [('info',
                                                   'response_parsing',
-                                                  '2 simulator reply/replies match no driver '
+                                                  '2 simulator reply/replies are read by no driver '
                                                   'response rule, none of them the only answer to '
                                                   'a polled query. That is the shape of a write '
                                                   "acknowledgement, which carries no state: 'x', "
@@ -505,7 +506,7 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'first_matching_handler_answers': [('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver polls with a reply no '
-                                     "response rule matches: handler='Q\\\\?', response='UNREAD'. "
+                                     "response rule reads: handler='Q\\\\?', response='UNREAD'. "
                                      'Nothing reads that answer, so the state behind the query '
                                      'never updates.'),
                                     ('info',
@@ -806,28 +807,28 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'which_queries_each_check_reads': [('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver polls with a reply no '
-                                     "response rule matches: handler='Q1\\\\?', response='A2'. "
+                                     "response rule reads: handler='Q1\\\\?', response='A2'. "
                                      'Nothing reads that answer, so the state behind the query '
                                      'never updates.'),
                                     ('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver polls with a reply no '
-                                     "response rule matches: handler='OC\\\\?', response='A3'. "
+                                     "response rule reads: handler='OC\\\\?', response='A3'. "
                                      'Nothing reads that answer, so the state behind the query '
                                      'never updates.'),
                                     ('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver polls with a reply no '
-                                     "response rule matches: handler='TQ\\\\?', response='A5'. "
+                                     "response rule reads: handler='TQ\\\\?', response='A5'. "
                                      'Nothing reads that answer, so the state behind the query '
                                      'never updates.'),
                                     ('info',
                                      'response_parsing',
-                                     '4 simulator reply/replies match no driver response rule, '
-                                     'none of them the only answer to a polled query. That is the shape '
-                                     "of a write acknowledgement, which carries no state: 'A1', "
-                                     "'A4', 'A6', 'A7'. A polled query whose answer nothing parses "
-                                     'warns instead.'),
+                                     '4 simulator reply/replies are read by no driver response '
+                                     'rule, none of them the only answer to a polled query. That '
+                                     'is the shape of a write acknowledgement, which carries no '
+                                     "state: 'A1', 'A4', 'A6', 'A7'. A polled query whose answer "
+                                     'nothing parses warns instead.'),
                                     ('error',
                                      'reply_framing',
                                      "3 of 6 simulator replies come back without the '\\\\r\\\\n' "

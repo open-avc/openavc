@@ -138,7 +138,7 @@ def test_notification_round_trip_against_response_patterns(tmp_path):
 
     bad = _validate(tmp_path, base.format(template="LEVEL={value}"))
     msgs = _messages(bad, "notifications", "warning")
-    assert any("matches no" in m for m in msgs), msgs
+    assert any("no driver response rule reads" in m for m in msgs), msgs
 
 
 def test_notification_on_osc_transport_warns(tmp_path):

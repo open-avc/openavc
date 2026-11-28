@@ -6,8 +6,8 @@ when that key changes: one template for any value, or one per value. This reads
 the section's shape, each key and value key, and renders each template with the
 simulator's own renderer (``YAMLAutoSimulator._render_notification``, imported
 when a template is rendered) at a sample value, then asks the driver's response
-rules whether they read the message as pushed data
-(``reply_reading.ReplyRules.reads_pushed``). A template the renderer leaves a
+rules, as the runtime selects them, whether they read the message as pushed
+data (``reply_reading.ReplyRules.reads_pushed``). A template the renderer leaves a
 placeholder in is passed over: its message cannot be known here.
 
 Whether a message can reach the driver at all is read from the declarations:
@@ -44,14 +44,20 @@ def _default_for_type(var_def: dict) -> Any:
 
 
 def check_notifications(
-    result: ValidationResult, sim: dict, driver_def: dict, known_keys: set[str],
+    result: ValidationResult,
+    sim: dict,
+    driver_def: dict,
+    known_keys: set[str],
+    sim_state: dict | None = None,
 ) -> None:
     """Validate the notifications: section (unsolicited push messages).
 
     Catches notification keys that aren't state keys (never fires), boolean
     value keys that can't match (lookup uses lowercase 'true'/'false'),
     {value} templates on boolean variables (emit Python's 'True'/'False'),
-    and templates whose output no driver response pattern parses.
+    and templates whose output no driver response rule reads. ``sim_state``
+    is the state the simulator starts in, which a rule's ``only_when:`` gate
+    is judged against; with none, every gate is open.
     """
     notifications = sim.get("notifications")
     if notifications is None:
@@ -77,9 +83,7 @@ def check_notifications(
         state_vars=driver_def.get("state_variables", {}),
         sim_initial=sim.get("initial_state", {}),
         known_keys=known_keys,
-        rules=ReplyRules.of(
-            driver_def.get("responses", []), effective_config(driver_def), driver_def
-        ),
+        rules=ReplyRules.of(driver_def, effective_config(driver_def), sim_state),
     )
     for key, value_map in notifications.items():
         check.entry(key, value_map)
@@ -223,6 +227,6 @@ class _NotificationCheck:
         if not self.rules.reads_pushed(message):
             self.result.warning(
                 "notifications",
-                f"notification '{key}' emits {message!r} which matches no "
-                f"driver response pattern, so the driver will ignore it"
+                f"notification '{key}' emits {message!r}, which no driver "
+                f"response rule reads, so the driver will ignore it"
             )

@@ -208,11 +208,12 @@ def test_every_case_has_an_expectation():
 
 EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                              'response_parsing',
-                                             '3 simulator reply/replies match no driver response '
-                                             'rule, none of them the only answer to a polled query. '
-                                             'That is the shape of a write acknowledgement, which '
-                                             "carries no state: 'A', 'B', 'C'. A polled query "
-                                             'whose answer nothing parses warns instead.'),
+                                             '3 simulator reply/replies are read by no driver '
+                                             'response rule, none of them the only answer to a '
+                                             'polled query. That is the shape of a write '
+                                             "acknowledgement, which carries no state: 'A', 'B', "
+                                             "'C'. A polled query whose answer nothing parses "
+                                             'warns instead.'),
                                             ('warning',
                                              'reply_framing',
                                              '3 simulator replies end with text after the last '
@@ -225,11 +226,11 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                              'prompt a response rule of its own.')],
  'framing_four_trailing_replies': [('info',
                                     'response_parsing',
-                                    '4 simulator reply/replies match no driver response rule, none '
-                                    'of them the only answer to a polled query. That is the shape of a '
-                                    "write acknowledgement, which carries no state: 'A', 'B', 'C', "
-                                    "'D'. A polled query whose answer nothing parses warns "
-                                    'instead.'),
+                                    '4 simulator reply/replies are read by no driver response '
+                                    'rule, none of them the only answer to a polled query. That is '
+                                    'the shape of a write acknowledgement, which carries no state: '
+                                    "'A', 'B', 'C', 'D'. A polled query whose answer nothing "
+                                    'parses warns instead.'),
                                    ('warning',
                                     'reply_framing',
                                     '4 simulator replies end with text after the last '
@@ -241,7 +242,7 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                     'delimiter and give the prompt a response rule of its own.')],
  'framing_long_unframed_reply_is_cut_at_forty': [('info',
                                                   'response_parsing',
-                                                  '1 simulator reply/replies match no driver '
+                                                  '1 simulator reply/replies are read by no driver '
                                                   'response rule, none of them the only answer to '
                                                   'a polled query. That is the shape of a write '
                                                   "acknowledgement, which carries no state: 'PWR 1 "
@@ -289,8 +290,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                   'stay strings)'),
                                                  ('warning',
                                                   'notifications',
-                                                  "notification 'power' emits 'PWR True\\r\\n' "
-                                                  'which matches no driver response pattern, so the '
+                                                  "notification 'power' emits 'PWR True\\r\\n', "
+                                                  'which no driver response rule reads, so the '
                                                   'driver will ignore it')],
  'notifications_empty_on_http': [],
  'notifications_empty_on_osc': [],
@@ -301,8 +302,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                       "'\\\\r\\\\n'."),
                                      ('warning',
                                       'notifications',
-                                      "notification 'power' emits 'NOPE 5\\r\\n' which matches no "
-                                      'driver response pattern, so the driver will ignore it')],
+                                      "notification 'power' emits 'NOPE 5\\r\\n', which no driver "
+                                      'response rule reads, so the driver will ignore it')],
  'notifications_pattern_filled_from_config_derived': [('info',
                                                        'reply_framing',
                                                        '1 simulator reply checked, all terminated '
@@ -313,11 +314,12 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                         "'\\\\r\\\\n'.")],
  'parsing_bytes_constant_is_unreadable': [('info',
                                            'response_parsing',
-                                           '1 simulator reply/replies match no driver response '
-                                           'rule, none of them the only answer to a polled query. That is '
-                                           'the shape of a write acknowledgement, which carries no '
-                                           "state: 'NOPE'. A polled query whose answer nothing "
-                                           'parses warns instead.'),
+                                           '1 simulator reply/replies are read by no driver '
+                                           'response rule, none of them the only answer to a '
+                                           'polled query. That is the shape of a write '
+                                           "acknowledgement, which carries no state: 'NOPE'. A "
+                                           'polled query whose answer nothing parses warns '
+                                           'instead.'),
                                           ('info',
                                            'reply_framing',
                                            '1 simulator reply checked, all terminated with '
@@ -325,9 +327,9 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
  'parsing_handler_named_by_match': [('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver polls with a reply no '
-                                     "response rule matches: handler='STATUS\\\\?', "
-                                     "response='NOPE'. Nothing reads that answer, so the state "
-                                     'behind the query never updates.'),
+                                     "response rule reads: handler='STATUS\\\\?', response='NOPE'. "
+                                     'Nothing reads that answer, so the state behind the query '
+                                     'never updates.'),
                                     ('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
@@ -335,7 +337,7 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
  'parsing_handler_named_by_receive_over_match': [('warning',
                                                   'response_parsing',
                                                   'Simulator answers a query this driver polls '
-                                                  'with a reply no response rule matches: '
+                                                  'with a reply no response rule reads: '
                                                   "handler='STATUS\\\\?', response='NOPE'. Nothing "
                                                   'reads that answer, so the state behind the '
                                                   'query never updates.'),
@@ -346,10 +348,9 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
  'parsing_indented_handler_body_is_read': [('warning',
                                             'response_parsing',
                                             'Simulator answers a query this driver polls with a '
-                                            'reply no response rule matches: '
-                                            "handler='STATUS\\\\?', response='NOPE'. Nothing reads "
-                                            'that answer, so the state behind the query never '
-                                            'updates.'),
+                                            "reply no response rule reads: handler='STATUS\\\\?', "
+                                            "response='NOPE'. Nothing reads that answer, so the "
+                                            'state behind the query never updates.'),
                                            ('info',
                                             'reply_framing',
                                             '1 simulator reply checked, all terminated with '
@@ -357,7 +358,7 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
  'parsing_keyword_only_respond_is_passed_over': [('warning',
                                                   'response_parsing',
                                                   'Simulator answers a query this driver polls '
-                                                  'with a reply no response rule matches: '
+                                                  'with a reply no response rule reads: '
                                                   "handler='STATUS\\\\?', response='NOPE'. Nothing "
                                                   'reads that answer, so the state behind the '
                                                   'query never updates.'),
@@ -367,11 +368,11 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                   "'\\\\r\\\\n' this driver splits incoming bytes "
                                                   'on, so the driver never completes a frame and '
                                                   "reads nothing they carry: 'STATUS?' -> b'X'. A "
-                                                  'reply written by hand (a respond: template or '
-                                                  'a respond() call in a handler) is sent '
-                                                  'verbatim, so end it with the delimiter; only '
-                                                  'the handlers the simulator generates are '
-                                                  'terminated for you.')],
+                                                  'reply written by hand (a respond: template or a '
+                                                  'respond() call in a handler) is sent verbatim, '
+                                                  'so end it with the delimiter; only the handlers '
+                                                  'the simulator generates are terminated for '
+                                                  'you.')],
  'parsing_method_respond_is_not_read': [('info',
                                          'reply_framing',
                                          '1 simulator reply checked, all terminated with '
@@ -382,11 +383,12 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                         "'\\\\r\\\\n'.")],
  'parsing_non_text_constant_is_unreadable': [('info',
                                               'response_parsing',
-                                              '1 simulator reply/replies match no driver response '
-                                              'rule, none of them the only answer to a polled '
-                                              'query. That is the shape of a write acknowledgement, which '
-                                              "carries no state: 'NOPE'. A polled query whose "
-                                              'answer nothing parses warns instead.'),
+                                              '1 simulator reply/replies are read by no driver '
+                                              'response rule, none of them the only answer to a '
+                                              'polled query. That is the shape of a write '
+                                              "acknowledgement, which carries no state: 'NOPE'. A "
+                                              'polled query whose answer nothing parses warns '
+                                              'instead.'),
                                              ('info',
                                               'reply_framing',
                                               '1 simulator reply checked, all terminated with '
@@ -410,7 +412,7 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
  'parsing_script_literal_with_one_brace_is_read': [('warning',
                                                     'response_parsing',
                                                     'Simulator answers a query this driver polls '
-                                                    'with a reply no response rule matches: '
+                                                    'with a reply no response rule reads: '
                                                     "handler='STATUS\\\\?', response='A{B'. "
                                                     'Nothing reads that answer, so the state '
                                                     'behind the query never updates.'),
@@ -420,17 +422,18 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                     "with '\\\\r\\\\n'.")],
  'parsing_state_ref_used_twice': [('info',
                                    'response_parsing',
-                                   '1 simulator reply/replies match no driver response rule, none '
-                                   'of them the only answer to a polled query. That is the shape of a '
-                                   "write acknowledgement, which carries no state: 'NM a a'. A "
-                                   'polled query whose answer nothing parses warns instead.'),
+                                   '1 simulator reply/replies are read by no driver response rule, '
+                                   'none of them the only answer to a polled query. That is the '
+                                   "shape of a write acknowledgement, which carries no state: 'NM "
+                                   "a a'. A polled query whose answer nothing parses warns "
+                                   'instead.'),
                                   ('info',
                                    'reply_framing',
                                    "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
  'parsing_template_braces_are_read': [('warning',
                                        'response_parsing',
                                        'Simulator answers a query this driver polls with a reply '
-                                       "no response rule matches: handler='STATUS\\\\?', "
+                                       "no response rule reads: handler='STATUS\\\\?', "
                                        "response='VAL {x}'. Nothing reads that answer, so the "
                                        'state behind the query never updates.'),
                                       ('info',

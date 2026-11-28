@@ -29,6 +29,11 @@ before changing anything here:
   the mapping is skipped rather than written wrong. The regex and OSC rules
   walk a captured JSON string the same way (``json_path:``).
 
+Whether a rule reads a body is decided by module functions the runtime and
+the simulator validator both call: ``json_rule_applies`` (the gate and
+``require:``), ``json_rule_reads`` (that, and a value the body carries for
+it), ``json_body_read`` (one object, and a rule that reads it).
+
 ``JsonReplies`` is a mixin ``ConfigurableDriver`` inherits, so every name
 stays on the driver object. From its host it needs ``device_id``, the
 compiled ``_json_responses`` table, ``_rule_applies``, ``_throttle_hold``,
@@ -151,8 +156,9 @@ def json_throttle_scope(child_mappings: list[dict[str, Any]]) -> str:
     )
 
 
-def _reply_object(text: str) -> dict[str, Any] | None:
-    """The one JSON object a reply body is, or None."""
+def reply_object(text: str) -> dict[str, Any] | None:
+    """The one JSON object a reply body is (a list holding exactly one
+    object is that object), or None."""
     try:
         obj = compiled_protocol.parse_json_reply(text)
     except (ValueError, TypeError):
@@ -187,6 +193,41 @@ def _flat_reads(
     return resolved
 
 
+def child_values(obj: Any, cm: dict[str, Any]) -> list[tuple[dict[str, Any], Any]]:
+    """Each value a ``child_set:`` entry's child has in the body, with the
+    mapping that read it: none when the body says nothing of that child."""
+    return [
+        (pm, value) for pm in cm["props"]
+        if (value := read_json_mapping(obj, pm)) is not JSON_PATH_MISSING
+    ]
+
+
+def json_rule_applies(obj: dict[str, Any], rule: Any, applies: Callable[[Any], bool]) -> bool:
+    """Whether one compiled json rule may read this body: its ``only_when:``
+    gate is open (``applies``, the gate's reading) and the body carries
+    every key its ``require:`` names."""
+    _mappings, _throttle, require, condition, _child_mappings = rule
+    return applies(condition) and _carries(obj, require)
+
+
+def json_rule_reads(obj: dict[str, Any], rule: Any, applies: Callable[[Any], bool]) -> bool:
+    """Whether one compiled json rule reads this body: it applies
+    (``json_rule_applies``) and the body carries a value for one of its flat
+    mappings or one of its children. A child the device's roster lacks is
+    taken as one the rule places."""
+    mappings, _throttle, _require, _condition, child_mappings = rule
+    return json_rule_applies(obj, rule, applies) and bool(
+        _flat_reads(obj, mappings) or any(child_values(obj, cm) for cm in child_mappings)
+    )
+
+
+def json_body_read(text: str, rules: list[Any], applies: Callable[[Any], bool]) -> bool:
+    """Whether the json rules read this reply: it is one JSON object
+    (``reply_object``) and one of them reads it (``json_rule_reads``)."""
+    obj = reply_object(text) if rules else None
+    return obj is not None and any(json_rule_reads(obj, rule, applies) for rule in rules)
+
+
 class JsonReplies:
     """JSON-body reply rules, for ``ConfigurableDriver``."""
 
@@ -215,7 +256,7 @@ class JsonReplies:
         every copy (``compiled_protocol.parse_json_reply``): a device that
         bundles several addresses under one name loses none of them.
         """
-        obj = _reply_object(text)
+        obj = reply_object(text)
         if obj is None:
             return False
         outcomes = [self._guarded_json_rule(obj, rule, text) for rule in self._json_responses]
@@ -241,8 +282,8 @@ class JsonReplies:
         read with nothing to write, or None when it does not apply or the
         body carries none of its keys it could use (resolved first, so such a
         body does not stamp the window)."""
-        mappings, tstate, require, condition, child_mappings = rule
-        if not self._rule_applies(condition) or not _carries(obj, require):
+        mappings, tstate, _require, _condition, child_mappings = rule
+        if not json_rule_applies(obj, rule, self._rule_applies):
             return None
         resolved = _flat_reads(obj, mappings)
         reads = self._resolve_json_child_mappings(obj, child_mappings)
@@ -276,10 +317,7 @@ class JsonReplies:
     def _json_child_read(self, reads: ChildReads, obj: Any, cm: dict[str, Any]) -> None:
         """One ``child_set:`` entry: placed (``_place_child``) only when the
         body carries a value for it, and its values read when it is."""
-        present = [
-            (pm, value) for pm in cm["props"]
-            if (value := read_json_mapping(obj, pm)) is not JSON_PATH_MISSING
-        ]
+        present = child_values(obj, cm)
         if not present:
             return
         placement = self._place_child(cm["id"][1], cm)

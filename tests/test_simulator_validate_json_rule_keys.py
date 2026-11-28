@@ -1,12 +1,12 @@
-"""The simulator validator counts the JSON keys a driver's json rules read, as the compile reads them.
+"""The simulator validator reads a body by the keys a driver's json rules read, as the compile reads them.
 
 A ``json: true`` rule reads a body's fields through its value specs. The
 validator asks whether a simulated notification is a body the driver reads,
-and it answers from the keys the compile gives the rules (``reply_rule``
-and ``json_value_spec``), so a spec naming no key reads its state variable's
-own name, a ``set:`` beside a non-empty ``mappings:`` list is not read, and a
-shorthand that is not text is read as text, all as the runtime reads them.
-Invented Acme drivers throughout.
+and it answers with the rules as the running driver compiles them
+(``reply_rule`` and ``json_value_spec``), so a spec naming no key reads its
+state variable's own name, a ``set:`` beside a non-empty ``mappings:`` list
+is not read, and a shorthand that is not text is read as text, all as the
+runtime reads them. Invented Acme drivers throughout.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from typing import Any
 import pytest
 import yaml
 
-from openavc.simulator.reply_reading import json_rule_keys
+from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.validate import validate_yaml_driver
 
-_IGNORED = "which matches no driver response pattern"
+_IGNORED = "which no driver response rule reads"
 
 
 def _definition(responses: list[Any], notifications: dict[str, Any]) -> dict[str, Any]:
@@ -77,15 +77,29 @@ def test_a_mappings_entry_the_driver_reads_draws_no_warning(tmp_path):
     assert not [line for line in lines if _IGNORED in line]
 
 
-def test_the_keys_are_the_ones_the_compile_reads():
-    responses = [
-        {"json": True, "set": {"power": {"type": "boolean"}, "level": 5}},
-        {"json": True, "set": {"power": "skipped"}, "mappings": [{"state": "level", "key": "a.b"}]},
-        {"json": True, "mappings": [{"key": "no_state"}, {"state": "level", "path": "no_key"}]},
-        {"json": True, "child_set": [{"type": "zone", "id": 1, "state": {"level": {"type": "integer"}, "gain": "g[0]"}}]},
-        {"match": "^X$", "set": {"power": {"key": "not_json"}}},
-    ]
-    assert json_rule_keys(responses) == {"power", "5", "a", "g"}
+_KEYED_RULES = [
+    {"json": True, "set": {"power": {"type": "boolean"}, "level": 5}},
+    {"json": True, "set": {"power": "skipped"}, "mappings": [{"state": "level", "key": "a.b"}]},
+    {"json": True, "mappings": [{"key": "no_state"}, {"state": "level", "path": "no_key"}]},
+    {"match": "^X$", "set": {"power": {"key": "not_json"}}},
+]
+
+
+@pytest.mark.parametrize(
+    "body, read",
+    [
+        ('{"power": true}', True),       # a spec naming no key reads the variable's own name
+        ('{"5": 3}', True),               # a shorthand that is not text is read as text
+        ('{"a": {"b": 1}}', True),        # a mappings: entry's key, walked
+        ('{"skipped": 1}', False),        # a set: beside a mappings: list is not read
+        ('{"no_state": 1}', False),       # a mapping naming no state variable
+        ('{"no_key": 1}', False),         # a mappings: entry reads key: alone
+        ('{"not_json": 1}', False),       # a regex rule's spec is not a json key
+    ],
+)
+def test_a_body_is_read_by_the_keys_the_compile_reads(body, read):
+    definition = _definition(_KEYED_RULES, {})
+    assert ReplyRules.of(definition, {}, None).reads(body) is read
 
 
 @pytest.mark.parametrize(
@@ -100,4 +114,4 @@ def test_the_keys_are_the_ones_the_compile_reads():
     ],
 )
 def test_a_rule_the_checker_refuses_is_read_without_raising(rule):
-    json_rule_keys([rule])
+    ReplyRules.of(_definition([rule], {}), {}, None).reads('{"p": 1}')
