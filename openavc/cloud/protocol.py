@@ -46,14 +46,6 @@ def vocabulary(name: str) -> tuple[Any, ...]:
     return tuple(entry.value for entry in VOCABULARIES[name])
 
 
-def _entry(vocab: str, value: Any) -> Any:
-    """`value`, an entry of the contract's `vocab`; a name spelled here that
-    the contract does not carry fails at import rather than on the wire."""
-    if value not in vocabulary(vocab):
-        raise ValueError(f"{value!r} is not in the wire contract's {vocab!r}")
-    return value
-
-
 # --- Protocol Version ---
 
 # The wire-contract version this agent prefers to speak. It is a contract
@@ -234,8 +226,9 @@ CAPABILITIES = vocabulary("capabilities")
 # What a page opened through Remote Access sends on its socket when somebody
 # touches or types on it. The cloud reads it on the way through and counts the
 # session's idle time from it; this instance's socket takes it and does
-# nothing (api/ws.py).
-PERSON_HERE = _entry("tunnel_page_messages", "person.here")
+# nothing (api/ws.py). The contract's tunnel_page_messages entry
+# (tests/test_person_here.py holds the two equal).
+PERSON_HERE = "person.here"
 
 # auth_failed reasons that mean the system key itself is gone: retrying earns
 # the same refusal forever, so the agent stops.
