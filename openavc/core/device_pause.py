@@ -95,9 +95,9 @@ class DevicePauseMixin:
     Its state is set up by ``_init_pause``. From its host (DeviceManager) it
     reads ``state`` and ``_intentional_disconnect``, and asks ``_live_driver``,
     ``_connect_driver``, ``_cancel_reconnect``, ``_start_reconnect``,
-    ``_paused_for_refused_login``, ``_set_offline_reason``,
-    ``_clear_offline_reason``, ``_set_device_state``, ``_failure_text`` and
-    ``_apply_pending_settings``.
+    ``_forget_stopped_retry``, ``_paused_for_refused_login``,
+    ``_set_offline_reason``, ``_clear_offline_reason``, ``_set_device_state``,
+    ``_failure_text`` and ``_apply_pending_settings``.
     """
 
     state: StateStore
@@ -294,6 +294,7 @@ class DevicePauseMixin:
         driver = self._live_driver(device_id)
         self._intentional_disconnect.discard(device_id)
         self._end_pause(device_id)
+        self._forget_stopped_retry(device_id)
         try:
             await self._connect_driver(device_id, driver)
             log.info(f"Resumed device: {device_id}")

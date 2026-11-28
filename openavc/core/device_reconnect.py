@@ -248,6 +248,18 @@ class DeviceReconnectMixin:
         self._pause_reconnect_for_auth(device_id)
         return True
 
+    def _forget_stopped_retry(self, device_id: str) -> None:
+        """Start a fresh attempt outside the retry loop (Reconnect, a
+        resume, a setup action's reconnect) with no stopped-retrying mark and
+        no attempt count. The attempt's own failure marks it again when that
+        still holds; without this, a device the attempt brings up keeps
+        reading "not retrying", and its next drop says so while the loop
+        retries. A key the store does not hold is not written."""
+        for prop in ("reconnect_failed", "reconnect_attempt"):
+            key = f"device.{device_id}.{prop}"
+            if self.state.get(key) is not None:
+                self.state.set(key, None, source="device_manager")
+
     def _stop_reconnect_for_permanent_fault(self, device_id: str, code: str) -> None:
         """Stop auto-reconnect after a fault only a human can clear.
 

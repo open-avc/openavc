@@ -594,3 +594,87 @@ async def test_a_setup_runs_own_failed_reconnect_names_why(dm):
     finally:
         await dm._cancel_reconnect("d1")
         _unregister("acme_dead")
+
+
+class _RefusedUntilFixedDriver(_AuthRejectDriver):
+    """Refuses the login until ``fixed`` (a pairing accepted, the password
+    corrected on the device), then connects; ``unreachable`` makes every
+    later attempt find nothing at the address."""
+
+    fixed = False
+    unreachable = False
+
+    async def connect(self) -> None:
+        self.connect_attempts += 1
+        if self.unreachable:
+            raise ConnectionError("connection refused")
+        if not self.fixed:
+            raise ConnectionFaultError("Login rejected", code="auth_failed")
+        self._connected = True
+        self.set_state("connected", True)
+
+
+async def _refused_device(dm) -> _RefusedUntilFixedDriver:
+    await dm.add_device({
+        "id": "d1", "driver": "acme_fixed", "name": "D1",
+        "config": {"host": "192.0.2.1"},
+    })
+    driver = dm._devices["d1"]
+    assert dm.state.get("device.d1.reconnect_failed") is True
+    return driver
+
+
+@pytest.fixture
+def refused_until_fixed():
+    _register("acme_fixed", _RefusedUntilFixedDriver)
+    yield
+    _unregister("acme_fixed")
+
+
+async def test_a_setup_run_that_signs_a_refused_device_in_clears_its_stopped_mark(
+    dm, refused_until_fixed
+):
+    """A pairing wizard reconnects the device and the login is accepted: the
+    device no longer reads "not retrying", so a later drop says it is
+    retrying, as it is."""
+    try:
+        driver = await _refused_device(dm)
+        await dm.begin_setup("d1", driver)
+        driver.fixed = True
+        await dm.reconnect_in_place("d1", driver)
+        await dm.end_setup("d1", driver)
+
+        assert dm.state.get("device.d1.connected") is True
+        assert dm.state.get("device.d1.reconnect_failed") is None
+        assert "d1" not in dm._reconnect_tasks
+    finally:
+        await dm._cancel_reconnect("d1")
+
+
+async def test_a_resume_that_signs_a_refused_device_in_clears_its_stopped_mark(
+    dm, refused_until_fixed
+):
+    driver = await _refused_device(dm)
+    await dm.pause_device("d1")
+    driver.fixed = True
+    await dm.resume_device("d1")
+
+    assert dm.state.get("device.d1.connected") is True
+    assert dm.state.get("device.d1.reconnect_failed") is None
+
+
+async def test_a_resume_that_goes_back_to_retrying_does_not_read_not_retrying(
+    dm, refused_until_fixed
+):
+    """A resume that finds the device gone hands it to the retry loop, and the
+    device says it is retrying."""
+    try:
+        driver = await _refused_device(dm)
+        await dm.pause_device("d1")
+        driver.unreachable = True
+        await dm.resume_device("d1")
+
+        assert "d1" in dm._reconnect_tasks
+        assert dm.state.get("device.d1.reconnect_failed") is None
+    finally:
+        await dm._cancel_reconnect("d1")

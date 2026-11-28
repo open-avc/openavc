@@ -51,8 +51,9 @@ class DeviceManualReconnectMixin:
     Holds no state of its own. From its host (DeviceManager) it reads
     ``state``, ``_devices`` and ``_intentional_disconnect``, and asks
     ``_live_driver`` and ``_connect_driver``; ``is_paused`` and ``_end_pause``
-    (core/device_pause.py); ``_cancel_reconnect``, ``_start_reconnect`` and
-    ``_paused_for_refused_login`` (core/device_reconnect.py); ``_set_offline_reason``,
+    (core/device_pause.py); ``_cancel_reconnect``, ``_start_reconnect``,
+    ``_forget_stopped_retry`` and ``_paused_for_refused_login``
+    (core/device_reconnect.py); ``_set_offline_reason``,
     ``_clear_offline_reason``, ``_set_device_state`` and ``_failure_text``
     (core/device_away.py);
     ``_note_bridge_offline_if_down`` (core/device_bridges.py);
@@ -85,9 +86,8 @@ class DeviceManualReconnectMixin:
             self._end_pause(device_id)
         # Cancel any existing auto-reconnect task first
         await self._cancel_reconnect(device_id)
-        self.state.set(f"device.{device_id}.reconnect_failed", None, source="device_manager")
+        self._forget_stopped_retry(device_id)
         self._clear_offline_reason(device_id)
-        self.state.set(f"device.{device_id}.reconnect_attempt", None, source="device_manager")
         # Suppress auto-reconnect during intentional disconnect
         self._intentional_disconnect.add(device_id)
         try:
@@ -195,6 +195,7 @@ class DeviceManualReconnectMixin:
         instance.
         """
         self._setup_instance(device_id, driver)
+        self._forget_stopped_retry(device_id)
         self._clear_offline_reason(device_id)
         try:
             await driver.disconnect()
