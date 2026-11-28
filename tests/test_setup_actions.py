@@ -337,6 +337,55 @@ async def test_apply_config_update_bumps_revision_without_bounce(tmp_path):
         unregister_driver("acme_provision")
 
 
+class _QueuedSettingDriver(_ProvisionDriver):
+    """Declares one device setting and keeps what it is sent."""
+
+    DRIVER_INFO: dict[str, Any] = {
+        **_ProvisionDriver.DRIVER_INFO,
+        "device_settings": {
+            "label_text": {"type": "string", "label": "Label", "setup": False},
+        },
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.settings_written: list[tuple[str, Any]] = []
+
+    async def set_device_setting(self, key: str, value: Any) -> Any:
+        self.settings_written.append((key, value))
+        return True
+
+
+async def test_a_setup_runs_reconnect_sends_the_settings_queued_while_it_was_down():
+    """A setting changed while the device was offline goes out when the
+    wizard brings the device up, as at a Reconnect or a resume, rather than
+    waiting for some later connect nobody asks for."""
+    runner, _engine, dm, driver = _make_env(_QueuedSettingDriver)
+    await dm.store_pending_settings("dev1", {"label_text": "Lobby"})
+
+    await runner.start("dev1", _setup_action(driver), {"password": "secret"})
+    await _drain(runner)
+
+    assert driver.get_state("connected") is True
+    assert driver.settings_written == [("label_text", "Lobby")]
+    assert "label_text" not in dm.get_device_config("dev1").get("pending_settings", {})
+
+
+async def test_a_setup_runs_failed_reconnect_keeps_the_queue_for_the_next_connect():
+    runner, _engine, dm, driver = _make_env(_QueuedSettingDriver)
+    await dm.store_pending_settings("dev1", {"label_text": "Lobby"})
+    await dm.begin_setup("dev1", driver)
+    try:
+        with pytest.raises(ConnectionError):
+            await dm.reconnect_in_place("dev1", driver)
+    finally:
+        await dm.end_setup("dev1", driver)
+        await dm._cancel_reconnect("dev1")
+
+    assert driver.settings_written == []
+    assert dm.get_device_config("dev1")["pending_settings"] == {"label_text": "Lobby"}
+
+
 # --- Error path -------------------------------------------------------------
 
 

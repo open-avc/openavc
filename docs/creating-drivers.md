@@ -3487,7 +3487,9 @@ can also `await self.request_config_update({...})` to persist new connection
 settings and `await self.request_reconnect()` to bring the device up on them.
 In releases after OpenAVC 0.41.0, a device whose login was refused is not
 retried when a run ends without bringing it up, so a run that saves a new
-login calls `request_reconnect()` to try it.
+login calls `request_reconnect()` to try it. In releases after OpenAVC
+0.41.0, settings changed while the device was offline are sent once
+`request_reconnect()` brings it up, before your handler goes on.
 From OpenAVC 0.41.0, a login among the saved settings is masked in
 the device's log from then on, and a roster your `child_entity_types` declares
 with `instances` `count_from` or `ids_from` naming one of them is rebuilt

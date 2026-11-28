@@ -9,7 +9,8 @@ attempt count), closes the driver and dials it once, then flushes the settings
 queued while the device was away. A setup action brings its own transport, so
 for its run the retry loop is stood down (``begin_setup``) and handed back
 afterwards (``end_setup``); its ``request_reconnect`` reconnects the SAME driver
-instance (``reconnect_in_place``), so the handler's ``self`` stays valid. All
+instance (``reconnect_in_place``), so the handler's ``self`` stays valid, and
+sends the queued settings as Reconnect does. All
 three take the instance the run started on and act on that instance only
 (core/setup_actions.py, ``SetupLease``).
 
@@ -187,12 +188,14 @@ class DeviceManualReconnectMixin:
         it reconnects the *same* driver instance (so the handler's `self` stays
         valid) with whatever settings ``request_config_update`` merged into
         ``self.config``. Does not touch the intentional-disconnect set: the
-        setup runner owns that suppression for the whole run. Raises on connect
-        failure so the handler can see it, once ``connected`` and the
-        classified reason are published as every door publishes them: the
-        card says why at once, and ``end_setup`` reads a refused login there.
-        :class:`DeviceNotFoundError` when the device no longer runs that
-        instance.
+        setup runner owns that suppression for the whole run. On success it
+        sends the settings queued while the device was away, before the
+        handler goes on. Raises on connect failure so the handler can see it,
+        once ``connected`` and the classified reason are published as every
+        door publishes them: the card says why at once, and ``end_setup``
+        reads a refused login there. The queue then waits for the next
+        connect. :class:`DeviceNotFoundError` when the device no longer runs
+        that instance.
         """
         self._setup_instance(device_id, driver)
         self._forget_stopped_retry(device_id)
@@ -209,3 +212,7 @@ class DeviceManualReconnectMixin:
             self._set_device_state(device_id, "connected", False)
             self._set_offline_reason(device_id, driver, exc=e)
             raise
+        # The queue goes out as at Reconnect and a resume, or a setting
+        # changed while the device was away waits for some later connect
+        # nobody asks for.
+        await self._apply_pending_settings(device_id)
