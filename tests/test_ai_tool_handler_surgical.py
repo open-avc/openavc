@@ -7,6 +7,7 @@ add/delete_ui_page, add/update/delete_ui_elements.
 
 import asyncio
 from functools import partial
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -3125,6 +3126,28 @@ async def test_a_surface_with_buttons_is_handed_the_button_format(handler, mock_
     assert result["surface_layout"] == layout
     assert result["buttons_format"] == SURFACE_BUTTONS_FORMAT
     assert "surface_format" not in result
+
+
+def test_the_button_format_names_the_press_timings_the_schema_declares():
+    """A key's hold repeat and long-press threshold, and a dial's, default to
+    the panel's press timings, so the format reads them from the schema."""
+    from openavc.cloud.tools.plugin_tools import SURFACE_BUTTONS_FORMAT
+    from openavc.core.project_loader import UIElement
+
+    declared = UIElement.KEY_DEFAULTS["bindings"]
+    repeat = declared["do.press.hold_repeat_ms"]
+    threshold = declared["do.press.hold_threshold_ms"]
+    assert f"optional hold_repeat_ms (default {repeat})" in SURFACE_BUTTONS_FORMAT
+    assert f"optional hold_threshold_ms (default {threshold})" in SURFACE_BUTTONS_FORMAT
+    assert f'"hold_threshold_ms": {threshold}, // Optional (default {threshold})' in SURFACE_BUTTONS_FORMAT
+
+
+def test_the_button_format_writes_no_press_timing_of_its_own():
+    source = Path(__file__).resolve().parents[1] / "openavc" / "cloud" / "tools" / "plugin_tools.py"
+    text = source.read_text(encoding="utf-8")
+    start = text.index("SURFACE_BUTTONS_FORMAT = ")
+    stray = [token for token in ("(default 200)", "(default 500)", ": 500,") if token in text[start:]]
+    assert not stray, f"plugin_tools.py writes its own {stray}; read it from UIElement.KEY_DEFAULTS"
 
 
 @pytest.mark.asyncio

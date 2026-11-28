@@ -22,6 +22,7 @@ from typing import Any
 
 from openavc.cloud.tools import ToolEditError, apply_tool_change, apply_tool_edit
 from openavc.core.plugin_extension_rules import plugin_namespace
+from openavc.core.project_loader import UIElement
 from openavc.utils.log_redaction import keep_masked_secrets, typed_secrets
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import config_as, text_as
@@ -477,6 +478,12 @@ def surface_format(layout: Any, plugin_id: str) -> dict[str, str]:
     return {}
 
 
+def _press_default(field: str) -> str:
+    """A key's press timing when none is written: the panel's, from the
+    schema (a dial's hold threshold is the same one)."""
+    return str(UIElement.KEY_DEFAULTS["bindings"][f"do.press.{field}"])
+
+
 SURFACE_BUTTONS_FORMAT = """\
 Control surface buttons are stored in a top-level "buttons" array (NOT under "pages").
 Each entry in the array represents one physical button:
@@ -507,8 +514,8 @@ Each entry in the array represents one physical button:
 
       // Optional mode (default is "tap"):
       // "mode": "toggle",  — requires toggle_key, toggle_value, off_action
-      // "mode": "hold_repeat", — requires hold_repeat_ms (default 200)
-      // "mode": "tap_hold", — requires hold_action, hold_threshold_ms (default 500)
+      // "mode": "hold_repeat", — optional hold_repeat_ms (default HOLD_REPEAT_MS)
+      // "mode": "tap_hold", — requires hold_action; optional hold_threshold_ms (default HOLD_THRESHOLD_MS)
     }],
     "feedback": {         // Visual feedback based on state (optional)
       "source": "state",
@@ -571,7 +578,7 @@ state. Configure them with a top-level "dials" array (dials are not paged):
     "ccw": [{...}],        // (capped at 8 per event for fast spins)
     "press": [{...}],      // Optional actions on dial push
     "long_press": [{...}], // Optional: hold then release fires these instead
-    "hold_threshold_ms": 500,
+    "hold_threshold_ms": HOLD_THRESHOLD_MS, // Optional (default HOLD_THRESHOLD_MS)
     "pressed_adjust": {...}, // Optional: turning WHILE pushed adjusts this
                              // (fine trim); pressed_cw/pressed_ccw also exist.
                              // A push that turned never fires press/long_press.
@@ -641,4 +648,6 @@ A "state" source shows the key's live value and refreshes when it changes.
 Info elements accept the same display fields as zones (icon, unit, meter,
 feedback). With no info_strip configured the screen shows a clock;
 {"source": "clock"} asks for it explicitly, {"source": "blank"} turns it off.
-"""
+""".replace("HOLD_REPEAT_MS", _press_default("hold_repeat_ms")).replace(
+    "HOLD_THRESHOLD_MS", _press_default("hold_threshold_ms")
+)
