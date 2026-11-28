@@ -471,7 +471,8 @@ def test_a_capture_reads_a_word_then_a_base_then_a_conversion(raw, var_def, expe
 
 
 _BUILD_ORDER = [
-    "_inline_protocol", "_authored_commands", "SIMULATOR_INFO", "device_id", "config", "_state", "_error_modes",
+    "_inline_protocol", "_authored_commands", "_declared_variables", "_declared_child_types",
+    "SIMULATOR_INFO", "device_id", "config", "_state", "_error_modes",
     "_active_errors", "_delays", "_state_machines", "_change_listeners", "_protocol_log", "_port",
     "_running", "_network_layer", "_capacity", "_single_client", "_child_entities", "_server",
     "_clients", "_links", "_delimiter", "_line_mode", "_udp_transport", "_last_client_addr",

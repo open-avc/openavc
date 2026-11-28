@@ -18,6 +18,7 @@ from typing import Any, Callable
 from openavc.drivers.spec import without_null_settings
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.capacity import DeviceCapacity, capacity_problems
+from openavc.simulator.declared_ranges import declared_variable, held
 from openavc.simulator.self_signed_tls import wants_tls
 from openavc.simulator.single_client import SingleClient, single_client_problems
 
@@ -169,8 +170,37 @@ class BaseSimulator(ABC):
         """Current simulator state (read-only copy)."""
         return dict(self._state)
 
+    #: The driver's declared state variables and child entity types, which
+    #: set_state holds a number to (declare_driver_state). Empty until
+    #: declared; read at class level by a write made during construction.
+    _declared_variables: dict = {}
+    _declared_child_types: dict = {}
+
+    def declare_driver_state(self, state_variables: Any, child_entity_types: Any = None) -> None:
+        """The driver's ``state_variables`` and ``child_entity_types``, as its
+        ``DRIVER_INFO`` or definition writes them: a generated simulator
+        declares its definition's, and the simulator manager a hand-written
+        one's, from what the server's driver declares. One that is not a
+        mapping declares nothing."""
+        self._declared_variables = state_variables if isinstance(state_variables, dict) else {}
+        self._declared_child_types = (
+            child_entity_types if isinstance(child_entity_types, dict) else {}
+        )
+
+    def _var_def_for_key(self, state_key: str) -> dict:
+        """The declared variable a key holds (``declared_ranges.declared_variable``)."""
+        return declared_variable(self._declared_variables, self._declared_child_types, state_key)
+
+    def _within_bounds(self, key: str, value: Any) -> Any:
+        """A number held to its variable's declared range, every other value
+        as it came (``declared_ranges.held``)."""
+        return held(value, self._var_def_for_key(key))
+
     def set_state(self, key: str, value: Any) -> None:
-        """Update a state value. Notifies listeners (UI, protocol log)."""
+        """Update a state value, a number held to its declared range
+        (``_within_bounds``). Notifies listeners (UI, protocol log) when the
+        held value changed."""
+        value = self._within_bounds(key, value)
         old = self._state.get(key)
         if old == value:
             return
@@ -643,3 +673,4 @@ def _safe_ascii(data: bytes) -> str:
         else:
             chars.append(f"\\x{b:02x}")
     return "".join(chars)
+

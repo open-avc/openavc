@@ -34,6 +34,9 @@ class _FakeSim:
         self.attempts: list[int] = []
         self.stops: list[int] = []
 
+    def declare_driver_state(self, _state_variables, _child_entity_types=None):
+        pass
+
     def set_child_entities(self, _children):
         pass
 

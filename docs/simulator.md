@@ -140,7 +140,7 @@ requires the same credentials as the rest of the API.
 | `/api/devices/{id}` | GET | Single device state |
 | `/api/devices/{id}/start` | POST | Start simulating a device. Answers 422 with the same `cause` and `detail` when the device can't be run, and 400 when it is already simulated |
 | `/api/devices/{id}/stop` | POST | Stop simulating a device |
-| `/api/devices/{id}/state` | POST | Change device state |
+| `/api/devices/{id}/state` | POST | Change device state: `{"key": "volume", "value": 40}`. A number is held to the `min` and `max` the driver declares for that state variable, so `500` on a 0 to 100 volume stores 100 |
 | `/api/devices/{id}/errors/{mode}` | POST | Inject or clear an error |
 | `/api/devices/{id}/capacity` | POST | Switch a device's capacity limit and set its numbers: `{"enabled": true, "rx_buffer": 64, "process_ms": 20, "on_overflow": "discard"}`, any subset. Answers 400, with the reason, for a number out of range or a device with no capacity setting (HTTP, MQTT, WebSocket) |
 | `/api/devices/{id}/single-client` | POST | Set what a TCP device does when another connection arrives: `{"mode": "newest"}`, `"oldest"`, `"reject"`, or `null` to answer every connection. Answers 400, with the reason, for an unknown mode or a device that is not TCP |

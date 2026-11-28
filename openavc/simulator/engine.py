@@ -246,6 +246,8 @@ class SimulatorManager:
         real_host: str = "",
         real_port: int = 0,
         child_entities: dict | None = None,
+        state_variables: dict | None = None,
+        child_entity_types: dict | None = None,
     ) -> BaseSimulator:
         """Start a simulator instance for a device.
 
@@ -254,6 +256,10 @@ class SimulatorManager:
             device_id: Unique device identifier
             port: Port to listen on (0 = auto-allocate)
             config: Device-specific config (passwords, IDs, etc.)
+            state_variables, child_entity_types: what the server's driver
+                declares, which a hand-written simulator holds a number to
+                (``BaseSimulator.declare_driver_state``); a generated one
+                holds its own definition's.
 
         Returns:
             The started simulator instance.
@@ -271,6 +277,8 @@ class SimulatorManager:
             "real_host": real_host,
             "real_port": real_port,
             "child_entities": child_entities or {},
+            "state_variables": state_variables,
+            "child_entity_types": child_entity_types,
         }
         try:
             info = self._simulator_for(driver_id, device_id)
@@ -307,6 +315,8 @@ class SimulatorManager:
                     port=device.get("port", 0),
                     config=device.get("config"),
                     child_entities=device.get("child_entities"),
+                    state_variables=device.get("state_variables"),
+                    child_entity_types=device.get("child_entity_types"),
                 )
             except SimulatorRefusal:
                 pass  # logged and kept by start_device
@@ -346,11 +356,14 @@ class SimulatorManager:
         self, info: SimulatorInfo, device_id: str, config: dict | None, shown: dict,
     ) -> BaseSimulator:
         """The device's simulator, built and given what the project says about
-        the device (``shown``). Anything that raises on the way is the
-        BUILD_FAILED refusal: a simulator class that refuses the project's
-        details was not built for this device either."""
+        the device (``shown``) and, when written by hand, what its driver
+        declares (a generated one reads its own definition). Anything that
+        raises on the way is the BUILD_FAILED refusal: a simulator class that
+        refuses the project's details was not built for this device either."""
         try:
             simulator = self._create_instance(info, device_id, config)
+            if info.source == "python":
+                simulator.declare_driver_state(shown["state_variables"], shown["child_entity_types"])
             self._dress(simulator, shown)
         except Exception as e:
             logger.exception("Building the simulator for %s failed", device_id)

@@ -51,6 +51,10 @@ class StartRequest(BaseModel):
     real_host: str = ""
     real_port: int = 0
     child_entities: dict[str, Any] | None = None
+    # What the server's driver declares: a hand-written simulator holds a
+    # number to it.
+    state_variables: dict[str, Any] | None = None
+    child_entity_types: dict[str, Any] | None = None
 
 
 class StateUpdate(BaseModel):
@@ -210,6 +214,8 @@ async def start_device(device_id: str, req: StartRequest):
             real_host=req.real_host,
             real_port=req.real_port,
             child_entities=req.child_entities,
+            state_variables=req.state_variables,
+            child_entity_types=req.child_entity_types,
         )
         return sim.to_info_dict()
     except SimulatorRefusal as refusal:

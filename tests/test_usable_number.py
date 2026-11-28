@@ -28,7 +28,7 @@ from openavc.drivers.compiled_protocol import (
 from openavc.drivers.driver_warnings import _number as warning_number
 from openavc.drivers.param_validation import _as_number as param_number
 from openavc.drivers.usable_number import is_number_value, number_value, usable_number
-from openavc.simulator.yaml_auto import _as_number as simulator_bound
+from openavc.simulator.declared_ranges import declared_bounds
 
 HUGE = 10**400
 NEG_HUGE = -HUGE
@@ -82,7 +82,7 @@ _READERS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "a command parameter (number)": (lambda v: param_number(v, "number"), None),
     "a command parameter (integer)": (lambda v: param_number(v, "integer"), None),
     "a serial line setting's number": (serial_line._line_number, None),
-    "a simulator bound": (simulator_bound, None),
+    "a simulator bound": (lambda v: declared_bounds({"min": v})[0], None),
     "a config field the warnings read": (warning_number, None),
     "a learned integer field": (lambda v: accepted_value({"type": "integer"}, v), (False, None)),
     "a learned number field": (lambda v: accepted_value({"type": "number"}, v), (False, None)),
@@ -106,7 +106,7 @@ def test_every_reader_still_reads_an_ordinary_number(value: Any) -> None:
     assert auth_block._timeout(value) == 5.0
     assert param_number(value, "integer") == 5.0
     assert serial_line._line_number(value) == 5.0
-    assert simulator_bound(value) == 5.0
+    assert declared_bounds({"min": value}) == (5.0, None)
     assert warning_number(value) == 5.0
     assert accepted_value({"type": "integer"}, value) == (True, 5)
     assert accepted_value({"type": "number"}, value) == (True, 5.0)

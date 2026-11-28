@@ -806,11 +806,20 @@ class SimulationManager:
         ``child_entities``, so its children were silently absent from the
         simulator. ``child_entities`` lives at the top level of the device
         config (not under ``config``), alongside the connection fields.
+
+        It also carries the ranges the device's driver declares
+        (``declared_ranges.driver_ranges``), which a hand-written simulator
+        holds a number to, so a driver whose ranges changed is a payload that
+        changed.
         """
+        from openavc.drivers import registry
+        from openavc.simulator.declared_ranges import driver_ranges
+
         device_cfg = cfg.get("config", {}) or {}
+        driver_id = cfg.get("driver", "")
         return {
             "device_id": device_id,
-            "driver_id": cfg.get("driver", ""),
+            "driver_id": driver_id,
             "device_name": cfg.get("name", device_id),
             "real_host": device_cfg.get("host", ""),
             "real_port": device_cfg.get("port", 0),
@@ -818,6 +827,7 @@ class SimulationManager:
             "config": {k: v for k, v in device_cfg.items()
                        if k not in ("host", "port")},
             "child_entities": cfg.get("child_entities") or {},
+            **driver_ranges(getattr(registry.get_driver_class(driver_id), "DRIVER_INFO", None)),
         }
 
     async def _do_start(

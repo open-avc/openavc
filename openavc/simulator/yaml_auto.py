@@ -44,7 +44,6 @@ import asyncio
 import fnmatch
 import json
 import logging
-import math
 import re
 from collections.abc import Callable
 from functools import partial
@@ -55,7 +54,7 @@ import yaml
 
 from openavc.drivers.capture_ref import capture_group, names_a_capture
 from openavc.drivers.command_form import command_form
-from openavc.drivers.declared_names import child_variables, child_writable_props
+from openavc.drivers.declared_names import child_writable_props
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.json_replies import JSON_PATH_MISSING
 from openavc.drivers.line_ending import decode_delimiter, sent_line_ending
@@ -63,7 +62,6 @@ from openavc.drivers.osc_wire import arg_value
 from openavc.drivers.send_framing import framed_send
 from openavc.drivers.spec import bare_placeholder, placeholder_names, without_null_sections
 from openavc.drivers.transport_choice import declared_transport, effective_transport
-from openavc.drivers.usable_number import usable_number
 from openavc.drivers.compiled_protocol import (
     build_send_frame,
     coerce_osc_value,
@@ -187,19 +185,6 @@ _SAFE_HANDLER_BUILTINS: dict[str, Any] = {
 }
 
 
-def _as_number(value: Any) -> float | None:
-    """A min/max bound as a float, or None when it is no usable number
-    (``usable_number``).
-
-    The schema types bounds as numbers, but a malformed driver could author
-    text, a boolean or an infinity. Returning None lets the caller skip
-    clamping rather than crash on `value < min` (TypeError), int('abc'), or a
-    bound of -.inf it could never round to.
-    """
-    return usable_number(value)
-
-
-
 # The parts of a simulator: section that map names to values.
 _NAMED_SETTINGS = ("initial_state", "delays", "error_modes")
 
@@ -251,6 +236,10 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             without_null_sections(driver_def), config
         )
         self._authored_commands = authored_names(config)
+        # What set_state holds a number to, before anything is written.
+        self.declare_driver_state(
+            driver_def.get("state_variables"), driver_def.get("child_entity_types"),
+        )
         # Before the base, which reads the device's settings from it.
         self.SIMULATOR_INFO = self._build_info(driver_def)
         super().__init__(device_id, config)
@@ -1204,8 +1193,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
     # ── Child-entity modeling ──
 
     def _child_types(self) -> dict[str, dict]:
-        types = self._driver_def.get("child_entity_types")
-        return types if isinstance(types, dict) else {}
+        return self._declared_child_types
 
     def _child_vars(self, ctype: str) -> dict[str, dict]:
         tdef = self._child_types().get(ctype)
@@ -1475,11 +1463,11 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
     # ── State change notifications ──
 
     def set_state(self, key: str, value: Any) -> None:
-        """Store a value within its declared bounds and, when it changed,
-        tell the driver the way the device would."""
-        value = self._within_bounds(key, value)
+        """Store a value within its declared bounds (the base's clamp) and,
+        when it changed, tell the driver the way the device would."""
         old = self._state.get(key)
         super().set_state(key, value)
+        value = self._state.get(key)
         if old == value:
             return
 
@@ -1493,22 +1481,6 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             self._push_changed_value(key, value)
         if template is not None:
             self._send_notification(template, key, value)
-
-    def _within_bounds(self, key: str, value: Any) -> Any:
-        """A number clamped to its variable's declared min/max.
-
-        Bounds are typed as numbers, but a malformed driver could author a
-        non-numeric scalar -- _as_number returns None for those, so clamping is
-        skipped rather than raising on `value < min`. For an integer value a
-        fractional bound is rounded inward (ceil a lower bound, floor an upper
-        bound) so the clamped value still respects the bound instead of
-        truncating past it."""
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            return value
-        var_def = self._var_def_for_key(key)
-        v_min = _as_number(var_def.get("min"))
-        v_max = _as_number(var_def.get("max"))
-        return _lowered_to(_raised_to(value, v_min), v_max)
 
     def _push_changed_value(self, key: str, value: Any) -> None:
         """The standard push (``push_state``): the changed value's reply on
@@ -1589,19 +1561,6 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         """A line the device answers with, as it goes out: its text as UTF-8,
         then the line ending's bytes."""
         return text.encode() + self._get_delimiter()
-
-    def _var_def_for_key(self, state_key: str) -> dict:
-        """Variable definition for a flat key, or for a dotted child key
-        ("<type>.<id>.<prop>") the child's variable as the runtime reads it
-        (``declared_names.child_variables``: its type's own declaration, or
-        a property every child has)."""
-        parts = state_key.split(".")
-        if len(parts) == 3:
-            var_def = child_variables(self._child_types().get(parts[0])).get(parts[2])
-            if isinstance(var_def, dict):
-                return var_def
-        var_def = self._driver_def.get("state_variables", {}).get(state_key)
-        return var_def if isinstance(var_def, dict) else {}
 
     def _from_wire(self, state_key: str, value: Any) -> Any:
         """The device's own number as the real value the state variable
@@ -1768,22 +1727,6 @@ def _params_in_line(line: str, params: Any) -> dict:
     has no capture to read."""
     declared = params if isinstance(params, dict) else {}
     return {name: declared[name] for name in dict.fromkeys(placeholder_names(line)) if name in declared}
-
-
-def _raised_to(value: Any, low: float | None) -> Any:
-    """``value`` raised to a lower bound; an integer to the bound rounded up,
-    so it still respects a fractional bound."""
-    if low is None or not value < low:
-        return value
-    return math.ceil(low) if isinstance(value, int) else low
-
-
-def _lowered_to(value: Any, high: float | None) -> Any:
-    """``value`` lowered to an upper bound; an integer to the bound rounded
-    down."""
-    if high is None or not value > high:
-        return value
-    return math.floor(high) if isinstance(value, int) else high
 
 
 class _ChildAddress(NamedTuple):
