@@ -52,6 +52,9 @@ def test_every_message_type_the_package_sends_is_one_the_server_dispatches():
     connection = (PACKAGE / "lib" / "connection.js").read_text(encoding="utf-8")
     sent = set(re.findall(r'type:\s*"([a-z_.]+)"', connection))
     handled = set(re.findall(r'msg_type == "([a-z_.]+)"', WS_HANDLER.read_text(encoding="utf-8")))
+    # And the ones it takes and leaves (the heartbeat's pong among them).
+    from openavc.api.ws import _TAKEN_AS_THEY_ARE
+    handled |= _TAKEN_AS_THEY_ARE
     assert sent, "found no outbound message types in the package"
     unknown = sent - handled
     assert not unknown, f"the package sends message types the server does not dispatch: {sorted(unknown)}"
