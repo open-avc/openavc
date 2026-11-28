@@ -91,7 +91,7 @@
         "gauge": {
             "bg_color": "transparent",
             "text_color": "#ffffff",
-            "gauge_color": "#00E676",
+            "gauge_color": "var(accent)",
             "gauge_bg_color": "#333333",
             "border_color": "transparent",
             "border_width": 0
@@ -136,7 +136,7 @@
             "border_color": "#333333",
             "border_radius": 0.2857,
             "item_bg": "#111111",
-            "item_active_bg": "#00E676"
+            "item_active_bg": "var(accent)"
         },
         "matrix": {
             "bg_color": "#000000",
@@ -144,7 +144,7 @@
             "border_width": 0.1429,
             "border_color": "#333333",
             "border_radius": 0.2857,
-            "crosspoint_active_color": "#00E676",
+            "crosspoint_active_color": "var(accent)",
             "crosspoint_inactive_color": "#333333"
         }
     },

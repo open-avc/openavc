@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -119,6 +120,52 @@ def test_a_page_picture_that_is_text_or_none_is_taken(client, extra):
 def test_every_built_in_theme_has_the_shape_a_save_takes():
     for path in sorted(themes.BUILTIN_DIR.glob("*.json")):
         themes.check_theme(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _built_in_themes() -> list[dict]:
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(themes.BUILTIN_DIR.glob("*.json"))]
+
+
+#: The controls a built-in theme colours with its accent from its element
+#: defaults (the rest take the accent through the panel's stylesheet).
+ACCENT_DEFAULTS = (("gauge", "gauge_color"), ("list", "item_active_bg"), ("matrix", "crosspoint_active_color"))
+
+
+def test_the_built_in_themes_colour_gauges_lists_and_matrices_with_the_accent_drawn():
+    """A gauge's fill, a list's selected row and a matrix's connected
+    crosspoint follow the accent the panel draws, so a project's Accent Color
+    or a theme override of the accent reaches them as it reaches a button."""
+    for theme in _built_in_themes():
+        for element_type, key in ACCENT_DEFAULTS:
+            assert theme["element_defaults"][element_type][key] == "var(accent)", (theme["id"], element_type, key)
+
+
+def test_no_built_in_element_default_copies_the_accent_by_hand():
+    for theme in _built_in_themes():
+        accent = theme["variables"]["accent"].lower()
+        copies = [
+            f"{element_type}.{key}"
+            for element_type, defaults in theme["element_defaults"].items()
+            for key, value in defaults.items()
+            if isinstance(value, str) and value.lower() == accent
+        ]
+        assert not copies, f"{theme['id']} writes its accent by hand in {copies}"
+
+
+def test_every_variable_a_built_in_theme_names_is_one_the_panel_draws():
+    """A ``var(name)`` in a built-in theme's defaults names a variable in the
+    theme rule's table, which the panel always draws (the theme's own value,
+    else the table's fallback)."""
+    known = {variable.name for variable in themes.VARIABLES}
+    for theme in _built_in_themes():
+        sections = [theme.get("page_defaults") or {}, *(theme.get("element_defaults") or {}).values()]
+        named = {
+            match.group(1).strip()
+            for section in sections
+            for value in section.values()
+            if isinstance(value, str) and (match := re.fullmatch(r"var\(([^)]+)\)", value))
+        }
+        assert named <= known, f"{theme['id']} names {sorted(named - known)}"
 
 
 @pytest.mark.parametrize("theme_id", [5, None, ["acme"]], ids=["a number", "null", "a list"])
