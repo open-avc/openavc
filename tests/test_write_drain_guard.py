@@ -25,7 +25,7 @@ import pytest
 from openavc.core.connection_fault import (
     WRITE_STALLED,
     ConnectionFaultError,
-    _DRIVER_FAULT_CODES,
+    DRIVER_FAULT_CODES,
     default_fault_message,
     is_permanent_fault,
 )
@@ -42,7 +42,7 @@ DEVICE = "acme-widget"
 # --- The taxonomy entry ----------------------------------------------------
 
 def test_write_stalled_is_a_raisable_code_with_its_own_sentence():
-    assert WRITE_STALLED in _DRIVER_FAULT_CODES
+    assert WRITE_STALLED in DRIVER_FAULT_CODES
     ConnectionFaultError("", code=WRITE_STALLED)  # must not raise on the code
     msg = default_fault_message(WRITE_STALLED, "acme-widget at 10.0.0.9:4321")
     assert "acme-widget at 10.0.0.9:4321" in msg
