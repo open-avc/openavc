@@ -30,6 +30,13 @@
  * each time a message arrives, never a copy, so a re-render that changes it
  * is obeyed.
  *
+ * The theme a frame is told is this module's too: the variables as the
+ * document draws them (`themeOnPage`), in the opening message and again, as
+ * `openavc:theme`, to each frame already open whenever the theme the panel
+ * puts on changes what it was told (`retellTheme`, which the theme asks on
+ * every theme put on). A theme that moves only colours draws no page again,
+ * so nothing else would reach a frame that is already up.
+ *
  * The page review reads this module's text for what a custom control or a
  * plugin panel reads off its definition (tests/test_ui_page_review_mirrors.py
  * credits all of it to both renderers), so a definition is read here only
