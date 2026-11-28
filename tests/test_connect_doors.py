@@ -267,10 +267,12 @@ async def test_every_door_settles_an_attempt_alike(dm, lines, door, outcome):
         assert left["reason"] == _REASON[outcome]
         assert left["queued"] == QUEUED and left["sent"] == []
         if outcome == REFUSED:
-            # One login per person's action: the door's own, or none.
+            # One login per person's action: the door's own, or none. The
+            # pause is said once: the end of a setup run hands back a device
+            # its attempt before the run already paused, and says nothing new.
             assert driver.logins == OWN_LOGINS[door]
             assert (left["stopped"], left["retrying"]) == (True, False)
-            assert lines.paused() == 1
+            assert lines.paused() == (0 if door == "setup_end" else 1)
         elif outcome == PERMANENT:
             # The retry gets its own tries; the retry door's first is one.
             before = 0 if door == "retry" else OWN_LOGINS[door]
@@ -281,3 +283,56 @@ async def test_every_door_settles_an_attempt_alike(dm, lines, door, outcome):
     finally:
         await dm._cancel_reconnect("dev")
         dm._cancel_all_pause_expiries()
+
+
+# A connect that returns with the device already down again: the link came
+# up, then closed while the driver was still starting up. Every door that
+# dials reads that as the failed attempt it is, as the retry loop always has:
+# nothing is sent to the closed connection, and a login refused there is the
+# attempt's one login, a setup action's reconnect included.
+_START_UP_DOORS = ("bring_up", "retry", "reconnect", "resume", "setup_reconnect")
+_START_UP_CASES = [
+    (door, outcome)
+    for outcome in (REFUSED_AT_START_UP, CLOSED_AT_START_UP)
+    for door in _START_UP_DOORS
+]
+
+
+@pytest.mark.parametrize(
+    ("door", "outcome"), _START_UP_CASES, ids=[f"{d}-{o}" for d, o in _START_UP_CASES],
+)
+async def test_a_connection_closed_during_start_up_is_a_failed_attempt_at_every_door(
+    dm, lines, door, outcome,
+):
+    driver = await _through_door(dm, door, outcome, lines)
+    try:
+        await _settled(dm, driver, enough=4)
+        left = _left(dm, driver)
+        assert left["connected"] is False
+        assert left["reason"] == _REASON[outcome]
+        assert left["queued"] == QUEUED and left["sent"] == []
+        if outcome == REFUSED_AT_START_UP:
+            assert driver.logins == 1
+            assert (left["stopped"], left["retrying"]) == (True, False)
+            assert lines.paused() == 1
+        else:
+            assert (left["stopped"], left["retrying"]) == (None, True)
+    finally:
+        await dm._cancel_reconnect("dev")
+        dm._cancel_all_pause_expiries()
+
+
+async def test_a_setup_actions_reconnect_that_closes_during_start_up_says_why(dm):
+    """The handler hears that its reconnect failed, and why, rather than
+    carrying on as if the device were up."""
+    driver = await _added(dm, AWAY)
+    driver.plan = [REFUSED_AT_START_UP]
+    await dm.begin_setup("dev", driver)
+    try:
+        with pytest.raises(ConnectionError) as raised:
+            await dm.reconnect_in_place("dev", driver)
+    finally:
+        await dm.end_setup("dev", driver)
+        await dm._cancel_reconnect("dev")
+    assert str(raised.value) == "Login rejected"
+    assert dm.state.get("device.dev.offline_reason") == AUTH_FAILED

@@ -115,14 +115,16 @@ class DeviceBridgesMixin:
 
     def _note_bridge_offline_if_down(
         self, device_id: str, driver: BaseDriver, config: dict[str, Any]
-    ) -> None:
+    ) -> bool:
         """After a connect that did not raise: a bridge-routed device opens no
         socket and comes up online only if its bridge already is, so one still
         offline says its bridge is why. The mirror clears it when the bridge
-        comes up."""
+        comes up. True when it said so: the device waits on its bridge."""
         binding = bridge_binding(config)
-        if binding.emits and not driver.get_state("connected"):
-            self._set_bridge_offline_reason(device_id, binding.bridge)
+        if not binding.emits or driver.get_state("connected"):
+            return False
+        self._set_bridge_offline_reason(device_id, binding.bridge)
+        return True
 
     async def _bridge_came_up(self, bridge_id: str) -> None:
         """A device connected: when it is a bridge, its ports are prepared

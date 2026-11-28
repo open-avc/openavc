@@ -104,9 +104,11 @@ class _AcmeSettingsPanel(BaseDriver):
 
     async def connect(self) -> None:
         self._connected = True
+        self.set_state("connected", True)
 
     async def disconnect(self) -> None:
         self._connected = False
+        self.set_state("connected", False)
 
     async def send_command(self, command: str, params: dict | None = None) -> Any:
         return None

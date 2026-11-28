@@ -33,7 +33,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from openavc.drivers.base import ConnectEndedError
+from openavc.core.device_reconnect import RESUME
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -295,22 +295,8 @@ class DevicePauseMixin:
         self._intentional_disconnect.discard(device_id)
         self._end_pause(device_id)
         self._forget_stopped_retry(device_id)
-        try:
-            await self._connect_driver(device_id, driver)
-            log.info(f"Resumed device: {device_id}")
-            # Mirror the reconnect-loop success path: drop the stale offline
-            # reason and flush anything queued while the device was away.
-            self._clear_offline_reason(device_id)
-            await self._apply_pending_settings(device_id)
-        except ConnectEndedError:
-            pass  # ended by a Reconnect, a pause or a removal meanwhile
-        except Exception as e:
-            self._set_device_state(device_id, "connected", False)
-            code = self._set_offline_reason(device_id, driver, exc=e)
-            log.warning(
-                f"resume_device: connect failed for {device_id}: {self._failure_text(device_id, e)}"
-            )
-            # The resume was this login's one try, as a first connect and
-            # Reconnect count theirs: a refused one waits for a person.
-            if not self._paused_for_refused_login(device_id, code):
-                self._start_reconnect(device_id)
+        # Settled as every door's attempt is (core/device_reconnect.py): up
+        # drops the stale reason and sends what was queued while it was away;
+        # the resume is this login's one try, as a first connect and Reconnect
+        # count theirs, so a refused one waits for a person.
+        await self._attempt_through(device_id, driver, RESUME)

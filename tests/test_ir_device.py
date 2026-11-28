@@ -261,6 +261,45 @@ def test_reconnect_of_bridge_routed_device_restores_bridge_offline_reason():
     assert detail and "Acme Bridge" in detail
 
 
+def test_resuming_a_bridge_routed_device_under_a_down_bridge_names_the_bridge():
+    """A resume clears the reason and connects, and a bridge-routed connect
+    returns without raising while its bridge is down: the card says the
+    bridge is why, as after Reconnect and at bring-up."""
+    dm, _bridge, ir = _dm_with_bridge_and_ir()
+    ir.set_state("connected", False)
+    ir._connected = False
+
+    async def pause_then_resume() -> None:
+        await dm.pause_device("tv1")
+        await dm.resume_device("tv1")
+        dm._cancel_all_pause_expiries()
+
+    asyncio.run(pause_then_resume())
+
+    assert ir.get_state("connected") is False
+    assert dm.state.get("device.tv1.offline_reason") == BRIDGE_OFFLINE
+    assert "tv1" not in dm._reconnect_tasks
+
+
+def test_a_setup_run_on_a_bridge_routed_device_under_a_down_bridge_starts_no_retry():
+    """The run's reconnect names the bridge, and its end leaves the device
+    to its bridge: nothing retries a device with no connection of its own."""
+    dm, _bridge, ir = _dm_with_bridge_and_ir()
+    ir.set_state("connected", False)
+    ir._connected = False
+
+    async def run() -> None:
+        await dm.begin_setup("tv1", ir)
+        await dm.reconnect_in_place("tv1", ir)
+        await dm.end_setup("tv1", ir)
+
+    asyncio.run(run())
+
+    assert ir.get_state("connected") is False
+    assert dm.state.get("device.tv1.offline_reason") == BRIDGE_OFFLINE
+    assert "tv1" not in dm._reconnect_tasks
+
+
 def test_mirror_emits_lifecycle_events_only_on_transition():
     dm, _bridge, ir = _dm_with_bridge_and_ir()
     events: list[str] = []

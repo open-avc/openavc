@@ -78,7 +78,9 @@ from openavc.core.device_pause import (  # noqa: F401  (the constants re-exporte
     CarriedPause,
     DevicePauseMixin,
 )
-from openavc.core.device_reconnect import DeviceReconnectMixin
+from openavc.core.device_reconnect import (
+    BRING_UP, CLOSED, DROP, RETURNED, Attempt, DeviceReconnectMixin,
+)
 from openavc.core.device_web_ui import DeviceWebUiMixin
 from openavc.core.pending_settings import PendingSettingsMixin
 from openavc.drivers.base import ConnectEndedError
@@ -301,47 +303,39 @@ class DeviceManager(
 
         The second half of ``add_device``, split out so it can run later (and
         concurrently with its peers) than the registration. Never raises: a
-        failed connect is normal and is reported through ``offline_reason``
-        plus the reconnect loop, exactly as it always was.
+        failed connect is normal, and the settle step reports it through
+        ``offline_reason`` and the reconnect loop (core/device_reconnect.py).
+        A connect that succeeded also ends a sleep or restart window the
+        device was replaced in, or one recorded before a restart.
         """
         driver = self._devices.get(device_id)
         if driver is None:
             return
-        config = driver.config or {}
-
-        # If this device routes through a bridge, let the bridge configure the
-        # port (e.g. push serial baud/parity) before we open the connection, so
-        # the transparent pass-through carries bytes at the right line settings.
-        # Attempt connection
-        try:
-            self._require_control_target(device_id)
-            await self._prepare_bridge_for(device_id, config)
-            await self._connect_driver(device_id, driver)
-            if not await self._discard_if_superseded(device_id, driver):
-                return
-            # It answered: a sleep or restart window it was replaced in, or
-            # one recorded before a restart, is over, as at a reconnect.
-            self._clear_offline_reason(device_id)
-            # Apply pending settings after successful connect
-            await self._apply_pending_settings(device_id)
-            self._note_bridge_offline_if_down(device_id, driver, config)
-        except ConnectEndedError:
-            # Ended by a Reconnect, a pause or a removal while it waited: the
-            # door that ended it owns the device now.
-            if not await self._discard_if_superseded(device_id, driver):
-                return
-        except Exception as e:
-            if not await self._discard_if_superseded(device_id, driver):
-                return
-            code = self._set_offline_reason(device_id, driver, exc=e)
-            log.warning(f"Failed to connect '{device_id}': {self._failure_text(device_id, e)}")
-            if not self._paused_for_refused_login(device_id, code):
-                self._start_reconnect(device_id)
-
+        attempt = await self._first_attempt(device_id, driver)
+        if not await self._discard_if_superseded(device_id, driver):
+            return
+        if attempt is not None:
+            await self._settle_attempt(device_id, driver, BRING_UP, attempt)
         # Auto-detect an Open Web UI for the device. Runs whether or not the
         # control protocol connected — a device can be offline for control yet
         # still serve a reachable admin page.
         self._schedule_web_ui_probe(device_id)
+
+    async def _first_attempt(self, device_id: str, driver: Any) -> Attempt | None:
+        """Dial a device being brought up, its bridge port prepared first
+        (line settings such as baud and parity pushed, so the pass-through
+        carries bytes at the right ones). None when a Reconnect, a pause or a
+        removal ended it while it waited: the door that ended it owns the
+        device now."""
+        try:
+            self._require_control_target(device_id)
+            await self._prepare_bridge_for(device_id, driver.config or {})
+            await self._connect_driver(device_id, driver)
+        except ConnectEndedError:
+            return None
+        except Exception as e:
+            return Attempt(error=e)
+        return RETURNED
 
     async def _discard_if_superseded(self, device_id: str, driver: Any) -> bool:
         """True if ``driver`` is still this device's instance.
@@ -730,15 +724,16 @@ class DeviceManager(
         if driver.get_state("connected"):
             return
 
-        # Classify the drop from the transport's stashed last error (no connect
-        # exception on this path) so the device card shows an actionable reason
-        # instead of a bare code.
-        if self._paused_for_refused_login(device_id, self._set_offline_reason(device_id, driver)):
-            # The driver had its credential refused on the live connection,
-            # and its own login there was this drop's one attempt.
+        # A drop while the retry runs is its own attempt's close, which it
+        # settles itself.
+        if device_id in self._reconnect_tasks:
             return
-        log.info(f"[{device_id}] Transport disconnected — starting auto-reconnect")
-        self._start_reconnect(device_id)
+
+        # Classified from the transport's stashed last error (no connect
+        # exception on this path), so the card shows an actionable reason. A
+        # credential refused on the live connection pauses: the driver's own
+        # login there was this drop's one attempt.
+        await self._settle_attempt(device_id, driver, DROP, CLOSED)
 
     def _reason_outlived(self, device_id: str) -> bool:
         """Connected, and still publishing why it was not."""

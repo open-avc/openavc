@@ -32,8 +32,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from openavc.core.connection_fault import TRANSPORT_DISCONNECTED, default_fault_message
 from openavc.core.device_errors import DeviceNotFoundError
 from openavc.core.device_records import DRIVER_FAILED, SETTINGS_FAILED
+from openavc.core.device_reconnect import (
+    RECONNECT, SETUP_END, SETUP_RECONNECT, Attempt, Settled,
+)
 from openavc.drivers.base import ConnectEndedError
 from openavc.utils.logger import get_logger
 
@@ -117,27 +121,11 @@ class DeviceManualReconnectMixin:
             driver._silence_verdict = silence
 
     async def _reconnect_once(self, device_id: str, driver: BaseDriver) -> None:
-        """Reconnect's one attempt. A failure is published and, unless the
-        device refused its login, handed to the reconnect loop."""
-        try:
-            await self._connect_driver(device_id, driver)
-            log.info(f"Reconnected device: {device_id}")
-            # The reason was cleared up front by reconnect_device.
-            self._note_bridge_offline_if_down(device_id, driver, driver.config or {})
-            # Flush the queue, like every other path that brings a device up,
-            # or a setting queued while the device was away survives the
-            # Reconnect button (and the simulator's redirect, which reconnects
-            # through here) and waits for some later connect nobody asks for.
-            await self._apply_pending_settings(device_id)
-        except ConnectEndedError:
-            pass  # ended by a newer press, a pause or a removal
-        except Exception as e:
-            self._set_device_state(device_id, "connected", False)
-            code = self._set_offline_reason(device_id, driver, exc=e)
-            log.warning(f"Reconnect failed for {device_id}: {self._failure_text(device_id, e)}")
-            # The manual attempt was this action's one try.
-            if not self._paused_for_refused_login(device_id, code):
-                self._start_reconnect(device_id)
+        """Reconnect's one attempt, settled as every door's is: up sends the
+        queued settings (the simulator's redirect reconnects through here
+        too), and a failure goes to the reconnect loop unless the device
+        refused its login, this action's one try."""
+        await self._attempt_through(device_id, driver, RECONNECT)
 
     def _setup_instance(self, device_id: str, driver: BaseDriver) -> BaseDriver:
         """``driver``, while the device still runs it: a setup run acts on the
@@ -177,8 +165,7 @@ class DeviceManualReconnectMixin:
         if driver.get_state("connected"):
             return
         reason = self.state.get(f"device.{device_id}.offline_reason") or ""
-        if not self._paused_for_refused_login(device_id, reason):
-            self._start_reconnect(device_id)
+        await self._settle_attempt(device_id, driver, SETUP_END, Attempt(standing=reason))
 
     async def reconnect_in_place(self, device_id: str, driver: BaseDriver) -> None:
         """Reconnect ``driver``, the instance a setup run holds, using its
@@ -188,14 +175,18 @@ class DeviceManualReconnectMixin:
         it reconnects the *same* driver instance (so the handler's `self` stays
         valid) with whatever settings ``request_config_update`` merged into
         ``self.config``. Does not touch the intentional-disconnect set: the
-        setup runner owns that suppression for the whole run. On success it
-        sends the settings queued while the device was away, before the
-        handler goes on. Raises on connect failure so the handler can see it,
-        once ``connected`` and the classified reason are published as every
-        door publishes them: the card says why at once, and ``end_setup``
-        reads a refused login there. The queue then waits for the next
-        connect. :class:`DeviceNotFoundError` when the device no longer runs
-        that instance.
+        setup runner owns that suppression for the whole run. Settled as
+        every door's attempt is, except that a failure goes back to the
+        handler rather than to the retry: on success the settings queued
+        while the device was away go out before the handler goes on; a
+        failure publishes ``connected`` and why (the card says it at once,
+        and ``end_setup`` reads a refused login there), then raises: what
+        the connect raised, or, for a connection that closed before the
+        device came up, a :class:`ConnectionFaultError` with the reason. The
+        queue then waits for the next connect. A bridge-routed device whose
+        bridge is down is not a failure: it waits on its bridge.
+        :class:`DeviceNotFoundError` when the device no longer runs that
+        instance.
         """
         self._setup_instance(device_id, driver)
         self._forget_stopped_retry(device_id)
@@ -209,10 +200,14 @@ class DeviceManualReconnectMixin:
         except ConnectEndedError:
             raise  # ended by a removal or a replacement meanwhile
         except Exception as e:
-            self._set_device_state(device_id, "connected", False)
-            self._set_offline_reason(device_id, driver, exc=e)
+            await self._settle_attempt(device_id, driver, SETUP_RECONNECT, Attempt(error=e))
             raise
-        # The queue goes out as at Reconnect and a resume, or a setting
-        # changed while the device was away waits for some later connect
-        # nobody asks for.
-        await self._apply_pending_settings(device_id)
+        if await self._settle_attempt(device_id, driver, SETUP_RECONNECT) is Settled.HANDED_BACK:
+            raise self._closed_before_up(device_id)
+
+    def _closed_before_up(self, device_id: str) -> ConnectionError:
+        """What a setup action's reconnect raises when the connection closed
+        before the device came up: the sentence its card now gives."""
+        detail = self.state.get(f"device.{device_id}.offline_detail")
+        code = self.state.get(f"device.{device_id}.offline_reason") or TRANSPORT_DISCONNECTED
+        return ConnectionError(detail or default_fault_message(code))
