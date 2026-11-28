@@ -8,10 +8,11 @@ validator's error (``simulator_build``), naming the exception: a driver whose
 simulator cannot be built validates, installs and then never simulates, so
 the author is told here rather than when a simulated device will not start.
 
-The simulator's log is muted while it is built and asked (``muted_log``): a
-build logs what it generated, and a handler that raises on a sample value
-logs a traceback, which is ``handler_syntax``'s to report, not a wall to bury
-the validator's findings under.
+The platform's log is muted while the simulator is built and asked
+(``muted_log``): a build logs what it generated and what it read of the file
+(a seed the validator's own checks name already), and a handler that raises on
+a sample value logs a traceback, which is ``handler_syntax``'s to report, not
+a wall to bury the validator's findings under.
 """
 
 from __future__ import annotations
@@ -23,20 +24,24 @@ from typing import Any
 
 from openavc.simulator.validation_result import ValidationResult
 
-_SIMULATOR_LOG = "openavc.simulator.yaml_auto"
+#: The platform's log, and the simulator's own, which a caller may have set a
+#: level on of its own.
+_MUTED_LOGS = ("openavc", "openavc.simulator.yaml_auto")
 
 
 @contextlib.contextmanager
 def muted_log() -> Iterator[None]:
-    """The simulator's log held to its critical lines while the validator
-    builds and asks it."""
-    sim_log = logging.getLogger(_SIMULATOR_LOG)
-    previous_level = sim_log.level
-    sim_log.setLevel(logging.CRITICAL)
+    """The platform's log held to its critical lines while the validator
+    builds and asks its simulator, each level put back after."""
+    logs = [logging.getLogger(name) for name in _MUTED_LOGS]
+    previous = [log.level for log in logs]
+    for log in logs:
+        log.setLevel(logging.CRITICAL)
     try:
         yield
     finally:
-        sim_log.setLevel(previous_level)
+        for log, level in zip(logs, previous):
+            log.setLevel(level)
 
 
 def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:
