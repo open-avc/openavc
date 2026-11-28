@@ -3489,7 +3489,11 @@ In releases after OpenAVC 0.41.0, a device whose login was refused is not
 retried when a run ends without bringing it up, so a run that saves a new
 login calls `request_reconnect()` to try it. In releases after OpenAVC
 0.41.0, settings changed while the device was offline are sent once
-`request_reconnect()` brings it up, before your handler goes on.
+`request_reconnect()` brings it up, before your handler goes on. If the
+connection closes again before the device comes up (a login refused while
+it starts up, for example), `request_reconnect()` raises a `ConnectionError`
+carrying the sentence the device card shows, rather than returning as if
+the device were up.
 From OpenAVC 0.41.0, a login among the saved settings is masked in
 the device's log from then on, and a roster your `child_entity_types` declares
 with `instances` `count_from` or `ids_from` naming one of them is rebuilt
