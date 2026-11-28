@@ -11,6 +11,7 @@ is refused too, so nothing ever does.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from typing import Any
 
@@ -86,16 +87,51 @@ _PROJECTOR: dict[str, Any] = {
 }
 
 
+def _count_answers(sim: YAMLAutoSimulator) -> dict[str, int]:
+    """The lines ``sim`` has handled from now on, and the messages its
+    answers to them hold, filled as it runs."""
+    counts = {"lines": 0, "messages": 0}
+    handle = sim.handle_command
+
+    def counting(data: bytes) -> bytes | None:
+        answer = handle(data)
+        counts["lines"] += 1
+        counts["messages"] += (answer or b"").count(b"\r")
+        return answer
+
+    sim.handle_command = counting  # type: ignore[method-assign]
+    return counts
+
+
+async def _read_out(driver: Any, answers: dict[str, int], within: float = 10) -> None:
+    """Stop polling, then wait until the device has handled every line the
+    driver sent and the driver has framed every message it answered with. A
+    poll cycle is judged when the next one starts, which on a loaded machine
+    can come before its replies are read, so the cycles counted after a
+    command do not prove its read-back has arrived."""
+    await driver.stop_polling()
+    sent = driver.transport.send_count
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    while answers["lines"] < sent or driver._framed_count() < answers["messages"]:
+        assert loop.time() < deadline, (
+            f"{answers['lines']} of {sent} lines handled and "
+            f"{driver._framed_count()} of {answers['messages']} messages read in {within} s"
+        )
+        await asyncio.sleep(0.01)
+
+
 async def _session(
     definition: dict[str, Any], commands: list[str],
 ) -> tuple[set[str], dict[str, tuple]]:
     """Poll, note what is kept, send ``commands`` with a poll after each, and
-    return what was kept and what differs then."""
+    return what was kept and what differs once every reply is read."""
     sim = YAMLAutoSimulator(definition["id"], {}, driver_def=definition)
     await sim.start(0)
     config = {"host": "127.0.0.1", "port": sim.port, "poll_interval": 0.05}
     driver = create_configurable_driver_class(definition)("acme1", config, StateStore(), EventBus())
     written = watch_writes(sim)
+    answers = _count_answers(sim)
     judged = count_poll_cycles(driver)
     try:
         await driver.connect()
@@ -104,6 +140,7 @@ async def _session(
         for name in commands:
             await driver.send_command(name, {})
             await poll_cycles(judged, 2, 10)
+        await _read_out(driver, answers)
         return kept, differing(driver, sim, definition, kept, written)
     finally:
         await driver.disconnect()
@@ -114,12 +151,16 @@ async def test_an_echo_read_as_the_answer_to_a_refused_command_is_reported():
     assert await _session(_PROJECTOR, ["mute_on"]) == (set(), {"mute": (True, False)})
 
 
-async def test_a_driver_that_reads_only_the_answer_agrees():
+@pytest.mark.parametrize("answer_delay", [0, 0.07], ids=["at_once", "slow_to_answer"])
+async def test_a_driver_that_reads_only_the_answer_agrees(answer_delay):
+    """Also when the device answers each line later than the next poll is
+    due, as it can seem to on a loaded machine."""
     definition = copy.deepcopy(_PROJECTOR)
     definition["responses"][1:3] = [
         {"match": r"^MUTE=ON$", "set": {"mute": "true"}},
         {"match": r"^MUTE=OFF$", "set": {"mute": "false"}},
     ]
+    definition["simulator"]["delays"] = {"command_response": answer_delay}
     assert await _session(definition, ["mute_on", "power_on", "mute_on"]) == (set(), {})
 
 
