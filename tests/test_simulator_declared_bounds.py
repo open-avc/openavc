@@ -155,19 +155,21 @@ def test_the_simulator_api_holds_a_write_to_the_declared_range(tmp_path, all_por
     monkeypatch.setattr(sim_api, "_manager", manager)
     app = FastAPI()
     app.include_router(sim_api.router)
-    client = TestClient(app)
-
-    started = client.post("/api/devices/w1/start", json={
-        "driver_id": "acme_widget",
-        "state_variables": _STATE_VARIABLES,
-        "child_entity_types": _CHILD_TYPES,
-    })
-    assert started.status_code == 200, started.text
-    try:
-        client.post("/api/devices/w1/state", json={"key": "volume", "value": 500})
-        assert manager.get_instance("w1").get_state("volume") == 100
-    finally:
-        client.post("/api/devices/w1/stop")
+    # One event loop for every request: the device's server is started on
+    # it and closed on it (a Windows proactor loop refuses a server closed
+    # from a loop that has already gone).
+    with TestClient(app) as client:
+        started = client.post("/api/devices/w1/start", json={
+            "driver_id": "acme_widget",
+            "state_variables": _STATE_VARIABLES,
+            "child_entity_types": _CHILD_TYPES,
+        })
+        assert started.status_code == 200, started.text
+        try:
+            client.post("/api/devices/w1/state", json={"key": "volume", "value": 500})
+            assert manager.get_instance("w1").get_state("volume") == 100
+        finally:
+            client.post("/api/devices/w1/stop")
 
 
 def test_a_launch_config_hands_the_declaration_over(tmp_path, all_ports_bindable):
