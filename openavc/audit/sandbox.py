@@ -77,8 +77,8 @@ SERIAL_REFUSED = (
 )
 NOT_INSTALLED = "The driver {driver} is not installed. Install it, then try again."
 SHARED_REFUSED = (
-    "{name} in this project uses this device and is not paused. Pause it on its device "
-    "page, or finish this audit and start a new one, which pauses it."
+    "{name} in this project uses this device and is not paused. Cancel this audit and "
+    "start a new one, which pauses it."
 )
 
 

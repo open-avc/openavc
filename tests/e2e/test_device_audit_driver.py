@@ -449,8 +449,8 @@ def test_the_network_check_waits_while_a_project_device_uses_the_device(
     start = dialog.get_by_role("button", name="Start the network check")
     start.click()
     refusal = dialog.get_by_text(
-        "Lobby Display in this project uses this device and is not paused. Pause it on its "
-        "device page, or finish this audit and start a new one, which pauses it."
+        "Lobby Display in this project uses this device and is not paused. Cancel this audit "
+        "and start a new one, which pauses it."
     )
     expect(refusal).to_be_visible(timeout=EXPECT_TIMEOUT)
     expect(dialog.get_by_role("button", name="Download report so far")).to_be_disabled()

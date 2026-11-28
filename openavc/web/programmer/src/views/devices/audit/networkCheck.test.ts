@@ -10,8 +10,8 @@ vi.mock("../../../api/auditClient", () => ({
 }));
 
 const REFUSED =
-  "Lobby Display in this project uses this device and is not paused. Pause it on its device " +
-  "page, or finish this audit and start a new one, which pauses it.";
+  "Lobby Display in this project uses this device and is not paused. Cancel this audit and " +
+  "start a new one, which pauses it.";
 
 function session(status: "idle" | "running"): AuditSessionState {
   return {

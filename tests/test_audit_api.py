@@ -260,8 +260,8 @@ async def test_connecting_is_not_refused_for_a_device_no_driver_runs(wired, monk
 
 
 SHARED_SENTENCE = (
-    "Lobby Display in this project uses this device and is not paused. Pause it on its "
-    "device page, or finish this audit and start a new one, which pauses it."
+    "Lobby Display in this project uses this device and is not paused. Cancel this audit "
+    "and start a new one, which pauses it."
 )
 
 
