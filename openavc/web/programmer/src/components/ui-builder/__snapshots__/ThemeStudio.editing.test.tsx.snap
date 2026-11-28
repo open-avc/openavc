@@ -1067,16 +1067,14 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
 
 exports[`the preview > draws the gallery page with its demo values 2`] = `
 {
-  "gallery.btn_active": true,
   "gallery.fader": -6,
   "gallery.gauge": 72,
-  "gallery.led_off": false,
   "gallery.led_on": true,
   "gallery.list": "p2",
   "gallery.meter": -8,
-  "gallery.route.Conf": "PC",
-  "gallery.route.Main": "Cam 1",
-  "gallery.route.Stream": "Doc",
+  "gallery.route.1": 1,
+  "gallery.route.2": 2,
+  "gallery.route.3": 3,
   "gallery.select": "hdmi2",
   "gallery.slider": 65,
   "gallery.text": "Conference Room A",

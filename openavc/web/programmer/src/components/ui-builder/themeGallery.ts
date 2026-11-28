@@ -5,7 +5,8 @@
  * to a control's shape (its options, its sizes, how a matrix lists its routes)
  * is made here, beside the demo state: a control shows a demo value only where
  * its binding's key, or a matrix destination's route key, is one
- * `GALLERY_DEMO_STATE` sets.
+ * `GALLERY_DEMO_STATE` sets, and themeGallery.test.ts holds the demo state to
+ * exactly the keys the controls read.
  */
 import type { UIPage, UIElement, Placement } from "../../api/types";
 import { REM_BASE_PX } from "./uiBuilderHelpers";
@@ -246,9 +247,7 @@ export function galleryPage(): UIPage {
 
 /** The state the gallery's controls show. */
 export const GALLERY_DEMO_STATE: Record<string, unknown> = {
-  "gallery.btn_active": true,
   "gallery.led_on": true,
-  "gallery.led_off": false,
   "gallery.slider": 65,
   "gallery.select": "hdmi2",
   "gallery.text": "Conference Room A",
@@ -256,7 +255,9 @@ export const GALLERY_DEMO_STATE: Record<string, unknown> = {
   "gallery.meter": -8,
   "gallery.fader": -6,
   "gallery.list": "p2",
-  "gallery.route.Main": "Cam 1",
-  "gallery.route.Conf": "PC",
-  "gallery.route.Stream": "Doc",
+  // Each destination's route key, set to the value of the source it shows:
+  // Main from Cam 1, Conf from PC, Stream from Doc.
+  "gallery.route.1": 1,
+  "gallery.route.2": 2,
+  "gallery.route.3": 3,
 };
