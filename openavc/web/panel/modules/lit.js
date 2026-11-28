@@ -13,6 +13,14 @@
  *
  * No control's definition is read here: the caller hands over the control's
  * own style.
+ *
+ * How a colour is read (hex and rgb()/rgba(), `rgbChannels`) and its WCAG
+ * relative luminance are this module's. The server reads a theme's page
+ * background the same way to call the theme light or dark (core/themes.py),
+ * and the Theme Studio's contrast checks read colours the same way
+ * (colorUtils.ts). Neither can import this module, so both are held to it over
+ * one colour list (tests/fixtures/theme_colour_reads.json) by
+ * tests/test_theme_rule.py and tests/test_builder_paint_mirror.py.
  */
 
 /** The dark text colour, and its relative luminance (worked out, not typed in). */
