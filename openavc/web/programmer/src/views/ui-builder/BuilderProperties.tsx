@@ -18,8 +18,9 @@ export interface BuilderPropertiesProps {
   page: UIPage | null;
   masters: MasterElement[];
   project: ProjectConfig;
-  /** The theme the project draws (`id`), its defaults and the theme list. */
-  theme: { id: string; defaults: ThemeDefaults; themes: ThemeSummary[] };
+  /** The theme the project draws (`id`), its defaults (and as the theme holds
+   *  them, `ownDefaults`) and the theme list. */
+  theme: { id: string; defaults: ThemeDefaults; ownDefaults: ThemeDefaults; themes: ThemeSummary[] };
   /** What the theme list chooses with; none while the Theme Studio is open. */
   onThemeChange: ((id: string) => void) | undefined;
   onOpenStylesheet: () => void;
@@ -55,6 +56,7 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
         page={page}
         project={project}
         themeDefaults={theme.defaults}
+        themeOwnDefaults={theme.ownDefaults}
         themes={theme.themes}
         currentThemeId={theme.id}
         onThemeChange={onThemeChange}

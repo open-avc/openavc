@@ -11,18 +11,30 @@ change to either side alone fails here.
   ``web/panel/modules/lit.js`` (the panel's lit look), over
   ``tests/fixtures/theme_colour_reads.json``, the corpus the server's copy
   (``core/themes.py``) is held to in ``test_theme_rule.py``.
+- The Style section's Shadow picker and the swatch under it:
+  ``shadowSwatch.ts`` against ``paint.js``'s ``SHADOW_PRESETS`` and its glow,
+  over the style the panel paints a control with (``theme.js`` ``styleFor``:
+  the theme's own defaults for its type, the control's style over them). The
+  panel writes rem and the swatch px, at the panel's reference rem.
+- The warning that a stylesheet class takes over what a control's look draws:
+  ``customCssHelpers.ts``'s ``FEEDBACK_STYLE_KEYS`` against the CSS property
+  ``paint.js``'s ``applyStyle`` writes each key to, found by painting every
+  key it reads, and against what the panel says a look writes
+  (``clearStateColours``).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from openavc.ui.control_minimums import REM_BASE_PX
 from tests import gates
 
 OPENAVC_ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +46,44 @@ NODE_MODULES = PROGRAMMER / "node_modules"
 COLOURS = json.loads(
     (OPENAVC_ROOT / "tests" / "fixtures" / "theme_colour_reads.json").read_text(encoding="utf-8")
 )["colours"]
+
+
+#: A key the Builder holds as undefined: the saved project leaves it out.
+UNDEFINED = {"$undefined": True}
+
+#: Shadows beyond one per name, which the harness adds for every name either
+#: side knows. Each is the theme's own defaults for the control's type, and the
+#: control's style.
+SHADOW_CASES = [
+    # A glow in the control's own text colour, at full strength.
+    {"theme": {}, "own": {"box_shadow": "glow", "text_color": "#ff8800"}},
+    # A glow in the theme's text colour for the type, which the control's covers.
+    {"theme": {"text_color": "#e0e0e0"}, "own": {"box_shadow": "glow"}},
+    {"theme": {"text_color": "#e0e0e0"}, "own": {"box_shadow": "glow", "text_color": "#ff8800"}},
+    # A text colour cleared in the Builder leaves the theme's.
+    {"theme": {"text_color": "#e0e0e0"}, "own": {"box_shadow": "glow", "text_color": UNDEFINED}},
+    # The theme names the glow and the control a colour.
+    {"theme": {"box_shadow": "glow"}, "own": {"text_color": "#ff8800"}},
+    # An empty text colour is none.
+    {"theme": {}, "own": {"box_shadow": "glow", "text_color": ""}},
+    # Any other value is CSS, written as it is.
+    {"theme": {}, "own": {"box_shadow": "0 0 3px #ff0000"}},
+    # None drawn.
+    {"theme": {}, "own": {"box_shadow": "none"}},
+    {"theme": {}, "own": {"box_shadow": ""}},
+    {"theme": {}, "own": {}},
+]
+
+_LENGTH = re.compile(r"(-?\d*\.?\d+)(rem|px)")
+
+
+def _in_px(css: str | None) -> str | None:
+    """A shadow with every length in px, to a tenth: the panel's rem at the reference rem."""
+    if css is None:
+        return None
+    return _LENGTH.sub(
+        lambda m: f"{float(m[1]) * (REM_BASE_PX if m[2] == 'rem' else 1):.1f}px", css
+    )
 
 
 def _toolchain_reason() -> str | None:
@@ -50,7 +100,7 @@ def painted(tmp_path_factory) -> dict:
     if reason:
         gates.skip_or_fail(gates.NODE, reason)
     cases = tmp_path_factory.mktemp("builder-paint-mirror") / "cases.json"
-    cases.write_text(json.dumps({"colours": COLOURS}), encoding="utf-8")
+    cases.write_text(json.dumps({"colours": COLOURS, "shadows": SHADOW_CASES}), encoding="utf-8")
     proc = subprocess.run(
         ["node", str(HARNESS), str(PANEL_MODULES), str(UI_BUILDER), str(cases)],
         capture_output=True,
@@ -93,3 +143,70 @@ def test_the_corpus_lights_both_ways(painted):
     """Parity over colours that all pick the same text passes for free."""
     picked = {read["panel"]["text"] for read in painted["colours"] if read["panel"]}
     assert picked == {"#111111", "#ffffff"}
+
+
+# --- The shadow picker and its swatch -----------------------------------------
+
+
+def test_the_shadow_picker_offers_the_panels_shadows(painted):
+    shadow = painted["shadow"]
+    assert set(shadow["choices"]) == set(shadow["presets"]) | {"glow"}, (
+        "the Builder's Shadow picker and the panel's named shadows have drifted: "
+        f"picker {sorted(shadow['choices'])}, panel {sorted(shadow['presets'])} and its glow"
+    )
+
+
+def test_the_shadow_swatch_draws_what_the_panel_draws(painted):
+    differ = [
+        (case["theme"], case["own"], case["panel"], case["builder"])
+        for case in painted["shadow"]["cases"]
+        if _in_px(case["panel"]) != _in_px(case["builder"])
+    ]
+    assert not differ, "the swatch and the panel draw a shadow differently " \
+        "(theme defaults, control's style, panel, swatch):\n" + "\n".join(map(repr, differ))
+
+
+def test_the_shadow_cases_draw_each_kind(painted):
+    """The cases reach every branch: a named shadow, the glow in a colour and
+    in the fallback, CSS as it is, and none."""
+    drawn = [case["panel"] for case in painted["shadow"]["cases"]]
+    assert None in drawn
+    assert any(d and d.startswith("0 0 0.8571rem #") for d in drawn)
+    assert any(d and "rgba(33,150,243,0.5)" in d for d in drawn)
+    assert "0 0 3px #ff0000" in drawn
+
+
+# --- What a class takes over from a look ---------------------------------------
+
+
+def test_each_key_the_warning_names_lands_where_the_panel_paints_it(painted):
+    panel = painted["feedback"]["panel"]
+    wrong = {
+        key: {"warning": entry["prop"], "panel": panel.get(key, "never read")}
+        for key, entry in painted["feedback"]["builder"].items()
+        if entry["prop"] not in panel.get(key, [])
+    }
+    assert not wrong, (
+        "the stylesheet-class warning names a style key's CSS property where the "
+        f"panel does not paint it: {wrong}"
+    )
+
+
+def test_the_warning_names_everything_the_panel_says_a_look_writes(painted):
+    clears = painted["feedback"]["clears"]
+    named = {entry["prop"] for entry in painted["feedback"]["builder"].values()}
+    assert clears, "clearStateColours cleared nothing: the harness is stale"
+    missing = sorted(set(clears) - named)
+    assert not missing, (
+        f"the panel clears {missing} before a look paints, so a look writes it, and "
+        "the stylesheet-class warning (FEEDBACK_STYLE_KEYS) does not name it"
+    )
+
+
+def test_every_key_the_panel_paints_was_found(painted):
+    """The harness found the keys by painting: a key read only behind another
+    (a border's colour, behind its width) is found too."""
+    panel = painted["feedback"]["panel"]
+    assert len(panel) >= 25, sorted(panel)
+    assert panel["border_color"] == ["border-color"]
+    assert panel["bg_color"] == ["background-color"]

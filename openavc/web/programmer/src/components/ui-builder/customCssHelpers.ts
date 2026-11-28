@@ -217,9 +217,11 @@ export function toggleCssClass(
 
 /**
  * The style keys a control's own feedback can write, and the CSS property each
- * one lands on. Mirrors what `applyStyle` in the panel's modules/paint.js does with them.
+ * one lands on: what `applyStyle` in the panel's modules/paint.js does with them.
+ * It covers at least what the panel says a look writes (`clearStateColours`).
+ * Both held to the panel by tests/test_builder_paint_mirror.py.
  */
-const FEEDBACK_STYLE_KEYS: Record<string, { prop: string; label: string }> = {
+export const FEEDBACK_STYLE_KEYS: Readonly<Record<string, { prop: string; label: string }>> = {
   bg_color: { prop: "background-color", label: "background" },
   text_color: { prop: "color", label: "text color" },
   border_color: { prop: "border-color", label: "border color" },

@@ -41,6 +41,15 @@ describe("useBuilderTheme", () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/themes/luxury");
   });
 
+  // The defaults the panel merges under a control's style are the theme's own,
+  // not the stylesheet colours `defaults` fills in for the Properties panel.
+  it("returns each type's defaults as the theme holds them", async () => {
+    answer({ variables: { button_text: "#cccccc" }, element_defaults: { label: { text_color: "#e0e0e0" } } });
+    const { result } = renderHook(() => useBuilderTheme({ theme_id: "dark-default" }));
+    await waitFor(() => expect(result.current.ownDefaults).toEqual({ label: { text_color: "#e0e0e0" } }));
+    expect(result.current.defaults.button?.text_color).toBe("#cccccc");
+  });
+
   it("returns no variables for a theme the server does not have", async () => {
     answer({ variables: { accent: "#D4AF37" } });
     const { result, rerender } = renderHook(({ id }) => useBuilderTheme(useMemo(() => ({ theme_id: id }), [id])), { initialProps: { id: "luxury" } });

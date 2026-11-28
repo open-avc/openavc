@@ -240,8 +240,10 @@ export function blankThemeId(settings: ThemeChoice): string {
  * same theme id with changed contents), and, both of them, when a saved theme
  * changed on the server (`themes.changed`: another tab, the assistant, a
  * project replaced). From it, each control type's defaults, with the
- * project's settings painted over the theme as the panel paints them, and the
- * theme's own variables, as saved. A theme that cannot be read shows the
+ * project's settings painted over the theme as the panel paints them, each
+ * type's defaults as the theme holds them (`ownDefaults`, which the panel merges
+ * under a control's style: theme.js `styleFor`), and the theme's own variables,
+ * as saved. A theme that cannot be read shows the
  * defaults of the panel's fallback for it, and its variables are null, as
  * they are until the first read answers (no defaults until then). `id` is the
  * theme read.
@@ -270,7 +272,13 @@ export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
     () => (theme === undefined ? {} : effectiveThemeDefaults(theme, settings)),
     [theme, settings],
   );
+  // Each type's defaults as the theme holds them, before the stylesheet's
+  // colours are filled in: what the panel merges under a control's style.
+  const ownDefaults = useMemo(
+    () => (namedValues(theme?.element_defaults) ?? {}) as ThemeDefaults,
+    [theme],
+  );
   const variables = useMemo(() => (theme ? theme.variables ?? {} : null), [theme]);
   const refetch = useCallback(() => setFetchKey((k) => k + 1), []);
-  return { id: themeId, themes, loadThemes, defaults, variables, refetch };
+  return { id: themeId, themes, loadThemes, defaults, ownDefaults, variables, refetch };
 }

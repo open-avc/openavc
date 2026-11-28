@@ -48,6 +48,9 @@ interface PropertiesPanelProps {
   page: UIPage | null;
   project: ProjectConfig;
   themeDefaults?: Record<string, Record<string, unknown>>;
+  /** Each type's defaults as the theme holds them, which the panel merges
+   *  under a control's style (the shadow swatch's glow reads its text colour). */
+  themeOwnDefaults?: Record<string, Record<string, unknown>>;
   themes?: ThemeSummary[];
   /** The theme the project draws, which the theme list marks (builderTheme.ts projectThemeId). */
   currentThemeId?: string;
@@ -91,6 +94,7 @@ export function PropertiesPanel({
   page,
   project,
   themeDefaults,
+  themeOwnDefaults,
   themes,
   currentThemeId,
   onThemeChange,
@@ -125,6 +129,7 @@ export function PropertiesPanel({
         page={page}
         project={project}
         themeDefaults={themeDefaults}
+        themeOwnDefaults={themeOwnDefaults}
         onChange={onMasterElementChange || (() => {})}
         onRename={onRenameElement}
         onDemote={onDemoteMaster || (() => {})}
@@ -430,6 +435,7 @@ export function PropertiesPanel({
           element={element}
           onChange={handleChange}
           themeDefaults={styleDefaults}
+          themeOwnDefaults={themeOwnDefaults?.[element.type]}
           stylesheetClasses={stylesheetClasses}
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}
@@ -452,6 +458,7 @@ function MasterElementProperties({
   page,
   project,
   themeDefaults,
+  themeOwnDefaults,
   onChange,
   onRename,
   onDemote,
@@ -463,6 +470,7 @@ function MasterElementProperties({
   page: UIPage;
   project: ProjectConfig;
   themeDefaults?: Record<string, Record<string, unknown>>;
+  themeOwnDefaults?: Record<string, Record<string, unknown>>;
   onChange: (elementId: string, patch: Partial<MasterElement>) => void;
   onRename?: (oldId: string, newId: string) => void;
   onDemote: (elementId: string) => void;
@@ -594,6 +602,7 @@ function MasterElementProperties({
           element={masterElement}
           onChange={handleElementChange}
           themeDefaults={withTextDefault(themeDefaults?.[masterElement.type], textDefaultRem)}
+          themeOwnDefaults={themeOwnDefaults?.[masterElement.type]}
           stylesheetClasses={stylesheetClasses}
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}

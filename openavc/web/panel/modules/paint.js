@@ -21,6 +21,13 @@
  * per key, and zero is one for some keys and not others (`STYLE_WRITERS`).
  * Adding a style key the panel draws is one row there, in the order it is
  * written.
+ *
+ * The UI Builder carries copies of three things here, since it cannot import
+ * this module: the shadows (its Shadow picker and swatch), the CSS property
+ * each key a look may write lands on, and what a look writes
+ * (`clearStateColours`), for its warning that a stylesheet class takes over
+ * a colour a control's look draws (customCssHelpers.ts). They are run beside
+ * this module and held to it by tests/test_builder_paint_mirror.py.
  */
 import { assetUrl } from './base_path.js';
 import { pct as numberOr } from './layout.js';
@@ -228,8 +235,12 @@ function paintBorder(node, style) {
     if (style.border_color) node.style.borderColor = style.border_color;
 }
 
-/** The named shadows; any other value is written as CSS. */
-const SHADOW_PRESETS = {
+/**
+ * The named shadows; any other value is written as CSS. The Builder's Shadow
+ * picker and its swatch copy these and the glow (shadowSwatch.ts), held to
+ * them by tests/test_builder_paint_mirror.py.
+ */
+export const SHADOW_PRESETS = {
     sm: '0 0.1429rem 0.2857rem rgba(0,0,0,0.2)',
     md: '0 0.2857rem 0.5714rem rgba(0,0,0,0.3)',
     lg: '0 0.5714rem 1.1429rem rgba(0,0,0,0.4)',

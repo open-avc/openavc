@@ -575,7 +575,7 @@ The **Icon Picker** in the properties panel lets you search and preview Lucide i
 The **Style** section has subsections for fine-grained control over element appearance:
 
 - **Border**: width, color, and style (solid, dashed, dotted, etc.)
-- **Shadow**: presets: `sm`, `md`, `lg`, `glow`, `inset`
+- **Shadow**: presets: `sm`, `md`, `lg`, `glow`, `inset`. A glow is drawn in the element's text color: its own, or the theme's text color for that kind of element. When neither sets one (a plain button, in every built-in theme), it glows blue. The swatch under the picker shows the shadow the panel draws.
 - **Gradient**: two-color linear gradient (start color, end color, direction)
 - **Padding**: all sides, or horizontal/vertical independently
 - **Font Size**: the size of the element's text, in pixels on the reference panel. Every piece of text inside a control follows it: a keypad's keys and display, a fader's scale and readout, a matrix's tiles and column numbers. Leave it empty to use the panel's default, shown grayed in the box; that number is the size the panel is drawing. A gauge's readout is the one exception: it is sized to its dial.

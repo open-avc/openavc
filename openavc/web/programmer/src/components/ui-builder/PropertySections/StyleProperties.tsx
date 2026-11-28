@@ -6,6 +6,7 @@ import {
   invalidCssClassNames,
   toggleCssClass,
 } from "../customCssHelpers";
+import { panelStyle, SHADOW_CHOICES, shadowCss } from "../shadowSwatch";
 import { AssetPicker } from "../AssetPicker";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
 
@@ -13,6 +14,9 @@ interface StylePropertiesProps {
   element: UIElement;
   onChange: (patch: Partial<UIElement>) => void;
   themeDefaults?: Record<string, unknown>;
+  /** The theme's defaults for this type as the theme holds them, which the
+   *  panel merges under the control's style (the glow's text colour). */
+  themeOwnDefaults?: Record<string, unknown>;
   /** Class names the project stylesheet defines, offered as chips to pick from. */
   stylesheetClasses?: string[];
   /** The stylesheet itself, to tell when a class takes over a look the control draws. */
@@ -21,24 +25,18 @@ interface StylePropertiesProps {
   onOpenStylesheet?: () => void;
 }
 
-// Shadow presets (must match the panel's modules/paint.js: SHADOW_PRESETS, and paintShadow's glow)
-const SHADOW_PRESETS: Record<string, string> = {
-  sm: "0 2px 4px rgba(0,0,0,0.2)",
-  md: "0 4px 8px rgba(0,0,0,0.3)",
-  lg: "0 8px 16px rgba(0,0,0,0.4)",
-  glow: "0 0 12px rgba(138,180,147,0.5)",
-  inset: "inset 0 2px 4px rgba(0,0,0,0.3)",
-};
-
 export function StyleProperties({
   element,
   onChange,
   themeDefaults,
+  themeOwnDefaults,
   stylesheetClasses = [],
   customCss = "",
   onOpenStylesheet,
 }: StylePropertiesProps) {
   const style = element.style || {};
+  // The shadow the panel draws for the shadow this control names.
+  const shadowSwatch = style.box_shadow ? shadowCss(panelStyle(themeOwnDefaults, style)) : null;
 
   // Measurements are typed in px and stored in rem — the panel's own unit, so
   // a 24px label stays 24px on the reference panel and scales from there. A raw
@@ -486,23 +484,21 @@ export function StyleProperties({
           style={{ flex: 1, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
         >
           <option value="">{themeDefaults?.box_shadow ? `Theme (${themeDefaults.box_shadow})` : "None"}</option>
-          <option value="sm">Small</option>
-          <option value="md">Medium</option>
-          <option value="lg">Large</option>
-          <option value="glow">Glow (uses text color)</option>
-          <option value="inset">Inset</option>
+          {SHADOW_CHOICES.map((choice) => (
+            <option key={choice.value} value={choice.value}>{choice.label}</option>
+          ))}
           <option value="none">None</option>
         </select>
       </StyleRow>
 
       {/* Shadow preview */}
-      {!!(style.box_shadow && style.box_shadow !== "none" && style.box_shadow !== "") && (
+      {shadowSwatch && (
         <div
           style={{
             height: 28,
             borderRadius: 6,
             background: "var(--bg-surface)",
-            boxShadow: SHADOW_PRESETS[style.box_shadow as string] || String(style.box_shadow),
+            boxShadow: shadowSwatch,
             border: "1px solid var(--border-color)",
           }}
         />
