@@ -782,7 +782,7 @@ The Theme section of the Properties panel, shown while no control is selected, h
 | **Luxury** | Rich dark tones for high-end installations |
 | **Minimal** | Stripped-back design with subtle colors |
 
-Select a theme to apply it immediately. The canvas preview updates in real time.
+Select a theme to apply it immediately. The canvas preview updates in real time. Choosing a theme clears the project's own Accent Color, Font Family and theme overrides, which were set for the theme before, so the new theme draws as it was designed. A theme the AI assistant applies clears them the same way.
 
 To customize a theme, open the **Theme Studio** (click the paint brush icon in the toolbar). The studio lets you tweak any theme and save it as a custom theme. All custom themes travel with the project when you save it to the library, duplicate it, export a project bundle, or create a backup. You can also export an individual theme as an `.avctheme` file and share it across projects or installations.
 
@@ -959,6 +959,8 @@ Add visual polish to your panel with page transitions and element animations. Co
 
 The **Theme Studio** opens as a full-screen editor with three columns: a theme picker on the left, the editor in the center, and a live preview on the right.
 
+The Studio edits the theme itself, so the preview leaves out the project's own Accent Color, Font Family and theme overrides. While the project sets any of them, a banner above the editor names them: the panel draws them over the theme, so it will not match the editor until they are cleared. **Clear overrides** removes them.
+
 ### Theme picker
 
 Visual cards show a mini panel mockup rendered with each theme's actual colors and font. Click a card to switch themes. Hover any card and click the copy icon to duplicate it as a custom theme. Built-in themes are read-only; duplicating one creates an editable custom copy.
@@ -994,7 +996,7 @@ A built-in WCAG accessibility checker evaluates text-on-background contrast for 
 
 ### Saving
 
-- **Save Changes** (custom themes): overwrites the theme file.
+- **Save Changes** (custom themes): overwrites the theme file, and clears the project's Accent Color, Font Family and theme overrides so the panel draws the theme as you saved it.
 - **Save as Custom**: duplicates the current theme as an editable copy.
 - **Discard**: reverts all edits to the last saved state.
 - **Export/Import**: download themes as `.avctheme` files or import them from other installations.
