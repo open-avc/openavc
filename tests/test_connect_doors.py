@@ -329,13 +329,15 @@ async def test_a_setup_actions_reconnect_that_closes_during_start_up_says_why(dm
     driver.plan = [REFUSED_AT_START_UP]
     await dm.begin_setup("dev", driver)
     try:
-        with pytest.raises(ConnectionError) as raised:
+        with pytest.raises(ConnectionFaultError) as raised:
             await dm.reconnect_in_place("dev", driver)
     finally:
         await dm.end_setup("dev", driver)
         await dm._cancel_reconnect("dev")
+    # Typed, as a connect that raised the refusal itself would be: a handler
+    # that defers a plain connection failure still stops on this one.
+    assert raised.value.fault_code == AUTH_FAILED
     assert str(raised.value) == "Login rejected"
-    assert dm.state.get("device.dev.offline_reason") == AUTH_FAILED
 
 
 async def test_a_device_handed_back_to_the_retry_reads_as_retrying(dm, lines):

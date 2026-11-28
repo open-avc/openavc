@@ -32,7 +32,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from openavc.core.connection_fault import TRANSPORT_DISCONNECTED, default_fault_message
+from openavc.core.connection_fault import (
+    DRIVER_FAULT_CODES, TRANSPORT_DISCONNECTED, ConnectionFaultError, default_fault_message,
+)
 from openavc.core.device_errors import DeviceNotFoundError
 from openavc.core.device_records import DRIVER_FAILED, SETTINGS_FAILED
 from openavc.core.device_settle import (
@@ -179,7 +181,8 @@ class DeviceManualReconnectMixin:
         failure publishes ``connected`` and why (the card says it at once,
         and ``end_setup`` reads a refused login there), then raises: what
         the connect raised, or, for a connection that closed before the
-        device came up, a :class:`ConnectionFaultError` with the reason. The
+        device came up, a :class:`ConnectionFaultError` with the card's
+        reason (a plain ``ConnectionError`` for a code no driver may name). The
         queue then waits for the next connect. A bridge-routed device whose
         bridge is down is not a failure: it waits on its bridge.
         :class:`DeviceNotFoundError` when the device no longer runs that
@@ -204,7 +207,10 @@ class DeviceManualReconnectMixin:
 
     def _closed_before_up(self, device_id: str) -> ConnectionError:
         """What a setup action's reconnect raises when the connection closed
-        before the device came up: the sentence its card now gives."""
-        detail = self.state.get(f"device.{device_id}.offline_detail")
+        before the device came up: the fault its card now gives, typed as a
+        connect that raised it would be when a driver may name that code."""
         code = self.state.get(f"device.{device_id}.offline_reason") or TRANSPORT_DISCONNECTED
-        return ConnectionError(detail or default_fault_message(code))
+        message = self.state.get(f"device.{device_id}.offline_detail") or default_fault_message(code)
+        if code in DRIVER_FAULT_CODES:
+            return ConnectionFaultError(message, code=code)
+        return ConnectionError(message)

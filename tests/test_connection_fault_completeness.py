@@ -10,7 +10,7 @@ rather than loudly:
   reading its socket would tell the integrator "the connection dropped, retrying"
   — the one sentence that sends them to look at the network instead of the
   device. No exception, no log line, just the wrong answer forever.
-* A code missing from ``_DRIVER_FAULT_CODES`` cannot be raised at all:
+* A code missing from ``DRIVER_FAULT_CODES`` cannot be raised at all:
   ``ConnectionFaultError`` rejects it at construction. That one is loud, but only
   if some test actually raises it, and a brand-new code has no callers yet.
 * A code whose message is the fallback's by copy-paste is invisible either way.
@@ -73,14 +73,14 @@ def test_the_codes_a_driver_may_claim_are_the_ones_it_can_detect():
     and a driver is never the one to declare it. Pinning the set here means
     widening it is a decision somebody makes on purpose.
     """
-    assert cf.TLS_CERT_UNTRUSTED not in cf._DRIVER_FAULT_CODES
+    assert cf.TLS_CERT_UNTRUSTED not in cf.DRIVER_FAULT_CODES
     for internal in _INTERNAL_ONLY:
-        assert internal not in cf._DRIVER_FAULT_CODES, (
+        assert internal not in cf.DRIVER_FAULT_CODES, (
             f"{internal} is raised by the platform, not claimed by a driver"
         )
 
 
-@pytest.mark.parametrize("code", sorted(cf._DRIVER_FAULT_CODES))
+@pytest.mark.parametrize("code", sorted(cf.DRIVER_FAULT_CODES))
 def test_each_code_answers_both_of_the_questions_asked_of_it(code):
     """The two things the platform asks a code at runtime: what do I tell the
     integrator, and do I keep retrying. Neither may raise or come back empty."""
@@ -89,7 +89,7 @@ def test_each_code_answers_both_of_the_questions_asked_of_it(code):
     assert isinstance(cf.is_permanent_fault(code), bool)
 
 
-@pytest.mark.parametrize("code", sorted(cf._DRIVER_FAULT_CODES))
+@pytest.mark.parametrize("code", sorted(cf.DRIVER_FAULT_CODES))
 def test_each_code_can_actually_be_raised(code):
     """ConnectionFaultError validates its code against the frozenset, so this
     is what proves a newly added constant was wired in rather than just named."""

@@ -74,7 +74,7 @@ class ConnectionFault:
 # knows whether the bridge is up, and never raised from inside a driver. So is
 # driver_failed: a driver that raised while being set up has no instance to
 # raise anything from.
-_DRIVER_FAULT_CODES = frozenset({
+DRIVER_FAULT_CODES: frozenset[str] = frozenset({
     AUTH_FAILED,
     CONNECTION_REFUSED,
     UNREACHABLE,
@@ -419,10 +419,10 @@ class ConnectionFaultError(ConnectionError):
     """
 
     def __init__(self, message: str = "", *, code: str):
-        if code not in _DRIVER_FAULT_CODES:
+        if code not in DRIVER_FAULT_CODES:
             raise ValueError(
                 f"Unknown connection-fault code {code!r}. Valid codes: "
-                f"{', '.join(sorted(_DRIVER_FAULT_CODES))}"
+                f"{', '.join(sorted(DRIVER_FAULT_CODES))}"
             )
         super().__init__(message)
         self.fault_code = code
