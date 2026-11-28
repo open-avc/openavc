@@ -92,7 +92,7 @@ const fire = (type) => { for (const fn of listeners[type] || []) fn(); };
 const clock = { now: 1000000 };
 let open = false;
 let told = 0;
-const stop = watchForPerson(target, () => { if (open) told += 1; return open; }, () => clock.now);
+const watch = watchForPerson(target, () => { if (open) told += 1; return open; }, () => clock.now);
 const seen = [];
 fire('pointerdown'); seen.push(told);                       // the socket is shut: not told
 open = true;
@@ -102,7 +102,10 @@ fire('keydown'); fire('wheel'); seen.push(told);            // within the minute
 clock.now += 1;
 fire('wheel'); seen.push(told);                             // the minute is up: told again
 fire('pointermove'); fire('mousemove'); seen.push(told);    // a pointer moving is nobody's word
-stop();
+clock.now += PERSON_HERE_EVERY_MS;
+watch.seen(); seen.push(told);                              // a person the page saw some other way
+watch.seen(); seen.push(told);                              // within the minute: not again
+watch.stop();
 clock.now += PERSON_HERE_EVERY_MS;
 fire('pointerdown'); seen.push(told);                       // stopped
 console.log(JSON.stringify(seen));
@@ -117,4 +120,4 @@ def test_the_panels_watch_tells_once_a_minute_and_retries_a_note_that_did_not_le
         capture_output=True, text=True, timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [0, 1, 1, 2, 2, 2]
+    assert json.loads(proc.stdout) == [0, 1, 1, 2, 2, 3, 3, 3]

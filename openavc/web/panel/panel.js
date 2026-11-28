@@ -606,15 +606,16 @@ class PanelApp {
     /** Somebody touching or typing on a panel opened through Remote Access
      *  says so to the session (modules/person_here.js). The Builder's canvas
      *  and Preview hand it to the Programmer that frames them, which says it
-     *  for both; a panel on the system's own address says nothing. */
+     *  for both; a panel on the system's own address says nothing. A control
+     *  in a frame counts too, through the frames' noteActivity. */
     _watchForPerson() {
         if (this.embedded) {
-            this._stopWatchingForPerson = watchForPerson(window, () => {
+            this._personWatch = watchForPerson(window, () => {
                 this._postToParent({ type: PERSON_HERE_TO_BUILDER });
                 return true;
             });
         } else if (inRemoteSession()) {
-            this._stopWatchingForPerson = watchForPerson(window, () => this.send({ type: PERSON_HERE }));
+            this._personWatch = watchForPerson(window, () => this.send({ type: PERSON_HERE }));
         }
     }
 
@@ -2367,7 +2368,11 @@ class PanelApp {
             get frameStatus() { return app._frameStatus; },
             send: (msg) => app.send(msg),
             touched: (elementId) => { app._lastTouchedElementId = elementId; },
-            noteActivity: (iframe) => { if (app._frameHasFocus(iframe)) app.resetIdleTimer(); },
+            noteActivity: (iframe) => {
+                if (!app._frameHasFocus(iframe)) return;
+                app.resetIdleTimer();
+                app._personWatch?.seen();
+            },
             fetchToken: (pluginId) => app._fetchPluginExtToken(pluginId),
             postToParent: (msg) => app._postToParent(msg),
             themedStyle: (type, style) => app.theme.styleFor(type, style),

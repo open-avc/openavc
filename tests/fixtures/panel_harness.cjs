@@ -5361,7 +5361,7 @@ const tests = {
                     window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }));
                     window.dispatchEvent(new window.Event('mousemove'));
                 } finally {
-                    if (app._stopWatchingForPerson) app._stopWatchingForPerson();
+                    if (app._personWatch) app._personWatch.stop();
                 }
             });
             return { sent, posted };
@@ -5377,6 +5377,29 @@ const tests = {
         assert(framed.sent.length === 0, 'a framed panel sends nothing on its socket');
         assert(JSON.stringify(framed.posted) === JSON.stringify([{ type: 'openavc:person-here' }]),
             `a framed panel tells the Programmer once, got ${JSON.stringify(framed.posted)}`);
+
+        // A person working inside a control the panel hosts (a custom control,
+        // a plugin panel) reaches no listener out here; the frame's message
+        // counts while that frame has focus, as it does for the idle timer.
+        const viaFrame = async (focused) => {
+            const sent = [];
+            await atPath('/tunnel/t1/panel/', async () => {
+                const app = mkApp();
+                app.ws = { readyState: 1, send: (raw) => sent.push(JSON.parse(raw)), close() {} };
+                app._frameHasFocus = () => focused;
+                app._watchForPerson();
+                try {
+                    app._frameHost().noteActivity({});
+                } finally {
+                    app._personWatch.stop();
+                }
+            });
+            return sent;
+        };
+        const focusedFrame = await viaFrame(true);
+        assert(JSON.stringify(focusedFrame) === JSON.stringify([{ type: 'person.here' }]),
+            `a focused frame's message tells the session, got ${JSON.stringify(focusedFrame)}`);
+        assert((await viaFrame(false)).length === 0, "a frame without focus tells nothing");
     },
 
     async remote_session_the_case_files_closes() {

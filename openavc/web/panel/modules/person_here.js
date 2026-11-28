@@ -11,10 +11,14 @@
  * idle time from the last one.
  *
  * What counts is a touch, a click, a key or a scroll wheel, anywhere on the
- * page; the note goes at most once a minute, the first input after a quiet
- * minute sending it at once, so the session's last-used time is right to
- * within that minute. A note that could not leave (the socket was not open)
- * does not count as sent, and the next input tries again.
+ * page, and a person the page sees some other way (`seen`): a message from a
+ * control it hosts in a frame while that frame has focus, the rule the panel's
+ * idle timer already keeps (panel.js `_frameHost` noteActivity), since nothing
+ * done inside a frame reaches this window. The note goes at most once a
+ * minute, the first input after a quiet minute sending it at once, so the
+ * session's last-used time is right to within that minute. A note that could
+ * not leave (the socket was not open) does not count as sent, and the next
+ * input tries again.
  *
  * The rule worth knowing before changing anything here: the message's name,
  * the minute and the inputs are the Programmer's as well
@@ -41,7 +45,8 @@ export const PERSON_INPUTS = ['pointerdown', 'keydown', 'wheel'];
 /**
  * Watch `target` (a window) for a person's input and call `tell()` on it, at
  * most once a minute. `tell` answers whether the note left; one that did not
- * is tried again at the next input. Returns the function that stops watching.
+ * is tried again at the next input. Returns `seen`, for a person the page saw
+ * some other way (held to the same minute), and `stop`.
  */
 export function watchForPerson(target, tell, now = () => Date.now()) {
     let toldAt = null;
@@ -52,7 +57,8 @@ export function watchForPerson(target, tell, now = () => Date.now()) {
     };
     const options = { capture: true, passive: true };
     for (const type of PERSON_INPUTS) target.addEventListener(type, seen, options);
-    return () => {
+    const stop = () => {
         for (const type of PERSON_INPUTS) target.removeEventListener(type, seen, options);
     };
+    return { seen, stop };
 }
