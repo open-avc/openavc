@@ -3,12 +3,16 @@ read: the simulator validator's ``notifications`` check.
 
 A ``notifications:`` entry maps a state key to the message the simulator pushes
 when that key changes: one template for any value, or one per value. This reads
-the section's shape, each key and value key, and renders each template with the
-simulator's own renderer (``YAMLAutoSimulator._render_notification``, imported
-when a template is rendered) at a sample value, then asks the driver's response
-rules, as the runtime selects them, whether they read the message as pushed
-data (``reply_reading.ReplyRules.reads_pushed``). A template the renderer leaves a
-placeholder in is passed over: its message cannot be known here.
+the section's shape, each key and value key, and each ``{state.key}`` a
+template names, judged with ``template_handler.state_ref`` against the keys the
+simulated device holds; then renders each template with the simulator's own
+renderer (``YAMLAutoSimulator._render_notification``, imported when a template
+is rendered) at a sample value, from the simulator's starting state and in the
+device's own numbers, as the simulator sends it, and asks the driver's
+response rules, as the runtime selects them, whether they read the message as
+pushed data (``reply_reading.ReplyRules.reads_pushed``). A template the
+renderer leaves a placeholder in is passed over: its message cannot be known
+here.
 
 Whether a message can reach the driver at all is read from the declarations:
 the push types listed here, or a transport whose simulator pushes on its control
@@ -23,6 +27,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Container
 from typing import Any
 
 from openavc.drivers.compiled_protocol import state_var_default
@@ -30,6 +35,7 @@ from openavc.drivers.spec import is_value_type, transport_has
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.reply_reading import ReplyRules
+from openavc.simulator.template_handler import STATE_TOKEN, InWire, unheld_refs
 from openavc.simulator.validation_result import ValidationResult
 from openavc.simulator.validator_simulator import Simulated
 
@@ -45,17 +51,20 @@ def _default_for_type(var_def: dict) -> Any:
 
 
 def check_notifications(
-    result: ValidationResult, simulated: Simulated, driver_def: dict, known_keys: set[str],
+    result: ValidationResult, simulated: Simulated, driver_def: dict, known_keys: Container[str],
 ) -> None:
     """Validate the notifications: section (unsolicited push messages).
 
     Catches notification keys that aren't state keys (never fires), boolean
     value keys that can't match (lookup uses lowercase 'true'/'false'),
     {value} templates on boolean variables (emit Python's 'True'/'False'),
+    {state.X} references to keys the device does not hold (left literal),
     and templates whose output no driver response rule reads. ``simulated``
-    is the driver's ``simulator:`` section and the state the simulator
-    starts in, which a rule's ``only_when:`` gate is judged against; with no
-    state, every gate is open.
+    is the driver's ``simulator:`` section and the simulated device: the
+    state it starts in, which a rule's ``only_when:`` gate is judged against
+    and a template is rendered from (with no state, every gate is open and
+    the section's seeds are the state), and its conversion to the device's
+    own numbers.
     """
     notifications = simulated.section.get("notifications")
     if notifications is None:
@@ -79,7 +88,7 @@ def check_notifications(
     check = _NotificationCheck(
         result=result,
         state_vars=driver_def.get("state_variables", {}),
-        sim_initial=simulated.initial,
+        simulated=simulated,
         known_keys=known_keys,
         rules=ReplyRules.of(driver_def, effective_config(driver_def), simulated.starting_state),
     )
@@ -116,11 +125,17 @@ def _is_boolean_word(value: Any) -> bool:
 
 
 # A placeholder the renderer left in a message, which cannot be validated
-# statically. It follows the placeholders the simulator's renderer
-# (push_channels._render_notification) fills and leaves as written, so a new
-# placeholder form there is one here too. A brace followed by a quote is JSON,
-# not a placeholder, so a rendered JSON notification is still read below.
+# statically: a ``{state.key}`` the device does not hold at the start
+# (template_handler.STATE_TOKEN), or any other ``{name}``. It follows the
+# placeholders the simulator's renderer (push_channels._render_notification)
+# fills and leaves as written, so a new placeholder form there is one here
+# too. A brace followed by a quote is JSON, not a placeholder, so a rendered
+# JSON notification is still read below.
 _UNRESOLVED_PLACEHOLDER = re.compile(r"\{[a-zA-Z_][\w.]*(:[^}]*)?\}")
+
+
+def _left_a_placeholder(message: str) -> bool:
+    return bool(STATE_TOKEN.search(message) or _UNRESOLVED_PLACEHOLDER.search(message))
 
 
 @dataclasses.dataclass
@@ -131,8 +146,8 @@ class _NotificationCheck:
 
     result: ValidationResult
     state_vars: dict
-    sim_initial: dict
-    known_keys: set[str]
+    simulated: Simulated
+    known_keys: Container[str]
     rules: ReplyRules
 
     def entry(self, key: Any, value_map: Any) -> None:
@@ -163,6 +178,7 @@ class _NotificationCheck:
     def _template(self, key: Any, var_type: Any, trigger: str, template: str) -> None:
         """One template, under the value key that selects it (``*`` for any)."""
         self._value_key(key, var_type, trigger)
+        self._state_refs(key, template)
         if var_type == "boolean" and "{value}" in template:
             self.result.error(
                 "notifications",
@@ -172,7 +188,7 @@ class _NotificationCheck:
             )
             return
         if self.rules.any:
-            self._round_trip(key, var_type, trigger, template)
+            self._round_trip(key, trigger, template)
 
     def _value_key(self, key: Any, var_type: Any, trigger: str) -> None:
         """A value key the lookup can never select."""
@@ -192,32 +208,24 @@ class _NotificationCheck:
                     f"the enum values {valid}"
                 )
 
-    def _sample_value(self, key: Any, var_type: Any, trigger: str) -> Any:
-        """The value a template is rendered with: under ``*``, the key's
-        initial state (or the type's starting value); else the value key, a
-        boolean's 'true'/'false' as the runtime's bool."""
-        if trigger == "*":
-            if key in self.sim_initial:
-                sample_value = self.sim_initial[key]
-            else:
-                sample_value = _default_for_type(self.state_vars.get(key, {}))
-        else:
-            sample_value = trigger
-        if var_type == "boolean" and _is_boolean_word(sample_value):
-            return sample_value == "true"
-        return sample_value
+    def _state_refs(self, key: Any, template: str) -> None:
+        """Each ``{state.X}`` naming a key the device does not hold, which
+        the simulator leaves in the message as written."""
+        if not self.known_keys:
+            return
+        for token in unheld_refs(template, self.known_keys):
+            self.result.warning(
+                "notifications",
+                f"notification '{key}' template {template!r} references "
+                f"{token} which is not a state key, so the "
+                f"placeholder stays literal at runtime"
+            )
 
-    def _round_trip(self, key: Any, var_type: Any, trigger: str, template: str) -> None:
-        """Render the template with the runtime's own renderer, so format specs
-        ({value:d} on a boolean) validate the way they will emit, and warn
-        when no response rule reads the message."""
-        sample_value = self._sample_value(key, var_type, trigger)
-        from openavc.simulator.yaml_auto import YAMLAutoSimulator
-
-        message = YAMLAutoSimulator._render_notification(
-            template, key, sample_value, state=self.sim_initial
-        )
-        if _UNRESOLVED_PLACEHOLDER.search(message):
+    def _round_trip(self, key: Any, trigger: str, template: str) -> None:
+        """Render the template as the simulator sends it (``rendered``) and
+        warn when no response rule reads the message."""
+        _sample, message = rendered(self.simulated, self.state_vars, key, trigger, template)
+        if _left_a_placeholder(message):
             return
         # A template wrapped in CR/LF (dial-back containers embed the payload
         # as "\r\n<response>\r\n") or ending in the driver's own ">" is
@@ -228,3 +236,36 @@ class _NotificationCheck:
                 f"notification '{key}' emits {message!r}, which no driver "
                 f"response rule reads, so the driver will ignore it"
             )
+
+
+def sample_value(simulated: Simulated, state_vars: dict, key: Any, trigger: str) -> Any:
+    """The value a template is rendered with: under ``*``, the value the
+    simulated device starts with (or the type's starting value); else the
+    value key, a boolean's 'true'/'false' as the runtime's bool."""
+    state = simulated.state
+    var_def = state_vars.get(key, {})
+    if trigger != "*":
+        value: Any = trigger
+    elif key in state:
+        value = state[key]
+    else:
+        value = _default_for_type(var_def)
+    if var_def.get("type") == "boolean" and _is_boolean_word(value):
+        return value == "true"
+    return value
+
+
+def rendered(
+    simulated: Simulated, state_vars: dict, key: Any, trigger: str, template: str,
+) -> tuple[Any, str]:
+    """The value ``template`` is judged at, and the message the simulator
+    sends for it: rendered by the simulator's own renderer, from its starting
+    state and in the device's own numbers, so a format spec ({value:d} on a
+    boolean) and a scaled value are read the way they will emit."""
+    value = sample_value(simulated, state_vars, key, trigger)
+    from openavc.simulator.yaml_auto import YAMLAutoSimulator
+
+    to_wire = simulated.to_wire
+    return value, YAMLAutoSimulator._render_notification(
+        template, key, to_wire(key, value), state=InWire(simulated.state, to_wire),
+    )

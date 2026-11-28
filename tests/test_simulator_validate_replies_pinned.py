@@ -706,7 +706,12 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
  'notification_unknown_state_ref': [('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
-                                     "'\\\\r\\\\n'.")],
+                                     "'\\\\r\\\\n'."),
+                                    ('warning',
+                                     'notifications',
+                                     "notification 'level' template 'LVL {state.missing}' "
+                                     'references {state.missing} which is not a state key, so the '
+                                     'placeholder stays literal at runtime')],
  'notification_unresolved_placeholder': [('info',
                                           'reply_framing',
                                           '2 simulator replies checked, all terminated with '

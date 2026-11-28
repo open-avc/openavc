@@ -10,18 +10,24 @@ value the device holds). An entry whose pattern or code does not compile is
 skipped, with only a line in the simulator's log.
 
 Three passes over the entries, all of one before any of the next: a
-``{state.X}`` naming a boolean in a ``respond:`` template, which the simulator
-fills as Python's ``True`` (``check_boolean_refs``, run with the type checks);
-whether each ``handler:`` compiles (``check_handler_code``); then each
-template's surface (``check_templates``): whether it can fire, its
-``set_state:`` targets, and the placeholders its text names.
+``{state.X}`` naming a boolean in a ``respond:`` template with no format spec,
+which the simulator fills as Python's ``True`` (``check_boolean_refs``, run
+with the type checks); whether each ``handler:`` compiles
+(``check_handler_code``); then each template's surface (``check_templates``):
+whether it can fire, its ``set_state:`` targets, and the placeholders its text
+names.
 
-This validator reads an entry in ways the simulator does not, and so passes
-some the simulator then skips or reads differently:
+A placeholder is read with the simulator's own tokens
+(``template_handler.CAPTURE_TOKEN`` and ``STATE_TOKEN``), and a ``{state.X}``
+reference is judged with ``template_handler.state_ref`` against the keys the
+simulated device holds (``validator_simulator.StateKeys``: the children its
+roster seeds, and a child the project may add, among them), so a reference
+said to stay literal is one the simulator leaves as written, and a reference
+it fills, a child's or one with a format spec, is checked.
 
-- ``STATE_REF`` takes a key of word characters only, where the simulator's
-  ``template_handler.STATE_REF`` fills any key without a brace, so a child's
-  ``{state.output.2.input}`` goes unchecked.
+This validator still reads an entry in ways the simulator does not, and so
+passes some the simulator then skips or reads differently:
+
 - Every entry with an ``address`` is passed over by ``check_templates``,
   where the simulator reads one with no ``handler`` as a line handler.
 - A pattern is compiled as written, where the simulator compiles
@@ -38,35 +44,42 @@ from __future__ import annotations
 
 import re
 
+from collections.abc import Callable, Container
+from typing import Any
+
+from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, state_ref, unheld_refs
 from openavc.simulator.validation_result import ValidationResult
 
-#: A ``{state.key}`` reference in a template's text, as this validator reads
-#: one (word characters only; not ``template_handler.STATE_REF``, the
-#: simulator's, which takes any key without a brace). ``check_boolean_refs``
-#: and ``check_templates`` both read with it.
-STATE_REF = re.compile(r"\{state\.(\w+)\}")
-#: A ``{N}`` capture group reference in a template's text, as this validator
-#: reads one. ``check_templates`` and the response check
-#: (``handler_replies``) both read with it.
-CAPTURE_REF = re.compile(r"\{(\d+)\}")
 
-
-def check_boolean_refs(result: ValidationResult, sim_handlers: list, state_vars: dict) -> None:
+def check_boolean_refs(
+    result: ValidationResult, sim_handlers: list, known_keys: Container[str],
+    var_type: Callable[[str], Any],
+) -> None:
     """Each ``{state.X}`` in a ``respond:`` template that names a boolean
-    variable: the simulator fills it with ``str()`` of the value, so the
-    driver reads ``True`` / ``False``, never ``true`` / ``false``. Reported
-    under ``type_consistency``, in template order."""
+    variable (``var_type``: the simulator's reading of the key, a child's
+    among them) with no format spec: the simulator fills it with ``str()``
+    of the value, so the driver reads ``True`` / ``False``, never ``true`` /
+    ``false``; with a spec it goes as 1 / 0. Reported under
+    ``type_consistency``, in template order."""
     for respond in _respond_texts(sim_handlers):
-        for match in STATE_REF.finditer(respond):
-            ref_name = match.group(1)
-            if ref_name in state_vars and state_vars[ref_name].get("type") == "boolean":
-                result.error(
-                    "type_consistency",
-                    f"Handler uses {{state.{ref_name}}} in respond: template, "
-                    f"but '{ref_name}' is boolean. Python's str(True) produces "
-                    f"'True' not 'true'. Use a script handler with "
-                    f"str(state[\"{ref_name}\"]).lower() instead."
-                )
+        for match in STATE_TOKEN.finditer(respond):
+            ref = state_ref(match.group(1), known_keys)
+            if ref is None or not _bare_boolean(ref, var_type):
+                continue
+            ref_name = ref[0]
+            result.error(
+                "type_consistency",
+                f"Handler uses {{state.{ref_name}}} in respond: template, "
+                f"but '{ref_name}' is boolean. Python's str(True) produces "
+                f"'True' not 'true'. Use a script handler with "
+                f"str(state[\"{ref_name}\"]).lower() instead."
+            )
+
+
+def _bare_boolean(ref: tuple[str, str | None], var_type: Callable[[str], Any]) -> bool:
+    """Whether a reference names a boolean with no format spec to send it by."""
+    key, spec = ref
+    return spec is None and var_type(key) == "boolean"
 
 
 def _respond_texts(sim_handlers: list):
@@ -108,7 +121,7 @@ def _check_code(result: ValidationResult, entry: dict) -> None:
         )
 
 
-def check_templates(result: ValidationResult, sim_handlers: list, known_keys: set[str]) -> None:
+def check_templates(result: ValidationResult, sim_handlers: list, known_keys: Container[str]) -> None:
     """Each template handler (``receive:`` + ``respond:`` / ``set_state:``).
 
     Catches set_state: targets that aren't state keys (the sim would write a
@@ -126,7 +139,7 @@ def check_templates(result: ValidationResult, sim_handlers: list, known_keys: se
 class _Template:
     """One line handler's template surface, and the result its findings go to."""
 
-    def __init__(self, result: ValidationResult, entry: dict, known_keys: set[str]):
+    def __init__(self, result: ValidationResult, entry: dict, known_keys: Container[str]):
         self.result = result
         self.entry = entry
         self.known_keys = known_keys
@@ -200,7 +213,7 @@ class _Template:
         return texts
 
     def _capture_refs(self, text: str, group_count: int) -> None:
-        for m in CAPTURE_REF.finditer(text):
+        for m in CAPTURE_TOKEN.finditer(text):
             n = int(m.group(1))
             if n > group_count:
                 self.result.error(
@@ -211,12 +224,12 @@ class _Template:
                 )
 
     def _state_refs(self, text: str) -> None:
-        for m in STATE_REF.finditer(text):
-            if self.known_keys and m.group(1) not in self.known_keys:
-                self.result.warning(
-                    "set_state",
-                    f"handler {self.pattern!r}: template {text!r} references "
-                    f"{{state.{m.group(1)}}} which is not a state key, so the "
-                    f"placeholder stays literal at runtime"
-                )
-
+        if not self.known_keys:
+            return
+        for token in unheld_refs(text, self.known_keys):
+            self.result.warning(
+                "set_state",
+                f"handler {self.pattern!r}: template {text!r} references "
+                f"{token} which is not a state key, so the "
+                f"placeholder stays literal at runtime"
+            )

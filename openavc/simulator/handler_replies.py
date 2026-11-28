@@ -4,10 +4,11 @@ simulator validator's ``response_parsing`` check.
 A text handler in ``simulator.command_handlers`` answers with a ``respond:``
 template, or a script ``handler:`` whose ``respond()`` calls pass it literal
 text. This reads each reply as source, never by running the handler: a
-template's ``{state.key}`` refs are filled from ``initial_state``, the reply is
-split into the lines the driver reads, and each line is asked of the driver's
-response rules as the runtime selects them, each gate judged against the
-simulator's starting state (``reply_reading.ReplyRules.reads``).
+template is filled as the simulator fills it (``template_handler.fill``, from
+the simulator's starting state, each value in the device's own number), the
+reply is split into the lines the driver reads, and each line is asked of the
+driver's response rules as the runtime selects them, each gate judged against
+the simulator's starting state (``reply_reading.ReplyRules.reads``).
 
 A reply no rule reads is a finding only when the handler answers a query the
 driver polls (``send_coverage.query_answering_handlers``) and no reply it sends
@@ -15,17 +16,15 @@ is read: the state behind that query never updates. Every other unread reply
 has the shape of a write acknowledgement and is counted once, with examples. A
 reply this cannot resolve (a capture group ref, an f-string, a concatenation)
 is evidence neither way, so a handler with one is never said to answer with
-nothing the driver reads.
+nothing the driver reads; nor is a template whose reply names a key its own
+``set_state:`` writes, which the simulator fills after that write, or a
+script's literal holding a brace, which the simulator sends as written.
 
-This reads a handler differently from the simulator in two ways worth knowing
-before changing either:
-
-- A script handler's code is dedented before it is compiled here; the
-  simulator (``yaml_auto``) and ``handler_checks.check_handler_code`` compile it
-  as written, so an indented body is read here and skipped there.
-- ``{state.key}`` is filled with ``str()`` of the key's initial value, where
-  the simulator's ``template_handler.fill`` fills the capture groups first and
-  puts in the device's own number for the value.
+This reads a handler differently from the simulator in one way worth knowing
+before changing either: a script handler's code is dedented before it is
+compiled here; the simulator (``yaml_auto``) and
+``handler_checks.check_handler_code`` compile it as written, so an indented
+body is read here and skipped there.
 """
 
 from __future__ import annotations
@@ -36,9 +35,9 @@ import textwrap
 from collections.abc import Iterator
 
 from openavc.simulator.driver_sends import effective_config
-from openavc.simulator.handler_checks import CAPTURE_REF
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.send_coverage import query_answering_handlers
+from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, fill, state_ref
 from openavc.simulator.validation_result import ValidationResult, examples
 from openavc.simulator.validator_simulator import Simulated
 
@@ -99,7 +98,7 @@ def check_response_parsing(
     acknowledgements: list[str] = []
 
     for handler_def in _text_handlers(simulated.handlers):
-        replies = _read_handler_replies(handler_def, simulated.initial, rules)
+        replies = _read_handler_replies(handler_def, simulated, rules)
         if not replies.unread:
             continue
         if id(handler_def) in answering and replies.none_read:
@@ -131,7 +130,7 @@ def _left_unresolved(response_text: str, scripted: bool) -> bool:
     """A reply still holding a capture group ref (``{1}`` on a ``respond:``
     template, once its ``{state.key}`` refs are filled), or (a script
     handler's literal) any ``{...}``, which this cannot resolve."""
-    if CAPTURE_REF.search(response_text):
+    if CAPTURE_TOKEN.search(response_text):
         return True
     return scripted and _has_braces(response_text)
 
@@ -171,28 +170,42 @@ class _HandlerReplies:
 def _reply_templates(handler_def: dict) -> tuple[list[str], bool]:
     """The reply templates a text handler sends, and whether one of them
     could not be read: a ``respond:`` template, else the literals a script
-    ``handler:`` passes to ``respond()``, else none."""
+    ``handler:`` passes to ``respond()``, else none. A template naming a key
+    its own ``set_state:`` writes is one that could not be read: the
+    simulator fills it after the write."""
     respond_template = handler_def.get("respond")
     handler_code = handler_def.get("handler")
     if respond_template:
-        return [respond_template], False
+        return [respond_template], _reads_its_own_write(handler_def, respond_template)
     if handler_code:
         return _extract_respond_calls(handler_code)
     return [], False
 
 
+def _reads_its_own_write(handler_def: dict, template: object) -> bool:
+    """Whether ``template`` names a key the handler's ``set_state:`` writes."""
+    writes = handler_def.get("set_state")
+    if not isinstance(writes, dict) or not isinstance(template, str):
+        return False
+    return any(state_ref(m.group(1), writes) for m in STATE_TOKEN.finditer(template))
+
+
 def _read_handler_replies(
-    handler_def: dict, sim_initial: dict, rules: ReplyRules
+    handler_def: dict, simulated: Simulated, rules: ReplyRules
 ) -> _HandlerReplies:
-    """Each reply a handler sends, its ``{state.key}`` refs filled from the
-    initial state, split into the lines the driver reads and matched against
-    its rules. A reply still holding a capture group ref, or (a script
-    handler's literal) any ``{...}``, is unresolvable rather than read."""
+    """Each reply a handler sends, a template filled as the simulator fills
+    it (``template_handler.fill``: the simulated device's starting state, in
+    its own numbers), split into the lines the driver reads and matched
+    against its rules. A reply still holding a capture group ref, or (a
+    script handler's literal, sent as written) any ``{...}``, is
+    unresolvable rather than read."""
     templates, unresolvable = _reply_templates(handler_def)
     replies = _HandlerReplies(any_unresolvable=unresolvable)
+    if unresolvable and handler_def.get("respond"):
+        return replies
     scripted = bool(handler_def.get("handler"))
     for template in templates:
-        response_text = _resolve_state_refs(template, sim_initial)
+        response_text = template if scripted else template_reply(template, simulated)
         if _left_unresolved(response_text, scripted):
             replies.any_unresolvable = True
         else:
@@ -200,12 +213,11 @@ def _read_handler_replies(
     return replies
 
 
-def _resolve_state_refs(template: str, state: dict) -> str:
-    """Resolve {state.key} references in a template."""
-    result = template
-    for key, value in state.items():
-        result = result.replace(f"{{state.{key}}}", str(value))
-    return result
+def template_reply(template: str, simulated: Simulated) -> str:
+    """What a ``respond:`` template sends from the simulated device's
+    starting state: filled by the simulator's own ``template_handler.fill``,
+    each value in the device's own number, a capture group left as written."""
+    return fill(template, None, simulated.state, simulated.to_wire)
 
 
 def _warn_unread_answer(result: ValidationResult, handler_def: dict, reply: str) -> None:

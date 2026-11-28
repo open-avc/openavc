@@ -9,8 +9,11 @@ reference to a boolean in a ``respond:`` template (``type_consistency``). Each
 case is an invented Acme driver; the expected lines are what the validator
 says today, severity, check, message and order exact, or what it raises, so a
 restructure that changes any of them fails here. Some pin what looks wrong
-(a dotted ``{state.a.b}`` reference goes unchecked, where the simulator fills
-one); they record today's behaviour, they do not endorse it.
+(an entry with an ``address`` and no ``handler`` is passed over, where the
+simulator reads it as a line handler); they record today's behaviour, they
+do not endorse it. A ``{state.X}`` reference is judged as the simulator fills
+one (``template_handler``'s token, against the keys the simulated device
+holds), dotted and hyphenated keys included.
 """
 
 from __future__ import annotations
@@ -997,10 +1000,21 @@ EXPECTED: dict = {'control_key_not_a_string': [],
  'respond_names_a_boolean_dotted': [('warning',
                                      'set_state',
                                      "handler 'PWR\\\\?': template 'P{state.power.1} "
+                                     "{state.power_x} {state.level}' references {state.power.1} "
+                                     'which is not a state key, so the placeholder stays literal '
+                                     'at runtime'),
+                                    ('warning',
+                                     'set_state',
+                                     "handler 'PWR\\\\?': template 'P{state.power.1} "
                                      "{state.power_x} {state.level}' references {state.power_x} "
-                                     'which is not a state key, so the placeholder stays literal at '
-                                     'runtime')],
+                                     'which is not a state key, so the placeholder stays literal '
+                                     'at runtime')],
  'respond_names_a_dotted_boolean': [('error',
+                                     'type_consistency',
+                                     "Handler uses {state.a.b} in respond: template, but 'a.b' is "
+                                     "boolean. Python's str(True) produces 'True' not 'true'. Use "
+                                     'a script handler with str(state["a.b"]).lower() instead.'),
+                                    ('error',
                                      'type_consistency',
                                      "Handler uses {state.power} in respond: template, but 'power' "
                                      "is boolean. Python's str(True) produces 'True' not 'true'. "
@@ -1117,6 +1131,16 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                           "handler 'PWR\\\\?': template 'P{state.power} L{state.level} "
                           "X{state.nope}' references {state.nope} which is not a state key, so the "
                           'placeholder stays literal at runtime'),
+                         ('warning',
+                          'set_state',
+                          "handler 'SRC\\\\?': template 'S{state.a.b} {state.zone-1} {state.} "
+                          "{state.nope}{state.nope}' references {state.a.b} which is not a state "
+                          'key, so the placeholder stays literal at runtime'),
+                         ('warning',
+                          'set_state',
+                          "handler 'SRC\\\\?': template 'S{state.a.b} {state.zone-1} {state.} "
+                          "{state.nope}{state.nope}' references {state.zone-1} which is not a "
+                          'state key, so the placeholder stays literal at runtime'),
                          ('warning',
                           'set_state',
                           "handler 'SRC\\\\?': template 'S{state.a.b} {state.zone-1} {state.} "

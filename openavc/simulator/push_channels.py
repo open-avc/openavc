@@ -34,12 +34,14 @@ import ipaddress
 import logging
 import re
 import socket
+from collections.abc import Mapping
 from typing import Any
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.compiled_protocol import apply_send_frame, map_entry, safe_substitute
 from openavc.simulator.send_templates import placeholder_pattern
+from openavc.simulator.template_handler import InWire, as_held, fill_state, formatted
 from openavc.transport.frame_parsers import write_frame
 
 logger = logging.getLogger("openavc.simulator.yaml_auto")
@@ -57,8 +59,10 @@ def framed_as_read(frame_parser: Any, payload: bytes, what: str) -> bytes:
         logger.warning("%s went out unframed: %s", what, e)
         return payload
 
-# The state keys a notification template names as ``{state.<key>}``.
-_NOTIFICATION_STATE_REF = re.compile(r"\{state\.([\w.]+)(?::[^{}]*)?\}")
+# A notification's own slots: the changed key's new value and its name, each
+# with an optional format spec. Another value it reports is a ``{state.key}``,
+# template_handler's token, filled after these.
+_NOTIFICATION_SLOT = re.compile(r"\{(value|key)(?::([^{}]*))?\}")
 
 #: Each declared channel: the attribute holding its resolved target and the
 #: method that sends on it, in the order a notification picks them; the first
@@ -479,11 +483,7 @@ class PushChannels:
         self._deliver_notification(
             self._render_notification(
                 template, key, self._to_wire(key, value),
-                state={
-                    ref: self._to_wire(ref, self._state[ref])
-                    for ref in _NOTIFICATION_STATE_REF.findall(template)
-                    if ref in self._state
-                },
+                state=InWire(self._state, self._to_wire),
             )
         )
 
@@ -574,50 +574,23 @@ class PushChannels:
 
     @staticmethod
     def _render_notification(
-        template: str, key: str, value: Any, state: dict[str, Any] | None = None,
+        template: str, key: str, value: Any, state: Mapping[str, Any] | None = None,
     ) -> str:
-        """Render a notification template. `{value}` / `{key}` substitute as
-        before; an optional format spec (`{value:d}`, `{value:04X}`) formats
-        the value — booleans coerce to int first so `{value:d}` renders a
-        protocol's 0/1 instead of 'True'/'False'. `{state.<key>}` puts in
-        another state value from ``state`` (the device's own numbers), with
+        """Render a notification template. ``{value}`` / ``{key}`` substitute
+        as before; an optional format spec (``{value:d}``, ``{value:04X}``)
+        formats the value, as ``template_handler.formatted`` formats one, so
+        ``{value:d}`` renders a boolean as a protocol's 0/1 instead of
+        'True'/'False'. Then each ``{state.<key>}`` (template_handler's
+        token) puts in another value ``state`` holds (the device's own
+        numbers: the simulator passes its state as ``InWire`` reads it), with
         the same format specs, for a notice that reports several fields at
-        once; a key ``state`` does not hold is left as written."""
+        once; a key ``state`` does not hold is left as written. ``value`` is
+        already the device's own number."""
 
-        def repl(m: re.Match) -> str:
-            name = m.group(1)
-            if name == "value":
-                val: Any = value
-            elif name == "key":
-                val = key
-            else:
-                ref = name[len("state."):]
-                if state is None or ref not in state:
-                    return m.group(0)
-                val = state[ref]
-            return _formatted(val, m.group(2))
+        def slot(m: re.Match) -> str:
+            return formatted(value if m.group(1) == "value" else key, m.group(2))
 
-        return re.sub(r"\{(value|key|state\.[\w.]+)(?::([^{}]*))?\}", repl, template)
-
-
-def _formatted(val: Any, spec: str | None) -> str:
-    """A notification slot's text: ``val`` through its format spec, a boolean
-    as 0/1, a numeric string coerced when the spec is numeric; as text when
-    the spec does not apply."""
-    if not spec:
-        return str(val)
-    if isinstance(val, bool):
-        val = int(val)
-    try:
-        return format(val, spec)
-    except (ValueError, TypeError):
-        if isinstance(val, str):
-            for conv in (int, float):
-                try:
-                    return format(conv(val), spec)
-                except (ValueError, TypeError):
-                    continue
-        return str(val)
+        return fill_state(_NOTIFICATION_SLOT.sub(slot, template), state or {}, as_held)
 
 
 def _registration_matcher(commands: dict, cmd_name: Any) -> re.Pattern | None:

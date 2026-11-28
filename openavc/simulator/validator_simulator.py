@@ -13,16 +13,24 @@ The platform's log is muted while the simulator is built and asked
 (a seed the validator's own checks name already), and a handler that raises on
 a sample value logs a traceback, which is ``handler_syntax``'s to report, not
 a wall to bury the validator's findings under.
+
+What a check reads of the simulated device comes from that simulator too
+(``simulated``): the state it starts in, its conversion of a value to the
+device's own number, its reading of a key's variable (a child's among them),
+and the keys it holds (``StateKeys``), so a ``{state.key}`` reference is
+judged and filled as the simulator fills it (``template_handler``).
 """
 
 from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
+from openavc.simulator.child_roster import seeded_children
+from openavc.simulator.template_handler import ToWire, as_held
 from openavc.simulator.validation_result import ValidationResult
 
 #: The platform's log, and the simulator's own, which a caller may have set a
@@ -45,15 +53,23 @@ def muted_log() -> Iterator[None]:
             log.setLevel(level)
 
 
+def _no_variable(_key: str) -> dict:
+    return {}
+
+
 @dataclass(frozen=True)
 class Simulated:
     """What a check reads of the simulated device: the driver's
-    ``simulator:`` section, and the state the simulator built from it holds
+    ``simulator:`` section; the state the simulator built from it holds
     before any check sends it a line (None when its build raised), which a
-    reply rule's ``only_when:`` gate is judged against."""
+    reply rule's ``only_when:`` gate is judged against and a template is
+    filled from; its conversion of a value to the device's own number; and
+    its reading of the variable behind a key."""
 
     section: dict
     starting_state: Mapping[str, Any] | None = None
+    to_wire: ToWire = as_held
+    var_def: Callable[[str], dict] = field(default=_no_variable)
 
     @property
     def handlers(self) -> list:
@@ -64,6 +80,63 @@ class Simulated:
     def initial(self) -> dict:
         """The section's ``initial_state``."""
         return self.section.get("initial_state", {})
+
+    @property
+    def state(self) -> Mapping[str, Any]:
+        """The state a template is filled from: the simulator's starting
+        state, or the section's seeds when it could not be built."""
+        return self.starting_state if self.starting_state is not None else self.initial
+
+    def var_type(self, key: str) -> Any:
+        """The declared type of the variable behind ``key``, or None."""
+        return self.var_def(key).get("type")
+
+
+def simulated(section: dict, simulator: Any | None, driver_def: dict) -> Simulated:
+    """What the checks read of the device ``simulator`` simulates, or of
+    ``section`` alone (each value as held, a flat key's variable as
+    declared) when it could not be built."""
+    if simulator is None:
+        variables = driver_def.get("state_variables")
+        flat = variables if isinstance(variables, dict) else {}
+        return Simulated(section, None, as_held, lambda key: _as_dict(flat.get(key)))
+    return Simulated(section, simulator.state, simulator._to_wire, simulator._var_def_for_key)
+
+
+def _as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+@dataclass(frozen=True)
+class StateKeys:
+    """The keys a simulated device holds, as a check judges a reference to
+    one: the declared variables, the section's seeds and state machines,
+    what the simulator starts holding (the children its roster seeds among
+    them), and any key of a child the project may add (``<type>.<id>.<prop>``
+    naming a declared child variable, read as the roster reads a seeded one).
+    Empty when the device has no keys to compare with, and then nothing is
+    said to be missing."""
+
+    keys: frozenset[str]
+    child_key: Callable[[str], bool] = field(default=lambda _key: False)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.keys or (isinstance(key, str) and self.child_key(key))
+
+    def __bool__(self) -> bool:
+        return bool(self.keys)
+
+
+def state_keys(declared: Iterable[str], simulator: Any | None) -> StateKeys:
+    """The keys ``declared`` names and the built ``simulator`` holds."""
+    if simulator is None:
+        return StateKeys(frozenset(declared))
+    types = simulator._child_types()
+
+    def child_key(key: str) -> bool:
+        return any(seeded_children([key], types, simulator._child_vars))
+
+    return StateKeys(frozenset(declared) | frozenset(simulator.state), child_key)
 
 
 def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:

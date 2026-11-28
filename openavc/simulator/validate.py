@@ -105,7 +105,7 @@ from openavc.simulator.osc_coverage import (
 )
 from openavc.simulator.state_machine_checks import check_state_machines
 from openavc.simulator.validation_result import Issue, ValidationResult
-from openavc.simulator.validator_simulator import Simulated, built_simulator
+from openavc.simulator.validator_simulator import built_simulator, simulated as simulated_device, state_keys
 from openavc.simulator.send_coverage import (
     check_command_coverage,
     check_poll_coverage,
@@ -157,13 +157,14 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
     sim_initial = sim.get("initial_state", {})
     sim_handlers = sim.get("command_handlers", [])
     transport = declared_transport(driver_def)
-    known_keys = _known_state_keys(state_vars, sim_initial, sim)
 
     # ── Check 0: the simulator, built once for every check that asks one ──
     simulator = built_simulator(result, driver_def)
     # The section, and what the simulator holds before any check sends it a
-    # line: a reply rule's gate is judged against it.
-    simulated = Simulated(sim, simulator.state if simulator is not None else None)
+    # line: a reply rule's gate is judged against it, a template filled from
+    # it, a reference judged against the keys it holds.
+    simulated = simulated_device(sim, simulator, driver_def)
+    known_keys = state_keys(_known_state_keys(state_vars, sim_initial, sim), simulator)
 
     # ── Check 1: State variable coverage ──
     _check_state_coverage(result, state_vars, sim_initial, sim)
@@ -192,7 +193,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
 
     # ── Check 5: Type consistency: each seed, then a boolean in a respond: ──
     check_initial_state_types(result, state_vars, sim_initial)
-    check_boolean_refs(result, sim_handlers, state_vars)
+    check_boolean_refs(result, sim_handlers, known_keys, simulated.var_type)
 
     # ── Check 6: State machine structure ──
     check_state_machines(result, sim, commands)

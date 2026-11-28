@@ -792,9 +792,10 @@ YAML_EXPECTED: dict = {'bool_ref_after_the_seed_types': [('info',
                                 'state_coverage',
                                 "'power' will use auto-gen default False. Add to "
                                 'simulator.initial_state to override.')],
- 'bool_ref_variable_not_a_mapping': ('raises',
-                                     'AttributeError',
-                                     "'str' object has no attribute 'get'"),
+ 'bool_ref_variable_not_a_mapping': [('info',
+                                      'state_coverage',
+                                      "'power' will use auto-gen default False. Add to "
+                                      'simulator.initial_state to override.')],
  'capacity_bad_fields': [('info',
                           'state_coverage',
                           "'power' will use auto-gen default False. Add to simulator.initial_state "
