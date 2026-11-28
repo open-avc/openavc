@@ -40,7 +40,15 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 from tests import gates
 from tests.driver_library import DRIVERS_ROOT, yaml_driver_files
-from tests.simulated_parity import compared, differing, unasked_commands
+from tests.simulated_parity import (
+    compared,
+    count_poll_cycles,
+    differing,
+    first_polls,
+    poll_cycles,
+    unasked_commands,
+    watch_writes,
+)
 
 # The transports whose connections keep the counts the check reads.
 _WATCHED = ("tcp", "udp", "osc")
@@ -90,23 +98,15 @@ async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(p
         "max_missed_polls": 1,
     })
     drv = cls("acme1", config, StateStore(), EventBus())
-
-    judged: list[bool] = []
-    judge = drv._judge_reading
-
-    def counting(parse_pending, cycles, limit):
-        result = judge(parse_pending, cycles, limit)
-        judged.append(drv._unread_replies_hold)
-        return result
-
-    drv._judge_reading = counting
+    written = watch_writes(sim)
+    judged = count_poll_cycles(drv)
     # A reply a rule matched counts as read even when the rule then fails on
     # it, so a rule failing on its own simulator's reply is caught here.
     failed: list[dict[str, Any]] = []
     drv.contract_observer = lambda kind, detail: failed.append(detail) if kind == RULE_FAILED else None
     try:
         await drv.connect()
-        await _poll_cycles(judged, _JUDGED_CYCLES, 60)
+        await poll_cycles(judged, _JUDGED_CYCLES, 60)
         assert not any(judged), (
             f"{path.name}: its own simulator's replies matched no response rule "
             f"in a poll cycle (last: {drv._unread_sample()!r})"
@@ -114,18 +114,23 @@ async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(p
         assert not failed, (
             f"{path.name}: a response rule failed on its own simulator's reply: {failed[0]}"
         )
-        kept = set(differing(drv, sim, definition))
+        kept = first_polls(drv, sim, definition, written)
+        first = differing(drv, sim, definition, kept, written)
+        assert not first, (
+            f"{path.name}: after its first polls, the driver shows what its generated "
+            f"simulator does not hold, as (driver, simulator): {first}"
+        )
         # Each command goes out at the driver's own pace, and its reply is in
         # before the next; the polls after the last are whole cycles.
         settle = float(config.get("inter_command_delay") or 0) + 0.1
         for name in unasked_commands(definition):
             await drv.send_command(name, {})
             await asyncio.sleep(settle)
-        await _poll_cycles(judged, _JUDGED_CYCLES, 60)
-        assert compared(drv, definition, kept), (
+        await poll_cycles(judged, _JUDGED_CYCLES, 60)
+        assert compared(drv, definition, kept, written), (
             f"{path.name}: the driver read no variable its simulator holds in its terms"
         )
-        moved = differing(drv, sim, definition, kept)
+        moved = differing(drv, sim, definition, kept, written)
         assert not moved, (
             f"{path.name}: after its commands and a poll, the driver shows what its "
             f"simulator does not hold, as (driver, simulator): {moved}"
@@ -134,12 +139,3 @@ async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(p
         await drv.disconnect()
         await sim.stop()
 
-
-async def _poll_cycles(judged: list[bool], count: int, within: float) -> None:
-    """Wait for ``count`` more judged poll cycles, failing past ``within`` s."""
-    loop = asyncio.get_running_loop()
-    target = len(judged) + count
-    deadline = loop.time() + within
-    while len(judged) < target and loop.time() < deadline:
-        await asyncio.sleep(0.05)
-    assert len(judged) >= target, f"only {count - (target - len(judged))} of {count} poll cycles judged in {within} s"
