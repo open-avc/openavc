@@ -611,12 +611,11 @@ async def test_an_audit_sends_a_file_and_its_report_names_it_by_size(wired, tmp_
     request = Request({"type": "http", "headers": [], "client": ("127.0.0.1", 1)})
     data = b"\xa5" * 2500
     try:
-        started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+        started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
         session_id = started["session"]["session_id"]
         await routes.run_network_check(session_id)
         await _until(lambda: wired.manager.current().footprint is not None)
         await routes.set_driver(session_id, AuditDriverRequest(driver_id="acme_files"))
-        wired.engine.state.set("device.lobby.paused", True)
         await routes.set_session_connection(session_id, AuditConnectionRequest(
             config={"host": "127.0.0.1", "port": 9},
         ))
