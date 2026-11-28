@@ -19,8 +19,10 @@ fields; its declared capacity and single_client (``settings_checks``, as for a
 YAML driver); its declared controls (``control_checks``, as for a YAML driver,
 never against the state keys: a Python simulator fills its state in code, so
 its seeds are not the whole set); the two ids; state coverage, counted; each
-seed's type (``settings_checks``, as for a YAML driver); the two transports;
-whether each command's name appears in the simulator's source.
+seed's type (``settings_checks``, as for a YAML driver); whether it writes its
+state through ``set_state``, which holds a number to the driver's declared
+range (``state_write_checks``); the two transports; whether each command's
+name appears in the simulator's source.
 
 A Python simulator's ``state_machines`` are not checked here, though
 ``BaseSimulator._read_device_settings`` builds a Python simulator's machines as
@@ -42,6 +44,7 @@ from openavc.drivers.spec import simulator_stand_in, without_null_settings
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.control_checks import check_controls
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
+from openavc.simulator.state_write_checks import check_state_writes
 from openavc.simulator.validation_result import ValidationResult, examples
 
 #: The fields a ``SIMULATOR_INFO`` must declare, in the order they are reported.
@@ -119,10 +122,13 @@ def _check_pair(
     check_controls(result, sim_info, set())
     _check_ids(result, driver_info.get("id"), sim_info.get("driver_id"))
     _check_state(result, driver_info, sim_info)
-    _check_transports(result, driver_transport, _declared(sim_info))
-    _check_command_names(
-        result, python_source(sim_path), driver_info.get("commands", {}),
+    source = python_source(sim_path)
+    check_state_writes(
+        result, source, driver_info.get("state_variables", {}),
+        driver_info.get("child_entity_types", {}),
     )
+    _check_transports(result, driver_transport, _declared(sim_info))
+    _check_command_names(result, source, driver_info.get("commands", {}))
 
 
 def _declared(info: dict) -> Any:
