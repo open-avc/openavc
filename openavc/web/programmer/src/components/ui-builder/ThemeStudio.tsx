@@ -34,7 +34,7 @@ import { useStatusLine, orStepFailed, importFailed, type StatusLine } from "./st
 import { FileActionBar, FileActionLine, type FileActions } from "./FileActionBar";
 import { OverridesBanner } from "./OverridesBanner";
 import { galleryPage, GALLERY_PAGE_ID, GALLERY_DEMO_STATE } from "./themeGallery";
-import { blankThemeId } from "../../views/ui-builder/builderTheme";
+import { blankThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
 
 // --- Main component ---
 
@@ -51,10 +51,13 @@ export interface ThemeStudioProps {
   themes: ThemeSummary[];
   project: ProjectConfig;
   currentThemeId: string;
+  /** The theme variables the project's settings paint over this theme (its
+   *  theme overrides, accent and font), which the banner names. */
   themeOverrides: Record<string, unknown>;
   /** Choose a theme; `mode` is the server's light or dark answer for one a save just made. */
   onChangeTheme: (themeId: string, mode?: ThemeMode) => void;
-  /** Called to clear project-level theme_overrides after save (they're now baked in). */
+  /** Clears every setting that paints over the theme: the banner's button,
+   *  and Save, so the panel draws the theme as saved. */
   onClearOverrides: () => void;
   onRefreshThemes: () => void;
   /** Called after Save Changes so the canvas iframe re-fetches the updated theme. */
@@ -154,19 +157,11 @@ export function ThemeStudio({
   const isGallery = previewView === "gallery";
   const previewProject = useMemo<ProjectConfig>(() => {
     if (!working) return project;
-    // Settings carry the working theme's id (so the panel's theme uses inlineTheme)
-    // AND blank out the project-level overrides so the studio's working theme
-    // is what's actually rendered. Without these blanks, the panel's
-    // "per-setting overrides take priority" path (applySettings in
-    // modules/theme.js) would clobber the user's
-    // accent / font_family edits with the saved project values.
-    const settings = {
-      ...project.ui.settings,
-      theme_id: working.id,
-      theme_overrides: {},
-      accent_color: "",
-      font_family: "",
-    };
+    // The working theme's id, so the panel draws the working copy it is
+    // handed, and every setting that paints over a theme blank, so the preview
+    // draws the theme being edited rather than the project's accent, font or
+    // overrides on top of it (the banner names those).
+    const settings = { ...project.ui.settings, theme_id: working.id, ...settingsOverThemeBlank() };
     if (isGallery) {
       return { ...project, ui: { ...project.ui, pages: [gallery], settings } };
     }

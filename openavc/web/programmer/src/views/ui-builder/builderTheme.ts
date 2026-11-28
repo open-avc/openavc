@@ -9,26 +9,35 @@
  * page reads the theme under it, and the theme list, the Theme Studio and the
  * Studio's Delete all take it from here.
  *
+ * The settings that paint over a theme (the accent, the font and the theme
+ * overrides) are the theme rule's table (`settings_over_theme` in
+ * themeValues.gen.ts), and everything here that blanks or paints them reads
+ * it: `settingsOverThemeBlank` is what choosing a theme writes (the Builder's
+ * choice, the Theme Studio's preview and its clear), `variablesSetOver` the
+ * variables a project's settings paint, and `variablesOver` THE Builder's copy
+ * of the variables the panel draws a project with (modules/theme.js
+ * `variablesOver` over its `fallbackTheme`).
+ *
  * `effectiveThemeDefaults` is the Builder's copy of where the panel's
  * stylesheet gets each control's look: the theme's own `element_defaults`,
- * then the button colours for the button-like types, the accent and surface
- * for the interactive ones, the panel text colour for the rest, and the
- * corner radius and font for all. A property missing here shows blank in the
- * Properties panel instead of the value the control is drawn with, so a new
- * themed property is added here as well as in the panel's CSS. Text size is
- * not here: the canvas reports what it drew (uiBuilderStore.textDefaultsRem).
+ * then, from the variables the panel draws with, the button colours for the
+ * button-like types, the accent and surface for the interactive ones, the
+ * panel text colour for the rest, and the corner radius and font for all. A
+ * property missing here shows blank in the Properties panel instead of the
+ * value the control is drawn with, so a new themed property is added here as
+ * well as in the panel's CSS. Text size is not here: the canvas reports what
+ * it drew (uiBuilderStore.textDefaultsRem).
  *
  * `blankLook` is what the panel draws for a project that leaves its accent or
  * its font blank, which Panel Settings shows in those two fields.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { blankDrawn } from "../../api/projectValues";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { THEME_VALUES } from "../../api/themeValues.gen";
 import { getTunnelPrefix, listThemes } from "../../api/restClient";
 import type { ThemeSummary } from "../../api/systemClient";
 import type { UISettings } from "../../api/types";
-import { CSS_VAR_FALLBACKS } from "../../components/ui-builder/colorUtils";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
 
@@ -57,9 +66,67 @@ const BUTTON_COLOURS: Array<[string, string]> = [
   ["button_border", "border_color"],
 ];
 
-/** Every type's effective defaults for a theme, or none for no theme. */
-export function effectiveThemeDefaults(theme: ThemeFile | null): ThemeDefaults {
-  const vars = theme?.variables || {};
+/** A project's settings as the theme reads them, any of them absent. */
+export type ThemeSettings = Partial<UISettings> | Readonly<Record<string, unknown>> | undefined;
+
+const OVER_THEME = THEME_VALUES.settings_over_theme;
+
+/** The project settings value `setting` holds. */
+function settingOf(settings: ThemeSettings, setting: string): unknown {
+  return (settings as Record<string, unknown> | undefined)?.[setting];
+}
+
+/** A map of named values (a theme's variables, an override map), or null for anything else. */
+function namedValues(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/** A value that leaves the theme's own in place: none, or empty text. */
+function leavesTheTheme(value: unknown): boolean {
+  return value == null || value === "";
+}
+
+/** Each setting over a theme at its blank, keyed by setting: what choosing a
+ *  theme writes, since each was tuned for the theme before it. A map is a
+ *  fresh one each call. */
+export function settingsOverThemeBlank(): Partial<UISettings> {
+  return Object.fromEntries(
+    OVER_THEME.map(({ setting, blank }) => [setting, typeof blank === "object" ? { ...blank } : blank]),
+  ) as Partial<UISettings>;
+}
+
+/** The theme variables a project's settings paint over its theme, in the
+ *  table's order (`theme_overrides` naming its own, the others one each, a
+ *  later one winning); a blank setting or override paints nothing. */
+export function variablesSetOver(settings: ThemeSettings): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const { setting, variable } of OVER_THEME) {
+    const value = settingOf(settings, setting);
+    const given = variable === null ? namedValues(value) : { [variable]: value };
+    for (const [name, v] of Object.entries(given ?? {})) {
+      if (!leavesTheTheme(v)) out[name] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * THE Builder's copy of the variables the panel draws a project with: the
+ * theme's own, or for a theme that cannot be had (`null`) none, the light
+ * built-in's for a project set to light; with the project's settings over
+ * them. A variable left out or blank draws the stylesheet's own (its fallback
+ * in the theme rule's table).
+ */
+export function variablesOver(variables: Record<string, unknown> | null, settings: ThemeSettings): Record<string, unknown> {
+  const own = variables ?? (settingOf(settings, "theme") === "light" ? THEME_VALUES.light_fallback : {});
+  return { ...namedValues(own), ...variablesSetOver(settings) };
+}
+
+/** Every type's effective defaults for a theme (`null`: one that cannot be
+ *  had, which the panel draws as its fallback), with the project's settings
+ *  over its variables. */
+export function effectiveThemeDefaults(theme: ThemeFile | null, settings?: ThemeSettings): ThemeDefaults {
+  const vars = variablesOver(theme ? namedValues(theme.variables) ?? {} : null, settings);
   const out: ThemeDefaults = {};
   for (const [type, defaults] of Object.entries(theme?.element_defaults || {})) {
     out[type] = { ...(defaults as Record<string, unknown>) };
@@ -115,30 +182,36 @@ function fillBaseline(out: ThemeDefaults, vars: Record<string, unknown>) {
   }
 }
 
-/** The font the panel's stylesheet draws (panel.css, its body) when neither the
- *  theme nor the project names one: the theme rule's fallback for font_family. */
-export const PANEL_FONT = THEME_VALUES.variables.find((v) => v.name === "font_family")!.fallback;
-
 /** What the panel draws for a blank Accent Color and a blank Font Family. */
 export interface BlankLook {
   accent: string;
   font: string;
 }
 
+/** Each variable's fallback: what the panel's stylesheet draws without it. */
+const STYLESHEET: Record<string, string> = Object.fromEntries(THEME_VALUES.variables.map((v) => [v.name, v.fallback]));
+
+/** What the panel draws for the one variable `setting` paints, were that
+ *  setting blank: the theme's (`variables`, null for one that cannot be had)
+ *  with every other setting over it, else the stylesheet's. */
+function drawnWhenBlank(variables: Record<string, unknown> | null, settings: ThemeSettings, setting: string): string {
+  const entry = OVER_THEME.find((s) => s.setting === setting);
+  const variable = entry?.variable;
+  if (!entry || !variable) throw new Error(`No setting over a theme named "${setting}" paints one variable`);
+  const drawn = variablesOver(variables, { ...settings, [setting]: entry.blank });
+  return String(drawn[variable] ?? "") || STYLESHEET[variable];
+}
+
 /**
- * What the panel draws for a blank accent and font (web/panel/modules/theme.js):
- * the project's theme overrides over the theme's own variables, else the
- * panel stylesheet's. A theme that could not be read (`null`) draws the
- * stylesheet's, overrides and all, as the panel's fallback applies none.
+ * What the panel draws for a blank accent and font (web/panel/modules/theme.js),
+ * from the theme's own variables (`null` for a theme that could not be read,
+ * which the panel draws as its fallback) and the project's settings: the
+ * theme with every other setting over it, else the panel stylesheet's.
  */
-export function blankLook(
-  variables: Record<string, unknown> | null,
-  overrides: Record<string, unknown> | undefined,
-): BlankLook {
-  const vars: Record<string, unknown> = variables ? { ...variables, ...overrides } : {};
+export function blankLook(variables: Record<string, unknown> | null, settings: ThemeSettings): BlankLook {
   return {
-    accent: String(vars.accent ?? "") || CSS_VAR_FALLBACKS.accent,
-    font: String(vars.font_family ?? "") || PANEL_FONT,
+    accent: drawnWhenBlank(variables, settings, "accent_color"),
+    font: drawnWhenBlank(variables, settings, "font_family"),
   };
 }
 
@@ -162,18 +235,22 @@ export function blankThemeId(settings: ThemeChoice): string {
 }
 
 /**
- * The theme list, and the theme `themeId` read from the server: again when it
- * changes, on `refetch` (the Theme Studio saved the same theme id with
- * changed contents), and, both of them, when a saved theme changed on the
- * server (`themes.changed`: another tab, the assistant, a project replaced):
- * each control type's defaults, and the theme's own variables. A theme that
- * cannot be read shows no defaults, and its variables are null, as they are
- * until the first read answers. `id` is the theme read.
+ * The theme list, and the theme a project draws (`projectThemeId`) read from
+ * the server: again when it changes, on `refetch` (the Theme Studio saved the
+ * same theme id with changed contents), and, both of them, when a saved theme
+ * changed on the server (`themes.changed`: another tab, the assistant, a
+ * project replaced). From it, each control type's defaults, with the
+ * project's settings painted over the theme as the panel paints them, and the
+ * theme's own variables, as saved. A theme that cannot be read shows the
+ * defaults of the panel's fallback for it, and its variables are null, as
+ * they are until the first read answers (no defaults until then). `id` is the
+ * theme read.
  */
-export function useBuilderTheme(themeId: string) {
+export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
+  const themeId = projectThemeId(settings);
   const [themes, setThemes] = useState<ThemeSummary[]>([]);
-  const [defaults, setDefaults] = useState<ThemeDefaults>({});
-  const [variables, setVariables] = useState<Record<string, unknown> | null>(null);
+  // undefined until the first read answers; null for a theme that cannot be read.
+  const [theme, setTheme] = useState<ThemeFile | null | undefined>(undefined);
   const [fetchKey, setFetchKey] = useState(0);
   const themesChanged = useThemeFilesStore((s) => s.version);
 
@@ -185,16 +262,15 @@ export function useBuilderTheme(themeId: string) {
   useEffect(() => {
     fetch(`${getTunnelPrefix()}/api/themes/${themeId}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((theme: ThemeFile | null) => {
-        setDefaults(effectiveThemeDefaults(theme));
-        setVariables(theme ? theme.variables ?? {} : null);
-      })
-      .catch(() => {
-        setDefaults({});
-        setVariables(null);
-      });
+      .then((read: ThemeFile | null) => setTheme(read))
+      .catch(() => setTheme(null));
   }, [themeId, fetchKey, themesChanged]);
 
+  const defaults = useMemo(
+    () => (theme === undefined ? {} : effectiveThemeDefaults(theme, settings)),
+    [theme, settings],
+  );
+  const variables = useMemo(() => (theme ? theme.variables ?? {} : null), [theme]);
   const refetch = useCallback(() => setFetchKey((k) => k + 1), []);
   return { id: themeId, themes, loadThemes, defaults, variables, refetch };
 }

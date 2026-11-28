@@ -24,6 +24,8 @@ vi.mock("../components/ui-builder/ThemeStudio", async () => (await import("../te
 vi.mock("../components/ui-builder/StylesheetEditor", async () => (await import("../test/uiBuilderMocks")).stubs.StylesheetEditor);
 
 import { UIBuilderView } from "./UIBuilderView";
+import { useProjectStore } from "../store/projectStore";
+import { THEME_VALUES } from "../api/themeValues.gen";
 import {
   builder,
   installFetch,
@@ -559,6 +561,7 @@ describe("resetting element styles to the theme", () => {
       variables: {},
       element_defaults: { label: { bg_color: "#000", text_color: "#fff" } },
     };
+    seed(makeProject({ settings: { accent_color: "", font_family: "", theme_overrides: {} } }));
     await renderPage(UIBuilderView);
     call(() => seen.ThemeStudio.onResetElementStyles());
     expect(screen.getByText("Reset element styles to theme defaults?")).toBeInTheDocument();
@@ -577,6 +580,10 @@ describe("resetting element styles to the theme", () => {
 });
 
 describe("the theme the Properties panel shows", () => {
+  // The harness's project sets an accent, a font and an override; these tests
+  // read what the theme alone gives, so their project sets none.
+  const THEME_ONLY = { accent_color: "", font_family: "", theme_overrides: {} };
+
   it("hands over every type's effective defaults, built from the theme's defaults and variables", async () => {
     themeFetch.byId["dark-default"] = {
       variables: { button_bg: "#b1", button_text: "#b2", button_border: "#b3", accent: "#ac", surface: "#su", panel_text: "#pt", border_radius: 6, font_family: "Inter" },
@@ -586,6 +593,7 @@ describe("the theme the Properties panel shows", () => {
         clock: { border_radius: 2 },
       },
     };
+    seed(makeProject({ settings: THEME_ONLY }));
     await renderPage(UIBuilderView);
     const d = props().themeDefaults;
     expect(d.button).toEqual({ bg_color: "#own", text_color: "#b2", border_color: "#b3", border_radius: 6, font_family: "Inter" });
@@ -603,8 +611,29 @@ describe("the theme the Properties panel shows", () => {
     expect(themeFetch.calls).toEqual(["/api/themes/dark-default"]);
   });
 
+  it("paints the project's own accent, font and theme overrides over the theme, as the panel draws it", async () => {
+    themeFetch.byId["dark-default"] = { variables: { accent: "#ac", surface: "#su", button_bg: "#b1", font_family: "Inter" } };
+    seed(makeProject({ settings: { accent_color: "#pa", font_family: "Mono", theme_overrides: { surface: "#os", button_bg: "#ob" } } }));
+    await renderPage(UIBuilderView);
+    const d = props().themeDefaults;
+    expect(d.slider).toMatchObject({ accent_color: "#pa", track_color: "#os", font_family: "Mono" });
+    expect(d.button).toMatchObject({ bg_color: "#ob", font_family: "Mono" });
+  });
+
+  it("follows a change to the project's accent without reading the theme again", async () => {
+    themeFetch.byId["dark-default"] = { variables: { accent: "#ac" } };
+    seed(makeProject({ settings: { accent_color: "", theme_overrides: {} } }));
+    await renderPage(UIBuilderView);
+    expect(props().themeDefaults.slider).toMatchObject({ accent_color: "#ac" });
+    act(() => useProjectStore.getState().update({ ui: { ...ui(), settings: { ...ui().settings, accent_color: "#pa" } } }));
+    await settle();
+    expect(props().themeDefaults.slider).toMatchObject({ accent_color: "#pa" });
+    expect(themeFetch.calls).toEqual(["/api/themes/dark-default"]);
+  });
+
   it("fills only what each variable gives, and leaves a type with nothing out", async () => {
     themeFetch.byId["dark-default"] = { variables: { button_text: "#b2" } };
+    seed(makeProject({ settings: THEME_ONLY }));
     await renderPage(UIBuilderView);
     const d = props().themeDefaults;
     expect(d.button).toEqual({ text_color: "#b2" });
@@ -623,7 +652,7 @@ describe("the theme the Properties panel shows", () => {
   });
 
   it("reads a light project with no theme chosen in the theme the panel draws for it, everywhere", async () => {
-    seed(makeProject({ settings: { theme: "light", theme_id: "" } }));
+    seed(makeProject({ settings: { ...THEME_ONLY, theme: "light", theme_id: "" } }));
     themeFetch.byId["light-modern"] = { variables: { accent: "#l" } };
     await renderPage(UIBuilderView);
     expect(themeFetch.calls).toEqual(["/api/themes/light-modern"]);
@@ -638,27 +667,48 @@ describe("the theme the Properties panel shows", () => {
     expect(props().currentThemeId).toBe("paper");
   });
 
-  it("shows no defaults when the theme cannot be read", async () => {
-    themeFetch.byId["dark-default"] = { variables: { accent: "#1" } };
+  // The panel draws a theme it cannot have as one with no variables (the
+  // light built-in's for a light project), the project's settings over it.
+  it("shows the panel's fallback, the project's settings over it, when the theme cannot be read", async () => {
+    themeFetch.byId["dark-default"] = { variables: { accent: "#1", panel_text: "#pt" } };
+    seed(makeProject({ settings: THEME_ONLY }));
     const r = await renderPage(UIBuilderView);
-    expect(props().themeDefaults.slider).toBeDefined();
+    expect(props().themeDefaults.slider).toEqual({ accent_color: "#1", text_color: "#pt" });
     r.unmount();
     themeFetch.fail = true;
     await renderPage(UIBuilderView);
-    expect(props().themeDefaults).toEqual({});
+    expect(props().themeDefaults.slider).toEqual({});
+    expect(props().themeDefaults.label).toBeUndefined();
+    r.unmount();
+    seed(makeProject({ settings: { ...THEME_ONLY, theme_overrides: { accent: "#ov" } } }));
+    await renderPage(UIBuilderView);
+    expect(props().themeDefaults.slider).toEqual({ accent_color: "#ov" });
+  });
+
+  it("shows the light built-in theme's for a light project whose theme cannot be read", async () => {
+    themeFetch.fail = true;
+    seed(makeProject({ settings: { ...THEME_ONLY, theme: "light", theme_id: "paper" } }));
+    await renderPage(UIBuilderView);
+    expect(props().themeDefaults.slider).toMatchObject({
+      accent_color: THEME_VALUES.light_fallback.accent, text_color: THEME_VALUES.light_fallback.panel_text,
+    });
   });
 
   it("clears what it showed when the next theme cannot be read", async () => {
     themeFetch.byId["dark-default"] = { variables: { accent: "#1" } };
+    seed(makeProject({ settings: THEME_ONLY }));
     await renderPage(UIBuilderView);
     expect(props().themeDefaults.slider).toEqual({ accent_color: "#1" });
     themeFetch.fail = true;
     call(() => props().onThemeChange("paper"));
     await settle();
-    expect(props().themeDefaults).toEqual({});
+    // paper is a light theme, so the panel's fallback is the light built-in's.
+    expect(props().themeDefaults.slider).toMatchObject({ accent_color: THEME_VALUES.light_fallback.accent });
+    expect(props().themeDefaults.slider).not.toMatchObject({ accent_color: "#1" });
   });
 
   it("treats a theme the server does not have as one with nothing in it", async () => {
+    seed(makeProject({ settings: THEME_ONLY }));
     await renderPage(UIBuilderView);
     expect(Object.keys(props().themeDefaults).sort()).toEqual(["button", "camera_preset", "fader", "keypad", "page_nav", "select", "slider", "text_input"]);
     expect(props().themeDefaults.button).toEqual({});
@@ -690,18 +740,38 @@ describe("the theme the Properties panel shows", () => {
   });
 
   it("hands the Theme Studio the theme in use, its overrides and the screen's own size", async () => {
-    seed(makeProject(), { selectedPageId: "main", activeLayoutId: "main_port", screenPresetIndex: 1 });
+    seed(makeProject({ settings: { accent_color: "", font_family: "" } }), { selectedPageId: "main", activeLayoutId: "main_port", screenPresetIndex: 1 });
     const first = await renderPage(UIBuilderView);
     expect(seen.ThemeStudio).toMatchObject({ currentThemeId: "dark-default", themeOverrides: { accent: "#123456" } });
     // Not the arrangement's turned screen: the preset as it is.
     expect(seen.ThemeStudio.panelWidth).toBeGreaterThan(seen.ThemeStudio.panelHeight);
     expect(seen.Canvas.screenWidth).toBeLessThan(seen.Canvas.screenHeight);
     first.unmount();
-    seed(makeProject({ settings: { theme_id: "", theme_overrides: undefined } }));
+    seed(makeProject({ settings: { theme_id: "", theme_overrides: undefined, accent_color: "", font_family: "" } }));
     await renderPage(UIBuilderView);
     expect(seen.ThemeStudio).toMatchObject({ currentThemeId: "dark-default", themeOverrides: {} });
     // toMatchObject takes undefined for {}: none set is an empty set, not none.
     expect(seen.ThemeStudio.themeOverrides).toEqual({});
+  });
+
+  // The Studio edits the theme as saved; the panel draws the project's
+  // accent and font over it as it does the theme overrides, so the Studio is
+  // told of each, and its clear (as it saves) takes each away.
+  it("hands the Theme Studio every variable the project's settings paint over the theme", async () => {
+    await renderPage(UIBuilderView);
+    expect(ui().settings).toMatchObject({ accent_color: "#ff0000", font_family: "monospace", theme_overrides: { accent: "#123456" } });
+    expect(seen.ThemeStudio.themeOverrides).toEqual({ accent: "#ff0000", font_family: "monospace" });
+  });
+
+  it("clears every setting over the theme when the Theme Studio asks, as one entry that puts them back", async () => {
+    await renderPage(UIBuilderView);
+    call(() => seen.ThemeStudio.onClearOverrides());
+    expect(ui().settings).toMatchObject({ accent_color: "", font_family: "", theme_id: "dark-default" });
+    expect(ui().settings.theme_overrides).toEqual({});
+    expect(seen.ThemeStudio.themeOverrides).toEqual({});
+    expect(undoLog()).toEqual([["Edit theme overrides", "settings"]]);
+    call(() => builder().undo());
+    expect(ui().settings).toMatchObject({ accent_color: "#ff0000", font_family: "monospace", theme_overrides: { accent: "#123456" } });
   });
 });
 
@@ -759,7 +829,7 @@ describe("what each edit's undo entry holds", () => {
     if (name === "the styles reset to the theme") call(() => fireEvent.click(screen.getByRole("button", { name: "Reset Styles" })));
     if (name === "Panel Settings saved") {
       const d = within(screen.getByRole("dialog", { name: "Panel Settings" }));
-      call(() => fireEvent.change(d.getByPlaceholderText("#2196F3"), { target: { value: "#00ff00" } }));
+      call(() => fireEvent.change(d.getByPlaceholderText("#123456"), { target: { value: "#00ff00" } }));
       call(() => fireEvent.click(d.getByRole("button", { name: "Save" })));
     }
     expect(builder().undoStack).toHaveLength(1);

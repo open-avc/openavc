@@ -1,10 +1,10 @@
 /**
- * The banner over the Theme Studio's sections while the project has theme
- * overrides of its own: how many, which, and a button that asks the Builder to
- * clear them. The Studio edits the theme as saved, without the project's
- * overrides, and the panel draws the theme with them on top, so while there
- * are any the two can differ; the banner is what says so. It draws nothing
- * while there are none.
+ * The banner over the Theme Studio's sections while the project's settings
+ * paint over its theme (its theme overrides, its accent, its font): how many
+ * variables, which, and a button that asks the Builder to clear them. The
+ * Studio edits the theme as saved, without the project's settings, and the
+ * panel draws the theme with them on top, so while there are any the two can
+ * differ; the banner is what says so. It draws nothing while there are none.
  */
 import { AlertTriangle } from "lucide-react";
 

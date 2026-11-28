@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { UIPage, UISettings } from "../../api/types";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
 import { FONT_CHOICES } from "../../components/ui-builder/quickAdjust";
+import { THEME_VALUES } from "../../api/themeValues.gen";
 
 const GOLD = { accent: "#D4AF37", font_family: "Georgia, 'Times New Roman', serif" };
 
@@ -75,6 +76,19 @@ describe("Panel Settings: a blank accent", () => {
   it("shows the stylesheet's accent when the theme cannot be read", () => {
     open(settingsWith(), null);
     expect(accentPicker().value).toBe("#2196f3");
+  });
+
+  // The panel draws a theme it cannot have as one with no variables (the light
+  // built-in's for a light project), the project's settings still over it.
+  it("shows the project's theme override when the theme cannot be read", () => {
+    open(settingsWith({ theme_overrides: { accent: "#ff0000" } }), null);
+    expect(accentText().placeholder).toBe("#ff0000");
+  });
+
+  it("shows the light built-in theme's accent for a light project whose theme cannot be read", () => {
+    open(settingsWith({ theme: "light" }), null);
+    expect(accentText().placeholder).toBe(String(THEME_VALUES.light_fallback.accent));
+    expect(accentText().placeholder).not.toBe("#2196F3");
   });
 
   it("shows an accent the project sets over the theme and its overrides", () => {

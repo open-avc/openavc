@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useMemo } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -35,14 +36,14 @@ afterEach(() => {
 describe("useBuilderTheme", () => {
   it("returns the chosen theme's variables", async () => {
     answer({ variables: { accent: "#D4AF37", font_family: "Georgia, serif" } });
-    const { result } = renderHook(() => useBuilderTheme("luxury"));
+    const { result } = renderHook(() => useBuilderTheme({ theme_id: "luxury" }));
     await waitFor(() => expect(result.current.variables).toEqual({ accent: "#D4AF37", font_family: "Georgia, serif" }));
     expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/themes/luxury");
   });
 
   it("returns no variables for a theme the server does not have", async () => {
     answer({ variables: { accent: "#D4AF37" } });
-    const { result, rerender } = renderHook(({ id }) => useBuilderTheme(id), { initialProps: { id: "luxury" } });
+    const { result, rerender } = renderHook(({ id }) => useBuilderTheme(useMemo(() => ({ theme_id: id }), [id])), { initialProps: { id: "luxury" } });
     await waitFor(() => expect(result.current.variables).not.toBeNull());
     answer(null, false);
     rerender({ id: "gone" });
@@ -54,7 +55,7 @@ describe("useBuilderTheme", () => {
   it("reads the theme list and the theme again when a saved theme changes", async () => {
     answer({ variables: { accent: "#111111" } });
     vi.mocked(listThemes).mockClear();
-    const { result } = renderHook(() => useBuilderTheme("hall-look"));
+    const { result } = renderHook(() => useBuilderTheme({ theme_id: "hall-look" }));
     await waitFor(() => expect(result.current.variables).toEqual({ accent: "#111111" }));
     expect(vi.mocked(listThemes)).toHaveBeenCalledTimes(1);
 

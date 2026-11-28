@@ -16,7 +16,7 @@ import { BuilderContextMenu } from "./ui-builder/BuilderContextMenu";
 import { ToolbarActions } from "./ui-builder/ToolbarActions";
 import { BuilderSidebar, type SidebarTab } from "./ui-builder/BuilderSidebar";
 import { BuilderProperties } from "./ui-builder/BuilderProperties";
-import { projectThemeId, useBuilderTheme } from "./ui-builder/builderTheme";
+import { useBuilderTheme } from "./ui-builder/builderTheme";
 import { usePanelEdits } from "./ui-builder/panelEdits";
 import { useShownPage } from "./ui-builder/useShownPage";
 import { BuilderCanvas } from "./ui-builder/BuilderCanvas";
@@ -45,7 +45,7 @@ export function UIBuilderView() {
   const dialogs = useBuilderDialogs();
   const validation = useValidation(project);
   useRequestedValidate(project, validation.run);
-  const theme = useBuilderTheme(projectThemeId(project?.ui?.settings));
+  const theme = useBuilderTheme(project?.ui?.settings);
 
   useFlushBeforeUnload();
 

@@ -4,20 +4,22 @@
  * tuned on it, putting every control's styles back to it, the project
  * stylesheet and Panel Settings. Each is one undo entry (useEditRun.ts).
  *
- * Choosing a theme clears the accent, the font and the overrides set on the
- * project, which were tuned for the theme before it (a blue accent carried onto
- * a gold theme looks wrong), and sets the light or dark treatment the panel
- * falls back on when the theme cannot be found. The Properties panel's theme
- * list and the Theme Studio both choose through it. Clearing the overrides joins
- * the run in progress (the Theme Studio clears them as it saves, switches to or
- * deletes a theme), where every other edit here is an entry of its own.
+ * Choosing a theme clears every setting that paints over a theme (the
+ * accent, the font and the overrides: the theme rule's table, through
+ * `settingsOverThemeBlank`), which were tuned for the theme before it (a blue
+ * accent carried onto a gold theme looks wrong), and sets the light or dark
+ * treatment the panel falls back on when the theme cannot be found. The
+ * Properties panel's theme list and the Theme Studio both choose through it.
+ * Clearing the overrides clears the same settings and joins the run in
+ * progress (the Theme Studio clears them as it saves, switches to or deletes a
+ * theme), where every other edit here is an entry of its own.
  */
 import { useCallback } from "react";
 import type { ProjectConfig, UIPage, UISettings } from "../../api/types";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { ThemeMode } from "../../api/systemClient";
 import { showSuccess } from "../../store/toastStore";
-import type { ThemeDefaults, ThemeSummary } from "./builderTheme";
+import { settingsOverThemeBlank, type ThemeDefaults, type ThemeSummary } from "./builderTheme";
 import { projectEdit, type EditRun, type ProjectEdit } from "./useEditRun";
 
 /**
@@ -52,12 +54,12 @@ function chooseTheme(project: ProjectConfig, themes: ThemeSummary[], id: string,
   const settings = project.ui.settings;
   const theme = themeFallbackMode(themes, id, mode);
   return projectEdit(project, {
-    settings: { ...settings, theme_id: id, theme, accent_color: "", font_family: "", theme_overrides: {} },
+    settings: { ...settings, theme_id: id, theme, ...settingsOverThemeBlank() },
   }, "Change theme");
 }
 
 function clearThemeOverrides(project: ProjectConfig): ProjectEdit {
-  return projectEdit(project, { settings: { ...project.ui.settings, theme_overrides: {} } }, "Edit theme overrides");
+  return projectEdit(project, { settings: { ...project.ui.settings, ...settingsOverThemeBlank() } }, "Edit theme overrides");
 }
 
 function resetStylesToTheme(project: ProjectConfig, defaults: ThemeDefaults): ProjectEdit {

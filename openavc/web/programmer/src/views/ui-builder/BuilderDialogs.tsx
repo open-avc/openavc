@@ -23,7 +23,7 @@ import { useChosenScreen, type ScreenSize } from "../../components/ui-builder/ca
 import { ThemeStudio } from "../../components/ui-builder/ThemeStudio";
 import { StylesheetEditor } from "../../components/ui-builder/StylesheetEditor";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
-import type { ThemeSummary } from "./builderTheme";
+import { variablesSetOver, type ThemeSummary } from "./builderTheme";
 import type { PanelEdits } from "./panelEdits";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
 import { ValidationReport } from "./ValidationReport";
@@ -98,7 +98,7 @@ export function BuilderDialogs({ dialogs, project, page, theme, edits, validatio
         themes={theme.themes}
         project={project}
         currentThemeId={theme.id}
-        themeOverrides={project.ui.settings.theme_overrides || {}}
+        themeOverrides={variablesSetOver(project.ui.settings)}
         onChangeTheme={edits.chooseTheme}
         onClearOverrides={edits.clearOverrides}
         onRefreshThemes={theme.loadThemes}

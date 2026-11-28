@@ -292,7 +292,7 @@ describe("Panel Settings", () => {
     call(() => fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" })));
     expect(screen.queryByRole("dialog", { name: "Panel Settings" })).toBeNull();
     open();
-    call(() => fireEvent.change(within(dialog()).getByPlaceholderText("#2196F3"), { target: { value: "#00ff00" } }));
+    call(() => fireEvent.change(within(dialog()).getByPlaceholderText("#123456"), { target: { value: "#00ff00" } }));
     call(() => fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" })));
     expect(screen.getByText("Discard unsaved settings changes?")).toBeInTheDocument();
     call(() => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
@@ -326,7 +326,7 @@ describe("the edit the toolbar's Settings button makes", () => {
   it("leaves the theme alone", async () => {
     await renderPage(UIBuilderView);
     call(() => fireEvent.click(screen.getByTitle("Panel Settings")));
-    call(() => fireEvent.change(within(dialog()).getByPlaceholderText("#2196F3"), { target: { value: "#00ff00" } }));
+    call(() => fireEvent.change(within(dialog()).getByPlaceholderText("#123456"), { target: { value: "#00ff00" } }));
     call(() => fireEvent.click(within(dialog()).getByRole("button", { name: "Save" })));
     await settle();
     expect(ui().settings).toMatchObject({ accent_color: "#00ff00", theme_id: "dark-default" });
@@ -477,8 +477,10 @@ describe("Panel Settings, field by field", () => {
     seed(makeProject({ settings: { accent_color: "", page_transition: undefined, page_transition_duration: undefined, element_entry: undefined } }));
     await renderPage(UIBuilderView);
     open();
+    // The server has no theme here, which the panel draws as its fallback with
+    // the project's theme overrides (an accent of #123456) still over it.
     const accent = field("Accent Color").querySelectorAll("input");
-    expect((accent[0] as HTMLInputElement).value).toBe("#2196f3");
+    expect((accent[0] as HTMLInputElement).value).toBe("#123456");
     expect((accent[1] as HTMLInputElement).value).toBe("");
     expect(selectIn("Page Transition").value).toBe("none");
     expect(selectIn("Element Entry Animation").value).toBe("none");

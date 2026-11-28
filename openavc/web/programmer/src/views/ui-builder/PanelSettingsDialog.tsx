@@ -367,7 +367,7 @@ export function PanelSettingsDialog({
       }}
     >
       <h3 style={{ fontSize: "var(--font-size-lg)", marginBottom: "var(--space-lg)" }}>Panel Settings</h3>
-      <LookFields draft={draft} patch={patch} blank={blankLook(themeVariables, draft.theme_overrides)} />
+      <LookFields draft={draft} patch={patch} blank={blankLook(themeVariables, draft)} />
       <LockIdleAndErrorFields draft={draft} patch={patch} pages={pages} />
       <MotionFields draft={draft} patch={patch} />
       <DialogButtons dirty={dirty} onCancel={handleCancel} onSave={handleSave} />
