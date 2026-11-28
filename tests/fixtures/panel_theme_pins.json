@@ -3111,7 +3111,7 @@
           "level_meter: Level Meter",
           "list: List",
           "matrix: Matrix",
-          "group: Group",
+          "group: Container",
           "image: Image",
           "clock: Clock",
           "page_nav: Page Nav",
