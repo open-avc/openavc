@@ -28,7 +28,7 @@
  * panel.js.
  */
 
-import { DRAG_ENDS, endDragAtTheWindow } from './press.js';
+import { DRAG_ENDS, dragPointer, endDragAtTheWindow } from './press.js';
 import { boundedNumber } from './project_values.js';
 import { numberToShow } from './readings.js';
 
@@ -499,9 +499,12 @@ export class FaderControl extends LevelControl {
         this.showValue = style.show_value !== false;
         this.showScale = style.show_scale !== false;
         this.label = element.label || `Fader ${element.id}`;
-        this.dragging = false;
-        // What takes a drag's ends off the window again (grab), while one is held.
+        // The finger or the mouse a drag follows (press.js dragPointer), and
+        // what takes its ends off the window again, while one is held.
+        this.drag = null;
         this.stopEnds = null;
+        // The pointerdown the browser numbered the next grab's finger or mouse with.
+        this.pointerDown = null;
     }
 
     /** Draw the scale, the track and its handle, and the readout into `el`, then listen. */
@@ -609,19 +612,21 @@ export class FaderControl extends LevelControl {
     listen() {
         const wrap = this.trackWrap;
         this.onMove = (e) => {
-            if (!this.dragging) return;
+            // Only a move of the drag's own finger: another finger moving
+            // would otherwise send this fader's value again at its rate.
+            const point = this.drag && this.drag.pointOf(e);
+            if (!point) return;
             e.preventDefault();
-            this.follow(e);
+            this.follow(point);
         };
-        wrap.addEventListener('mousedown', (e) => {
-            this.grab(e);
-            document.addEventListener('mousemove', this.onMove);
+        // A browser sends a finger's or the mouse's pointerdown just before
+        // its touchstart or mousedown; the first since the last grab numbers it.
+        wrap.addEventListener('pointerdown', (e) => {
+            if (!this.pointerDown) this.pointerDown = e;
         });
+        wrap.addEventListener('mousedown', (e) => this.grab(e, 'mousemove'));
         wrap.style.touchAction = 'none';
-        wrap.addEventListener('touchstart', (e) => {
-            this.grab(e);
-            document.addEventListener('touchmove', this.onMove);
-        });
+        wrap.addEventListener('touchstart', (e) => this.grab(e, 'touchmove'));
         // The keys go through the same rate as a drag, so a held key streams
         // and its last step always lands.
         this.handle.addEventListener('keydown', (e) => this.stepByKey(e));
@@ -630,29 +635,47 @@ export class FaderControl extends LevelControl {
         this.host.onEnd(() => this.release());
     }
 
-    /** Take hold: follow the pointer, and end at the first end of a drag the window hears (press.js), a cancel and a lost focus included. */
-    grab(e) {
+    /**
+     * Take hold: follow the finger or the mouse that pressed (press.js
+     * dragPointer), its moves sent as `moves`, and end at the first of its
+     * own drag's ends the window hears (press.js), a cancel and a lost focus
+     * included. A second finger on a fader already held is not its drag; a
+     * press the drag owns is its own finger or the mouse back down after an
+     * end the browser never delivered, and takes hold again.
+     */
+    grab(e, moves) {
         e.preventDefault();
-        // A second finger down before the first lifted: still the one drag, with one set of ends.
-        if (this.stopEnds) this.stopEnds();
-        this.stopEnds = endDragAtTheWindow(() => this.release());
-        this.dragging = true;
+        const pointerDown = this.pointerDown;
+        this.pointerDown = null;
+        if (this.drag && !this.drag.owns(e)) return;
+        this.letGo();
+        this.drag = dragPointer(e, this.trackWrap, pointerDown);
+        this.stopEnds = endDragAtTheWindow(() => this.release(), this.drag.owns);
+        document.addEventListener(moves, this.onMove);
         // Keeps readings off the handle mid-drag (show).
         this.handle._dragging = true;
-        this.follow(e);
+        this.follow(this.drag.pointOf(e));
     }
 
-    follow(e) {
-        const val = this.valueAtPointer(e);
+    /** Stop following a drag's finger or mouse and listening for its ends, its value sent or not. */
+    letGo() {
+        if (this.stopEnds) this.stopEnds();
+        this.stopEnds = null;
+        if (this.drag) this.drag.stop();
+        this.drag = null;
+    }
+
+    /** Move to `point`, where the drag's finger or mouse is. */
+    follow(point) {
+        const val = this.valueAtPointer(point);
         this.dragValue = val;
         this.place(val);
         if (!this.sendOnRelease) this.sender.live(val);
     }
 
-    /** The display value under the pointer. */
-    valueAtPointer(e) {
+    /** The display value under `point`. */
+    valueAtPointer(point) {
         const rect = this.trackWrap.getBoundingClientRect();
-        const point = e.touches ? e.touches[0] : e;
         const frac = this.horizontal
             ? clamp((point.clientX - rect.left) / rect.width, 0, 1)
             : 1 - clamp((point.clientY - rect.top) / rect.height, 0, 1);
@@ -668,8 +691,9 @@ export class FaderControl extends LevelControl {
 
     /** End a drag: send its final value once, and stop listening to the document and the window. */
     release() {
-        const wasDragging = this.dragging;
-        this.dragging = false;
+        const wasDragging = this.drag !== null;
+        this.letGo();
+        this.pointerDown = null;
         this.handle._dragging = false;
         // On send-on-release this is the only send; on a live fader it lands
         // the stream on the end value.
@@ -681,8 +705,6 @@ export class FaderControl extends LevelControl {
         // answered when the refusal arrives: the panel's
         // _revertRefusedInteraction.)
         if (wasDragging && this.host.offline()) this.showUnknown();
-        if (this.stopEnds) this.stopEnds();
-        this.stopEnds = null;
         document.removeEventListener('mousemove', this.onMove);
         document.removeEventListener('touchmove', this.onMove);
     }

@@ -542,6 +542,15 @@ SCENARIOS = [
     "a_crosspoint_drag_follows_only_its_own_finger",
     "a_crosspoint_drag_is_let_go_by_its_own_touch",
     "a_crosspoint_pressed_again_by_its_own_pointer_starts_again",
+    # A button or a fader follows the finger that pressed it: lifting one
+    # finger lets go only what that finger held, a finger whose lift went
+    # unheard is let go by the next touch, and a second finger on a control
+    # already held is not its press or its drag.
+    "held_buttons_are_let_go_each_by_its_own_finger",
+    "a_held_button_whose_lift_went_unheard_is_let_go_by_the_next_touch",
+    "a_second_finger_on_a_held_button_is_not_its_press",
+    "two_faders_dragged_at_once_each_follow_their_own_finger",
+    "a_second_finger_on_a_held_fader_is_not_its_drag",
     # A control's caption, the icon beside its words on every side, words a
     # look or an override changes beside an icon, and the accessible name,
     # pinned whole (tests/fixtures/panel_words_pins.json).

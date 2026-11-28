@@ -13757,6 +13757,19 @@ Object.assign(PANEL_STEPS, {
     // The same at the window itself: a release the browser delivered
     // somewhere else, or the window losing focus.
     winfire: (m, type, init) => window.dispatchEvent(browserEvent(type, { bubbles: true, ...init })),
+    // A touch event as a browser numbers its fingers, at the first node the
+    // selector finds (the window, for null), bubbling and cancelable:
+    // `changed` the numbers of the touches it is for, `down` the numbers of
+    // those on the glass after it.
+    touch: (m, selector, type, changed, down) => {
+        const node = selector === null ? window : document.querySelector(selector);
+        if (!node) throw new Error(`nothing at ${selector}`);
+        const e = new window.Event(type, { bubbles: true, cancelable: true });
+        const at = (identifier) => ({ identifier, target: node === window ? null : node, clientX: 0, clientY: 0 });
+        e.changedTouches = changed.map(at);
+        e.touches = down.map(at);
+        node.dispatchEvent(e);
+    },
     // The panel goes to the background (true), or comes back to the front.
     hidden: (m, hidden) => {
         Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
@@ -14395,6 +14408,233 @@ Object.assign(tests, {
         mouse(document, 'pointerup', 5, 5);
         assert(JSON.stringify(routes()) === JSON.stringify([{ type: 'ui.route', element_id: 'mx', input: 2, output: 12 }]),
             `a press again by the same pointer routed ${JSON.stringify(routes())}`);
+    },
+});
+
+// --- A button or a fader follows its own finger ------------------------------
+//
+// A touch panel is pressed by several fingers at once: a hold-to-move camera
+// button held while another finger lifts, two faders dragged together. Each
+// press and each drag follows the finger that started it, so lifting one
+// finger lets go only what that finger held.
+
+/** What each step of a driven press case sent, as `<frame> <control>` words. */
+const sentWords = (steps) => steps.slice(1).map((step) => (step.s || []).map((f) => `${f.type.slice(3)} ${f.element_id}`));
+/** The listeners a press case left at the window after each step (`wl` is noted only when it changes). */
+const windowListenersAfterEachStep = (steps) => {
+    let now = '';
+    return steps.slice(1).map((step) => { if (step.wl !== undefined) now = step.wl; return now; });
+};
+const HOLD = [{ ...MACRO, mode: 'hold_repeat' }];
+const ONE_SET_OF_ENDS = 'mouseup touchend touchcancel blur';
+
+/**
+ * Two faders on one page, `fa` and `fb`, live with a reading of 40, with
+ * jsdom's missing layout stood in for: along the track, a point at y 95 is a
+ * quarter of the way up, 70 half way, 45 three quarters, 20 the top.
+ */
+function twoFaders(a, b) {
+    const app = mkApp();
+    const sent = [];
+    app.send = (frame) => sent.push(frame);
+    renderProject(app, project({
+        elements: [levelDef('fader')('fa', a), levelDef('fader')('fb', b)],
+        placements: { fa: { x: 5, y: 5, w: 30, h: 30 }, fb: { x: 50, y: 5, w: 30, h: 30 } },
+    }));
+    app.state = { ...LIVE_WITH_READING.state };
+    app.evaluateAllBindings(Object.keys(app.state));
+    const fader = (id) => {
+        const node = app.root.querySelector(`[data-element-id="${id}"]`);
+        const wrap = node.querySelector('.fader-track-wrap');
+        wrap.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 100, right: 210, bottom: 120 });
+        const handle = node.querySelector('.fader-handle');
+        return { wrap, shown: () => handle.getAttribute('aria-valuenow') };
+    };
+    return {
+        fa: fader('fa'),
+        fb: fader('fb'),
+        frames: () => sent.splice(0).map(frameLine),
+        reading: (value) => { app.state[LEVEL_KEY] = value; app.evaluateAllBindings([LEVEL_KEY]); },
+    };
+}
+
+/**
+ * Fingers on the glass as a browser reports them: `press(who, target, y)`
+ * sends a finger's pointerdown and then its touchstart, `move(who, y)` its
+ * pointermove and touchmove, `lift(who)` its pointerup and touchend, each
+ * touch event carrying every finger still down.
+ */
+function glass() {
+    const down = new Map();
+    const touches = () => [...down.entries()].map(([who, at]) => who.point(at.target, 60, at.y));
+    return {
+        press(who, target, y) {
+            who(target, 'pointerdown', 60, y);
+            down.set(who, { target, y });
+            who.touch(target, 'touchstart', 60, y, touches());
+        },
+        move(who, y) {
+            down.get(who).y = y;
+            who(document, 'pointermove', 60, y);
+            who.touch(document, 'touchmove', 60, y, touches());
+        },
+        lift(who) {
+            const { y } = down.get(who);
+            down.delete(who);
+            who(document, 'pointerup', 60, y);
+            who.touch(document, 'touchend', 60, y, touches());
+        },
+    };
+}
+
+Object.assign(tests, {
+    // Two hold-to-repeat buttons held at once, each by its own finger:
+    // lifting one lets go only the button it pressed, and the other keeps
+    // repeating while a third finger taps somewhere else and a mouse is let
+    // go on a screen that has both.
+    async held_buttons_are_let_go_each_by_its_own_finger() {
+        const ui = onePage('fingers', [pinButton('h1', HOLD), pinButton('h2', HOLD)]);
+        const steps = await driveCase({ ...PRESSING, ui, steps: [
+            ['touch', atEl('h1'), 'touchstart', [0], [0]],
+            ['touch', atEl('h2'), 'touchstart', [1], [0, 1]],
+            ['wait', 200],
+            ['touch', atEl('h2'), 'touchend', [1], [0]],
+            ['wait', 200],
+            ['touch', null, 'touchend', [2], [0]],
+            ['wait', 200],
+            ['winfire', 'mouseup'],
+            ['wait', 200],
+            ['touch', atEl('h1'), 'touchend', [0], []],
+            ['wait', 400],
+        ] });
+        const threw = steps.find((s) => s.threw);
+        assert(!threw, `a step threw: ${threw && threw.threw}`);
+        const got = sentWords(steps);
+        const want = [
+            ['press h1'], ['press h2'], ['press h1', 'press h2'],
+            ['release h2'], ['press h1'],
+            [], ['press h1'],
+            [], ['press h1'],
+            ['release h1'], [],
+        ];
+        assert(JSON.stringify(got) === JSON.stringify(want), `two held buttons sent ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+        const left = windowListenersAfterEachStep(steps).pop();
+        assert(left === '', `both let go, ${JSON.stringify(left)} is left listening at the window`);
+    },
+
+    // A finger whose lift the browser never delivered is let go at the next
+    // touch that shows it gone from the glass, and only that finger's
+    // button; the window losing focus lets every held button go.
+    async a_held_button_whose_lift_went_unheard_is_let_go_by_the_next_touch() {
+        const ui = onePage('fingers', [pinButton('h1', HOLD), pinButton('h2', HOLD), pinButton('h3', HOLD)]);
+        const steps = await driveCase({ ...PRESSING, ui, steps: [
+            ['touch', atEl('h1'), 'touchstart', [0], [0]],
+            ['touch', atEl('h2'), 'touchstart', [1], [0, 1]],
+            ['touch', atEl('h3'), 'touchstart', [2], [0, 1, 2]],
+            // The first finger lifted unheard; the second's lift shows it gone.
+            ['touch', atEl('h2'), 'touchend', [1], [2]],
+            ['wait', 200],
+            ['winfire', 'blur'],
+            ['wait', 400],
+        ] });
+        const got = sentWords(steps);
+        const want = [['press h1'], ['press h2'], ['press h3'], ['release h2', 'release h1'], ['press h3'], ['release h3'], []];
+        assert(JSON.stringify(got) === JSON.stringify(want), `an unheard lift sent ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+    },
+
+    // A second finger on a button already held is not its press: it sends
+    // nothing and its lift lets nothing go. The finger that holds it, back
+    // down after a lift the browser never delivered, presses it again, with
+    // one set of ends at the window.
+    async a_second_finger_on_a_held_button_is_not_its_press() {
+        const ui = onePage('fingers', [pinButton('b1', [MACRO])]);
+        const steps = await driveCase({ ...PRESSING, ui, steps: [
+            ['touch', atEl('b1'), 'touchstart', [0], [0]],
+            ['touch', atEl('b1'), 'touchstart', [1], [0, 1]],
+            ['touch', atEl('b1'), 'touchend', [1], [0]],
+            ['touch', atEl('b1'), 'touchend', [0], []],
+            ['touch', atEl('b1'), 'touchstart', [2], [2]],
+            ['touch', atEl('b1'), 'touchstart', [3], [3]],
+            ['touch', atEl('b1'), 'touchend', [3], []],
+        ] });
+        const got = sentWords(steps);
+        const want = [['press b1'], [], [], ['release b1'], ['press b1'], ['press b1'], ['release b1']];
+        assert(JSON.stringify(got) === JSON.stringify(want), `two fingers on one button sent ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+        const listening = windowListenersAfterEachStep(steps);
+        const want_wl = [ONE_SET_OF_ENDS, ONE_SET_OF_ENDS, ONE_SET_OF_ENDS, '', ONE_SET_OF_ENDS, ONE_SET_OF_ENDS, ''];
+        assert(JSON.stringify(listening) === JSON.stringify(want_wl),
+            `the window was listening for ${JSON.stringify(listening)}, wanted ${JSON.stringify(want_wl)}`);
+    },
+
+    // Two faders dragged at once each follow their own finger: one finger's
+    // move moves only its own fader (a live fader the other finger is not on
+    // sends nothing), and one finger's lift lets go only its own fader, which
+    // lands its value; the other stays held until its own finger lifts.
+    two_faders_dragged_at_once_each_follow_their_own_finger() {
+        withFakeClock(() => {
+            const { fa, fb, frames, reading } = twoFaders({ send_throttle_ms: 0 }, { send_on_release: true });
+            const a = pointer({ pointerId: 2, touchId: 0 });
+            const b = pointer({ pointerId: 3, touchId: 1, primary: false });
+            const g = glass();
+            const left = leftAtTheWindow(() => {
+                g.press(a, fa.wrap, 95);
+                assert(JSON.stringify(frames()) === JSON.stringify(['ui.change fa 25']), 'the first finger grabs its fader where it pressed');
+                g.press(b, fb.wrap, 95);
+                g.move(a, 45);
+                const moved = frames();
+                assert(JSON.stringify(moved) === JSON.stringify(['ui.change fa 75']), `the first finger's move sent ${JSON.stringify(moved)}`);
+                assert(fb.shown() === '25', `the second fader followed the first finger to ${fb.shown()}`);
+                g.move(b, 70);
+                const other = frames();
+                assert(other.length === 0, `the second finger's move sent ${JSON.stringify(other)}`);
+                assert(fb.shown() === '50' && fa.shown() === '75', `after the second finger's move: fa ${fa.shown()}, fb ${fb.shown()}`);
+                g.lift(b);
+                const landed = frames();
+                assert(JSON.stringify(landed) === JSON.stringify(['ui.change fb 50']), `the second finger's lift sent ${JSON.stringify(landed)}`);
+                reading(12);
+                assert(fb.shown() === '12', `the fader let go draws a reading, got ${fb.shown()}`);
+                assert(fa.shown() === '75', `the fader still held drew a reading under its finger: ${fa.shown()}`);
+                g.move(a, 20);
+                const still = frames();
+                assert(JSON.stringify(still) === JSON.stringify(['ui.change fa 100']), `the first finger, still down, moved its fader with ${JSON.stringify(still)}`);
+                g.lift(a);
+                reading(30);
+                assert(fa.shown() === '30', `the first finger lifted, its fader draws a reading, got ${fa.shown()}`);
+            });
+            assert(left === 0, `both fingers lifted, ${left} listener(s) left at the window`);
+        });
+    },
+
+    // A second finger on a fader already held is not its drag: the handle
+    // stays with the finger that grabbed it, the second finger's move sends
+    // nothing, and its lift lets nothing go.
+    a_second_finger_on_a_held_fader_is_not_its_drag() {
+        withFakeClock(() => {
+            const { fa, frames, reading } = twoFaders({ send_throttle_ms: 0 }, {});
+            const a = pointer({ pointerId: 2, touchId: 0 });
+            const b = pointer({ pointerId: 3, touchId: 1, primary: false });
+            const g = glass();
+            const left = leftAtTheWindow(() => {
+                g.press(a, fa.wrap, 95);
+                frames();
+                g.press(b, fa.wrap, 45);
+                const second = frames();
+                assert(second.length === 0 && fa.shown() === '25', `a second finger on the held fader sent ${JSON.stringify(second)}, the handle at ${fa.shown()}`);
+                g.move(b, 20);
+                const moved = frames();
+                assert(moved.length === 0 && fa.shown() === '25', `the second finger's move sent ${JSON.stringify(moved)}, the handle at ${fa.shown()}`);
+                g.move(a, 70);
+                const own = frames();
+                assert(JSON.stringify(own) === JSON.stringify(['ui.change fa 50']), `the holding finger's move sent ${JSON.stringify(own)}`);
+                g.lift(b);
+                reading(12);
+                assert(fa.shown() === '50', `the second finger's lift let the fader go: it drew ${fa.shown()}`);
+                g.lift(a);
+                reading(30);
+                assert(fa.shown() === '30', `the holding finger lifted, the fader draws a reading, got ${fa.shown()}`);
+            });
+            assert(left === 0, `${left} listener(s) left at the window`);
+        });
     },
 });
 

@@ -15,7 +15,11 @@
  * and `ui.release` at every release. The release cannot be missed: kiosk
  * WebViews and mobile browsers sometimes swallow the button's own touchend,
  * so the window's release and blur end the press too, and a press that is
- * let go twice sends one release.
+ * let go twice sends one release. A press follows the finger that pressed
+ * it the way a drag does (`dragPointer`): another finger's lift, on another
+ * button or anywhere on the page, does not let it go, so a hold-to-move
+ * button keeps moving while another finger lifts; and a second finger on a
+ * button already held is not its press.
  *
  * The rule worth knowing before changing anything here: the toggle's verdict
  * is copied on the server (`resolve_press` in core/ui_events.py), which
@@ -31,9 +35,9 @@
  * of events, `DRAG_ENDS`: a pointer, a mouse or a touch let go, the browser
  * cancelling the pointer or the touch, or the window losing focus with the
  * finger or the mouse still down. A drag that missed its end would stay
- * held, following the next finger anywhere on the page. A crosspoint's drag
- * also follows only the finger that started it (`dragPointer`), so a second
- * finger or a palm neither moves it nor ends it.
+ * held, following the next finger anywhere on the page. A fader's and a
+ * crosspoint's drag also follows only the finger that started it
+ * (`dragPointer`), so a second finger or a palm neither moves it nor ends it.
  */
 
 import { pressTiming } from './project_values.js';
@@ -73,63 +77,93 @@ export function endDragAtTheWindow(onEnd, owns = () => true) {
 }
 
 /**
- * The one finger, pen or mouse a drag follows: the one whose press, `down`
- * on `target`, started it. Another finger or a palm on the glass is not the
- * drag's, so its move draws nothing and its lift ends nothing. Told apart:
+ * The one finger, pen or mouse a press or a drag follows: the one whose
+ * press, `down` on `target`, started it. `down` is a pointerdown (a
+ * crosspoint's), or a touchstart or a mousedown (a button's, a fader's), and
+ * `pointerDown` the pointerdown the browser numbered it with just before (a
+ * pointerdown `down` is its own). Another finger or a palm on the glass is
+ * not the press's, so its move draws nothing and its lift ends nothing. Told
+ * apart:
  *
- *   a pointer event -- by its pointerId;
- *   a touch event   -- by the drag's own touch, learnt from the first
- *                      touchstart `target` hears after a touch's press (a
- *                      browser sends a finger's pointerdown and then its
- *                      touchstart, and numbers the two apart); a lift is the
- *                      drag's when its own touch is no longer on the glass,
- *                      lifted now or lifted with no event of its own;
- *   a mouse event   -- the drag's only while its pointer is the primary one,
- *                      the only one a browser makes mouse events for.
+ *   a pointer event -- by the pointerId of its pointerdown;
+ *   a touch event   -- by the press's own touch: a touchstart's, the one on
+ *                      `target`; a pointerdown's, learnt from the first
+ *                      touchstart `target` hears after it (a browser sends a
+ *                      finger's pointerdown and then its touchstart, and
+ *                      numbers the two apart); a lift is the press's when its
+ *                      own touch is no longer on the glass, lifted now or
+ *                      lifted with no event of its own;
+ *   a mouse event   -- never the press's when a numbered touch pressed it (a
+ *                      control that cancels its touchstart hears no mouse
+ *                      events from its own finger); otherwise the press's
+ *                      only while its pointer is the primary one, the only
+ *                      one a browser makes mouse events for.
  *
- * The window losing focus, and a touch event while the drag's own touch is
- * not known, are every drag's: nothing tells them apart, and a drag that let
- * one pass could miss its only end.
+ * The window losing focus, a pointer event while the press's pointerdown is
+ * not known, and a touch event while its own touch is not known, are every
+ * press's: nothing tells them apart, and a press that let one pass could
+ * miss its only end.
  *
- * `owns(e)` says whether an event is the drag's, `pointOf(e)` where the
- * drag's pointer was for it (a lifted touch carries its point in
- * changedTouches; null for a touch that lifted with no event of its own),
- * and `stop()` stops listening for the touch.
+ * `owns(e)` says whether an event is the press's, `pointOf(e)` where the
+ * press's pointer was for it (a touch event carries its point among its
+ * changed touches; null for a touch event its own touch did not move, press
+ * or lift in; a touch event that numbers no touch is read at its first), and
+ * `stop()` stops listening for the touch.
  */
-export function dragPointer(down, target) {
-    const touch = learnTouch(down, target);
+export function dragPointer(down, target, pointerDown = down) {
+    const press = {
+        pointer: pointerDown && pointerDown.type === 'pointerdown' ? pointerDown : null,
+        byTouch: down.type === 'touchstart',
+    };
+    const touch = ownTouch(down, target);
     return {
-        owns: (e) => ownsEvent(e, down, touch.id),
-        pointOf(e) {
-            if (!e.changedTouches) return e;
-            return touch.id === null ? e.changedTouches[0] : (touchIn(e.changedTouches, touch.id) || null);
-        },
+        owns: (e) => ownsEvent(e, press, touch.id),
+        pointOf: (e) => pointIn(e, touch.id),
         stop: () => touch.stop(),
     };
 }
 
-/** The touch a press made: its number (null while not known), learnt from the first touchstart `target` hears after a touch's press. */
-function learnTouch(down, target) {
+/**
+ * The touch a press made: its number (null while not known), the one on
+ * `target` for a touchstart, learnt for a touch's pointerdown from the first
+ * touchstart `target` hears after it.
+ */
+function ownTouch(down, target) {
     const touch = { id: null, stop: () => {} };
-    if (down.pointerType !== 'touch') return touch;
     const learn = (e) => {
         const own = Array.from(e.changedTouches || []).find((t) => target.contains(t.target));
         if (own) touch.id = own.identifier;
     };
-    target.addEventListener('touchstart', learn, { once: true, passive: true });
-    touch.stop = () => target.removeEventListener('touchstart', learn);
+    if (down.type === 'touchstart') {
+        learn(down);
+    } else if (down.pointerType === 'touch') {
+        target.addEventListener('touchstart', learn, { once: true, passive: true });
+        touch.stop = () => target.removeEventListener('touchstart', learn);
+    }
     return touch;
 }
 
 /** The touch numbered `id` among `touches`, or undefined. */
 const touchIn = (touches, id) => Array.from(touches || []).find((t) => t.identifier === id);
 
-/** Whether `e` is the drag's that `down` pressed, its own touch numbered `touchId`. */
-function ownsEvent(e, down, touchId) {
-    if (e.type.startsWith('pointer')) return e.pointerId === down.pointerId;
+/** Where the pointer of a press whose own touch is numbered `touchId` was for `e`: see dragPointer. */
+function pointIn(e, touchId) {
+    if (!e.changedTouches) return e.touches ? e.touches[0] : e;
+    return touchId === null ? e.changedTouches[0] : (touchIn(e.changedTouches, touchId) || null);
+}
+
+/** Whether `e` is the press's: `press` its pointerdown and whether a touch pressed it, its own touch numbered `touchId`. */
+function ownsEvent(e, press, touchId) {
+    if (e.type.startsWith('pointer')) return !press.pointer || e.pointerId === press.pointer.pointerId;
     if (e.type.startsWith('touch')) return ownsTouchEvent(e, touchId);
-    if (e.type.startsWith('mouse')) return down.isPrimary !== false;
+    if (e.type.startsWith('mouse')) return ownsMouseEvent(press, touchId);
     return true;
+}
+
+/** A mouse event is never a numbered touch's press's, else the press's while its pointer is the primary one. */
+function ownsMouseEvent(press, touchId) {
+    if (press.byTouch && touchId !== null) return false;
+    return !press.pointer || press.pointer.isPrimary !== false;
 }
 
 /** A touch event is the drag's when its own touch is not known, lifted now, or no longer on the glass. */
@@ -199,23 +233,34 @@ function toggleLookOf(pressBinding, isList) {
  */
 export function attachPress(el, element, press, host) {
     let pressTime = 0;
-    let pressActive = false;
+    // The press being held, while one is: the finger or the mouse it follows
+    // (dragPointer) and what takes its ends off the window again.
+    let held = null;
+    const letGo = () => {
+        held.stopEnds();
+        held.pointer.stop();
+        held = null;
+    };
 
     const onRelease = (e) => {
         // The button's own release and the window's both come here; only the
-        // first one for a press does anything.
-        if (!pressActive) return;
-        pressActive = false;
+        // first one that is the press's own does anything.
+        if (!held || !held.pointer.owns(e)) return;
+        letGo();
         cancelIfAllowed(e);
         el.classList.remove('pressing');
         sendAtRelease(press, element, Date.now() - pressTime, host);
     };
     const onPress = (e) => {
         e.preventDefault();
+        // A second finger on a held button is not its press. A press the held
+        // one owns is its own finger or the mouse back down after a release
+        // the browser never delivered: it presses again.
+        if (held && !held.pointer.owns(e)) return;
+        if (held) letGo();
         el.classList.add('pressing');
         pressTime = Date.now();
-        pressActive = true;
-        endAtTheWindow(onRelease);
+        held = { pointer: dragPointer(e, el), stopEnds: endAtTheWindow(onRelease) };
         sendAtPress(press, element, host);
     };
 
@@ -242,24 +287,21 @@ function cancelIfAllowed(e) {
 
 /**
  * The window's release, cancel and blur end the press wherever the browser
- * delivered them, once: each takes all four away again. A hold-repeat that
+ * delivered them: each goes to `onRelease`, which lets go at the press's own,
+ * and the function returned takes all four away again. A hold-repeat that
  * outlived the finger would send its press forever.
  */
 function endAtTheWindow(onRelease) {
-    const winEnd = (ev) => {
-        winCleanup();
-        onRelease(ev);
+    window.addEventListener('mouseup', onRelease);
+    window.addEventListener('touchend', onRelease, { passive: true });
+    window.addEventListener('touchcancel', onRelease, { passive: true });
+    window.addEventListener('blur', onRelease);
+    return () => {
+        window.removeEventListener('mouseup', onRelease);
+        window.removeEventListener('touchend', onRelease);
+        window.removeEventListener('touchcancel', onRelease);
+        window.removeEventListener('blur', onRelease);
     };
-    const winCleanup = () => {
-        window.removeEventListener('mouseup', winEnd);
-        window.removeEventListener('touchend', winEnd);
-        window.removeEventListener('touchcancel', winEnd);
-        window.removeEventListener('blur', winEnd);
-    };
-    window.addEventListener('mouseup', winEnd);
-    window.addEventListener('touchend', winEnd, { passive: true });
-    window.addEventListener('touchcancel', winEnd, { passive: true });
-    window.addEventListener('blur', winEnd);
 }
 
 /** The frame a press of `element` sends. */
