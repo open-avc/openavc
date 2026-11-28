@@ -425,6 +425,9 @@ SCENARIOS = [
     "a_theme_that_cannot_be_had_still_takes_the_projects_settings",
     # A theme that moves only the page's own colour draws the page again.
     "a_theme_that_moves_only_the_page_colour_draws_the_page_again",
+    # A custom control open on the page is told a theme that lands after it
+    # opened, once for each change of the colours it was told.
+    "a_custom_control_is_told_a_theme_that_lands_after_it_opened",
     # ui.<id>.label, bg_color, text_color, opacity and visible set and cleared
     # on every kind of control, over a look and a visible_when, before a draw
     # and through a redraw, pinned whole (tests/fixtures/panel_override_pins.json).

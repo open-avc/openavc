@@ -38,6 +38,7 @@ CONTROL_HTML = """<!DOCTYPE html>
   <script>
     window.__init = null;
     window.__state = [];
+    window.__themes = [];
     // What the author calls to act on the room. The test drives it directly so
     // the assertion is about the panel's answer, not about timing.
     window.__ask = (msg) => parent.postMessage(msg, '*');
@@ -48,6 +49,7 @@ CONTROL_HTML = """<!DOCTYPE html>
           'Room ' + (e.data.config.room || '?');
       }
       if (e.data && e.data.type === 'openavc:state') window.__state.push(e.data.key);
+      if (e.data && e.data.type === 'openavc:theme') window.__themes.push(e.data.theme);
     });
   </script>
 </body></html>
@@ -177,6 +179,35 @@ def test_the_control_loads_and_receives_its_opening_message(panel) -> None:
     assert len(init["theme"]) == 12
     # And nothing it was not granted: the room's live state is not in there.
     assert init["state"] == {}
+
+
+def test_a_theme_put_on_after_the_control_opened_reaches_it(panel) -> None:
+    """The control reads the theme when it opens. A theme that goes on later
+    crosses the sandbox as ``openavc:theme``, with the colours the page now
+    draws, once."""
+    _render_control(panel, {
+        "id": "map", "type": "custom", "custom_file": "room_map/index.html",
+    })
+    panel.frame_locator('[data-element-id="map"] iframe').locator("#room").wait_for(timeout=5000)
+    control = panel.frames[1]
+    control.wait_for_function("() => window.__init !== null", timeout=5000)
+    assert control.evaluate("() => window.__themes") == []
+
+    panel.evaluate("""() => {
+        const theme = window.__openavcPanel.theme;
+        theme.takeWorkingCopy({ inlineTheme: {
+            id: 'studio', variables: { panel_bg: '#123456', accent: '#ff9800' },
+        } });
+        theme.apply({ theme_id: 'studio' }, { repaint: false });
+    }""")
+    control.wait_for_function("() => window.__themes.length > 0", timeout=5000)
+    panel.wait_for_timeout(50)  # room for a second message, which must not come
+
+    told = control.evaluate("() => window.__themes")
+    assert len(told) == 1
+    assert told[0]["--panel-bg"] == "#123456"
+    assert told[0]["--panel-accent"] == "#ff9800"
+    assert sorted(told[0]) == sorted(control.evaluate("() => Object.keys(window.__init.theme)"))
 
 
 def test_the_frame_is_sandboxed_with_scripts_and_nothing_else(panel) -> None:

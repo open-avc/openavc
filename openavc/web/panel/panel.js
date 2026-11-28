@@ -17,7 +17,7 @@ import { FaderControl, SliderControl } from './modules/level.js';
 import { boundedNumber, panelSetting } from './modules/project_values.js';
 import {
     FrameStatusWatch, drawFrame, fetchExtToken, framePlaceholder, loadPanelElementExtensions,
-    pluginNamespace, pushToFrames,
+    pluginNamespace, pushToFrames, retellTheme,
 } from './modules/frames.js';
 import { ListControl, rowsFromState, showListSelection } from './modules/list.js';
 import { GaugeControl } from './modules/gauge.js';
@@ -308,6 +308,7 @@ class PanelApp {
         return {
             draw: () => this.renderCurrentPage({ inPlace: true }),
             repaint: () => this._repaint(),
+            retellFrames: () => retellTheme(this._surfaces.everyControl()),
             settings: () => this.uiDef?.settings,
         };
     }

@@ -31,9 +31,13 @@
  * the theme (`drawWhenReady`), for at most FIRST_THEME_WAIT_MS, rather than
  * drawing everything twice.
  *
- * The panel lends what this asks and reads (`draw`, `repaint` and the
- * definition's settings), each at call time, because tests replace its
- * `renderCurrentPage`.
+ * Every theme put on is told to the custom controls and plugin panels
+ * already open (`retellFrames`, modules/frames.js `retellTheme`), which read
+ * it when they open and draw in documents of their own.
+ *
+ * The panel lends what this asks and reads (`draw`, `repaint`,
+ * `retellFrames` and the definition's settings), each at call time, because
+ * tests replace its `renderCurrentPage`.
  */
 
 import { assetUrl, basePath } from './base_path.js';
@@ -416,10 +420,11 @@ export class PanelTheme {
         return JSON.stringify([this.elementDefaults, this._pageBackground()]);
     }
 
-    /** Put a theme on, and ask for the page again when that moved how it looks. */
+    /** Put a theme on, tell the frames already open, and ask for the page again when that moved how it looks. */
     _putOn(theme, settings, repaint) {
         const before = this._look();
         this._put(theme, settings);
+        this._host.retellFrames();
         if (repaint && before !== this._look()) this._redraw();
     }
 

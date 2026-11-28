@@ -23,7 +23,8 @@
  *
  * The node a frame draws carries what the panel and its tests read off it:
  * `_pluginIframe`, `_pluginMessageHandler`, `_pluginConfig`, `_grant`,
- * `_ownNamespace` and `_stateFilter`. A frame stops (its listener and its
+ * `_ownNamespace`, `_stateFilter` and `_toldTheme` (the theme it was last
+ * told, set when it opens: `retellTheme`). A frame stops (its listener and its
  * status waiter) when the surface it is drawn on, a page or an overlay, ends
  * (the host's `onEnd`, modules/surface.js). The grant is read off the node
  * each time a message arrives, never a copy, so a re-render that changes it
@@ -40,11 +41,19 @@ import { basePath } from './base_path.js';
 import { applyStyle } from './paint.js';
 import { THEME_VALUES } from './theme_values.gen.js';
 
-// The theme a frame is told about when it opens: every theme variable's custom
-// property (the theme rule's table, openavc/core/themes.py).
+// The theme a frame is told: every theme variable's custom property (the
+// theme rule's table, openavc/core/themes.py).
 const THEME_VARIABLES = THEME_VALUES.variables
     .map(variable => variable.css_property)
     .filter(Boolean);
+
+/** The theme on the page now, as a frame is told it: each variable's value as the document draws it. */
+function themeOnPage() {
+    const drawn = getComputedStyle(document.documentElement);
+    const theme = {};
+    for (const prop of THEME_VARIABLES) theme[prop] = drawn.getPropertyValue(prop).trim();
+    return theme;
+}
 
 const NO_GRANT = Object.freeze({ devices: [], variables: [], macros: false, navigate: false });
 
@@ -379,14 +388,11 @@ class PanelFrame {
     /** The opening message: config, theme, the state it may see, and what it
      *  was granted. Sent when the frame loads, and again when it asks (a
      *  long-lived plugin frame recovers a fresh ext token after its TTL;
-     *  wall panels outlive the token lifetime by design). */
+     *  wall panels outlive the token lifetime by design). The theme is read
+     *  as the message goes, after the token's wait, and kept as what this
+     *  frame was told (`retellTheme`). */
     async open() {
         this.loading.remove();
-        const themeVars = {};
-        const root = document.documentElement;
-        for (const prop of THEME_VARIABLES) {
-            themeVars[prop] = getComputedStyle(root).getPropertyValue(prop).trim();
-        }
         const stateSnapshot = {};
         for (const [key, value] of Object.entries(this.host.state || {})) {
             if (this.stateFilter(key)) stateSnapshot[key] = value;
@@ -399,10 +405,12 @@ class PanelFrame {
             extToken = await this.host.fetchToken(this.source.pluginId);
         }
         if (!this.iframe.contentWindow) return;  // element removed during await
+        const theme = themeOnPage();
+        this.node._toldTheme = JSON.stringify(theme);
         this.iframe.contentWindow.postMessage({
             type: 'openavc:init',
             config: this.source.config,
-            theme: themeVars,
+            theme,
             state: stateSnapshot,
             elementId: this.element.id,
             ext_token: extToken,
@@ -497,18 +505,43 @@ class PanelFrame {
 
 // --- The panel's side -------------------------------------------------------
 
+/** The node of every frame in an element map that still has a window to post to. */
+function* framesIn(elementMap) {
+    for (const entry of Object.values(elementMap)) {
+        const el = entry?.el;
+        if (el?._pluginIframe?.contentWindow) yield el;
+    }
+}
+
 /** State pushed to every frame on the page, each told only what its grant lets
  *  it see: the same filter its opening snapshot used. */
 export function pushToFrames(elementMap, key, value) {
-    for (const entry of Object.values(elementMap)) {
-        const el = entry?.el;
-        if (!el?._pluginIframe?.contentWindow) continue;
+    for (const el of framesIn(elementMap)) {
         if (!el._stateFilter || !el._stateFilter(String(key))) continue;
         el._pluginIframe.contentWindow.postMessage({
             type: 'openavc:state',
             key,
             value,
         }, '*');  // sandboxed iframe has opaque origin; source check provides security
+    }
+}
+
+/**
+ * The theme on the page, told to every frame already open that was told
+ * other colours (`openavc:theme`, the same map `openavc:init` carries). A
+ * frame reads the theme when it opens, and a theme that lands later and moves
+ * only colours draws no page again, so without this a control keeps the
+ * colours it opened on. A frame not yet open reads the theme when it opens.
+ */
+export function retellTheme(elementMap) {
+    let theme = null;
+    for (const el of framesIn(elementMap)) {
+        if (el._toldTheme === undefined) continue;
+        theme = theme || themeOnPage();
+        const told = JSON.stringify(theme);
+        if (el._toldTheme === told) continue;
+        el._toldTheme = told;
+        el._pluginIframe.contentWindow.postMessage({ type: 'openavc:theme', theme }, '*');
     }
 }
 

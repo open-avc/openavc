@@ -105,6 +105,10 @@ if (msg.type === 'openavc:state') {
 
 You only ever receive keys you were granted. A control granted the DSP hears about the DSP and nothing else.
 
+### `openavc:theme`
+
+Every time the panel's theme changes while your page is open: a theme saved in the Theme Studio, or the project switched to another theme. `msg.theme` is the same map `openavc:init` carries, with the new values. See [Matching the panel's look](#matching-the-panels-look).
+
 ### When a device goes offline
 
 There is nothing extra to ask for. A device that drops off the network adds keys inside the grant you already have, and they arrive like any other state change.
@@ -146,7 +150,7 @@ parent.postMessage({
 parent.postMessage({ type: 'openavc:action', action: 'macro.run', macro: 'system_on' }, '*');
 ```
 
-Starting a macro is all you get back. `openavc:init` and `openavc:state` are the only two messages your page ever receives, so nothing tells you when the macro finished. To show a button as busy, have the macro set a variable on its first step and clear it on its last (`var.system_starting`), grant the control that variable, and draw the busy state yourself from `openavc:state`. That is the better result anyway, because you decide what busy looks like inside your own design.
+Starting a macro is all you get back. `openavc:init`, `openavc:state` and `openavc:theme` are the only messages your page ever receives, so nothing tells you when the macro finished. To show a button as busy, have the macro set a variable on its first step and clear it on its last (`var.system_starting`), grant the control that variable, and draw the busy state yourself from `openavc:state`. That is the better result anyway, because you decide what busy looks like inside your own design.
 
 **Change the page**
 
@@ -222,10 +226,10 @@ The panel raises two failures on its own. If the file the element points at is n
 
 ## Matching the panel's look
 
-The theme arrives in `openavc:init` as the same twelve variables the project stylesheet uses. Set them on your own page and the control follows a theme switch instead of fighting it:
+The theme arrives in `openavc:init` as the same twelve variables the project stylesheet uses, and again in `openavc:theme` whenever it changes. Set them on your own page from both and the control follows a theme switch instead of fighting it:
 
 ```javascript
-if (msg.type === 'openavc:init') {
+if (msg.type === 'openavc:init' || msg.type === 'openavc:theme') {
   for (const [name, value] of Object.entries(msg.theme)) {
     document.documentElement.style.setProperty(name, value);
   }

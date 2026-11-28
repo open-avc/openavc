@@ -119,11 +119,15 @@ const CONTROL_SKELETON = `<!DOCTYPE html>
   window.addEventListener('message', (e) => {
     const msg = e.data;
 
-    if (msg.type === 'openavc:init') {
-      // Follow the project's theme instead of fighting it.
+    // Follow the project's theme instead of fighting it: it arrives when the
+    // page opens, and again whenever the theme changes.
+    if (msg.type === 'openavc:init' || msg.type === 'openavc:theme') {
       for (const [name, value] of Object.entries(msg.theme || {})) {
         document.documentElement.style.setProperty(name, value);
       }
+    }
+
+    if (msg.type === 'openavc:init') {
       // msg.config  what you typed into "Settings passed to the control"
       // msg.state   every key this control was granted, right now
       // msg.grant   what it may reach

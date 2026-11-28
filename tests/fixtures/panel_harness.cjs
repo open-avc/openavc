@@ -10308,7 +10308,51 @@ Object.assign(tests, {
             assert(m.n === drawn + 1, `one draw for the definition, got ${m.n - drawn}`);
         });
     },
+
+    // A custom control reads the theme when it opens, and is told it again
+    // whenever the theme on the page changes while it is open: a theme that
+    // lands after the control opened and moves only colours draws no page
+    // again, so nothing else would tell it. Once for each change, and not at
+    // all for a theme that changes nothing it was told.
+    async a_custom_control_is_told_a_theme_that_lands_after_it_opened() {
+        const t1 = themeFixture('t1');
+        const t2 = themeFixture('t2', { variables: { ...t1.variables, panel_text: '#fafafa', accent: '#ff9800' } });
+        const t2Again = themeFixture('t2Again', { variables: { ...t2.variables } });
+        const ui = { elements: [customDef('cc'), { id: 'b1', type: 'button', label: 'Go' }] };
+        const answers = { t1, t2: { after: 100, answer: t2 }, t2Again: { after: 100, answer: t2Again } };
+        await themeCheck({ answers }, async (m) => {
+            m.snapshot(); m.definition({ theme_id: 't1' }, ui); await m.wait(10);
+            m.definition({ theme_id: 't2' }, ui);
+            const drawn = m.n;
+            // The control on the page t2's draw made opens before t2 lands.
+            const told = openedFrame(m.app, 'cc'); await m.settle();
+            assert(toldColours(told) === 'openavc:init #e0e0e0 #2196f3', `it opens on t1's colours, got ${toldColours(told)}`);
+            await m.wait(100); await m.wait(10);
+            assert(m.n === drawn, `t2 moves only colours, so no page is drawn again, got ${m.n - drawn} draws`);
+            assert(toldColours(told) === 'openavc:theme #fafafa #ff9800', `it is told t2's colours, got ${toldColours(told)}`);
+            assert(told.length === 2, `once, got ${told.length} messages`);
+            m.definition({ theme_id: 't2Again' }, ui);
+            const again = openedFrame(m.app, 'cc'); await m.settle();
+            await m.wait(100); await m.wait(10);
+            assert(again.length === 1, `a theme that changes none of its colours tells it nothing, got ${again.length} messages`);
+        });
+    },
 });
+
+/** The custom control `id` on the page, opened: every message the panel posts it from here on. */
+function openedFrame(app, id) {
+    const iframe = app.root.querySelector(`:scope > .panel-page [data-element-id="${id}"] iframe`);
+    const told = [];
+    Object.defineProperty(iframe, 'contentWindow', { value: { postMessage: (msg) => told.push(msg) }, configurable: true });
+    iframe.dispatchEvent(new window.Event('load'));
+    return told;
+}
+
+/** The last message a frame was posted, with the text and accent colours it carried. */
+function toldColours(told) {
+    const last = told[told.length - 1];
+    return last && `${last.type} ${last.theme['--panel-text']} ${last.theme['--panel-accent']}`;
+}
 
 // --- ui.<id>.* overrides, as a script or macro sets and clears them ----------
 //
