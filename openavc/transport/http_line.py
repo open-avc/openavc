@@ -14,7 +14,8 @@ Send and the simulator validator all ask:
 * anything else: a GET of the whole text as a path.
 * nothing: a GET of the root.
 
-The path is given its leading slash in every form. A space ends the path, so a
+The path is given its leading slash in every form (``rooted``, the rule the
+HTTP client's every request follows). A space ends the path, so a
 value filled into a line that holds one splits the line there: a path that
 needs a space writes it encoded (``%20``). A command's own ``read_back: true``
 is not a line; it reads the command's path back with GET as it is.
@@ -67,14 +68,14 @@ def _named(parts: list[str]) -> HttpLine:
     """A line that names its method: the method, the path (the root when
     none), then the body."""
     method, path, body = parts + [""] * (3 - len(parts))
-    return HttpLine(method.upper(), _rooted(path), body)
+    return HttpLine(method.upper(), rooted(path), body)
 
 
 def _unnamed(text: str) -> HttpLine:
     """A line that names no method: a GET of a path, or a POST when JSON
     follows a path that starts with a slash."""
     if not text.startswith("/"):
-        return HttpLine("GET", _rooted(text), "")
+        return HttpLine("GET", rooted(text), "")
     path, _space, rest = text.partition(" ")
     rest = rest.strip()
     if rest.startswith(("{", "[")):
@@ -82,6 +83,8 @@ def _unnamed(text: str) -> HttpLine:
     return HttpLine("GET", path, "")
 
 
-def _rooted(path: str) -> str:
-    """A path with its leading slash: the root for none."""
+def rooted(path: str) -> str:
+    """A path with its leading slash: the root for none. The HTTP client adds
+    it to every request's path (``HTTPClientTransport.request``), and the
+    simulator's prediction of a request's line asks it too."""
     return path if path.startswith("/") else "/" + path

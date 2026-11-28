@@ -40,6 +40,7 @@ from typing import Any
 from openavc.drivers.command_form import command_form
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.compiled_protocol import apply_send_frame, map_entry, safe_substitute
+from openavc.simulator.http_request_line import sent_line
 from openavc.simulator.send_templates import placeholder_pattern
 from openavc.simulator.template_handler import InWire, as_held, fill_state, formatted
 from openavc.transport.frame_parsers import write_frame
@@ -594,13 +595,16 @@ class PushChannels:
 
 
 def _registration_matcher(commands: dict, cmd_name: Any) -> re.Pattern | None:
-    """The pattern a register/unregister command arrives as: its own path or
-    send template, ``{listener_port}`` a port capture, any other token one
-    run of non-separators, an HTTP body or trailing whitespace allowed."""
+    """The pattern a register/unregister command arrives as: its request's
+    line (``http_request_line``, its query included) or its send template,
+    ``{listener_port}`` a port capture, any other token one run of
+    non-separators, an HTTP body or trailing whitespace allowed."""
     cmd = commands.get(cmd_name) if isinstance(cmd_name, str) else None
     form = command_form(cmd)
     if form == "http":
-        template = " ".join(request_target(cmd))
+        template = sent_line(*request_target(cmd), cmd.get("query_params"))
+        if template is None:
+            return None
     elif form == "raw":
         template = str(cmd["send"])
     else:

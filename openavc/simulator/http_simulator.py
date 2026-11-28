@@ -136,13 +136,14 @@ class HTTPServerMixin:
         """Answer one request. The preamble has already run by the time it's called."""
         raise NotImplementedError
 
-    def decode_request_path(self, path: str) -> str:
-        """Last chance to rewrite the request path before it is matched.
-
-        Default is verbatim. The YAML auto-generator URL-decodes here, because
-        its handlers are regexes built from the driver's own ``path:`` fields,
-        which are written un-encoded.
-        """
+    def request_path(self, request: web.Request) -> str:
+        """The path (and query) a request is answered for: as the web server
+        decodes it, a query's ``%26``, ``%3D`` and ``%2B`` kept as they came.
+        The generated simulator reads the request's own target instead
+        (``http_request_line.arrived_target``), each query pair decoded."""
+        path = "/" + request.match_info.get("path", "")
+        if request.query_string:
+            path += "?" + request.query_string
         return path
 
     # ── HTTP-callback push (push: {type: http_listener}) ──
@@ -277,10 +278,7 @@ class HTTPServerMixin:
     async def _handle_http_request(self, request: web.Request) -> web.StreamResponse:
         """Run the shared preamble, then hand the request to respond_http."""
         method = request.method
-        path = "/" + request.match_info.get("path", "")
-        if request.query_string:
-            path += "?" + request.query_string
-        path = self.decode_request_path(path)
+        path = self.request_path(request)
 
         # Event-stream subscription: a declared SSE path requested with
         # Accept: text/event-stream is held open instead of answered.

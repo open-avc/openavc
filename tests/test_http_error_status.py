@@ -189,7 +189,8 @@ def _simulator(**extra: Any) -> YAMLAutoSimulator:
 
 async def test_the_simulator_answers_a_write_it_carried_out_with_an_empty_200() -> None:
     sim = _simulator()
-    response = await sim.respond_http(None, "PUT", "/api/gain", {}, '{"gain": 5}')
+    # The body as the driver's client writes it: JSON, compactly.
+    response = await sim.respond_http(None, "PUT", "/api/gain", {}, '{"gain":5}')
     assert (response.status, response.text) == (200, "")
     assert sim.get_state("gain") == 5
 

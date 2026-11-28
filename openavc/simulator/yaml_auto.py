@@ -50,7 +50,6 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import unquote
 
 import yaml
 
@@ -86,6 +85,13 @@ from openavc.simulator.child_roster import (
 from openavc.simulator.command_handler import CommandHandler
 from openavc.simulator.command_names import infer_state_var, name_switch
 from openavc.simulator.driver_sends import effective_config, filled_rules, with_config
+from openavc.simulator.http_request_line import (
+    ANY_BODY,
+    arrived_target,
+    dispatched_line,
+    sent_line,
+    sent_text_line,
+)
 from openavc.simulator.http_simulator import HTTPServerMixin
 from openavc.simulator.inline_device import (
     authored_names,
@@ -520,13 +526,11 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
 
     # ── HTTP transport ──
 
-    def decode_request_path(self, path: str) -> str:
-        """URL-decode the path so handlers match the un-encoded form.
-
-        Command handlers are regexes built from the driver's own `path:`
-        fields, which are written the way a human writes them ("#" not "%23").
-        """
-        return unquote(path)
+    def request_path(self, request: Any) -> str:
+        """A request's target as its line holds it, decoded once
+        (``http_request_line.arrived_target``): what every handler here is
+        built to match."""
+        return arrived_target(request.rel_url)
 
     async def respond_http(
         self,
@@ -538,9 +542,10 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
     ) -> Any:
         """Answer an HTTP request through the same handler chain TCP uses.
 
-        The request is synthesized into a command line:
-            "METHOD /path?query|<body>"   (body section omitted when empty)
-        so one set of generated handlers serves every transport. Status is 200
+        The request is written as one line (``http_request_line``, THE
+        line: ``METHOD /path?query``, then ``|`` and the body when it has
+        one), so one set of generated handlers serves every transport, and
+        each is built for the line it predicts there. Status is 200
         when a handler answered, or carried the command out with nothing to
         say (an empty body: ``_nothing_to_say``), and 404 when nothing matched,
         a state machine refused the command, it named a child the device does
@@ -550,7 +555,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         """
         from aiohttp import web
 
-        command_line = f"{method} {path}|{body}" if body else f"{method} {path}"
+        command_line = dispatched_line(method, path, body)
 
         try:
             response_bytes = self.handle_command(command_line.encode("utf-8"))
@@ -1126,7 +1131,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         pattern_str = send_regex(send_template, params)
         body = ""
         if command_form(cmd_def) == "http":
-            body, params = _HTTP_BODY, _params_in_line(send_template, params)
+            body, params = ANY_BODY, _params_in_line(send_template, params)
         try:
             pattern = re.compile(f"^{pattern_str}{body}$", re.S)
         except re.error:
@@ -1187,10 +1192,13 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         (``"Status_Audio 1 \\r"``) could therefore never match the line it
         arrives as (``"Status_Audio 1"``) — normalize the same way here
         (``binary_helpers.sent_text``: the driver's bytes, read as the
-        dispatcher reads them).
+        dispatcher reads them). On HTTP the line is the request the driver
+        sends for it, as it arrives (``http_request_line.sent_text_line``).
         """
         if "{" in query_text:
             query_text = safe_substitute(query_text, self._instance_config())
+        if self._is_http:
+            return sent_text_line(query_text) or ""
         return sent_text(query_text).strip()
 
     # ── Child-entity modeling ──
@@ -1729,7 +1737,7 @@ def _framed_send(cmd_def: dict, definition: dict, config: dict, *, authored: boo
     it sends none of them (``command_form``)."""
     form = command_form(cmd_def)
     if form == "http":
-        return _http_request_line(cmd_def)
+        return _http_request_line(cmd_def, config)
     if form == "udp":
         udp_def = cmd_def["udp"]
         return (udp_def.get("payload") or "") if isinstance(udp_def, dict) else ""
@@ -1738,29 +1746,20 @@ def _framed_send(cmd_def: dict, definition: dict, config: dict, *, authored: boo
     return cmd_def["send"] if authored else framed_send(definition, config, cmd_def)
 
 
-def _http_request_line(cmd_def: dict) -> str:
-    """An HTTP command's request as ``respond_http`` writes its line, up to
-    the body: ``METHOD /path``, its ``query_params`` after a ``?`` (they take
-    the place of a query written in the path, as the driver's HTTP client
-    sends them). The body is matched as anything (``_HTTP_BODY``): the client
-    writes JSON compactly, so the body as written is not what arrives."""
+def _http_request_line(cmd_def: dict, config: dict) -> str | None:
+    """An HTTP command's request as its line arrives, up to the body
+    (``http_request_line.sent_line``): its method, path and query, the
+    device's config filled into the path and each query value as the driver
+    fills it (``driver_sends.with_config``: a placeholder a parameter is
+    named for stays the parameter's). The body is matched as anything
+    (``ANY_BODY``): no capture reads it. None for a request the client will
+    not build, which the driver cannot send either."""
     method, path = request_target(cmd_def)
+    params = cmd_def.get("params")
     query = cmd_def.get("query_params")
-    if isinstance(query, dict) and query:
-        words = "&".join(f"{key}={_query_word(value)}" for key, value in query.items())
-        path = f"{path.split('?', 1)[0]}?{words}"
-    return f"{method} {path}"
-
-
-def _query_word(value: Any) -> str:
-    """A query value as the request carries it: a boolean as true / false."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    return str(value)
-
-
-#: What may follow an HTTP command's request line: its body, whatever it holds.
-_HTTP_BODY = r"(?:\|.*)?"
+    if isinstance(query, dict):
+        query = {key: with_config(value, config, params) for key, value in query.items()}
+    return sent_line(method, with_config(path, config, params), query)
 
 
 def _params_in_line(line: str, params: Any) -> dict:

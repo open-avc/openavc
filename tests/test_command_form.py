@@ -32,8 +32,10 @@ from openavc.drivers.driver_loader import read_driver_file
 from openavc.drivers.command_outcome import CommandOutcomeError, outcome_of
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.dry_run import capture_command_transport
+from openavc.drivers.http_commands import request_target
 from openavc.simulator import driver_sends, inline_device, push_channels, send_coverage
 from openavc.simulator import osc_coverage, yaml_auto
+from openavc.simulator.http_request_line import sent_line
 from openavc.simulator.validation_result import ValidationResult
 from openavc.simulator.setting_handlers import write_template
 from openavc.simulator.side_receiver import side_send_blocks
@@ -354,7 +356,7 @@ def test_the_simulator_reads_each_command_in_its_form(case: dict) -> None:
 
     # The simulator's handlers are built from a line, a datagram's payload or
     # an HTTP request's line; the validator samples lines only.
-    expected = yaml_auto._http_request_line(block) if form == "http" else (sent or payload)
+    expected = yaml_auto._http_request_line(block, {}) if form == "http" else (sent or payload)
     assert (yaml_auto._framed_send(block, {}, {}) or None) == expected
     assert (send_coverage._framed_send(block, {}, {}) or None) == (sent or None)
 
@@ -374,7 +376,8 @@ def test_the_simulator_reads_each_command_in_its_form(case: dict) -> None:
     matcher = push_channels._registration_matcher({"go": block}, "go")
     if form == "http":
         assert matcher is not None
-        assert matcher.match(f"{(block.get('method') or 'GET').upper()} {block.get('path') or '/'}")
+        # The line the request arrives as: its path given its leading slash.
+        assert matcher.match(sent_line(*request_target(block), block.get("query_params")))
     elif form == "raw":
         assert (matcher is not None) == bool(sent)
     else:

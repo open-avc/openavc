@@ -194,7 +194,10 @@ def _flat_handler(
     if not text:
         return None
     response_var = declared or _command_target(text, commands, state_vars)
-    return QueryHandler(_line_pattern(wire_line(text)), response_var) if response_var else None
+    if not response_var:
+        return None
+    wire = wire_line(text)
+    return QueryHandler(_line_pattern(wire), response_var) if wire else None
 
 
 def _flat_read(query: Any) -> tuple[Any, str | None]:
@@ -231,7 +234,8 @@ def _start_up_handler(entry: Any, wire_line: WireLine) -> QueryHandler | None:
     query_for, send = read.query_for, read.send
     if not (_filled(query_for) and _filled(send)):
         return None
-    return QueryHandler(_line_pattern(wire_line(send)), query_for)
+    wire = wire_line(send)
+    return QueryHandler(_line_pattern(wire), query_for) if wire else None
 
 
 # ── reads of the children ──

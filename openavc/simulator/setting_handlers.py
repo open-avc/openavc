@@ -17,8 +17,10 @@ changing anything here:
 * **The write form is the runtime's** (``command_form``, which
   ``setting_writes.py`` asks too): an ``address`` write is OSC and never
   reaches this chain (OSC answers from the response address map), then
-  ``path`` / ``method`` is HTTP, built into the exact line ``respond_http``
-  synthesizes (``"METHOD /path|body"``, POST by default), then ``send``. A
+  ``path`` / ``method`` is HTTP, predicted as the line the request arrives
+  as (``http_request_line.sent_line``: POST by default, ``query_params``
+  included, a JSON body written compactly as the client writes it, so a
+  value carried in the query or the body is captured), then ``send``. A
   field that is null or empty chooses nothing, on both sides.
 * **No command_prefix.** ``set_device_setting`` substitutes, escape-decodes,
   applies ``send_frame`` and sends; it never adds the prefix a command gets,
@@ -45,9 +47,12 @@ from typing import Any
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.compiled_protocol import conversion_of, safe_substitute
+from openavc.drivers.http_commands import request_target
 from openavc.drivers.setting_model import read_setting
 from openavc.drivers.spec import placeholder_names
 from openavc.simulator.command_handler import CommandHandler
+from openavc.simulator.driver_sends import with_config
+from openavc.simulator.http_request_line import sent_line
 from openavc.simulator.send_templates import send_param_specs, send_regex, spec_int_base
 from openavc.transport.binary_helpers import sent_text
 
@@ -122,6 +127,10 @@ def _value_line(entry: Any, instance_config: Callable[[], dict]) -> str | None:
     write = entry.get("write")
     if not isinstance(write, dict):
         return None
+    if command_form(write, "setting_write") == "http":
+        line = _http_line(write, instance_config())
+        # A write whose request names no {value} sets nothing it can read.
+        return line if line and "value" in placeholder_names(line) else None
     template = write_template(write)
     if not template:
         return None
@@ -131,23 +140,35 @@ def _value_line(entry: Any, instance_config: Callable[[], dict]) -> str | None:
     return wire_line(template, instance_config)
 
 
-def write_template(write: dict) -> str | None:
+def write_template(write: dict, config: dict | None = None) -> str | None:
     """The line a ``device_settings`` write puts on this transport, in the
-    form the runtime writes it (``command_form``); None for an OSC write,
-    which never reaches this chain, and an empty one."""
+    form the runtime writes it (``command_form``): an HTTP write's request as
+    its line arrives (``_http_line``, ``config`` filled in), a line's
+    ``send`` as written; None for an OSC write, which never reaches this
+    chain, and an empty one."""
     form = command_form(write, "setting_write")
     if form == "http":
-        return _http_line(write, _filled(write.get("path")))
+        return _http_line(write, config or {})
     return _filled(write.get("send")) if form == "raw" else None
 
 
-def _http_line(write: dict, path: str | None) -> str:
-    """An HTTP write as ``"METHOD /path|body"``; no body section without a
-    body, ``/`` without a path."""
-    method = str(write.get("method") or "POST").upper()
-    line = f"{method} {path or '/'}"
-    body = _filled(write.get("body"))
-    return f"{line}|{body}" if body else line
+#: The name a write's value fills, which the config never fills.
+_VALUE = {"value": {}}
+
+
+def _http_line(write: dict, config: dict) -> str | None:
+    """An HTTP write as the line it arrives as (``http_request_line.sent_line``):
+    POST when it names no method and the root when it names no path
+    (``request_target``), ``config`` filled into the path, the body and each
+    query value as the driver fills them (``driver_sends.with_config``),
+    ``{value}`` left for the capture; None for a request the client will not
+    build."""
+    method, path = request_target(write, "POST")
+    query = write.get("query_params")
+    if isinstance(query, dict):
+        query = {key: with_config(value, config, _VALUE) for key, value in query.items()}
+    body = with_config(write.get("body"), config, _VALUE)
+    return sent_line(method, with_config(path, config, _VALUE), query, body)
 
 
 def _filled(value: Any) -> str | None:

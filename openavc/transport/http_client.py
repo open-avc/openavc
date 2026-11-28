@@ -62,7 +62,7 @@ from openavc.core.device_traffic import (
 )
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport, env_proxy_for, environment_has_proxy
-from openavc.transport.http_line import HttpLine, body_parts, read_http_line
+from openavc.transport.http_line import HttpLine, body_parts, read_http_line, rooted
 from openavc.transport.pacing import sleep_at_least
 
 log = get_logger(__name__)
@@ -1130,9 +1130,7 @@ class HTTPClientTransport:
             raise ConnectionError("HTTP client not open — call open() first")
 
         method = method.upper()
-        # Normalize path
-        if not path.startswith("/"):
-            path = "/" + path
+        path = rooted(path)
 
         try:
             # Stream the response so the body can be bounded: device

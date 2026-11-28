@@ -54,6 +54,25 @@ def request_target(req_def: dict[str, Any], method: str = "GET") -> tuple[str, s
     return str(req_def.get("method") or method).upper(), str(req_def.get("path") or "/")
 
 
+def request_query(raw_query: Any, fill: Callable[[str], str]) -> dict[str, Any] | None:
+    """A request's ``query_params`` as they go out: each text value through
+    ``fill``, any other as it is; None unless it is a mapping holding
+    something. The simulator predicts a request's line with it too
+    (``simulator/http_request_line``)."""
+    if not raw_query or not isinstance(raw_query, dict):
+        return None
+    return {k: fill(v) if isinstance(v, str) else v for k, v in raw_query.items()}
+
+
+def request_body(raw_body: Any, fill: Callable[[str], str]) -> tuple[Any, bytes | None]:
+    """A request's body as it goes out, as (JSON, raw content): ``fill``ed,
+    then read by ``body_parts``; neither with no body. The simulator
+    predicts a request's line with it too."""
+    if not raw_body:
+        return None, None
+    return body_parts(fill(raw_body))
+
+
 def answered_note(error: BaseException) -> str:
     """For a door the driver's author reads (the Driver Builder's Live
     Test): the HTTP status a refused command was answered with, as a
@@ -122,11 +141,9 @@ class HttpCommands:
         self, name: str, where: str, raw_body: Any, params: dict[str, Any]
     ) -> tuple[Any, bytes | None]:
         """The request's body, filled in, as (JSON, raw content); neither
-        with no body."""
-        if not raw_body:
-            return None, None
-        json_body, content = body_parts(
-            self._substitute_for_wire(f"{where}.body", raw_body, params)
+        with no body (``request_body``)."""
+        json_body, content = request_body(
+            raw_body, lambda text: self._substitute_for_wire(f"{where}.body", text, params),
         )
         if content is not None:
             log.debug(
@@ -136,14 +153,9 @@ class HttpCommands:
         return json_body, content
 
     def _http_query(self, raw_query: Any, params: dict[str, Any]) -> dict[str, Any] | None:
-        """The command's ``query_params``, text values filled in; None unless
-        it is a dict with something in it."""
-        if not raw_query or not isinstance(raw_query, dict):
-            return None
-        return {
-            k: self._safe_substitute(v, params) if isinstance(v, str) else v
-            for k, v in raw_query.items()
-        }
+        """The command's ``query_params``, text values filled in
+        (``request_query``)."""
+        return request_query(raw_query, lambda text: self._safe_substitute(text, params))
 
     def _build_http_headers(
         self, raw_headers: Any, params: dict[str, Any]

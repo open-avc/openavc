@@ -39,6 +39,7 @@ from collections.abc import Callable
 from typing import Any
 
 from openavc.drivers.command_form import command_form
+from openavc.drivers.http_commands import request_target
 from openavc.drivers.reply_rule import read_reply_rule
 from openavc.drivers.inline_protocol import (
     declare_command_params,
@@ -49,6 +50,7 @@ from openavc.drivers.inline_protocol import (
 )
 from openavc.drivers.send_framing import framed_commands
 from openavc.simulator.reply_rules import mappings_to_set
+from openavc.simulator.http_request_line import ANY_BODY, sent_line
 from openavc.simulator.send_templates import placeholder_pattern
 
 logger = logging.getLogger("openavc.simulator.yaml_auto")
@@ -140,14 +142,16 @@ def _answered(mapping: dict) -> bool:
 
 
 def json_polls(driver_def: dict) -> list[re.Pattern]:
-    """The line each HTTP command marked Poll arrives as (``METHOD /path``,
-    with or without a body section); a ``{placeholder}`` in its path matches
-    whatever the driver filled in."""
-    return [
+    """The line each HTTP command marked Poll arrives as (``METHOD
+    /path?query``, with or without a body section); a ``{placeholder}`` in
+    it matches whatever the driver filled in. A poll the client will not
+    build has none."""
+    patterns = (
         _poll_pattern(cmd)
         for cmd in (driver_def.get("commands") or {}).values()
         if _is_http_poll(cmd)
-    ]
+    )
+    return [pattern for pattern in patterns if pattern is not None]
 
 
 def _is_http_poll(cmd: Any) -> bool:
@@ -155,10 +159,14 @@ def _is_http_poll(cmd: Any) -> bool:
     return command_form(cmd) == "http" and bool(cmd.get("poll"))
 
 
-def _poll_pattern(cmd: dict) -> re.Pattern:
-    method = str(cmd.get("method") or "GET").upper()
-    pattern = placeholder_pattern(f"{method} {cmd.get('path') or '/'}", lambda m: r"[^\s|]+")
-    return re.compile(f"^{pattern}(?:\\|.*)?$")
+def _poll_pattern(cmd: dict) -> re.Pattern | None:
+    """The line the poll's request arrives as (``http_request_line``), its
+    query included; a placeholder matches whatever was filled in."""
+    line = sent_line(*request_target(cmd), cmd.get("query_params"))
+    if line is None:
+        return None
+    pattern = placeholder_pattern(line, lambda m: r"[^\s|]+")
+    return re.compile(f"^{pattern}{ANY_BODY}$")
 
 
 def json_body(fields: list[dict], get_state: Callable[[str], Any]) -> bytes:

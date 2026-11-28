@@ -143,7 +143,7 @@ def test_generated_simulator_runs_the_same_servers_as_the_python_bases():
 def test_transport_plumbing_is_not_redefined_by_the_generator(method):
     """Each server method resolves to the shared definition. Overriding one
     here is how the two paths diverged before — the hooks meant for the
-    generator are respond_http / decode_request_path / dispatch_datagram /
+    generator are respond_http / request_path / dispatch_datagram /
     handle_message, and they are deliberately not in this list."""
     assert method not in vars(YAMLAutoSimulator)
 
