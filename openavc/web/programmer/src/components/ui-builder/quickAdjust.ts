@@ -156,3 +156,25 @@ export function typographyOf(font: string): string | null {
 export function typographyFont(preset: string): string | undefined {
   return TYPOGRAPHY.find((t) => t.value === preset)?.font;
 }
+
+/** The stack a Typography preset writes; a preset not there is a mistake in this list. */
+function presetFont(preset: string): string {
+  const font = typographyFont(preset);
+  if (font === undefined) throw new Error(`No Typography preset "${preset}"`);
+  return font;
+}
+
+/**
+ * THE font list: the Font Family choices the Theme Studio's Theme section and
+ * Panel Settings both offer, in order, each stack and what the list calls it.
+ * It holds every stack Typography writes, so a preset chosen in Quick Adjust
+ * always shows as one of the choices.
+ */
+export const FONT_CHOICES: readonly (readonly [font: string, label: string])[] = [
+  [DEFAULT_FONT, "Inter"],
+  ["system-ui, sans-serif", "System UI"],
+  ["'Roboto', sans-serif", "Roboto"],
+  ["'Segoe UI', sans-serif", "Segoe UI"],
+  [presetFont("serif"), "Serif"],
+  [presetFont("mono"), "Monospace"],
+];

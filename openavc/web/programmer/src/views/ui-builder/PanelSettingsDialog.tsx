@@ -12,12 +12,13 @@
  * schema's, from its generated table (projectValues.gen.ts), so a box never
  * offers a value the save refuses. A blank accent or font shows what the panel draws for it, the
  * chosen theme's (`blankLook`), and saves as blank: the choice follows the
- * theme.
+ * theme. The fonts offered are the Theme Studio's (`FONT_CHOICES`).
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { UIPage, UISettings } from "../../api/types";
 import { parseColor, rgbToHex6 } from "../../components/ui-builder/colorUtils";
+import { FONT_CHOICES } from "../../components/ui-builder/quickAdjust";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { Modal } from "../../components/shared/Modal";
 import { NumericInput } from "../../components/shared/NumericInput";
@@ -38,14 +39,6 @@ function typedPin(text: string): string {
   const kept = PIN.digits ? text.replace(/[^0-9]/g, "") : text;
   return kept.slice(0, PIN.max_length);
 }
-
-const FONTS: readonly Choice[] = [
-  ["Inter, system-ui, sans-serif", "Inter"],
-  ["system-ui, sans-serif", "System UI"],
-  ["'Roboto', sans-serif", "Roboto"],
-  ["'Segoe UI', sans-serif", "Segoe UI"],
-  ["monospace", "Monospace"],
-];
 
 const TRANSITIONS: readonly Choice[] = [
   ["none", "None (instant)"],
@@ -91,7 +84,7 @@ const PICKER: CSSProperties = {
 
 /** The name a font stack is shown by: its listed name, else its first family. */
 function fontName(stack: string): string {
-  const listed = FONTS.find(([value]) => value === stack);
+  const listed = FONT_CHOICES.find(([value]) => value === stack);
   if (listed) return listed[1];
   return stack.split(",")[0].trim().replace(/^['"]|['"]$/g, "");
 }
@@ -99,8 +92,8 @@ function fontName(stack: string): string {
 /** The font choices: the theme's font (a blank setting) first, then the list,
  *  then a font the project sets that the list does not offer. */
 function fontChoices(font: string, themeFont: string): Choice[] {
-  const choices: Choice[] = [["", `Theme font (${fontName(themeFont)})`], ...FONTS];
-  if (font && !FONTS.some(([value]) => value === font)) choices.push([font, fontName(font)]);
+  const choices: Choice[] = [["", `Theme font (${fontName(themeFont)})`], ...FONT_CHOICES];
+  if (font && !FONT_CHOICES.some(([value]) => value === font)) choices.push([font, fontName(font)]);
   return choices;
 }
 

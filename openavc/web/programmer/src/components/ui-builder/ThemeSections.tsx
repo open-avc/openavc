@@ -4,16 +4,17 @@
  * types read. Each token is the one place its concept is edited; nothing in
  * `ELEMENT_SECTIONS` (elementControls.ts) repeats one. A token's field is drawn
  * by its kind: a colour says what it inherits while unset, a length is shown in
- * pixels and stored in rem like every panel length, and the font is a list
- * that holds every stack Quick Adjust's Typography writes (`TYPOGRAPHY`, by
- * name, and a test holds the list to it), so a preset chosen there always
- * shows here as one of the choices.
+ * pixels and stored in rem like every panel length, and the font is the font
+ * list Panel Settings offers too (`FONT_CHOICES`, quickAdjust.ts), which holds
+ * every stack Quick Adjust's Typography writes (`TYPOGRAPHY`, by name, and a
+ * test holds the list to it), so a preset chosen there always shows here as
+ * one of the choices.
  */
 import type { ReactElement } from "react";
 import { NumericInput } from "../shared/NumericInput";
 import { ColorField } from "./ColorField";
 import { CSS_VAR_FALLBACKS } from "./colorUtils";
-import { DEFAULT_FONT, radiusPx, typographyFont } from "./quickAdjust";
+import { DEFAULT_FONT, FONT_CHOICES, radiusPx } from "./quickAdjust";
 import { ResetToSaved, StudioSection } from "./StudioParts";
 import { differsFromSaved, variablesOf, withInfo, withVariable, type ThemeDraft } from "./themeEdits";
 import { displayStyleValue, storeStyleValue } from "./uiBuilderHelpers";
@@ -36,23 +37,6 @@ const THEME_TOKENS: readonly ThemeToken[] = [
   { key: "warning", label: "Warning", kind: "color", hint: "Yellow zone of level meters, lock indicators, caution states" },
   { key: "border_radius", label: "Border Radius (px)", kind: "number", hint: "Roundness of every element. 0 sharp, 16+ very round" },
   { key: "font_family", label: "Font Family", kind: "font", hint: "Typeface across the entire panel" },
-];
-
-/** The stack a Typography preset writes; a preset not there is a mistake in this list. */
-function presetFont(preset: string): string {
-  const font = typographyFont(preset);
-  if (font === undefined) throw new Error(`No Typography preset "${preset}"`);
-  return font;
-}
-
-/** The Font Family choices, in order: each stack and what the list calls it. */
-const FONT_CHOICES: readonly (readonly [font: string, label: string])[] = [
-  [DEFAULT_FONT, "Inter"],
-  ["system-ui, sans-serif", "System UI"],
-  ["'Roboto', sans-serif", "Roboto"],
-  ["'Segoe UI', sans-serif", "Segoe UI"],
-  [presetFont("serif"), "Serif"],
-  [presetFont("mono"), "Monospace"],
 ];
 
 const INFO_LABEL = { width: 70, fontSize: 11, color: "var(--text-secondary)" };

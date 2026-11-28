@@ -434,7 +434,7 @@ describe("Panel Settings, field by field", () => {
     expect(dialog().textContent).toBe(
       "Panel Settings" +
       "Accent ColorLeave blank to use the theme's accent." +
-      "Font FamilyTheme font (Inter)InterSystem UIRobotoSegoe UIMonospace" +
+      "Font FamilyTheme font (Inter)InterSystem UIRobotoSegoe UISerifMonospace" +
       "Lock Code (PIN)A PIN of up to 6 digits to lock the touch panel. Leave empty to disable." +
       "Idle Timeout (seconds)Return to idle page after this many seconds of inactivity, up to 86400 (one day). 0 = disabled." +
       "Idle PageMain (main)Other (other)" +
@@ -458,6 +458,7 @@ describe("Panel Settings, field by field", () => {
       ["system-ui, sans-serif", "System UI"],
       ["'Roboto', sans-serif", "Roboto"],
       ["'Segoe UI', sans-serif", "Segoe UI"],
+      ["Georgia, 'Times New Roman', serif", "Serif"],
       ["monospace", "Monospace"],
     ]);
     expect(optionsOf("Idle Page")).toEqual([["main", "Main (main)"], ["other", "Other (other)"]]);
@@ -499,7 +500,7 @@ describe("Panel Settings, field by field", () => {
     const accent = field("Accent Color").querySelectorAll("input");
     expect((accent[0] as HTMLInputElement).value).toBe("#d4af37");
     expect((accent[1] as HTMLInputElement).placeholder).toBe("#D4AF37");
-    expect(selectIn("Font Family").selectedOptions[0].text).toBe("Theme font (Georgia)");
+    expect(selectIn("Font Family").selectedOptions[0].text).toBe("Theme font (Serif)");
   });
 
   it("gives each number box its step, and the boxes with a unit their narrow width", async () => {

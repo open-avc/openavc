@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { UIPage, UISettings } from "../../api/types";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
+import { FONT_CHOICES } from "../../components/ui-builder/quickAdjust";
 
 const GOLD = { accent: "#D4AF37", font_family: "Georgia, 'Times New Roman', serif" };
 
@@ -101,7 +102,7 @@ describe("Panel Settings: a blank font", () => {
     open(settingsWith(), GOLD);
     const font = select("Font Family");
     expect(font.value).toBe("");
-    expect(font.selectedOptions[0].textContent).toBe("Theme font (Georgia)");
+    expect(font.selectedOptions[0].textContent).toBe("Theme font (Serif)");
   });
 
   it("names the theme's font by its listed name when the list has it", () => {
@@ -119,6 +120,20 @@ describe("Panel Settings: a blank font", () => {
     fireEvent.change(select("Font Family"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ font_family: "" }));
+  });
+
+  it("offers the Theme Studio's font list after the theme's own", () => {
+    open(settingsWith(), GOLD);
+    const offered = [...select("Font Family").options].slice(1).map((o) => [o.value, o.textContent]);
+    expect(offered).toEqual(FONT_CHOICES.map(([font, label]) => [font, label]));
+    expect(offered.map(([, label]) => label)).toContain("Serif");
+  });
+
+  it("shows a font chosen from the list as one named choice", () => {
+    open(settingsWith({ font_family: "monospace" }), GOLD);
+    const font = select("Font Family");
+    expect(font.selectedOptions[0].textContent).toBe("Monospace");
+    expect([...font.options].filter((o) => o.value === "monospace")).toHaveLength(1);
   });
 
   it("shows a set font the list does not offer as itself", () => {
