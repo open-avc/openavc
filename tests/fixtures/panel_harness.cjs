@@ -10337,6 +10337,44 @@ Object.assign(tests, {
             assert(again.length === 1, `a theme that changes none of its colours tells it nothing, got ${again.length} messages`);
         });
     },
+
+    // A theme's element default may name one of its variables, `var(name)`:
+    // the control draws that variable as the page draws it, with the
+    // project's settings over the theme. A variable the theme leaves out is
+    // the stylesheet's own, a CSS custom property is left to the browser, and
+    // a name that is no variable at all is no default, so the control's own
+    // colour draws.
+    async a_theme_default_naming_a_variable_draws_that_variable_as_the_page_does() {
+        const defaults = {
+            gauge: { gauge_color: 'var(accent)', gauge_bg_color: 'var(surface)' },
+            list: { item_active_bg: 'var( accent )' },
+            matrix: { crosspoint_active_color: 'var(--brand-blue)', crosspoint_inactive_color: 'var(nothing)' },
+        };
+        const t1 = themeFixture('t1', { element_defaults: defaults });
+        const t2 = themeFixture('t2', { variables: { ...t1.variables, accent: '#ff9800' }, element_defaults: defaults });
+        await themeCheck({ answers: { t1, t2: { after: 100, answer: t2 } } }, async (m) => {
+            const arc = () => m.app.root.querySelector('[data-element-id="g1"] path:last-of-type').getAttribute('stroke');
+            m.snapshot(); m.definition({ theme_id: 't1' }); await m.wait(10);
+            assert(arc() === '#2196f3', `the theme's accent, got ${arc()}`);
+            const gauge = m.app.theme.styleFor('gauge', {});
+            assert(gauge.gauge_bg_color === '#2a2a4a', `a surface the theme leaves out is the stylesheet's, got ${gauge.gauge_bg_color}`);
+            m.definition({ theme_id: 't1', accent_color: '#e91e63' }); await m.wait(10);
+            assert(arc() === '#e91e63', `the project's Accent Color, got ${arc()}`);
+            assert(m.app.theme.styleFor('list', {}).item_active_bg === '#e91e63',
+                `the list's selected row, got ${m.app.theme.styleFor('list', {}).item_active_bg}`);
+            m.definition({ theme_id: 't1', theme_overrides: { accent: '#00bcd4' } }); await m.wait(10);
+            assert(arc() === '#00bcd4', `an override of the accent, got ${arc()}`);
+            assert(m.app.theme.styleFor('gauge', { gauge_color: '#123123' }).gauge_color === '#123123', "the control's own colour wins");
+            const matrix = m.app.theme.styleFor('matrix', {});
+            assert(matrix.crosspoint_active_color === 'var(--brand-blue)', `a CSS custom property is the browser's, got ${matrix.crosspoint_active_color}`);
+            assert(!('crosspoint_inactive_color' in matrix), `a name that is no variable is no default, got ${matrix.crosspoint_inactive_color}`);
+            // A theme that lands after the page drew and moves only the
+            // accent draws the page again: the gauge drew the old one itself.
+            m.definition({ theme_id: 't2' }); await m.wait(10);
+            await m.wait(100); await m.wait(10);
+            assert(arc() === '#ff9800', `the accent of the theme that landed, got ${arc()}`);
+        });
+    },
 });
 
 /** The custom control `id` on the page, opened: every message the panel posts it from here on. */

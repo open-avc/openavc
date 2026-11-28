@@ -14,7 +14,12 @@
  * keeps afterwards is what every renderer draws from: the element defaults
  * merged under a control's own style (`styleFor`), and the variables actually
  * applied, which a page with no background of its own resolves the theme's
- * `page_defaults` against (`paintBackground`).
+ * `page_defaults` against (`paintBackground`). THE rule for an element default
+ * that names a variable, `var(name)`, is `drawnDefaults`: the variable as the
+ * page draws it, so the built-in themes' gauge fill, selected list row and
+ * connected crosspoint follow the project's accent (the Builder's copy,
+ * ui-builder/themeReferences.ts, is held to it by
+ * tests/test_builder_paint_mirror.py).
  *
  * Themes asked for one after another may answer in any order: an answer goes
  * on only while its theme is still the one asked for last, and was asked for
@@ -128,6 +133,9 @@ function putOnDocument(vars) {
     }
 }
 
+/** A theme value that names a variable, `var(name)`, the name its group. */
+const VARIABLE_REFERENCE = /^var\(([^)]+)\)$/;
+
 /**
  * Resolve a theme `"var(name)"` reference to its underlying variable value.
  * Returns the original value unchanged if it isn't a var() string, and null
@@ -135,10 +143,50 @@ function putOnDocument(vars) {
  */
 function resolveVar(value, variables) {
     if (typeof value !== 'string') return value;
-    const match = value.match(/^var\(([^)]+)\)$/);
+    const match = value.match(VARIABLE_REFERENCE);
     if (!match) return value;
     const v = variables?.[match[1].trim()];
     return v != null ? v : null;
+}
+
+/** What the stylesheet draws for each variable a theme leaves out: its fallback in the theme rule's table. */
+const STYLESHEET_OWN = Object.fromEntries(THEME_VALUES.variables.map(({ name, fallback }) => [name, fallback]));
+
+/** The variables as the page draws them: the stylesheet's own, with every one `variables` sets over them. */
+function drawnVariables(variables) {
+    const drawn = { ...STYLESHEET_OWN };
+    for (const [name, value] of Object.entries(namedValues(variables) || {})) {
+        if (!leavesTheTheme(value)) drawn[name] = value;
+    }
+    return drawn;
+}
+
+/**
+ * A type's theme defaults as a control draws them. A `var(name)` naming a
+ * variable is that variable as the page draws it (`variables`: the theme's
+ * own with the project's settings over them, else the stylesheet's own), so
+ * a default tied to the accent follows the project's Accent Color. A CSS
+ * custom property, `var(--name)`, is the browser's to resolve and stays as
+ * written. A name that is no variable is no default: the control draws its own.
+ */
+function drawnDefaults(defaults, variables) {
+    const drawn = drawnVariables(variables);
+    const out = {};
+    for (const [key, value] of Object.entries(namedValues(defaults) || {})) {
+        if (!namesVariable(value)) {
+            out[key] = value;
+            continue;
+        }
+        const resolved = resolveVar(value, drawn);
+        if (resolved !== null) out[key] = resolved;
+    }
+    return out;
+}
+
+/** Whether a theme value is `var(name)` naming a theme variable, not a CSS custom property. */
+function namesVariable(value) {
+    const name = typeof value === 'string' ? value.match(VARIABLE_REFERENCE)?.[1].trim() : undefined;
+    return Boolean(name) && !name.startsWith('--');
 }
 
 /** The picture half of a theme's page defaults, onto `bg`. */
@@ -342,10 +390,9 @@ export class PanelTheme {
         }
     }
 
-    /** A control's style with its type's theme defaults under it. */
+    /** A control's style with its type's theme defaults under it, as drawn (`drawnDefaults`). */
     styleFor(elementType, elementStyle) {
-        const defaults = this.elementDefaults[elementType] || {};
-        return { ...defaults, ...elementStyle };
+        return { ...drawnDefaults(this.elementDefaults[elementType], this.variables), ...elementStyle };
     }
 
     /**
@@ -413,11 +460,15 @@ export class PanelTheme {
 
     /**
      * What a theme changes on a page only when the page is drawn: its
-     * element defaults, and the background a page with none of its own takes
-     * (resolved here, not by CSS). Every variable reaches the page at once.
+     * element defaults as drawn, and the background a page with none of its
+     * own takes (both resolved here, not by CSS, so a default or a page colour
+     * tied to a variable moves with it). Every variable reaches the rest of
+     * the page at once.
      */
     _look() {
-        return JSON.stringify([this.elementDefaults, this._pageBackground()]);
+        const defaults = Object.entries(this.elementDefaults || {})
+            .map(([type, own]) => [type, drawnDefaults(own, this.variables)]);
+        return JSON.stringify([defaults, this._pageBackground()]);
     }
 
     /** Put a theme on, tell the frames already open, and ask for the page again when that moved how it looks. */

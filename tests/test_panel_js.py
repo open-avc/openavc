@@ -428,6 +428,9 @@ SCENARIOS = [
     # A custom control open on the page is told a theme that lands after it
     # opened, once for each change of the colours it was told.
     "a_custom_control_is_told_a_theme_that_lands_after_it_opened",
+    # A theme's element default that names a variable draws the variable as
+    # the page does, the project's settings over it.
+    "a_theme_default_naming_a_variable_draws_that_variable_as_the_page_does",
     # ui.<id>.label, bg_color, text_color, opacity and visible set and cleared
     # on every kind of control, over a look and a visible_when, before a draw
     # and through a redraw, pinned whole (tests/fixtures/panel_override_pins.json).

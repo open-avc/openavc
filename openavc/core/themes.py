@@ -19,7 +19,10 @@ whether a theme is light or dark.
 - **Shape.** :func:`check_theme` is what a theme must be before it is saved or
   imported: a JSON object with a name, a version, an id the lookup can find
   (``ID_PATTERN``) and its variables as named values, whose page picture, when
-  it has one, is text. Each refusal's text is the sentence to show.
+  it has one, is text. Each refusal's text is the sentence to show. An element
+  or page default may name one of the theme's variables, ``var(name)``, which
+  the panel draws as that variable with the project's settings over it
+  (``web/panel/modules/theme.js`` ``drawnDefaults``, ``paintBackground``).
 - **Variables.** ``VARIABLES`` is every variable a theme sets: the CSS custom
   property the panel puts it on (none for the font, which goes on the page
   body) and what the panel draws when a theme leaves it out (its stylesheets'
