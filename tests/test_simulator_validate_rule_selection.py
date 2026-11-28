@@ -152,6 +152,42 @@ def test_a_json_rule_shut_in_the_starting_state_reads_no_notification(tmp_path):
     assert [m for _, m in shut if _IGNORED in m] and not [m for _, m in opened if _IGNORED in m]
 
 
+def test_a_variable_the_simulator_seeds_is_judged_at_its_starting_value(tmp_path):
+    # No initial_state for level: the simulator seeds 0, so a gate on
+    # "level at most 16" is open here, where a running driver holds nothing
+    # until a reply says.
+    rules = [{"match": "^PWR (\\w+)$", "only_when": {"key": "level", "operator": "lte", "value": 16},
+              "set": {"power": "$1"}}]
+    definition = _polled(rules, "PWR {state.power}\r\n")
+    assert not [m for _, m in _issues(tmp_path, definition, "response_parsing") if _UNREAD_ANSWER in m]
+
+
+def test_a_key_the_simulator_holds_nothing_under_is_taken_as_holding():
+    rules = [{"match": "^PWR (\\w+)$", "only_when": {"key": "output.1.input", "value": 3},
+              "set": {"power": "$1"}}]
+    definition = _driver(rules)
+    assert ReplyRules.of(definition, definition["default_config"], {"power": "on"}).reads("PWR on")
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "child_set": "junk"},
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "child_set": [None, {"type": "nope", "id": "$9"}]},
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "child_list": "junk"},
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "child_list": {"type": "nope", "element": "("}},
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "throttle": "soon"},
+        {"match": "^PWR (\\w+)$", "set": {"power": "$1"}, "only_when": "junk"},
+        {"match": "(", "set": {"power": "$1"}},
+        {"match": 5, "set": {"power": "$1"}},
+        {"json": True, "require": 5, "set": {"power": "power"}},
+    ],
+)
+def test_a_rule_the_checker_refuses_is_read_without_raising(rule):
+    definition = _driver([rule])
+    ReplyRules.of(definition, definition["default_config"], {"mode": "basic"}).reads("PWR on")
+
+
 # --- the validator against a running driver ---------------------------------
 
 # Each case: rules, the state the device holds, a line. Every one is asked of

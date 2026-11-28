@@ -17,10 +17,14 @@ delimiter, read once per check.
 A gate is the runtime's own reading of its shape (``reply_gate.gate_open``),
 each condition judged against the state the simulator starts in: the device
 the driver talks to holds that, and once the driver has read it back so does
-the driver. A condition on a key that is not the device's own (a variable,
-another device, the system) cannot be known here and is taken as holding, as
-is every condition when there is no simulator to read a state from (its build
-is the validator's error).
+the driver. That is its ``initial_state``, and every other variable at its
+type's starting value (0, empty text, an enum's first value), where a running
+driver holds nothing until a reply says: a gate on a variable no reply ever
+writes can read one way here and the other on a running driver. A condition
+on a key that is not the device's own (a variable, another device, the
+system), or one the simulator holds nothing under, cannot be known here and
+is taken as holding, as is every condition when there is no simulator to read
+a state from (its build is the validator's error).
 
 The validator asks this of three things the simulator sends, and each asks it
 its own way, so each is its own reader and none is a variant of another:
@@ -92,20 +96,24 @@ def _always_open(_condition: Any) -> bool:
 
 def starting_gate(state: Mapping[str, Any] | None) -> Callable[[Any], bool]:
     """A rule's ``only_when:`` gate as the simulator's starting ``state``
-    holds it: each condition on the device's own key judged against what
-    ``state`` holds there, any other taken as holding; with no state, every
-    gate is open."""
+    holds it: each condition on a key of the device's own that ``state``
+    holds judged against it, any other taken as holding; with no state,
+    every gate is open."""
     if state is None:
         return _always_open
 
-    def reading(key: str) -> Any:
-        return state.get(condition_key(key, _THIS_DEVICE)[len(_OWN_PREFIX):])
+    def own_key(key: Any) -> str | None:
+        """The simulator's key a condition's key names, or None when it is
+        not the device's own or the simulator holds nothing there."""
+        if not isinstance(key, str) or not key:
+            return None
+        resolved = condition_key(key, _THIS_DEVICE)
+        own = resolved[len(_OWN_PREFIX):] if resolved.startswith(_OWN_PREFIX) else None
+        return own if own in state else None
 
     def holds(cond: dict[str, Any]) -> bool:
-        key = cond.get("key")
-        if isinstance(key, str) and key and not condition_key(key, _THIS_DEVICE).startswith(_OWN_PREFIX):
-            return True
-        return leaf_holds(cond, reading)
+        own = own_key(cond.get("key"))
+        return True if own is None else leaf_holds(cond, lambda _key: state[own])
 
     return lambda condition: gate_open(condition, holds)
 

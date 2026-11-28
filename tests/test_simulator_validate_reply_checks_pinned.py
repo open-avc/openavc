@@ -208,8 +208,8 @@ def test_every_case_has_an_expectation():
 
 EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                              'response_parsing',
-                                             '3 simulator reply/replies are read by no driver '
-                                             'response rule, none of them the only answer to a '
+                                             'No driver response rule reads 3 simulator '
+                                             'reply/replies, none of them the only answer to a '
                                              'polled query. That is the shape of a write '
                                              "acknowledgement, which carries no state: 'A', 'B', "
                                              "'C'. A polled query whose answer nothing parses "
@@ -226,11 +226,11 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                              'prompt a response rule of its own.')],
  'framing_four_trailing_replies': [('info',
                                     'response_parsing',
-                                    '4 simulator reply/replies are read by no driver response '
-                                    'rule, none of them the only answer to a polled query. That is '
-                                    'the shape of a write acknowledgement, which carries no state: '
-                                    "'A', 'B', 'C', 'D'. A polled query whose answer nothing "
-                                    'parses warns instead.'),
+                                    'No driver response rule reads 4 simulator reply/replies, none '
+                                    'of them the only answer to a polled query. That is the shape '
+                                    "of a write acknowledgement, which carries no state: 'A', 'B', "
+                                    "'C', 'D'. A polled query whose answer nothing parses warns "
+                                    'instead.'),
                                    ('warning',
                                     'reply_framing',
                                     '4 simulator replies end with text after the last '
@@ -242,8 +242,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                     'delimiter and give the prompt a response rule of its own.')],
  'framing_long_unframed_reply_is_cut_at_forty': [('info',
                                                   'response_parsing',
-                                                  '1 simulator reply/replies are read by no driver '
-                                                  'response rule, none of them the only answer to '
+                                                  'No driver response rule reads 1 simulator '
+                                                  'reply/replies, none of them the only answer to '
                                                   'a polled query. That is the shape of a write '
                                                   "acknowledgement, which carries no state: 'PWR 1 "
                                                   "0123456789012345678901234567890123456789XYZ'. A "
@@ -314,8 +314,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                         "'\\\\r\\\\n'.")],
  'parsing_bytes_constant_is_unreadable': [('info',
                                            'response_parsing',
-                                           '1 simulator reply/replies are read by no driver '
-                                           'response rule, none of them the only answer to a '
+                                           'No driver response rule reads 1 simulator '
+                                           'reply/replies, none of them the only answer to a '
                                            'polled query. That is the shape of a write '
                                            "acknowledgement, which carries no state: 'NOPE'. A "
                                            'polled query whose answer nothing parses warns '
@@ -383,8 +383,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                         "'\\\\r\\\\n'.")],
  'parsing_non_text_constant_is_unreadable': [('info',
                                               'response_parsing',
-                                              '1 simulator reply/replies are read by no driver '
-                                              'response rule, none of them the only answer to a '
+                                              'No driver response rule reads 1 simulator '
+                                              'reply/replies, none of them the only answer to a '
                                               'polled query. That is the shape of a write '
                                               "acknowledgement, which carries no state: 'NOPE'. A "
                                               'polled query whose answer nothing parses warns '
@@ -422,11 +422,10 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                     "with '\\\\r\\\\n'.")],
  'parsing_state_ref_used_twice': [('info',
                                    'response_parsing',
-                                   '1 simulator reply/replies are read by no driver response rule, '
-                                   'none of them the only answer to a polled query. That is the '
-                                   "shape of a write acknowledgement, which carries no state: 'NM "
-                                   "a a'. A polled query whose answer nothing parses warns "
-                                   'instead.'),
+                                   'No driver response rule reads 1 simulator reply/replies, none '
+                                   'of them the only answer to a polled query. That is the shape '
+                                   "of a write acknowledgement, which carries no state: 'NM a a'. "
+                                   'A polled query whose answer nothing parses warns instead.'),
                                   ('info',
                                    'reply_framing',
                                    "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
