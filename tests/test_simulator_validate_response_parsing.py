@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from openavc.simulator.handler_replies import _extract_respond_calls, check_response_parsing
 from openavc.simulator.validate import ValidationResult
+from openavc.simulator.validator_simulator import Simulated
 
 
 def _result() -> ValidationResult:
@@ -27,12 +28,7 @@ def _result() -> ValidationResult:
 def _run(driver_def: dict) -> ValidationResult:
     result = _result()
     sim = driver_def.get("simulator", {})
-    check_response_parsing(
-        result,
-        sim.get("command_handlers", []),
-        sim.get("initial_state", {}),
-        driver_def,
-    )
+    check_response_parsing(result, Simulated(sim), driver_def)
     return result
 
 

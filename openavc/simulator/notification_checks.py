@@ -31,6 +31,7 @@ from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.validation_result import ValidationResult
+from openavc.simulator.validator_simulator import Simulated
 
 
 def _default_for_type(var_def: dict) -> Any:
@@ -44,22 +45,19 @@ def _default_for_type(var_def: dict) -> Any:
 
 
 def check_notifications(
-    result: ValidationResult,
-    sim: dict,
-    driver_def: dict,
-    known_keys: set[str],
-    sim_state: dict | None = None,
+    result: ValidationResult, simulated: Simulated, driver_def: dict, known_keys: set[str],
 ) -> None:
     """Validate the notifications: section (unsolicited push messages).
 
     Catches notification keys that aren't state keys (never fires), boolean
     value keys that can't match (lookup uses lowercase 'true'/'false'),
     {value} templates on boolean variables (emit Python's 'True'/'False'),
-    and templates whose output no driver response rule reads. ``sim_state``
-    is the state the simulator starts in, which a rule's ``only_when:`` gate
-    is judged against; with none, every gate is open.
+    and templates whose output no driver response rule reads. ``simulated``
+    is the driver's ``simulator:`` section and the state the simulator
+    starts in, which a rule's ``only_when:`` gate is judged against; with no
+    state, every gate is open.
     """
-    notifications = sim.get("notifications")
+    notifications = simulated.section.get("notifications")
     if notifications is None:
         return
     if not isinstance(notifications, dict):
@@ -81,9 +79,9 @@ def check_notifications(
     check = _NotificationCheck(
         result=result,
         state_vars=driver_def.get("state_variables", {}),
-        sim_initial=sim.get("initial_state", {}),
+        sim_initial=simulated.initial,
         known_keys=known_keys,
-        rules=ReplyRules.of(driver_def, effective_config(driver_def), sim_state),
+        rules=ReplyRules.of(driver_def, effective_config(driver_def), simulated.starting_state),
     )
     for key, value_map in notifications.items():
         check.entry(key, value_map)

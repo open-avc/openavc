@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from openavc.simulator.validation_result import ValidationResult
@@ -42,6 +43,27 @@ def muted_log() -> Iterator[None]:
     finally:
         for log, level in zip(logs, previous):
             log.setLevel(level)
+
+
+@dataclass(frozen=True)
+class Simulated:
+    """What a check reads of the simulated device: the driver's
+    ``simulator:`` section, and the state the simulator built from it holds
+    before any check sends it a line (None when its build raised), which a
+    reply rule's ``only_when:`` gate is judged against."""
+
+    section: dict
+    starting_state: Mapping[str, Any] | None = None
+
+    @property
+    def handlers(self) -> list:
+        """The section's ``command_handlers``."""
+        return self.section.get("command_handlers", [])
+
+    @property
+    def initial(self) -> dict:
+        """The section's ``initial_state``."""
+        return self.section.get("initial_state", {})
 
 
 def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:

@@ -33,14 +33,14 @@ from __future__ import annotations
 import ast
 import dataclasses
 import textwrap
-from collections.abc import Iterator, Mapping
-from typing import Any
+from collections.abc import Iterator
 
 from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.handler_checks import CAPTURE_REF
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.send_coverage import query_answering_handlers
 from openavc.simulator.validation_result import ValidationResult, examples
+from openavc.simulator.validator_simulator import Simulated
 
 # How many distinct acknowledgement-shaped responses the grouped info names
 # before it stops listing. The count is always exact; the examples are there
@@ -49,16 +49,13 @@ _ACK_EXAMPLES = 4
 
 
 def check_response_parsing(
-    result: ValidationResult,
-    sim_handlers: list,
-    sim_initial: dict,
-    driver_def: dict,
-    sim_state: Mapping[str, Any] | None = None,
+    result: ValidationResult, simulated: Simulated, driver_def: dict
 ) -> None:
     """Check that the driver's response rules read what the simulator answers.
 
-    ``sim_state`` is the state the simulator starts in, which a rule's
-    ``only_when:`` gate is judged against; with none, every gate is open.
+    ``simulated`` is the driver's ``simulator:`` section and the state the
+    simulator starts in, which a rule's ``only_when:`` gate is judged
+    against; with no state, every gate is open.
 
     This is the round-trip check: we simulate what the handler would respond
     with, then verify a response rule reads it, as the runtime selects one.
@@ -97,12 +94,12 @@ def check_response_parsing(
     if not responses:
         return
 
-    rules = ReplyRules.of(driver_def, effective_config(driver_def), sim_state)
-    answering = query_answering_handlers(sim_handlers, driver_def)
+    rules = ReplyRules.of(driver_def, effective_config(driver_def), simulated.starting_state)
+    answering = query_answering_handlers(simulated.handlers, driver_def)
     acknowledgements: list[str] = []
 
-    for handler_def in _text_handlers(sim_handlers):
-        replies = _read_handler_replies(handler_def, sim_initial, rules)
+    for handler_def in _text_handlers(simulated.handlers):
+        replies = _read_handler_replies(handler_def, simulated.initial, rules)
         if not replies.unread:
             continue
         if id(handler_def) in answering and replies.none_read:
