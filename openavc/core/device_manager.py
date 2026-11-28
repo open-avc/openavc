@@ -78,8 +78,9 @@ from openavc.core.device_pause import (  # noqa: F401  (the constants re-exporte
     CarriedPause,
     DevicePauseMixin,
 )
-from openavc.core.device_reconnect import (
-    BRING_UP, CLOSED, DROP, RETURNED, Attempt, DeviceReconnectMixin,
+from openavc.core.device_reconnect import DeviceReconnectMixin
+from openavc.core.device_settle import (
+    BRING_UP, CLOSED, DROP, RETURNED, Attempt, DeviceSettleMixin,
 )
 from openavc.core.device_web_ui import DeviceWebUiMixin
 from openavc.core.pending_settings import PendingSettingsMixin
@@ -114,7 +115,8 @@ def _log_bring_up_failures(failures) -> None:
 
 
 class DeviceManager(
-    DeviceAwayMixin, DeviceReconnectMixin, PendingSettingsMixin, DeviceWebUiMixin,
+    DeviceAwayMixin, DeviceReconnectMixin, DeviceSettleMixin, PendingSettingsMixin,
+    DeviceWebUiMixin,
     DeviceBridgesMixin, DevicePauseMixin, DeviceRecordsMixin, DeviceOrphansMixin,
     DeviceBuildFailuresMixin, DeviceInfoMixin, DeviceCommandsMixin, DeviceManualReconnectMixin,
     DeviceRetireMixin,
@@ -304,7 +306,7 @@ class DeviceManager(
         The second half of ``add_device``, split out so it can run later (and
         concurrently with its peers) than the registration. Never raises: a
         failed connect is normal, and the settle step reports it through
-        ``offline_reason`` and the reconnect loop (core/device_reconnect.py).
+        ``offline_reason`` and the reconnect loop (core/device_settle.py).
         A connect that succeeded also ends a sleep or restart window the
         device was replaced in, or one recorded before a restart.
         """

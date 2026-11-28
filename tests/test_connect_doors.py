@@ -336,3 +336,24 @@ async def test_a_setup_actions_reconnect_that_closes_during_start_up_says_why(dm
         await dm._cancel_reconnect("dev")
     assert str(raised.value) == "Login rejected"
     assert dm.state.get("device.dev.offline_reason") == AUTH_FAILED
+
+
+async def test_a_device_handed_back_to_the_retry_reads_as_retrying(dm, lines):
+    """A device stopped for a fault only a person can clear, handed back to
+    the retry by the end of a setup action: it does not read "not retrying"
+    while the retry runs, and a login the retry then finds refused is said."""
+    driver = await _added(dm, PERMANENT)
+    dm._stop_reconnect_for_permanent_fault("dev", HOST_KEY_REJECTED)
+    driver.plan = [REFUSED]
+    lines.said.clear()
+    await dm.begin_setup("dev", driver)
+    await dm.end_setup("dev", driver)
+    try:
+        assert "dev" in dm._reconnect_tasks
+        assert dm.state.get("device.dev.reconnect_failed") is None
+        await _settled(dm, driver, enough=3)
+        assert driver.logins == 1
+        assert dm.state.get("device.dev.reconnect_failed") is True
+        assert lines.paused() == 1
+    finally:
+        await dm._cancel_reconnect("dev")

@@ -5,24 +5,24 @@ Reconnect (the device page's button; also how starting or stopping a
 simulation hands a device over, and how a device that stopped retrying for a
 missing program is retried once it is installed) ends any pause and any running
 retry, starts from a clean slate (no failed-reconnect mark, no reason, no
-attempt count), closes the driver and dials it once, then flushes the settings
-queued while the device was away. A setup action brings its own transport, so
-for its run the retry loop is stood down (``begin_setup``) and handed back
-afterwards (``end_setup``); its ``request_reconnect`` reconnects the SAME driver
-instance (``reconnect_in_place``), so the handler's ``self`` stays valid, and
-sends the queued settings as Reconnect does. All
-three take the instance the run started on and act on that instance only
-(core/setup_actions.py, ``SetupLease``).
+attempt count), closes the driver and dials it once. A setup action brings its
+own transport, so for its run the retry loop is stood down (``begin_setup``)
+and handed back afterwards (``end_setup``); its ``request_reconnect``
+reconnects the SAME driver instance (``reconnect_in_place``), so the handler's
+``self`` stays valid. The three setup calls take the instance the run started
+on and act on that instance only (core/setup_actions.py, ``SetupLease``). What
+follows each attempt (the queued settings sent on success; the reason, and
+retrying or waiting for a person, on failure) is the settle step's, the same
+at every door (core/device_settle.py ``_settle_attempt``).
 
 The rule worth knowing before changing it: whoever takes the connection over
 puts the device on the intentional-disconnect list first, or closing its
 transport reads as a drop and starts a retry loop racing the attempt. Reconnect
 takes it off again when its one attempt ends, whatever happened; a setup action
-holds it for the whole run, so ``reconnect_in_place`` leaves the list alone. A
-failed attempt goes back to the retry loop unless the device refused its login
-(more logins can trip a lockout), and so does a setup action's hand-back: a
-device whose standing reason is a refused login stays paused when the run ends
-without bringing it up.
+holds it for the whole run, so ``reconnect_in_place`` leaves the list alone,
+and its failure goes back to the handler rather than to the retry. The run's
+end hands the device to the retry on the reason it stands on, so one whose
+login was refused stays paused (more logins can trip a lockout).
 
 Mixed into DeviceManager (core/device_manager.py). Logs under the device
 manager's name, which is how the log view files a line as the device's.
@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING
 from openavc.core.connection_fault import TRANSPORT_DISCONNECTED, default_fault_message
 from openavc.core.device_errors import DeviceNotFoundError
 from openavc.core.device_records import DRIVER_FAILED, SETTINGS_FAILED
-from openavc.core.device_reconnect import (
+from openavc.core.device_settle import (
     RECONNECT, SETUP_END, SETUP_RECONNECT, Attempt, Settled,
 )
 from openavc.drivers.base import ConnectEndedError
@@ -56,15 +56,12 @@ class DeviceManualReconnectMixin:
     Holds no state of its own. From its host (DeviceManager) it reads
     ``state``, ``_devices`` and ``_intentional_disconnect``, and asks
     ``_live_driver`` and ``_connect_driver``; ``is_paused`` and ``_end_pause``
-    (core/device_pause.py); ``_cancel_reconnect``, ``_start_reconnect``,
-    ``_forget_stopped_retry`` and ``_paused_for_refused_login``
-    (core/device_reconnect.py); ``_set_offline_reason``,
-    ``_clear_offline_reason``, ``_set_device_state`` and ``_failure_text``
-    (core/device_away.py);
-    ``_note_bridge_offline_if_down`` (core/device_bridges.py);
-    ``_apply_pending_settings`` (core/pending_settings.py),
-    ``_schedule_web_ui_probe`` (core/device_web_ui.py), ``status_of`` and
-    ``_retry_settings`` (core/device_records.py), and ``_retry_build``
+    (core/device_pause.py); ``_cancel_reconnect`` and ``_forget_stopped_retry``
+    (core/device_reconnect.py); the settle step every door's attempt goes
+    through, ``_settle_attempt`` and ``_attempt_through`` (core/device_settle.py);
+    ``_clear_offline_reason`` (core/device_away.py); ``_schedule_web_ui_probe``
+    (core/device_web_ui.py), ``status_of`` and ``_retry_settings``
+    (core/device_records.py), and ``_retry_build``
     (core/device_build_failures.py).
     """
 

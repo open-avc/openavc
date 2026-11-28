@@ -15,6 +15,11 @@ Each attempt stops polling, checks cheaply first for the transports whose
 connect is costly, then dials. A connection that drops during start-up is a
 failed attempt, because the drop's own handler leaves the retry to the loop.
 
+What follows each attempt is settled by core/device_settle.py, as every
+door's attempt is. This loop's own half is its count of the faults only a
+person can clear (``_retry_goes_on``) and when it last brought the device up
+(``_note_reconnected``, for flapping).
+
 Mixed into DeviceManager (core/device_manager.py). Logs under the device
 manager's name, which is how the log view files a line as the device's.
 """
@@ -26,7 +31,6 @@ import contextlib
 import random
 import time
 from dataclasses import dataclass
-from enum import Enum
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.bridge_binding import bridge_binding
@@ -43,6 +47,7 @@ from openavc.core.connection_fault import (
     is_permanent_fault,
 )
 from openavc.core.device_away import connection_descriptor
+from openavc.core.device_settle import RETRY, Attempt, Settled
 from openavc.core.event_bus import detach_emit_chain
 from openavc.drivers.base import ConnectEndedError
 from openavc.drivers.spec import transport_has
@@ -127,80 +132,6 @@ class _ReconnectRun:
     noisy: bool = True  # whether this attempt is said in the log
 
 
-class Settled(Enum):
-    """Where a connect attempt left the device once it was settled."""
-
-    UP = "up"  # connected, its queued settings sent
-    RETRYING = "retrying"  # the retry loop has it
-    STOPPED = "stopped"  # waits for a person to change something
-    ON_BRIDGE = "on_bridge"  # its bridge is down, and brings it back itself
-    HANDED_BACK = "handed_back"  # failed, and gone back to the door's caller
-
-
-@dataclass(frozen=True)
-class ConnectDoor:
-    """A way in to a device's connection, and the little that is its own.
-
-    Everything else that follows an attempt is the settle step's, the same
-    at every door. ``failed`` is the line a raised attempt logs, ``up`` the
-    line a connected one logs and ``closed`` the line a connection that
-    closed before the device came up logs when it is retried (``{device}``
-    and ``{why}`` filled in, "" for none). ``retry`` is the retry loop:
-    its failures stay with it, it counts a fault only a person can clear,
-    and only its connections are remembered for flapping. ``hands_back`` is
-    a setup run's reconnect: a failure goes back to the handler, and the
-    run's end hands the device to the retry.
-    """
-
-    failed: str = ""
-    up: str = ""
-    closed: str = "[{device}] The connection closed before the device came up; retrying"
-    retry: bool = False
-    hands_back: bool = False
-
-
-@dataclass(frozen=True)
-class Attempt:
-    """What a door's attempt came to, as it hands it to the settle step.
-
-    Either the connect returned (the settle step then asks whether the
-    device is up), it raised ``error``, the connection ``closed`` with no
-    exception (why is classified from what the driver kept), or, at the end
-    of a setup run, the reason the device already stands on (``standing``),
-    which is not classified again.
-    """
-
-    error: BaseException | None = None
-    closed: bool = False
-    standing: str | None = None
-
-    @property
-    def returned(self) -> bool:
-        return self.error is None and not self.closed and self.standing is None
-
-
-RETURNED = Attempt()
-CLOSED = Attempt(closed=True)
-
-# The doors. Their lines are the device log's, filed under the device by its
-# id (utils/log_buffer.py reads each of these shapes).
-BRING_UP = ConnectDoor(failed="Failed to connect '{device}': {why}")
-DROP = ConnectDoor(closed="[{device}] Transport disconnected — starting auto-reconnect")
-RETRY = ConnectDoor(
-    failed="[{device}] Reconnect failed: {why}",
-    up="[{device}] Reconnected successfully", retry=True,
-)
-RECONNECT = ConnectDoor(
-    failed="Reconnect failed for {device}: {why}", up="Reconnected device: {device}",
-)
-RESUME = ConnectDoor(
-    failed="resume_device: connect failed for {device}: {why}",
-    up="Resumed device: {device}",
-)
-SETUP_RECONNECT = ConnectDoor(hands_back=True)
-SETUP_END = ConnectDoor()
-
-
 def _dialable(host: str, port: Any) -> bool:
     """Whether the reconnect check can dial ``host`` at ``port``: a host, and
     a port number from 1 to 65535. Anything else is the connect's to refuse."""
@@ -244,11 +175,12 @@ class DeviceReconnectMixin:
     Its state is set up by ``_init_reconnect``. From its host (DeviceManager)
     it reads ``state``, ``_devices``, ``installed_equipment`` and
     ``project_reconnect_interval``, and asks ``_simulation_gap``,
-    ``bridge_problem``, ``_connect_driver`` and ``_apply_pending_settings``.
-    From the away status
-    (core/device_away.py) it asks ``_set_offline_reason``,
-    ``_clear_offline_reason``, ``_failure_text``, ``restart_seconds_left`` and
-    the sleep book.
+    ``bridge_problem``, ``_connect_driver``, ``_apply_pending_settings``
+    (core/pending_settings.py) and ``_note_bridge_offline_if_down``
+    (core/device_bridges.py). From the away status (core/device_away.py) it
+    asks ``_set_offline_reason``, ``_clear_offline_reason``,
+    ``_set_device_state``, ``_failure_text``, ``restart_seconds_left`` and the
+    sleep book.
     """
 
     state: StateStore
@@ -382,20 +314,27 @@ class DeviceReconnectMixin:
             return
         if device_id in self._reconnect_tasks:
             return  # Already reconnecting
-        driver = self._devices.get(device_id)
-        if self._nowhere_to_dial(device_id, driver):
-            self._stop_reconnect_for_permanent_fault(device_id, INVALID_CONFIG)
-            return
-        if driver is not None and driver.login_missing():
-            self._stop_reconnect_for_permanent_fault(device_id, LOGIN_MISSING)
-            return
-        if driver is not None and bridge_binding(driver.config or {}).emits:
+        if self._retry_cannot_help(device_id, self._devices.get(device_id)):
             return
         self._forget_stopped_retry(device_id)
         self._note_flap(device_id)
         task = asyncio.create_task(self._reconnect_loop(device_id))
         task.add_done_callback(_log_task_exception)
         self._reconnect_tasks[device_id] = task
+
+    def _retry_cannot_help(self, device_id: str, driver: BaseDriver | None) -> bool:
+        """Nothing a retry could supply: no address, a bridge binding that
+        cannot be completed, or no saved login (each stopped at once, and
+        marked), or no connection of its own to retry."""
+        if self._nowhere_to_dial(device_id, driver):
+            self._stop_reconnect_for_permanent_fault(device_id, INVALID_CONFIG)
+            return True
+        if driver is None:
+            return False
+        if driver.login_missing():
+            self._stop_reconnect_for_permanent_fault(device_id, LOGIN_MISSING)
+            return True
+        return bridge_binding(driver.config or {}).emits
 
     def _note_flap(self, device_id: str) -> None:
         """Count this drop as a flap if the device only just came up.
@@ -569,113 +508,24 @@ class DeviceReconnectMixin:
             except (asyncio.CancelledError, Exception):
                 pass
 
-    # --- What follows an attempt, for every door ------------------------------
-
-    async def _settle_attempt(
-        self, device_id: str, driver: BaseDriver, door: ConnectDoor,
-        attempt: Attempt = RETURNED, run: _ReconnectRun | None = None,
-    ) -> Settled:
-        """THE settle step: what follows a connect attempt, whichever door
-        made it (bring-up, a drop, the retry loop, Reconnect, a resume, a
-        setup action's reconnect, the end of a setup action).
-
-        A connect that returned is up only when the device is: a bridge-routed
-        device whose bridge is down waits on its bridge, and a connection that
-        closed before the device came up is a failed attempt. Up clears the
-        reason and the stopped mark and attempt count, then sends the settings
-        queued while it was away; a close while they go is a failure too. A
-        failure publishes ``connected`` and why, then the retry has it, a
-        refused login stops it at once, or (the loop's count) a fault only a
-        person can clear stops it after its tries. ``run`` is the retry
-        loop's, for its count and whether this attempt is said.
-        """
-        if attempt.returned:
-            return await self._settle_returned(device_id, driver, door, run)
-        return self._settle_failed(device_id, driver, door, attempt, run)
-
-    async def _attempt_through(
-        self, device_id: str, driver: BaseDriver, door: ConnectDoor,
-    ) -> Settled | None:
-        """Dial once through ``door`` and settle what followed. None when a
-        Reconnect, a pause or a removal ended the attempt: the door that
-        ended it owns the device now."""
-        try:
-            await self._connect_driver(device_id, driver)
-        except ConnectEndedError:
-            return None
-        except Exception as e:
-            return await self._settle_attempt(device_id, driver, door, Attempt(error=e))
-        return await self._settle_attempt(device_id, driver, door)
-
-    async def _settle_returned(
-        self, device_id: str, driver: BaseDriver, door: ConnectDoor,
-        run: _ReconnectRun | None,
-    ) -> Settled:
-        """The connect returned: up, waiting on its bridge, or closed again."""
-        if not driver.get_state("connected"):
-            if self._note_bridge_offline_if_down(device_id, driver, driver.config or {}):
-                return Settled.ON_BRIDGE
-            return self._settle_failed(device_id, driver, door, CLOSED, run)
-        if door.up:
-            log.info(door.up.format(device=device_id))
-        if door.retry:
-            self._last_connect_at[device_id] = time.monotonic()
-        self._clear_offline_reason(device_id)
-        self._forget_stopped_retry(device_id)
-        await self._apply_pending_settings(device_id)
-        if not driver.get_state("connected"):
-            return self._settle_failed(device_id, driver, door, CLOSED, run)
-        return Settled.UP
-
-    def _settle_failed(
-        self, device_id: str, driver: BaseDriver, door: ConnectDoor,
-        attempt: Attempt, run: _ReconnectRun | None,
-    ) -> Settled:
-        """The attempt failed: publish why, say it, then decide what next."""
-        code = self._publish_failure(device_id, driver, attempt)
-        said = run is None or run.noisy
-        if attempt.error is not None and door.failed and said:
-            log.warning(door.failed.format(
-                device=device_id, why=self._failure_text(device_id, attempt.error),
-            ))
-        if door.hands_back:
-            return Settled.HANDED_BACK
-        if self._paused_for_refused_login(device_id, code):
-            return Settled.STOPPED
-        verdict = self._retry_goes_on(device_id, code, run) if door.retry else Settled.RETRYING
-        if verdict is Settled.RETRYING and attempt.closed and said:
-            log.info(door.closed.format(device=device_id))
-        if not door.retry:
-            self._start_reconnect(device_id)
-        return verdict
-
-    def _publish_failure(
-        self, device_id: str, driver: BaseDriver, attempt: Attempt,
-    ) -> str:
-        """Publish a failed attempt's ``connected`` and its classified reason,
-        and return the code. A standing reason is already published, and is
-        not classified again."""
-        if attempt.standing is not None:
-            return attempt.standing
-        self._set_device_state(device_id, "connected", False)
-        return self._set_offline_reason(device_id, driver, exc=attempt.error)
-
-    def _retry_goes_on(
-        self, device_id: str, code: str, run: _ReconnectRun | None,
-    ) -> Settled:
-        """The retry loop's own failure: it goes on, unless a fault only a
-        person can clear (a host key, TLS trust, connection settings, a
-        missing client) has had its tries: a device rebooting mid-scan can
-        briefly present one, and nothing about waiting longer clears it."""
-        if run is None or not is_permanent_fault(code):
-            if run is not None:
-                run.permanent_attempts = 0
+    def _retry_goes_on(self, device_id: str, code: str, run: _ReconnectRun) -> Settled:
+        """After this loop's own failed attempt (the settle step asks): it
+        goes on, unless a fault only a person can clear (a host key, TLS
+        trust, connection settings, a missing client) has had its tries. A
+        device rebooting mid-scan can briefly present one; nothing about
+        waiting longer clears it."""
+        if not is_permanent_fault(code):
+            run.permanent_attempts = 0
             return Settled.RETRYING
         run.permanent_attempts += 1
         if run.permanent_attempts < _MAX_PERMANENT_FAULT_ATTEMPTS:
             return Settled.RETRYING
         self._stop_reconnect_for_permanent_fault(device_id, code)
         return Settled.STOPPED
+
+    def _note_reconnected(self, device_id: str) -> None:
+        """This loop brought the device up: when, for flapping."""
+        self._last_connect_at[device_id] = time.monotonic()
 
     # --- The retry loop -------------------------------------------------------
 
@@ -748,7 +598,12 @@ class DeviceReconnectMixin:
             # device now.
             return True
         except Exception as e:
-            return self._attempt_failed(device_id, driver, e, run)
+            # The cause can change between attempts (auth vs unreachable), so
+            # the reason is classified from this one's failure.
+            settled = await self._settle_attempt(
+                device_id, driver, RETRY, Attempt(error=e, run=run),
+            )
+            return settled is not Settled.RETRYING
 
     def _stopped_for_simulation(self, device_id: str, driver: BaseDriver) -> bool:
         """A device a running simulation has no simulator for is not dialed:
@@ -809,9 +664,12 @@ class DeviceReconnectMixin:
     async def _dial_attempt(
         self, device_id: str, driver: BaseDriver, run: _ReconnectRun,
     ) -> bool:
-        """Dial once. True when the loop is finished: connected and still up
-        once its start-up and queued settings have run, or paused for a
-        refused login. A connection that drops on the way is a failed attempt.
+        """Dial once and settle it. True when the loop is finished: connected
+        and still up once its start-up and queued settings have run, waiting
+        on its bridge, or stopped for a person. A connection that closes on
+        the way is a failed attempt: connect() logs its start-up steps'
+        failures rather than raising, and the drop's own handler leaves a
+        drop to this loop, so it is settled here.
         """
         # A device dropped because it stopped answering (its polls or its
         # liveness probe) is not announced again until it answers:
@@ -821,38 +679,14 @@ class DeviceReconnectMixin:
         if getattr(driver, "_dropped_for_silence", False) is True:
             driver._hold_next_connect = True
         await self._connect_driver(device_id, driver)
+        # Closed again before answering, when held: the driver kept why
+        # (another silent verdict, or the link failing).
         held = getattr(driver, "_held", False) is True
-        if held and not await self._held_connection_answered(device_id, driver, run):
-            # Closed again before answering. The driver kept why (another
-            # silent verdict, or the link failing).
-            return self._paused_for_refused_login(
-                device_id, self._set_offline_reason(device_id, driver),
-            )
-        if not driver.get_state("connected"):
-            # The connection dropped while the driver was still starting up (a
-            # device that accepts one as it boots, then resets it). connect()
-            # logs its start-up steps' failures rather than raising, and the
-            # drop's own handler saw this loop running and left the retry to
-            # it, so returning here would leave the device down with nothing
-            # retrying.
-            if self._paused_for_refused_login(
-                device_id, self._set_offline_reason(device_id, driver),
-            ):
-                return True
-            log.info(f"[{device_id}] The connection dropped while it was starting up; retrying")
-            return False
-        log.info(f"[{device_id}] Reconnected successfully")
-        self._last_connect_at[device_id] = time.monotonic()
-        self._clear_offline_reason(device_id)
-        self.state.set(f"device.{device_id}.reconnect_attempt", None, source="device_manager")
-        await self._apply_pending_settings(device_id)
-        if not driver.get_state("connected"):
-            # Dropped again while its settings were applied: the same hand-off
-            # as above, one await later.
-            return self._paused_for_refused_login(
-                device_id, self._set_offline_reason(device_id, driver),
-            )
-        return True
+        closed = held and not await self._held_connection_answered(device_id, driver, run)
+        settled = await self._settle_attempt(
+            device_id, driver, RETRY, Attempt(closed=closed, run=run),
+        )
+        return settled is not Settled.RETRYING
 
     async def _held_connection_answered(
         self, device_id: str, driver: BaseDriver, run: _ReconnectRun,
@@ -871,34 +705,3 @@ class DeviceReconnectMixin:
                 device_id, driver, fault=held_connection_fault(),
             )
         return await driver._wait_for_answer()
-
-    def _attempt_failed(
-        self, device_id: str, driver: BaseDriver, exc: Exception, run: _ReconnectRun,
-    ) -> bool:
-        """After an attempt that raised: classify it, say it, and decide. True
-        when the loop stops."""
-        # Refine the offline reason from this attempt's failure — the cause
-        # can change between attempts (auth vs unreachable).
-        code = self._set_offline_reason(device_id, driver, exc=exc)
-        if run.noisy:
-            log.warning(
-                f"[{device_id}] Reconnect failed: {self._failure_text(device_id, exc)}"
-            )
-        if self._paused_for_refused_login(device_id, code):
-            # The device is reachable but rejecting the login. More attempts
-            # can only trip its lockout — stop here and wait for new
-            # credentials (an unreachable device that comes back with bad
-            # creds lands here on the attempt that discovers it).
-            return True
-        if not is_permanent_fault(code):
-            run.permanent_attempts = 0
-            return False
-        # Host key, TLS trust, connection settings, missing client: a human
-        # has to change something. Allow a couple of tries first — a device
-        # rebooting mid-scan can briefly present one of these — then stop,
-        # since nothing about waiting longer will clear them.
-        run.permanent_attempts += 1
-        if run.permanent_attempts < _MAX_PERMANENT_FAULT_ATTEMPTS:
-            return False
-        self._stop_reconnect_for_permanent_fault(device_id, code)
-        return True

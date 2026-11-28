@@ -33,7 +33,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from openavc.core.device_reconnect import RESUME
+from openavc.core.device_settle import RESUME
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -93,11 +93,10 @@ class DevicePauseMixin:
     pause, and the pause a device keeps across being re-added.
 
     Its state is set up by ``_init_pause``. From its host (DeviceManager) it
-    reads ``state`` and ``_intentional_disconnect``, and asks ``_live_driver``,
-    ``_connect_driver``, ``_cancel_reconnect``, ``_start_reconnect``,
-    ``_forget_stopped_retry``, ``_paused_for_refused_login``,
-    ``_set_offline_reason``, ``_clear_offline_reason``, ``_set_device_state``,
-    ``_failure_text`` and ``_apply_pending_settings``.
+    reads ``state`` and ``_intentional_disconnect``, and asks ``_live_driver``
+    and ``_set_device_state``; ``_cancel_reconnect`` and ``_forget_stopped_retry``
+    (core/device_reconnect.py); and ``_attempt_through``, the settle step a
+    resume's attempt goes through (core/device_settle.py).
     """
 
     state: StateStore
@@ -295,7 +294,7 @@ class DevicePauseMixin:
         self._intentional_disconnect.discard(device_id)
         self._end_pause(device_id)
         self._forget_stopped_retry(device_id)
-        # Settled as every door's attempt is (core/device_reconnect.py): up
+        # Settled as every door's attempt is (core/device_settle.py): up
         # drops the stale reason and sends what was queued while it was away;
         # the resume is this login's one try, as a first connect and Reconnect
         # count theirs, so a refused one waits for a person.
