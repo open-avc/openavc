@@ -36,10 +36,6 @@ import { OverridesBanner } from "./OverridesBanner";
 import { galleryPage, GALLERY_PAGE_ID, GALLERY_DEMO_STATE } from "./themeGallery";
 import { blankThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
 
-/** The line for a Delete whose save did not land: the project has switched, and the theme is still there. */
-const notDeleted = (name: string, now: string) =>
-  `The project could not be saved, so "${name}" was not deleted. The project now uses ${now}. To try again, choose "${name}" and delete it.`;
-
 // --- Main component ---
 
 /** A theme a file action chose: its id, and the server's light or dark answer
@@ -248,12 +244,15 @@ export function ThemeStudio({
     if (!working || !isCustom) return;
     setConfirmDelete(false);
     const { id, name } = working;
+    // A save that did not land: the project has switched, and the theme is still there.
+    const notSaved = `The project could not be saved, so "${name}" was not deleted. `
+      + `The project now uses ${afterDeleteName}. To try again, choose "${name}" and delete it.`;
     await attempt({
       keepLine: true,
       failure: orStepFailed("Delete"),
       work: async () => {
         chooseForAction({ id: afterDelete });
-        if (!(await onSaveProject())) throw new Error(notDeleted(name, afterDeleteName));
+        if (!(await onSaveProject())) throw new Error(notSaved);
         await deleteTheme(id);
       },
       done: () => {
