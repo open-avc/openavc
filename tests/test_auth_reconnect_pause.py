@@ -540,3 +540,57 @@ async def test_a_setup_run_on_an_unreachable_device_hands_it_back_to_the_retry(d
     finally:
         await dm._cancel_reconnect("d1")
         _unregister("acme_dead")
+
+
+async def test_a_setup_runs_own_refused_reconnect_is_its_one_login(dm, monkeypatch):
+    """The setup action reconnects the device and the login is refused: that
+    was the run's login. The device says so straight away, and handing the
+    connection back sends no other."""
+    _register("acme_auth", _AuthRejectDriver)
+    monkeypatch.setattr(dm, "_reconnect_delay", lambda device_id, attempt: 0.0)
+    try:
+        await dm.add_device({
+            "id": "d1", "driver": "acme_auth", "name": "D1",
+            "config": {"host": "192.0.2.1"},
+        })
+        driver = dm._devices["d1"]
+
+        await dm.begin_setup("d1", driver)
+        with pytest.raises(ConnectionFaultError):
+            await dm.reconnect_in_place("d1", driver)
+        assert driver.connect_attempts == 2
+        assert dm.state.get("device.d1.connected") is False
+        assert dm.state.get("device.d1.offline_reason") == "auth_failed"
+
+        await dm.end_setup("d1", driver)
+        await _let_a_started_loop_dial()
+
+        assert driver.connect_attempts == 2
+        assert "d1" not in dm._reconnect_tasks
+        assert dm.state.get("device.d1.reconnect_failed") is True
+    finally:
+        await dm._cancel_reconnect("d1")
+        _unregister("acme_auth")
+
+
+async def test_a_setup_runs_own_failed_reconnect_names_why(dm):
+    """A setup action's reconnect that fails for another reason says why on
+    the card at once, and the run's end hands the device back to retrying."""
+    _register("acme_dead", _UnreachableDriver)
+    try:
+        await dm.add_device({
+            "id": "d1", "driver": "acme_dead", "name": "D1",
+            "config": {"host": "192.0.2.1"},
+        })
+        driver = dm._devices["d1"]
+
+        await dm.begin_setup("d1", driver)
+        with pytest.raises(ConnectionError):
+            await dm.reconnect_in_place("d1", driver)
+        assert dm.state.get("device.d1.offline_reason") == "connection_refused"
+
+        await dm.end_setup("d1", driver)
+        assert "d1" in dm._reconnect_tasks
+    finally:
+        await dm._cancel_reconnect("d1")
+        _unregister("acme_dead")

@@ -188,8 +188,11 @@ class DeviceManualReconnectMixin:
         valid) with whatever settings ``request_config_update`` merged into
         ``self.config``. Does not touch the intentional-disconnect set: the
         setup runner owns that suppression for the whole run. Raises on connect
-        failure so the handler can see it, and :class:`DeviceNotFoundError`
-        when the device no longer runs that instance.
+        failure so the handler can see it, once ``connected`` and the
+        classified reason are published as every door publishes them: the
+        card says why at once, and ``end_setup`` reads a refused login there.
+        :class:`DeviceNotFoundError` when the device no longer runs that
+        instance.
         """
         self._setup_instance(device_id, driver)
         self._clear_offline_reason(device_id)
@@ -197,4 +200,11 @@ class DeviceManualReconnectMixin:
             await driver.disconnect()
         except Exception:
             pass
-        await self._connect_driver(device_id, driver)
+        try:
+            await self._connect_driver(device_id, driver)
+        except ConnectEndedError:
+            raise  # ended by a removal or a replacement meanwhile
+        except Exception as e:
+            self._set_device_state(device_id, "connected", False)
+            self._set_offline_reason(device_id, driver, exc=e)
+            raise
