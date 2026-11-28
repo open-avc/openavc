@@ -11,6 +11,7 @@ Each plugin instance receives its own PluginAPI with:
 """
 
 import asyncio
+import math
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Coroutine
@@ -66,6 +67,13 @@ class PluginRefusal(RuntimeError):
         except ImportError:  # OpenAVC before 0.38.0
             PluginRefusal = RuntimeError
     """
+
+
+def _is_seconds_above_zero(value: Any) -> bool:
+    """True for a finite number above 0 (a bool is not one)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return 0 < value < math.inf
 
 
 class PluginAPI:
@@ -638,8 +646,15 @@ class PluginAPI:
     ) -> str:
         """Create a repeating background task. Calls coro_fn() every interval.
 
-        Automatically cancelled on stop. Returns task ID.
+        Automatically cancelled on stop. Returns task ID. An interval that is
+        no number of seconds above 0 (0, a negative one, words, a bool, NaN,
+        infinity) raises ValueError and starts nothing: 0 would call coro_fn
+        again at once, for ever, and take every turn of the event loop.
         """
+        if not _is_seconds_above_zero(interval_seconds):
+            raise ValueError(
+                f"interval_seconds must be a number of seconds above 0, not {interval_seconds!r}"
+            )
         task_id = f"periodic_{uuid.uuid4().hex[:8]}"
 
         async def _periodic_loop():

@@ -539,6 +539,21 @@ class TestPluginAPI:
         plugin_api.cancel_task(task_id)
         assert call_count >= 2
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("interval", [0, -1, 0.0, float("nan"), float("inf"), True, "1", None])
+    async def test_a_periodic_task_refuses_an_interval_that_is_no_number_of_seconds_above_0(
+        self, plugin_api, interval,
+    ):
+        """An interval of 0 would run the function again at once, for ever,
+        and take the event loop's every turn; one that is no number would
+        fail at its first sleep, after the function had already run once."""
+        calls = []
+        with pytest.raises(ValueError, match="interval_seconds"):
+            plugin_api.create_periodic_task(lambda: calls.append(1), interval, name="spin")
+        await asyncio.sleep(0)
+        assert calls == []
+        assert plugin_api._periodic_tasks == {}
+
     def test_data_dir_creates_per_plugin_subdir(self, plugin_api, tmp_path, monkeypatch):
         """api.data_dir resolves to PLUGIN_DATA_DIR / <plugin_id>, mkdir-ed on first access."""
         data_root = tmp_path / "plugin_data"
