@@ -90,6 +90,8 @@ def test_the_gallery_controls_show_their_demo_values(studio):
 
 def test_the_elements_section_names_a_container_as_the_builder_does(studio):
     page, _ = studio
+    # The sections are drawn once the theme has loaded, after the preview's caption.
+    expect(page.locator("details > summary", has_text="Button").first).to_be_visible(timeout=RAIL_TIMEOUT)
     names = page.locator("details > summary").all_inner_texts()
     assert "Container" in names
     assert "Group" not in names
