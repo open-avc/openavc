@@ -36,8 +36,6 @@ _FRAMING_EXAMPLES = 3
 
 def check_reply_framing(
     result: ValidationResult,
-    commands: dict,
-    queries: list,
     driver_def: dict,
     simulator: Any | None,
 ) -> None:
@@ -82,6 +80,8 @@ def check_reply_framing(
     if delimiter is None:
         return
     raw_delimiter = reply_line_ending(driver_def, config)
+    commands = driver_def.get("commands") or {}
+    queries = (driver_def.get("polling") or {}).get("queries") or []
     probes = probed_lines(commands, queries, driver_def)
     if not probes:
         return

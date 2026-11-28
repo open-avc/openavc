@@ -184,7 +184,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
         check_poll_coverage(result, queries, sim_handlers, driver_def)
 
         # ── Check 4b: every reply ends where the driver splits the stream ──
-        check_reply_framing(result, commands, queries, driver_def, simulator)
+        check_reply_framing(result, driver_def, simulator)
 
     # ── Check 5: Type consistency: each seed, then a boolean in a respond: ──
     check_initial_state_types(result, state_vars, sim_initial)

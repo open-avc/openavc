@@ -391,10 +391,7 @@ def test_framing_probes_in_the_order_the_driver_sends_them():
         ]},
     }
     result = ValidationResult("x.avcdriver", "acme_widget", "yaml")
-    check_reply_framing(
-        result, definition["commands"], ["LVL?"], definition,
-        built_simulator(result, definition),
-    )
+    check_reply_framing(result, definition, built_simulator(result, definition))
     assert [(i.severity, i.check, i.message) for i in result.issues] == FRAMING_ORDER
 
 

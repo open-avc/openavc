@@ -338,7 +338,9 @@ _FRAMED = {"transport": "tcp", "delimiter": "\\r\\n", "id": "acme_widget"}
 def _framing(commands, queries, **definition) -> list[tuple[str, str, str]]:
     result = ValidationResult("x.avcdriver", "acme_widget", "yaml")
     definition = dict(_FRAMED, commands=commands, **definition)
-    check_reply_framing(result, commands, queries, definition, built_simulator(result, definition))
+    if queries:
+        definition.setdefault("polling", {"queries": queries})
+    check_reply_framing(result, definition, built_simulator(result, definition))
     return _lines(result)
 
 

@@ -31,13 +31,7 @@ from openavc.simulator.validator_simulator import built_simulator
 
 def _run(driver_def: dict) -> ValidationResult:
     result = ValidationResult(driver_path="x", driver_id=driver_def["id"], driver_type="yaml")
-    check_reply_framing(
-        result,
-        driver_def.get("commands", {}),
-        (driver_def.get("polling") or {}).get("queries", []),
-        driver_def,
-        built_simulator(result, driver_def),
-    )
+    check_reply_framing(result, driver_def, built_simulator(result, driver_def))
     return result
 
 
