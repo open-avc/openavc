@@ -332,7 +332,7 @@ class StateWrites:
             return
         self._undeclared_state_seen.add(property_name)
         log.warning(
-            f"{summary} — the value is live, but nothing knows its type and "
+            f"{summary}. The value is live, but nothing knows its type and "
             f"no binding picker will offer it"
         )
 

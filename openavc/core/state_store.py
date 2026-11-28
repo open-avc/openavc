@@ -188,7 +188,7 @@ DOOR_READONLY_PREFIXES = {
         "State Pattern on the Inter-System page."
     ),
     "system.": (
-        "'{key}' is set by OpenAVC itself — the version, the deployment type, "
+        "'{key}' is set by OpenAVC itself: the version, the deployment type, "
         "update and cloud status, help requests. A write here is either "
         "replaced at the platform's next update or, for a key set only at "
         "startup, left standing until the server restarts, with every panel "
@@ -222,7 +222,7 @@ def flat_value_sentence(value: Any) -> str | None:
         return None
     return (
         f"State values must be a flat primitive (string, number, boolean, "
-        f"or null) — got {type(value).__name__}. Store structured data "
+        f"or null), not a {type(value).__name__}. Store structured data "
         f"under multiple keys, or as a JSON string."
     )
 
@@ -396,7 +396,7 @@ class StateStore:
         """
         if not is_flat_primitive(value):
             log.warning(
-                "Rejected non-primitive state write to '%s' (%s) from source=%s — "
+                "Rejected non-primitive state write to '%s' (%s) from source=%s: "
                 "state values must be flat primitives (str, int, float, bool, None)",
                 key, type(value).__name__, source,
             )
@@ -433,7 +433,7 @@ class StateStore:
         for key, value in updates.items():
             if not is_flat_primitive(value):
                 log.warning(
-                    "Rejected non-primitive state write to '%s' (%s) from source=%s — "
+                    "Rejected non-primitive state write to '%s' (%s) from source=%s: "
                     "state values must be flat primitives (str, int, float, bool, None)",
                     key, type(value).__name__, source,
                 )
