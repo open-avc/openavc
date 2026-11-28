@@ -11,6 +11,14 @@ built from its own definition, for several judged poll cycles, and must stay
 quiet. No response rule may fail on those replies either: one that does is
 skipped and its reply still counts as read, so the check above cannot see it.
 
+The same session then judges the round trip the simulator is built for
+(``tests/simulated_parity.py``): after those polls, and after the commands
+the platform may send unasked and two more poll cycles, every variable the
+driver has read holds what its simulator holds, but for the three
+differences that helper keeps on purpose (a hand-written simulator's own
+terms, what it never names, and what only a held-back poll entry reads). A
+difference is the driver showing a value the simulated device does not hold.
+
 The same carve-out as tests/test_driver_round_trip_parity.py: a corpus-wide
 sweep of a platform property that names no product. It cannot live in
 openavc-drivers, whose CI carries no ``openavc`` package.
@@ -32,6 +40,7 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 from tests import gates
 from tests.driver_library import DRIVERS_ROOT, yaml_driver_files
+from tests.simulated_parity import compared, differing, unasked_commands
 
 # The transports whose connections keep the counts the check reads.
 _WATCHED = ("tcp", "udp", "osc")
@@ -67,7 +76,7 @@ XDIST_SPREAD = True
 )
 @pytest.mark.parametrize("path", DEFINITIONS, ids=lambda p: p.stem)
 @pytest.mark.asyncio
-async def test_a_healthy_simulated_device_is_never_reported(path: Path) -> None:
+async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(path: Path) -> None:
     definition: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
     sim_config = dict(definition.get("default_config") or {})
     sim = YAMLAutoSimulator(definition["id"], config=sim_config, driver_def=definition)
@@ -97,13 +106,7 @@ async def test_a_healthy_simulated_device_is_never_reported(path: Path) -> None:
     drv.contract_observer = lambda kind, detail: failed.append(detail) if kind == RULE_FAILED else None
     try:
         await drv.connect()
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + 60
-        while len(judged) < _JUDGED_CYCLES and loop.time() < deadline:
-            await asyncio.sleep(0.05)
-        assert len(judged) >= _JUDGED_CYCLES, (
-            f"only {len(judged)} poll cycles judged in 60 s"
-        )
+        await _poll_cycles(judged, _JUDGED_CYCLES, 60)
         assert not any(judged), (
             f"{path.name}: its own simulator's replies matched no response rule "
             f"in a poll cycle (last: {drv._unread_sample()!r})"
@@ -111,6 +114,32 @@ async def test_a_healthy_simulated_device_is_never_reported(path: Path) -> None:
         assert not failed, (
             f"{path.name}: a response rule failed on its own simulator's reply: {failed[0]}"
         )
+        kept = set(differing(drv, sim, definition))
+        # Each command goes out at the driver's own pace, and its reply is in
+        # before the next; the polls after the last are whole cycles.
+        settle = float(config.get("inter_command_delay") or 0) + 0.1
+        for name in unasked_commands(definition):
+            await drv.send_command(name, {})
+            await asyncio.sleep(settle)
+        await _poll_cycles(judged, _JUDGED_CYCLES, 60)
+        assert compared(drv, definition, kept), (
+            f"{path.name}: the driver read no variable its simulator holds in its terms"
+        )
+        moved = differing(drv, sim, definition, kept)
+        assert not moved, (
+            f"{path.name}: after its commands and a poll, the driver shows what its "
+            f"simulator does not hold, as (driver, simulator): {moved}"
+        )
     finally:
         await drv.disconnect()
         await sim.stop()
+
+
+async def _poll_cycles(judged: list[bool], count: int, within: float) -> None:
+    """Wait for ``count`` more judged poll cycles, failing past ``within`` s."""
+    loop = asyncio.get_running_loop()
+    target = len(judged) + count
+    deadline = loop.time() + within
+    while len(judged) < target and loop.time() < deadline:
+        await asyncio.sleep(0.05)
+    assert len(judged) >= target, f"only {count - (target - len(judged))} of {count} poll cycles judged in {within} s"
