@@ -40,7 +40,8 @@ export const SIM_ERROR_BEHAVIORS: ReadonlyArray<{ value: string; label: string }
  * Parse the Response Delay input into the stored delays map. 0 is a valid
  * authored value (an instantaneous response) — the old `|| 0.05` fallback
  * silently snapped it back. Empty/unparseable/negative input means "unset":
- * the key is removed and the simulator uses its runtime default (no delay).
+ * the key is removed and the simulator waits its own default
+ * (DEFAULT_REPLY_DELAY, the one every simulated device uses).
  * Returns undefined when no delays remain so the YAML stays clean.
  */
 export function setCommandResponseDelay(

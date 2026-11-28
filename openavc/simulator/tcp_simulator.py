@@ -16,6 +16,7 @@ from abc import abstractmethod
 from openavc.simulator.base import BaseSimulator
 from openavc.simulator.capacity import ReceiveLink, first_delimited_len, first_line_len
 from openavc.simulator.network_conditions import corrupt_bytes
+from openavc.simulator.reply_delay import seconds_before_reply
 
 logger = logging.getLogger(__name__)
 
@@ -434,8 +435,8 @@ class TCPSimulator(BaseSimulator):
                     if self._network_layer:
                         await self._network_layer.apply_latency(self.device_id)
 
-                    # Apply command response delay
-                    delay = self._delays.get("command_response", 0)
+                    # The device's reply delay (reply_delay)
+                    delay = seconds_before_reply(self._delays)
                     if delay > 0:
                         await asyncio.sleep(delay)
 

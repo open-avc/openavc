@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, NamedTuple
 
 from openavc.drivers import restart_window, serial_line, spec, truth_words, ts_type_check
+from openavc.simulator import reply_delay
 
 BANNER = """\
 // GENERATED FILE - DO NOT EDIT.
@@ -682,6 +683,10 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "The most whole seconds a command's restarts_device_for may say, and "
      "the longest window the platform opens for one "
      "(drivers/restart_window.py; restartWindow.ts reads it)."),
+    ("DEFAULT_REPLY_DELAY", _NUMBER, lambda: reply_delay.DEFAULT_REPLY_DELAY,
+     "Seconds a simulated device waits before each reply when its simulator "
+     "does not say (simulator/reply_delay.py; the Builder's Response Delay "
+     "reads it)."),
 )
 
 

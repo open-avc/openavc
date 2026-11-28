@@ -23,6 +23,7 @@ from abc import abstractmethod
 from aiohttp import WSMsgType, web
 
 from openavc.simulator.base import BaseSimulator
+from openavc.simulator.reply_delay import seconds_before_reply
 
 logger = logging.getLogger(__name__)
 
@@ -166,10 +167,8 @@ class WebSocketSimulator(BaseSimulator):
                     continue
                 if self._network_layer:
                     await self._network_layer.apply_latency(self.device_id)
-                delay = self._delays.get("command_response")
-                if delay is None:
-                    delay = self._delays.get("request_response", 0)
-                if delay and delay > 0:
+                delay = seconds_before_reply(self._delays)
+                if delay > 0:
                     await asyncio.sleep(delay)
 
                 try:

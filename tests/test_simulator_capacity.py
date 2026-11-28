@@ -45,6 +45,8 @@ class _AcmeEcho(TCPSimulator):
         "transport": "tcp",
         "delimiter": "\r",
         "initial_state": {},
+        # Answers at once, so what is timed is the capacity alone.
+        "delays": {"command_response": 0},
     }
 
     def handle_command(self, data: bytes) -> bytes | None:

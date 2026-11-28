@@ -30,6 +30,7 @@ from abc import abstractmethod
 from aiohttp import web
 
 from openavc.simulator.base import BaseSimulator
+from openavc.simulator.reply_delay import seconds_before_reply
 from openavc.simulator.self_signed_tls import build_optional_tls, remove_cert_files
 
 logger = logging.getLogger(__name__)
@@ -266,15 +267,6 @@ class HTTPServerMixin:
 
     # ── Internal request handler ──
 
-    def _response_delay(self) -> float:
-        """Resolve the response delay: ``command_response`` when the author set
-        it (0 included — an explicit 0 means an instant reply), falling back to
-        the ``request_response`` alias, then no delay."""
-        delay = self._delays.get("command_response")
-        if delay is None:
-            delay = self._delays.get("request_response", 0)
-        return delay
-
     async def _handle_http_request(self, request: web.Request) -> web.StreamResponse:
         """Run the shared preamble, then hand the request to respond_http."""
         method = request.method
@@ -319,7 +311,7 @@ class HTTPServerMixin:
         if self._network_layer:
             await self._network_layer.apply_latency(self.device_id)
 
-        delay = self._response_delay()
+        delay = seconds_before_reply(self._delays)
         if delay > 0:
             await asyncio.sleep(delay)
 

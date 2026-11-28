@@ -31,6 +31,7 @@ import logging
 from collections import deque
 
 from openavc.simulator.network_conditions import corrupt_bytes
+from openavc.simulator.reply_delay import seconds_before_reply
 from openavc.transport.pacing import pacing_clock, sleep_at_least
 
 logger = logging.getLogger(__name__)
@@ -206,7 +207,7 @@ class DatagramServerMixin:
         if self._network_layer:
             await self._network_layer.apply_latency(self.device_id)
 
-        delay = self._delays.get("command_response", 0)
+        delay = seconds_before_reply(self._delays)
         if delay > 0:
             await asyncio.sleep(delay)
 

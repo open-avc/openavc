@@ -122,6 +122,7 @@ from openavc.simulator.reply_rules import (
     list_answers,
     reversed_ids,
 )
+from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY, REPLY_DELAY_KEY
 from openavc.simulator.reread_queries import every_query_entry
 from openavc.simulator.state_replies import (
     ChildListAnswer,
@@ -1612,11 +1613,10 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             "default_port": driver_def.get("default_config", {}).get("port", 0),
             "delimiter": driver_def.get("delimiter"),
             "initial_state": initial_state,
-            "delays": {
-                "command_response": driver_def.get("default_config", {}).get(
-                    "inter_command_delay", 0.05
-                ),
-            },
+            # The simulator's default reply delay (reply_delay), which a
+            # simulator: section's delays replace; the driver's
+            # inter_command_delay is how far apart it sends, not this.
+            "delays": {REPLY_DELAY_KEY: DEFAULT_REPLY_DELAY},
         }
         # Auto-generated controls from state_variables. These are the Level 0
         # default — if the simulator: section defines explicit controls, those

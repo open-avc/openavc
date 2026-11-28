@@ -4466,7 +4466,7 @@ simulator:
 | Section | Purpose |
 |---------|---------|
 | `initial_state` | Default values when simulation starts |
-| `delays` | Response timing (makes simulation feel realistic) |
+| `delays` | Response timing: `command_response` is how many seconds the device waits before each reply (0 answers at once). Left out, it waits 0.05 seconds. The device answers one line at a time, so for a device that answers faster, set it to how fast the device answers, or a driver that sends many lines at once falls behind. The driver's `inter_command_delay` spaces what the driver sends and does not change it. An MQTT or SNMP device answers at once. |
 | `controls` | UI controls in the Simulator dashboard (sliders, toggles, buttons) |
 | `push_state` | Enable push behavior (state changes sent to connected drivers) |
 | `notifications` | Optional overrides for the push format on state changes |

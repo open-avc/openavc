@@ -13,6 +13,7 @@ import logging
 import pytest
 
 from openavc.drivers.auth_block import read_auth
+from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY
 from openavc.simulator.tcp_simulator import TCPSimulator
 from openavc.simulator.telnet_sign_in import TelnetSignIn
 from openavc.simulator.ui_info import slider_step
@@ -127,7 +128,9 @@ def test_a_yaml_section_declares_capacity_and_connections_over_the_definition(ca
     assert list(sim._error_modes) == ["jam"]
     assert _records(caplog) == []
     bare = _yaml_sim()
-    assert bare._delays == {"command_response": 0.3}
+    # The definition's inter_command_delay (0.3) is its send spacing, never
+    # the device's reply delay.
+    assert bare._delays == {"command_response": DEFAULT_REPLY_DELAY}
     assert bare._capacity.declared is None and bare._single_client.declared is None
 
 

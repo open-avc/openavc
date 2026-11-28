@@ -15,6 +15,7 @@ from openavc.simulator.base import StateMachine
 from openavc.simulator.validate import ValidationResult
 from openavc.simulator.send_coverage import auto_handler_pattern
 from openavc.simulator.state_machine_checks import check_state_machines
+from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY, seconds_before_reply
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 
 
@@ -777,24 +778,24 @@ def test_http_delay_zero_beats_request_response_alias():
     `get(...) or get("request_response", 0)` treated 0 as unset and fell
     through to the alias."""
     sim = _make_http_sim({"command_response": 0, "request_response": 5})
-    assert sim._response_delay() == 0
+    assert seconds_before_reply(sim._delays) == 0
 
 
 def test_http_delay_seed_shadows_request_response_alias():
-    """YAML auto-sims always seed command_response (0.05 default), so the
-    undocumented request_response alias never applies to them."""
+    """YAML auto-sims always seed command_response (the simulator's default),
+    so the older request_response name never applies to them."""
     sim = _make_http_sim({"request_response": 2})
-    assert sim._response_delay() == 0.05
+    assert seconds_before_reply(sim._delays) == DEFAULT_REPLY_DELAY
 
 
 def test_http_delay_defaults_to_auto_seed():
     sim = _make_http_sim({})
-    assert sim._response_delay() == 0.05
+    assert seconds_before_reply(sim._delays) == DEFAULT_REPLY_DELAY
 
 
 def test_http_delay_uses_command_response():
     sim = _make_http_sim({"command_response": 0.5})
-    assert sim._response_delay() == 0.5
+    assert seconds_before_reply(sim._delays) == 0.5
 
 
 # ===========================================================================

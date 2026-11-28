@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { DriverDefinition, DriverSimulatorDef } from "../../api/types";
+import { DEFAULT_REPLY_DELAY } from "../../api/types.gen";
 import {
   SIM_CAPACITY_START,
   SIM_ERROR_BEHAVIORS,
@@ -176,12 +177,13 @@ export function SimulatorEditor({ draft, onUpdate }: SimulatorEditorProps) {
             }
             min={0}
             step={0.01}
-            placeholder="0.05"
+            placeholder={String(DEFAULT_REPLY_DELAY)}
             style={{ width: 100 }}
           />
           <span style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
             seconds between receiving a command and sending a response. Leave
-            blank for the default (0.05), or enter 0 for an instant response.
+            blank for the default ({DEFAULT_REPLY_DELAY}), or enter 0 for an
+            instant response.
           </span>
         </div>
       </div>

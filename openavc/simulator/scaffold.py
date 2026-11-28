@@ -18,6 +18,7 @@ from pathlib import Path
 
 from openavc.drivers.spec import ValueTypeTraits, transport_traits, value_type_traits
 from openavc.drivers.transport_choice import declared_transport
+from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY, REPLY_DELAY_KEY
 
 
 def main():
@@ -218,7 +219,7 @@ class {class_name}({base_class}):
 {initial_state_block}
         }},
         "delays": {{
-            "command_response": 0.05,
+            "{REPLY_DELAY_KEY}": {DEFAULT_REPLY_DELAY},
         }},
         "error_modes": {{
             # "communication_timeout" (the device stops responding) is
