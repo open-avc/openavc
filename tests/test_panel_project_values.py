@@ -17,6 +17,7 @@ pinned in tests/fixtures/panel_harness.cjs.
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -182,9 +183,10 @@ def test_the_lock_screen_builds_its_box_from_the_table() -> None:
 
 
 #: A press's timings, each over the same values: one written, the blanks, and
-#: values that are no number of milliseconds (a negative one, words).
+#: values that are no number of milliseconds (a negative one, words, infinity,
+#: a list, which JavaScript's Number() reads as the number inside it).
 TIMINGS = ("hold_repeat_ms", "hold_threshold_ms")
-TIMING_VALUES = [ABSENT, None, 0, "", 150, 2500, "300", -5, "-5", "abc", True]
+TIMING_VALUES = [ABSENT, None, 0, "", 150, 2500, "300", -5, "-5", "abc", True, "Infinity", "1e999", [300]]
 #: The mode whose press reads each timing.
 TIMING_MODES = {"hold_repeat_ms": ("hold_repeat", "repeatMs"), "hold_threshold_ms": ("tap_hold", "thresholdMs")}
 
@@ -218,8 +220,9 @@ def _pressed_timings() -> dict:
 
 def test_a_press_reads_its_timings_as_the_schema_declares_them() -> None:
     """A timing that is a number of milliseconds above 0 is kept; any other is
-    the schema's default. A negative one or words would repeat a held press
-    as fast as the browser runs a timer, or make every press a long one. The
+    the schema's default. A negative one, words or infinity would repeat a
+    held press as fast as the browser runs a timer, or make every press a
+    long one. The
     press reads it through the table, so the Builder's fields, which read the
     same table, show what a press does."""
     declared = UIElement.KEY_DEFAULTS["bindings"]
@@ -231,14 +234,14 @@ def test_a_press_reads_its_timings_as_the_schema_declares_them() -> None:
 
 
 def _milliseconds(value) -> float | None:
-    """A timing as a number above 0, or None."""
-    if isinstance(value, bool) or value in (ABSENT, None):
+    """A timing as a finite number above 0, or None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)) or value == ABSENT:
         return None
     try:
         number = float(value)
     except ValueError:
         return None
-    return number if number > 0 else None
+    return number if 0 < number < math.inf else None
 
 
 def test_the_press_writes_no_timing_of_its_own() -> None:

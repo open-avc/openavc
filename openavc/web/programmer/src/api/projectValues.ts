@@ -43,11 +43,12 @@ export type PressTimingField = "hold_repeat_ms" | "hold_threshold_ms";
 
 /**
  * A press's timing in milliseconds as the Builder shows and stores it: the
- * one written when it is a number above 0, else the table's default (none
- * written, 0, a negative one, words), the way the panel's press reads it
+ * one written when it is a finite number above 0, or text that reads as
+ * one, else the table's default (none written, 0, a negative one, words,
+ * infinity, a bool, a list), the way the panel's press reads it
  * (`pressTiming` in web/panel/modules/project_values.js).
  */
 export function pressTiming(raw: unknown, field: PressTimingField): number {
-  const ms = typeof raw === "boolean" ? NaN : Number(raw);
-  return ms > 0 ? ms : Number(ELEMENT_VALUES[`bindings.do.press.${field}`].default);
+  const ms = typeof raw === "number" || typeof raw === "string" ? Number(raw) : NaN;
+  return Number.isFinite(ms) && ms > 0 ? ms : Number(ELEMENT_VALUES[`bindings.do.press.${field}`].default);
 }

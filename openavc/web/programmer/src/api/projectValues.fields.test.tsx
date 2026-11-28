@@ -301,4 +301,11 @@ describe("A button's press timings read the project schema's table", () => {
     fireEvent.change(box, { target: { value: "-5" } });
     expect(onBindingsChange.mock.calls.at(-1)![0].press[0].hold_repeat_ms).toBe(250);
   });
+
+  it("an infinite timing, or a list, shows the table's blank", () => {
+    renderPress("hold_repeat", { hold_repeat_ms: "Infinity" });
+    expect(screen.getByDisplayValue("250")).toBeTruthy();
+    renderPress("tap_hold", { hold_action: {}, hold_threshold_ms: [900] });
+    expect(screen.getByDisplayValue("650")).toBeTruthy();
+  });
 });
