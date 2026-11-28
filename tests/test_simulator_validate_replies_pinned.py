@@ -458,7 +458,12 @@ def test_osc_read_back_with_no_commands_says_nothing():
     assert _lines(result) == []
 
 
-FRAMING_NON_TEXT: list = []
+FRAMING_NON_TEXT: list = [('error',
+  'reply_framing',
+  "1 of 1 simulator replies come back without the '\\\\r\\\\n' this driver splits incoming bytes "
+  "on, so the driver never completes a frame and reads nothing they carry: 'OK' -> b'OK'. A reply "
+  'written by hand (a respond: template or a respond() call in a handler) is sent verbatim, so end '
+  'it with the delimiter; only the handlers the simulator generates are terminated for you.')]
 FRAMING_PROBES: list = [('warning',
   'reply_framing',
   "2 simulator replies end with text after the last '\\\\r\\\\n', which reaches the driver "

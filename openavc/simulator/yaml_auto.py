@@ -1104,11 +1104,12 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
     ) -> tuple[str, Any, re.Pattern] | None:
         """A command's send template as the wire carries it, its params, and
         the pattern that matches it; None for a command this chain cannot
-        match (no send, a raw passthrough, a pattern that will not compile).
+        match (no send, a send that is not text, which the driver can never
+        put on the wire, a raw passthrough, a pattern that will not compile).
         The device's config is filled in as the driver fills it
         (``driver_sends.with_config``: a placeholder a parameter is named
         for stays the parameter's)."""
-        if not send_template:
+        if not send_template or not isinstance(send_template, str):
             return None
         params = cmd_def.get("params", {})
         send_template = with_config(send_template, config, params)
