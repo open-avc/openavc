@@ -102,7 +102,7 @@ function shadowCases({ paint, styleFor, swatch }, cases) {
     return {
       theme, own,
       panel: drawn.length ? drawn[drawn.length - 1][1] : null,
-      builder: swatch.shadowCss(swatch.panelStyle(theme, held)),
+      builder: swatch.shadowCss(swatch.panelStyle({ acme: theme }, "acme", held)),
     };
   });
 }

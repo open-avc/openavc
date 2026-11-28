@@ -35,16 +35,17 @@ const SHADOW_PRESETS: ReadonlyMap<string, string> = new Map([
 const GLOW_FALLBACK = "rgba(33,150,243,0.5)";
 
 /**
- * The style the panel paints a control with: the theme's own defaults for its
- * type, the control's style over them (web/panel/modules/theme.js `styleFor`).
- * A key the Builder holds as undefined is one the saved project leaves out, so
- * it leaves the theme's in place.
+ * The style the panel paints a control of `type` with: the theme's own defaults
+ * for the type, the control's style over them (web/panel/modules/theme.js
+ * `styleFor`). A key the Builder holds as undefined is one the saved project
+ * leaves out, so it leaves the theme's in place.
  */
 export function panelStyle(
-  themeOwn: Record<string, unknown> | undefined,
+  themeOwnDefaults: Record<string, Record<string, unknown>> | undefined,
+  type: string,
   own: Record<string, unknown>,
 ): Record<string, unknown> {
-  const style: Record<string, unknown> = { ...(themeOwn ?? {}) };
+  const style: Record<string, unknown> = { ...(themeOwnDefaults?.[type] ?? {}) };
   for (const [key, value] of Object.entries(own)) {
     if (value !== undefined) style[key] = value;
   }

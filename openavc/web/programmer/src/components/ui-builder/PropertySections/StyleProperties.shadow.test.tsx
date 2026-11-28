@@ -17,7 +17,7 @@ function swatchShadow(style: Record<string, unknown>, themeOwnDefaults?: Record<
       element={element}
       onChange={() => {}}
       themeDefaults={{ text_color: "#cccccc" }}
-      themeOwnDefaults={themeOwnDefaults}
+      themeOwnDefaults={themeOwnDefaults && { button: themeOwnDefaults }}
     />,
   );
   const swatch = [...container.querySelectorAll<HTMLElement>("div")].find((d) => d.style.boxShadow);

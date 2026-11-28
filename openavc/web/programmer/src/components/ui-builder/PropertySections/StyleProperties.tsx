@@ -14,9 +14,9 @@ interface StylePropertiesProps {
   element: UIElement;
   onChange: (patch: Partial<UIElement>) => void;
   themeDefaults?: Record<string, unknown>;
-  /** The theme's defaults for this type as the theme holds them, which the
-   *  panel merges under the control's style (the glow's text colour). */
-  themeOwnDefaults?: Record<string, unknown>;
+  /** Each type's defaults as the theme holds them, which the panel merges
+   *  under a control's style (the glow's text colour). */
+  themeOwnDefaults?: Record<string, Record<string, unknown>>;
   /** Class names the project stylesheet defines, offered as chips to pick from. */
   stylesheetClasses?: string[];
   /** The stylesheet itself, to tell when a class takes over a look the control draws. */
@@ -36,7 +36,7 @@ export function StyleProperties({
 }: StylePropertiesProps) {
   const style = element.style || {};
   // The shadow the panel draws for the shadow this control names.
-  const shadowSwatch = style.box_shadow ? shadowCss(panelStyle(themeOwnDefaults, style)) : null;
+  const shadowSwatch = style.box_shadow ? shadowCss(panelStyle(themeOwnDefaults, element.type, style)) : null;
 
   // Measurements are typed in px and stored in rem — the panel's own unit, so
   // a 24px label stays 24px on the reference panel and scales from there. A raw

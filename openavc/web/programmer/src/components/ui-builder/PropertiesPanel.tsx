@@ -396,46 +396,12 @@ export function PropertiesPanel({
       </Section>
 
       <Section title="Style" defaultOpen>
-        {/* Theme override indicator (12.7) */}
-        {styleDefaults && (() => {
-          const td = styleDefaults;
-          const overrideKeys = Object.keys(td).filter(
-            (k) => element.style[k] != null && element.style[k] !== td[k]
-          );
-          if (overrideKeys.length === 0) return null;
-          return (
-            <div style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "4px 8px", marginBottom: 6, borderRadius: 4,
-              background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)",
-              fontSize: 11,
-            }}>
-              <span style={{ color: "#f59e0b", fontWeight: 500 }}>
-                Overrides theme ({overrideKeys.length})
-              </span>
-              <button
-                onClick={() => {
-                  const reset: Record<string, unknown> = {};
-                  for (const k of overrideKeys) reset[k] = undefined;
-                  handleChange({ style: { ...element.style, ...reset } });
-                }}
-                style={{
-                  padding: "1px 6px", borderRadius: 3, fontSize: 10,
-                  background: "transparent", border: "1px solid rgba(245,158,11,0.3)",
-                  color: "#f59e0b", cursor: "pointer",
-                }}
-              >
-                <Undo2 size={10} style={{ verticalAlign: "middle", marginRight: 2 }} />
-                Reset to theme
-              </button>
-            </div>
-          );
-        })()}
+        <ThemeOverrides element={element} themeDefaults={styleDefaults} onChange={handleChange} />
         <StyleProperties
           element={element}
           onChange={handleChange}
           themeDefaults={styleDefaults}
-          themeOwnDefaults={themeOwnDefaults?.[element.type]}
+          themeOwnDefaults={themeOwnDefaults}
           stylesheetClasses={stylesheetClasses}
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}
@@ -449,6 +415,52 @@ export function PropertiesPanel({
           onChange={handleChange}
         />
       </Section>
+    </div>
+  );
+}
+
+/** The style keys a control sets apart from its theme, with a button that puts
+ *  the theme's back; nothing when it sets none. */
+function ThemeOverrides({
+  element,
+  themeDefaults,
+  onChange,
+}: {
+  element: UIElement;
+  themeDefaults: Record<string, unknown> | undefined;
+  onChange: (patch: Partial<UIElement>) => void;
+}) {
+  if (!themeDefaults) return null;
+  const overrideKeys = Object.keys(themeDefaults).filter(
+    (k) => element.style[k] != null && element.style[k] !== themeDefaults[k]
+  );
+  if (overrideKeys.length === 0) return null;
+  const resetToTheme = () => {
+    const reset: Record<string, unknown> = {};
+    for (const k of overrideKeys) reset[k] = undefined;
+    onChange({ style: { ...element.style, ...reset } });
+  };
+  return (
+    <div style={{
+      display: "flex", alignItems: "center", justifyContent: "space-between",
+      padding: "4px 8px", marginBottom: 6, borderRadius: 4,
+      background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)",
+      fontSize: 11,
+    }}>
+      <span style={{ color: "#f59e0b", fontWeight: 500 }}>
+        Overrides theme ({overrideKeys.length})
+      </span>
+      <button
+        onClick={resetToTheme}
+        style={{
+          padding: "1px 6px", borderRadius: 3, fontSize: 10,
+          background: "transparent", border: "1px solid rgba(245,158,11,0.3)",
+          color: "#f59e0b", cursor: "pointer",
+        }}
+      >
+        <Undo2 size={10} style={{ verticalAlign: "middle", marginRight: 2 }} />
+        Reset to theme
+      </button>
     </div>
   );
 }
@@ -602,7 +614,7 @@ function MasterElementProperties({
           element={masterElement}
           onChange={handleElementChange}
           themeDefaults={withTextDefault(themeDefaults?.[masterElement.type], textDefaultRem)}
-          themeOwnDefaults={themeOwnDefaults?.[masterElement.type]}
+          themeOwnDefaults={themeOwnDefaults}
           stylesheetClasses={stylesheetClasses}
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}
