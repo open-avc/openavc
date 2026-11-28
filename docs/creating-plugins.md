@@ -204,7 +204,7 @@ The panel and the plugin iframe communicate through `window.postMessage`. All me
 |-------------|-----------|---------|
 | `openavc:init` | When the iframe loads, and again whenever the iframe asks via `openavc:request-init` | `{config, theme, state, elementId, grant, ext_token}`: the element's `plugin_config` values, the active theme's CSS variables, the state this element may see, this element's ID, what it was granted, and for plugins that declare `ext_auth` a token for calling the plugin's own `/ext/*` routes (on a standalone panel, a token that opens only the routes the plugin declared reachable from a panel, and only once the panel is approved) |
 | `openavc:state` | When a key this element may see changes | `{key, value}`: the changed key and its new value |
-| `openavc:theme` | When the panel's theme changes while the iframe is open (a theme saved in the Theme Studio, or the project switched to another theme) | `{theme}`: the same CSS variables `openavc:init` carries, with their new values |
+| `openavc:theme` | When the panel's colours change while the iframe stays open (when the panel draws the page again instead, the iframe reloads and gets them in `openavc:init`) | `{theme}`: the same CSS variables `openavc:init` carries, with their new values |
 
 The state an element may see is its own plugin's namespace (`plugin.<plugin_id>.*`), always, plus whatever the person who placed the element granted it. The init snapshot and the `openavc:state` updates use the same rule, so a key missing from the snapshot never arrives later.
 

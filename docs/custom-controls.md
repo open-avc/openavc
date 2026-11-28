@@ -107,7 +107,7 @@ You only ever receive keys you were granted. A control granted the DSP hears abo
 
 ### `openavc:theme`
 
-Every time the panel's theme changes while your page is open: a theme saved in the Theme Studio, or the project switched to another theme. `msg.theme` is the same map `openavc:init` carries, with the new values. See [Matching the panel's look](#matching-the-panels-look).
+Whenever the panel's colours change while your page stays open. `msg.theme` is the same map `openavc:init` carries, with the new values. When the panel draws the page again instead, your page reloads and gets the new colours in `openavc:init`. See [Matching the panel's look](#matching-the-panels-look).
 
 ### When a device goes offline
 
@@ -226,7 +226,7 @@ The panel raises two failures on its own. If the file the element points at is n
 
 ## Matching the panel's look
 
-The theme arrives in `openavc:init` as the same twelve variables the project stylesheet uses, and again in `openavc:theme` whenever it changes. Set them on your own page from both and the control follows a theme switch instead of fighting it:
+The theme arrives in `openavc:init` as the same twelve variables the project stylesheet uses, and again in `openavc:theme` whenever it changes while your page stays open. Set them on your own page from both and the control follows a theme switch instead of fighting it:
 
 ```javascript
 if (msg.type === 'openavc:init' || msg.type === 'openavc:theme') {
