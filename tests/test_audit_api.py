@@ -259,6 +259,76 @@ async def test_connecting_is_not_refused_for_a_device_no_driver_runs(wired, monk
     await routes.end_session(session_id)
 
 
+SHARED_SENTENCE = (
+    "Lobby Display in this project uses this device and is not paused. Pause it on its "
+    "device page, or finish this audit and start a new one, which pauses it."
+)
+
+
+@pytest.mark.parametrize("door", ["network check", "connect"])
+async def test_neither_door_reaches_the_device_while_a_project_device_uses_it(
+    wired, monkeypatch, door,
+):
+    """The network check and the driver both reach the audited device, so
+    each refuses, in the same words, while a project device at the address
+    runs and is not paused (resumed by hand, or not listed to pause when the
+    audit started). Refused, the check has not run and runs once the device
+    is paused, a paused device that is asleep included: it reads asleep, and
+    is still paused."""
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    session_id = started["session"]["session_id"]
+    session = wired.manager.current()
+    session.runs.append(SimpleNamespace(driver_id="acme_audit_api"))
+    listened: list[str] = []
+
+    async def fake_listen(session, run):
+        listened.append(run.driver_id)
+
+    monkeypatch.setattr(routes, "start_listen", fake_listen)
+    call = routes.run_network_check if door == "network check" else routes.connect_and_listen
+
+    with pytest.raises(HTTPException) as exc:
+        await call(session_id)
+    assert (exc.value.status_code, exc.value.detail) == (409, SHARED_SENTENCE)
+    assert session.check.status == "idle" and listened == []
+
+    wired.engine.state.set_batch({
+        "device.lobby.paused": True,  # as a Live Test pause writes it
+        "device.lobby.asleep": True,
+        "device.lobby.presence": "asleep",
+    })
+    await call(session_id)
+    assert session.check.status != "idle" if door == "network check" else listened
+    await wired.manager.shutdown()
+
+
+async def test_the_conflicts_list_says_paused_as_the_device_manager_answers(wired):
+    await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
+    rows = (await routes.audit_conflicts("127.0.0.1"))["devices"]
+    assert {r["device_id"]: r["paused"] for r in rows} == {"lobby": True}
+    await wired.manager.shutdown()
+
+
+def test_no_audit_module_reads_the_pause_flag_itself():
+    """Whether a project device is paused is the device manager's answer
+    (``is_paused``): an audit module or its route reading the state key
+    could disagree with it."""
+    import re
+    from pathlib import Path
+
+    import openavc
+
+    root = Path(openavc.__file__).parent
+    reads = re.compile(r"\}\.paused\b|\+\s*[\"']paused[\"']")
+    found = [
+        f"{path.relative_to(root)}:{n}"
+        for path in [*sorted((root / "audit").glob("*.py")), root / "api" / "routes" / "audit.py"]
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if reads.search(line)
+    ]
+    assert found == []
+
+
 async def test_a_closing_page_cancels_only_when_no_other_page_follows(wired, monkeypatch):
     monkeypatch.setattr(routes, "CLOSE_GRACE_SECONDS", 0.05)
     started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
@@ -342,7 +412,7 @@ async def test_start_refusals_say_why(wired):
 async def test_the_check_runs_once_and_its_result_reaches_the_state(wired):
     import asyncio
 
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     got: list[dict] = []
     wired.manager.current().subscribe(got.append)
@@ -379,7 +449,7 @@ async def test_a_check_that_raises_fails_with_its_reason(wired, monkeypatch):
         return check
 
     monkeypatch.setattr(routes, "open_for_session", broken_open)
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     got: list[dict] = []
     wired.manager.current().subscribe(got.append)
@@ -414,7 +484,7 @@ async def test_cancelling_during_the_check_sends_one_ended_state_naming_the_repo
         return check
 
     monkeypatch.setattr(routes, "open_for_session", hanging_open)
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     heard: list[dict] = []
     wired.manager.current().subscribe(heard.append)
@@ -442,7 +512,7 @@ async def test_cancelling_during_the_check_sends_one_ended_state_naming_the_repo
 async def test_tester_report_and_recent_reports(wired):
     import asyncio
 
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     with pytest.raises(HTTPException) as exc:
         await routes.session_report(session_id)
@@ -641,7 +711,7 @@ async def test_send_saves_the_report_and_sends_that_file(wired, monkeypatch):
     monkeypatch.setattr(report_upload, "upload_report", fake_upload)
     follows = {"report_id": str(uuid.uuid4()), "reference": "R-7K3QXM"}
     started = await routes.start_session(AuditStartRequest(
-        address="127.0.0.1", from_device="lobby", follows_report=follows,
+        address="127.0.0.1", pause=["lobby"], from_device="lobby", follows_report=follows,
     ))
     session_id = started["session"]["session_id"]
     session = wired.manager.current()

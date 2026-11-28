@@ -262,7 +262,9 @@ async def test_a_driver_that_owns_its_connection_is_named_as_such(driver):
 async def test_the_routes(wired, driver):  # noqa: F811
     server, port = await _fake_device()
     try:
-        started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+        started = await routes.start_session(
+            AuditStartRequest(address="127.0.0.1", pause=["lobby"]),
+        )
         session_id = started["session"]["session_id"]
         await routes.run_network_check(session_id)
         await _until(lambda: wired.manager.current().footprint is not None)
@@ -271,7 +273,8 @@ async def test_the_routes(wired, driver):  # noqa: F811
             await routes.front_panel_check(session_id, AuditFrontPanelRequest(answer="showed"))
         assert exc.value.status_code == 409
 
-        # A project device at this address the audit did not pause is refused.
+        # A project device at this address resumed by hand is refused.
+        wired.devices.paused.discard("lobby")
         with pytest.raises(HTTPException) as exc:
             await routes.connect_and_listen(session_id)
         assert exc.value.status_code == 409 and "Lobby Display" in exc.value.detail

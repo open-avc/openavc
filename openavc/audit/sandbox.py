@@ -26,7 +26,8 @@ remove it, and simulation redirects the engine's devices only.
 - Shared push listener ports separate subscribers by source address, and the
   audit pauses every project device that uses the audited address before the
   driver starts. A project device at that address that is not paused (added
-  or resumed since) is refused in words (:func:`unpaused_devices_at`).
+  or resumed since) is refused in words, before the network check and before
+  the driver connects (:func:`refuse_while_shared`).
 - Its log lines carry the ``[audit-...]`` prefix; its web-UI probe runs, as
   in production.
 
@@ -75,6 +76,10 @@ SERIAL_REFUSED = (
     "Choose a driver that connects over the network."
 )
 NOT_INSTALLED = "The driver {driver} is not installed. Install it, then try again."
+SHARED_REFUSED = (
+    "{name} in this project uses this device and is not paused. Pause it on its device "
+    "page, or finish this audit and start a new one, which pauses it."
+)
 
 
 class AuditStateStore(StateStore):
@@ -182,6 +187,23 @@ def unpaused_devices_at(project: Any, devices: Any, names: list[str]) -> list[st
         conn.name for conn in devices_at_host(project, names)
         if devices.runs(conn.device_id) and not devices.is_paused(conn.device_id)
     ]
+
+
+async def refuse_while_shared(project: Any, devices: Any, address: str, ip: str) -> None:
+    """Refuse to reach the audited device while a project device uses it.
+
+    Asked before the network check and before the driver connects: both
+    reach the device, and a device that answers one connection at a time
+    would drop the project's control or answer the audit as busy. Whether a
+    device is paused is the device manager's ``is_paused``; the presence
+    word does not say, since a paused device that is asleep or restarting
+    keeps that word. Raises ``AuditError`` with the sentence the person
+    reads.
+    """
+    names = await target_names(project, address, ip)
+    running = unpaused_devices_at(project, devices, names)
+    if running:
+        raise AuditError(SHARED_REFUSED.format(name=running[0]))
 
 
 class DriverSandbox:

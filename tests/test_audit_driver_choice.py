@@ -149,7 +149,7 @@ def test_the_request_model_declares_every_field():
 
 
 async def _checked_session(wired):  # noqa: F811
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     await routes.run_network_check(session_id)
     for _ in range(100):
@@ -182,7 +182,7 @@ async def test_choosing_a_driver_records_it_and_the_device(wired, repo):  # noqa
 
 
 async def test_no_driver_yet_and_refusals(wired, repo):  # noqa: F811
-    started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+    started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
     session_id = started["session"]["session_id"]
     with pytest.raises(HTTPException) as exc:
         await routes.set_driver(session_id, AuditDriverRequest(driver_id="acme_choice"))

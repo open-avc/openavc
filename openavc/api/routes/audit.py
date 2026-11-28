@@ -90,7 +90,7 @@ from openavc.audit.passes import (
     saved_settings,
     set_connection,
 )
-from openavc.audit.sandbox import target_names, unpaused_devices_at
+from openavc.audit.sandbox import refuse_while_shared, target_names
 from openavc.audit.report import (
     ReportStore,
     build_report,
@@ -174,12 +174,12 @@ def _device_rows(engine: Any, names: list[str]) -> list[dict[str, Any]]:
     rows = []
     for conn in devices_at_host(project, names):
         row = conn.to_dict()
+        devices = getattr(engine, "devices", None)
         row["connected"] = bool(engine.state.get(f"device.{conn.device_id}.connected"))
-        row["paused"] = bool(engine.state.get(f"device.{conn.device_id}.paused"))
+        row["paused"] = devices is not None and devices.is_paused(conn.device_id)
         # Not running (disabled, its driver not installed, or its driver or
         # its settings failed): it holds no connection, so there is nothing
         # to pause.
-        devices = getattr(engine, "devices", None)
         row["running"] = devices is None or devices.runs(conn.device_id)
         rows.append(row)
     return rows
@@ -302,11 +302,20 @@ async def _cancel_when_alone(session_id: str) -> None:
         await manager.finish(session_id, CANCELLED)
 
 
+async def _refuse_while_shared(session: AuditSession) -> None:
+    engine = _get_engine()
+    await refuse_while_shared(
+        getattr(engine, "project", None), getattr(engine, "devices", None),
+        session.target.address, session.target.ip,
+    )
+
+
 @router.post("/sessions/{session_id}/network-check")
 async def run_network_check(session_id: str) -> dict[str, Any]:
     """Start the network check; progress arrives over ``audit.subscribe``."""
     session = _session(session_id)
     try:
+        await _refuse_while_shared(session)
         start_check(session)
     except AuditError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
@@ -395,19 +404,8 @@ async def connect_and_listen(session_id: str) -> dict[str, Any]:
     run = current_run(session)
     if run is None:
         raise HTTPException(status_code=409, detail="Choose the driver to test first.")
-    engine = _get_engine()
-    project = getattr(engine, "project", None)
-    names = await target_names(project, session.target.address, session.target.ip)
-    running = unpaused_devices_at(project, getattr(engine, "devices", None), names)
-    if running:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"{running[0]} in this project uses this device and is not paused. Pause it "
-                "on its device page, or finish this audit and start a new one, which pauses it."
-            ),
-        )
     try:
+        await _refuse_while_shared(session)
         await start_listen(session, run)
     except AuditError as exc:
         raise HTTPException(status_code=409, detail=str(exc))

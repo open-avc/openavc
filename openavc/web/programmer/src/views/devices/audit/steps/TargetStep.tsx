@@ -5,6 +5,7 @@ import { parseApiError } from "../../../../api/errors";
 import { useAuditStore } from "../../../../store/auditStore";
 import { fileSize, parseCommunities, pauseNotice } from "../auditHelpers";
 import { ErrorLine } from "../auditParts";
+import { startCheck } from "../networkCheck";
 import {
   buttonStyle,
   headingStyle,
@@ -63,8 +64,8 @@ export function TargetStep() {
       });
       const store = useAuditStore.getState();
       store.setSession(session);
-      const { session: running } = await audit.startNetworkCheck(session.session_id);
-      store.setSession(running);
+      // A refused check is shown on the network step, with its Start button.
+      await startCheck(session.session_id);
       store.setStep("network");
     },
     [address, extended, communities, fromDevice, presetFollows],

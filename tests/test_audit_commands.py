@@ -420,7 +420,7 @@ def test_the_request_declares_every_field():
 async def test_the_routes(wired, driver):  # noqa: F811
     server, port = await _fake_device()
     try:
-        started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+        started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
         session_id = started["session"]["session_id"]
         await routes.run_network_check(session_id)
         await _until(lambda: wired.manager.current().footprint is not None)
@@ -428,7 +428,6 @@ async def test_the_routes(wired, driver):  # noqa: F811
         with pytest.raises(HTTPException) as exc:
             await routes.send_command(session_id, "power_on", AuditCommandRequest())
         assert exc.value.status_code == 409
-        wired.engine.state.set("device.lobby.paused", True)
         await routes.set_session_connection(session_id, AuditConnectionRequest(
             config={"host": "127.0.0.1", "port": port},
         ))
@@ -1219,12 +1218,11 @@ class _AcmeZones:
 async def test_the_pickers_read_the_audited_driver(wired):  # noqa: F811
     _DRIVER_REGISTRY["acme_zones"] = _AcmeZones.cls()
     try:
-        started = await routes.start_session(AuditStartRequest(address="127.0.0.1"))
+        started = await routes.start_session(AuditStartRequest(address="127.0.0.1", pause=["lobby"]))
         session_id = started["session"]["session_id"]
         await routes.run_network_check(session_id)
         await _until(lambda: wired.manager.current().footprint is not None)
         await routes.set_driver(session_id, AuditDriverRequest(driver_id="acme_zones"))
-        wired.engine.state.set("device.lobby.paused", True)
         await routes.set_session_connection(session_id, AuditConnectionRequest(
             config={"host": "127.0.0.1", "port": 9},
         ))

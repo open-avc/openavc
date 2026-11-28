@@ -412,3 +412,56 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     expect(dialog).to_be_hidden(timeout=EXPECT_TIMEOUT)
     assert _get(base, "/api/audit/sessions/current")["session"] is None
     expect(paused_banner).to_be_hidden(timeout=EXPECT_TIMEOUT)
+
+
+def test_the_network_check_waits_while_a_project_device_uses_the_device(
+    server_factory, widget, page: Page,
+) -> None:
+    """An audit started without pausing the project device at its address
+    (through the API here; a resume by hand leaves the same) does not run its
+    network check. The network step says which device and what to do, and its
+    Start button runs the check once the device is paused."""
+    from urllib.request import Request
+
+    handle = server_factory(
+        project_overrides={"devices": [_lobby(widget)]},
+        drivers={DRIVER_FILE: DRIVER_SOURCE},
+    )
+    base = handle.base_url
+
+    def post(path: str, body: dict | None = None) -> dict:
+        request = Request(
+            f"{base}{path}", data=json.dumps(body or {}).encode(), method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=30) as resp:
+            return json.loads(resp.read())
+
+    post("/api/audit/sessions", {"address": "127.0.0.1"})
+
+    page.goto(f"{base}/programmer/#devices", wait_until="domcontentloaded")
+    page.get_by_role("tab", name="Drivers", exact=True).click()
+    page.get_by_role("button", name="Audit a Device", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Audit a device")
+    expect(dialog.get_by_role("heading", name="Network check")).to_be_visible(
+        timeout=EXPECT_TIMEOUT,
+    )
+    start = dialog.get_by_role("button", name="Start the network check")
+    start.click()
+    refusal = dialog.get_by_text(
+        "Lobby Display in this project uses this device and is not paused. Pause it on its "
+        "device page, or finish this audit and start a new one, which pauses it."
+    )
+    expect(refusal).to_be_visible(timeout=EXPECT_TIMEOUT)
+    expect(dialog.get_by_role("button", name="Download report so far")).to_be_disabled()
+
+    post("/api/devices/lobby/pause")
+    start.click()
+    expect(dialog.get_by_role("button", name="Download report so far")).to_be_enabled(
+        timeout=EXPECT_TIMEOUT,
+    )
+    expect(start).to_be_hidden()
+    expect(refusal).to_be_hidden()
+
+    dialog.get_by_role("button", name="Cancel the audit").click()
+    expect(dialog).to_be_hidden(timeout=EXPECT_TIMEOUT)

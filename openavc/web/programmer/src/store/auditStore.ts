@@ -56,6 +56,10 @@ interface AuditStoreState {
   /** The newest message number applied for this session: a reply older than
    *  it is not applied (see isStaleReply). */
   seq: number;
+  /** Why the server refused to start the network check, in its words ("" when
+   *  it started or has not been asked): the network step shows it beside its
+   *  Start button (see startCheck). */
+  checkRefusal: string;
 
   openWizard: (opts?: {
     address?: string;
@@ -65,6 +69,7 @@ interface AuditStoreState {
   closeWizard: () => void;
   setStep: (step: AuditStep) => void;
   setSession: (session: AuditSessionState | null) => void;
+  setCheckRefusal: (text: string) => void;
   applyMessage: (msg: Record<string, unknown>) => void;
 }
 
@@ -78,6 +83,7 @@ export const useAuditStore = create<AuditStoreState>((set) => ({
   timeline: [],
   traffic: [],
   seq: 0,
+  checkRefusal: "",
 
   openWizard: (opts) =>
     set({
@@ -89,15 +95,17 @@ export const useAuditStore = create<AuditStoreState>((set) => ({
       timeline: [],
       traffic: [],
       seq: 0,
+      checkRefusal: "",
     }),
   closeWizard: () => {
     rememberFollowedAudit(null);
     set({
       open: false, session: null, timeline: [], traffic: [], step: "target", seq: 0,
-      presetFollows: null,
+      presetFollows: null, checkRefusal: "",
     });
   },
   setStep: (step) => set({ step }),
+  setCheckRefusal: (checkRefusal) => set({ checkRefusal }),
   setSession: (session) =>
     set((state) => {
       if (isStaleReply(state.session, state.seq, session)) return state;
