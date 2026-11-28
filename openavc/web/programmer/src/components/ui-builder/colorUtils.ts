@@ -37,10 +37,11 @@ function canvasParse(value: string): Rgba | null {
 
 // Parse any CSS color the panel can render into RGBA. Handles #rgb / #rgba /
 // #rrggbb / #rrggbbaa, rgb()/rgba() (legacy and space/slash syntax), and — via a
-// one-off canvas — named colors, hsl(), etc. Returns null only for "transparent"
-// or a value no browser can parse.
-export function parseColor(value: string, fromCanvas = false): Rgba | null {
-  if (!value) return null;
+// one-off canvas — named colors, hsl(), etc. Returns null for "transparent", a
+// value no browser can parse, and a value that is not text (a theme file may hold
+// a number where a colour goes), as the panel's lit.js rgbChannels does.
+export function parseColor(value: unknown, fromCanvas = false): Rgba | null {
+  if (typeof value !== "string" || !value) return null;
   const v = value.trim().toLowerCase();
   if (v === "transparent") return null;
   const hex = v.match(/^#([0-9a-f]{3,8})$/);
@@ -76,6 +77,8 @@ export function rgbToHex6(c: Rgba): string {
   return `#${[c.r, c.g, c.b].map((n) => clamp255(n).toString(16).padStart(2, "0")).join("")}`;
 }
 
+// WCAG relative luminance: the panel's formula (lit.js relativeLuminance), held to
+// it, with parseColor's read, by tests/test_builder_paint_mirror.py.
 export function relativeLuminance(r: number, g: number, b: number): number {
   const [rs, gs, bs] = [r, g, b].map((c) => {
     const s = c / 255;

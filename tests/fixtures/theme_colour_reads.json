@@ -1,5 +1,5 @@
 {
-  "about": "Colours read as the panel reads them (web/panel/modules/lit.js rgbChannels and relativeLuminance). tests/test_theme_rule.py runs every one through openavc/core/themes.py and through lit.js and holds the two equal: the light or dark treatment of a theme is decided on the server from the colour the panel would read.",
+  "about": "Colours read as the panel reads them (web/panel/modules/lit.js rgbChannels and relativeLuminance). tests/test_theme_rule.py runs every one through openavc/core/themes.py and through lit.js and holds the two equal: the light or dark treatment of a theme is decided on the server from the colour the panel would read. tests/test_builder_paint_mirror.py runs every one through the Builder's colorUtils.ts and through lit.js, with the text colour each picks to read on it.",
   "colours": [
     "#fff",
     "#FAFAFA",
