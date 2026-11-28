@@ -76,28 +76,24 @@ describe("the toolbar's Save button", () => {
     expect(saveButton().style.opacity).toBe("1");
   });
 
-  it("saves the waiting save now, and saves directly while changes are unsaved and none is running", () => {
-    const r = draw({ dirty: true, saving: false });
+  it("sends the waiting save now and alone, and saves directly while changes are unsaved and none is waiting or running", () => {
+    const r = draw({ dirty: true, saving: false, savePending: true });
+    fireEvent.click(saveButton());
+    expect(saves.flushSave).toHaveBeenCalledTimes(1);
+    expect(saves.save).not.toHaveBeenCalled();
+    r.unmount();
+    const r2 = draw({ dirty: true, saving: false });
     fireEvent.click(saveButton());
     expect(saves.flushSave).toHaveBeenCalledTimes(1);
     expect(saves.save).toHaveBeenCalledTimes(1);
-    r.unmount();
-    const r2 = draw({ dirty: true, saving: true });
-    fireEvent.click(saveButton());
-    expect(saves.flushSave).toHaveBeenCalledTimes(2);
-    expect(saves.save).toHaveBeenCalledTimes(1);
     r2.unmount();
+    const r3 = draw({ dirty: true, saving: true });
+    fireEvent.click(saveButton());
+    expect(saves.save).toHaveBeenCalledTimes(1);
+    r3.unmount();
     draw({ dirty: false, saving: false, error: "Disk full" });
     fireEvent.click(saveButton());
-    expect(saves.flushSave).toHaveBeenCalledTimes(3);
-    expect(saves.save).toHaveBeenCalledTimes(1);
-  });
-
-  it("reads the store once, before the flush", () => {
-    draw({ dirty: true, saving: false });
-    saves.flushSave.mockImplementation(() => useProjectStore.setState({ dirty: false } as never));
-    fireEvent.click(saveButton());
-    // A flush that leaves nothing unsaved does not stop the direct save.
+    expect(saves.flushSave).toHaveBeenCalledTimes(1);
     expect(saves.save).toHaveBeenCalledTimes(1);
   });
 });

@@ -259,6 +259,7 @@ describe("deleting with Delete or Backspace", () => {
 
   it("saves on Ctrl+S or Cmd+S typed in a field", async () => {
     await renderPage(UIBuilderView);
+    useProjectStore.setState({ dirty: true, savePending: true });
     const input = document.body.appendChild(document.createElement("input"));
     expect(press("s", { ctrl: true }, input).defaultPrevented).toBe(true);
     expect(press("s", { meta: true }, input).defaultPrevented).toBe(true);
@@ -324,19 +325,20 @@ describe("the other keys", () => {
     expect(press("D", { ctrl: true, shift: true }).defaultPrevented).toBe(false);
   });
 
-  it("saves now on Ctrl+S: the pending save, and a direct one while changes are unsaved", async () => {
+  it("saves now on Ctrl+S: the pending save alone, and a direct one while changes are unsaved", async () => {
     await renderPage(UIBuilderView);
+    useProjectStore.setState({ dirty: true, savePending: true });
     expect(press("s", { ctrl: true }).defaultPrevented).toBe(true);
     expect(saves.flushSave).toHaveBeenCalledTimes(1);
     expect(saves.save).not.toHaveBeenCalled();
-    useProjectStore.setState({ dirty: true, saving: true });
+    useProjectStore.setState({ dirty: true, savePending: false, saving: true });
     press("s", { meta: true });
     expect(saves.save).not.toHaveBeenCalled();
     useProjectStore.setState({ dirty: true, saving: false });
     press("s", { ctrl: true });
     expect(saves.save).toHaveBeenCalledTimes(1);
     expect(press("s", { ctrl: true, shift: true }).defaultPrevented).toBe(false);
-    expect(saves.flushSave).toHaveBeenCalledTimes(3);
+    expect(saves.flushSave).toHaveBeenCalledTimes(1);
   });
 
   it("copies, pastes and duplicates with Ctrl+C, Ctrl+V and Ctrl+D", async () => {

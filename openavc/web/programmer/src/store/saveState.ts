@@ -11,9 +11,10 @@
  * project load is the store's `loadError`, never `error`, so it is never said
  * as a failed save.
  *
- * Saving now is what Ctrl+S and the toolbar's Save button do: the save waiting
- * on its timer goes now, and a direct one while changes are unsaved and none is
- * running (flushSave does nothing with no timer). The banner's Retry is a
+ * Saving now is what Ctrl+S and the toolbar's Save button do, and what the
+ * Theme Studio waits on before it deletes a theme: the save waiting on its
+ * timer goes now, alone, else a direct one while changes are unsaved and none
+ * is running (flushSave does nothing with no timer). The banner's Retry is a
  * direct save, whatever is waiting. While the Builder is open, the save
  * waiting on its timer also goes out as the browser tab unloads, so the last
  * edit is not lost to the wait (`useFlushBeforeUnload`).
@@ -63,11 +64,14 @@ export function retryWait(seconds: number): string {
   return `Not saved yet. Trying again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 }
 
-/** The store is read once, before the flush. */
-export function saveNow(): void {
+/** Save now; true once the server holds the project as it stands here,
+ *  false when the save failed or met a newer version. */
+export async function saveNow(): Promise<boolean> {
   const store = useProjectStore.getState();
-  store.flushSave();
-  if (store.dirty && !store.saving) store.save();
+  if (store.savePending) store.flushSave();
+  else if (store.dirty && !store.saving) store.save();
+  await useProjectStore.getState().whenSaved();
+  return !holdsUnsavedEdit(useProjectStore.getState());
 }
 
 export function useFlushBeforeUnload(): void {
