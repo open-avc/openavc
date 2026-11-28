@@ -60,6 +60,8 @@ import { PropertiesPanel } from "../components/ui-builder/PropertiesPanel";
 import { TriggerEditor } from "../components/macros/TriggerEditor";
 import { MacroCooldown } from "../components/macros/MacroCooldown";
 import { ButtonBindingEditor } from "../components/shared/ButtonBindingEditor";
+import { DialAssignmentPanel } from "../components/plugins/surface/DialAssignmentPanel";
+import { useProjectStore } from "../store/projectStore";
 
 function typeAndLeave(box: HTMLInputElement, text: string) {
   fireEvent.focus(box);
@@ -307,5 +309,23 @@ describe("A button's press timings read the project schema's table", () => {
     expect(screen.getByDisplayValue("250")).toBeTruthy();
     renderPress("tap_hold", { hold_action: {}, hold_threshold_ms: [900] });
     expect(screen.getByDisplayValue("650")).toBeTruthy();
+  });
+});
+
+describe("A dial's hold threshold reads the press's from the project schema's table", () => {
+  it("a blank one shows the table's long press threshold", () => {
+    useProjectStore.setState({
+      project: { devices: [], macros: [], ui: { pages: [] } } as unknown as ProjectConfig,
+    });
+    render(
+      <DialAssignmentPanel
+        dialIndex={0}
+        dial={{ index: 0, long_press: [{ action: "macro", macro: "m" }] }}
+        onUpdate={vi.fn()}
+        onClear={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByPlaceholderText("650")).toBeTruthy();
   });
 });

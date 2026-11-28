@@ -2,6 +2,7 @@
  * The inspector for one dial: turn, press, and the value it adjusts.
  */
 import { X, Trash2, Play } from "lucide-react";
+import { pressTiming } from "../../../api/projectValues";
 import { useProjectStore } from "../../../store/projectStore";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
@@ -318,7 +319,7 @@ export function DialAssignmentPanel({
             <input
               type="number"
               value={dial?.hold_threshold_ms ?? ""}
-              placeholder="500"
+              placeholder={String(pressTiming(undefined, "hold_threshold_ms"))}
               onChange={(e) =>
                 onUpdate({
                   hold_threshold_ms:
