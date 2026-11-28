@@ -113,3 +113,37 @@ def test_the_banner_names_the_project_accent_and_font_and_clear_takes_them_off(s
         page.wait_for_timeout(200)
     assert (settings.get("accent_color"), settings.get("font_family")) == ("", "")
     assert settings.get("theme_id") == "dark-default"
+
+
+LOOK = {
+    "id": "studio-look", "name": "Studio look", "version": "1.0.0",
+    "variables": {"panel_bg": "#102030", "accent": "#e91e63"},
+}
+
+
+def test_delete_switches_the_project_off_the_theme_then_deletes_it(server_factory, page: Page):
+    """The server keeps a theme the running project draws, and the Studio
+    edits the theme the project draws: its Delete moves the project to the
+    default theme and saves it before the file goes, so the delete is taken."""
+    project = _project()
+    project["ui"]["settings"] = {"theme_id": "studio-look"}
+    handle = server_factory(project_overrides=project)
+    base = handle.base_url
+    assert page.request.post(f"{base}/api/themes", data=LOOK).ok
+    refused = page.request.delete(f"{base}/api/themes/studio-look")
+    assert refused.status == 409
+    assert refused.json()["code"] == "theme_in_use"
+
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(f"{base}/programmer/", wait_until="domcontentloaded")
+    page.locator("nav button").first.wait_for(state="visible", timeout=RAIL_TIMEOUT)
+    page.evaluate("""() => document.querySelector('nav button[aria-label="UI Builder"]')?.click()""")
+    page.get_by_title("Open Theme Studio").click(timeout=RAIL_TIMEOUT)
+    page.get_by_role("button", name="Delete", exact=True).click(timeout=RAIL_TIMEOUT)
+    question = page.get_by_role("alertdialog")
+    expect(question).to_contain_text("The project switches to Dark Default.")
+    question.get_by_role("button", name="Delete", exact=True).click()
+
+    expect(page.get_by_text('Deleted "Studio look"')).to_be_visible(timeout=RAIL_TIMEOUT)
+    assert page.request.get(f"{base}/api/themes/studio-look").status == 404
+    assert page.request.get(f"{base}/api/project").json()["ui"]["settings"]["theme_id"] == "dark-default"

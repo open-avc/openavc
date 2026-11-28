@@ -23,6 +23,7 @@ import { useChosenScreen, type ScreenSize } from "../../components/ui-builder/ca
 import { ThemeStudio } from "../../components/ui-builder/ThemeStudio";
 import { StylesheetEditor } from "../../components/ui-builder/StylesheetEditor";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
+import { saveNow } from "../../store/saveState";
 import { variablesSetOver, type ThemeSummary } from "./builderTheme";
 import type { PanelEdits } from "./panelEdits";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
@@ -103,6 +104,7 @@ export function BuilderDialogs({ dialogs, project, page, theme, edits, validatio
         onClearOverrides={edits.clearOverrides}
         onRefreshThemes={theme.loadThemes}
         onThemeSaved={theme.refetch}
+        onSaveProject={saveNow}
         onResetElementStyles={() => show("reset")}
         {...size}
       />

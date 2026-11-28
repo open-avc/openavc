@@ -12,6 +12,10 @@ whether a theme is light or dark.
   (``api/themes.py``), the AI's theme tools (``cloud/tools/system_tools.py``)
   and the walk of what still shows an uploaded file (``api/assets.py``) all
   look a theme up here.
+- **Who draws one.** :func:`project_draws` is whether the running project draws
+  a theme: the one its settings name, or with none the one a project with no
+  theme id draws. The delete door (``api/themes.py``) refuses while it does, as
+  the asset doors refuse a file something still shows.
 - **Shape.** :func:`check_theme` is what a theme must be before it is saved or
   imported: a JSON object with a name, a version, an id the lookup can find
   (``ID_PATTERN``) and its variables as named values, whose page picture, when
@@ -62,7 +66,7 @@ __all__ = [
     "BUILTIN_DIR", "CustomDir", "ID_PATTERN", "MODES", "SETTINGS_OVER_THEME", "VARIABLES",
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
     "blank_settings_over_theme", "check_theme", "find_theme", "is_builtin", "light_fallback",
-    "project_themes_dir", "settings_set_over_theme",
+    "project_draws", "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
 ]
@@ -229,6 +233,17 @@ def _themes_in(source: str, base: Path) -> list[dict[str, Any]]:
 def all_themes(custom_dir: CustomDir) -> list[dict[str, Any]]:
     """Every theme there is: the built-ins, then the custom ones, each by file name."""
     return [theme for source, base in _places(custom_dir) for theme in _themes_in(source, base)]
+
+
+# --- Who draws a theme ----------------------------------------------------------
+
+
+def project_draws(project: Any, theme_id: str) -> bool:
+    """Whether ``project`` draws the theme ``theme_id``: the one its settings
+    name, or with none the one a project with no theme id draws (``drawn_theme_id``).
+    No project draws nothing."""
+    settings = getattr(getattr(project, "ui", None), "settings", None)
+    return settings is not None and settings.drawn_theme_id() == theme_id
 
 
 # --- The shape ------------------------------------------------------------------

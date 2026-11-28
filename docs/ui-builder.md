@@ -999,6 +999,7 @@ A built-in WCAG accessibility checker evaluates text-on-background contrast for 
 - **Save Changes** (custom themes): overwrites the theme file and clears the project's Accent Color, Font Family and theme overrides.
 - **Save as Custom**: duplicates the current theme as an editable copy.
 - **Discard**: reverts all edits to the last saved state.
+- **Delete** (custom themes): switches the project to the default theme for its light or dark setting, saves it, and removes the theme file. Through the API, the theme the project is using cannot be deleted until the project uses another.
 - **Export/Import**: download themes as `.avctheme` files or import them from other installations.
 
 ## Custom Styling

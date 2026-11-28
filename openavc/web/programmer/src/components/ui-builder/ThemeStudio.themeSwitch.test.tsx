@@ -36,6 +36,7 @@ function Builder() {
       onChangeTheme={(next) => useStore.setState({ id: next })}
       onClearOverrides={() => {}}
       onRefreshThemes={() => {}}
+      onSaveProject={async () => true}
     />
   );
 }

@@ -34,6 +34,7 @@ function callbacks() {
     onClearOverrides: vi.fn(logged("clearOverrides", () => {})),
     onRefreshThemes: vi.fn(logged("refreshThemes", () => {})),
     onThemeSaved: vi.fn(logged("themeSaved", () => {})),
+    onSaveProject: vi.fn(logged("saveProject", async () => true)),
   };
 }
 
@@ -196,16 +197,18 @@ describe("Save as Custom", () => {
 });
 
 describe("Delete", () => {
-  it("asks first, then deletes the theme and goes back to the default", async () => {
+  // The server keeps the theme the running project draws, which is the one
+  // the Studio edits: the project goes to the default and is saved first.
+  it("asks first, then moves the project to the default, saves it, and deletes the theme", async () => {
     const { cb } = await loaded({ themeOverrides: { accent: "#00ff00" } });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const question = screen.getByRole("alertdialog");
     expect(question).toHaveTextContent('Delete "Sample"? This permanently removes the theme file');
-    expect(question).toHaveTextContent("Pages still set to this theme will fall back to dark-default.");
+    expect(question).toHaveTextContent("The project switches to dark-default.");
     fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
     await screen.findByText('Deleted "Sample"');
     expect(deleteTheme).toHaveBeenCalledExactlyOnceWith("studio-sample");
-    expect(calls).toEqual(["deleteTheme", "changeTheme", "refreshThemes"]);
+    expect(calls).toEqual(["changeTheme", "saveProject", "deleteTheme", "refreshThemes"]);
     expect(cb.onChangeTheme).toHaveBeenCalledWith("dark-default", undefined);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -217,7 +220,7 @@ describe("Delete", () => {
     const { cb } = await loaded({ project, themes });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const question = screen.getByRole("alertdialog");
-    expect(question).toHaveTextContent("Pages still set to this theme will fall back to Light Modern.");
+    expect(question).toHaveTextContent("The project switches to Light Modern.");
     fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
     await screen.findByText('Deleted "Sample"');
     expect(cb.onChangeTheme).toHaveBeenCalledExactlyOnceWith("light-modern", undefined);
@@ -238,7 +241,19 @@ describe("Delete", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("locked")).toBeInTheDocument();
-    expect(cb.onChangeTheme).not.toHaveBeenCalled();
+    expect(cb.onChangeTheme).toHaveBeenCalledExactlyOnceWith("dark-default", undefined);
+  });
+
+  it("deletes nothing when the project could not be saved", async () => {
+    const { cb } = await loaded({ onSaveProject: vi.fn(logged("saveProject", async () => false)) });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(
+      'The project could not be saved, so "Sample" was not deleted. The project now uses dark-default. To try again, choose "Sample" and delete it.',
+    )).toBeInTheDocument();
+    expect(deleteTheme).not.toHaveBeenCalled();
+    expect(calls).toEqual(["changeTheme", "saveProject"]);
+    expect(cb.onRefreshThemes).not.toHaveBeenCalled();
   });
 
   it("keeps the line already showing while it deletes", async () => {

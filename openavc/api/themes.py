@@ -157,12 +157,32 @@ async def update_theme(theme_id: str, data: dict[str, Any]) -> dict[str, Any]:
 
 @router.delete("/themes/{theme_id}")
 async def delete_theme(theme_id: str) -> dict[str, str]:
-    """Delete a custom theme. Built-in themes cannot be deleted."""
-    async with _get_engine().holding_project_files():
-        _custom_theme_to_change(theme_id, "delete").unlink()
+    """Delete a custom theme. Built-in themes cannot be deleted, nor a theme
+    the running project draws (a 409, ``code: theme_in_use``)."""
+    engine = _get_engine()
+    async with engine.holding_project_files():
+        custom_path = _custom_theme_to_change(theme_id, "delete")
+        _refuse_while_drawn(engine, theme_id)
+        custom_path.unlink()
     log.info(f"Deleted custom theme: {theme_id}")
-    await file_news.themes_changed(_get_engine(), theme_id)
+    await file_news.themes_changed(engine, theme_id)
     return {"status": "deleted", "theme_id": theme_id}
+
+
+def _refuse_while_drawn(engine, theme_id: str) -> None:
+    """Refused while the running project draws the theme: gone, every panel
+    would draw the fallback and nothing would say why. Asked under the hold,
+    after the built-in and missing answers, as an asset's delete asks."""
+    if not themes.project_draws(getattr(engine, "project", None), theme_id):
+        return
+    theme = themes.find_theme(theme_id, _custom_themes_dir) or {}
+    raise StructuredApiError(
+        409,
+        f"This project draws '{theme.get('name') or theme_id}'. Choose another theme "
+        f"for the project first, then this one can be deleted.",
+        code="theme_in_use",
+        theme_id=theme_id,
+    )
 
 
 def _custom_theme_to_change(theme_id: str, verb: str) -> Path:

@@ -36,6 +36,10 @@ import { OverridesBanner } from "./OverridesBanner";
 import { galleryPage, GALLERY_PAGE_ID, GALLERY_DEMO_STATE } from "./themeGallery";
 import { blankThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
 
+/** The line for a Delete whose save did not land: the project has switched, and the theme is still there. */
+const notDeleted = (name: string, now: string) =>
+  `The project could not be saved, so "${name}" was not deleted. The project now uses ${now}. To try again, choose "${name}" and delete it.`;
+
 // --- Main component ---
 
 /** A theme a file action chose: its id, and the server's light or dark answer
@@ -62,6 +66,8 @@ export interface ThemeStudioProps {
   onRefreshThemes: () => void;
   /** Called after Save Changes so the canvas iframe re-fetches the updated theme. */
   onThemeSaved?: () => void;
+  /** Saves the project now; true once the server holds it as it stands. */
+  onSaveProject: () => Promise<boolean>;
   onResetElementStyles?: () => void;
   panelWidth?: number;
   panelHeight?: number;
@@ -78,6 +84,7 @@ export function ThemeStudio({
   onClearOverrides,
   onRefreshThemes,
   onThemeSaved,
+  onSaveProject,
   onResetElementStyles,
   panelWidth = 1280,
   panelHeight = 800,
@@ -233,17 +240,25 @@ export function ThemeStudio({
   };
 
   // --- Delete (custom only) ---
+  // The server keeps a theme the running project draws, and the theme the
+  // Studio edits is the one the project draws: the project goes to the theme
+  // it draws with none chosen, and is saved, before the file goes. A save that
+  // does not land deletes nothing.
   const handleDeleteTheme = async () => {
     if (!working || !isCustom) return;
     setConfirmDelete(false);
+    const { id, name } = working;
     await attempt({
       keepLine: true,
       failure: orStepFailed("Delete"),
-      work: () => deleteTheme(working.id),
-      done: () => {
+      work: async () => {
         chooseForAction({ id: afterDelete });
+        if (!(await onSaveProject())) throw new Error(notDeleted(name, afterDeleteName));
+        await deleteTheme(id);
+      },
+      done: () => {
         onRefreshThemes();
-        return `Deleted "${working.name}"`;
+        return `Deleted "${name}"`;
       },
     });
   };
@@ -643,7 +658,7 @@ export function ThemeStudio({
                   from this project's <code>themes/</code> directory.
                 </p>
                 <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-                  Pages still set to this theme will fall back to <strong>{afterDeleteName}</strong>.
+                  The project switches to <strong>{afterDeleteName}</strong>.
                 </p>
               </>
             }

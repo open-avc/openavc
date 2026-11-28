@@ -106,6 +106,7 @@ export function renderStudio(props: Partial<ThemeStudioProps> = {}) {
     onClearOverrides: vi.fn(),
     onRefreshThemes: vi.fn(),
     onThemeSaved: vi.fn(),
+    onSaveProject: vi.fn(async () => true),
     ...props,
   };
   const user = userEvent.setup();
