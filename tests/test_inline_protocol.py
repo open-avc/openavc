@@ -438,3 +438,21 @@ def test_a_device_prefix_or_suffix_that_is_not_text_is_passed_over(setting):
     assert drv.build_wire("ping") == b"PING\r"
     sim = YAMLAutoSimulator("acme_1", config=own, driver_def=definition)
     assert [h.pattern.pattern for h in sim._command_handlers] == ["^PING$"]
+
+
+async def test_a_reply_rule_whose_match_is_not_text_is_skipped(caplog):
+    """A device's own rule with a number for its pattern is skipped with the
+    warning an uncompilable pattern gets; the device loads and its other rules
+    read."""
+    with caplog.at_level("WARNING"):
+        drv, _ = _make(
+            {
+                "responses": [
+                    {"match": 5, "set": {"power": "on"}},
+                    {"match": r"^PWR (\w+)$", "set": {"power": "$1"}},
+                ],
+            }
+        )
+    assert "Invalid response pattern '5'" in caplog.text
+    await drv.on_data_received(b"PWR ON")
+    assert drv.get_state("power") == "ON"

@@ -725,12 +725,16 @@ def _regex_rule(rule: ReplyRule, instance: _Instance) -> RegexRule | None:
     """A regex rule for TCP/serial/UDP/HTTP data, its pattern filled from the
     instance's config, each value as literal text (``fill_pattern``); None
     when it has no ``match:``. Raises ``re.error`` for
-    a pattern that does not compile. A mapping the rule names that no reader
-    writes is said here, once the pattern compiles, as each compile reads it."""
+    a pattern that does not compile, a ``match:`` that is not text among them
+    (a device's own rule reaches here unchecked). A mapping the rule names that
+    no reader writes is said here, once the pattern compiles, as each compile
+    reads it."""
     resp = rule.written
     raw_pattern = resp.get("match", "")
     if not raw_pattern:
         return None
+    if not isinstance(raw_pattern, str):
+        raise re.error(f"a pattern is text, not {type(raw_pattern).__name__}")
     pattern = re.compile(fill_pattern(raw_pattern, instance.config))
     device_id, child_types = instance.device_id, instance.child_types
     for skipped in rule.skipped:
