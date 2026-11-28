@@ -288,3 +288,34 @@ async def test_the_ai_finds_a_theme_where_the_panel_does(ai):
     assert "error" in await handler._apply_theme({"theme_id": "acme-broken"})
     assert project.ui.settings.theme_id == "dark-default"
     assert (await handler._get_theme({"theme_id": "light-modern"}))["_source"] == "builtin"
+
+
+async def test_the_ai_choosing_a_theme_blanks_each_setting_over_the_old_one(ai):
+    """Choosing a theme through the assistant clears what the Builder's choice clears:
+    every setting the theme rule says paints over a theme, which was tuned for the
+    theme before it."""
+    handler, project, _ = ai
+    settings = project.ui.settings
+    settings.accent_color = "#ff0000"
+    settings.font_family = "monospace"
+    settings.theme_overrides = {"accent": "#123456"}
+    result = await handler._apply_theme({"theme_id": "light-modern"})
+    assert result["status"] == "applied"
+    assert sorted(result["cleared"]) == sorted(s.setting for s in themes.SETTINGS_OVER_THEME)
+    for entry in themes.SETTINGS_OVER_THEME:
+        assert getattr(settings, entry.setting) == entry.blank, entry.setting
+    assert (settings.theme_id, settings.theme) == ("light-modern", "light")
+
+
+async def test_the_ai_choosing_a_theme_says_it_cleared_nothing_when_nothing_was_set(ai):
+    handler, project, _ = ai
+    result = await handler._apply_theme({"theme_id": "light-modern"})
+    assert result == {"status": "applied", "theme_id": "light-modern", "cleared": []}
+
+
+def test_each_blank_is_a_fresh_copy():
+    first, second = themes.blank_settings_over_theme(), themes.blank_settings_over_theme()
+    assert first == {s.setting: s.blank for s in themes.SETTINGS_OVER_THEME}
+    first["theme_overrides"]["accent"] = "#000000"
+    assert second["theme_overrides"] == {}
+    assert themes.blank_settings_over_theme()["theme_overrides"] == {}

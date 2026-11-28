@@ -25,7 +25,10 @@ whether a theme is light or dark.
 - **Settings over a theme.** ``SETTINGS_OVER_THEME`` is the project settings
   that paint over a theme's variables, in the order they apply, and the
   variable each one sets (``theme_overrides`` names its own). A blank one
-  leaves the theme's.
+  leaves the theme's. Choosing a theme blanks every one
+  (:func:`blank_settings_over_theme`), since each was tuned for the theme
+  before it: the AI's ``apply_theme`` here, and the Builder's theme choice,
+  the Theme Studio's preview and its clear from the generated table.
 - **Light or dark.** :func:`theme_mode` is the treatment a project records
   beside a chosen theme, which the panel falls back on when the theme cannot be
   had: by the luminance of the theme's ``panel_bg``, read as the panel reads a
@@ -41,6 +44,7 @@ and the Builder (``api/themeValues.gen.ts``) read, rendered by
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -57,7 +61,8 @@ log = get_logger(__name__)
 __all__ = [
     "BUILTIN_DIR", "CustomDir", "ID_PATTERN", "MODES", "SETTINGS_OVER_THEME", "VARIABLES",
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
-    "check_theme", "find_theme", "is_builtin", "light_fallback", "project_themes_dir",
+    "blank_settings_over_theme", "check_theme", "find_theme", "is_builtin", "light_fallback",
+    "project_themes_dir",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
 ]
@@ -137,6 +142,12 @@ SETTINGS_OVER_THEME: tuple[SettingOverTheme, ...] = (
     SettingOverTheme("accent_color", "accent", ""),
     SettingOverTheme("font_family", "font_family", ""),
 )
+
+
+def blank_settings_over_theme() -> dict[str, Any]:
+    """Each setting over a theme at its blank, keyed by setting: what choosing a
+    theme writes. A fresh copy each call, so a caller's write to a map stays its own."""
+    return {entry.setting: copy.deepcopy(entry.blank) for entry in SETTINGS_OVER_THEME}
 
 
 # --- The lookup ---------------------------------------------------------------

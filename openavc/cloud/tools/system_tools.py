@@ -7,7 +7,9 @@ from typing import Any
 from openavc.cloud.tools import apply_tool_edit
 from openavc.core import file_news
 from openavc.core.asset_references import asset_users
-from openavc.core.themes import ThemeRefused, all_themes, find_theme, project_themes_dir, theme_mode
+from openavc.core.themes import (
+    ThemeRefused, all_themes, blank_settings_over_theme, find_theme, project_themes_dir, theme_mode,
+)
 from openavc.utils.log_redaction import get_secret_registry
 from openavc.utils.secret_audience import Exit
 from openavc.utils.logger import get_logger
@@ -301,16 +303,25 @@ class SystemToolsMixin:
             return theme
         theme_id = input["theme_id"]
         mode = theme_mode(theme)
+        # Choosing a theme blanks each setting that paints over one, as the
+        # Builder's choice does: each was tuned for the theme before it.
+        settings = engine.project.ui.settings
+        cleared = [
+            name for name, blank in blank_settings_over_theme().items()
+            if getattr(settings, name, blank) not in (blank, None)
+        ]
 
         # UI-section change: the apply pushes the new ui.definition to
         # connected panels — no other subsystem is touched.
         def mutate(project):
             project.ui.settings.theme_id = theme_id
             project.ui.settings.theme = mode
+            for name, blank in blank_settings_over_theme().items():
+                setattr(project.ui.settings, name, blank)
 
         await apply_tool_edit(engine, mutate)
 
-        return {"status": "applied", "theme_id": theme_id}
+        return {"status": "applied", "theme_id": theme_id, "cleared": cleared}
 
     async def _list_assets(self, input: dict) -> Any:
         """The uploaded files, and who still shows each one.
