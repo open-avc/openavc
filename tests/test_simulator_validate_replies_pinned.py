@@ -393,7 +393,9 @@ def test_framing_adds_nothing_to_a_build_that_raises(monkeypatch):
     assert _framing({"ok": {"send": "OK\\r\\n"}}, []) == [(
         "error", "simulator_build",
         "The simulator cannot be built from this driver, so it cannot be simulated: "
-        "RuntimeError: cannot build",
+        "RuntimeError: cannot build. Correct the part of the file this names; if the "
+        "driver passes python -m openavc.drivers.check, report this message as an "
+        "OpenAVC problem.",
     )]
 
 

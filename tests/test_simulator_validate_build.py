@@ -104,7 +104,9 @@ def test_a_build_that_raises_is_reported(
     built = [i for i in result.errors if i.check == "simulator_build"]
     assert [i.message for i in built] == [
         "The simulator cannot be built from this driver, so it cannot be "
-        "simulated: RuntimeError: cannot read this part"
+        "simulated: RuntimeError: cannot read this part. Correct the part of the "
+        "file this names; if the driver passes python -m openavc.drivers.check, "
+        "report this message as an OpenAVC problem."
     ]
     assert not result.passed
 

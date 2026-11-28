@@ -55,6 +55,8 @@ def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:
             result.error(
                 "simulator_build",
                 f"The simulator cannot be built from this driver, so it cannot "
-                f"be simulated: {type(exc).__name__}: {exc}",
+                f"be simulated: {type(exc).__name__}: {exc}. Correct the part of "
+                f"the file this names; if the driver passes python -m "
+                f"openavc.drivers.check, report this message as an OpenAVC problem.",
             )
             return None
