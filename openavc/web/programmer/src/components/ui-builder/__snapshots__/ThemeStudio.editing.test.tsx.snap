@@ -713,11 +713,13 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "color": {
-          "default": "#9E9E9E",
-          "key": "gallery.led_on",
-          "map": {
-            "true": "var(--panel-success)",
+        "show": {
+          "look": {
+            "default": "#9E9E9E",
+            "key": "gallery.led_on",
+            "map": {
+              "true": "var(--panel-success)",
+            },
           },
         },
       },
@@ -728,11 +730,13 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "color": {
-          "default": "#9E9E9E",
-          "key": "gallery.led_on",
-          "map": {
-            "true": "var(--panel-warning)",
+        "show": {
+          "look": {
+            "default": "#9E9E9E",
+            "key": "gallery.led_on",
+            "map": {
+              "true": "var(--panel-warning)",
+            },
           },
         },
       },
@@ -759,8 +763,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.slider",
+        "show": {
+          "value": {
+            "key": "gallery.slider",
+            "source": "state",
+          },
         },
       },
       "id": "g_slider",
@@ -783,8 +790,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.select",
+        "show": {
+          "value": {
+            "key": "gallery.select",
+            "source": "state",
+          },
         },
       },
       "id": "g_select",
@@ -807,8 +817,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.text",
+        "show": {
+          "value": {
+            "key": "gallery.text",
+            "source": "state",
+          },
         },
       },
       "id": "g_text",
@@ -818,8 +831,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.gauge",
+        "show": {
+          "value": {
+            "key": "gallery.gauge",
+            "source": "state",
+          },
         },
       },
       "id": "g_gauge",
@@ -832,8 +848,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.meter",
+        "show": {
+          "value": {
+            "key": "gallery.meter",
+            "source": "state",
+          },
         },
       },
       "id": "g_meter",
@@ -845,8 +864,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "value": {
-          "key": "gallery.fader",
+        "show": {
+          "value": {
+            "key": "gallery.fader",
+            "source": "state",
+          },
         },
       },
       "id": "g_fader",
@@ -868,8 +890,11 @@ exports[`the preview > draws the gallery page with its demo values 1`] = `
     },
     {
       "bindings": {
-        "selected": {
-          "key": "gallery.list",
+        "show": {
+          "value": {
+            "key": "gallery.list",
+            "source": "state",
+          },
         },
       },
       "id": "g_list",

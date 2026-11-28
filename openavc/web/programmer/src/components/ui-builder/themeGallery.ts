@@ -81,10 +81,12 @@ const GALLERY_ELEMENTS: UIElement[] = [
     label: "OK",
     style: {},
     bindings: {
-      color: {
-        key: "gallery.led_on",
-        map: { true: "var(--panel-success)" },
-        default: "#9E9E9E",
+      show: {
+        look: {
+          key: "gallery.led_on",
+          map: { true: "var(--panel-success)" },
+          default: "#9E9E9E",
+        },
       },
     },
   },
@@ -94,10 +96,12 @@ const GALLERY_ELEMENTS: UIElement[] = [
     label: "Warn",
     style: {},
     bindings: {
-      color: {
-        key: "gallery.led_on",
-        map: { true: "var(--panel-warning)" },
-        default: "#9E9E9E",
+      show: {
+        look: {
+          key: "gallery.led_on",
+          map: { true: "var(--panel-warning)" },
+          default: "#9E9E9E",
+        },
       },
     },
   },
@@ -125,7 +129,7 @@ const GALLERY_ELEMENTS: UIElement[] = [
     max: 100,
     orientation: "horizontal",
     style: { show_value: true },
-    bindings: { value: { key: "gallery.slider" } },
+    bindings: { show: { value: { source: "state", key: "gallery.slider" } } },
   },
   {
     id: "g_pagenav",
@@ -144,14 +148,14 @@ const GALLERY_ELEMENTS: UIElement[] = [
       { label: "USB-C", value: "usbc" },
     ],
     style: {},
-    bindings: { value: { key: "gallery.select" } },
+    bindings: { show: { value: { source: "state", key: "gallery.select" } } },
   },
   {
     id: "g_text",
     type: "text_input",
     placeholder: "Type here…",
     style: {},
-    bindings: { value: { key: "gallery.text" } },
+    bindings: { show: { value: { source: "state", key: "gallery.text" } } },
   },
   {
     id: "g_gauge",
@@ -161,7 +165,7 @@ const GALLERY_ELEMENTS: UIElement[] = [
     max: 100,
     unit: "%",
     style: {},
-    bindings: { value: { key: "gallery.gauge" } },
+    bindings: { show: { value: { source: "state", key: "gallery.gauge" } } },
   },
   {
     id: "g_meter",
@@ -170,7 +174,7 @@ const GALLERY_ELEMENTS: UIElement[] = [
     max: 0,
     orientation: "vertical",
     style: {},
-    bindings: { value: { key: "gallery.meter" } },
+    bindings: { show: { value: { source: "state", key: "gallery.meter" } } },
   },
   {
     id: "g_fader",
@@ -180,7 +184,7 @@ const GALLERY_ELEMENTS: UIElement[] = [
     max: 10,
     orientation: "vertical",
     style: {},
-    bindings: { value: { key: "gallery.fader" } },
+    bindings: { show: { value: { source: "state", key: "gallery.fader" } } },
   },
   {
     id: "g_keypad",
@@ -201,7 +205,7 @@ const GALLERY_ELEMENTS: UIElement[] = [
       { label: "Hybrid", value: "p4" },
     ],
     style: {},
-    bindings: { selected: { key: "gallery.list" } },
+    bindings: { show: { value: { source: "state", key: "gallery.list" } } },
   },
   {
     id: "g_matrix",

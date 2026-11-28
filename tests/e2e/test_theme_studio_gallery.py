@@ -79,6 +79,15 @@ def test_the_gallery_matrix_lights_a_route_on_each_destination(studio):
     assert lit_colour != unlit.evaluate("el => getComputedStyle(el).backgroundColor")
 
 
+def test_the_gallery_controls_show_their_demo_values(studio):
+    page, _ = studio
+    gallery = _gallery(page)
+    expect(gallery.locator('[data-role="gauge-value"]')).to_have_text("72%", timeout=RAIL_TIMEOUT)
+    # Each LED is lit in the theme colour it demonstrates, not its grey for no value.
+    lit = gallery.locator(".led-dot").first.evaluate("el => getComputedStyle(el).backgroundColor")
+    assert lit not in ("rgb(158, 158, 158)", "", "rgba(0, 0, 0, 0)")
+
+
 def test_the_elements_section_names_a_container_as_the_builder_does(studio):
     page, _ = studio
     names = page.locator("details > summary").all_inner_texts()
