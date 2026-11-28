@@ -14,6 +14,10 @@ Usage:
 Checks performed:
 
   YAML drivers (.avcdriver):
+    0. Simulator build  — the simulator is built from the definition once, on
+                          every transport, and every check that asks a
+                          simulator asks that one; a build that raises is an
+                          error (simulator_build, validator_simulator)
     1. State coverage   — every state_variable has an initial_state value
     2. Command coverage — every command has a matching simulator handler
                           (OSC drivers: command/poll addresses match handler
@@ -26,7 +30,7 @@ Checks performed:
     4. Poll coverage    — every polling query, and every response rule's
                           then_query, has a matching handler (each_child
                           queries are checked with a sample child id)
-    4b. Reply framing   — every reply a real simulator built from this
+    4b. Reply framing   — every reply the simulator built from this
                           definition sends back ends with the delimiter the
                           driver splits the stream on (byte-stream transports).
                           A reply without it never completes a frame, so the
@@ -100,6 +104,7 @@ from openavc.simulator.osc_coverage import (
 )
 from openavc.simulator.state_machine_checks import check_state_machines
 from openavc.simulator.validation_result import Issue, ValidationResult
+from openavc.simulator.validator_simulator import built_simulator
 from openavc.simulator.send_coverage import (
     check_command_coverage,
     check_poll_coverage,
@@ -153,6 +158,9 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
     transport = declared_transport(driver_def)
     known_keys = _known_state_keys(state_vars, sim_initial, sim)
 
+    # ── Check 0: the simulator, built once for every check that asks one ──
+    simulator = built_simulator(result, driver_def)
+
     # ── Check 1: State variable coverage ──
     _check_state_coverage(result, state_vars, sim_initial, sim)
 
@@ -176,7 +184,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
         check_poll_coverage(result, queries, sim_handlers, driver_def)
 
         # ── Check 4b: every reply ends where the driver splits the stream ──
-        check_reply_framing(result, commands, queries, driver_def)
+        check_reply_framing(result, commands, queries, driver_def, simulator)
 
     # ── Check 5: Type consistency: each seed, then a boolean in a respond: ──
     check_initial_state_types(result, state_vars, sim_initial)

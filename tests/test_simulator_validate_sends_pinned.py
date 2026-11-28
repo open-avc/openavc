@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from openavc.simulator.reply_framing import check_reply_framing
+from openavc.simulator.validator_simulator import built_simulator
 from openavc.simulator.validate import (
     ValidationResult,
     validate_yaml_driver,
@@ -390,7 +391,10 @@ def test_framing_probes_in_the_order_the_driver_sends_them():
         ]},
     }
     result = ValidationResult("x.avcdriver", "acme_widget", "yaml")
-    check_reply_framing(result, definition["commands"], ["LVL?"], definition)
+    check_reply_framing(
+        result, definition["commands"], ["LVL?"], definition,
+        built_simulator(result, definition),
+    )
     assert [(i.severity, i.check, i.message) for i in result.issues] == FRAMING_ORDER
 
 

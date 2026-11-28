@@ -1,0 +1,60 @@
+"""The simulator the simulator validator asks: built once per YAML driver.
+
+``validate.validate_yaml_driver`` builds one ``yaml_auto.YAMLAutoSimulator``
+from the definition, on every transport, before its checks run, and every
+check that asks a simulator rather than reading the definition (the reply
+framing, ``reply_framing``) asks that one. A build that raises is the
+validator's error (``simulator_build``), naming the exception: a driver whose
+simulator cannot be built validates, installs and then never simulates, so
+the author is told here rather than when a simulated device will not start.
+
+The simulator's log is muted while it is built and asked (``muted_log``): a
+build logs what it generated, and a handler that raises on a sample value
+logs a traceback, which is ``handler_syntax``'s to report, not a wall to bury
+the validator's findings under.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from collections.abc import Iterator
+from typing import Any
+
+from openavc.simulator.validation_result import ValidationResult
+
+_SIMULATOR_LOG = "openavc.simulator.yaml_auto"
+
+
+@contextlib.contextmanager
+def muted_log() -> Iterator[None]:
+    """The simulator's log held to its critical lines while the validator
+    builds and asks it."""
+    sim_log = logging.getLogger(_SIMULATOR_LOG)
+    previous_level = sim_log.level
+    sim_log.setLevel(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        sim_log.setLevel(previous_level)
+
+
+def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:
+    """The simulator built from ``driver_def``, or None after reporting the
+    exception its build raised."""
+    # Imported here: the simulator pulls in its server bases, which a caller
+    # of the validator's other modules should not pay for.
+    from openavc.simulator import yaml_auto
+
+    with muted_log():
+        try:
+            return yaml_auto.YAMLAutoSimulator(
+                driver_def.get("id", result.driver_id), {}, driver_def=driver_def
+            )
+        except Exception as exc:
+            result.error(
+                "simulator_build",
+                f"The simulator cannot be built from this driver, so it cannot "
+                f"be simulated: {type(exc).__name__}: {exc}",
+            )
+            return None

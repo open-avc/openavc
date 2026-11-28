@@ -17,6 +17,7 @@ import yaml
 
 from openavc.simulator.osc_coverage import OscAddresses, check_osc_read_back_coverage
 from openavc.simulator.reply_framing import check_reply_framing
+from openavc.simulator.validator_simulator import built_simulator
 from openavc.simulator.validate import (
     ValidationResult,
     validate_yaml_driver,
@@ -336,7 +337,8 @@ _FRAMED = {"transport": "tcp", "delimiter": "\\r\\n", "id": "acme_widget"}
 
 def _framing(commands, queries, **definition) -> list[tuple[str, str, str]]:
     result = ValidationResult("x.avcdriver", "acme_widget", "yaml")
-    check_reply_framing(result, commands, queries, dict(_FRAMED, commands=commands, **definition))
+    definition = dict(_FRAMED, commands=commands, **definition)
+    check_reply_framing(result, commands, queries, definition, built_simulator(result, definition))
     return _lines(result)
 
 
@@ -379,20 +381,28 @@ def test_framing_quotes_three_trailing_replies_and_counts_the_rest():
     ]}) == FRAMING_MANY_TRAILING
 
 
-def test_framing_says_nothing_when_the_simulator_cannot_be_built(monkeypatch):
+def test_framing_adds_nothing_to_a_build_that_raises(monkeypatch):
+    # The build's own error is the one finding; the framing check, which has
+    # no simulator to ask, says nothing of its own.
     from openavc.simulator import yaml_auto
 
     def refuse(self, *args, **kwargs):
         raise RuntimeError("cannot build")
 
     monkeypatch.setattr(yaml_auto.YAMLAutoSimulator, "__init__", refuse)
-    assert _framing({"ok": {"send": "OK\\r\\n"}}, []) == []
+    assert _framing({"ok": {"send": "OK\\r\\n"}}, []) == [(
+        "error", "simulator_build",
+        "The simulator cannot be built from this driver, so it cannot be simulated: "
+        "RuntimeError: cannot build",
+    )]
 
 
-def test_framing_says_nothing_when_the_delimiter_cannot_be_sent():
-    # The simulator cannot be built on a delimiter that does not encode, and
-    # the check says nothing rather than raising.
-    assert _framing({"ok": {"send": "OK\\r\\n"}}, [], delimiter="\ud800") == []
+def test_a_delimiter_that_cannot_be_sent_is_a_build_that_raises():
+    # The simulator cannot be built on a delimiter that does not encode: that
+    # is reported, and the framing check adds nothing rather than raising.
+    assert [(severity, check) for severity, check, _ in _framing(
+        {"ok": {"send": "OK\\r\\n"}}, [], delimiter="\ud800",
+    )] == [("error", "simulator_build")]
 
 
 def test_framing_passes_over_a_probe_the_simulator_raises_on(monkeypatch):

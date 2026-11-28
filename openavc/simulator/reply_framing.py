@@ -5,12 +5,12 @@ A driver on a delimited transport reads only what its line ending completes
 (``drivers/line_ending.py``'s ``reply_line_ending``: its delimiter, else the
 device's, else CR, and none when a ``frame_parser`` frames its replies), so a
 reply without one reaches it as nothing at all. Unlike the validator's other
-reply checks, this one does not read the definition: it builds a real simulator
-from it (``yaml_auto.YAMLAutoSimulator``, imported only when a delimiter makes
-the check apply), sends it the lines the driver sends (``driver_sends.
-probed_lines``) and judges the bytes that come back. A simulator that cannot be
-built, or a probe it raises on, is the other checks' finding, not this one's;
-its log is muted while it runs.
+reply checks, this one does not read the definition: it asks the simulator the
+validator built from it (``validator_simulator.built_simulator``, which reports
+a build that raises), sends it the lines the driver sends (``driver_sends.
+probed_lines``) and judges the bytes that come back. A probe the simulator
+raises on is the other checks' finding, not this one's; its log is muted while
+it runs.
 
 Each reply falls one of three ways: it ends with the delimiter (counted); it
 carries no delimiter at all (the error: a frame that never completes); or its
@@ -23,14 +23,13 @@ one reply late.
 from __future__ import annotations
 
 import dataclasses
-import logging
-from collections.abc import Callable
 from typing import Any
 
 from openavc.drivers.line_ending import reply_line_ending
 from openavc.simulator.driver_sends import effective_config, probed_lines
 from openavc.simulator.reply_reading import ReplyRules, frame_delimiter
 from openavc.simulator.validation_result import ValidationResult, examples
+from openavc.simulator.validator_simulator import muted_log
 
 _FRAMING_EXAMPLES = 3
 
@@ -40,6 +39,7 @@ def check_reply_framing(
     commands: dict,
     queries: list,
     driver_def: dict,
+    simulator: Any | None,
 ) -> None:
     """Check every simulator reply ends where the driver splits the stream.
 
@@ -68,36 +68,25 @@ def check_reply_framing(
     is its protocol, anything else is a line read one reply late.
 
     So this check asks the simulator instead of reading it. It feeds the
-    driver's own liveness, poll and command strings to a real simulator built
-    from this definition and looks at the bytes that come back — which is also
-    why it sees replies the page cannot: one built from a capture group or an
-    f-string is unresolvable as source and perfectly concrete as output.
+    driver's own liveness, poll and command strings to ``simulator``, the one
+    the validator built from this definition (None when its build raised,
+    which the validator has reported), and looks at the bytes that come back —
+    which is also why it sees replies the page cannot: one built from a
+    capture group or an f-string is unresolvable as source and perfectly
+    concrete as output.
     """
+    if simulator is None:
+        return
     config = effective_config(driver_def)
     delimiter = frame_delimiter(driver_def, config)
     if delimiter is None:
         return
     raw_delimiter = reply_line_ending(driver_def, config)
-
-    # Built lazily: importing the simulator pulls in its server bases, and a
-    # caller who only wants the other checks should not pay for them.
-    try:
-        from openavc.simulator.yaml_auto import YAMLAutoSimulator
-    except Exception:  # pragma: no cover - the simulator package is shipped
-        return
-
     probes = probed_lines(commands, queries, driver_def)
     if not probes:
         return
-    heard = _ask_the_simulator(
-        lambda: YAMLAutoSimulator(
-            driver_def.get("id", result.driver_id), {}, driver_def=driver_def
-        ),
-        probes,
-        delimiter,
-    )
-    if heard is not None:
-        _report_framing(result, heard, raw_delimiter, driver_def)
+    heard = _ask_the_simulator(simulator, probes, delimiter)
+    _report_framing(result, heard, raw_delimiter, driver_def)
 
 
 @dataclasses.dataclass
@@ -128,26 +117,16 @@ class _Heard:
             self.unframed.append(example)
 
 
-def _ask_the_simulator(
-    build: Callable[[], Any], probes: list[str], terminator: bytes,
-) -> _Heard | None:
-    """Each probe's reply from a simulator ``build`` makes, or None when it
-    cannot be built (an unbuildable simulator is the other checks' finding).
+def _ask_the_simulator(sim: Any, probes: list[str], terminator: bytes) -> _Heard:
+    """Each probe's reply from ``sim``.
 
     The simulator's log is muted while it runs. A handler that raises logs a
     traceback, and a driver whose sample values do not suit every command has
     a few. They are ``handler_syntax``'s to report, not this check's, and a
     wall of them would bury its finding.
     """
-    sim_log = logging.getLogger("openavc.simulator.yaml_auto")
-    previous_level = sim_log.level
-    sim_log.setLevel(logging.CRITICAL)
-    try:
-        try:
-            sim = build()
-        except Exception:
-            return None
-        heard = _Heard()
+    heard = _Heard()
+    with muted_log():
         for probe in probes:
             try:
                 reply = sim.handle_command(probe.encode())
@@ -155,9 +134,7 @@ def _ask_the_simulator(
                 continue
             if reply:
                 heard.take(probe, reply, terminator)
-        return heard
-    finally:
-        sim_log.setLevel(previous_level)
+    return heard
 
 
 def _report_framing(

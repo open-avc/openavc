@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from openavc.simulator.reply_framing import check_reply_framing
 from openavc.simulator.validate import ValidationResult
+from openavc.simulator.validator_simulator import built_simulator
 
 
 def _run(driver_def: dict) -> ValidationResult:
@@ -35,6 +36,7 @@ def _run(driver_def: dict) -> ValidationResult:
         driver_def.get("commands", {}),
         (driver_def.get("polling") or {}).get("queries", []),
         driver_def,
+        built_simulator(result, driver_def),
     )
     return result
 
