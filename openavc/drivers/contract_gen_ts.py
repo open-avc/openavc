@@ -619,6 +619,10 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "compatible_models confidence levels."),
     ("VALUE_TYPES", _LIST, lambda: spec.VALUE_TYPES,
      "Value types for state variables, child state variables, and device settings."),
+    ("MAPPING_TYPES", _LIST, lambda: spec.MAPPING_TYPES,
+     "The types a reply mapping reads its value as: every value type but "
+     "enum (valueTypeTraits.ts MAPPING_TYPE_OPTIONS, the Type picker's "
+     "choices, reads it)."),
     ("STATE_VAR_TYPES", _SET, lambda: spec.VALUE_TYPES,
      "Set form of VALUE_TYPES for membership checks."),
     ("PARAM_TYPES", _LIST, lambda: spec.PARAM_TYPES,

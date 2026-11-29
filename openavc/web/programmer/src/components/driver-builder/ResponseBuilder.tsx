@@ -53,13 +53,28 @@ import {
 import { parseApiError } from "../../api/errors";
 import { QueryListEditor } from "./QueryListEditor";
 import { childVariables } from "./childVariables";
+import { MAPPING_TYPE_OPTIONS } from "../shared/valueTypeTraits";
 import type { QueryEntry } from "./queryEntryHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 
-/** Coercion types offered on a JSON field row (what coerce_json_value
- *  distinguishes). A loaded rule may carry another spelling ("number",
- *  "enum") — the select shows it as an extra option rather than lying. */
-const JSON_ROW_TYPES = ["string", "integer", "float", "boolean"];
+/** A JSON field row's type: one of the contract's mapping types, or one a
+ *  loaded rule reads by that is none of them (an enum variable's), which
+ *  the select shows as an extra option rather than lying. */
+const isMappingType = (type: string) =>
+  MAPPING_TYPE_OPTIONS.some((option) => option.value === type);
+
+/** A reply mapping's Type picker's choices (MAPPING_TYPE_OPTIONS). */
+function MappingTypeOptions() {
+  return (
+    <>
+      {MAPPING_TYPE_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </>
+  );
+}
 
 function _ordinal(n: number): string {
   if (n === 1) return "1st";
@@ -393,13 +408,10 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
                     }
                     style={{ width: 90, fontSize: "var(--font-size-sm)" }}
                   >
-                    {!JSON_ROW_TYPES.includes(row.type) && (
+                    {!isMappingType(row.type) && (
                       <option value={row.type}>{row.type}</option>
                     )}
-                    <option value="string">String</option>
-                    <option value="integer">Integer</option>
-                    <option value="float">Float</option>
-                    <option value="boolean">Boolean</option>
+                    <MappingTypeOptions />
                   </select>
                   <button
                     onClick={() =>
@@ -611,11 +623,7 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
                 }}
                 style={{ width: 90, fontSize: "var(--font-size-sm)" }}
               >
-                <option value="string">String</option>
-                <option value="integer">Integer</option>
-                <option value="float">Float</option>
-                <option value="number">Number</option>
-                <option value="boolean">Boolean</option>
+                <MappingTypeOptions />
               </select>
               <input
                 type="text"

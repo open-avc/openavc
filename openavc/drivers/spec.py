@@ -353,6 +353,13 @@ REAL_TYPES: tuple[str, ...] = tuple(
 )
 
 
+#: The types a reply mapping reads its value as (a mapping's ``type``): every
+#: value type but ``enum``, whose choice is the text it came as, in the order
+#: the schema and the Driver Builder's Type picker list them.
+#: tests/test_value_type_traits.py holds it to VALUE_TYPES.
+MAPPING_TYPES: tuple[str, ...] = ("string", "integer", "float", "number", "boolean")
+
+
 def is_value_type(value_type: object) -> bool:
     """Whether a declaration's ``type`` has a row: a value type, or none
     (left out or null, which reads as ``string``). A check reading a file
@@ -2595,7 +2602,7 @@ DEFS = {
             },
             'type': {
                 'type': 'string',
-                'enum': ('string', 'integer', 'float', 'number', 'boolean'),
+                'enum': MAPPING_TYPES,
                 'doc': 'Coercion applied to the captured value.',
             },
             'map': {

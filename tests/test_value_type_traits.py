@@ -53,6 +53,13 @@ def test_each_row_answers_every_column(name):
         assert row.zero == ""
 
 
+def test_a_reply_mapping_reads_every_value_type_but_enum():
+    assert set(spec.MAPPING_TYPES) == set(spec.VALUE_TYPES) - {"enum"}
+    assert len(spec.MAPPING_TYPES) == len(set(spec.MAPPING_TYPES))
+    mapping_type = spec.DEFS["mappingEntry"]["fields"]["type"]
+    assert mapping_type["enum"] is spec.MAPPING_TYPES
+
+
 def test_a_number_is_drawn_as_a_slider():
     for name, row in VALUE_TYPE_TRAITS.items():
         assert (row.control == "slider") == row.numeric, name

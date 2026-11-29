@@ -32,6 +32,13 @@ export const CONFIDENCE_LEVELS = ["full", "partial", "untested"] as const;
 /** Value types for state variables, child state variables, and device settings. */
 export const VALUE_TYPES = ["string", "integer", "number", "boolean", "enum", "float"] as const;
 
+/**
+ * The types a reply mapping reads its value as: every value type but enum
+ * (valueTypeTraits.ts MAPPING_TYPE_OPTIONS, the Type picker's choices, reads
+ * it).
+ */
+export const MAPPING_TYPES = ["string", "integer", "float", "number", "boolean"] as const;
+
 /** Set form of VALUE_TYPES for membership checks. */
 export const STATE_VAR_TYPES: ReadonlySet<string> = new Set(["boolean", "enum", "float", "integer", "number", "string"]);
 

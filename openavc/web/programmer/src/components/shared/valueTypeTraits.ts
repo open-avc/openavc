@@ -2,7 +2,7 @@
 // contract's one table (VALUE_TYPE_TRAITS in types.gen.ts, generated from
 // drivers/spec.py). Ask a column here rather than listing types by hand: a
 // list of its own is the copy that misses float.
-import { VALUE_TYPE_TRAITS, VALUE_TYPES, type ValueTypeTraits } from "../../api/types";
+import { MAPPING_TYPES, VALUE_TYPE_TRAITS, VALUE_TYPES, type ValueTypeTraits } from "../../api/types";
 
 /** The row for a declared type. A type left out or null reads as string; a
  * name with no row (a draft the checks have not passed) is undefined. */
@@ -32,3 +32,9 @@ export const VALUE_TYPE_OPTIONS: readonly { value: string; label: string }[] = [
   .sort((a, b) =>
     CONTROL_ORDER.indexOf(VALUE_TYPE_TRAITS[a].control) - CONTROL_ORDER.indexOf(VALUE_TYPE_TRAITS[b].control))
   .map((value) => ({ value, label: VALUE_TYPE_TRAITS[value].label }));
+
+/** The choices a reply mapping's Type picker offers: the contract's mapping
+ * types (every value type but enum), in its order, under the table's labels. */
+export const MAPPING_TYPE_OPTIONS: readonly { value: string; label: string }[] = MAPPING_TYPES.map(
+  (value) => ({ value, label: VALUE_TYPE_TRAITS[value].label }),
+);

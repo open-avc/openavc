@@ -3,10 +3,11 @@
 // editor component imports these; keep this file free of React/DOM imports.
 // Mirrors configSchemaHelpers.ts / deviceSettingsHelpers.ts.
 
-import type {
-  DriverChildListEntry,
-  DriverResponseDef,
-  DriverResponseMapping,
+import {
+  MAPPING_TYPES,
+  type DriverChildListEntry,
+  type DriverResponseDef,
+  type DriverResponseMapping,
 } from "../../api/types";
 
 export interface RenameResult {
@@ -28,9 +29,6 @@ export function declaredStateType(
 ): string {
   return stateVariables[stateKey]?.type ?? "string";
 }
-
-/** The types a reply mapping's Type picker offers. */
-export const MAPPING_TYPES = ["string", "integer", "float", "number", "boolean"] as const;
 
 /** The type the driver reads a text or OSC rule's row by (reply_rule.py):
  *  its own `type`, else its state variable's declared type. One the picker
