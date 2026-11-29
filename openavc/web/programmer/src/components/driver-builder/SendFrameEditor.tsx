@@ -1,4 +1,6 @@
 import type { DriverDefinition } from "../../api/types";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { LENGTH_ENDIAN_CHOICES } from "./contractChoices";
 
 interface SendFrameEditorProps {
   draft: DriverDefinition;
@@ -148,8 +150,7 @@ export function SendFrameEditor({ draft, onUpdate }: SendFrameEditorProps) {
                 onChange={(e) => update({ length_endian: e.target.value })}
                 style={{ width: "100%" }}
               >
-                <option value="big">Big-endian</option>
-                <option value="little">Little-endian</option>
+                <ChoiceOptions choices={LENGTH_ENDIAN_CHOICES} />
               </select>
               <div style={helpStyle}>
                 Byte order of the length field. eISCP is big-endian.

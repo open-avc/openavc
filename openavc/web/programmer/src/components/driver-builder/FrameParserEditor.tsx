@@ -1,4 +1,10 @@
-import type { DriverDefinition } from "../../api/types";
+import { FRAME_HEADER_SIZES, type DriverDefinition } from "../../api/types";
+import { ChoiceOptions } from "./ChoiceOptions";
+import {
+  byteWidthChoices,
+  FRAME_PARSER_TYPE_CHOICES,
+  LENGTH_ENDIAN_CHOICES,
+} from "./contractChoices";
 
 interface FrameParserEditorProps {
   draft: DriverDefinition;
@@ -116,8 +122,7 @@ export function FrameParserEditor({ draft, onUpdate }: FrameParserEditorProps) {
               }}
               style={{ width: "100%" }}
             >
-              <option value="length_prefix">Length-prefix (header → body)</option>
-              <option value="fixed_length">Fixed-length (every frame is N bytes)</option>
+              <ChoiceOptions choices={FRAME_PARSER_TYPE_CHOICES} />
             </select>
           </div>
 
@@ -133,9 +138,7 @@ export function FrameParserEditor({ draft, onUpdate }: FrameParserEditorProps) {
                     }
                     style={{ width: "100%" }}
                   >
-                    <option value={1}>1 (uint8)</option>
-                    <option value={2}>2 (uint16)</option>
-                    <option value={4}>4 (uint32)</option>
+                    <ChoiceOptions choices={byteWidthChoices(FRAME_HEADER_SIZES)} />
                   </select>
                   <div style={helpStyle}>
                     Number of bytes that hold the body length, big-endian.
@@ -204,8 +207,7 @@ export function FrameParserEditor({ draft, onUpdate }: FrameParserEditorProps) {
                   onChange={(e) => update({ length_endian: e.target.value })}
                   style={{ width: "100%" }}
                 >
-                  <option value="big">Big-endian (most binary AV protocols)</option>
-                  <option value="little">Little-endian</option>
+                  <ChoiceOptions choices={LENGTH_ENDIAN_CHOICES} />
                 </select>
                 <div style={helpStyle}>
                   Byte order of the length field. eISCP and most AV binary

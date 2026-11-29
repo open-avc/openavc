@@ -14,6 +14,13 @@ import {
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { normalizeOptionList } from "../shared/paramOptions";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { CONFIG_FIELD_TYPE_CHOICES } from "./contractChoices";
+
+/** A type the Type picker offers; a loaded field of another (a table, whose
+ *  columns are not edited here) shows its type beside them, as written. */
+const shownApart = (type: unknown): type is string =>
+  typeof type === "string" && !CONFIG_FIELD_TYPE_CHOICES.some((choice) => choice.value === type);
 
 // A field ID is what a {placeholder} names, so it keeps to the names one can
 // carry: letters, digits and underscores, not starting with a digit.
@@ -242,13 +249,10 @@ export function ConfigSchemaEditor({ draft, onUpdate }: ConfigSchemaEditorProps)
                       }}
                       style={{ width: "100%" }}
                     >
-                      <option value="string">String</option>
-                      <option value="text">Text (multi-line)</option>
-                      <option value="integer">Integer</option>
-                      <option value="number">Number</option>
-                      <option value="float">Float</option>
-                      <option value="boolean">Boolean</option>
-                      <option value="enum">Enum (dropdown)</option>
+                      {shownApart(field.type) && (
+                        <option value={field.type}>{field.type}</option>
+                      )}
+                      <ChoiceOptions choices={CONFIG_FIELD_TYPE_CHOICES} />
                     </select>
                   </div>
                   <div>

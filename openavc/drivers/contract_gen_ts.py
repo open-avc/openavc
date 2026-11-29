@@ -607,6 +607,10 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
     ("DRIVER_ID_CHARS", _TEXT, lambda: spec.DRIVER_ID_CHARS,
      "The characters a driver id may hold, as the inside of a regular "
      "expression's character class (driverId.ts builds its checks from it)."),
+    ("YAML_TRANSPORTS", _LIST, lambda: spec.YAML_TRANSPORTS,
+     "The transports a YAML driver may declare, in the schema's order (the "
+     "yaml column of TRANSPORT_TRAITS; the Builder's Transport Type picker "
+     "offers them)."),
     ("INTERCHANGEABLE_TRANSPORTS", _LIST, lambda: spec.INTERCHANGEABLE_TRANSPORTS,
      "Values allowed in the transports: interchangeable list (the "
      "interchangeable column of TRANSPORT_TRAITS)."),
@@ -623,8 +627,6 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "The types a reply mapping reads its value as: every value type but "
      "enum (valueTypeTraits.ts MAPPING_TYPE_OPTIONS, the Type picker's "
      "choices, reads it)."),
-    ("STATE_VAR_TYPES", _SET, lambda: spec.VALUE_TYPES,
-     "Set form of VALUE_TYPES for membership checks."),
     ("PARAM_TYPES", _LIST, lambda: spec.PARAM_TYPES,
      "Types a command/action parameter may declare."),
     ("PARAM_OPTIONS_FROM_SOURCES", _SET,
@@ -650,7 +652,9 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "OSC argument type tags the runtime can encode."),
     ("AUTH_TYPES", _LIST, lambda: spec.AUTH_TYPES,
      "Auth handshake types the runtime implements."),
-    ("PUSH_FRAME_PARSER_TYPES", _SET, lambda: spec.PUSH_FRAME_PARSER_TYPES,
+    ("PUSH_TYPES", _LIST, lambda: tuple(spec.PUSH_TYPE_KEYS),
+     "Push subscription types, in the order PUSH_KEYS_BY_TYPE lists them."),
+    ("PUSH_FRAME_PARSER_TYPES", _LIST, lambda: spec.PUSH_FRAME_PARSER_TYPES,
      "Frame parsers a push: tcp_listener subscription may declare."),
     ("FRAME_PARSER_TYPES", _LIST, lambda: spec.FRAME_PARSER_TYPES,
      "Frame parser types valid on the top-level frame_parser block."),
@@ -666,6 +670,9 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "child id_format.type values."),
     ("INSTANCE_SOURCES", _LIST, lambda: spec.INSTANCE_SOURCES,
      "The mutually exclusive child-roster sources."),
+    ("CHILD_PRESENCE_MODES", _LIST, lambda: spec.CHILD_PRESENCE_MODES,
+     "Who owns a declarative roster's online: the platform (assumed, the "
+     "default) or the device (reported)."),
     ("CHILD_RESERVED_PROPS", _SET, lambda: spec.CHILD_RESERVED_PROPS,
      "State keys the platform provides on every child, on top of whatever "
      "the type declares. A driver never declares these and always may write "

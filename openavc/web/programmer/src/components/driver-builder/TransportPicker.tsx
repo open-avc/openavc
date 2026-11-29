@@ -12,6 +12,8 @@ import {
   switchConnectionFields,
 } from "./transportPickerHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { TRANSPORT_CHOICES } from "./contractChoices";
 
 interface TransportPickerProps {
   draft: DriverDraft;
@@ -121,12 +123,7 @@ export function TransportPicker({ draft, onUpdate }: TransportPickerProps) {
           onChange={(e) => switchTransport(e.target.value)}
           style={{ width: "100%" }}
         >
-          <option value="tcp">TCP</option>
-          <option value="udp">UDP</option>
-          <option value="serial">Serial</option>
-          <option value="http">HTTP / REST API</option>
-          <option value="osc">OSC (Open Sound Control)</option>
-          <option value="bridge">Bridge (no address of its own)</option>
+          <ChoiceOptions choices={TRANSPORT_CHOICES} />
         </select>
         <div
           style={{

@@ -23,6 +23,7 @@ import {
 } from "./paramChoices";
 import type { ParamUpdate } from "./paramEdits";
 import { PARAM_CAPTION, PARAM_HINT, PARAM_WARNING } from "./commandFieldParts";
+import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
 
 const MONO_SELECT = {
   width: "100%",
@@ -30,16 +31,9 @@ const MONO_SELECT = {
   fontFamily: "var(--font-mono)",
 } as const;
 
-/** The control types a cascade can be narrowed to, named as the child
- *  state-variable editor names them. */
-const CASCADE_TYPES: { value: CascadeType; label: string }[] = [
-  { value: "boolean", label: "Boolean" },
-  { value: "number", label: "Number" },
-  { value: "integer", label: "Integer" },
-  { value: "float", label: "Float" },
-  { value: "enum", label: "Enum" },
-  { value: "string", label: "String" },
-];
+/** The control types a cascade can be narrowed to: the contract's value
+ *  types, offered and named as the child state-variable editor offers them. */
+const CASCADE_TYPES: readonly { value: CascadeType; label: string }[] = VALUE_TYPE_OPTIONS;
 
 /** A cascade for a command that works on only some controls: a toggle takes
  *  Boolean controls, a level step takes Numbers in dB. Nothing ticked and no

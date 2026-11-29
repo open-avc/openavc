@@ -54,6 +54,7 @@ import { parseApiError } from "../../api/errors";
 import { QueryListEditor } from "./QueryListEditor";
 import { childVariables } from "./childVariables";
 import { MAPPING_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { ChoiceOptions } from "./ChoiceOptions";
 import type { QueryEntry } from "./queryEntryHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 
@@ -62,19 +63,6 @@ import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
  *  the select shows as an extra option rather than lying. */
 const isMappingType = (type: string) =>
   MAPPING_TYPE_OPTIONS.some((option) => option.value === type);
-
-/** A reply mapping's Type picker's choices (MAPPING_TYPE_OPTIONS). */
-function MappingTypeOptions() {
-  return (
-    <>
-      {MAPPING_TYPE_OPTIONS.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </>
-  );
-}
 
 function _ordinal(n: number): string {
   if (n === 1) return "1st";
@@ -411,7 +399,7 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
                     {!isMappingType(row.type) && (
                       <option value={row.type}>{row.type}</option>
                     )}
-                    <MappingTypeOptions />
+                    <ChoiceOptions choices={MAPPING_TYPE_OPTIONS} />
                   </select>
                   <button
                     onClick={() =>
@@ -623,7 +611,7 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
                 }}
                 style={{ width: 90, fontSize: "var(--font-size-sm)" }}
               >
-                <MappingTypeOptions />
+                <ChoiceOptions choices={MAPPING_TYPE_OPTIONS} />
               </select>
               <input
                 type="text"

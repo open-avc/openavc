@@ -12,6 +12,13 @@
 export const DRIVER_ID_CHARS = "a-z0-9_";
 
 /**
+ * The transports a YAML driver may declare, in the schema's order (the yaml
+ * column of TRANSPORT_TRAITS; the Builder's Transport Type picker offers
+ * them).
+ */
+export const YAML_TRANSPORTS = ["tcp", "serial", "udp", "http", "osc", "bridge"] as const;
+
+/**
  * Values allowed in the transports: interchangeable list (the interchangeable
  * column of TRANSPORT_TRAITS).
  */
@@ -38,9 +45,6 @@ export const VALUE_TYPES = ["string", "integer", "number", "boolean", "enum", "f
  * it).
  */
 export const MAPPING_TYPES = ["string", "integer", "float", "number", "boolean"] as const;
-
-/** Set form of VALUE_TYPES for membership checks. */
-export const STATE_VAR_TYPES: ReadonlySet<string> = new Set(["boolean", "enum", "float", "integer", "number", "string"]);
 
 /** Types a command/action parameter may declare. */
 export const PARAM_TYPES = ["string", "integer", "number", "boolean", "enum", "child_id"] as const;
@@ -75,8 +79,11 @@ export const OSC_ARG_TYPES = ["f", "i", "s", "h", "d", "T", "F", "N"] as const;
 /** Auth handshake types the runtime implements. */
 export const AUTH_TYPES = ["telnet_login"] as const;
 
+/** Push subscription types, in the order PUSH_KEYS_BY_TYPE lists them. */
+export const PUSH_TYPES = ["multicast", "sse", "tcp_listener", "http_listener", "udp_listener"] as const;
+
 /** Frame parsers a push: tcp_listener subscription may declare. */
-export const PUSH_FRAME_PARSER_TYPES: ReadonlySet<string> = new Set(["fixed_length", "length_prefix", "struct_frame"]);
+export const PUSH_FRAME_PARSER_TYPES = ["struct_frame", "length_prefix", "fixed_length"] as const;
 
 /** Frame parser types valid on the top-level frame_parser block. */
 export const FRAME_PARSER_TYPES = ["length_prefix", "fixed_length"] as const;
@@ -98,6 +105,12 @@ export const CHILD_ID_TYPES = ["integer", "string"] as const;
 
 /** The mutually exclusive child-roster sources. */
 export const INSTANCE_SOURCES = ["count", "count_from", "ids_from", "ids"] as const;
+
+/**
+ * Who owns a declarative roster's online: the platform (assumed, the default)
+ * or the device (reported).
+ */
+export const CHILD_PRESENCE_MODES = ["assumed", "reported"] as const;
 
 /**
  * State keys the platform provides on every child, on top of whatever the type

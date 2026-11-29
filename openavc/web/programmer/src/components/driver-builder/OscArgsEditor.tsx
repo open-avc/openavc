@@ -1,5 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { oscArgValueIssue } from "./validateDriver";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { OSC_ARG_TYPE_CHOICES } from "./contractChoices";
 
 /**
  * Editor for a list of typed OSC arguments (`{ type, value }[]`) — the shape
@@ -66,14 +68,7 @@ export function OscArgsEditor({
                 onChange={(e) => updateArg(i, { type: e.target.value })}
                 style={{ width: 100, fontSize: "var(--font-size-sm)" }}
               >
-                <option value="f">Float (f)</option>
-                <option value="d">Double (d)</option>
-                <option value="i">Integer (i)</option>
-                <option value="h">Int64 (h)</option>
-                <option value="s">String (s)</option>
-                <option value="T">True (T)</option>
-                <option value="F">False (F)</option>
-                <option value="N">Nil (N)</option>
+                <ChoiceOptions choices={OSC_ARG_TYPE_CHOICES} />
               </select>
               {!["T", "F", "N"].includes(arg.type) && (
                 <input

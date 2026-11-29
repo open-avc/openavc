@@ -22,6 +22,8 @@ import { isSecretSetting, PASSWORD_FIELD } from "../shared/secretSetting";
 import { oscArgsAsText } from "./fieldText";
 import { HttpWriteFields } from "./SettingHttpWriteFields";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { OSC_ARG_TYPE_CHOICES } from "./contractChoices";
 
 interface DeviceSettingsEditorProps {
   draft: DriverDefinition;
@@ -43,17 +45,6 @@ const helpStyle: React.CSSProperties = {
 
 type WriteDef = NonNullable<DriverDeviceSettingDef["write"]>;
 type OscArg = { type: string; value: string };
-
-const OSC_TAGS: { tag: string; label: string }[] = [
-  { tag: "f", label: "float32 (f)" },
-  { tag: "i", label: "int32 (i)" },
-  { tag: "s", label: "string (s)" },
-  { tag: "h", label: "int64 (h)" },
-  { tag: "d", label: "float64 (d)" },
-  { tag: "T", label: "true (T)" },
-  { tag: "F", label: "false (F)" },
-  { tag: "N", label: "nil (N)" },
-];
 
 export function DeviceSettingsEditor({ draft, onUpdate }: DeviceSettingsEditorProps) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -653,9 +644,7 @@ function OscArgsEditor({
               onChange={(e) => update(i, { type: e.target.value })}
               style={{ fontSize: "var(--font-size-sm)" }}
             >
-              {OSC_TAGS.map((t) => (
-                <option key={t.tag} value={t.tag}>{t.label}</option>
-              ))}
+              <ChoiceOptions choices={OSC_ARG_TYPE_CHOICES} />
             </select>
             <input
               value={valueless ? "" : arg.value}

@@ -1,11 +1,20 @@
-import type {
-  DriverDefinition,
-  DriverPushDef,
-  DriverPushRegisterEntry,
-  DriverPushSessionDef,
+import {
+  FRAME_HEADER_SIZES,
+  STRUCT_LENGTH_SIZES,
+  type DriverDefinition,
+  type DriverPushDef,
+  type DriverPushRegisterEntry,
+  type DriverPushSessionDef,
 } from "../../api/types";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import { commandOptions } from "../shared/pickerOptions";
+import { ChoiceOptions } from "./ChoiceOptions";
+import {
+  byteWidthChoices,
+  LENGTH_ENDIAN_CHOICES,
+  PUSH_FRAME_PARSER_TYPE_CHOICES,
+  PUSH_TYPE_CHOICES,
+} from "./contractChoices";
 
 type RegisterValue = NonNullable<DriverPushDef["register"]>;
 
@@ -329,15 +338,7 @@ export function PushEditor({ draft, onUpdate }: PushEditorProps) {
               onChange={(e) => setType(e.target.value)}
               style={{ width: "100%" }}
             >
-              <option value="multicast">Multicast</option>
-              <option value="sse">SSE (Server-Sent Events)</option>
-              <option value="tcp_listener">TCP Listener (device dials back)</option>
-              <option value="http_listener">
-                HTTP Listener (device posts to OpenAVC)
-              </option>
-              <option value="udp_listener">
-                UDP Listener (device sends packets to a port)
-              </option>
+              <ChoiceOptions choices={PUSH_TYPE_CHOICES} />
             </select>
             <div style={helpStyle}>
               {type === "sse"
@@ -641,11 +642,7 @@ export function PushEditor({ draft, onUpdate }: PushEditorProps) {
                   style={{ width: "100%" }}
                 >
                   <option value="">None (dispatch raw data)</option>
-                  <option value="struct_frame">
-                    Struct frame (reserve + length + reserve + payload + reserve)
-                  </option>
-                  <option value="length_prefix">Length-prefix</option>
-                  <option value="fixed_length">Fixed-length</option>
+                  <ChoiceOptions choices={PUSH_FRAME_PARSER_TYPE_CHOICES} />
                 </select>
                 <div style={helpStyle}>
                   How the pushed frames are parsed. Dial-back devices usually
@@ -689,9 +686,7 @@ export function PushEditor({ draft, onUpdate }: PushEditorProps) {
                         }
                         style={{ width: "100%" }}
                       >
-                        <option value={1}>1 (uint8)</option>
-                        <option value={2}>2 (uint16)</option>
-                        <option value={4}>4 (uint32)</option>
+                        <ChoiceOptions choices={byteWidthChoices(STRUCT_LENGTH_SIZES)} />
                       </select>
                       <div style={helpStyle}>Size of the length field.</div>
                     </div>
@@ -714,8 +709,7 @@ export function PushEditor({ draft, onUpdate }: PushEditorProps) {
                         }
                         style={{ width: "100%" }}
                       >
-                        <option value="big">Big-endian</option>
-                        <option value="little">Little-endian</option>
+                        <ChoiceOptions choices={LENGTH_ENDIAN_CHOICES} />
                       </select>
                       <div style={helpStyle}>Byte order of the length field.</div>
                     </div>
@@ -736,9 +730,7 @@ export function PushEditor({ draft, onUpdate }: PushEditorProps) {
                       }
                       style={{ width: "100%" }}
                     >
-                      <option value={1}>1 (uint8)</option>
-                      <option value={2}>2 (uint16)</option>
-                      <option value={4}>4 (uint32)</option>
+                      <ChoiceOptions choices={byteWidthChoices(FRAME_HEADER_SIZES)} />
                     </select>
                     <div style={helpStyle}>
                       Bytes that hold the payload length.

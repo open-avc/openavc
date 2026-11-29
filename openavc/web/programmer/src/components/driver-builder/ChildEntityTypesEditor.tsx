@@ -19,6 +19,13 @@ import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { ChoiceOptions } from "./ChoiceOptions";
+import {
+  CHILD_ID_TYPE_CHOICES,
+  CHILD_PRESENCE_CHOICES,
+  CLOUD_PRIORITY_CHOICES,
+  INSTANCE_SOURCE_CHOICES,
+} from "./contractChoices";
 
 interface ChildEntityTypesEditorProps {
   draft: DriverDefinition;
@@ -396,8 +403,7 @@ function IdFormatSection({
             }
             style={{ width: "100%", fontSize: "var(--font-size-sm)" }}
           >
-            <option value="integer">Integer</option>
-            <option value="string">String</option>
+            <ChoiceOptions choices={CHILD_ID_TYPE_CHOICES} />
           </select>
         </div>
         <div>
@@ -567,10 +573,7 @@ function InstancesSection({
             style={{ width: "100%", fontSize: "var(--font-size-sm)" }}
           >
             <option value="none">Not created by this driver</option>
-            <option value="count">Fixed count</option>
-            <option value="count_from">Config field (how many)</option>
-            <option value="ids_from">Config field (list of IDs)</option>
-            <option value="ids">Fixed list of IDs</option>
+            <ChoiceOptions choices={INSTANCE_SOURCE_CHOICES} />
           </select>
         </div>
         {source === "count" && (
@@ -702,8 +705,7 @@ function InstancesSection({
               }}
               style={{ width: "100%", fontSize: "var(--font-size-sm)" }}
             >
-              <option value="assumed">Fitted hardware</option>
-              <option value="reported">Slots that may be empty</option>
+              <ChoiceOptions choices={CHILD_PRESENCE_CHOICES} />
             </select>
           </div>
         )}
@@ -1089,8 +1091,7 @@ function StateVarsSection({
                 style={{ fontSize: "var(--font-size-sm)" }}
               >
                 <option value="">Cloud priority: default (5s)</option>
-                <option value="high">High (2s, like top-level)</option>
-                <option value="low">Low (30s, verbose state)</option>
+                <ChoiceOptions choices={CLOUD_PRIORITY_CHOICES} />
               </select>
               <div style={helpStyle}>
                 How often the cloud agent flushes this field. Leave default
