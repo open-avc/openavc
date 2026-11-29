@@ -47,10 +47,14 @@ files generated from ``drivers/truth_words`` (``types.gen.ts``,
 ``tests/test_panel_condition_parity.py``): a change here goes into both
 copies and the corpus in the same commit. openavc-plugins' Stream Deck keeps
 a third (``control_surfaces/streamdeck/conditions.py``: its key visibility
-in the surface mode, its page and brightness rules deciding), whose
-``tests/test_validate_matches_platform.py`` runs both corpora over it in
-both modes from a platform checkout beside it, so a change here fails that
-repo's CI until the deck's copy follows.
+in the surface mode, its page and brightness rules deciding, and what a key
+draws as a touch panel draws it: ``match_key`` for its named states,
+``same_value`` for its two-state look and its toggle, ``value_words`` for a
+live value), whose ``tests/test_validate_matches_platform.py`` runs both
+corpora over it in both modes and ``tests/test_streamdeck_reads_as_the_panel.py``
+the corpus's ``keys`` and equality cases over each of those readers, from a
+platform checkout beside it, so a change here fails that repo's CI until the
+deck's copy follows.
 
 Also THE rule for what a macro or trigger condition is where it sits
 (``PLACES``: a step's Skip If, a Conditional, a Wait Until, a trigger's guard,

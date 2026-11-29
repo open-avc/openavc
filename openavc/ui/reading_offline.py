@@ -21,6 +21,15 @@ The rule:
   its first snapshot draws normally.
 - A device asleep on purpose keeps the reading of a control whose press wakes
   it (``wake_devices``, from ``ui/action_devices.py``).
+
+openavc-plugins' Stream Deck keeps a copy of this rule and of the two lists it
+reads (``control_surfaces/streamdeck/reading_offline.py``: a deck key names no
+device its press wakes, so it is this rule with none), for what a deck key
+draws while its device is away; that repo's
+``tests/test_streamdeck_reads_as_the_panel.py`` holds the copy and the lists to
+these from a platform checkout beside it, so a change here, or a new key in
+``PLATFORM_DEVICE_KEYS`` or ``CHILD_RESERVED_PROPS``, fails that repo's CI
+until the deck's copy follows.
 """
 
 from __future__ import annotations
