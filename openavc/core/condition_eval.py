@@ -48,7 +48,8 @@ asked by every place that acts on one (``core/macro_steps.py``,
 ``core/trigger_engine.py``) and ``condition_issues`` by the validator
 (``core/macro_validation.py``) for every one it checks. A condition ``judge``
 cannot read raises ``UnknownOperator``, and no place acts on one: THE rule for
-a condition that cannot be read (``UnknownOperator``'s docstring), which
+a condition that cannot be read (``UnknownOperator``'s docstring, which names
+the reply gate's exception), which
 ``tests/test_condition_sites_pinned.py`` holds at each place. The Programmer's operator pickers, its trigger
 summaries and ``conditionEval.ts`` read the operator lists and the places from
 ``conditionOperators.gen.ts``, rendered from here by ``core/condition_gen``
@@ -164,6 +165,9 @@ class UnknownOperator(ValueError):
     last-run record keeps (``core/trigger_engine.py``). A control whose
     visibility names an operator nobody knows stays hidden on the panel
     (``web/panel/modules/visibility.js``), and the Builder's Validate names it.
+    A reply rule's ``only_when:`` gate is the one place that reads one as
+    holding: a malformed gate opens (``drivers/reply_gate.py``), so the
+    device's replies are still read rather than going unread.
     """
 
     def __init__(self, op: Any) -> None:

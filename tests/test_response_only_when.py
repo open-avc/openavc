@@ -156,6 +156,21 @@ async def test_a_malformed_gate_opens_rather_than_closing() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_gate_naming_an_operator_nobody_knows_opens() -> None:
+    """A gate the checker never saw (a device's own reply rows) can name a
+    word that is no operator: it opens, as a gate with no key does, and the
+    reply still reaches the rules after it."""
+    definition = _definition({"key": "audio_mode", "operator": "sorta_equals", "value": "2"})
+    definition["state_variables"]["fallback"] = {"type": "integer", "label": "Fallback"}
+    definition["responses"].append({"match": r"^FALLBACK (\d+)$", "set": {"fallback": "$1"}})
+    drv = _make_driver(definition)
+    await drv.on_data_received(b"AUDIO SRC 4\r\n")
+    await drv.on_data_received(b"FALLBACK 7\r\n")
+    assert _audio_source(drv) == 4
+    assert drv.state.get(f"device.{drv.device_id}.fallback") == 7
+
+
+@pytest.mark.asyncio
 async def test_a_shut_gate_lets_a_later_rule_have_the_frame() -> None:
     """First-match-wins counts only rules that actually apply -- otherwise a
     gate would silently shadow the rule beneath it."""

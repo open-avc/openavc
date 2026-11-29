@@ -13,8 +13,9 @@ The rules worth knowing before changing anything here:
   ``VALID_KEY_PREFIXES``) is read as written, after ``$id`` becomes this
   device's id, as in ``visible_when``. Where a driver is written, a bare
   key naming no declared variable is refused (``reply_name_checks``).
-* **A malformed gate opens rather than closes**: a condition with no key, a
-  group whose items are none of them objects. A driver whose condition is
+* **A malformed gate opens rather than closes**: a condition with no key or
+  naming an operator nobody knows (a device's own reply rows reach here
+  unchecked), a group whose items are none of them objects. A driver whose condition is
   nonsense reports what it always reported, rather than going silent on the
   one state variable somebody was watching. A group that is empty or not a
   list is not read at all, so the next one (or the gate as a single
@@ -35,7 +36,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from openavc.core.condition_eval import eval_operator
+from openavc.core.condition_eval import UnknownOperator, eval_operator
 from openavc.core.state_store import VALID_KEY_PREFIXES
 
 
@@ -70,12 +71,15 @@ def gate_open(
 
 def leaf_holds(cond: dict[str, Any], reading: Callable[[str], Any]) -> bool:
     """One ``{key, operator, value}`` leaf, ``reading`` giving what its key
-    holds (the key as written): a leaf with no key holds, and the operator
-    defaults to ``eq``."""
+    holds (the key as written): a leaf with no key, or naming an operator
+    nobody knows, holds, and the operator defaults to ``eq``."""
     key = cond.get("key")
     if not isinstance(key, str) or not key:
         return True
-    return eval_operator(str(cond.get("operator") or "eq"), reading(key), cond.get("value"))
+    try:
+        return eval_operator(str(cond.get("operator") or "eq"), reading(key), cond.get("value"))
+    except UnknownOperator:
+        return True
 
 
 class ReplyGate:
