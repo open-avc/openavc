@@ -66,11 +66,16 @@ export function hiddenVisibleWhenParts(
   const mode = visibleWhenMode(vw);
   if (mode !== "any" && mode !== "all") return { group: null, key: null };
   const rec = vw as Record<string, unknown>;
-  const ownKey = rec.key;
   return {
     group: mode === "any" && "all" in rec ? "all" : null,
-    key: ownKey === undefined || ownKey === null || ownKey === "" ? null : String(ownKey),
+    key: ownKey(rec),
   };
+}
+
+/** The key a block compares beside its groups, or null when it names none
+ *  (missing or blank): `has_own_condition` in core/condition_eval.py. */
+function ownKey(rec: Record<string, unknown>): string | null {
+  return rec.key === undefined || rec.key === null || rec.key === "" ? null : String(rec.key);
 }
 
 /** Whether the editor shows less than the whole block. */
@@ -79,14 +84,19 @@ export function hidesPart(hidden: HiddenVisibleWhen): boolean {
 }
 
 /** The block with its shown group's conditions replaced, everything else in
- *  it (the hidden group, a key beside it, extras the runtime tolerates) kept. */
+ *  it (the hidden group, a key beside it, extras the runtime tolerates) kept.
+ *  A group left with no condition is dropped, since a save refuses an empty
+ *  one: what remains is the other group, or the key beside it as the one
+ *  condition, and with neither the action always shows (undefined). */
 export function withGroupConditions(
   vw: DriverVisibleWhen | undefined,
   mode: "any" | "all",
   conditions: DriverVisibleWhenCondition[],
-): DriverVisibleWhen {
-  const record = (vw ?? {}) as Record<string, unknown>;
-  return { ...extraKeys(record, [mode]), [mode]: conditions } as DriverVisibleWhen;
+): DriverVisibleWhen | undefined {
+  const rest = extraKeys((vw ?? {}) as Record<string, unknown>, [mode]);
+  if (conditions.length > 0) return { ...rest, [mode]: conditions } as DriverVisibleWhen;
+  const keepsAPart = (mode === "any" ? "all" : "any") in rest || ownKey(rest) !== null;
+  return keepsAPart ? (rest as DriverVisibleWhen) : undefined;
 }
 
 /** What the editor leaves out, said once for the editor and for Validate:

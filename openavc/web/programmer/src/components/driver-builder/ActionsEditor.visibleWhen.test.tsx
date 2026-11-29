@@ -119,3 +119,23 @@ describe("an action's visibility the editor shows whole", () => {
     expect([...modePicker().options].every((o) => !o.disabled)).toBe(true);
   });
 });
+
+describe("removing a group's last condition", () => {
+  it("leaves no empty group, which a save refuses", () => {
+    openCard({ any: [POWER_ON] });
+    fireEvent.click(screen.getByTitle("Remove condition"));
+    expect(visibleWhen()).toBeUndefined();
+  });
+
+  it("leaves the parts it did not show", () => {
+    openCard({ any: [POWER_ON], all: [UNMUTED] });
+    fireEvent.click(screen.getByTitle("Remove condition"));
+    expect(visibleWhen()).toEqual({ all: [UNMUTED] });
+  });
+
+  it("leaves a key beside the group as the one condition", () => {
+    openCard({ ...UNMUTED, all: [POWER_ON] });
+    fireEvent.click(screen.getByTitle("Remove condition"));
+    expect(visibleWhen()).toEqual(UNMUTED);
+  });
+});
