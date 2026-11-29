@@ -4,26 +4,40 @@ import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { Modal } from "../shared/Modal";
 import { hasUpdate } from "../../api/types";
-import type { CommunityDriver } from "../../api/types";
+import { DRIVER_CATEGORY_IDS, type CommunityDriver } from "../../api/types";
+import type { CatalogCategoryId } from "./driverCategories";
 import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, DRIVER_CATALOG_BASE_URL } from "../shared/catalogUpdates";
 import { findsEveryWord, searchWords } from "../shared/searchWords";
 
-const CATEGORIES = [
-  "All",
-  "Projector",
-  "Display",
-  "Switcher",
-  "Audio",
-  "Camera",
-  "Video",
-  "Streaming",
-  "Lighting",
-  "Power",
-  "Utility",
-] as const;
+/** The filter that shows every category. */
+const ALL_CATEGORIES = "All";
 
-const CATEGORY_COLORS: Record<string, string> = {
+/** Each of the catalog's categories as its filter pill names it. */
+const CATEGORY_PILL_LABELS: Readonly<Record<CatalogCategoryId, string>> = {
+  projector: "Projector",
+  display: "Display",
+  switcher: "Switcher",
+  audio: "Audio",
+  camera: "Camera",
+  video: "Video",
+  streaming: "Streaming",
+  lighting: "Lighting",
+  power: "Power",
+  utility: "Utility",
+};
+
+/** The category filter's pills: All, then the catalog's categories
+ *  (DRIVER_CATEGORY_IDS) in its order. */
+export const CATEGORY_PILLS: readonly { value: string; label: string }[] = [
+  { value: ALL_CATEGORIES, label: "All" },
+  ...DRIVER_CATEGORY_IDS.map((id) => ({ value: id, label: CATEGORY_PILL_LABELS[id] })),
+];
+
+const pillLabel = (value: string) =>
+  CATEGORY_PILLS.find((pill) => pill.value === value)?.label ?? value;
+
+const CATEGORY_COLORS: Readonly<Record<CatalogCategoryId, string>> = {
   projector: "#e67e22",
   display: "#3498db",
   switcher: "#9b59b6",
@@ -35,6 +49,10 @@ const CATEGORY_COLORS: Record<string, string> = {
   power: "#c0392b",
   utility: "#95a5a6",
 };
+
+/** A driver's category colour; a category the catalog does not list is grey. */
+const categoryColor = (category: string) =>
+  (CATEGORY_COLORS as Readonly<Record<string, string>>)[category.toLowerCase()] ?? "#888";
 
 const TRANSPORT_COLORS: Record<string, string> = {
   tcp: "#007acc",
@@ -232,7 +250,7 @@ export function rankCards(
   const q = searchQuery.trim().toLowerCase();
   return cards
     .filter((card) =>
-      activeCategory === "All" ||
+      activeCategory === ALL_CATEGORIES ||
       card.driver.category.toLowerCase() === activeCategory.toLowerCase(),
     )
     .map((card) => ({ card, score: q ? scoreCard(card, q) : 0 }))
@@ -261,7 +279,7 @@ export function CommunityBrowser() {
   );
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All");
+  const [activeCategory, setActiveCategory] = useState(ALL_CATEGORIES);
   const [installingIds, setInstallingIds] = useState<Set<string>>(new Set());
   const [installErrors, setInstallErrors] = useState<Record<string, string>>({});
   const [selectedDriver, setSelectedDriver] = useState<CommunityDriver | null>(null);
@@ -406,7 +424,7 @@ export function CommunityBrowser() {
             flexWrap: "wrap",
           }}
         >
-          {CATEGORIES.map((cat) => (
+          {CATEGORY_PILLS.map(({ value: cat, label }) => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
@@ -424,7 +442,7 @@ export function CommunityBrowser() {
                 fontWeight: activeCategory === cat ? 600 : 400,
               }}
             >
-              {cat}
+              {label}
             </button>
           ))}
         </div>
@@ -564,7 +582,7 @@ function DriverCard({
   const compatibleModelCount = card.brandModels.length;
   const [hovered, setHovered] = useState(false);
 
-  const catColor = CATEGORY_COLORS[driver.category.toLowerCase()] || "#888";
+  const catColor = categoryColor(driver.category);
   const transportColor = TRANSPORT_COLORS[driver.transport.toLowerCase()] || "#888";
 
   return (
@@ -928,7 +946,7 @@ function CommunityDriverDetail({
   onClose: () => void;
   onTagClick: (tag: string) => void;
 }) {
-  const catColor = CATEGORY_COLORS[driver.category.toLowerCase()] || "#888";
+  const catColor = categoryColor(driver.category);
   const transportColor = TRANSPORT_COLORS[driver.transport.toLowerCase()] || "#888";
   const confidenceLabel = (c: string) =>
     c === "full" ? "Full support" : c === "partial" ? "Partial support" : "Untested";
@@ -1450,7 +1468,7 @@ function EmptyFilterState({
       <Search size={32} style={{ opacity: 0.3 }} />
       <span style={{ fontSize: "var(--font-size-sm)" }}>
         {hasDrivers
-          ? `No drivers match "${searchQuery}"${category !== "All" ? ` in ${category}` : ""}`
+          ? `No drivers match "${searchQuery}"${category !== ALL_CATEGORIES ? ` in ${pillLabel(category)}` : ""}`
           : "No community drivers available yet."}
       </span>
       {hasDrivers && (
