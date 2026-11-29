@@ -36,9 +36,9 @@ from openavc.drivers.usable_number import number_value
 #: not say.
 DEFAULT_REPLY_DELAY = 0.005
 
-#: The simulator servers (the transport table's ``simulator`` column) that
-#: answer at once and read no reply delay; ``scaffold`` writes them no delays.
-ANSWERS_AT_ONCE = frozenset({"mqtt", "snmp"})
+#: The simulator server classes that answer at once and read no reply delay;
+#: ``scaffold`` writes their skeletons no delays.
+ANSWERS_AT_ONCE = frozenset({"MQTTSimulator", "SNMPSimulator"})
 
 #: The delays key that sets it, then the older name read in its place.
 REPLY_DELAY_KEY = "command_response"

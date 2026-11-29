@@ -169,7 +169,7 @@ def generate_skeleton(info: dict, driver_stem: str) -> str:
     traits = transport_traits(transport)
     framed = traits is None or traits.line_form == "raw"
     delimiter_block = _delimiter_block(info) if framed else ""
-    delays_block = _delays_block(traits.simulator if traits is not None else "tcp")
+    delays_block = _delays_block(base_class)
 
     child_block = _child_entity_block(info)
     checks = [
@@ -236,10 +236,10 @@ def _delimiter_block(info: dict) -> str:
     )
 
 
-def _delays_block(server: str) -> str:
+def _delays_block(server_class: str) -> str:
     """The SIMULATOR_INFO reply delay at the simulator's default, for a server
     that waits one (``reply_delay``); none for one that answers at once."""
-    if server in ANSWERS_AT_ONCE:
+    if server_class in ANSWERS_AT_ONCE:
         return ""
     return (
         '        "delays": {\n'
