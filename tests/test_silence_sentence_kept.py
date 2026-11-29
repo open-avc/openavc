@@ -93,7 +93,11 @@ def _dropped_widget(manager, core, port):
     state, events = core
     config = {"host": "127.0.0.1", "port": port}
     driver = AcmeWebWidgetDriver("widget", config, state, events)
+    # What the drop leaves for the next attempt (_drop_stopped_answering;
+    # the attempt clears the fault itself), set here without the disconnect
+    # handler, which would start a reconnect of its own beside the test's.
     driver._silence_verdict = ConnectionFault(NO_RESPONSE, STOPPED)
+    driver._dropped_for_silence = True
     manager._devices["widget"] = driver
     manager._device_configs["widget"] = {
         "id": "widget", "driver": AcmeWebWidgetDriver.DRIVER_INFO["id"], "config": config,

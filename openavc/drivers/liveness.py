@@ -1,10 +1,12 @@
 """Liveness: the probe that asks a connected device whether it is still there,
 and the hold that keeps a device offline until it answers again.
 
-Two checks decide that a device has stopped answering: the liveness probe
-here, and the poll loop's silence check (drivers/polling.py). Either one
-drops the connection as ``no_response`` and records the verdict
-(``_dropped_for_silence``, ``_silence_verdict``). The automatic reconnect
+Three checks decide that a device has stopped answering: the liveness probe
+here, and the poll loop's failed polls and silence check
+(drivers/polling.py). Each drops the connection as ``no_response`` through
+THE transition for it, ``_drop_stopped_answering``, which records the
+verdict (``_silence_verdict``) and the mark the reconnect reads
+(``_dropped_for_silence``). The automatic reconnect
 (core/device_reconnect.py) then sets ``_hold_next_connect``, and connect()
 brings the next connection up *held*: sends, polls and probes run as usual,
 but ``connected`` and ``device.connected.<id>`` wait for the first poll or
@@ -14,6 +16,12 @@ flickers.
 
 The rules worth knowing before changing anything here:
 
+* A hold starts in one place: ``_drop_stopped_answering`` sets the reason,
+  the same reason as the verdict, and the reconnect's mark together, before
+  the disconnect handler runs, so whatever it starts reads them. An answer
+  ends it (``_announce_held``), as do a deliberate disconnect and a
+  connection that comes up unheld. A driver's own ``_force_disconnect`` is
+  not a start: it is a plain drop, with a reason that lasts one attempt.
 * Overriding ``_liveness_probe`` is the whole opt-in (``_health_enabled``).
   A driver that supplies one turns the poll loop's silence check off, so the
   probe alone decides.
@@ -22,7 +30,9 @@ The rules worth knowing before changing anything here:
   typed ``auth_failed`` drops it on the first one, because asking again is
   what trips a device's lockout.
 * A held connection is probed at once, waits up to ``HEALTH_INTERVAL_S``
-  for the answer, and logs its misses at debug: it is shown offline already.
+  for the answer, and logs its missed probes and failed polls at debug, and
+  the drop they lead to at info (_miss_log, _say_drop): it is shown offline
+  already.
 
 ``LivenessWatch`` is a mixin that ``BaseDriver`` inherits, so every name stays
 on the driver object: drivers override ``_liveness_probe``, ``_liveness_held``
@@ -47,6 +57,7 @@ from openavc.core.connection_fault import (
     AUTH_FAILED,
     NO_RESPONSE,
     ConnectionFault,
+    default_fault_message,
     typed_fault_from_exc,
 )
 from openavc.core.event_bus import detach_emit_chain
@@ -334,10 +345,7 @@ class LivenessWatch:
             # went out, however much of it the wait used.
             probe.wait = max(0.0, probe.interval - (time.monotonic() - probe.started))
         why = _probe_miss_reason(exc, probe.deadline)
-        # A held device is already shown offline: its misses are
-        # expected, and a device that stays down for hours would
-        # otherwise warn twice on every retry.
-        say, restarting = (log.debug, "") if self._held else self._silence_log()
+        say, restarting = self._miss_log()
         say(
             f"[{self.device_id}] Liveness probe failed "
             f"({self._health_failures}/{probe.max_failures}): {why}{restarting}"
@@ -351,23 +359,16 @@ class LivenessWatch:
         """Drop a connection whose device stopped answering the liveness
         probe, as ``no_response``. The automatic reconnect then holds it
         offline until a probe is answered (connect(), _announce_held)."""
-        if self._held:
-            log.info(
-                f"[{self.device_id}] Still no answer to the "
-                f"liveness probe; closing the connection to "
-                f"try again"
-            )
-        else:
-            say, restarting = self._silence_log()
-            say(
-                f"[{self.device_id}] Device stopped answering "
-                f"liveness probes; disconnecting{restarting}"
-            )
-        self._dropped_for_silence = True
-        self._force_disconnect(
-            NO_RESPONSE, self._probe_fault_message()
+        self._say_drop(
+            "Device stopped answering liveness probes; disconnecting",
+            "Still no answer to the liveness probe; closing the connection "
+            "to try again",
         )
-        self._silence_verdict = self._last_fault
+        # Called from inside the health loop: the drop's cleanup would
+        # otherwise cancel the still-running loop out from under it.
+        self._health_task = None
+        message = self._probe_fault_message() or default_fault_message(NO_RESPONSE)
+        self._drop_stopped_answering(ConnectionFault(NO_RESPONSE, message))
 
     def _probe_fault_message(self) -> str:
         """What the card says when the liveness probe takes the device
@@ -387,6 +388,25 @@ class LivenessWatch:
         if left is None:
             return log.warning, ""
         return log.info, f"; the device is restarting ({left} s left)"
+
+    def _miss_log(self) -> tuple[Callable[..., None], str]:
+        """How one missed probe or failed poll is logged: at debug on a held
+        connection, which is shown offline already (a device that stays down
+        for hours would otherwise warn on every retry), else as
+        _silence_log says."""
+        if self._held:
+            return log.debug, ""
+        return self._silence_log()
+
+    def _say_drop(self, said: str, said_again: str) -> None:
+        """Log the drop that missed probes or polls lead to: ``said_again``
+        at info on a held connection, else ``said`` as _silence_log says,
+        with what it adds."""
+        if self._held:
+            log.info(f"[{self.device_id}] {said_again}")
+            return
+        say, restarting = self._silence_log()
+        say(f"[{self.device_id}] {said}{restarting}")
 
     def _refused_credential(self, exc: BaseException) -> ConnectionFault | None:
         """The typed ``auth_failed`` fault ``exc`` carries, or None.
@@ -425,6 +445,17 @@ class LivenessWatch:
         waiter = self._answer_waiter
         if waiter is not None and not waiter.done():
             waiter.set_result(answered)
+
+    def _drop_stopped_answering(self, fault: ConnectionFault) -> None:
+        """Drop a connection whose device stopped answering, as ``fault``:
+        the drop's reason, and the verdict kept until the device answers,
+        with the mark from which the automatic reconnect holds its next
+        connection offline until then (connect(), _announce_held). The
+        caller has logged why (_say_drop)."""
+        self._last_fault = fault
+        self._silence_verdict = fault
+        self._dropped_for_silence = True
+        self._handle_transport_disconnect()
 
     async def _announce_held(self) -> None:
         """A held connection's device answered a poll or a liveness probe:

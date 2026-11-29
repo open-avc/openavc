@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from openavc.core.connection_fault import NO_RESPONSE
+from openavc.core.connection_fault import CONNECTION_REFUSED, NO_RESPONSE
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
@@ -713,6 +713,87 @@ def test_a_limit_of_one_poll_is_said_as_one_poll(caplog) -> None:
     assert drv._failed_polls_fault(2, None).message == (
         "The device stopped answering: 2 polls in a row failed."
     )
+
+
+# --- The three drops for a device that stopped answering ---
+
+
+def _three_failed_polls(drv: _AcmeWidget) -> None:
+    drv._drop_for_failed_polls(_PollWatch(max_missed=3, watching=False, reading=False, dry_polls=3))
+
+
+def _three_silent_polls(drv: _AcmeWidget) -> None:
+    drv._drop_for_silence(3)
+
+
+def _unanswered_probes(drv: _AcmeWidget) -> None:
+    drv._drop_for_unanswered_probes()
+
+
+_STOPPED_ANSWERING = [_three_failed_polls, _three_silent_polls, _unanswered_probes]
+_STOPPED_ANSWERING_IDS = ["failed polls", "silent polls", "unanswered probes"]
+
+
+@pytest.mark.parametrize("drop", _STOPPED_ANSWERING, ids=_STOPPED_ANSWERING_IDS)
+def test_every_drop_for_a_device_that_stopped_answering_holds_the_next_reconnect(drop) -> None:
+    """Each check that decides the device stopped answering leaves the same
+    three things, in place before the disconnect handler runs: the fault,
+    the same fault kept as the verdict, and the mark the automatic reconnect
+    reads to hold its next connection until the device answers."""
+    drv = _widget()
+    seen: list[tuple[Any, Any, bool]] = []
+    drv._handle_transport_disconnect = lambda: seen.append(
+        (drv._last_fault, drv._silence_verdict, drv._dropped_for_silence)
+    )
+    drop(drv)
+    assert len(seen) == 1
+    fault, verdict, hold = seen[0]
+    assert fault is not None and fault.code == NO_RESPONSE
+    assert verdict is fault
+    assert hold is True
+    assert (drv._last_fault, drv._silence_verdict, drv._dropped_for_silence) == seen[0]
+
+
+def test_failed_polls_that_say_something_else_are_a_plain_drop() -> None:
+    """Polls that failed because the port refused the connection did not
+    find a device that stopped answering: no verdict, and the reconnect is
+    an ordinary one."""
+    drv = _widget()
+    drv._handle_transport_disconnect = lambda: None
+    watch = _PollWatch(max_missed=3, watching=False, reading=False, dry_polls=3)
+    watch.last_exc = ConnectionRefusedError(61, "Connection refused")
+    drv._drop_for_failed_polls(watch)
+    assert drv._last_fault.code == CONNECTION_REFUSED
+    assert drv._silence_verdict is None
+    assert drv._dropped_for_silence is False
+
+
+async def test_a_held_connections_failed_polls_log_no_warning(caplog) -> None:
+    """A held device is shown offline already: polls that fail on it, and
+    the drop they lead to, are expected, and a device that stays down for
+    hours would otherwise warn on every retry."""
+    caplog.set_level(logging.DEBUG, logger=_LOGGER)
+    drv = _widget()
+    drv._held = True
+    drv._handle_transport_disconnect = lambda: None
+
+    async def poll() -> None:
+        raise TimeoutError("no reply")
+
+    drv.poll = poll
+    watch = _PollWatch(max_missed=2, watching=False, reading=False)
+    for _ in range(2):
+        await drv._poll_once(watch, ())
+    drv._drop_for_failed_polls(watch)
+    assert _messages(caplog, logging.WARNING) == []
+    assert _messages(caplog, logging.DEBUG) == [
+        "[acme1] Poll failed (connection): no reply",
+        "[acme1] Poll failed (connection): no reply",
+    ]
+    assert _messages(caplog, logging.INFO) == [
+        "[acme1] Still no response for 2 polls in a row; closing the "
+        "connection to try again",
+    ]
 
 
 async def _answering_device():

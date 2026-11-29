@@ -9,14 +9,18 @@ Every cycle is judged three ways:
   it raises is a device that is reachable and misbehaving: logged and
   emitted as ``device.error``, never counted. A typed ``auth_failed`` drops
   the connection on the first one, because asking again is what trips a
-  device's lockout.
+  device's lockout. Polls that failed with no answer (``no_response``) are
+  a device that stopped answering, dropped as silence is, so the automatic
+  reconnect holds the next connection the same way; any other cause (a
+  refused port) is a plain drop.
 * **Silence** (_watches_for_silence). A fire-and-forget poll over a byte
   stream returns as soon as its bytes are written, so a peer that accepts
   the connection and never answers would read connected for as long as the
   socket stays open. ``max_missed_polls`` polls in a row that sent something
   and heard nothing back drop it as ``no_response``, and the automatic
   reconnect then holds the device offline until it answers
-  (drivers/liveness.py).
+  (drivers/liveness.py). Both drops for a device that stopped answering go
+  through ``_drop_stopped_answering`` (drivers/liveness.py).
 * **Unread replies** (_parsed_count). Something that answers every poll in
   its own language is not silent: ``max_missed_polls`` cycles in a row that
   brought replies and had none read put a warning in the log and a sentence
@@ -39,9 +43,9 @@ host this needs ``DRIVER_INFO``, ``LAST_ERROR_PROPERTY``, ``device_id``,
 ``_last_error_writes``, ``_last_poll_started_at``, ``_connect_began_at``,
 ``poll()``, ``set_state()``, ``get_state()``, ``_effective_transport()``,
 ``_reads_replies()`` and ``_handle_transport_disconnect()`` (BaseDriver), and
-``_held``, ``_last_fault``, ``_silence_verdict``, ``_dropped_for_silence``,
-``_health_enabled()``, ``_announce_held()`` and ``_refused_credential()``
-(drivers/liveness.py).
+``_held``, ``_last_fault``, ``_health_enabled()``, ``_announce_held()``,
+``_refused_credential()``, ``_miss_log()``, ``_say_drop()`` and
+``_drop_stopped_answering()`` (drivers/liveness.py).
 """
 
 from __future__ import annotations
@@ -370,12 +374,12 @@ class PollLoop:
         except (ConnectionError, TimeoutError, OSError) as exc:
             if self._poll_refused_credential(exc):
                 return True
-            say, restarting = self._silence_log()
+            say, restarting = self._miss_log()
             say(f"[{self.device_id}] Poll failed (connection): {exc}{restarting}")
             watch.dry_polls += 1
             watch.last_exc = exc
         except httpx_errors as exc:
-            say, restarting = self._silence_log()
+            say, restarting = self._miss_log()
             say(f"[{self.device_id}] Poll failed (HTTP): {exc}{restarting}")
             watch.dry_polls += 1
             watch.last_exc = exc
@@ -464,16 +468,21 @@ class PollLoop:
     # --- Failed polls ---
 
     def _drop_for_failed_polls(self, watch: _PollWatch) -> None:
-        """Drop the connection after ``max_missed_polls`` failed polls in a row."""
-        say, restarting = self._silence_log()
-        say(
-            f"[{self.device_id}] No response for "
-            f"{_polls_in_a_row(watch.dry_polls)} — marking disconnected{restarting}"
+        """Drop the connection after ``max_missed_polls`` failed polls in a
+        row. Failed with no answer (``no_response``), it is a device that
+        stopped answering, and the automatic reconnect holds the next
+        connection until it answers (_drop_stopped_answering); any other
+        cause is a plain drop."""
+        polls = _polls_in_a_row(watch.dry_polls)
+        self._say_drop(
+            f"No response for {polls} — marking disconnected",
+            f"Still no response for {polls}; closing the connection to try again",
         )
         fault = self._failed_polls_fault(watch.dry_polls, watch.last_exc)
-        self._last_fault = fault
         if fault.code == NO_RESPONSE:
-            self._silence_verdict = fault
+            self._drop_stopped_answering(fault)
+            return
+        self._last_fault = fault
         self._handle_transport_disconnect()
 
     def _failed_polls_fault(
@@ -608,23 +617,13 @@ class PollLoop:
         """Drop a connection whose polls drew no answer, as ``no_response``.
         The automatic reconnect then holds the device offline until it
         answers (connect(), _announce_held)."""
-        if self._held:
-            log.info(
-                f"[{self.device_id}] Still nothing back from "
-                f"{cycles} poll cycles; closing the "
-                f"connection to try again"
-            )
-        else:
-            say, restarting = self._silence_log()
-            say(
-                f"[{self.device_id}] Nothing came back from "
-                f"{cycles} poll cycles in a row; marking "
-                f"disconnected{restarting}"
-            )
-        self._last_fault = self._silence_fault(cycles)
-        self._silence_verdict = self._last_fault
-        self._dropped_for_silence = True
-        self._handle_transport_disconnect()
+        self._say_drop(
+            f"Nothing came back from {cycles} poll cycles in a row; marking "
+            f"disconnected",
+            f"Still nothing back from {cycles} poll cycles; closing the "
+            f"connection to try again",
+        )
+        self._drop_stopped_answering(self._silence_fault(cycles))
 
     # --- Unread replies (something answers that the driver does not read) ---
 

@@ -20,9 +20,10 @@ The rules worth knowing before changing anything here:
   cancelled, and the connect fails at once with the transport's own words.
   No disconnect is emitted for a connection that never came up.
 * A held connection (the reconnect asks for one after the device stopped
-  answering, drivers/liveness.py) is up but not announced: ``connected`` and
-  its event wait for the device's first answer, and when it comes down
-  nothing is emitted; the reconnect loop waiting on it is told instead.
+  answering, drivers/liveness.py's ``_drop_stopped_answering``) is up but
+  not announced: ``connected`` and its event wait for the device's first
+  answer, and when it comes down nothing is emitted; the reconnect loop
+  waiting on it is told instead.
 * THE session scope: what ends a driver's own work. A task a driver spawns
   for its connection (``spawn_task``) is ended by every close of that
   connection: a drop, a disconnect, a connect that fails or is ended, and
