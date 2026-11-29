@@ -7,6 +7,17 @@ import { byteWidthChoices, LENGTH_ENDIAN_CHOICES } from "./contractChoices";
  *  these is shown as its own choice. */
 const OFFERED_WIDTHS = byteWidthChoices([1, 2, 4]);
 
+/** The Length Field Size picker: the offered widths, and a loaded width
+ *  outside them as its own choice. */
+function LengthSizeSelect({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(parseInt(e.target.value))} style={{ width: "100%" }}>
+      {!OFFERED_WIDTHS.some((w) => w.value === value) && <option value={value}>{value} bytes</option>}
+      <ChoiceOptions choices={OFFERED_WIDTHS} />
+    </select>
+  );
+}
+
 interface SendFrameEditorProps {
   draft: DriverDefinition;
   onUpdate: (partial: Partial<DriverDefinition>) => void;
@@ -30,7 +41,6 @@ interface SendFrameEditorProps {
 export function SendFrameEditor({ draft, onUpdate }: SendFrameEditorProps) {
   const sf = draft.send_frame ?? null;
   const enabled = sf !== null;
-  const lengthSize = (sf?.length_size as number | undefined) ?? 4;
 
   const labelStyle: React.CSSProperties = {
     display: "block",
@@ -136,16 +146,10 @@ export function SendFrameEditor({ draft, onUpdate }: SendFrameEditorProps) {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-md)" }}>
             <div>
               <label style={labelStyle}>Length Field Size (bytes)</label>
-              <select
-                value={lengthSize}
-                onChange={(e) => update({ length_size: parseInt(e.target.value) })}
-                style={{ width: "100%" }}
-              >
-                {!OFFERED_WIDTHS.some((w) => w.value === lengthSize) && (
-                  <option value={lengthSize}>{lengthSize} bytes</option>
-                )}
-                <ChoiceOptions choices={OFFERED_WIDTHS} />
-              </select>
+              <LengthSizeSelect
+                value={(sf.length_size as number | undefined) ?? 4}
+                onChange={(length_size) => update({ length_size })}
+              />
               <div style={helpStyle}>
                 Width of the computed data-length field. eISCP uses 4.
               </div>
