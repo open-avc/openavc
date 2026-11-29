@@ -3213,7 +3213,7 @@
       "r@data-element-id": "v_empty",
       "r@aria-label": "Empty",
       "r@data-element-type": "button",
-      "r@style": "position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
+      "r@style": "position: absolute; left: 20%; top: 1%; width: 18%; height: 17%; display: none;",
       "r#": "Empty"
      },
      "t_after": {

@@ -40,6 +40,8 @@ from openavc.core.condition_eval import (
     OPERATOR_ALIASES,
     DECIDE,
     SURFACE,
+    block_conditions,
+    condition_keys,
     eval_operator,
     match_key,
     value_words,
@@ -54,6 +56,7 @@ CORPUS_PATH = OPENAVC_ROOT / "tests" / "fixtures" / "condition_parity_cases.json
 CORPUS = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
 CASES = CORPUS["cases"]
 KEYS = CORPUS["keys"]
+BLOCKS = CORPUS["blocks"]
 
 #: Every spelling the rule takes: its own eight and the aliases onto them.
 RULE_SPELLINGS = {"eq", "ne", "gt", "lt", "gte", "lte", "truthy", "falsy"} | set(OPERATOR_ALIASES)
@@ -105,6 +108,7 @@ def panel_answers() -> dict:
         "pairs": [[actual, target] for _name, actual, target in PAIRS],
         "cases": [{"op": c["op"], "actual": c["actual"], "target": c["target"]} for c in CASES],
         "keys": [{"keys": c["keys"], "reading": c["reading"]} for c in KEYS],
+        "blocks": [{"block": c["block"], "state": c["state"]} for c in BLOCKS],
     })
     proc = subprocess.run(
         ["node", str(HARNESS), str(PANEL_JS)],
@@ -202,3 +206,31 @@ def test_visible_when_holds_and_fails_under_every_operator(panel_answers: dict) 
 def test_a_list_row_whose_value_is_zero_lights(panel_answers: dict) -> None:
     """Readings 0, "0" and a blank, against rows 0 and 1: 0 lights for both spellings of it, never for a blank."""
     assert panel_answers["zeroRow"] == {"atDraw": [[0], [0], []], "afterReading": [[0], [0], []]}
+
+
+@pytest.mark.parametrize("mode", [DECIDE, SURFACE])
+def test_the_panel_s_copy_reads_every_block_as_the_rule(panel_answers: dict, mode: str) -> None:
+    """Both groups, a key beside one, a group that asks nothing: every part present holds."""
+    got = panel_answers["blocks"]["decide" if mode == DECIDE else "surface"]
+    differ = [
+        case["name"] for case, answer in zip(BLOCKS, got, strict=True)
+        if answer is not _expected_in(case, mode)
+    ]
+    assert differ == []
+
+
+def test_visible_when_reads_every_block_in_the_surface_mode(panel_answers: dict) -> None:
+    differ = [
+        case["name"] for case, answer in zip(BLOCKS, panel_answers["blocks"]["visibleWhen"], strict=True)
+        if answer is not _expected_in(case, SURFACE)
+    ]
+    assert differ == []
+
+
+def test_a_control_is_drawn_again_when_any_part_of_its_block_changes(panel_answers: dict) -> None:
+    """The keys of every part, the hidden group's and the block's own key's too."""
+    want = [
+        sorted({key for c in block_conditions(case["block"]) if isinstance(c, dict) for key in condition_keys(c)})
+        for case in BLOCKS
+    ]
+    assert [sorted(keys) for keys in panel_answers["blocks"]["redrawKeys"]] == want

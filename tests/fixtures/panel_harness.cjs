@@ -14935,8 +14935,8 @@ const VISIBILITY_CASES = {
         steps: READINGS.map((v) => snapshot({ 'var.v': v })),
     },
     // `all` holds when every condition does, `any` when one does; a block with
-    // both is read as `all`'s conditions under `any`'s rule; an empty block;
-    // conditions with no key, or no operator.
+    // both holds when both do; an empty group asks nothing, so the block is a
+    // condition with no key; conditions with no key, or no operator.
     blocks: {
         ...VISIBLE,
         ui: onePage('blocks', [

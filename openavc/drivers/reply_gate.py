@@ -3,23 +3,26 @@ reply now, judged against the state store.
 
 The rules worth knowing before changing anything here:
 
-* **The gate** is one ``{key, operator, value}`` condition, or an ``all:``
-  (every one holds) or ``any:`` (one holds) list of them: the shape a driver
-  action's ``visible_when`` takes. ``operator`` defaults to ``eq`` and is
-  judged by ``eval_operator``, the macro and trigger conditions' own.
+* **The gate** is a condition block, the shape a driver action's
+  ``visible_when`` takes: one ``{key, operator, value}`` condition, or an
+  ``all:`` group (every one holds), an ``any:`` group (one holds) or both,
+  with or without a key of its own beside them. What a block means is
+  ``condition_eval.block_holds``'s, THE rule the panel and the IDE copy:
+  every part present holds. ``operator`` defaults to ``eq`` and is judged by
+  ``eval_operator``, the macro and trigger conditions' own.
 * **A key** that is a bare name is this device's own state variable, which
   is what an author writing ``key: examx_mode`` means. One that already
   carries a namespace (``var.``, ``device.<other>.`` and the rest of
   ``VALID_KEY_PREFIXES``) is read as written, after ``$id`` becomes this
   device's id, as in ``visible_when``. Where a driver is written, a bare
   key naming no declared variable is refused (``reply_name_checks``).
-* **A malformed gate opens rather than closes**: a condition with no key or
-  naming an operator nobody knows (a device's own reply rows reach here
-  unchecked), a group whose items are none of them objects. A driver whose condition is
+* **A malformed gate opens rather than closes**: a condition with no key,
+  or one naming an operator nobody knows (a device's own reply rows and a
+  key beside a group reach here unchecked). A driver whose condition is
   nonsense reports what it always reported, rather than going silent on the
-  one state variable somebody was watching. A group that is empty or not a
-  list is not read at all, so the next one (or the gate as a single
-  condition) decides; ``all`` is read before ``any``.
+  one state variable somebody was watching. A group with no condition in it
+  (empty, not a list, or none of its items objects) asks nothing, so the
+  rest of the gate decides (``block_holds``).
 * **No gate** opens, and is answered first: it is nearly every rule.
 
 ``gate_open`` is the gate's reading of the shape, a leaf judged by the
@@ -34,9 +37,10 @@ own (``query_entries``).
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable, Mapping
+from typing import Any
 
-from openavc.core.condition_eval import UnknownOperator, eval_operator
+from openavc.core.condition_eval import UnknownOperator, block_holds, eval_operator
 from openavc.core.state_store import VALID_KEY_PREFIXES
 
 
@@ -54,22 +58,14 @@ def gate_open(
     condition: dict[str, Any] | None, holds: Callable[[dict[str, Any]], bool]
 ) -> bool:
     """Whether an ``only_when:`` gate is open, ``holds`` judging each
-    ``{key, operator, value}`` leaf: no gate opens, an ``all:`` group (read
-    first) holds when every leaf does, an ``any:`` group when one does, a
-    group with no object in it opens, and anything else is one leaf."""
+    ``{key, operator, value}`` leaf: no gate opens, and any other is a
+    condition block, open when every part present holds (``block_holds``)."""
     if not condition:
         return True
-    for group_key, require_all in (("all", True), ("any", False)):
-        group = condition.get(group_key)
-        if isinstance(group, list) and group:
-            results = [holds(c) for c in group if isinstance(c, dict)]
-            if not results:
-                return True
-            return all(results) if require_all else any(results)
-    return holds(condition)
+    return block_holds(condition, holds)
 
 
-def leaf_holds(cond: dict[str, Any], reading: Callable[[str], Any]) -> bool:
+def leaf_holds(cond: Mapping[str, Any], reading: Callable[[str], Any]) -> bool:
     """One ``{key, operator, value}`` leaf, ``reading`` giving what its key
     holds (the key as written): a leaf with no key, or naming an operator
     nobody knows, holds, and the operator defaults to ``eq``."""

@@ -26,6 +26,8 @@ from openavc.core.condition_eval import (
     DECIDE,
     MODES,
     SURFACE,
+    block_conditions,
+    block_holds,
     eval_operator,
     match_key,
 )
@@ -35,6 +37,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "condition_parity_cases.json"
 CORPUS = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
 CASES = CORPUS["cases"]
 KEYS = CORPUS["keys"]
+BLOCKS = CORPUS["blocks"]
 OPERATORS = ("eq", "ne", "gt", "lt", "gte", "lte", "truthy", "falsy")
 
 
@@ -108,3 +111,37 @@ def test_every_operator_comes_out_both_ways():
 def test_every_alias_is_in_the_corpus():
     used = {c["op"] for c in NAMED}
     assert set(OPERATOR_ALIASES) <= used
+
+
+def block_answer(case: dict, mode: str) -> bool:
+    """A block case judged the way the corpus says: each condition in it by the
+    rule, against the case's state, ``eq`` when it names no operator."""
+    state = case["state"]
+
+    def holds(condition) -> bool:
+        return eval_operator(condition.get("operator") or "eq", state.get(condition.get("key")), condition.get("value"), mode)
+
+    return block_holds(case["block"], holds)
+
+
+@pytest.mark.parametrize("mode", [DECIDE, SURFACE])
+@pytest.mark.parametrize("case", BLOCKS, ids=[c["name"] for c in BLOCKS])
+def test_block_case(case, mode):
+    assert block_answer(case, mode) is expected_in(case, mode)
+
+
+def test_every_part_of_a_block_is_read_for_its_keys():
+    block = {"key": "power", "value": "on", "all": [{"key": "input", "value": "hdmi"}, "x"], "any": [{"key": "level"}]}
+    assert [c.get("key") for c in block_conditions(block)] == ["power", "input", "level"]
+    assert block_conditions({"key": "power"}) == [{"key": "power"}]
+    assert block_conditions({"all": [], "key": "power"}) == [{"all": [], "key": "power"}]
+
+
+def test_the_blocks_reach_every_part():
+    """Both groups together, a key beside each, a group that asks nothing and a
+    surface answer: the shapes every copy has to read alike."""
+    shapes = {(("key" in c["block"]) and bool(c["block"].get("key")), "all" in c["block"], "any" in c["block"]) for c in BLOCKS}
+    assert {(False, True, True), (True, True, False), (True, False, True), (True, True, True)} <= shapes
+    assert any(c["block"].get("all") == [] or c["block"].get("any") == [] for c in BLOCKS)
+    assert any("surface" in c and c["surface"] != c["expected"] for c in BLOCKS)
+    assert {c["expected"] for c in BLOCKS} == {True, False}

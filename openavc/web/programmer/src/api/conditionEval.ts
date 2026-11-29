@@ -1,7 +1,10 @@
 /**
  * The runtime's comparison of a reading with what an author wrote, for a
  * screen that judges a condition without the server: the trigger editor's
- * "Evaluated now" and the page reviews.
+ * "Evaluated now", the page reviews and a driver action's visibility on the
+ * device page (views/devices/actionVisibility.ts). A block of conditions
+ * (`all`, `any`, both, a key beside them) is read by `blockHolds`: every part
+ * present holds, over the corpus's `blocks`.
  *
  * Mirrors openavc/core/condition_eval.py, THE rule, which macros, triggers
  * and the server's panel press ask; the panel's own copy is
@@ -204,6 +207,53 @@ export function conditionKeys(condition: { key?: unknown; value?: unknown }): st
   const named = referencedKey(condition.value);
   if (named && !keys.includes(named)) keys.push(named);
   return keys;
+}
+
+/** One condition of a block, as `blockHolds` hands it to its judge. */
+export type BlockCondition = Record<string, unknown>;
+
+/** A block's groups, in the order they are read: `all` holds when every
+ *  condition in it does, `any` when at least one does (`BLOCK_GROUPS`). */
+type Judge = (condition: BlockCondition) => boolean;
+const BLOCK_GROUPS = [
+  ["all", (conditions: BlockCondition[], holds: Judge) => conditions.every(holds)],
+  ["any", (conditions: BlockCondition[], holds: Judge) => conditions.some(holds)],
+] as const;
+
+/** The conditions in one group: the objects in it, when it is a list. */
+function groupConditions(group: unknown): BlockCondition[] {
+  if (!Array.isArray(group)) return [];
+  return group.filter((item): item is BlockCondition => item !== null && typeof item === "object" && !Array.isArray(item));
+}
+
+/** Whether a block with a group names a key of its own beside it. */
+function hasOwnCondition(block: BlockCondition): boolean {
+  return block.key !== undefined && block.key !== null && block.key !== "";
+}
+
+/** Whether a condition block (a control's or a driver action's
+ *  `visible_when`, a reply rule's `only_when`) holds, `holds` judging each
+ *  `{key, operator, value}` in it: every part present holds, the block's own
+ *  key's comparison, each condition in `all` and at least one in `any`. A
+ *  group counts when it is a list holding a condition, anything else in it
+ *  passed over; a block with no group is one condition `holds` decides.
+ *  `block_holds` in condition_eval.py, over the corpus's `blocks`. */
+export function blockHolds(block: BlockCondition, holds: Judge): boolean {
+  const groups = BLOCK_GROUPS
+    .map(([name, combine]) => [combine, groupConditions(block[name])] as const)
+    .filter(([, conditions]) => conditions.length > 0);
+  if (groups.length === 0) return holds(block);
+  if (hasOwnCondition(block) && !holds(block)) return false;
+  return groups.every(([combine, conditions]) => combine(conditions, holds));
+}
+
+/** Every condition `blockHolds` reads in a block, in its order: the block
+ *  itself when it has no group; else its own key's condition when it names
+ *  one, then each in `all`, then each in `any` (`block_conditions`). */
+export function blockConditions(block: BlockCondition): BlockCondition[] {
+  const grouped = BLOCK_GROUPS.flatMap(([name]) => groupConditions(block[name]));
+  if (grouped.length === 0) return [block];
+  return [...(hasOwnCondition(block) ? [block] : []), ...grouped];
 }
 
 /** What a condition's value reads as when the key it names holds nothing: a

@@ -5,8 +5,8 @@ driver class carries: what each one does today, pinned.
 
 * The gate: which state key a condition reads (a bare name, ``$id``, a key
   that already names a namespace), the default operator, the ``all:`` /
-  ``any:`` groups and which is read first, and each malformed shape, which
-  opens.
+  ``any:`` groups and a key beside them (every part has to hold), and each
+  malformed shape, which opens.
 * The side sends: which commands take them, what reaches the bridge's
   emitter and the datagram (host, port, broadcast, bytes), the parameters'
   wire values and their precedence, the MAC's precedence, and each refusal.
@@ -149,12 +149,15 @@ def test_all_needs_every_condition_and_any_needs_one() -> None:
     assert drv._rule_applies({"any": [no, no]}) is False
 
 
-def test_all_is_read_before_any() -> None:
+def test_both_groups_and_a_key_beside_them_have_to_hold() -> None:
     drv = _gate_driver(mode="a")
     yes = {"key": "mode", "value": "a"}
     no = {"key": "mode", "value": "b"}
     assert drv._rule_applies({"all": [no], "any": [yes]}) is False
-    assert drv._rule_applies({"all": [yes], "any": [no]}) is True
+    assert drv._rule_applies({"all": [yes], "any": [no]}) is False
+    assert drv._rule_applies({"all": [yes], "any": [no, yes]}) is True
+    assert drv._rule_applies({**no, "all": [yes]}) is False
+    assert drv._rule_applies({**yes, "any": [yes]}) is True
 
 
 def test_an_empty_group_is_not_read_and_the_next_one_decides() -> None:

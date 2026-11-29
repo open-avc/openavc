@@ -155,10 +155,37 @@ async def test_a_malformed_gate_opens_rather_than_closing() -> None:
     assert _audio_source(drv) == 4
 
 
+MODE_2 = {"key": "audio_mode", "operator": "equals", "value": "2"}
+MODE_9 = {"key": "audio_mode", "operator": "equals", "value": "9"}
+MODE_ABOVE_1 = {"key": "audio_mode", "operator": "gt", "value": 1}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("gate", "applies"),
+    [
+        ({"all": [MODE_2], "any": [MODE_9, MODE_ABOVE_1]}, True),
+        ({"all": [MODE_2], "any": [MODE_9]}, False),
+        ({"all": [MODE_9], "any": [MODE_2]}, False),
+        ({**MODE_2, "all": [MODE_ABOVE_1]}, True),
+        ({**MODE_9, "all": [MODE_ABOVE_1]}, False),
+        ({**MODE_9, "any": [MODE_2]}, False),
+    ],
+    ids=["both-groups-hold", "any-fails", "all-fails", "key-and-group-hold", "key-beside-all-fails", "key-beside-any-fails"],
+)
+async def test_a_gate_with_several_parts_applies_when_every_part_holds(gate: dict, applies: bool) -> None:
+    """Both groups, or a key beside a group: every part present has to hold
+    (the key's own comparison, each item of all, at least one item of any)."""
+    drv = _make_driver(_definition(gate))
+    await drv.on_data_received(b"MODE2\r\n")
+    await drv.on_data_received(b"AUDIO SRC 4\r\n")
+    assert _audio_source(drv) == (4 if applies else UNREPORTED)
+
+
 @pytest.mark.asyncio
 async def test_a_gate_naming_an_operator_nobody_knows_opens() -> None:
-    """A gate the checker never saw (a device's own reply rows) can name a
-    word that is no operator: it opens, as a gate with no key does, and the
+    """A gate the checker never saw (a device's own reply rows, a key beside
+    a group) can name a word that is no operator: it opens, as a gate with no key does, and the
     reply still reaches the rules after it."""
     definition = _definition({"key": "audio_mode", "operator": "sorta_equals", "value": "2"})
     definition["state_variables"]["fallback"] = {"type": "integer", "label": "Fallback"}

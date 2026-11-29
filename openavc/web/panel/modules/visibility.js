@@ -2,10 +2,12 @@
  * Whether a control is shown: its `visible_when`, read once when the control
  * is drawn and held against state on every pass.
  *
- * A `visible_when` is one condition, an `all:` block (every condition holds)
- * or an `any:` block (one does); a block naming both is read as `all`'s
- * conditions under `any`'s rule. A condition is `{ key, operator, value }`,
- * `eq` when it names no operator, and an operator nobody knows never holds.
+ * A `visible_when` is a condition block: one condition, or an `all:` group
+ * (every condition holds), an `any:` group (one does) or both, with or
+ * without a key of its own beside them, and it holds when every part present
+ * holds (`blockHolds` in modules/compare.js, the server's `block_holds`). A
+ * condition is `{ key, operator, value }`, `eq` when it names no operator,
+ * and an operator nobody knows never holds.
  *
  * How each operator compares is the server's rule (core/condition_eval.py),
  * through the panel's copy of it, modules/compare.js, in the surface mode: a
@@ -25,7 +27,7 @@
  */
 
 import {
-    OPERATOR_SPELLINGS, SURFACE, conditionKeys, evalOperator, readValue,
+    OPERATOR_SPELLINGS, SURFACE, blockConditions, blockHolds, conditionKeys, evalOperator, readValue,
 } from './compare.js';
 
 /** Each operator spelling a condition may use, and the operator it names. */
@@ -37,25 +39,20 @@ export function conditionHolds(op, actual, target) {
 }
 
 /**
- * The visibility a control's `visible_when` asks for: its conditions, whether
- * all or any must hold, and the keys they read (`_keys`, which say which
- * state changes draw it again). Null for a control with none.
+ * The visibility a control's `visible_when` asks for: its block, and the keys
+ * every part of it reads (`_keys`, which say which state changes draw it
+ * again). Null for a control with none.
  */
 export function visibilityOf(element) {
     const vw = element.bindings?.show?.visible_when;
     if (!vw) return null;
-    const conditions = vw.all || vw.any || [vw];
-    const mode = vw.any ? 'any' : 'all';
-    const keys = [...new Set(conditions.flatMap((c) => conditionKeys(c || {})))];
-    return { conditions, mode, _keys: keys };
+    const keys = [...new Set(blockConditions(vw).flatMap((c) => conditionKeys(c || {})))];
+    return { block: vw, _keys: keys };
 }
 
 /** Whether a control with this visibility is shown while state reads `state`. */
 export function isShown(visibility, state) {
-    const conditions = visibility.conditions || [];
     const read = (key) => state[key];
     const check = (cond) => evalOperator(cond.operator || 'eq', read(cond.key), readValue(cond.value, read), SURFACE);
-    return visibility.mode === 'any'
-        ? conditions.some(check)
-        : conditions.every(check);
+    return blockHolds(visibility.block, check);
 }

@@ -1,5 +1,5 @@
 {
-  "_comment": "The condition rule, answer for answer: tests/test_condition_parity.py runs it over openavc/core/condition_eval.py, conditionEval.test.ts over the IDE's mirror, tests/test_panel_condition_parity.py over the panel's (modules/compare.js) and every panel control that asks it. expected is what a reader that acts answers (a macro, a trigger); surface, where present, is what a reader that shows or hides answers instead (the panel, the page reviews); 'error' is an operator the rule refuses. keys: the key of an authored map a reading picks (exact, then apart from case, then as a boolean or number; null where none).",
+  "_comment": "The condition rule, answer for answer: tests/test_condition_parity.py runs it over openavc/core/condition_eval.py, conditionEval.test.ts over the IDE's mirror, tests/test_panel_condition_parity.py over the panel's (modules/compare.js) and every panel control that asks it. expected is what a reader that acts answers (a macro, a trigger); surface, where present, is what a reader that shows or hides answers instead (the panel, the page reviews); 'error' is an operator the rule refuses. keys: the key of an authored map a reading picks (exact, then apart from case, then as a boolean or number; null where none). blocks: a condition block (a control's or a driver action's visible_when, a reply rule's only_when) with the state it is judged against, each {key, operator, value} in it compared by the rule (operator eq when left out): every part present holds, the block's own key's comparison, each item of all and at least one item of any; a group counts when it is a list holding a condition, and anything else in it is passed over.",
   "cases": [
     {
       "name": "text equals regardless of case",
@@ -802,6 +802,641 @@
       ],
       "reading": false,
       "expected": "disabled"
+    }
+  ],
+  "blocks": [
+    {
+      "name": "one condition that holds",
+      "block": {
+        "key": "power",
+        "value": "on"
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "one condition that does not",
+      "block": {
+        "key": "power",
+        "value": "off"
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "every item of all holds",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "on"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          },
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "one item of all does not",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "on"
+          },
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "one item of any holds",
+      "block": {
+        "any": [
+          {
+            "key": "power",
+            "value": "off"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "no item of any holds",
+      "block": {
+        "any": [
+          {
+            "key": "power",
+            "value": "off"
+          },
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "both groups hold",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "on"
+          },
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "all holds but no item of any does",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "on"
+          },
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ],
+        "any": [
+          {
+            "key": "power",
+            "value": "off"
+          },
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "an item of any holds but all does not",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "on"
+          },
+          {
+            "key": "level",
+            "operator": "lt",
+            "value": 5
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "neither group holds",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "off"
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside all, both holding",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "all": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          },
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a key beside all that does not hold",
+      "block": {
+        "key": "power",
+        "value": "off",
+        "all": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          },
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside all holding, all not",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "all": [
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside any that does not hold",
+      "block": {
+        "key": "power",
+        "value": "off",
+        "any": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside any, both holding",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a key beside both groups, every part holding",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "all": [
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a key beside both groups, the key not holding",
+      "block": {
+        "key": "power",
+        "value": "off",
+        "all": [
+          {
+            "key": "level",
+            "operator": "gt",
+            "value": 5
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          },
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside a group, with an operator of its own",
+      "block": {
+        "key": "level",
+        "operator": "gte",
+        "value": 8,
+        "any": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a blank key beside a group is no part",
+      "block": {
+        "key": "",
+        "value": "on",
+        "all": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty group asks nothing, so the key decides",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "any": []
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty group beside one that does not hold",
+      "block": {
+        "all": [],
+        "any": [
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty all beside an any that holds",
+      "block": {
+        "all": [],
+        "any": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a group that is not a list asks nothing",
+      "block": {
+        "all": "power",
+        "any": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "an item that is not a condition is passed over",
+      "block": {
+        "all": [
+          "power",
+          null,
+          {
+            "key": "power",
+            "value": "on"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "a group with no condition in it asks nothing, so the key decides",
+      "block": {
+        "key": "power",
+        "value": "off",
+        "all": [
+          "power"
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "not equal before the device reports, in a group",
+      "block": {
+        "all": [
+          {
+            "key": "mute",
+            "operator": "ne",
+            "value": true
+          },
+          {
+            "key": "power",
+            "value": "on"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false,
+      "surface": true
+    },
+    {
+      "name": "not equal before the device reports, beside a group",
+      "block": {
+        "key": "mute",
+        "operator": "ne",
+        "value": true,
+        "any": [
+          {
+            "key": "input",
+            "value": "hdmi"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false,
+      "surface": true
+    },
+    {
+      "name": "equal before the device reports never holds",
+      "block": {
+        "any": [
+          {
+            "key": "mute",
+            "value": true
+          },
+          {
+            "key": "input",
+            "value": "usb"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": false
+    },
+    {
+      "name": "text compares apart from case in a group",
+      "block": {
+        "all": [
+          {
+            "key": "power",
+            "value": "ON"
+          }
+        ],
+        "any": [
+          {
+            "key": "input",
+            "value": "HDMI"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
     }
   ]
 }

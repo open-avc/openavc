@@ -27,10 +27,16 @@ The rule, in the order it is applied:
   what that key holds, one with no value being a reading that has not
   arrived (``read_value``, ``NOT_ARRIVED``; ``condition_keys`` are the keys a
   condition reads),
-  over ``tests/fixtures/condition_reference_cases.json`` in every copy.
+  over ``tests/fixtures/condition_reference_cases.json`` in every copy;
+- a block of conditions (a control's or a driver action's ``visible_when``,
+  a reply rule's ``only_when``) holds when every part present holds: its
+  own key's comparison, each condition in ``all`` and at least one in
+  ``any`` (``block_holds``; ``block_conditions`` are the conditions it
+  reads), over the corpus's ``blocks``.
 
 Copied twice, and nowhere else: ``conditionEval.ts`` in the Programmer (the
-trigger editor's "Evaluated now", the page reviews) and the panel's
+trigger editor's "Evaluated now", the page reviews, a driver action on the
+device page) and the panel's
 ``modules/compare.js``, both reading the words that mean true and false from
 files generated from ``drivers/truth_words`` (``types.gen.ts``,
 ``truth_words.gen.js``). All three run
@@ -314,6 +320,69 @@ def condition_keys(condition: Mapping[str, Any]) -> list[str]:
     if named and named not in keys:
         keys.append(named)
     return keys
+
+
+# --- a block of conditions --------------------------------------------------------
+
+#: A block's groups, in the order they are read: ``all`` holds when every
+#: condition in it does, ``any`` when at least one does.
+BLOCK_GROUPS: tuple[tuple[str, Callable[[Iterable[bool]], bool]], ...] = (
+    ("all", all),
+    ("any", any),
+)
+
+
+def _group_conditions(group: Any) -> list[Mapping[str, Any]]:
+    """The conditions in one group: the objects in it, when it is a list."""
+    if not isinstance(group, list):
+        return []
+    return [item for item in group if isinstance(item, Mapping)]
+
+
+def _own_condition(block: Mapping[str, Any]) -> bool:
+    """Whether a block with a group names a key of its own beside it."""
+    return block.get("key") not in (None, "")
+
+
+def block_holds(
+    block: Mapping[str, Any], holds: Callable[[Mapping[str, Any]], bool]
+) -> bool:
+    """Whether a condition block holds, ``holds`` judging each
+    ``{key, operator, value}`` condition in it: THE meaning of a block (a
+    control's or a driver action's ``visible_when``, a reply rule's
+    ``only_when``), which the panel's ``modules/compare.js`` and the IDE's
+    ``conditionEval.ts`` copy over the ``blocks`` of
+    ``tests/fixtures/condition_parity_cases.json``.
+
+    A block is one condition, or carries an ``all:`` group, an ``any:``
+    group or both, with or without a key of its own beside them, and holds
+    when every part present holds: the block's own key's comparison, each
+    condition in ``all`` and at least one in ``any``. A group counts when it
+    is a list holding a condition; anything else in it is passed over, and a
+    group with none asks nothing. A block with no group is one condition,
+    which ``holds`` decides, a key or none: what a malformed condition does
+    is the reader's own."""
+    groups = [
+        (combine, conditions)
+        for name, combine in BLOCK_GROUPS
+        if (conditions := _group_conditions(block.get(name)))
+    ]
+    if not groups:
+        return holds(block)
+    if _own_condition(block) and not holds(block):
+        return False
+    return all(combine(holds(c) for c in conditions) for combine, conditions in groups)
+
+
+def block_conditions(block: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Every condition ``block_holds`` reads in a block, in the order it reads
+    them: the block itself when it has no group; else its own key's
+    condition when it names one, then each condition in ``all``, then each in
+    ``any``. What a reader checks, and the keys whose change redraws it."""
+    groups = [c for name, _combine in BLOCK_GROUPS for c in _group_conditions(block.get(name))]
+    if not groups:
+        return [block]
+    return ([block] if _own_condition(block) else []) + groups
 
 
 def value_words(value: Any) -> str:

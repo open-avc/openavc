@@ -165,7 +165,7 @@ const NONE = '\u0000none';
         },
     };
 
-    const { pairs, cases, keys, references = [], reads = [] } = JSON.parse(readFileSync(0, 'utf8'));
+    const { pairs, cases, keys, references = [], reads = [], blocks = [] } = JSON.parse(readFileSync(0, 'utf8'));
     const out = { spellings: [...visibility.OPERATORS.keys()], picks: {} };
     for (const [name, matches] of Object.entries(matchers)) {
         out[name] = pairs.map(([actual, target]) => matches(actual, target));
@@ -214,6 +214,17 @@ const NONE = '\u0000none';
             const binding = visibility.visibilityOf({ bindings: { show: { visible_when: condition } } });
             return named ? availability.changeReaches({ binding }, [named], null) : null;
         }),
+    };
+    // A block case: each condition in it compared by the rule against the
+    // case's state, through the block reader and through a control's
+    // visible_when, which reads in the surface mode.
+    const leaf = (state, mode) => (c) => compare.evalOperator(c.operator || 'eq', state[c.key], c.value, mode);
+    const blockBinding = (block) => visibility.visibilityOf({ bindings: { show: { visible_when: block } } });
+    out.blocks = {
+        decide: blocks.map((c) => compare.blockHolds(c.block, leaf(c.state, compare.DECIDE))),
+        surface: blocks.map((c) => compare.blockHolds(c.block, leaf(c.state, compare.SURFACE))),
+        visibleWhen: blocks.map((c) => visibility.isShown(blockBinding(c.block), c.state)),
+        redrawKeys: blocks.map((c) => blockBinding(c.block)._keys),
     };
     process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })().catch((e) => {

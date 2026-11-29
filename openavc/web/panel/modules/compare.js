@@ -20,6 +20,10 @@
  * shown while `power != on` shows before the projector reports. The acting
  * mode is here too, held as the same data, so the corpus pins both.
  *
+ * A `visible_when` is a block of conditions, read by `blockHolds`: every part
+ * present holds (its own key's comparison, each condition in `all`, at least
+ * one in `any`), over the corpus's `blocks`.
+ *
  * A condition's value may name a key instead (`$var.wanted`): it is compared
  * with what that key holds, and a key with no value is a reading that has
  * not arrived (`readValue`, run over
@@ -154,6 +158,51 @@ export function conditionKeys(condition) {
     const named = referencedKey(condition.value);
     if (named && !keys.includes(named)) keys.push(named);
     return keys;
+}
+
+/** A block's groups, in the order they are read: `all` holds when every
+ *  condition in it does, `any` when at least one does. */
+const BLOCK_GROUPS = [
+    ['all', (conditions, holds) => conditions.every(holds)],
+    ['any', (conditions, holds) => conditions.some(holds)],
+];
+
+/** The conditions in one group: the objects in it, when it is a list. */
+function groupConditions(group) {
+    if (!Array.isArray(group)) return [];
+    return group.filter((item) => item !== null && typeof item === 'object' && !Array.isArray(item));
+}
+
+/** Whether a block with a group names a key of its own beside it. */
+function hasOwnCondition(block) {
+    return block.key !== undefined && block.key !== null && block.key !== '';
+}
+
+/**
+ * Whether a condition block (a control's `visible_when`) holds, `holds`
+ * judging each `{ key, operator, value }` in it: every part present holds,
+ * the block's own key's comparison, each condition in `all` and at least
+ * one in `any`. A group counts when it is a list holding a condition,
+ * anything else in it passed over; a block with no group is one condition
+ * `holds` decides. `block_holds` in core/condition_eval.py, over the
+ * corpus's `blocks`.
+ */
+export function blockHolds(block, holds) {
+    const groups = BLOCK_GROUPS
+        .map(([name, combine]) => [combine, groupConditions(block[name])])
+        .filter(([, conditions]) => conditions.length > 0);
+    if (groups.length === 0) return holds(block);
+    if (hasOwnCondition(block) && !holds(block)) return false;
+    return groups.every(([combine, conditions]) => combine(conditions, holds));
+}
+
+/** Every condition `blockHolds` reads in a block, in its order: the block
+ *  itself when it has no group; else its own key's condition when it names
+ *  one, then each in `all`, then each in `any`. */
+export function blockConditions(block) {
+    const grouped = BLOCK_GROUPS.flatMap(([name]) => groupConditions(block[name]));
+    if (grouped.length === 0) return [block];
+    return [...(hasOwnCondition(block) ? [block] : []), ...grouped];
 }
 
 /** What a condition's value reads as when the key it names holds nothing: a

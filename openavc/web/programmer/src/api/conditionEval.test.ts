@@ -12,8 +12,9 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  DECIDE, SURFACE, conditionKeys, evalOperator, matchKey, readValue, readTruth, takesOperator, writtenOperator,
-  type ConditionMode,
+  DECIDE, SURFACE, blockConditions, blockHolds, conditionKeys, evalOperator, matchKey, readValue, readTruth,
+  takesOperator, writtenOperator,
+  type BlockCondition, type ConditionMode,
 } from "./conditionEval";
 import type { ConditionPlace } from "./conditionOperators.gen";
 
@@ -142,5 +143,34 @@ describe("conditionKeys", () => {
   it.each((REFERENCES.reads as { name: string; condition: Record<string, unknown>; expected: string[] }[])
     .map((r) => [r.name, r] as const))("%s", (_name, r) => {
     expect(conditionKeys(r.condition)).toEqual(r.expected);
+  });
+});
+
+type BlockCase = {
+  name: string;
+  block: BlockCondition;
+  state: Record<string, unknown>;
+  expected: boolean;
+  surface?: boolean;
+};
+
+const BLOCKS: BlockCase[] = CORPUS.blocks;
+
+describe.each([DECIDE, SURFACE] as const)("blockHolds reads a block as the runtime does (%s)", (mode) => {
+  it.each(BLOCKS.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    const holds = (condition: BlockCondition) => evalOperator(
+      (condition.operator as string | undefined) || "eq", c.state[condition.key as string], condition.value, mode,
+    );
+    const want = mode === SURFACE && c.surface !== undefined ? c.surface : c.expected;
+    expect(blockHolds(c.block, holds)).toBe(want);
+  });
+});
+
+describe("blockConditions", () => {
+  it("reads the block's own key, then all, then any", () => {
+    const block = { key: "power", value: "on", all: [{ key: "input" }, "x"], any: [{ key: "level" }] };
+    expect(blockConditions(block).map((c) => c.key)).toEqual(["power", "input", "level"]);
+    expect(blockConditions({ key: "power" })).toEqual([{ key: "power" }]);
+    expect(blockConditions({ all: [], key: "power" })).toEqual([{ all: [], key: "power" }]);
   });
 });
