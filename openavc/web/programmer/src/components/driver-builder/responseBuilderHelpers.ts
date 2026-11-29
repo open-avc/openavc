@@ -8,6 +8,7 @@ import {
   type DriverChildListEntry,
   type DriverResponseDef,
   type DriverResponseMapping,
+  type DriverVisibleWhen,
 } from "../../api/types";
 
 export interface RenameResult {
@@ -734,4 +735,30 @@ export function routedChildType(resp: DriverResponseDef): string | undefined {
       .filter((t): t is string => typeof t === "string" && t !== ""),
   );
   return types.size === 1 ? [...types][0] : undefined;
+}
+
+/** The conditions in one group of a gate: its objects, when it is a list. */
+function gateGroupSize(group: unknown): number {
+  return Array.isArray(group) ? group.filter((c) => c !== null && typeof c === "object").length : 0;
+}
+
+/** The one line the Response editor shows for a grouped `only_when` gate,
+ *  naming every part it reads: the rule applies only while every part
+ *  holds (the gate's own key, each condition in all, one in any). */
+export function onlyWhenSummary(block: DriverVisibleWhen): string {
+  const record = block as Record<string, unknown>;
+  const groups = (["all", "any"] as const)
+    .filter((name) => name in record)
+    .map((name) => ({ name, size: gateGroupSize(record[name]) }));
+  const ownKey = record.key === undefined || record.key === null || record.key === "" ? null : String(record.key);
+  if (groups.length === 1 && ownKey === null) {
+    const [{ name, size }] = groups;
+    return `Only when: ${size} condition${size === 1 ? "" : "s"}, ${name} of which must hold.`;
+  }
+  const parts = [
+    ...(ownKey === null ? [] : [`the condition on ${ownKey}`]),
+    ...groups.map(({ name, size }) => `${name} of ${size} condition${size === 1 ? "" : "s"}`),
+  ];
+  const listed = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join("");
+  return `Only when every part holds: ${listed}.`;
 }

@@ -41,6 +41,7 @@ import {
   oscChildIdToText,
   oscChildPropFromText,
   oscChildPropToText,
+  onlyWhenSummary,
   parseRequireText,
   refOrNumberFromText,
   renameValueMapKey,
@@ -1712,13 +1713,9 @@ function OnlyWhenEditor({
   };
 
   if (isGroup) {
-    const group = value as { any?: unknown[]; all?: unknown[] };
-    const kind = group.any ? "any" : "all";
-    const count = (group.any ?? group.all ?? []).length;
     return (
       <div style={{ marginTop: "var(--space-sm)", fontSize: "11px", color: "var(--text-muted)" }}>
-        Only when: {count} condition{count === 1 ? "" : "s"}, {kind} of which must
-        hold. Edit grouped conditions in the YAML view.
+        {onlyWhenSummary(value)} Edit grouped conditions in the YAML view.
       </div>
     );
   }
