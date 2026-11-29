@@ -15,6 +15,7 @@ import {
 import { parseApiError } from "../../api/errors";
 import { isSecretSetting } from "../shared/secretSetting";
 import { oscArgsAsText } from "./fieldText";
+import { hiddenPartsWarning, hiddenVisibleWhenParts } from "./actionsEditorHelpers";
 
 // Re-exported for the Discovery editor, which shows the rule inline at
 // authoring time.
@@ -744,6 +745,17 @@ export function validateDriver(
       "behavior",
       action.url,
     );
+  }
+
+  // An action's visibility that holds more than the Actions editor shows
+  // (both groups, or a key beside its group). The editor keeps it as written
+  // and says so on the card; this names the action from the issue list.
+  for (const action of draft.actions ?? []) {
+    const message = hiddenPartsWarning(
+      String(action?.id ?? action?.label ?? "action"),
+      hiddenVisibleWhenParts(action?.visible_when),
+    );
+    if (message) issues.push({ severity: "warning", section: "behavior", field: "actions", message });
   }
 
   return issues;
