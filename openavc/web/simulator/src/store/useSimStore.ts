@@ -24,6 +24,13 @@ interface WsMessage {
   [key: string]: unknown;
 }
 
+/** Send `msg` on the socket now; answers whether it left. */
+export function sendIfOpen(msg: Record<string, unknown>): boolean {
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(msg));
+  return true;
+}
+
 function connectWs() {
   if (ws && ws.readyState <= 1) return;
 

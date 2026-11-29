@@ -166,7 +166,7 @@ parent.postMessage({ type: 'openavc:navigate', page: 'lighting' }, '*');
 parent.postMessage({ type: 'openavc:activity' }, '*');
 ```
 
-A panel with an idle timeout returns to its idle page, and re-locks if a PIN is set, after a stretch with nothing happening, and a panel opened through Remote Access ends its session after an hour with nobody using it. Taps inside your page do not reach the panel, so send this while somebody is working in it and the panel stays where they are. Anything else you send counts too, so a control with buttons in it needs nothing extra. A page that only draws should send one on `pointerdown`:
+A panel with an idle timeout returns to its idle page, and re-locks if a PIN is set, after a stretch with nothing happening. In releases after OpenAVC 0.41.0, a panel opened through Remote Access also ends its session after an hour with nobody using it. Taps inside your page do not reach the panel, so send this while somebody is working in it and the panel stays where they are. Anything else you send counts too, so a control with buttons in it needs nothing extra. A page that only draws should send one on `pointerdown`:
 
 ```javascript
 document.addEventListener('pointerdown', () => {

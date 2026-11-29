@@ -33,6 +33,7 @@ from tests import gates
 REPO = Path(__file__).resolve().parents[1]
 PANEL_MODULE = REPO / "openavc" / "web" / "panel" / "modules" / "person_here.js"
 PROGRAMMER_MODULE = REPO / "openavc" / "web" / "programmer" / "src" / "api" / "personHere.ts"
+SIMULATOR_MODULE = REPO / "openavc" / "web" / "simulator" / "src" / "store" / "personHere.ts"
 
 
 def _entry(vocab: str, value: str) -> wire_tables.Entry:
@@ -68,17 +69,26 @@ def _constants(path: Path) -> dict:
     inputs = re.search(r"export const PERSON_INPUTS = \[([^\]]*)\]", text).group(1)
     return {
         "message": string("PERSON_HERE"),
-        "framed": string("PERSON_HERE_TO_BUILDER" if path.suffix == ".js" else "PERSON_HERE_FROM_PANEL"),
         "every_ms": int(re.search(r"export const PERSON_HERE_EVERY_MS = (\d+)", text).group(1)),
         "inputs": re.findall(r"['\"]([a-z]+)['\"]", inputs),
     }
 
 
-def test_both_pages_spell_the_contracts_name_and_keep_the_same_minute() -> None:
-    panel, programmer = _constants(PANEL_MODULE), _constants(PROGRAMMER_MODULE)
-    assert panel == programmer
+def _framed(path: Path, name: str) -> str:
+    text = path.read_text(encoding="utf-8")
+    return re.search(rf"export const {name} = ['\"]([^'\"]+)['\"]", text).group(1)
+
+
+def test_every_page_spells_the_contracts_name_and_keeps_the_same_minute() -> None:
+    panel = _constants(PANEL_MODULE)
+    assert _constants(PROGRAMMER_MODULE) == panel
+    assert _constants(SIMULATOR_MODULE) == panel
     assert panel["message"] == protocol.PERSON_HERE
     assert panel["every_ms"] == 60_000
+
+
+def test_a_framed_panel_and_the_programmer_name_the_same_message() -> None:
+    assert _framed(PANEL_MODULE, "PERSON_HERE_TO_BUILDER") == _framed(PROGRAMMER_MODULE, "PERSON_HERE_FROM_PANEL")
 
 
 _WATCH = """
