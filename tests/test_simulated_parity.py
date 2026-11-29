@@ -28,6 +28,7 @@ from tests.simulated_parity import (
     first_polls,
     held_back,
     poll_cycles,
+    replies_in,
     unasked_commands,
     unnamed_by_simulator,
     watch_writes,
@@ -253,3 +254,29 @@ def test_a_childs_variables_are_judged_by_their_state_keys():
 )
 def test_only_a_command_that_takes_no_value_and_may_go_unasked_is_sent(cdef, sent):
     assert unasked_commands({"commands": {"c": cdef}}) == (["c"] if sent else [])
+
+
+async def test_the_replies_to_a_burst_on_connect_are_in_before_a_reading():
+    """A device that answers each line later than the driver sends the next
+    is still answering what the driver sent on connect when two poll cycles
+    have been judged. ``replies_in`` holds a reading until every line sent is
+    answered and every answer read."""
+    definition = copy.deepcopy(_PROJECTOR)
+    definition["on_connect"] = ["MODEL=?\r"] * 10
+    definition["simulator"]["delays"] = {"command_response": 0.08}
+    sim = YAMLAutoSimulator(definition["id"], {}, driver_def=definition)
+    await sim.start(0)
+    config = {"host": "127.0.0.1", "port": sim.port, "poll_interval": 0.05}
+    driver = create_configurable_driver_class(definition)("acme1", config, StateStore(), EventBus())
+    answers = _count_answers(sim)
+    judged = count_poll_cycles(driver)
+    try:
+        await driver.connect()
+        await poll_cycles(judged, 2, 10)
+        assert answers["lines"] < driver.transport.send_count
+        await replies_in(driver)
+        assert answers["lines"] == driver.transport.send_count
+        assert driver._framed_count() == answers["messages"]
+    finally:
+        await driver.disconnect()
+        await sim.stop()
