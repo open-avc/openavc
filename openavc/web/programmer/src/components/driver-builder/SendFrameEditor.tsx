@@ -1,6 +1,11 @@
 import type { DriverDefinition } from "../../api/types";
 import { ChoiceOptions } from "./ChoiceOptions";
-import { LENGTH_ENDIAN_CHOICES } from "./contractChoices";
+import { byteWidthChoices, LENGTH_ENDIAN_CHOICES } from "./contractChoices";
+
+/** The widths the Length Field Size picker offers. The contract takes any
+ *  width from one byte, and the runtime packs any, so a loaded width outside
+ *  these is shown as its own choice. */
+const OFFERED_WIDTHS = byteWidthChoices([1, 2, 4]);
 
 interface SendFrameEditorProps {
   draft: DriverDefinition;
@@ -25,6 +30,7 @@ interface SendFrameEditorProps {
 export function SendFrameEditor({ draft, onUpdate }: SendFrameEditorProps) {
   const sf = draft.send_frame ?? null;
   const enabled = sf !== null;
+  const lengthSize = (sf?.length_size as number | undefined) ?? 4;
 
   const labelStyle: React.CSSProperties = {
     display: "block",
@@ -131,13 +137,14 @@ export function SendFrameEditor({ draft, onUpdate }: SendFrameEditorProps) {
             <div>
               <label style={labelStyle}>Length Field Size (bytes)</label>
               <select
-                value={(sf.length_size as number | undefined) ?? 4}
+                value={lengthSize}
                 onChange={(e) => update({ length_size: parseInt(e.target.value) })}
                 style={{ width: "100%" }}
               >
-                <option value={1}>1 (uint8)</option>
-                <option value={2}>2 (uint16)</option>
-                <option value={4}>4 (uint32)</option>
+                {!OFFERED_WIDTHS.some((w) => w.value === lengthSize) && (
+                  <option value={lengthSize}>{lengthSize} bytes</option>
+                )}
+                <ChoiceOptions choices={OFFERED_WIDTHS} />
               </select>
               <div style={helpStyle}>
                 Width of the computed data-length field. eISCP uses 4.
