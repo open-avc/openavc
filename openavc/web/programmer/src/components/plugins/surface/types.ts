@@ -84,6 +84,7 @@ export interface ButtonAssignment {
   label_source?: string;
   value_source?: string;
   unit?: string;
+  display_decimals?: number;
   meter?: MeterConfig | boolean;
   // Same binding format as web UI buttons
   bindings?: ButtonBindings;
@@ -102,6 +103,7 @@ export interface DialAssignment {
   label?: string;
   icon?: string;
   unit?: string;
+  display_decimals?: number;
   meter?: MeterConfig | boolean;
   adjust?: DialAdjust;
   cw?: Record<string, unknown>[];
@@ -123,6 +125,7 @@ export interface TouchZone {
   label_source?: string;
   value_source?: string;
   unit?: string;
+  display_decimals?: number;
   icon?: string;
   meter?: MeterConfig | boolean;
   feedback?: DisplayFeedback;

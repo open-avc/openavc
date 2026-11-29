@@ -2,12 +2,14 @@
  * Field-level editors shared by the assignment panels.
  *
  * A key, a dial, a touch zone and an info item all end up editing the same few
- * things — an ordered list of actions, a level meter, and the colors that
- * follow a condition — so they are written once here and rendered by whichever
- * panel happens to be open.
+ * things — an ordered list of actions, a level meter, a live value's shown
+ * decimals, and the colors that follow a condition — so they are written once
+ * here and rendered by whichever panel happens to be open.
  */
 import { X } from "lucide-react";
+import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
+import { NumericInput } from "../../shared/NumericInput";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { ActionPicker } from "../../ui-builder/BindingEditor/ActionPicker";
 import type { ProjectConfig } from "../../../api/types";
@@ -75,6 +77,87 @@ export function ActionListEditor({
       >
         + {addLabel}
       </button>
+    </div>
+  );
+}
+
+/** The range a live value's decimals take: the touch panel's. */
+const DECIMALS = PROJECT_VALUES.UIElement.display_decimals;
+
+/**
+ * How many decimal places a live value shows, beside its unit: the touch
+ * panel's Shown decimals, read the same way by the deck. A device float
+ * arrives at full width (an amp's 0.06 A as 0.06000000238418579), so this
+ * rounds it; a value that is text is shown as it is. Empty shows the value
+ * as reported. `owner` names what is being edited, so a half-typed count
+ * never lands on the next key opened.
+ */
+export function ShownDecimalsField({
+  owner,
+  value,
+  onChange,
+}: {
+  owner: string;
+  value: number | null | undefined;
+  onChange: (decimals: number | undefined) => void;
+}) {
+  return (
+    <div style={{ width: 96 }}>
+      <label style={panelHintStyle}>Shown decimals</label>
+      <NumericInput
+        owner={`${owner}/display_decimals`}
+        value={value}
+        onCommit={onChange}
+        allowEmpty
+        integer={DECIMALS.integer}
+        placeholder="As reported"
+        min={DECIMALS.min}
+        max={DECIMALS.max}
+        step={1}
+        style={fieldInputStyle}
+      />
+    </div>
+  );
+}
+
+/**
+ * A live value's unit and its shown decimals, side by side: what a deck key,
+ * a touch strip zone, an info screen item and a dial readout write after the
+ * number. `showDecimals` is off where the value is fixed text. Each edit is
+ * handed on as the one field it changes.
+ */
+export function UnitAndDecimalsFields({
+  owner,
+  unit,
+  decimals,
+  showDecimals = true,
+  onChange,
+}: {
+  owner: string;
+  unit: string | undefined;
+  decimals: number | null | undefined;
+  showDecimals?: boolean;
+  onChange: (patch: { unit?: string; display_decimals?: number }) => void;
+}) {
+  return (
+    <div style={{ display: "flex", gap: "var(--space-sm)" }}>
+      <div style={{ width: 80 }}>
+        <label style={panelHintStyle}>Unit</label>
+        <input
+          type="text"
+          value={unit ?? ""}
+          placeholder="dB, %"
+          onChange={(e) => onChange({ unit: e.target.value || undefined })}
+          style={fieldInputStyle}
+        />
+      </div>
+      {showDecimals && (
+        <ShownDecimalsField
+          owner={owner}
+          value={decimals}
+          onChange={(display_decimals) => onChange({ display_decimals })}
+        />
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { pressTiming } from "../../../api/projectValues";
 import { useProjectStore } from "../../../store/projectStore";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
-import { ActionListEditor, MeterFields } from "./FieldEditors";
+import { ActionListEditor, MeterFields, UnitAndDecimalsFields } from "./FieldEditors";
 import { dialTestBtnStyle, fieldInputStyle, panelHintStyle, panelLabelStyle } from "./styles";
 import type { DialAdjust, DialAssignment } from "./types";
 
@@ -175,25 +175,19 @@ export function DialAssignmentPanel({
       <div>
         <label style={panelLabelStyle}>Readout</label>
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
-          <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-            <div style={{ flex: 1 }}>
-              <label style={panelHintStyle}>Icon (optional)</label>
-              <IconPicker
-                value={dial?.icon ?? ""}
-                onChange={(icon) => onUpdate({ icon: icon || undefined })}
-              />
-            </div>
-            <div style={{ width: 80 }}>
-              <label style={panelHintStyle}>Unit</label>
-              <input
-                type="text"
-                value={dial?.unit ?? ""}
-                placeholder="dB, %"
-                onChange={(e) => onUpdate({ unit: e.target.value || undefined })}
-                style={fieldInputStyle}
-              />
-            </div>
+          <div>
+            <label style={panelHintStyle}>Icon (optional)</label>
+            <IconPicker
+              value={dial?.icon ?? ""}
+              onChange={(icon) => onUpdate({ icon: icon || undefined })}
+            />
           </div>
+          <UnitAndDecimalsFields
+            owner={`dial/${dialIndex}`}
+            unit={dial?.unit}
+            decimals={dial?.display_decimals}
+            onChange={onUpdate}
+          />
           <MeterFields
             meter={dial?.meter}
             bounds={dial?.adjust}

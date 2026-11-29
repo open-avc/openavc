@@ -6,7 +6,7 @@
  * dials imply, where a navigate action points) can be read and tested on their
  * own. Companion to routingMatrixHelpers.ts next door.
  */
-import type { ButtonAssignment, DialAssignment, TouchZone } from "./types";
+import type { ButtonAssignment, DialAdjust, DialAssignment, TouchZone } from "./types";
 
 export function addVirtualUnit(
   config: Record<string, unknown>,
@@ -50,21 +50,34 @@ export function defaultZonesFromDials(
   dials: DialAssignment[],
   dialCount: number
 ): TouchZone[] {
-  return Array.from({ length: dialCount }, (_, i) => {
-    const dial = dials.find((d) => d.index === i);
-    const adjust = dial?.adjust?.key ? { ...dial.adjust } : undefined;
-    if (adjust && dial?.fader) adjust.fader = true;
-    return {
-      label: dial?.label || undefined,
-      icon: dial?.icon || undefined,
-      unit: dial?.unit || undefined,
-      meter: dial?.meter,
-      value_source: dial?.adjust?.key || undefined,
-      touch: dial?.touch ?? dial?.press,
-      long_touch: dial?.long_touch ?? dial?.long_press,
-      drag_adjust: adjust,
-    } as TouchZone;
-  });
+  return Array.from({ length: dialCount }, (_, i) =>
+    dialZone(dials.find((d) => d.index === i) ?? {})
+  );
+}
+
+// The zone under one dial (mirrors the runtime's dial_zone): its readout,
+// its adjust value with the adjust as the swipe, and its press and long
+// press as the tap and long tap unless it sets its own.
+function dialZone(dial: DialAssignment): TouchZone {
+  const adjust = dialSwipe(dial);
+  return {
+    label: dial.label || undefined,
+    icon: dial.icon || undefined,
+    unit: dial.unit || undefined,
+    display_decimals: dial.display_decimals,
+    meter: dial.meter,
+    value_source: adjust?.key,
+    touch: dial.touch ?? dial.press,
+    long_touch: dial.long_touch ?? dial.long_press,
+    drag_adjust: adjust,
+  } as TouchZone;
+}
+
+// A dial's adjust as its zone's swipe (a copy, a touch fader when the dial is
+// one), or none when it adjusts no key.
+function dialSwipe(dial: DialAssignment): DialAdjust | undefined {
+  if (!dial.adjust?.key) return undefined;
+  return dial.fader ? { ...dial.adjust, fader: true } : { ...dial.adjust };
 }
 
 export const SURFACE_ACTIONS = ["macro", "device.command", "state.set", "navigate"];

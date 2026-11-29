@@ -11,7 +11,7 @@ import { useProjectStore } from "../../../store/projectStore";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
-import { ActionListEditor, MeterFields, ZoneFeedbackFields } from "./FieldEditors";
+import { ActionListEditor, MeterFields, UnitAndDecimalsFields, ZoneFeedbackFields } from "./FieldEditors";
 import { defaultZonesFromDials } from "./deckHelpers";
 import { dialTestBtnStyle, fieldInputStyle, panelHintStyle } from "./styles";
 import type { DialAssignment, TouchZone } from "./types";
@@ -252,25 +252,19 @@ export function TouchscreenZonesEditor({
                       placeholder="Pick a state key to display..."
                     />
                   </div>
-                  <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-                    <div style={{ flex: 1 }}>
-                      <label style={panelHintStyle}>Icon (optional)</label>
-                      <IconPicker
-                        value={zone.icon ?? ""}
-                        onChange={(icon) => updateZone(i, { icon: icon || undefined })}
-                      />
-                    </div>
-                    <div style={{ width: 80 }}>
-                      <label style={panelHintStyle}>Unit</label>
-                      <input
-                        type="text"
-                        value={zone.unit ?? ""}
-                        placeholder="dB, %"
-                        onChange={(e) => updateZone(i, { unit: e.target.value || undefined })}
-                        style={fieldInputStyle}
-                      />
-                    </div>
+                  <div>
+                    <label style={panelHintStyle}>Icon (optional)</label>
+                    <IconPicker
+                      value={zone.icon ?? ""}
+                      onChange={(icon) => updateZone(i, { icon: icon || undefined })}
+                    />
                   </div>
+                  <UnitAndDecimalsFields
+                    owner={`zone/${i}`}
+                    unit={zone.unit}
+                    decimals={zone.display_decimals}
+                    onChange={(patch) => updateZone(i, patch)}
+                  />
                   <MeterFields
                     meter={zone.meter}
                     bounds={zone.drag_adjust}

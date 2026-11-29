@@ -13,8 +13,8 @@ import { VisibilityProperties } from "../../ui-builder/PropertySections/Visibili
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
-import { MeterFields } from "./FieldEditors";
-import { fieldInputStyle, panelHintStyle, panelLabelStyle } from "./styles";
+import { MeterFields, UnitAndDecimalsFields } from "./FieldEditors";
+import { panelHintStyle, panelLabelStyle } from "./styles";
 import type { ButtonAssignment } from "./types";
 
 interface ArrangeOps {
@@ -135,24 +135,18 @@ export function ControlAssignmentPanel({
             />
           </div>
           {assignment?.value_source && (
-            <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-              <div style={{ width: 80 }}>
-                <label style={panelHintStyle}>Unit</label>
-                <input
-                  type="text"
-                  value={assignment?.unit ?? ""}
-                  placeholder="dB, %"
-                  onChange={(e) => onUpdate({ unit: e.target.value || undefined })}
-                  style={fieldInputStyle}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <MeterFields
-                  meter={assignment?.meter}
-                  onChange={(meter) => onUpdate({ meter })}
-                />
-              </div>
-            </div>
+            <>
+              <UnitAndDecimalsFields
+                owner={controlId}
+                unit={assignment?.unit}
+                decimals={assignment?.display_decimals}
+                onChange={onUpdate}
+              />
+              <MeterFields
+                meter={assignment?.meter}
+                onChange={(meter) => onUpdate({ meter })}
+              />
+            </>
           )}
           <div>
             <label style={panelHintStyle}>Label from state (optional)</label>

@@ -4,7 +4,7 @@
  */
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
-import { MeterFields, ZoneFeedbackFields } from "./FieldEditors";
+import { MeterFields, UnitAndDecimalsFields, ZoneFeedbackFields } from "./FieldEditors";
 import { fieldInputStyle, panelHintStyle } from "./styles";
 import type { DisplayFeedback, MeterConfig } from "./types";
 
@@ -15,6 +15,7 @@ interface InfoItem {
   text?: string;
   icon?: string;
   unit?: string;
+  display_decimals?: number;
   meter?: MeterConfig | boolean;
   feedback?: DisplayFeedback;
   items?: InfoItem[];
@@ -24,10 +25,14 @@ interface InfoItem {
 // + icon/unit/meter/feedback.
 function InfoItemFields({
   item,
+  owner,
   onChange,
   showTextMode = true,
 }: {
   item: InfoItem;
+  // What is being edited (the one item, or a side-by-side slot), so a
+  // half-typed count never lands on the other one.
+  owner: string;
   onChange: (item: InfoItem) => void;
   showTextMode?: boolean;
 }) {
@@ -85,25 +90,20 @@ function InfoItemFields({
           style={fieldInputStyle}
         />
       </div>
-      <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-        <div style={{ flex: 1 }}>
-          <label style={panelHintStyle}>Icon (optional)</label>
-          <IconPicker
-            value={item.icon ?? ""}
-            onChange={(icon) => update({ icon: icon || undefined })}
-          />
-        </div>
-        <div style={{ width: 80 }}>
-          <label style={panelHintStyle}>Unit</label>
-          <input
-            type="text"
-            value={item.unit ?? ""}
-            placeholder="dB, %"
-            onChange={(e) => update({ unit: e.target.value || undefined })}
-            style={fieldInputStyle}
-          />
-        </div>
+      <div>
+        <label style={panelHintStyle}>Icon (optional)</label>
+        <IconPicker
+          value={item.icon ?? ""}
+          onChange={(icon) => update({ icon: icon || undefined })}
+        />
       </div>
+      <UnitAndDecimalsFields
+        owner={owner}
+        unit={item.unit}
+        decimals={item.display_decimals}
+        showDecimals={!isText}
+        onChange={update}
+      />
       {!isText && (
         <>
           <MeterFields
@@ -183,6 +183,7 @@ export function InfoStripEditor({
         {(mode === "state" || mode === "text") && infoStrip && (
           <InfoItemFields
             item={infoStrip}
+            owner="info"
             onChange={(item) => setInfoStrip({ ...item })}
             showTextMode={false}
           />
@@ -203,6 +204,7 @@ export function InfoStripEditor({
               </div>
               <InfoItemFields
                 item={items[i] ?? {}}
+                owner={`info/${i}`}
                 onChange={(item) => {
                   const next = [items[0] ?? {}, items[1] ?? {}];
                   next[i] = item;
