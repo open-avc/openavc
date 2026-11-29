@@ -802,6 +802,33 @@
       ],
       "reading": false,
       "expected": "disabled"
+    },
+    {
+      "name": "a small number is spelled without an exponent, as JavaScript spells it",
+      "keys": [
+        "0.00001",
+        "1e-05"
+      ],
+      "reading": 1e-05,
+      "expected": "0.00001"
+    },
+    {
+      "name": "a smaller one takes an exponent, written as JavaScript writes it",
+      "keys": [
+        "1e-7",
+        "1e-07"
+      ],
+      "reading": 1e-07,
+      "expected": "1e-7"
+    },
+    {
+      "name": "a large whole number takes an exponent, as JavaScript spells it",
+      "keys": [
+        "1e+21",
+        "1000000000000000000000"
+      ],
+      "reading": 1e+21,
+      "expected": "1e+21"
     }
   ],
   "blocks": [

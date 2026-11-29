@@ -234,3 +234,27 @@ def test_a_control_is_drawn_again_when_any_part_of_its_block_changes(panel_answe
         for case in BLOCKS
     ]
     assert [sorted(keys) for keys in panel_answers["blocks"]["redrawKeys"]] == want
+
+
+#: Floats either side of each place JavaScript changes how it writes a number
+#: (a point down to 1e-7, an exponent below it and from 1e21), whole ones, the
+#: longest shortest-digit runs, and the extremes.
+SPELLED = [
+    0.0, -0.0, 1.0, -1.0, 1.5, 100.0, 123.456, 0.1 + 0.2, 0.06000000238418579, 2.5e-5,
+    0.0001, 0.00001, 1.5e-6, 1e-6, 1e-7, 1.5e-7, 9.99e-8, 1e16, 1e20, 999999999999999900000.0,
+    1e21, 1.5e21, 1.23e22, -1.23e-22, 9007199254740993.0, 5e-324, 1.7976931348623157e308,
+]
+
+
+def test_the_server_spells_a_number_as_the_panel_does() -> None:
+    """``value_words`` is a map key's first reading on the server; the panel's is String()."""
+    reason = _toolchain_reason()
+    if reason:
+        gates.skip_or_fail(gates.NODE, reason)
+    proc = subprocess.run(
+        ["node", "-e", "const v = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+                       "console.log(JSON.stringify(v.map(String)))"],
+        input=json.dumps(SPELLED), capture_output=True, text=True, encoding="utf-8", timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert [value_words(v) for v in SPELLED] == json.loads(proc.stdout)

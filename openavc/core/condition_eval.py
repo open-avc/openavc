@@ -83,6 +83,7 @@ import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, NamedTuple
 
 from openavc.core.monitors import as_number
@@ -419,12 +420,40 @@ def block_conditions(block: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 def value_words(value: Any) -> str:
     """A value as JavaScript spells it, so a map key reads the same on the
-    panel: a boolean is "true", a whole number has no point (1.0 is "1")."""
+    panel: a boolean is "true", and a float is written as ``String()``
+    writes a number (``_number_words``: 1.0 is "1", 0.00001 is "0.00001",
+    1e21 is "1e+21")."""
     if isinstance(value, bool):
         return "true" if value else "false"
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
+    if isinstance(value, float):
+        return _number_words(value)
     return str(value)
+
+
+def _number_words(number: float) -> str:
+    """``String(number)`` in JavaScript: the shortest digits that read back
+    as the number (``repr`` finds the same ones), written with a point from
+    1e-7 up to 1e21 and with an exponent outside that. A float that is no
+    finite number keeps Python's "inf", "-inf" and "nan": no JSON carries one
+    to the panel, and a driver's value map names one that way."""
+    if not math.isfinite(number):
+        return str(number)
+    if number == 0:
+        return "0"
+    _sign, digit_tuple, exponent = Decimal(repr(abs(number))).as_tuple()
+    whole = "".join(map(str, digit_tuple))
+    digits = whole.rstrip("0")
+    point = len(whole) + int(exponent)  # the number is 0.<digits> x 10**point
+    sign = "-" if number < 0 else ""
+    if len(digits) <= point <= 21:
+        return sign + digits + "0" * (point - len(digits))
+    if 0 < point <= 21:
+        return sign + digits[:point] + "." + digits[point:]
+    if -6 < point <= 0:
+        return sign + "0." + "0" * -point + digits
+    power = point - 1
+    mantissa = digits if len(digits) == 1 else digits[0] + "." + digits[1:]
+    return f"{sign}{mantissa}e{'+' if power >= 0 else '-'}{abs(power)}"
 
 
 def match_key(keys: Iterable[Any], reading: Any) -> Any:
