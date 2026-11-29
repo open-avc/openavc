@@ -16,8 +16,12 @@ import {
   buttonConfirm,
   convertQuickActionsToActions,
   extraKeys,
+  hiddenPartsNote,
+  hiddenVisibleWhenParts,
+  hidesPart,
   visibleWhenConditions,
   visibleWhenMode,
+  withGroupConditions,
   coerceConditionValue,
   type VisibleWhenMode,
 } from "./actionsEditorHelpers";
@@ -652,6 +656,8 @@ function VisibleWhenEditor({
   const mode = visibleWhenMode(value);
   const conditions = visibleWhenConditions(value);
   const record = (value ?? {}) as Record<string, unknown>;
+  const hidden = hiddenVisibleWhenParts(value);
+  const note = hiddenPartsNote(hidden);
 
   const setMode = (next: VisibleWhenMode) => {
     if (next === mode) return;
@@ -679,9 +685,8 @@ function VisibleWhenEditor({
   const writeConditions = (next: DriverVisibleWhenCondition[]) => {
     if (mode === "single") {
       onChange(next[0]);
-    } else {
-      const extras = extraKeys(record, GROUP_KEYS);
-      onChange({ ...extras, [mode]: next } as DriverVisibleWhen);
+    } else if (mode === "any" || mode === "all") {
+      onChange(withGroupConditions(value, mode, next));
     }
   };
 
@@ -710,10 +715,11 @@ function VisibleWhenEditor({
         style={{ width: "100%" }}
       >
         <option value="always">Always show</option>
-        <option value="single">Show when a condition matches</option>
+        <option value="single" disabled={hidesPart(hidden)}>Show when a condition matches</option>
         <option value="any">Show when ANY of several conditions match</option>
-        <option value="all">Show when ALL of several conditions match</option>
+        <option value="all" disabled={hidden.group === "all"}>Show when ALL of several conditions match</option>
       </select>
+      {note && <div style={helpStyle}>{note}</div>}
 
       {mode !== "always" && (
         <div style={{ marginTop: "var(--space-sm)" }}>

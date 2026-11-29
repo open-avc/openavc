@@ -41,11 +41,78 @@ export function visibleWhenMode(
 ): VisibleWhenMode {
   if (!vw || typeof vw !== "object") return "always";
   const rec = vw as Record<string, unknown>;
-  // Mirror the runtime: the presence of an any/all key makes it a group
-  // (any wins when both appear, matching the backend's check order).
+  // The presence of an any/all key makes it a group. A block with both is
+  // shown by its any group; the all group is one of the parts the editor
+  // keeps without showing (`hiddenVisibleWhenParts`).
   if ("any" in rec) return "any";
   if ("all" in rec) return "all";
   return "single";
+}
+
+/** What a visible_when block holds that the editor does not show, kept as
+ *  written on every edit: the ALL group when the block has both (the editor
+ *  shows ANY), and a key of the block's own compared beside the group it
+ *  shows. The action shows only while every part holds. */
+export interface HiddenVisibleWhen {
+  /** The group the editor does not show, when the block has both. */
+  group: "all" | null;
+  /** The key the block compares beside its group, when it names one. */
+  key: string | null;
+}
+
+export function hiddenVisibleWhenParts(
+  vw: DriverVisibleWhen | undefined,
+): HiddenVisibleWhen {
+  const mode = visibleWhenMode(vw);
+  if (mode !== "any" && mode !== "all") return { group: null, key: null };
+  const rec = vw as Record<string, unknown>;
+  const ownKey = rec.key;
+  return {
+    group: mode === "any" && "all" in rec ? "all" : null,
+    key: ownKey === undefined || ownKey === null || ownKey === "" ? null : String(ownKey),
+  };
+}
+
+/** Whether the editor shows less than the whole block. */
+export function hidesPart(hidden: HiddenVisibleWhen): boolean {
+  return hidden.group !== null || hidden.key !== null;
+}
+
+/** The block with its shown group's conditions replaced, everything else in
+ *  it (the hidden group, a key beside it, extras the runtime tolerates) kept. */
+export function withGroupConditions(
+  vw: DriverVisibleWhen | undefined,
+  mode: "any" | "all",
+  conditions: DriverVisibleWhenCondition[],
+): DriverVisibleWhen {
+  const record = (vw ?? {}) as Record<string, unknown>;
+  return { ...extraKeys(record, [mode]), [mode]: conditions } as DriverVisibleWhen;
+}
+
+/** What the editor leaves out, said once for the editor and for Validate:
+ *  "uses both groups; ..." after "this condition ", or null. */
+function hiddenPartsWords(hidden: HiddenVisibleWhen): string | null {
+  if (hidden.group) return "uses both groups; the editor shows one.";
+  if (hidden.key) return `also compares ${hidden.key} beside its group; the editor shows the group.`;
+  return null;
+}
+
+const BOTH_HOLD = "The action shows only while both hold.";
+
+/** What the editor says under its picker about the parts it does not show,
+ *  or null. */
+export function hiddenPartsNote(hidden: HiddenVisibleWhen): string | null {
+  const words = hiddenPartsWords(hidden);
+  if (words === null) return null;
+  const edit = hidden.group ? "Edit the ALL group in the YAML view." : "Edit that comparison in the YAML view.";
+  return `This condition ${words} ${BOTH_HOLD} ${edit}`;
+}
+
+/** What Validate says about an action whose visibility holds more than the
+ *  editor shows, or null. */
+export function hiddenPartsWarning(actionId: string, hidden: HiddenVisibleWhen): string | null {
+  const words = hiddenPartsWords(hidden);
+  return words === null ? null : `Action "${actionId}": this condition ${words} ${BOTH_HOLD}`;
 }
 
 /** The conditions list of a visible_when block, whatever its mode. */
