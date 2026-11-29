@@ -1,4 +1,5 @@
 import type {
+  DriverChildListEntry,
   DriverDefinition,
   DriverEachChildQuery,
   DriverOscConnectItem,
@@ -311,17 +312,21 @@ export function namesRoutedChild(send: string): boolean {
  *  every child has that its type leaves undeclared, though a `child_list`
  *  rule may fill one. */
 export function listReadOptions(draft: DriverDefinition): string[] {
-  const out: string[] = [];
-  for (const resp of draft.responses ?? []) {
-    const list = resp.child_list;
-    if (!list || typeof list.state !== "object" || list.state === null) continue;
-    const declared = draft.child_entity_types?.[list.type]?.state_variables ?? {};
-    for (const prop of Object.keys(list.state)) {
-      const name = `${list.type}.${prop}`;
-      if (prop in declared && !out.includes(name)) out.push(name);
-    }
-  }
-  return out;
+  const names = (draft.responses ?? []).flatMap((resp) => declaredListReads(draft, resp.child_list));
+  return [...new Set(names)];
+}
+
+/** The `<child type>.<variable>` names one child_list rule fills that its
+ *  type declares, in the rule's order. */
+function declaredListReads(
+  draft: DriverDefinition,
+  list: DriverChildListEntry | undefined,
+): string[] {
+  if (!list || typeof list.state !== "object" || list.state === null) return [];
+  const declared = draft.child_entity_types?.[list.type]?.state_variables ?? {};
+  return Object.keys(list.state)
+    .filter((prop) => prop in declared)
+    .map((prop) => `${list.type}.${prop}`);
 }
 
 /** Config fields a `when:` gate can name — declared in either block, deduped.
