@@ -24,3 +24,4 @@ installer/*.bat text eol=crlf
 installer/host-files/**              text eol=lf
 installer/com.openavc.server.plist   text eol=lf
 installer/com.openavc.menubar.plist  text eol=lf
+tests/fixtures/launch_settings/**   text eol=lf

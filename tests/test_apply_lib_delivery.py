@@ -114,6 +114,16 @@ def test_the_mac_bundle_carries_the_library_beside_its_wrapper() -> None:
     )
 
 
+def test_the_mac_bundle_carries_the_host_file_lists() -> None:
+    """The run wrapper's keep rule for the launch settings reads the lists
+    from the bundle's Contents/Resources/host-files."""
+    build = (REPO_ROOT / "installer" / "build-macos.sh").read_text(encoding="utf-8")
+    assert ('cp installer/host-files/manifest installer/host-files/shipped "$APP/Contents/Resources/host-files/"'
+            in build), "build-macos.sh no longer puts the host-file lists in the bundle"
+    wrapper = (REPO_ROOT / "installer" / "openavc-macos-run.sh").read_text(encoding="utf-8")
+    assert '"$APP/Contents/Resources/host-files"' in wrapper
+
+
 def test_the_helper_reads_the_library_from_its_own_install() -> None:
     """The premise of the pack lists: the helper sources the library from
     installer/ beside itself, which is where these archives put it."""

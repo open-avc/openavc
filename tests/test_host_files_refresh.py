@@ -46,6 +46,24 @@ EARLIER = {
 }
 
 STUB = '#!/bin/sh\necho "$(basename "$0") $*" >> "{calls}"\n'
+STAND_INS = ("systemctl", "udevadm", "usermod", "systemd-run")
+
+
+def _write(path: Path, text: str) -> None:
+    """Unix line endings on every platform: the library hashes these bytes."""
+    path.write_bytes(text.encode())
+
+
+def _read(path: Path) -> str:
+    return path.read_bytes().decode()
+
+
+def _stand_ins(folder: Path, calls: Path) -> None:
+    folder.mkdir(exist_ok=True)
+    for name in STAND_INS:
+        stub = folder / name
+        _write(stub, STUB.format(calls=_bash(calls)))
+        stub.chmod(0o755)
 
 
 def _sha(text: str) -> str:
@@ -63,9 +81,9 @@ class Host:
         self.lists = tmp_path / "release" / "host-files"
         for name, text in RELEASE.items():
             (self.lists / name).parent.mkdir(parents=True, exist_ok=True)
-            (self.lists / name).write_text(text)
-        (self.lists / "manifest").write_text(MANIFEST)
-        (self.lists / "shipped").write_text("".join(
+            _write(self.lists / name, text)
+        _write(self.lists / "manifest", MANIFEST)
+        _write(self.lists / "shipped", "".join(
             f"{_sha(text)} {path}\n" for path, texts in EARLIER.items() for text in texts
         ))
         self.root = tmp_path / "root"
@@ -75,11 +93,7 @@ class Host:
         self.kept = self.state / "kept"
         self.calls = tmp_path / "calls"
         self.bin = tmp_path / "bin"
-        self.bin.mkdir()
-        for name in ("systemctl", "udevadm", "usermod"):
-            stub = self.bin / name
-            stub.write_text(STUB.format(calls=_bash(self.calls)))
-            stub.chmod(0o755)
+        _stand_ins(self.bin, self.calls)
 
     def path(self, path: str) -> Path:
         return self.root / path.lstrip("/")
@@ -87,31 +101,32 @@ class Host:
     def put(self, path: str, text: str) -> Path:
         target = self.path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
+        _write(target, text)
         return target
 
     def run(self, set_name: str = "acme_type", mode: str = "update", *, lists: Path | None = None) -> str:
         lists = lists or self.lists
+        # Under set -u, as the macOS wrapper and the .pkg run the library.
         script = (
+            f'set -u; PATH="{_bash(self.bin)}:$PATH"; '
             f'DATA_DIR="{_bash(self.state)}"; LOG_TAG=test; '
             f'. "{_bash(LIBRARY)}"; '
             f'HOST_ROOT="{_bash(self.root)}"; HOST_RECORD="{_bash(self.record)}"; '
             f'HOST_KEPT="{_bash(self.kept)}"; '
             f'refresh_host_files {set_name} "{_bash(lists)}" "{_bash(lists)}" {mode}'
         )
-        env = dict(os.environ, PATH=f"{_bash(self.bin)}{os.pathsep}{os.environ['PATH']}")
-        done = subprocess.run([_BASH_PATH, "-c", script], capture_output=True, text=True, timeout=30, env=env)
+        done = subprocess.run([_BASH_PATH, "-c", script], capture_output=True, text=True, timeout=30)
         assert done.returncode == 0, done.stderr
         return done.stdout
 
     def calls_made(self) -> list[str]:
-        return self.calls.read_text().splitlines() if self.calls.exists() else []
+        return _read(self.calls).splitlines() if self.calls.exists() else []
 
     def kept_paths(self) -> list[str]:
-        return self.kept.read_text().splitlines() if self.kept.exists() else []
+        return _read(self.kept).splitlines() if self.kept.exists() else []
 
     def recorded(self) -> list[str]:
-        return self.record.read_text().splitlines() if self.record.exists() else []
+        return _read(self.record).splitlines() if self.record.exists() else []
 
 
 @pytest.fixture
@@ -142,11 +157,11 @@ def test_a_unit_already_there_is_not_enabled_again(host: Host) -> None:
     """Somebody may have disabled it on purpose."""
     host.put("/etc/systemd/system/acme.service", "[Service]\nExecStart=/bin/true\n")
     host.record.parent.mkdir(parents=True)
-    host.record.write_text("{} /etc/systemd/system/acme.service\n".format(_sha("[Service]\nExecStart=/bin/true\n")))
+    _write(host.record, "{} /etc/systemd/system/acme.service\n".format(_sha("[Service]\nExecStart=/bin/true\n")))
 
     host.run()
 
-    assert host.path("/etc/systemd/system/acme.service").read_text() == RELEASE["a/acme.service"]
+    assert _read(host.path("/etc/systemd/system/acme.service")) == RELEASE["a/acme.service"]
     assert "systemctl enable acme.service" not in host.calls_made()
 
 
@@ -167,7 +182,7 @@ def test_a_file_at_an_earlier_shipped_version_is_replaced(host: Host) -> None:
 
     host.run()
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == RELEASE["a/run.sh"]
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == RELEASE["a/run.sh"]
     assert not host.path("/opt/acme/scripts/run.sh.new").exists()
     assert "/opt/acme/scripts/run.sh" not in host.kept_paths()
 
@@ -178,8 +193,8 @@ def test_a_file_the_integrator_changed_is_kept_and_the_new_one_saved_beside_it(h
 
     out = host.run()
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == changed
-    assert host.path("/opt/acme/scripts/run.sh.new").read_text() == RELEASE["a/run.sh"]
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == changed
+    assert _read(host.path("/opt/acme/scripts/run.sh.new")) == RELEASE["a/run.sh"]
     assert host.kept_paths() == ["/opt/acme/scripts/run.sh"]
     assert "kept /opt/acme/scripts/run.sh" in out
 
@@ -190,7 +205,7 @@ def test_once_the_integrator_takes_the_new_one_the_note_clears(host: Host) -> No
     assert host.kept_paths() == ["/opt/acme/scripts/run.sh"]
 
     new = host.path("/opt/acme/scripts/run.sh.new")
-    host.path("/opt/acme/scripts/run.sh").write_text(new.read_text())
+    _write(host.path("/opt/acme/scripts/run.sh"), _read(new))
     host.run()
 
     assert not host.kept.exists()
@@ -208,7 +223,7 @@ def test_deleting_the_new_one_says_the_change_is_dealt_with(host: Host) -> None:
 
     host.run()
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == ours
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == ours
     assert not new.exists()
     assert not host.kept.exists()
 
@@ -220,10 +235,10 @@ def test_a_release_with_another_version_saves_it_beside_the_kept_one_again(host:
     host.run()
 
     later = "#!/bin/sh\necho release 4\n"
-    (host.lists / "a" / "run.sh").write_text(later)
+    _write(host.lists / "a" / "run.sh", later)
     host.run()
 
-    assert host.path("/opt/acme/scripts/run.sh.new").read_text() == later
+    assert _read(host.path("/opt/acme/scripts/run.sh.new")) == later
     assert host.kept_paths() == ["/opt/acme/scripts/run.sh"]
 
 
@@ -233,11 +248,11 @@ def test_a_file_this_system_recorded_is_ours_after_a_rollback(host: Host, tmp_pa
     newer = "#!/bin/sh\necho release 4\n"
     host.put("/opt/acme/scripts/run.sh", newer)
     host.record.parent.mkdir(parents=True)
-    host.record.write_text(f"{_sha(newer)} /opt/acme/scripts/run.sh\n")
+    _write(host.record, f"{_sha(newer)} /opt/acme/scripts/run.sh\n")
 
     host.run()
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == RELEASE["a/run.sh"]
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == RELEASE["a/run.sh"]
     assert not host.kept.exists()
 
 
@@ -254,7 +269,7 @@ def test_a_link_in_a_files_place_is_left_alone_and_not_written_through(host: Hos
     if sys.platform == "win32":
         pytest.skip("symbolic links need privileges on Windows")
     elsewhere = tmp_path / "elsewhere"
-    elsewhere.write_text(EARLIER["/opt/acme/scripts/run.sh"][0])
+    _write(elsewhere, EARLIER["/opt/acme/scripts/run.sh"][0])
     target = host.path("/opt/acme/scripts/run.sh")
     target.parent.mkdir(parents=True)
     target.symlink_to(elsewhere)
@@ -262,7 +277,7 @@ def test_a_link_in_a_files_place_is_left_alone_and_not_written_through(host: Hos
     host.run()
 
     assert target.is_symlink()
-    assert elsewhere.read_text() == EARLIER["/opt/acme/scripts/run.sh"][0]
+    assert _read(elsewhere) == EARLIER["/opt/acme/scripts/run.sh"][0]
     assert not host.path("/opt/acme/scripts/run.sh.new").exists()
 
 
@@ -284,7 +299,7 @@ def test_the_udev_rule_brings_the_group_it_grants(host: Host) -> None:
     host.run()
 
     calls = host.calls_made()
-    assert host.path("/etc/udev/rules.d/99-acme.rules").read_text() == RELEASE["a/99-acme.rules"]
+    assert _read(host.path("/etc/udev/rules.d/99-acme.rules")) == RELEASE["a/99-acme.rules"]
     assert "usermod -aG plugdev openavc" in calls
     assert calls.index("usermod -aG plugdev openavc") < calls.index("udevadm control --reload-rules")
 
@@ -294,8 +309,8 @@ def test_an_install_writes_over_whatever_is_there(host: Host) -> None:
 
     host.run(mode="install")
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == RELEASE["a/run.sh"]
-    assert host.path("/etc/systemd/system/acme.path").read_text() == RELEASE["a/acme.path"]
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == RELEASE["a/run.sh"]
+    assert _read(host.path("/etc/systemd/system/acme.path")) == RELEASE["a/acme.path"]
     assert not host.kept.exists()
 
 
@@ -309,7 +324,7 @@ def test_a_release_with_no_manifest_changes_nothing_and_clears_the_note(host: Ho
     empty.mkdir()
     host.run(lists=empty)
 
-    assert host.path("/opt/acme/scripts/run.sh").read_text() == "#!/bin/sh\necho ours\n"
+    assert _read(host.path("/opt/acme/scripts/run.sh")) == "#!/bin/sh\necho ours\n"
     assert not host.kept.exists()
 
 
@@ -333,8 +348,13 @@ def _run_the_helper(tmp_path: Path, root: Path) -> str:
         if key not in ("OPENAVC_FIRMWARE_HOST", "OPENAVC_HELPER_REEXEC")
     }
     env.update(OPENAVC_HOST_ROOT=_bash(root), OPENAVC_BOOT_DIRS=_bash(tmp_path / "boot"))
+    # Run as root on a Linux box, the refresh would reach the real systemctl
+    # and udevadm without these.
+    stand_ins = tmp_path / "bin"
+    _stand_ins(stand_ins, tmp_path / "calls")
     done = subprocess.run(
-        [_BASH_PATH, _bash(HELPER), _bash(data), _bash(app)],
+        [_BASH_PATH, "-c", f'PATH="{_bash(stand_ins)}:$PATH"; exec "$BASH" "$0" "$@"',
+         _bash(HELPER), _bash(data), _bash(app)],
         capture_output=True, text=True, timeout=60, env=env,
     )
     assert done.returncode == 0, done.stderr
@@ -352,7 +372,7 @@ def test_the_helper_lays_down_a_pi_images_files_and_names_the_list(tmp_path: Pat
 
     _run_the_helper(tmp_path, root)
 
-    assert (root / "etc" / "openavc-host-files" / "set").read_text().strip() == "pi_image"
+    assert _read(root / "etc" / "openavc-host-files" / "set").strip() == "pi_image"
     rule = root / "etc" / "polkit-1" / "rules.d" / "50-openavc-network.rules"
     assert rule.read_bytes() == (HOST_FILES / "pi" / "50-openavc-network.rules").read_bytes()
     assert (root / "opt" / "openavc" / "scripts" / "panel-kiosk.sh").exists()

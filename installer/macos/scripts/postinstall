@@ -48,19 +48,28 @@ fi
 # library's install rule (installer/host-files/manifest's macos_app lines),
 # recording each as this release's so the run wrapper's keep rule tells them
 # from settings someone changes later; then (re)load the LaunchDaemon.
-if [ ! -f "$APPLY_LIB" ] || ! (
-    # shellcheck disable=SC2034  # read by the apply library
-    HOST_RECORD="/etc/openavc-host-files/laid-down"
-    # shellcheck disable=SC2034
-    HOST_KEPT="/etc/openavc-host-files/kept"
-    # shellcheck source=SCRIPTDIR/../../apply-lib.sh
-    . "$APPLY_LIB" &&
-        refresh_host_files macos_app "$APP/Contents/Resources" "$APP/Contents/Resources/host-files" install
-); then
-    echo "$LOG_TAG: could not lay down the launch settings with $APPLY_LIB; copying them"
-    cp "$APP/Contents/Resources/com.openavc.server.plist" "$DAEMON_PLIST"
-    cp "$APP/Contents/Resources/com.openavc.menubar.plist" "$AGENT_PLIST"
+if [ -f "$APPLY_LIB" ]; then
+    (
+        # shellcheck disable=SC2034  # read by the apply library
+        HOST_RECORD="/etc/openavc-host-files/laid-down"
+        # shellcheck disable=SC2034
+        HOST_KEPT="/etc/openavc-host-files/kept"
+        # shellcheck source=SCRIPTDIR/../../apply-lib.sh
+        . "$APPLY_LIB" &&
+            refresh_host_files macos_app "$APP/Contents/Resources" "$APP/Contents/Resources/host-files" install
+    )
 fi
+# Whatever the library did, each file is this release's before it is loaded.
+for name in com.openavc.server.plist com.openavc.menubar.plist; do
+    case "$name" in
+        *server*) installed="$DAEMON_PLIST" ;;
+        *) installed="$AGENT_PLIST" ;;
+    esac
+    if ! cmp -s "$APP/Contents/Resources/$name" "$installed"; then
+        echo "$LOG_TAG: copying $name, which the apply library did not lay down"
+        cp "$APP/Contents/Resources/$name" "$installed"
+    fi
+done
 chown root:wheel "$DAEMON_PLIST" "$AGENT_PLIST"
 chmod 644 "$DAEMON_PLIST" "$AGENT_PLIST"
 launchctl bootout system "$DAEMON_PLIST" 2>/dev/null || true
