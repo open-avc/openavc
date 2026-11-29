@@ -36,16 +36,21 @@ The rule, in the order it is applied:
   what one of must, which both page reviews' proof that two stacked
   controls are never shown together reads), over the corpus's ``blocks``.
 
-Copied twice, and nowhere else: ``conditionEval.ts`` in the Programmer (the
-trigger editor's "Evaluated now", the page reviews, a driver action on the
-device page) and the panel's
+Copied twice in this repo, and nowhere else here: ``conditionEval.ts`` in
+the Programmer (the trigger editor's "Evaluated now", the page reviews, a
+driver action on the device page) and the panel's
 ``modules/compare.js``, both reading the words that mean true and false from
 files generated from ``drivers/truth_words`` (``types.gen.ts``,
 ``truth_words.gen.js``). All three run
 ``tests/fixtures/condition_parity_cases.json`` in both modes
 (``tests/test_condition_parity.py``, ``conditionEval.test.ts``,
 ``tests/test_panel_condition_parity.py``): a change here goes into both
-copies and the corpus in the same commit.
+copies and the corpus in the same commit. openavc-plugins' Stream Deck keeps
+a third (``control_surfaces/streamdeck/conditions.py``: its key visibility
+in the surface mode, its page and brightness rules deciding), whose
+``tests/test_validate_matches_platform.py`` runs both corpora over it in
+both modes from a platform checkout beside it, so a change here fails that
+repo's CI until the deck's copy follows.
 
 Also THE rule for what a macro or trigger condition is where it sits
 (``PLACES``: a step's Skip If, a Conditional, a Wait Until, a trigger's guard,
