@@ -119,8 +119,9 @@ Name: "{commonstartup}\OpenAVC Tray"; Filename: "{app}\openavc-tray.exe"; Compon
 ; what each step answered.
 ; Launch tray app (a silent install that stopped it starts it again: StartTray below)
 Filename: "{app}\openavc-tray.exe"; Flags: nowait postinstall skipifsilent; Components: tray; Description: "Launch OpenAVC system tray"
-; Open Programmer IDE in browser, when the service was set up
-Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Description: "Open Programmer IDE in browser"; Check: ServiceIsSetUp
+; Open Programmer IDE in browser (greyed out when the service was not set up:
+; CurPageChanged below)
+Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Description: "Open Programmer IDE in browser"
 
 [UninstallRun]
 ; Stop and remove service
@@ -538,7 +539,7 @@ end;
 // because Setup ignores the exit code of a program that section starts. When
 // the service was not set up, OpenAVC is not running:
 // - an install run by hand says so in a message, and its Finish page offers
-//   no link to the server (ServiceIsSetUp);
+//   no link to the server (CurPageChanged);
 // - Setup exits with ServiceNotSetUpExitCode, which a deployment tool that
 //   runs it silently reads as a failed install (GetCustomSetupExitCode);
 // - the failure is recorded as an update that did not apply and will not be
@@ -655,6 +656,27 @@ end;
 function ServiceIsSetUp(): Boolean;
 begin
   Result := ServiceFailure = 0;
+end;
+
+// The Finish page's link to the server, unticked and greyed out when the
+// service was not set up. Setup reads a Check on the page's programs before
+// the post-install step (seen on Inno Setup 6), so one cannot leave it out.
+const
+  BrowserLinkDescription = 'Open Programmer IDE in browser';
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  I: Integer;
+begin
+  if (CurPageID <> wpFinished) or ServiceIsSetUp() then
+    Exit;
+  for I := 0 to WizardForm.RunList.Items.Count - 1 do
+    if WizardForm.RunList.ItemCaption[I] = BrowserLinkDescription then
+    begin
+      WizardForm.RunList.Checked[I] := False;
+      WizardForm.RunList.ItemEnabled[I] := False;
+      Log('The Finish page offers no link to the server: the OpenAVC service was not set up');
+    end;
 end;
 
 function GetCustomSetupExitCode(): Integer;

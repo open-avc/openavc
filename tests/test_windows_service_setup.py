@@ -99,9 +99,19 @@ def test_a_service_that_was_not_installed_is_not_started():
 
 
 def test_a_service_that_was_not_set_up_gets_no_link_to_the_server():
+    """Unticked and greyed out on the Finish page: a Check on the entry is
+    read before the post-install step sets the service up, so it offered the
+    link after the message saying OpenAVC is not running (seen on a run by
+    hand)."""
     browser = [line for line in _section(_setup_iss(), "Run") if "localhost:8080/programmer" in line]
     assert len(browser) == 1
-    assert "Check: ServiceIsSetUp" in browser[0]
+    described = re.search(r'Description: "([^"]+)"', browser[0])
+    declared = re.search(r"BrowserLinkDescription = '([^']+)';", _setup_iss())
+    assert described and declared and described.group(1) == declared.group(1)
+    page = _procedure(_setup_iss(), "procedure CurPageChanged(")
+    assert "(CurPageID <> wpFinished) or ServiceIsSetUp()" in page
+    assert "WizardForm.RunList.ItemCaption[I] = BrowserLinkDescription" in page
+    assert "Checked[I] := False;" in page and "ItemEnabled[I] := False;" in page
 
 
 # -- install-service.bat -------------------------------------------------------
