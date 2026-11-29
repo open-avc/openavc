@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { evalVisibleWhen } from "./actionVisibility";
 import { OPERATORS, OPERATOR_ALIASES } from "../../api/conditionOperators.gen";
 import type { ActionVisibleWhen } from "../../api/types";
@@ -29,5 +31,51 @@ describe("evalVisibleWhen: every spelling of an operator", () => {
       ["eq", true], ["ne", false], ["gt", false], ["lt", false],
       ["gte", true], ["lte", true], ["truthy", true], ["falsy", false],
     ]);
+  });
+});
+
+// The platform's corpora, read off disk as conditionEval.test.ts reads them:
+// the device page shows or hides, so it answers in the rule's surface mode,
+// and an operator the rule refuses never holds.
+type Answer = { name: string; expected: boolean | "error"; surface?: boolean };
+type ParityCase = Answer & { op: string; actual: unknown; target: unknown };
+type ReferenceCase = Answer & { op: string; actual: unknown; value: unknown; state: Record<string, unknown> };
+type BlockCase = Answer & { block: ActionVisibleWhen; state: Record<string, unknown> };
+
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(resolve(process.cwd(), "../../../tests/fixtures", name), "utf-8"));
+const PARITY = fixture("condition_parity_cases.json");
+const CASES: ParityCase[] = PARITY.cases;
+const BLOCKS: BlockCase[] = PARITY.blocks;
+const REFERENCES: ReferenceCase[] = fixture("condition_reference_cases.json").cases;
+const named = <T extends Answer>(cases: T[]) => cases.map((c) => [c.name, c] as const);
+const shownAs = (c: Answer) => (c.expected === "error" ? false : (c.surface ?? c.expected));
+const KEY = "device.$id.level";
+const OWN_KEY = "device.amp.level";
+
+describe("evalVisibleWhen: the platform's comparison", () => {
+  it.each(named(CASES))("%s", (_name, c) => {
+    const state = c.actual === null ? {} : { [OWN_KEY]: c.actual };
+    expect(evalVisibleWhen({ key: KEY, operator: c.op, value: c.target } as ActionVisibleWhen, state, "amp"))
+      .toBe(shownAs(c));
+  });
+});
+
+describe("evalVisibleWhen: a value that names a key", () => {
+  it.each(named(REFERENCES))("%s", (_name, c) => {
+    const vw = { key: KEY, operator: c.op, value: c.value } as ActionVisibleWhen;
+    expect(evalVisibleWhen(vw, { ...c.state, [OWN_KEY]: c.actual }, "amp")).toBe(shownAs(c));
+  });
+
+  it("reads $id in the key a value names as this device", () => {
+    const vw = { key: "device.$id.input", value: "$device.$id.wanted" } as ActionVisibleWhen;
+    expect(evalVisibleWhen(vw, { "device.amp.input": "HDMI", "device.amp.wanted": "hdmi" }, "amp")).toBe(true);
+    expect(evalVisibleWhen(vw, { "device.amp.input": "HDMI", "device.amp.wanted": "usb" }, "amp")).toBe(false);
+  });
+});
+
+describe("evalVisibleWhen: a block with several parts", () => {
+  it.each(named(BLOCKS))("%s", (_name, c) => {
+    expect(evalVisibleWhen(c.block, c.state, "amp")).toBe(shownAs(c));
   });
 });

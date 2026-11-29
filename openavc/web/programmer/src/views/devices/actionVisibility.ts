@@ -1,58 +1,40 @@
-import type {
-  ActionCondition,
-  ActionVisibleWhen,
-  DeviceAction,
-} from "../../api/types";
-import { knownOperator } from "../../api/conditionEval";
+import type { ActionVisibleWhen, DeviceAction } from "../../api/types";
+import {
+  SURFACE, blockHolds, evalOperator, readValue, type BlockCondition,
+} from "../../api/conditionEval";
 
 /**
- * Evaluate a single condition operator. Every spelling the runtime takes reads
- * as the operator it names (`knownOperator`, the list core/condition_eval.py
- * serves), so an alias works here as on the panel; an operator nobody knows
- * never holds, so an action shown only by it stays hidden.
+ * Whether one `{key, operator, value}` condition holds, by the platform's
+ * comparison (`evalOperator`, conditionEval.ts) in the surface mode a screen
+ * that shows or hides reads in: text apart from case, a reading that has not
+ * arrived unequal to every value, a value that names a key (`$var.wanted`)
+ * compared with what that key holds. `$id` in a key, the condition's own or
+ * the one its value names, is this device, so a driver can author visibility
+ * against its own state without knowing the per-instance id. A condition
+ * with no key, or naming an operator nobody knows, never holds, so an action
+ * shown only by it stays hidden.
  */
-function evalOp(op: unknown, actual: unknown, target: unknown): boolean {
-  switch (knownOperator(op)) {
-    case "eq":
-      // Loose compare so a numeric 1 / boolean true matches a string "1"/"true".
-      // eslint-disable-next-line eqeqeq
-      return actual == target;
-    case "ne":
-      // eslint-disable-next-line eqeqeq
-      return actual != target;
-    case "gt":
-      return actual != null && target != null && (actual as number) > (target as number);
-    case "lt":
-      return actual != null && target != null && (actual as number) < (target as number);
-    case "gte":
-      return actual != null && target != null && (actual as number) >= (target as number);
-    case "lte":
-      return actual != null && target != null && (actual as number) <= (target as number);
-    case "truthy":
-      return !!actual;
-    case "falsy":
-      return !actual;
-    default:
-      return false;
-  }
-}
-
-function checkCondition(
-  cond: ActionCondition,
+function conditionHolds(
+  cond: BlockCondition,
   state: Record<string, unknown>,
   deviceId: string,
 ): boolean {
-  if (!cond || typeof cond.key !== "string") return false;
-  // `$id` in a condition key refers to this device, so a driver can author
-  // visibility against its own state without knowing the per-instance id.
-  const key = cond.key.split("$id").join(deviceId);
-  return evalOp(cond.operator || "eq", state[key], cond.value);
+  if (typeof cond.key !== "string") return false;
+  const read = (key: string) => state[key.split("$id").join(deviceId)];
+  try {
+    return evalOperator(
+      (cond.operator as string | undefined) || "eq", read(cond.key), readValue(cond.value, read), SURFACE,
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Evaluate an action's `visible_when`. Supports a single {key, operator, value}
- * condition, or an {any:[...]} (OR) / {all:[...]} (AND) group. Missing/empty
- * visible_when is always visible.
+ * Evaluate an action's `visible_when`: a condition block, one condition or
+ * an `all:` / `any:` group or both, with or without a key of its own beside
+ * them, holding when every part present holds (`blockHolds`, the platform's
+ * one reading of a block). Missing/empty visible_when is always visible.
  */
 export function evalVisibleWhen(
   visibleWhen: ActionVisibleWhen | null | undefined,
@@ -60,14 +42,7 @@ export function evalVisibleWhen(
   deviceId: string,
 ): boolean {
   if (!visibleWhen) return true;
-  const group = visibleWhen as { any?: ActionCondition[]; all?: ActionCondition[] };
-  if (Array.isArray(group.any)) {
-    return group.any.some((c) => checkCondition(c, state, deviceId));
-  }
-  if (Array.isArray(group.all)) {
-    return group.all.every((c) => checkCondition(c, state, deviceId));
-  }
-  return checkCondition(visibleWhen as ActionCondition, state, deviceId);
+  return blockHolds(visibleWhen as unknown as BlockCondition, (cond) => conditionHolds(cond, state, deviceId));
 }
 
 /**
