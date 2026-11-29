@@ -32,7 +32,7 @@ from tests import gates
 
 REPO = Path(__file__).resolve().parents[1]
 PANEL_MODULE = REPO / "openavc" / "web" / "panel" / "modules" / "person_here.js"
-PROGRAMMER_MODULE = REPO / "openavc" / "web" / "programmer" / "src" / "api" / "personHere.ts"
+PROGRAMMER_MODULE = REPO / "openavc" / "web" / "programmer" / "src" / "api" / "personWatch.ts"
 SIMULATOR_MODULE = REPO / "openavc" / "web" / "simulator" / "src" / "store" / "personHere.ts"
 
 
@@ -82,9 +82,14 @@ def _framed(path: Path, name: str) -> str:
 def test_every_page_spells_the_contracts_name_and_keeps_the_same_minute() -> None:
     panel = _constants(PANEL_MODULE)
     assert _constants(PROGRAMMER_MODULE) == panel
-    assert _constants(SIMULATOR_MODULE) == panel
     assert panel["message"] == protocol.PERSON_HERE
     assert panel["every_ms"] == 60_000
+
+
+def test_the_simulator_takes_the_programmers_watch_rather_than_a_copy() -> None:
+    text = SIMULATOR_MODULE.read_text(encoding="utf-8")
+    assert 'from "../../../programmer/src/api/personWatch"' in text
+    assert "export const" not in text and "addEventListener" not in text
 
 
 def test_a_framed_panel_and_the_programmer_name_the_same_message() -> None:
