@@ -23,9 +23,9 @@
 import type { StepCondition } from "../../api/types";
 import { ConditionEditor } from "../macros/ConditionEditor";
 import {
+  editedBlock,
   hiddenParts,
   hidesPart,
-  withGroupConditions,
   type BlockGroup,
   type HiddenParts,
 } from "./conditionBlockEdit";
@@ -60,28 +60,7 @@ export function unpackConditionGroup(
   return { conditions: [], mode: "all", hidden: NOTHING_HIDDEN };
 }
 
-/** Pack a flat list + mode back into the stored condition group shape. */
-export function packConditionGroup(
-  conditions: StepCondition[],
-  mode: BlockGroup
-): ConditionGroup | undefined {
-  if (conditions.length === 0) return undefined;
-  if (conditions.length === 1) return conditions[0];
-  return mode === "any" ? { any: conditions } : { all: conditions };
-}
-
 const GROUP_WORDS: Record<BlockGroup, string> = { all: "an AND group", any: "an OR group" };
-
-/** What the editor says about the parts it does not show, or null. */
-export function hiddenPartsNote(hidden: HiddenParts): string | null {
-  const parts = [
-    hidden.key !== null ? `checks ${hidden.key}` : null,
-    hidden.group !== null ? `has ${GROUP_WORDS[hidden.group]}` : null,
-  ].filter((part): part is string => part !== null);
-  if (parts.length === 0) return null;
-  const them = parts.length > 1 ? "them" : "it";
-  return `This condition also ${parts.join(" and ")}, which this editor does not show. Editing here keeps ${them} as written.`;
-}
 
 interface ConditionGroupEditorProps {
   value: ConditionGroup | undefined;
@@ -109,19 +88,11 @@ export function ConditionGroupEditor({
       ? [{ key: "", operator: "truthy" }]
       : unpacked.conditions;
   const { mode, hidden } = unpacked;
-  const note = hiddenPartsNote(hidden);
 
-  const update = (updated: StepCondition[], newMode: BlockGroup = mode) => {
-    // With a part the editor does not show, the block stays a group and
-    // keeps that part; else one condition is written bare.
-    const next = hidesPart(hidden)
-      ? withGroupConditions(value, mode, updated, newMode)
-      : packConditionGroup(updated, newMode);
-    onChange(next ?? (required ? { key: "", operator: "truthy" } : undefined));
-  };
+  const update = (updated: StepCondition[], newMode: BlockGroup = mode) =>
+    onChange(editedBlock(value, unpacked, updated, newMode) ?? (required ? BLANK_ROW : undefined));
 
-  // The last shown row goes too when a part the editor does not show stays.
-  const canRemove = conditions.length > 1 || !required || hidesPart(hidden);
+  const canRemove = rowsRemovable(conditions.length, required, hidden);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
@@ -166,7 +137,7 @@ export function ConditionGroupEditor({
                   padding: "2px 8px",
                   borderRadius: 3,
                   fontSize: 11,
-                  cursor: m === hidden.group ? "not-allowed" : "pointer",
+                  cursor: "pointer",
                   border: "1px solid var(--border-color)",
                   background: mode === m ? "var(--accent-dim)" : "transparent",
                   color: mode === m ? "var(--accent)" : "var(--text-muted)",
@@ -184,7 +155,31 @@ export function ConditionGroupEditor({
           {mode === "any" ? anyHint : allHint}
         </div>
       )}
-      {note && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{note}</div>}
+      <HiddenPartsNote hidden={hidden} />
+    </div>
+  );
+}
+
+const BLANK_ROW: StepCondition = { key: "", operator: "truthy" };
+
+/** Whether a row can be removed: always when a condition is optional or
+ *  more than one row is shown, and the last shown row too when a part the
+ *  editor does not show stays. */
+function rowsRemovable(rows: number, required: boolean, hidden: HiddenParts): boolean {
+  return rows > 1 || !required || hidesPart(hidden);
+}
+
+/** The line under the rows naming what the editor does not show, if
+ *  anything. */
+function HiddenPartsNote({ hidden }: { hidden: HiddenParts }) {
+  const parts: string[] = [];
+  if (hidden.key !== null) parts.push(`checks ${hidden.key}`);
+  if (hidden.group !== null) parts.push(`has ${GROUP_WORDS[hidden.group]}`);
+  if (parts.length === 0) return null;
+  const them = parts.length > 1 ? "them" : "it";
+  return (
+    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+      This condition also {parts.join(" and ")}, which this editor does not show. Editing here keeps {them} as written.
     </div>
   );
 }

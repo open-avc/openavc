@@ -63,6 +63,24 @@ export function withGroupConditions<T extends object>(
 }
 
 /**
+ * What an editor showing one group writes for `conditions` under `writeAs`,
+ * or undefined when nothing is left. With a part it does not show
+ * (`shown.hidden`), the block stays a group and keeps that part
+ * (`withGroupConditions`); else one condition is written bare and several
+ * as one group. Used by ConditionGroupEditor.
+ */
+export function editedBlock<T extends object>(
+  block: T | undefined,
+  shown: { mode: BlockGroup; hidden: HiddenParts },
+  conditions: readonly object[],
+  writeAs: BlockGroup = shown.mode,
+): T | undefined {
+  if (hidesPart(shown.hidden)) return withGroupConditions(block, shown.mode, conditions, writeAs);
+  if (conditions.length < 2) return conditions[0] as T | undefined;
+  return { [writeAs]: conditions } as T;
+}
+
+/**
  * Keys of `obj` outside the recognized set: carried across visible_when
  * restructures so hand-authored extras survive a round-trip through the
  * editor (the runtime tolerates unknown keys, so the editor must too).
