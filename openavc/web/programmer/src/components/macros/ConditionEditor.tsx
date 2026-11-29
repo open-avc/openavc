@@ -10,6 +10,7 @@ import { OPERATORS, type Operator } from "../../api/conditionOperators.gen";
 import { knownOperator, readsNoValue, referencedKey } from "../../api/conditionEval";
 import { operatorPicker } from "./operatorChoices";
 import { ComparedWith } from "../shared/ComparedWith";
+import { ConditionGroupsNote, withoutGroups, type OneKeyPlace } from "./ConditionGroupsNote";
 
 /** Each operator's words here; the operators and their order are the
  *  runtime's (operatorChoices.ts). */
@@ -42,9 +43,15 @@ interface ConditionEditorProps {
    *  conditional / skip_if), not for wait_until. A trigger's guard has its own
    *  row, which offers the fields its trigger's type hands over. */
   showTriggerContext?: boolean;
+  /** Where the condition checks one key (a macro step's): say so of an `any`
+   *  or `all` group it holds, and offer to remove it. Left out where a group
+   *  is read, as in a control's visibility. */
+  checksOneKey?: OneKeyPlace;
 }
 
-export function ConditionEditor({ condition, onChange, showTriggerContext = false }: ConditionEditorProps) {
+export function ConditionEditor({
+  condition, onChange, showTriggerContext = false, checksOneKey,
+}: ConditionEditorProps) {
   const picker = operatorPicker(condition.operator, OPERATOR_WORDS);
   const needsValue = !readsNoValue(picker.value);
   const [showHelp, setShowHelp] = useState(false);
@@ -112,6 +119,13 @@ export function ConditionEditor({ condition, onChange, showTriggerContext = fals
             To compare with another key, start the value with $, as in <code>$var.wanted</code>.
           </div>
         </div>
+      )}
+      {checksOneKey && (
+        <ConditionGroupsNote
+          condition={condition}
+          where={checksOneKey}
+          onRemove={() => onChange(withoutGroups(condition))}
+        />
       )}
     </div>
   );

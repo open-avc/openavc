@@ -96,6 +96,8 @@ Comparisons automatically handle type differences between device state and your 
 
 To compare with another key instead of a fixed value, start the value with `$`. `device.projector.input == $var.wanted_input` holds when the projector's input matches whatever `var.wanted_input` holds at that moment, and a **Wait Until** on it finishes when either key changes to match. A key with no value yet makes no decision, as an unreported value does. In a **Conditional** or **Skip If**, `$trigger.<field>` reads what ran the macro (see [Reading what ran the macro](#reading-what-ran-the-macro)). The condition editor shows the key's current value beside it, and **Validate** names a `$var.` reference to a variable the project does not define.
 
+A macro or trigger condition checks one state key. A control's **Visible when…** can combine several with AND / OR, but a macro step or trigger guard cannot: one written by hand or by the AI assistant with an `any` or `all` group makes its step fail before it does anything, and keeps its trigger from firing. The condition editor shows the group with a **Remove group** button, and the trigger list says why the trigger did not fire.
+
 Conditionals can be nested (a conditional inside a conditional) up to 5 levels deep. Macros that call other macros via "Run Macro" steps can nest up to 10 levels deep. For most rooms, one level of each is enough.
 
 ## Wait Until

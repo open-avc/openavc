@@ -5,7 +5,7 @@
  * schema declares for it (projectValues.gen.ts), so a box never offers a
  * value the save refuses, and shows what a trigger saved without one waits.
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Trash2, ChevronDown, ChevronRight, Plus, HelpCircle } from "lucide-react";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { FIRING_CONTEXTS, type FiringContext } from "../../api/firingContext.gen";
@@ -32,6 +32,7 @@ import { guardVerdict, isFiredField, readsWhatFired, type GuardVerdict } from ".
 import { quotedValueText } from "../shared/booleanWords";
 import { NumericInput } from "../shared/NumericInput";
 import { operatorPicker } from "./operatorChoices";
+import { ConditionGroupsNote, withoutGroups } from "./ConditionGroupsNote";
 
 interface TriggerEditorProps {
   trigger: TriggerConfig;
@@ -713,6 +714,10 @@ function ConditionsEditor({
     onChange(conditions.filter((_, i) => i !== index));
   };
 
+  const replaceCondition = (index: number, cond: TriggerCondition) => {
+    onChange(conditions.map((c, i) => (i === index ? cond : c)));
+  };
+
   const variables = useProjectStore((s) => s.project?.variables) ?? [];
 
   return (
@@ -734,14 +739,20 @@ function ConditionsEditor({
       </div>
 
       {conditions.map((cond, i) => (
-        <GuardRow
-          key={i}
-          triggerType={triggerType}
-          cond={cond}
-          variables={variables}
-          onUpdate={(patch) => updateCondition(i, patch)}
-          onDelete={() => deleteCondition(i)}
-        />
+        <Fragment key={i}>
+          <GuardRow
+            triggerType={triggerType}
+            cond={cond}
+            variables={variables}
+            onUpdate={(patch) => updateCondition(i, patch)}
+            onDelete={() => deleteCondition(i)}
+          />
+          <ConditionGroupsNote
+            condition={cond}
+            where="trigger"
+            onRemove={() => replaceCondition(i, withoutGroups(cond))}
+          />
+        </Fragment>
       ))}
 
       <button

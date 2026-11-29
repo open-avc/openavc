@@ -85,6 +85,18 @@ export function readsNoValue(op: unknown, where?: ConditionPlace): boolean {
   return takesOperator(op, where);
 }
 
+/** The groups a block reads, by name, in the order a sentence names them. */
+export type ConditionGroup = "all" | "any";
+
+/** The groups a condition carries (each of `all` and `any` that a block
+ *  reads: a list holding a condition), which a macro step's or a trigger's
+ *  condition cannot check, so it fails its step or never fires:
+ *  `condition_groups`, over tests/fixtures/condition_groups_cases.json. */
+export function conditionGroups(condition: object): ConditionGroup[] {
+  const written = condition as BlockCondition;
+  return (["all", "any"] as const).filter((name) => groupConditions(written[name]).length > 0);
+}
+
 /** A value as a number to compare: `asNumber`'s reading, and a boolean as 1
  *  or 0 so `true < 2` orders as it always has. */
 function coerceNumeric(value: unknown): number | null {

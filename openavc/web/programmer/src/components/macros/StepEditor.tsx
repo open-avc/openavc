@@ -845,6 +845,7 @@ function WaitUntilEditor({
         <ConditionEditor
           condition={condition}
           onChange={(c) => onChange({ condition: c })}
+          checksOneKey="step"
         />
       </div>
 
@@ -1169,6 +1170,7 @@ function ConditionalEditor({
           condition={condition}
           onChange={(c) => onChange({ ...step, condition: c })}
           showTriggerContext
+          checksOneKey="step"
         />
       </div>
 
@@ -1784,6 +1786,7 @@ function StepGuards({ step, onChange }: { step: MacroStep; onChange: (patch: Par
             condition={step.skip_if!}
             onChange={(c) => onChange({ skip_if: c })}
             showTriggerContext
+            checksOneKey="step"
           />
         </div>
       )}
