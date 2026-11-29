@@ -1,7 +1,7 @@
 import type { MacroStep, MacroConfig, DeviceConfig, DeviceGroup, TriggerConfig } from "../../api/types";
 import { quotedValueText } from "../shared/booleanWords";
 import { ANY_CHANGE } from "../../api/conditionOperators.gen";
-import { referencedKey, writtenOperator } from "../../api/conditionEval";
+import { conditionGroups, referencedKey, writtenOperator } from "../../api/conditionEval";
 import type { StepNames } from "./commandLabels";
 import { timingWarnings } from "./conversionTiming";
 import { BACK, DISMISS } from "../shared/pageType";
@@ -807,8 +807,28 @@ export function getConversionWarnings(
   }
   warnings.push(..._runMacroWarnings(macro, macros));
   warnings.push(...timingWarnings(macro));
+  if (_holdsGroupedCondition(macro)) warnings.push(GROUPED_CONDITION_WARNING);
 
   return warnings;
+}
+
+/** A macro or trigger condition with an `any` or `all` group fails its step
+ *  or keeps its trigger from firing (conditionGroups); the script checks its
+ *  key alone. */
+const GROUPED_CONDITION_WARNING =
+  "A condition in this macro has an 'any' or 'all' group, which the macro cannot check, so its step " +
+  "fails or its trigger does not fire. The script checks only the condition's key: remove the group " +
+  "first, or write it into the script.";
+
+/** Whether any step's condition, at any depth, or any trigger's guard holds a group. */
+function _holdsGroupedCondition(macro: MacroConfig): boolean {
+  const grouped = (cond: object | null | undefined) => !!cond && conditionGroups(cond).length > 0;
+  const inSteps = (steps: MacroStep[] | undefined): boolean => (steps ?? []).some(
+    (step) => grouped(step.skip_if) || grouped(step.condition)
+      || inSteps(step.then_steps) || inSteps(step.else_steps),
+  );
+  return inSteps(macro.steps)
+    || (macro.triggers ?? []).some((t) => (t.conditions ?? []).some(grouped));
 }
 
 /** A warning for each macro a Run Macro step runs that reads what ran the

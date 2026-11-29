@@ -28,7 +28,7 @@ import {
 } from "./triggerHelpers";
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { ComparedWith } from "../shared/ComparedWith";
-import { guardVerdict, isFiredField, readsWhatFired, type GuardVerdict } from "./guardReading";
+import { cannotCheck, guardVerdict, isFiredField, readsWhatFired, type GuardVerdict } from "./guardReading";
 import { quotedValueText } from "../shared/booleanWords";
 import { NumericInput } from "../shared/NumericInput";
 import { operatorPicker } from "./operatorChoices";
@@ -903,12 +903,14 @@ export function ConditionPreview({ conditions }: { conditions: TriggerCondition[
   if (!connected || conditions.length === 0) return null;
 
   // The runtime's own rule (conditionEval.ts mirrors condition_eval.py); an
-  // operator it does not know does not pass, as the trigger engine treats it.
+  // operator it does not know does not pass, as the trigger engine treats it,
+  // nor does a guard with a group, which it cannot check.
   // A value that names a key ($var.wanted) is read from the state, as a guard
   // reads it. A guard that reads what fired the trigger is judged when it
   // fires (guardReading.ts).
   const read = (key: string) => currentState[key];
   const evaluateCondition = (cond: TriggerCondition): boolean => {
+    if (cannotCheck(cond)) return false;
     try {
       return evalOperator(cond.operator ?? "eq", read(cond.key), readValue(cond.value, read));
     } catch {

@@ -7,6 +7,7 @@ import { render, screen } from "@testing-library/react";
 
 import { ConditionPreview } from "./TriggerEditor";
 import { useConnectionStore } from "../../store/connectionStore";
+import type { TriggerCondition } from "../../api/types";
 
 beforeEach(() => {
   useConnectionStore.setState({
@@ -30,6 +31,24 @@ describe("Evaluated now", () => {
 
   it("fails a condition on a value not reported yet", () => {
     render(<ConditionPreview conditions={[{ key: "device.proj.input", operator: "ne", value: "hdmi1" }]} />);
+    expect(screen.getByText(/Evaluated now: FALSE/)).toBeTruthy();
+  });
+
+  it("fails a guard with a group, whose key holds, as the trigger engine never fires it", () => {
+    const grouped = {
+      key: "device.proj.power", operator: "eq", value: "on",
+      any: [{ key: "device.proj.lamp_hours", operator: "gte", value: 1000 }],
+    } as TriggerCondition;
+    render(<ConditionPreview conditions={[grouped]} />);
+    expect(screen.getByText(/Evaluated now: FALSE/)).toBeTruthy();
+  });
+
+  it("fails a guard with a group on what fired the trigger, without waiting for the fire", () => {
+    const grouped = {
+      key: "trigger.new_value", operator: "eq", value: "on",
+      all: [{ key: "device.proj.power", operator: "eq", value: "on" }],
+    } as TriggerCondition;
+    render(<ConditionPreview conditions={[grouped]} />);
     expect(screen.getByText(/Evaluated now: FALSE/)).toBeTruthy();
   });
 });
