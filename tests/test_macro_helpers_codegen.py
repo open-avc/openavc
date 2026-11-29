@@ -71,6 +71,7 @@ def generated() -> dict:
         ["node", str(HARNESS), str(HELPERS)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         cwd=str(OPENAVC_ROOT),
         env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
         timeout=120,

@@ -55,6 +55,7 @@ def harness_results() -> dict:
             ["node", "--experimental-vm-modules", str(HARNESS), str(PANEL_JS)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             cwd=str(OPENAVC_ROOT),
             env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
             timeout=HARNESS_SECONDS,

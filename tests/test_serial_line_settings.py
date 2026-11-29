@@ -131,6 +131,7 @@ def programmer_answers() -> dict:
         ["node", str(HARNESS), str(SERIAL_LINE_TS), str(CORPUS_PATH)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         cwd=str(OPENAVC_ROOT),
         env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
         timeout=180,

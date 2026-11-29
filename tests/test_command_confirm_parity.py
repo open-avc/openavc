@@ -84,7 +84,9 @@ def programmer_answers() -> dict:
     proc = subprocess.run(
         ["node", str(HARNESS), str(COMMAND_CONFIRM_TS), str(CORPUS_PATH)],
         capture_output=True,
+        # Node writes UTF-8; Windows would decode it in its own code page.
         text=True,
+        encoding="utf-8",
         cwd=str(OPENAVC_ROOT),
         env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
         timeout=180,

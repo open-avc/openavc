@@ -99,7 +99,7 @@ def panel() -> dict:
     })
     proc = subprocess.run(
         ["node", str(HARNESS), str(PANEL_JS)],
-        input=corpus, capture_output=True, text=True, timeout=60,
+        input=corpus, capture_output=True, text=True, encoding="utf-8", timeout=60,
         env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
     )
     assert proc.returncode == 0, proc.stderr
