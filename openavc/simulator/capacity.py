@@ -47,12 +47,14 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from openavc.drivers.spec import SIMULATOR_OVERFLOW_ACTIONS
 from openavc.transport.pacing import pacing_clock, sleep_at_least
 
 logger = logging.getLogger(__name__)
 
-#: What a device does when bytes arrive while its buffer is full.
-ON_OVERFLOW = ("discard", "silence")
+#: What a device does when bytes arrive while its buffer is full: the driver
+#: contract's table.
+ON_OVERFLOW = SIMULATOR_OVERFLOW_ACTIONS
 
 #: The largest buffer and the longest per-message time the model accepts. Far
 #: past any device; they keep a typing slip from asking for gigabytes.

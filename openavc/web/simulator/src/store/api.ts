@@ -2,7 +2,7 @@
  * REST API client for the simulator backend.
  */
 
-import type { ControlDef } from "./controls.gen";
+import type { ControlDef, SIMULATOR_OVERFLOW_ACTIONS, SINGLE_CLIENT_MODES } from "./controls.gen";
 import { BASE } from "./paths";
 import { authHeaders, rejectCurrentToken } from "./session";
 
@@ -68,7 +68,8 @@ export interface DeviceInfo {
   single_client?: SingleClientInfo | null;
 }
 
-export type SingleClientMode = "newest" | "oldest" | "reject";
+/** The driver contract's single-connection modes (controls.gen.ts). */
+export type SingleClientMode = (typeof SINGLE_CLIENT_MODES)[number];
 
 export interface SingleClientInfo {
   /** Null while the device answers every connection. */
@@ -84,7 +85,8 @@ export interface SingleClientInfo {
   refused: number;
 }
 
-export type OnOverflow = "discard" | "silence";
+/** The driver contract's full-buffer actions (controls.gen.ts). */
+export type OnOverflow = (typeof SIMULATOR_OVERFLOW_ACTIONS)[number];
 
 export interface CapacitySettings {
   /** Bytes the device holds before it reads them. */

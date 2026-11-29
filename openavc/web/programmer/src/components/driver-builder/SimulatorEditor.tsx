@@ -19,6 +19,8 @@ import {
   type SimErrorMode,
 } from "./simulatorEditorHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
+import { ChoiceOptions } from "./ChoiceOptions";
+import { overflowChoices, SINGLE_CLIENT_CHOICES } from "./contractChoices";
 
 interface SimulatorEditorProps {
   draft: DriverDraft;
@@ -213,9 +215,7 @@ export function SimulatorEditor({ draft, onUpdate }: SimulatorEditorProps) {
               onChange={(e) => update({ single_client: simSingleClient(e.target.value) })}
             >
               <option value="">Answer it too</option>
-              <option value="newest">Answer only the new one</option>
-              <option value="oldest">Ignore the new one</option>
-              <option value="reject">Close the new one</option>
+              <ChoiceOptions choices={SINGLE_CLIENT_CHOICES} />
             </select>
           </label>
           <p style={helpStyle}>
@@ -364,12 +364,7 @@ function CapacityEditor({
               value={capacity.on_overflow ?? "discard"}
               onChange={(e) => onChange(setCapacityOverflow(capacity, e.target.value))}
             >
-              <option value="discard">Discard what does not fit</option>
-              <option value="silence">
-                {datagram
-                  ? "Stop answering until Capacity is switched off"
-                  : "Stop answering until it reconnects"}
-              </option>
+              <ChoiceOptions choices={overflowChoices(datagram)} />
             </select>
           </label>
         </div>

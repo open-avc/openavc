@@ -158,3 +158,17 @@ export const VALUE_TYPE_TRAITS: Readonly<Record<string, ValueTypeTraits>> = {
   enum: { numeric: false, real: false, zero: "", osc_tag: "s", control: "choice", label: "Enum" },
   float: { numeric: true, real: true, zero: 0.0, osc_tag: "f", control: "slider", label: "Float" },
 };
+
+/**
+ * What a simulated device does when its buffer is full
+ * (simulator.capacity.on_overflow), the default first; the Capacity panel
+ * offers them.
+ */
+export const SIMULATOR_OVERFLOW_ACTIONS = ["discard", "silence"] as const;
+
+/**
+ * What a simulated device that serves one TCP connection at a time does when
+ * another arrives (simulator.single_client); the Connections panel offers
+ * them.
+ */
+export const SINGLE_CLIENT_MODES = ["newest", "oldest", "reject"] as const;

@@ -11,6 +11,8 @@ import {
   OSC_ARG_TYPES,
   PUSH_FRAME_PARSER_TYPES,
   PUSH_TYPES,
+  SIMULATOR_OVERFLOW_ACTIONS,
+  SINGLE_CLIENT_MODES,
   STRUCT_LENGTH_SIZES,
   YAML_TRANSPORTS,
 } from "../../api/types";
@@ -26,6 +28,8 @@ import {
   OSC_ARG_TYPE_CHOICES,
   PUSH_FRAME_PARSER_TYPE_CHOICES,
   PUSH_TYPE_CHOICES,
+  overflowChoices,
+  SINGLE_CLIENT_CHOICES,
   TRANSPORT_CHOICES,
   type Choice,
 } from "./contractChoices";
@@ -44,6 +48,9 @@ const TABLES: [string, readonly Choice<string>[], readonly string[]][] = [
   ["roster sources", INSTANCE_SOURCE_CHOICES, INSTANCE_SOURCES],
   ["roster presence", CHILD_PRESENCE_CHOICES, CHILD_PRESENCE_MODES],
   ["cloud priorities", CLOUD_PRIORITY_CHOICES, CLOUD_PRIORITIES],
+  ["single-connection modes", SINGLE_CLIENT_CHOICES, SINGLE_CLIENT_MODES],
+  ["full-buffer actions on a stream", overflowChoices(false), SIMULATOR_OVERFLOW_ACTIONS],
+  ["full-buffer actions on a datagram transport", overflowChoices(true), SIMULATOR_OVERFLOW_ACTIONS],
 ];
 
 describe("the Builder's choice lists", () => {

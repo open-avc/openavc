@@ -4,6 +4,7 @@
 // imports. Mirrors configSchemaHelpers.ts / responseBuilderHelpers.ts.
 
 import { readTruth } from "../../api/conditionEval";
+import { SIMULATOR_OVERFLOW_ACTIONS, SINGLE_CLIENT_MODES } from "../../api/types";
 import { valueTypeTraits } from "../shared/valueTypeTraits";
 
 export interface SimErrorMode {
@@ -58,11 +59,15 @@ export function setCommandResponseDelay(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
+/** What a simulated device does when its buffer is full (the contract's
+ *  SIMULATOR_OVERFLOW_ACTIONS). */
+export type SimOverflowAction = (typeof SIMULATOR_OVERFLOW_ACTIONS)[number];
+
 /** A driver's simulator.capacity declaration. */
 export interface SimCapacity {
   rx_buffer: number;
   process_ms: number;
-  on_overflow?: "discard" | "silence";
+  on_overflow?: SimOverflowAction;
 }
 
 /** What a new capacity declaration starts from: the simulator's own numbers,
@@ -85,20 +90,23 @@ export function setCapacityNumber(
 }
 
 /** What a device that serves one TCP control connection at a time does when
- *  another arrives (simulator.single_client). */
-export type SimSingleClient = "newest" | "oldest" | "reject";
+ *  another arrives (simulator.single_client: the contract's
+ *  SINGLE_CLIENT_MODES). */
+export type SimSingleClient = (typeof SINGLE_CLIENT_MODES)[number];
 
 /** The Connections choice as it is written: "" (answer every connection) is
  *  written by leaving the key out. */
 export function simSingleClient(value: string): SimSingleClient | undefined {
-  return value === "newest" || value === "oldest" || value === "reject" ? value : undefined;
+  return SINGLE_CLIENT_MODES.find((mode) => mode === value);
 }
 
-/** Set what the device does when full. discard is the default, so it is
- *  written by leaving the key out. */
+/** Set what the device does when full. The table's first action (discard)
+ *  is the default, so it, or a word the table does not hold, is written by
+ *  leaving the key out. */
 export function setCapacityOverflow(capacity: SimCapacity, value: string): SimCapacity {
   const next = { ...capacity };
-  if (value === "silence") next.on_overflow = "silence";
+  const action = SIMULATOR_OVERFLOW_ACTIONS.find((a) => a === value);
+  if (action && action !== SIMULATOR_OVERFLOW_ACTIONS[0]) next.on_overflow = action;
   else delete next.on_overflow;
   return next;
 }

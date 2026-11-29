@@ -553,3 +553,14 @@ async def test_test_connection_does_not_take_a_newest_device_from_its_driver():
     finally:
         await manager.disconnect_all()
         await sim.stop()
+
+
+def test_the_modes_are_the_driver_contracts():
+    """The schema's enum, the simulator, the Driver Builder and the Simulator
+    UI read one table (spec.SINGLE_CLIENT_MODES; the two apps through their
+    generated files), so a mode one of them adds the others offer too."""
+    from openavc.drivers import spec
+    from openavc.simulator import single_client
+
+    assert single_client.MODES is spec.SINGLE_CLIENT_MODES
+    assert spec.DEFS["simulatorSection"]["fields"]["single_client"]["enum"] is spec.SINGLE_CLIENT_MODES

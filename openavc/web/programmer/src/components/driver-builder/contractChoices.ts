@@ -16,6 +16,8 @@ import {
   OSC_ARG_TYPES,
   PUSH_FRAME_PARSER_TYPES,
   PUSH_TYPES,
+  SIMULATOR_OVERFLOW_ACTIONS,
+  SINGLE_CLIENT_MODES,
   YAML_TRANSPORTS,
 } from "../../api/types";
 
@@ -121,6 +123,26 @@ export const CLOUD_PRIORITY_CHOICES = choicesOf(CLOUD_PRIORITIES, {
   low: "Low (30s, verbose state)",
   high: "High (2s, like top-level)",
 });
+
+/** What a simulated device that serves one connection at a time does when
+ *  another arrives (simulator.single_client). */
+export const SINGLE_CLIENT_CHOICES = choicesOf(SINGLE_CLIENT_MODES, {
+  newest: "Answer only the new one",
+  oldest: "Ignore the new one",
+  reject: "Close the new one",
+});
+
+/** What a simulated device does when its buffer is full
+ *  (simulator.capacity.on_overflow), worded for its transport: a datagram
+ *  device has no connection to wait for. */
+export function overflowChoices(datagram: boolean): readonly Choice<(typeof SIMULATOR_OVERFLOW_ACTIONS)[number]>[] {
+  return choicesOf(SIMULATOR_OVERFLOW_ACTIONS, {
+    discard: "Discard what does not fit",
+    silence: datagram
+      ? "Stop answering until Capacity is switched off"
+      : "Stop answering until it reconnects",
+  });
+}
 
 /** A length field's width in bytes, from one of the contract's size tables
  *  (FRAME_HEADER_SIZES, STRUCT_LENGTH_SIZES), each named by the unsigned

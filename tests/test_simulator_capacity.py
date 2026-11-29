@@ -718,3 +718,15 @@ async def test_an_overflow_that_silences_the_device_takes_it_offline_and_holds_i
     )
     assert seen == ["connected", "disconnected", "connected"]
     assert state.get("device.acme1.output.1.input") == 5
+
+
+def test_what_a_full_device_does_is_the_driver_contracts():
+    """The schema's enum, the simulator, the Driver Builder and the Simulator
+    UI read one table (spec.SIMULATOR_OVERFLOW_ACTIONS; the two apps through
+    their generated files)."""
+    from openavc.drivers import spec
+    from openavc.simulator import capacity
+
+    assert capacity.ON_OVERFLOW is spec.SIMULATOR_OVERFLOW_ACTIONS
+    section = spec.DEFS["simulatorSection"]["fields"]
+    assert section["capacity"]["fields"]["on_overflow"]["enum"] is spec.SIMULATOR_OVERFLOW_ACTIONS

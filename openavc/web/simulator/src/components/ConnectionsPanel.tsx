@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { SingleClientInfo, SingleClientMode } from "../store/api";
+import { SINGLE_CLIENT_MODES } from "../store/controls.gen";
 import { setSingleClient } from "../store/api";
+
+/** Each of the contract's modes as the picker names it. */
+const MODE_LABELS: Record<SingleClientMode, string> = {
+  newest: "Answer only the new one",
+  oldest: "Ignore the new one",
+  reject: "Close the new one",
+};
 
 /** What each choice does to the connections, said under the choice. */
 const MODE_HELP: Record<SingleClientMode, string> = {
@@ -53,9 +61,11 @@ export function ConnectionsPanel({
               onChange={(e) => send((e.target.value || null) as SingleClientMode | null)}
             >
               <option value="">Answer it too</option>
-              <option value="newest">Answer only the new one</option>
-              <option value="oldest">Ignore the new one</option>
-              <option value="reject">Close the new one</option>
+              {SINGLE_CLIENT_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {MODE_LABELS[mode]}
+                </option>
+              ))}
             </select>
           </label>
           {singleClient.mode && <div className="capacity-help">{MODE_HELP[singleClient.mode]}</div>}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { CapacityInfo, CapacitySettings, OnOverflow } from "../store/api";
+import { SIMULATOR_OVERFLOW_ACTIONS } from "../store/controls.gen";
 import { setCapacity } from "../store/api";
 
 const SOURCE_TEXT: Record<CapacityInfo["source"], string> = {
@@ -22,10 +23,13 @@ export function CapacityPanel({ deviceId, capacity }: { deviceId: string; capaci
   const status = capacity.enabled
     ? `on, ${capacity.bytes_lost} ${capacity.bytes_lost === 1 ? "byte" : "bytes"} lost`
     : "off";
-  const silenceText =
-    capacity.kind === "datagram"
-      ? "Stop answering until Capacity is switched off"
-      : "Stop answering until it reconnects";
+  const overflowLabels: Record<OnOverflow, string> = {
+    discard: "Discard what does not fit",
+    silence:
+      capacity.kind === "datagram"
+        ? "Stop answering until Capacity is switched off"
+        : "Stop answering until it reconnects",
+  };
 
   return (
     <div className="errors-panel capacity-panel">
@@ -72,8 +76,11 @@ export function CapacityPanel({ deviceId, capacity }: { deviceId: string; capaci
               value={capacity.on_overflow}
               onChange={(e) => send({ on_overflow: e.target.value as OnOverflow })}
             >
-              <option value="discard">Discard what does not fit</option>
-              <option value="silence">{silenceText}</option>
+              {SIMULATOR_OVERFLOW_ACTIONS.map((action) => (
+                <option key={action} value={action}>
+                  {overflowLabels[action]}
+                </option>
+              ))}
             </select>
           </label>
           <div className="capacity-help">

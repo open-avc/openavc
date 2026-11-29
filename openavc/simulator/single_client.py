@@ -43,10 +43,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
+from openavc.drivers.spec import SINGLE_CLIENT_MODES
+
 logger = logging.getLogger(__name__)
 
-#: What a device that serves one connection at a time does with another.
-MODES = ("newest", "oldest", "reject")
+#: What a device that serves one connection at a time does with another: the
+#: driver contract's table.
+MODES = SINGLE_CLIENT_MODES
 
 
 def single_client_problems(value: Any) -> list[str]:

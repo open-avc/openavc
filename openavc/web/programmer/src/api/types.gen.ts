@@ -151,6 +151,18 @@ export const RESTART_SECONDS_MIN = 1;
 export const RESTART_SECONDS_MAX = 600;
 
 /**
+ * What a simulated device does when its buffer is full
+ * (simulator.capacity.on_overflow), the default first.
+ */
+export const SIMULATOR_OVERFLOW_ACTIONS = ["discard", "silence"] as const;
+
+/**
+ * What a simulated device that serves one TCP connection at a time does when
+ * another arrives (simulator.single_client).
+ */
+export const SINGLE_CLIENT_MODES = ["newest", "oldest", "reject"] as const;
+
+/**
  * Seconds a simulated device waits before each reply when its simulator does
  * not say (simulator/reply_delay.py; the Builder's Response Delay reads it).
  */

@@ -23,6 +23,7 @@ from openavc.drivers.contract_gen_ts import (
     BANNER,
     _doc_block,
     _mechanical_ts,
+    _render_constant,
     value_type_traits_ts,
 )
 
@@ -62,10 +63,24 @@ def _interface(control_type: str, declared: dict[str, Any]) -> str:
     return "".join(lines)
 
 
+#: The simulator: section's word tables the Simulator UI's pickers offer.
+_SIMULATOR_TABLES = (
+    ("SIMULATOR_OVERFLOW_ACTIONS", lambda: spec.SIMULATOR_OVERFLOW_ACTIONS,
+     "What a simulated device does when its buffer is full "
+     "(simulator.capacity.on_overflow), the default first; the Capacity "
+     "panel offers them."),
+    ("SINGLE_CLIENT_MODES", lambda: spec.SINGLE_CLIENT_MODES,
+     "What a simulated device that serves one TCP connection at a time does "
+     "when another arrives (simulator.single_client); the Connections panel "
+     "offers them."),
+)
+
+
 def render_controls_ts() -> str:
     """The whole ``controls.gen.ts``."""
     interfaces = [_interface(name, declared) for name, declared in spec.SIMULATOR_CONTROLS.items()]
     members = "".join(f"\n  | {interface_name(name)}" for name in spec.SIMULATOR_CONTROLS)
     union = f"export type {_UNION} ={members};\n"
     values = "\n" + value_type_traits_ts("valueTypes.ts")
-    return BANNER + _HEADER + "\n".join(interfaces) + "\n" + union + values
+    tables = "".join("\n" + _render_constant(name, "list", values_of(), doc) for name, values_of, doc in _SIMULATOR_TABLES)
+    return BANNER + _HEADER + "\n".join(interfaces) + "\n" + union + values + tables

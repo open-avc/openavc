@@ -694,6 +694,12 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "The most whole seconds a command's restarts_device_for may say, and "
      "the longest window the platform opens for one "
      "(drivers/restart_window.py; restartWindow.ts reads it)."),
+    ("SIMULATOR_OVERFLOW_ACTIONS", _LIST, lambda: spec.SIMULATOR_OVERFLOW_ACTIONS,
+     "What a simulated device does when its buffer is full "
+     "(simulator.capacity.on_overflow), the default first."),
+    ("SINGLE_CLIENT_MODES", _LIST, lambda: spec.SINGLE_CLIENT_MODES,
+     "What a simulated device that serves one TCP connection at a time does "
+     "when another arrives (simulator.single_client)."),
     ("DEFAULT_REPLY_DELAY", _NUMBER, lambda: reply_delay.DEFAULT_REPLY_DELAY,
      "Seconds a simulated device waits before each reply when its simulator "
      "does not say (simulator/reply_delay.py; the Builder's Response Delay "

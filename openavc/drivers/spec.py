@@ -1103,6 +1103,16 @@ _YAML_ACTION_KINDS: tuple[str, ...] = tuple(
 # is a row here and a card in the Simulator UI, whose build fails until its
 # renderer has a case for it. A key a control does not declare is left alone:
 # the Simulator UI does not read it.
+#: What a simulated device does when bytes arrive while its buffer is full
+#: (simulator.capacity.on_overflow); the first is the default. The simulator
+#: (simulator/capacity.py), the Driver Builder and the Simulator UI read it.
+SIMULATOR_OVERFLOW_ACTIONS: tuple[str, ...] = ("discard", "silence")
+
+#: What a simulated device that serves one TCP connection at a time does when
+#: another arrives (simulator.single_client). The simulator
+#: (simulator/single_client.py), the Driver Builder and the Simulator UI read it.
+SINGLE_CLIENT_MODES: tuple[str, ...] = ("newest", "oldest", "reject")
+
 _CONTROL_KEY: dict = {'type': 'string', 'doc': 'The state key the control shows and sets.'}
 _CONTROL_LABEL: dict = {'type': 'string', 'doc': 'The name shown on the control.'}
 
@@ -3368,7 +3378,7 @@ DEFS = {
                     },
                     'on_overflow': {
                         'type': 'string',
-                        'enum': ('discard', 'silence'),
+                        'enum': SIMULATOR_OVERFLOW_ACTIONS,
                         'doc': 'What the device does when it loses bytes. discard (the default): carries on with what it kept. silence: stops answering until the connection closes; over UDP or OSC, until Capacity is switched off.',
                     },
                 },
@@ -3377,7 +3387,7 @@ DEFS = {
             },
             'single_client': {
                 'type': 'string',
-                'enum': ('newest', 'oldest', 'reject'),
+                'enum': SINGLE_CLIENT_MODES,
                 'doc': "For a device that serves one TCP control connection at a time: what it does when another connection arrives. newest: the new connection takes over, and the one already open stops being answered without being closed. oldest: the connection already open keeps the device, and the new one is held open and never answered. reject: the new one is closed at once. The simulated device behaves this way from the start, and the Simulator UI can change it per device. Lets a driver fail in the simulator the way it fails on the device when something else connects to it (a scan, a connection test, a second controller). Leave it out for a device that answers every connection.",
                 'enhancement_since': '0.38.0',
             },
