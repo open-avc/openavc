@@ -4,6 +4,7 @@ import type {
   DriverVisibleWhenCondition,
 } from "../../api/types";
 import { asksFirst, setsItsOwnConfirm } from "../shared/commandConfirm";
+import { hiddenParts, type HiddenParts } from "../shared/conditionBlockEdit";
 import type { ValidationIssue } from "./validateDriver";
 
 /**
@@ -54,50 +55,14 @@ export function visibleWhenMode(
  *  written on every edit: the ALL group when the block has both (the editor
  *  shows ANY), and a key of the block's own compared beside the group it
  *  shows. The action shows only while every part holds. */
-export interface HiddenVisibleWhen {
-  /** The group the editor does not show, when the block has both. */
-  group: "all" | null;
-  /** The key the block compares beside its group, when it names one. */
-  key: string | null;
-}
+export type HiddenVisibleWhen = HiddenParts;
 
 export function hiddenVisibleWhenParts(
   vw: DriverVisibleWhen | undefined,
 ): HiddenVisibleWhen {
   const mode = visibleWhenMode(vw);
   if (mode !== "any" && mode !== "all") return { group: null, key: null };
-  const rec = vw as Record<string, unknown>;
-  return {
-    group: mode === "any" && "all" in rec ? "all" : null,
-    key: ownKey(rec),
-  };
-}
-
-/** The key a block compares beside its groups, or null when it names none
- *  (missing or blank): `has_own_condition` in core/condition_eval.py. */
-function ownKey(rec: Record<string, unknown>): string | null {
-  return rec.key === undefined || rec.key === null || rec.key === "" ? null : String(rec.key);
-}
-
-/** Whether the editor shows less than the whole block. */
-export function hidesPart(hidden: HiddenVisibleWhen): boolean {
-  return hidden.group !== null || hidden.key !== null;
-}
-
-/** The block with its shown group's conditions replaced, everything else in
- *  it (the hidden group, a key beside it, extras the runtime tolerates) kept.
- *  A group left with no condition is dropped, since a save refuses an empty
- *  one: what remains is the other group, or the key beside it as the one
- *  condition, and with neither the action always shows (undefined). */
-export function withGroupConditions(
-  vw: DriverVisibleWhen | undefined,
-  mode: "any" | "all",
-  conditions: DriverVisibleWhenCondition[],
-): DriverVisibleWhen | undefined {
-  const rest = extraKeys((vw ?? {}) as Record<string, unknown>, [mode]);
-  if (conditions.length > 0) return { ...rest, [mode]: conditions } as DriverVisibleWhen;
-  const keepsAPart = (mode === "any" ? "all" : "any") in rest || ownKey(rest) !== null;
-  return keepsAPart ? (rest as DriverVisibleWhen) : undefined;
+  return hiddenParts(vw, mode);
 }
 
 /** What the editor leaves out, said once for the editor and for Validate:
@@ -156,22 +121,6 @@ export function coerceConditionValue(raw: string): string | number | boolean {
   if (/^-?\d+$/.test(trimmed)) return parseInt(trimmed, 10);
   if (/^-?\d+\.\d+$/.test(trimmed)) return parseFloat(trimmed);
   return raw;
-}
-
-/**
- * Keys of `obj` outside the recognized set — carried across visible_when
- * restructures so hand-authored extras survive a round-trip through the
- * editor (the runtime tolerates unknown keys, so the editor must too).
- */
-export function extraKeys(
-  obj: Record<string, unknown>,
-  known: readonly string[],
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (!known.includes(k)) out[k] = v;
-  }
-  return out;
 }
 
 /** What a button's "Ask before running" shows and writes. The button asks

@@ -15,16 +15,14 @@ import { ParamEditor } from "./ParamEditor";
 import {
   buttonConfirm,
   convertQuickActionsToActions,
-  extraKeys,
   hiddenPartsNote,
   hiddenVisibleWhenParts,
-  hidesPart,
   visibleWhenConditions,
   visibleWhenMode,
-  withGroupConditions,
   coerceConditionValue,
   type VisibleWhenMode,
 } from "./actionsEditorHelpers";
+import { extraKeys, hidesPart, withGroupConditions } from "../shared/conditionBlockEdit";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import { commandOptions } from "../shared/pickerOptions";
 
