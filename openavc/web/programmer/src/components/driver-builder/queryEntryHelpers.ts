@@ -304,15 +304,21 @@ export function namesRoutedChild(send: string): boolean {
 }
 
 /** The `<child type>.<variable>` pairs a query sent once can report: the
- *  child variables a `child_list` rule spreads from one reply. */
+ *  child variables a `child_list` rule spreads from one reply, where the
+ *  child type declares the variable. The platform's check
+ *  (`_list_read_errors` in `openavc/drivers/query_entry_checks.py`) refuses
+ *  a list read of a type the driver does not declare, or of a property
+ *  every child has that its type leaves undeclared, though a `child_list`
+ *  rule may fill one. */
 export function listReadOptions(draft: DriverDefinition): string[] {
   const out: string[] = [];
   for (const resp of draft.responses ?? []) {
     const list = resp.child_list;
     if (!list || typeof list.state !== "object" || list.state === null) continue;
+    const declared = draft.child_entity_types?.[list.type]?.state_variables ?? {};
     for (const prop of Object.keys(list.state)) {
       const name = `${list.type}.${prop}`;
-      if (!out.includes(name)) out.push(name);
+      if (prop in declared && !out.includes(name)) out.push(name);
     }
   }
   return out;

@@ -82,12 +82,30 @@ describe("child_list on a response rule", () => {
 describe("list reads and paged queries", () => {
   it("offers the child variables a child_list rule fills", () => {
     const draft = {
+      child_entity_types: {
+        output: { state_variables: { input: { type: "integer" }, audio_input: { type: "integer" } } },
+      },
       responses: [
         { match: "^Ties (.+)$", child_list: { ...list, state: { input: "$1", audio_input: "$1" } } },
         { match: "^Pwr(\\d)$", set: { power: "$1" } },
       ],
     } as unknown as DriverDefinition;
     expect(listReadOptions(draft)).toEqual(["output.input", "output.audio_input"]);
+  });
+
+  it("offers only what the platform's check takes: a variable the child type declares", () => {
+    // A query sent once may report a child variable a child_list rule
+    // fills, when the type declares it: a property every child has but its
+    // type leaves undeclared (online), or a type the driver does not
+    // declare, is refused by Validate, so it is not offered.
+    const draft = {
+      child_entity_types: { output: { state_variables: { input: { type: "integer" } } } },
+      responses: [
+        { match: "^Ties (.+)$", child_list: { ...list, state: { input: "$1", online: "$2" } } },
+        { match: "^Rooms (.+)$", child_list: { ...list, type: "room", state: { input: "$1" } } },
+      ],
+    } as unknown as DriverDefinition;
+    expect(listReadOptions(draft)).toEqual(["output.input"]);
   });
 
   it("sets and clears a page size on a per-child entry only", () => {
