@@ -54,7 +54,7 @@ from math import isfinite
 from operator import gt, lt
 from typing import Any
 
-from openavc.core.condition_eval import SURFACE, eval_operator
+from openavc.core.condition_eval import SURFACE, block_parts, eval_operator
 from openavc.core.event_bus import check_project_emit
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS
 from openavc.core.ui_events import DISPATCHED_ACTIONS
@@ -1244,47 +1244,30 @@ def _leaf(condition: Any) -> tuple[str, str, Any] | None:
 def _branches(element: Mapping[str, Any]) -> list[list[tuple[str, str, Any]]] | None:
     """A ``visible_when`` as branches of ANDed leaves: visible if any branch is.
 
-    A bare condition and an ``all:`` block are one branch; an ``any:`` block is
-    one branch per condition. None means there is nothing to reason about, which
-    is not the same as an empty list -- an empty list of branches is never
-    satisfiable, and would suppress every overlap on the page. An unreadable
-    condition is dropped from ``all:`` and makes ``any:`` undecidable; each
-    block's reader says why.
+    Read as the panel reads it (``block_parts`` in ``core/condition_eval.py``):
+    every part present holds, so a branch is the conditions that must each
+    hold (a bare condition, or a key beside the groups and each condition in
+    ``all:``) and one condition of ``any:``, or those alone when ``any:`` asks
+    nothing. None means there is nothing to reason about.
+
+    An unreadable condition is left out of its branch, which only widens it:
+    if the wider condition is still exclusive, so is the real one. A branch
+    left with nothing in it proves nothing, as it should. No branch is ever
+    dropped and the list is never empty: an empty list of branches is never
+    satisfiable, and would suppress every overlap on the page.
     """
     show = _show(element)
     when = show.get("visible_when") if show is not None else None
     if not isinstance(when, Mapping):
         return None
-
-    any_of, all_of = when.get("any"), when.get("all")
-    if isinstance(any_of, list):
-        return _any_branches(any_of)
-    if isinstance(all_of, list):
-        return _all_branch(all_of)
-    leaf = _leaf(when)
-    return [[leaf]] if leaf else None
+    every, some = block_parts(when)
+    base = _leaves(every)
+    return [base + _leaves([condition]) for condition in some] if some else [base]
 
 
-def _any_branches(conditions: list[Any]) -> list[list[tuple[str, str, Any]]] | None:
-    """An ``any:`` block, one branch per condition; None if any one is unreadable.
-
-    Dropping an unreadable condition here would NARROW the set, which could
-    prove an exclusivity that is not there.
-    """
-    leaves = [_leaf(c) for c in conditions]
-    if not leaves or any(leaf is None for leaf in leaves):
-        return None
-    return [[leaf] for leaf in leaves if leaf]
-
-
-def _all_branch(conditions: list[Any]) -> list[list[tuple[str, str, Any]]] | None:
-    """An ``all:`` block as one branch of its readable conditions; None when none is.
-
-    Dropping an unreadable condition only widens the set: if the wider
-    condition is still exclusive, so is the real one.
-    """
-    kept = [leaf for c in conditions if (leaf := _leaf(c))]
-    return [kept] if kept else None
+def _leaves(conditions: list[Mapping[str, Any]]) -> list[tuple[str, str, Any]]:
+    """The readable conditions among ``conditions``, each as a leaf."""
+    return [leaf for condition in conditions if (leaf := _leaf(condition))]
 
 
 def mutually_exclusive(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:

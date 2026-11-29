@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  DECIDE, SURFACE, blockConditions, blockHolds, conditionKeys, evalOperator, matchKey, readValue, readTruth,
+  DECIDE, SURFACE, blockConditions, blockHolds, blockParts, conditionKeys, evalOperator, matchKey, readValue, readTruth,
   takesOperator, writtenOperator,
   type BlockCondition, type ConditionMode,
 } from "./conditionEval";
@@ -163,6 +163,19 @@ describe.each([DECIDE, SURFACE] as const)("blockHolds reads a block as the runti
     );
     const want = mode === SURFACE && c.surface !== undefined ? c.surface : c.expected;
     expect(blockHolds(c.block, holds)).toBe(want);
+  });
+});
+
+describe("blockParts", () => {
+  it("reads what must each hold apart from what one of must", () => {
+    const block = { key: "power", value: "on", all: [{ key: "input" }, "x"], any: [{ key: "level" }, 3] };
+    const { every, some } = blockParts(block);
+    expect(every.map((c) => c.key)).toEqual(["power", "input"]);
+    expect(some.map((c) => c.key)).toEqual(["level"]);
+    expect(blockParts({ key: "power" })).toEqual({ every: [{ key: "power" }], some: [] });
+    expect(blockParts({ all: [], key: "power" })).toEqual({ every: [{ all: [], key: "power" }], some: [] });
+    expect(blockParts({ key: "", any: [{ key: "level" }] })).toEqual({ every: [], some: [{ key: "level" }] });
+    expect(blockParts({ any: ["x"], all: [{ key: "input" }] })).toEqual({ every: [{ key: "input" }], some: [] });
   });
 });
 

@@ -6,7 +6,7 @@
  * the ones the panel evaluates.
  */
 
-import { SURFACE, evalOperator, referencedKey } from "../../api/conditionEval";
+import { SURFACE, blockParts, evalOperator, referencedKey } from "../../api/conditionEval";
 import type { UIElement } from "../../api/types";
 import { isPlainObject } from "./authoredValues";
 import { showOf } from "./reviewFinding";
@@ -146,38 +146,29 @@ function conditionLeaf(condition: unknown): Leaf | null {
 /**
  * A `visible_when` as branches of ANDed leaves: visible if any branch is.
  *
- * A bare condition and an `all:` block are one branch; an `any:` block is one
- * branch per condition. Null means there is nothing to reason about, which is
- * not the same as an empty list -- an empty list of branches is never
- * satisfiable, and would suppress every overlap on the page. An unreadable
- * condition is dropped from `all:` and makes `any:` undecidable; each block's
- * reader says why.
+ * Read as the panel reads it (`blockParts` in api/conditionEval.ts): every
+ * part present holds, so a branch is the conditions that must each hold (a
+ * bare condition, or a key beside the groups and each condition in `all:`)
+ * and one condition of `any:`, or those alone when `any:` asks nothing. Null
+ * means there is nothing to reason about.
+ *
+ * An unreadable condition is left out of its branch, which only widens it: if
+ * the wider condition is still exclusive, so is the real one. A branch left
+ * with nothing in it proves nothing, as it should. No branch is ever dropped
+ * and the list is never empty: an empty list of branches is never
+ * satisfiable, and would suppress every overlap on the page.
  */
 function visibleWhenBranches(el: UIElement): Leaf[][] | null {
   const block = showOf(el)?.visible_when;
   if (!isPlainObject(block)) return null;
-
-  if (Array.isArray(block.any)) return anyBranches(block.any);
-  if (Array.isArray(block.all)) return allBranch(block.all);
-  const leaf = conditionLeaf(block);
-  return leaf ? [[leaf]] : null;
+  const { every, some } = blockParts(block);
+  const base = readableLeaves(every);
+  return some.length ? some.map((condition) => [...base, ...readableLeaves([condition])]) : [base];
 }
 
-/** An `any:` block, one branch per condition; null if any one is unreadable.
- *  Dropping an unreadable condition here would NARROW the set, which could
- *  prove an exclusivity that is not there. */
-function anyBranches(conditions: unknown[]): Leaf[][] | null {
-  const leaves = conditions.map(conditionLeaf);
-  if (!leaves.length || leaves.some((leaf) => leaf === null)) return null;
-  return leaves.map((leaf) => [leaf as Leaf]);
-}
-
-/** An `all:` block as one branch of its readable conditions; null when none is.
- *  Dropping an unreadable condition only widens the set: if the wider condition
- *  is still exclusive, so is the real one. */
-function allBranch(conditions: unknown[]): Leaf[][] | null {
-  const kept = conditions.map(conditionLeaf).filter((leaf): leaf is Leaf => !!leaf);
-  return kept.length ? [kept] : null;
+/** The readable conditions among `conditions`, each as a leaf. */
+function readableLeaves(conditions: unknown[]): Leaf[] {
+  return conditions.map(conditionLeaf).filter((leaf): leaf is Leaf => !!leaf);
 }
 
 /**

@@ -324,13 +324,6 @@ def condition_keys(condition: Mapping[str, Any]) -> list[str]:
 
 # --- a block of conditions --------------------------------------------------------
 
-#: A block's groups, in the order they are read: ``all`` holds when every
-#: condition in it does, ``any`` when at least one does.
-BLOCK_GROUPS: tuple[tuple[str, Callable[[Iterable[bool]], bool]], ...] = (
-    ("all", all),
-    ("any", any),
-)
-
 
 def _group_conditions(group: Any) -> list[Mapping[str, Any]]:
     """The conditions in one group: the objects in it, when it is a list."""
@@ -343,6 +336,37 @@ def has_own_condition(block: Mapping[str, Any]) -> bool:
     """Whether a block with a group names a key of its own beside it, which
     is one of its parts: a key that is neither missing nor blank."""
     return block.get("key") not in (None, "")
+
+
+class BlockParts(NamedTuple):
+    """A condition block read into what its meaning asks of it."""
+
+    #: The conditions that must each hold.
+    every: list[Mapping[str, Any]]
+    #: The conditions of which at least one must hold; empty when the block
+    #: asks for none.
+    some: list[Mapping[str, Any]]
+
+
+def block_parts(block: Mapping[str, Any]) -> BlockParts:
+    """A condition block as the two lists its meaning reads: THE reading of
+    a block's shape, which ``block_holds`` and ``block_conditions`` ask, and
+    the page reviews' proof that two stacked controls are never shown
+    together (``ui/page_review``); ``conditionEval.ts``'s ``blockParts``
+    copies it for the UI Builder's.
+
+    A block with no group is one condition, the block itself, in ``every``.
+    Else ``every`` holds its own key's condition when it names one
+    (``has_own_condition``), then each condition in ``all``, and ``some``
+    each condition in ``any``. A group counts when it is a list holding a
+    condition; anything else in it is passed over, and a group with none
+    asks nothing."""
+    every = _group_conditions(block.get("all"))
+    some = _group_conditions(block.get("any"))
+    if not every and not some:
+        return BlockParts([block], [])
+    own = [block] if has_own_condition(block) else []
+    return BlockParts(own + every, some)
 
 
 def block_holds(
@@ -358,21 +382,11 @@ def block_holds(
     A block is one condition, or carries an ``all:`` group, an ``any:``
     group or both, with or without a key of its own beside them, and holds
     when every part present holds: the block's own key's comparison, each
-    condition in ``all`` and at least one in ``any``. A group counts when it
-    is a list holding a condition; anything else in it is passed over, and a
-    group with none asks nothing. A block with no group is one condition,
-    which ``holds`` decides, a key or none: what a malformed condition does
-    is the reader's own."""
-    groups = [
-        (combine, conditions)
-        for name, combine in BLOCK_GROUPS
-        if (conditions := _group_conditions(block.get(name)))
-    ]
-    if not groups:
-        return holds(block)
-    if has_own_condition(block) and not holds(block):
-        return False
-    return all(combine(holds(c) for c in conditions) for combine, conditions in groups)
+    condition in ``all`` and at least one in ``any`` (``block_parts``). A
+    block with no group is one condition, which ``holds`` decides, a key or
+    none: what a malformed condition does is the reader's own."""
+    every, some = block_parts(block)
+    return all(holds(c) for c in every) and (not some or any(holds(c) for c in some))
 
 
 def block_conditions(block: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -380,10 +394,8 @@ def block_conditions(block: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     them: the block itself when it has no group; else its own key's
     condition when it names one, then each condition in ``all``, then each in
     ``any``. What a reader checks, and the keys whose change redraws it."""
-    groups = [c for name, _combine in BLOCK_GROUPS for c in _group_conditions(block.get(name))]
-    if not groups:
-        return [block]
-    return ([block] if has_own_condition(block) else []) + groups
+    every, some = block_parts(block)
+    return every + some
 
 
 def value_words(value: Any) -> str:

@@ -28,6 +28,7 @@ from openavc.core.condition_eval import (
     SURFACE,
     block_conditions,
     block_holds,
+    block_parts,
     eval_operator,
     match_key,
 )
@@ -135,6 +136,20 @@ def test_every_part_of_a_block_is_read_for_its_keys():
     assert [c.get("key") for c in block_conditions(block)] == ["power", "input", "level"]
     assert block_conditions({"key": "power"}) == [{"key": "power"}]
     assert block_conditions({"all": [], "key": "power"}) == [{"all": [], "key": "power"}]
+
+
+def test_a_block_is_read_into_what_must_hold():
+    """``every`` must each hold and one of ``some`` when it has any: the own
+    key and ``all`` first, ``any`` apart, a group with no condition asking
+    nothing, and a block with no group one condition."""
+    block = {"key": "power", "value": "on", "all": [{"key": "input"}, "x"], "any": [{"key": "level"}, 3]}
+    every, some = block_parts(block)
+    assert [c.get("key") for c in every] == ["power", "input"]
+    assert [c.get("key") for c in some] == ["level"]
+    assert block_parts({"key": "power"}) == ([{"key": "power"}], [])
+    assert block_parts({"all": [], "key": "power"}) == ([{"all": [], "key": "power"}], [])
+    assert block_parts({"key": "", "any": [{"key": "level"}]}) == ([], [{"key": "level"}])
+    assert block_parts({"any": ["x"], "all": [{"key": "input"}]}) == ([{"key": "input"}], [])
 
 
 def test_the_blocks_reach_every_part():

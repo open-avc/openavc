@@ -212,13 +212,7 @@ export function conditionKeys(condition: { key?: unknown; value?: unknown }): st
 /** One condition of a block, as `blockHolds` hands it to its judge. */
 export type BlockCondition = Record<string, unknown>;
 
-/** A block's groups, in the order they are read: `all` holds when every
- *  condition in it does, `any` when at least one does (`BLOCK_GROUPS`). */
 type Judge = (condition: BlockCondition) => boolean;
-const BLOCK_GROUPS = [
-  ["all", (conditions: BlockCondition[], holds: Judge) => conditions.every(holds)],
-  ["any", (conditions: BlockCondition[], holds: Judge) => conditions.some(holds)],
-] as const;
 
 /** The conditions in one group: the objects in it, when it is a list. */
 function groupConditions(group: unknown): BlockCondition[] {
@@ -231,29 +225,45 @@ function hasOwnCondition(block: BlockCondition): boolean {
   return block.key !== undefined && block.key !== null && block.key !== "";
 }
 
+/** A condition block read into what its meaning asks of it: `every`
+ *  condition must hold, and one of `some` when it has any. */
+export interface BlockParts {
+  every: BlockCondition[];
+  some: BlockCondition[];
+}
+
+/** A condition block as the two lists its meaning reads, which `blockHolds`
+ *  and `blockConditions` ask, and the UI Builder's proof that two stacked
+ *  controls are never shown together (ui-builder/reviewStacking.ts). A block
+ *  with no group is one condition, the block itself, in `every`; else
+ *  `every` holds its own key's condition when it names one, then each in
+ *  `all`, and `some` each in `any`. A group counts when it is a list holding
+ *  a condition, anything else in it passed over; a group with none asks
+ *  nothing. `block_parts` in condition_eval.py. */
+export function blockParts(block: BlockCondition): BlockParts {
+  const every = groupConditions(block.all);
+  const some = groupConditions(block.any);
+  if (every.length === 0 && some.length === 0) return { every: [block], some: [] };
+  return { every: [...(hasOwnCondition(block) ? [block] : []), ...every], some };
+}
+
 /** Whether a condition block (a control's or a driver action's
  *  `visible_when`, a reply rule's `only_when`) holds, `holds` judging each
  *  `{key, operator, value}` in it: every part present holds, the block's own
- *  key's comparison, each condition in `all` and at least one in `any`. A
- *  group counts when it is a list holding a condition, anything else in it
- *  passed over; a block with no group is one condition `holds` decides.
+ *  key's comparison, each condition in `all` and at least one in `any`
+ *  (`blockParts`); a block with no group is one condition `holds` decides.
  *  `block_holds` in condition_eval.py, over the corpus's `blocks`. */
 export function blockHolds(block: BlockCondition, holds: Judge): boolean {
-  const groups = BLOCK_GROUPS
-    .map(([name, combine]) => [combine, groupConditions(block[name])] as const)
-    .filter(([, conditions]) => conditions.length > 0);
-  if (groups.length === 0) return holds(block);
-  if (hasOwnCondition(block) && !holds(block)) return false;
-  return groups.every(([combine, conditions]) => combine(conditions, holds));
+  const { every, some } = blockParts(block);
+  return every.every((c) => holds(c)) && (some.length === 0 || some.some((c) => holds(c)));
 }
 
 /** Every condition `blockHolds` reads in a block, in its order: the block
  *  itself when it has no group; else its own key's condition when it names
  *  one, then each in `all`, then each in `any` (`block_conditions`). */
 export function blockConditions(block: BlockCondition): BlockCondition[] {
-  const grouped = BLOCK_GROUPS.flatMap(([name]) => groupConditions(block[name]));
-  if (grouped.length === 0) return [block];
-  return [...(hasOwnCondition(block) ? [block] : []), ...grouped];
+  const { every, some } = blockParts(block);
+  return [...every, ...some];
 }
 
 /** What a condition's value reads as when the key it names holds nothing: a

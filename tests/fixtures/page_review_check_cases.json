@@ -3713,7 +3713,7 @@
       "expected": false
     },
     {
-      "name": "any with a condition that is not an object",
+      "name": "any passes over a condition that is not an object",
       "a": {
         "id": "a",
         "type": "group",
@@ -3745,7 +3745,7 @@
           }
         }
       },
-      "expected": false
+      "expected": true
     },
     {
       "name": "an empty any",
@@ -4089,7 +4089,7 @@
       "expected": false
     },
     {
-      "name": "both any and all are read as any",
+      "name": "both any and all, which can never both hold",
       "a": {
         "id": "a",
         "type": "group",
@@ -4108,6 +4108,366 @@
                   "key": "var.tab",
                   "operator": "eq",
                   "value": 2
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "both groups, all apart when any is not",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "all": [
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ],
+              "any": [
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 1
+                },
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 2
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "both groups, one branch of any shared",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "all": [
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ],
+              "any": [
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
+                },
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 2
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "both groups, an unreadable condition in any",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "all": [
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ],
+              "any": [
+                {
+                  "value": 2
+                },
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a key beside any decides",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 1,
+              "any": [
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 1
+                },
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 2
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a key beside all decides",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 1,
+              "all": [
+                {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a key beside any, any shared",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.mode",
+              "operator": "eq",
+              "value": 1,
+              "any": [
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
+                },
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 2
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty any beside all asks nothing",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "any": [],
+              "all": [
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty any beside a key asks nothing",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 1,
+              "any": []
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.tab",
+              "operator": "eq",
+              "value": 2
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a blank key beside a group is not a part",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "",
+              "operator": "eq",
+              "value": 2,
+              "all": [
+                {
+                  "key": "var.tab",
+                  "operator": "eq",
+                  "value": 1
                 }
               ]
             }
