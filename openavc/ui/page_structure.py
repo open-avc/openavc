@@ -870,10 +870,20 @@ def _check_visible_when(vw: Mapping[str, Any], issues: list[Issue]) -> None:
     if has_own_condition(vw):
         issues.extend(_condition_issues(vw, "show.visible_when"))
     for group in groups:
-        conditions = vw[group] if isinstance(vw[group], list) else []
-        for i, cond in enumerate(conditions):
-            if isinstance(cond, Mapping):
-                issues.extend(_condition_issues(cond, f"show.visible_when.{group}[{i}]"))
+        issues.extend(_group_issues(vw[group], f"show.visible_when.{group}"))
+
+
+def _group_issues(conditions: Any, path: str) -> list[Issue]:
+    """Each condition in one group of a ``visible_when``, at its place in the
+    list; anything in it that is not a condition, or a group that is not a
+    list, has nothing to check."""
+    if not isinstance(conditions, list):
+        return []
+    return [
+        issue
+        for i, cond in enumerate(conditions) if isinstance(cond, Mapping)
+        for issue in _condition_issues(cond, f"{path}[{i}]")
+    ]
 
 
 def _condition_issues(cond: Mapping[str, Any], path: str, key_note: str = "") -> list[Issue]:

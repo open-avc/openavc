@@ -4,6 +4,7 @@ import type {
   DriverVisibleWhenCondition,
 } from "../../api/types";
 import { asksFirst, setsItsOwnConfirm } from "../shared/commandConfirm";
+import type { ValidationIssue } from "./validateDriver";
 
 /**
  * Pure helpers for the Actions editor (ActionsEditor.tsx). Kept out of the
@@ -118,11 +119,17 @@ export function hiddenPartsNote(hidden: HiddenVisibleWhen): string | null {
   return `This condition ${words} ${BOTH_HOLD} ${edit}`;
 }
 
-/** What Validate says about an action whose visibility holds more than the
- *  editor shows, or null. */
-export function hiddenPartsWarning(actionId: string, hidden: HiddenVisibleWhen): string | null {
-  const words = hiddenPartsWords(hidden);
-  return words === null ? null : `Action "${actionId}": this condition ${words} ${BOTH_HOLD}`;
+/** What Validate says about each action whose visibility holds more than
+ *  the editor shows (both groups, or a key beside its group): a warning, as
+ *  the file is valid; the editor keeps it as written and says so on the card. */
+export function hiddenVisibilityIssues(actions: DriverActionDef[] | undefined): ValidationIssue[] {
+  return (actions ?? []).flatMap((action): ValidationIssue[] => {
+    const words = hiddenPartsWords(hiddenVisibleWhenParts(action?.visible_when));
+    if (words === null) return [];
+    const id = String(action?.id ?? action?.label ?? "action");
+    const message = `Action "${id}": this condition ${words} ${BOTH_HOLD}`;
+    return [{ severity: "warning", section: "behavior", field: "actions", message }];
+  });
 }
 
 /** The conditions list of a visible_when block, whatever its mode. */
