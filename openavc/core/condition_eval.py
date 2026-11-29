@@ -32,7 +32,9 @@ The rule, in the order it is applied:
   a reply rule's ``only_when``) holds when every part present holds: its
   own key's comparison, each condition in ``all`` and at least one in
   ``any`` (``block_holds``; ``block_conditions`` are the conditions it
-  reads), over the corpus's ``blocks``.
+  reads, and ``block_parts`` its shape read once: what must each hold and
+  what one of must, which both page reviews' proof that two stacked
+  controls are never shown together reads), over the corpus's ``blocks``.
 
 Copied twice, and nowhere else: ``conditionEval.ts`` in the Programmer (the
 trigger editor's "Evaluated now", the page reviews, a driver action on the

@@ -4,7 +4,8 @@
  * "Evaluated now", the page reviews and a driver action's visibility on the
  * device page (views/devices/actionVisibility.ts). A block of conditions
  * (`all`, `any`, both, a key beside them) is read by `blockHolds`: every part
- * present holds, over the corpus's `blocks`.
+ * present holds, over the corpus's `blocks`; `blockParts` is its shape read
+ * once, which the UI Builder's stacking check (reviewStacking.ts) reads too.
  *
  * Mirrors openavc/core/condition_eval.py, THE rule, which macros, triggers
  * and the server's panel press ask; the panel's own copy is

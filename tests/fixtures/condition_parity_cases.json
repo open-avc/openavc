@@ -1351,6 +1351,41 @@
       "expected": false
     },
     {
+      "name": "an item in any that is not a condition is passed over",
+      "block": {
+        "any": [
+          null,
+          "power",
+          {
+            "key": "power",
+            "value": "on"
+          }
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
+      "name": "an any with no condition in it asks nothing, so the key decides",
+      "block": {
+        "key": "power",
+        "value": "on",
+        "any": [
+          "power"
+        ]
+      },
+      "state": {
+        "power": "on",
+        "input": "hdmi",
+        "level": 8
+      },
+      "expected": true
+    },
+    {
       "name": "not equal before the device reports, in a group",
       "block": {
         "all": [
