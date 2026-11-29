@@ -134,7 +134,7 @@ export const RESTART_SECONDS_MAX = 600;
  * Seconds a simulated device waits before each reply when its simulator does
  * not say (simulator/reply_delay.py; the Builder's Response Delay reads it).
  */
-export const DEFAULT_REPLY_DELAY = 0.05;
+export const DEFAULT_REPLY_DELAY = 0.005;
 
 /** The keys each push type accepts (unknown keys are rejected at load). */
 export const PUSH_KEYS_BY_TYPE: Readonly<Record<string, ReadonlySet<string>>> = {

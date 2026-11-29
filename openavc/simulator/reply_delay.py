@@ -34,7 +34,7 @@ from openavc.drivers.usable_number import number_value
 
 #: Seconds a simulated device waits before each reply when its simulator does
 #: not say.
-DEFAULT_REPLY_DELAY = 0.05
+DEFAULT_REPLY_DELAY = 0.005
 
 #: The simulator servers (the transport table's ``simulator`` column) that
 #: answer at once and read no reply delay; ``scaffold`` writes them no delays.

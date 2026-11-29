@@ -41,6 +41,12 @@ SLOW = 0.3
 # ── The rule ────────────────────────────────────────────────────────────────
 
 
+def test_the_default_is_five_milliseconds():
+    """Long enough to read as a device, short enough that a driver sending a
+    few hundred queries on connect is answered in about a second."""
+    assert DEFAULT_REPLY_DELAY == 0.005
+
+
 def test_a_simulator_that_says_nothing_waits_the_default():
     assert seconds_before_reply({}) == DEFAULT_REPLY_DELAY
     assert seconds_before_reply({"other": 1}) == DEFAULT_REPLY_DELAY

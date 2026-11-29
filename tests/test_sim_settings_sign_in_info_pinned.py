@@ -340,7 +340,7 @@ def test_every_kind_of_variable_gets_its_control():
                           "delimiter", "initial_state", "delays", "controls"]
     assert info["driver_id"] == "acme_amp" and info["name"] == "Acme Amp Simulator"
     assert (info["category"], info["transport"], info["default_port"]) == ("audio", "udp", 4000)
-    assert info["delimiter"] == "\\n" and info["delays"] == {"command_response": 0.05}
+    assert info["delimiter"] == "\\n" and info["delays"] == {"command_response": 0.005}
     assert list(info["initial_state"]) == ["gain", "count", "level_db", "draw", "temp", "mute",
                                            "power", "input", "mode", "name", "raw"]
     assert info["controls"] == [
@@ -363,7 +363,7 @@ def test_every_kind_of_variable_gets_its_control():
     bare = YAMLAutoSimulator._build_info({})
     assert bare == {"driver_id": "unknown", "name": "Unknown Simulator", "category": "generic",
                     "transport": "tcp", "default_port": 0, "delimiter": None,
-                    "initial_state": {}, "delays": {"command_response": 0.05}}
+                    "initial_state": {}, "delays": {"command_response": 0.005}}
     with pytest.raises(AttributeError):
         YAMLAutoSimulator._build_info({"state_variables": {"x": "integer"}})
     unusable = YAMLAutoSimulator._build_info(
