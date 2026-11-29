@@ -77,7 +77,7 @@ describe("a reply rule writing a child", () => {
           child_list: {
             type: "zone",
             group: 1,
-            item: "(\\w+)",
+            element: "(\\w+)",
             start: 1,
             state: { label: "$1" },
           },
