@@ -178,34 +178,47 @@ def plistbuddy_forms(plist: bytes) -> list[bytes]:
     return [form for form in forms if form is not None]
 
 
-def _versions_at(tag: str, contents: dict[str, bytes], inline: dict[str, bytes], source: str, dest: str) -> list[bytes]:
-    """What TAG shipped for DEST: its file (under today's path, else the one it
-    had before installer/host-files), else what the configure step wrote."""
-    for path in (source, EARLIER_FILES.get(dest)):
-        if path and f"{tag}:{path}" in contents:
-            return [contents[f"{tag}:{path}"]]
-    return [inline[dest]] if dest in inline else []
+class TagFiles:
+    """What one release tag holds of the files the manifest names."""
+
+    def __init__(self, tag: str, contents: dict[str, bytes]) -> None:
+        self.tag = tag
+        self.contents = contents
+        configure = contents.get(f"{tag}:{CONFIGURE}")
+        self.inline = heredocs(configure.decode(errors="replace")) if configure else {}
+
+    def versions(self, source: str, dest: str) -> list[bytes]:
+        """What the tag shipped for DEST: its file (under today's path, else the
+        one it had before installer/host-files), else what the configure step
+        wrote; for the Mac's daemon settings, the wrapper's edits of it too."""
+        found = self._file(source, dest)
+        if dest == MAC_SERVER_PLIST:
+            found += [form for data in found for form in plistbuddy_forms(data)]
+        return found
+
+    def _file(self, source: str, dest: str) -> list[bytes]:
+        for path in (source, EARLIER_FILES.get(dest)):
+            if path and f"{self.tag}:{path}" in self.contents:
+                return [self.contents[f"{self.tag}:{path}"]]
+        return [self.inline[dest]] if dest in self.inline else []
 
 
-def _tag_versions(tag: str, contents: dict[str, bytes], entries: list[tuple[str, str]]) -> dict[str, list[bytes]]:
-    configure = contents.get(f"{tag}:{CONFIGURE}")
-    inline = heredocs(configure.decode(errors="replace")) if configure else {}
-    found = {dest: _versions_at(tag, contents, inline, source, dest) for source, dest in entries}
-    if MAC_SERVER_PLIST in found:
-        found[MAC_SERVER_PLIST] += [form for data in found[MAC_SERVER_PLIST] for form in plistbuddy_forms(data)]
-    return found
+def _paths_read(entries: list[tuple[str, str]]) -> list[str]:
+    """Every path a tag may hold a version under: each source, where it was
+    before installer/host-files, and the configure step."""
+    earlier = [EARLIER_FILES[dest] for _, dest in entries if dest in EARLIER_FILES]
+    return sorted({CONFIGURE, *(source for source, _ in entries), *earlier})
 
 
 def history() -> dict[str, set[str]]:
     """Every shipped version's SHA-256, by destination, and each source's now."""
     entries = manifest_entries()
     tags = release_tags()
-    paths = {CONFIGURE} | {p for source, dest in entries for p in (source, EARLIER_FILES.get(dest)) if p}
-    contents = read_at_tags([f"{tag}:{path}" for tag in tags for path in sorted(paths)])
+    contents = read_at_tags([f"{tag}:{path}" for tag in tags for path in _paths_read(entries)])
     shipped = {dest: {sha256((REPO / source).read_bytes())} for source, dest in entries}
-    for tag in tags:
-        for dest, versions in _tag_versions(tag, contents, entries).items():
-            shipped[dest].update(sha256(data) for data in versions)
+    for files in (TagFiles(tag, contents) for tag in tags):
+        for source, dest in entries:
+            shipped[dest].update(sha256(data) for data in files.versions(source, dest))
     return shipped
 
 
