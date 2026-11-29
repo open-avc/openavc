@@ -7,11 +7,9 @@ FILES_DIR="$(dirname "$0")/files"
 echo "Extracting OpenAVC server..."
 tar xzf "$FILES_DIR/openavc.tar.gz" -C "${ROOTFS_DIR}/opt/openavc/"
 
-# Copy service files
+# Copy the service unit
 install -m 644 "$FILES_DIR/openavc.service" \
     "${ROOTFS_DIR}/etc/systemd/system/openavc.service"
-install -m 644 "$FILES_DIR/openavc-panel.service" \
-    "${ROOTFS_DIR}/etc/systemd/system/openavc-panel.service"
 
 # Copy update helper script (referenced by ExecStartPre in openavc.service)
 install -m 755 "$FILES_DIR/update-helper.sh" \
@@ -30,22 +28,9 @@ install -m 755 "$FILES_DIR/openavc-privileged-helper.sh" \
 install -m 755 "$FILES_DIR/firewall-sync.sh" \
     "${ROOTFS_DIR}/opt/openavc/firewall-sync.sh"
 
-# Copy kiosk launcher script
-mkdir -p "${ROOTFS_DIR}/opt/openavc/scripts"
-install -m 755 "$FILES_DIR/panel-kiosk.sh" \
-    "${ROOTFS_DIR}/opt/openavc/scripts/panel-kiosk.sh"
-
-# Copy first-boot script
-install -m 755 "$FILES_DIR/openavc-firstboot.sh" \
-    "${ROOTFS_DIR}/opt/openavc/scripts/openavc-firstboot.sh"
-install -m 644 "$FILES_DIR/openavc-firstboot.service" \
-    "${ROOTFS_DIR}/etc/systemd/system/openavc-firstboot.service"
-
-# Copy boot info display script (shows IP address on HDMI console)
-install -m 755 "$FILES_DIR/openavc-info.sh" \
-    "${ROOTFS_DIR}/opt/openavc/scripts/openavc-info.sh"
-install -m 644 "$FILES_DIR/openavc-info.service" \
-    "${ROOTFS_DIR}/etc/systemd/system/openavc-info.service"
+# The launchers, units and rules the image lays down outside the code tree are
+# installer/host-files/manifest's pi_image lines, laid down by 02-configure
+# with the apply library, the way an update refreshes them.
 
 # Copy default system.json
 mkdir -p "${ROOTFS_DIR}/var/lib/openavc"
@@ -55,19 +40,3 @@ install -m 644 "$FILES_DIR/default-system.json" \
 # The project folder, empty: the server's first start puts the starter
 # project in place (02-configure checks the server can find it).
 mkdir -p "${ROOTFS_DIR}/var/lib/openavc/projects/default"
-
-# Copy mDNS service definition
-install -m 644 "$FILES_DIR/openavc-http.service.avahi" \
-    "${ROOTFS_DIR}/etc/avahi/services/openavc-http.service"
-
-# Install udev rule for Stream Deck USB access
-mkdir -p "${ROOTFS_DIR}/etc/udev/rules.d"
-install -m 644 "$FILES_DIR/99-streamdeck.rules" \
-    "${ROOTFS_DIR}/etc/udev/rules.d/99-streamdeck.rules"
-
-# Copy labwc kiosk config overlay
-mkdir -p "${ROOTFS_DIR}/etc/skel/.config/labwc"
-install -m 644 "$FILES_DIR/labwc-autostart" \
-    "${ROOTFS_DIR}/etc/skel/.config/labwc/autostart-openavc"
-install -m 644 "$FILES_DIR/labwc-rc-kiosk.xml" \
-    "${ROOTFS_DIR}/etc/skel/.config/labwc/rc-kiosk.xml"

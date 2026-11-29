@@ -90,6 +90,11 @@ cp installer/openavc-menubar-launch.sh "$APP/Contents/MacOS/OpenAVC"
 chmod 755 "$APP/Contents/MacOS/OpenAVC"
 cp installer/com.openavc.server.plist "$APP/Contents/Resources/com.openavc.server.plist"
 cp installer/com.openavc.menubar.plist "$APP/Contents/Resources/com.openavc.menubar.plist"
+# The list of what the .pkg lays down outside the bundle (the two launch
+# settings above) and every version of each OpenAVC shipped, which the run
+# wrapper's keep rule reads at each launch (installer/host-files).
+mkdir -p "$APP/Contents/Resources/host-files"
+cp installer/host-files/manifest installer/host-files/shipped "$APP/Contents/Resources/host-files/"
 # Bundle the uninstaller so the menu-bar "Uninstall OpenAVC..." item (and a
 # manual `sudo bash` run) can fully remove the services, app, and receipt.
 cp installer/macos-uninstall.sh "$APP/Contents/Resources/macos-uninstall.sh"

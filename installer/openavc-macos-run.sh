@@ -270,18 +270,42 @@ handle_rollback() {
     restart_menu_bar_after_swap
 }
 
+# What the .pkg laid down outside the bundle, the LaunchDaemon's and the menu
+# bar's launch settings (installer/host-files/manifest's macos_app lines),
+# brought to this release by the apply library's keep rule
+# (refresh_host_files): settings at a version an OpenAVC release installed or
+# wrote are replaced by this release's, and settings someone changed stay, with
+# this release's saved beside them as <name>.new and named on the Updates page.
+# launchd keeps what it read from the file when it loaded the job until it
+# loads it again (a restart of the Mac, or the .pkg reinstalling it), so a
+# change reaches the job then. Only the installed bundle's run touches the real
+# files; a sandbox run (OPENAVC_APP pointed elsewhere, as the tests do) names a
+# folder to take them under (OPENAVC_HOST_ROOT) or leaves them alone.
+sync_host_files() {
+    [ -n "$APPLY_LIB" ] || return 0
+    local root
+    if [ "$APP" = "/Applications/OpenAVC.app" ]; then
+        root="${OPENAVC_HOST_ROOT:-}"
+    elif [ -n "${OPENAVC_HOST_ROOT:-}" ]; then
+        root="$OPENAVC_HOST_ROOT"
+    else
+        return 0
+    fi
+    # shellcheck disable=SC2034  # read by the apply library
+    HOST_ROOT="$root"
+    # shellcheck disable=SC2034
+    HOST_RECORD="$root/etc/openavc-host-files/laid-down"
+    # shellcheck disable=SC2034
+    HOST_KEPT="$root/etc/openavc-host-files/kept"
+    refresh_host_files macos_app "$APP/Contents/Resources" "$APP/Contents/Resources/host-files" update
+}
+
 # Who can connect is Settings > Network > Accept connections from, and
-# OPENAVC_BIND in the launch settings holds it and locks it there. Every .pkg
-# before this one put OPENAVC_BIND=0.0.0.0 in them, and an in-app update never
-# replaces the installed file, so that one value is removed from it: the
-# setting's own default on an installed system is every network anyway. Any
-# other value was set by someone on purpose and stays.
-#
-# launchd keeps the environment it read from the file when it loaded the job
-# until it loads it again (a restart of the Mac, or the .pkg reinstalling
-# it), so a change to the file, this one or an administrator's, would not
-# reach the server through a restart from Settings or the menu bar. The
-# server is started with OPENAVC_BIND as the installed file holds it now.
+# OPENAVC_BIND in the launch settings holds it and locks it there. launchd
+# keeps the environment it read from the file when it loaded the job until it
+# loads it again, so a change to the file, an update's or an administrator's,
+# would not reach the server through a restart from Settings or the menu bar.
+# The server is started with OPENAVC_BIND as the installed file holds it now.
 launch_settings_readable() {
     [ -n "$DAEMON_PLIST" ] && [ -f "$DAEMON_PLIST" ] && [ -x "$PLISTBUDDY" ] &&
         "$PLISTBUDDY" -c "Print :Label" "$DAEMON_PLIST" >/dev/null 2>&1
@@ -291,46 +315,12 @@ installed_bind() {
     "$PLISTBUDDY" -c "Print :EnvironmentVariables:OPENAVC_BIND" "$DAEMON_PLIST" 2>/dev/null
 }
 
-drop_earlier_installer_bind() {
-    [ "$(installed_bind)" = "0.0.0.0" ] || return 0
-    if "$PLISTBUDDY" -c "Delete :EnvironmentVariables:OPENAVC_BIND" "$DAEMON_PLIST" >/dev/null 2>&1; then
-        # launchd refuses a daemon plist that is not root's or that others can
-        # write, so the rewritten file gets what the .pkg's postinstall gives it.
-        chown root:wheel "$DAEMON_PLIST" 2>/dev/null || true
-        chmod 644 "$DAEMON_PLIST" 2>/dev/null || true
-        echo "$LOG_TAG: removed OPENAVC_BIND=0.0.0.0, which earlier installers set, from $DAEMON_PLIST"
-    else
-        echo "$LOG_TAG: could not remove OPENAVC_BIND=0.0.0.0 from $DAEMON_PLIST"
-    fi
-}
-
 follow_installed_bind() {
     local value
     if value=$(installed_bind); then
         export OPENAVC_BIND="$value"
     else
         unset OPENAVC_BIND
-    fi
-}
-
-# How long a stop gives the server after launchd's SIGTERM before it kills it.
-# launchd's own default is 5 seconds, which cuts the server's stop short, and
-# every .pkg before this one named none; an in-app update never replaces the
-# installed file, so the bound is added to a file that has none. The wrapper
-# that runs right after an update is the one it replaced, so this first runs at
-# the server's next start, and launchd reads it the next time it loads the job
-# after that (a restart of the Mac, or the .pkg reinstalling it). A value
-# someone set stays.
-STOP_BOUND_SECONDS=20
-
-add_stop_bound() {
-    "$PLISTBUDDY" -c "Print :ExitTimeOut" "$DAEMON_PLIST" >/dev/null 2>&1 && return 0
-    if "$PLISTBUDDY" -c "Add :ExitTimeOut integer $STOP_BOUND_SECONDS" "$DAEMON_PLIST" >/dev/null 2>&1; then
-        chown root:wheel "$DAEMON_PLIST" 2>/dev/null || true
-        chmod 644 "$DAEMON_PLIST" 2>/dev/null || true
-        echo "$LOG_TAG: gave the server's stop $STOP_BOUND_SECONDS seconds in $DAEMON_PLIST, from the next time launchd loads it"
-    else
-        echo "$LOG_TAG: could not add ExitTimeOut to $DAEMON_PLIST"
     fi
 }
 
@@ -349,9 +339,8 @@ if [ "${OPENAVC_FIRMWARE_HOST+x}" != x ] && [ ! -e "$FIRMWARE_HOST" ] && [ ! -L 
             echo "$LOG_TAG: $WRAPPER_DIR/apply-lib.sh is missing, so no update can be applied; reinstall OpenAVC"
         [ -f "$ROLLBACK_FILE" ] && handle_rollback
     fi
+    sync_host_files
     if launch_settings_readable; then
-        drop_earlier_installer_bind
-        add_stop_bound
         follow_installed_bind
     fi
 fi

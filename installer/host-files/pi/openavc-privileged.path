@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for OpenAVC privileged action requests
+
+[Path]
+DirectoryNotEmpty=/var/lib/openavc/priv-requests
+Unit=openavc-privileged.service
+
+[Install]
+WantedBy=multi-user.target

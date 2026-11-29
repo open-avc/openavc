@@ -20,7 +20,7 @@ import pytest
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
-    / "installer" / "pi-image" / "stage-openavc" / "01-install-openavc" / "files" / "panel-kiosk.sh"
+    / "installer" / "host-files" / "pi" / "panel-kiosk.sh"
 )
 
 pytestmark = pytest.mark.skipif(

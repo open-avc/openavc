@@ -113,6 +113,7 @@ jobs:
             driver_repo/ \
             plugin_repo/ \
             installer/apply-lib.sh \
+            installer/host-files/ \
             installer/trusted-keys/ \
             requirements.txt \
             pyproject.toml \

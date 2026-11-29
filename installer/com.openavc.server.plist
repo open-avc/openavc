@@ -47,7 +47,8 @@
         <!-- No OPENAVC_BIND: who can connect is Settings > Network > Accept
              connections from, every network on an installed system until
              someone changes it, and a value here would lock that setting.
-             The run wrapper removes the 0.0.0.0 earlier installers set. -->
+             An update replaces the settings earlier installers left, with
+             their 0.0.0.0, by these. -->
         <!-- Secure by default: reachable by panels, but the admin/Programmer
              surface requires a credential set on first visit. -->
         <key>OPENAVC_ALLOW_ANONYMOUS</key>

@@ -1,0 +1,46 @@
+# What each install type lays down outside the code tree, which an update
+# refreshes (installer/apply-lib.sh, refresh_host_files). One file per line:
+#
+#   set      the install type it belongs to: a deployment type from
+#            openavc/updater/platform.py, or pi_image, the Raspberry Pi image
+#            (a linux_package install the image names in its marker). A type
+#            with no line here lays down nothing outside its code tree that an
+#            update refreshes: linux_package's systemd unit and the appliance's
+#            files keep their own rules, and Windows and Docker replace
+#            everything on each update.
+#   mode     its permissions
+#   owner    user:group; a file owned by another account is written as it
+#   when     always: laid down where it is missing; present: refreshed only
+#            where the install already has it (a file the install laid down
+#            only on some versions, or replacing one only some systems have)
+#   then     what follows a change: - nothing; unit, a systemd daemon-reload;
+#            enable, the same, and the unit enabled when it is laid down
+#            where it was missing; udev:<group>, the service account put in
+#            the group the rule grants, and the rules reloaded
+#   source   the release's copy: under installer/host-files/ for pi_image,
+#            under the bundle's Contents/Resources/ (installer/ in the source
+#            tree) for macos_app
+#   path     where it goes
+#
+# Every version the project shipped of each is in ./shipped; a file found at
+# none of them is the integrator's and is kept, the new one saved beside it.
+#
+# set     mode owner           when    then          source                        path
+pi_image  755  root:root       always  -             pi/panel-kiosk.sh             /opt/openavc/scripts/panel-kiosk.sh
+pi_image  755  root:root       always  -             pi/openavc-firstboot.sh       /opt/openavc/scripts/openavc-firstboot.sh
+pi_image  755  root:root       always  -             pi/openavc-info.sh            /opt/openavc/scripts/openavc-info.sh
+pi_image  644  root:root       always  enable        pi/openavc-firstboot.service  /etc/systemd/system/openavc-firstboot.service
+pi_image  644  root:root       always  enable        pi/openavc-info.service       /etc/systemd/system/openavc-info.service
+pi_image  644  root:root       always  unit          pi/openavc-panel.service      /etc/systemd/system/openavc-panel.service
+pi_image  644  root:root       present enable        pi/openavc-privileged.path    /etc/systemd/system/openavc-privileged.path
+pi_image  644  root:root       present unit          pi/openavc-privileged.service /etc/systemd/system/openavc-privileged.service
+pi_image  644  root:root       always  -             pi/50-openavc-network.rules   /etc/polkit-1/rules.d/50-openavc-network.rules
+pi_image  644  root:root       always  udev:plugdev  pi/99-streamdeck.rules       /etc/udev/rules.d/99-streamdeck.rules
+pi_image  644  root:root       always  -             pi/openavc-http.service       /etc/avahi/services/openavc-http.service
+pi_image  644  openavc:openavc always  -             pi/labwc-autostart            /home/openavc/.config/labwc/autostart
+pi_image  644  openavc:openavc always  -             pi/labwc-rc.xml               /home/openavc/.config/labwc/rc.xml
+pi_image  644  root:root       present -             pi/labwc-system-autostart     /etc/xdg/labwc/autostart
+pi_image  644  root:root       always  -             pi/10-no-blanking.conf        /etc/X11/xorg.conf.d/10-no-blanking.conf
+pi_image  644  root:root       always  -             pi/motd                       /etc/motd
+macos_app 644  root:wheel      always  -             com.openavc.server.plist      /Library/LaunchDaemons/com.openavc.server.plist
+macos_app 644  root:wheel      always  -             com.openavc.menubar.plist     /Library/LaunchAgents/com.openavc.menubar.plist

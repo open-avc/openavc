@@ -31,9 +31,27 @@ function deferredSentence(status: UpdateStatus | null): string {
   return stopped + reason + ". Nothing will try again on its own, so install it again once that is sorted out.";
 }
 
+/** The files the start kept because they were changed on this system, each
+ *  with OpenAVC's version saved beside it as <path>.new, listed until that
+ *  .new is deleted. */
+function KeptFilesCard({ paths }: { paths: string[] }) {
+  const title = paths.length === 1
+    ? "A file changed on this system was kept"
+    : paths.length + " files changed on this system were kept";
+  return (
+    <WarningCard title={title}>
+      {"This system goes on using " + (paths.length === 1 ? "it" : "them") + ". OpenAVC's version of " + (paths.length === 1 ? "it" : "each") + " is saved beside it, with .new added to the name: compare the two, copy across what you need, then delete the .new file to clear this notice."}
+      {paths.map((path) => (
+        <div key={path} style={{ fontFamily: "var(--font-mono)", marginTop: 2 }}>{path}</div>
+      ))}
+    </WarningCard>
+  );
+}
+
 /**
  * The cards that say this system is not running what was meant to be
- * installed. Everything else on the Updates page reads healthy in both cases.
+ * installed, and the files an update left as someone changed them.
+ * Everything else on the Updates page reads healthy in each case.
  */
 export function UpdateWarnings({ status, currentVersion }: { status: UpdateStatus | null; currentVersion: string }) {
   // An update the pre-start helper could not apply. The install still works,
@@ -42,6 +60,9 @@ export function UpdateWarnings({ status, currentVersion }: { status: UpdateStatu
   const deferredVersion = status?.deferred_version ?? "";
   // Something other than an update put an older version on this system.
   const lastUpdateVersion = status?.last_update_version ?? "";
+  // Files outside the code an update did not replace, because someone changed
+  // them here (a Raspberry Pi's launcher or rules, a Mac's launch settings).
+  const kept = status?.kept_host_files ?? [];
   return (
     <>
       {!!deferredVersion && (
@@ -54,6 +75,7 @@ export function UpdateWarnings({ status, currentVersion }: { status: UpdateStatu
           Something other than an update installed the older version, such as an older installer run by hand. If that was not intended, check for updates and install the latest. This notice clears after the next update.
         </WarningCard>
       )}
+      {kept.length > 0 && <KeptFilesCard paths={kept} />}
     </>
   );
 }

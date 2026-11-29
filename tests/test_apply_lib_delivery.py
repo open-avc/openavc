@@ -81,6 +81,20 @@ def test_every_install_tree_archive_packs_the_library(label: str) -> None:
     )
 
 
+HOST_FILES = "installer/host-files/"
+
+
+@pytest.mark.parametrize("label", sorted(PACKERS))
+def test_every_install_tree_archive_packs_the_host_files(label: str) -> None:
+    """What the install lays down outside its code tree, which the helper
+    refreshes from the release it runs (installer/host-files/manifest): an
+    archive without it leaves every such file as the install found it."""
+    path, _ = PACKERS[label]
+    archives = _install_tree_archives(path.read_text(encoding="utf-8"))
+    missing = sum(1 for targets in archives if HOST_FILES not in targets)
+    assert not missing, f"{missing} of the {label} built by {path.name} do not pack {HOST_FILES}"
+
+
 def test_the_mac_bundle_carries_the_library_beside_its_wrapper() -> None:
     """The fourth road: on a Mac the LaunchDaemon runs the wrapper inside the
     installed OpenAVC.app, which reads the library from its own folder, so

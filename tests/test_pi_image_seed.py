@@ -26,8 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 STAGE_DIR = REPO_ROOT / "installer" / "pi-image" / "stage-openavc"
 RUN_SH = STAGE_DIR / "01-install-openavc" / "00-run.sh"
 CHROOT_SH = STAGE_DIR / "02-configure" / "00-run-chroot.sh"
-STREAMDECK_RULES = STAGE_DIR / "01-install-openavc" / "files" / "99-streamdeck.rules"
-INFO_SH = STAGE_DIR / "01-install-openavc" / "files" / "openavc-info.sh"
+HOST_FILES = REPO_ROOT / "installer" / "host-files" / "pi"
+STREAMDECK_RULES = HOST_FILES / "99-streamdeck.rules"
+INFO_SH = HOST_FILES / "openavc-info.sh"
 GITIGNORE = REPO_ROOT / ".gitignore"
 
 
@@ -156,13 +157,16 @@ def test_image_ships_an_empty_project_folder():
 
 
 def test_chroot_has_no_dead_seed_fallback():
-    """The server tarball excludes installer/, so /opt/openavc/installer/...
-    never exists in the image — a chroot-side fallback that copies from it is
-    dead code that only masks staging failures."""
+    """The starter project comes from inside the server's package, so a
+    chroot-side fallback that copies a project from the release's installer/
+    folder is dead code that only masks staging failures."""
     text = CHROOT_SH.read_text(encoding="utf-8")
-    assert "/opt/openavc/installer" not in text, (
-        "00-run-chroot.sh references /opt/openavc/installer, which is never "
-        "present in the image rootfs (the server tarball excludes installer/)"
+    copies = [
+        line for line in text.splitlines()
+        if "/opt/openavc/installer" in line and ("project" in line or ".avc" in line)
+    ]
+    assert not copies, (
+        f"00-run-chroot.sh copies a project from /opt/openavc/installer: {copies}"
     )
 
 

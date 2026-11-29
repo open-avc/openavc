@@ -34,6 +34,7 @@ from openavc.updater.checker import (
 )
 from openavc.updater import update_run
 from openavc.updater.history import note_an_older_version
+from openavc.updater.host_files import kept_host_files
 from openavc.updater.set_aside import read_set_aside
 from openavc.updater.platform import (
     DeploymentType,
@@ -1146,6 +1147,7 @@ class UpdateManager:
             "deferred_attempts": deferred["attempts"] if deferred else 0,
             "deferred_reason": deferred["reason"] if deferred else "",
             "deferred_final": deferred["final"] if deferred else False,
+            "kept_host_files": kept_host_files(),
             "rollback_available": has_rollback,
             "rollback_version": rollback_version,
             "last_update_version": self._older_than_last_update,

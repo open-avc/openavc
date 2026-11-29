@@ -1,0 +1,37 @@
+# Every version of each file in ./manifest the project ever shipped, by SHA-256.
+# Written by scripts/host_files_history.py from the release tags; it only grows.
+# A file found at one of these versions is replaced by the release's; any other
+# is the integrator's and kept (installer/apply-lib.sh, refresh_host_files).
+9c42c5f7fdc7048bc565325015d1f62914e7a527e867045ab02b1a25d32bf810 /Library/LaunchAgents/com.openavc.menubar.plist
+12517e3810144ce8e36f8c6c7d1b2d4dc7b93f7178ab98d5ddde924556e9ea19 /Library/LaunchDaemons/com.openavc.server.plist
+7c63b6660bf5cc5a36ea984291af4a4c3169d6562976236492e8b20d6fef7493 /Library/LaunchDaemons/com.openavc.server.plist
+8edf38cf6d28ea5724c9464392708889a487e04d4b730dbc0f732f2d3d2ef5ce /Library/LaunchDaemons/com.openavc.server.plist
+8f032fd3771565032675aca02048b4677a83c2214b03d7363fb1bd3d1a7846c6 /Library/LaunchDaemons/com.openavc.server.plist
+a90e9868f9dfe1af486abe9ed5753eb397c805c4275dcd42f9bc996eced16f52 /Library/LaunchDaemons/com.openavc.server.plist
+b2542a3ba65f5ae9f1fdfdce5a0256a5fea2ffd7fa7d7bf8e5c743f3d3504180 /Library/LaunchDaemons/com.openavc.server.plist
+b3db8956878ba2e3198e5ddb434c09f362c1e959b157092bcdbae7357d010509 /Library/LaunchDaemons/com.openavc.server.plist
+22b1f6c81cbfa420542a77bb0506381f327a27d2cf4432b168b47b482992d8e2 /etc/X11/xorg.conf.d/10-no-blanking.conf
+214567c26426f2a83d1b8d80d57d3ffdfff7a7cb0caa7dff3818e19d4c7a739a /etc/avahi/services/openavc-http.service
+d2a54f807c0a5716fa1e884579cae75ef9e79d21ea6f6d449feb5e20a63d7c52 /etc/motd
+62b2272517f34546748c745124a942c9c1ec335836588e608e8fb10537dd04ad /etc/polkit-1/rules.d/50-openavc-network.rules
+918a5a479a188b771817560d4f42c6ad679e3fa18183cfe902ee7f5cf65b9821 /etc/systemd/system/openavc-firstboot.service
+a346b12801a630de3ae91015ba73ac2736d03b150e3bc6e5e74b118aa78979a2 /etc/systemd/system/openavc-info.service
+9fa5e44c80d3adb06a9126fcd2d86cd5d4270c45c71f62070c8cf60e834a16bf /etc/systemd/system/openavc-panel.service
+493c09ae0d47fcc709e26cfefa86c47e9c668a2c2f5a5ba7964c3b47e9fc45f1 /etc/systemd/system/openavc-privileged.path
+0f12dfa37eacb65922179ff028ec363b461a563628f3f9821490b3a48773fe1a /etc/systemd/system/openavc-privileged.service
+17aec56b9f79d42ea833d42e2b3c1e6707c635b4e105134fc287baeceef1ca74 /etc/udev/rules.d/99-streamdeck.rules
+b2504158ac243680f1feeccf58440afff6395d00fbcc60f961a4e0aa1709a1d3 /etc/udev/rules.d/99-streamdeck.rules
+b6b642725f82b4a442688c32a07501fdf45f399261c64d693ee28054cb1d5ec6 /etc/xdg/labwc/autostart
+c0725e08857e1819d826f25755e5660c32f46bc112abc3cb005be68f595d2d2e /home/openavc/.config/labwc/autostart
+f0f964f9b12830829bd43218686c150729877b61c6709131e12c8045b5c9e019 /home/openavc/.config/labwc/rc.xml
+693008f1c13683667ac1d7148fd871867130d959d6167014bc113ef6881dab07 /opt/openavc/scripts/openavc-firstboot.sh
+c5866454490f9029c1b9a35be3fbf6c97da3b4f7e9a82239aa9437615fcb8f5b /opt/openavc/scripts/openavc-firstboot.sh
+ec694ff4125fee37ee2c8d58cb0672fc08e6d1589b23a084b9cb47b4a681ee17 /opt/openavc/scripts/openavc-firstboot.sh
+7ae70fca27f17a686a5a9230f8edc3336a5bb7a8bffb3786f5c540164d9df7bd /opt/openavc/scripts/openavc-info.sh
+8bfe301800b47874ec3f9f8c27694c19a930e12c0d7722012aa6676ccffbca8c /opt/openavc/scripts/openavc-info.sh
+38adec2b29c8ccd0192f1b9aaa4e558e25cff3213679208cca1145bca2d53e26 /opt/openavc/scripts/panel-kiosk.sh
+572669c8bb41954bbcf8b33e12b519eb81a8ea06ff831fb963864ae051c4b678 /opt/openavc/scripts/panel-kiosk.sh
+8591e3e8d2d1dab72085766285bcef92db4b6f4108580ec7f07180172db2ce00 /opt/openavc/scripts/panel-kiosk.sh
+c32df87a0d82ba2c55aabd7738473233e5beb5a84cad73e43c87b94a52c730b5 /opt/openavc/scripts/panel-kiosk.sh
+de865702674b10adccf8f1c5bd3ae9a81e6590d158c13c2d8bbeff99c85b3bf7 /opt/openavc/scripts/panel-kiosk.sh
+e64dae703c164bdd73cbcc37025679a5140f408f1d2dacecea973ecb59b41f68 /opt/openavc/scripts/panel-kiosk.sh

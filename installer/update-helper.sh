@@ -528,9 +528,49 @@ take_boot_reset_request() {
 
 take_boot_reset_request || true
 
+# What this install laid down outside its code tree (installer/host-files/
+# manifest: the Pi image's launchers, units and rules), brought to the release
+# it runs by the apply library's keep rule (refresh_host_files): a file someone
+# changed stays, with the release's saved beside it as <name>.new. Run at every
+# start, as sync_unit is, so a start after an update or a rollback, or one the
+# last attempt did not finish, converges; a file already current costs a hash.
+# The record of what was laid down, the note of what was kept (which the
+# Updates page reads) and the marker naming the install's list are under
+# /etc/openavc-host-files, root's, outside the tree a swap replaces.
+# OPENAVC_HOST_ROOT exists for the tests; systemd passes no environment here.
+HOST_ROOT="${OPENAVC_HOST_ROOT:-}"
+HOST_FILES_DIR="$HOST_ROOT/etc/openavc-host-files"
+
+# The manifest's list this install lays down: the one its marker names, else
+# the deployment marker's (appliance hardware), else the Raspberry Pi image's
+# where the image's first-boot unit is (an image flashed before it wrote a
+# marker, which this then writes), else a Linux install's.
+host_file_set() {
+    local named=""
+    if [ -f "$HOST_FILES_DIR/set" ]; then
+        read -r named < "$HOST_FILES_DIR/set"
+    elif [ -f "$HOST_ROOT/etc/openavc-deployment" ]; then
+        read -r named < "$HOST_ROOT/etc/openavc-deployment"
+    elif [ -f "$HOST_ROOT/etc/systemd/system/openavc-firstboot.service" ]; then
+        named=pi_image
+        mkdir -p "$HOST_FILES_DIR" 2>/dev/null && echo "$named" > "$HOST_FILES_DIR/set" 2>/dev/null
+    fi
+    echo "${named:-linux_package}"
+}
+
+sync_host_files() {
+    [ -n "$APPLY_LIB" ] || return 0
+    local lists="$APP_DIR/installer/host-files"
+    # shellcheck disable=SC2034  # read by the apply library
+    HOST_RECORD="$HOST_FILES_DIR/laid-down"
+    # shellcheck disable=SC2034
+    HOST_KEPT="$HOST_FILES_DIR/kept"
+    refresh_host_files "$(host_file_set)" "$lists" "$lists" update
+}
+
 # Main — act on the instructions, sync the unit, then always exit 0.
-# handle_update may exec the freshly-installed helper; in that case sync_unit
-# and sync_privileged_helper run from the re-exec'd process instead
+# handle_update may exec the freshly-installed helper; in that case sync_unit,
+# sync_privileged_helper and sync_host_files run from the re-exec'd process instead
 # (UPDATE_FILE already consumed). Which instruction is acted on, and what
 # becomes of the others, is the apply library's (apply_instructions). Without
 # the library no update can be applied, but a rollback can, so a release that
@@ -544,4 +584,5 @@ else
 fi
 sync_unit
 sync_privileged_helper
+sync_host_files
 exit 0

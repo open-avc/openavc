@@ -60,7 +60,7 @@ class FirmwareHost:
             "can_self_update": False, "update_available": "", "update_channel": "",
             "update_status": "idle", "update_progress": 0, "update_error": "",
             "staged_version": "", "deferred_version": "", "deferred_attempts": 0,
-            "deferred_reason": "", "deferred_final": False,
+            "deferred_reason": "", "deferred_final": False, "kept_host_files": [],
             "rollback_available": False, "rollback_version": "",
             "last_update_version": "",
         }

@@ -1,0 +1,6 @@
+[Unit]
+Description=OpenAVC privileged action helper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openavc-privileged-helper.sh /var/lib/openavc

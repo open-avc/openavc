@@ -46,29 +46,11 @@ usermod -aG video,input,dialout,plugdev "$OPENAVC_USER"
 chown root:root /usr/local/sbin/openavc-privileged-helper.sh
 chmod 755 /usr/local/sbin/openavc-privileged-helper.sh
 
-# systemd path unit: watch the request spool, trigger the helper. A separate
-# root unit is unaffected by the server's NoNewPrivileges (systemd.exec(5):
-# "no effect on processes ... invoked ... through ... arbitrary IPC services").
-cat > /etc/systemd/system/openavc-privileged.path << 'PATHUNIT'
-[Unit]
-Description=Watch for OpenAVC privileged action requests
-
-[Path]
-DirectoryNotEmpty=/var/lib/openavc/priv-requests
-Unit=openavc-privileged.service
-
-[Install]
-WantedBy=multi-user.target
-PATHUNIT
-
-cat > /etc/systemd/system/openavc-privileged.service << 'SVCUNIT'
-[Unit]
-Description=OpenAVC privileged action helper
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/openavc-privileged-helper.sh /var/lib/openavc
-SVCUNIT
+# Its systemd path unit, which watches the request spool and triggers it, and
+# the oneshot unit it triggers are laid down below with the image's other
+# files. A separate root unit is unaffected by the server's NoNewPrivileges
+# (systemd.exec(5): "no effect on processes ... invoked ... through ...
+# arbitrary IPC services").
 
 # Request/result spool (server-writable; the watcher watches only requests so
 # result files can't re-trigger it). The data dir itself is created by the host
@@ -86,23 +68,8 @@ chmod 700 "$DATA_DIR/priv-requests" "$DATA_DIR/priv-results"
 # reads (status, WiFi scans) need rich results the helper protocol doesn't
 # carry, and polkit is NetworkManager's native authorization layer.
 # Scope: NetworkManager actions + hostname changes, nothing else.
-mkdir -p /etc/polkit-1/rules.d
-cat > /etc/polkit-1/rules.d/50-openavc-network.rules << 'POLKIT'
-// Allow the OpenAVC service user to manage host network configuration
-// (Network settings in the OpenAVC web UI). Installed by the Pi image.
-polkit.addRule(function(action, subject) {
-    if (subject.user == "openavc") {
-        if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
-            return polkit.Result.YES;
-        }
-        if (action.id == "org.freedesktop.hostname1.set-hostname" ||
-            action.id == "org.freedesktop.hostname1.set-static-hostname") {
-            return polkit.Result.YES;
-        }
-    }
-});
-POLKIT
-chmod 644 /etc/polkit-1/rules.d/50-openavc-network.rules
+# The rule is installer/host-files/pi/50-openavc-network.rules, laid down
+# below.
 
 # --- Lock the OS account; ship SSH off (C10) ---
 #
@@ -116,6 +83,32 @@ passwd -l "$OPENAVC_USER"
 # enabled it; the integrator turns it on from Settings > Security.
 systemctl disable ssh 2>/dev/null || true
 systemctl disable ssh.socket 2>/dev/null || true
+
+# --- The files the image lays down outside the code tree ---
+#
+# The screen launcher and the boot-info and first-boot scripts with their
+# units, the privileged helper's units, the network-settings polkit rule, the
+# Stream Deck udev rule, the network announcement, the desktop session's
+# files, the screen-blanking setting and the login banner:
+# installer/host-files/manifest's pi_image lines, laid down by the apply
+# library from the release this image carries, as every update after it
+# refreshes them (installer/update-helper.sh, sync_host_files). The marker
+# names that list for those updates, and the record of what was laid down is
+# how one tells the image's files from a file the integrator changed.
+HOST_FILES_DIR=/etc/openavc-host-files
+mkdir -p "$HOST_FILES_DIR"
+echo pi_image > "$HOST_FILES_DIR/set"
+(
+    # shellcheck disable=SC2034  # read by the apply library
+    LOG_TAG="pi-image"
+    # shellcheck disable=SC2034
+    HOST_RECORD="$HOST_FILES_DIR/laid-down"
+    # shellcheck disable=SC2034
+    HOST_KEPT="$HOST_FILES_DIR/kept"
+    # shellcheck source=SCRIPTDIR/../../../apply-lib.sh
+    . /opt/openavc/installer/apply-lib.sh
+    refresh_host_files pi_image /opt/openavc/installer/host-files /opt/openavc/installer/host-files install
+)
 
 # --- Enable services ---
 
@@ -178,71 +171,19 @@ fi
 # pcmanfm (wallpaper + icons) and wf-panel-pi (taskbar) appear before
 # Chromium loads, and users can interact with them.
 
-OPENAVC_HOME="/home/$OPENAVC_USER"
-LABWC_DIR="$OPENAVC_HOME/.config/labwc"
-mkdir -p "$LABWC_DIR"
+# The system autostart, replaced, keeps only the display detection; the
+# user's starts the OpenAVC display (panel or info screen); the user's rc.xml
+# turns off touch mouse emulation for native swipe scrolling, removes
+# Chromium's window decorations and forces fullscreen on first map (a
+# workaround for a labwc/Chromium race, labwc issue #1994). All three are laid
+# down above: installer/host-files/pi/labwc-*.
+LABWC_DIR="/home/$OPENAVC_USER/.config/labwc"
 
-# Replace system autostart: remove desktop shell, keep display detection
-SYSTEM_AUTOSTART="/etc/xdg/labwc/autostart"
-if [ -f "$SYSTEM_AUTOSTART" ]; then
-    cat > "$SYSTEM_AUTOSTART" << 'SYSAUTO'
-# OpenAVC: desktop shell removed (no pcmanfm, no wf-panel-pi)
-/usr/bin/kanshi &
-SYSAUTO
-fi
-
-# User autostart: launch OpenAVC display (panel or info screen)
-cat > "$LABWC_DIR/autostart" << 'AUTOSTART'
-/opt/openavc/scripts/panel-kiosk.sh &
-AUTOSTART
-
-# User rc.xml: disable touch mouse emulation for native swipe scrolling,
-# remove window decorations from Chromium, and force fullscreen on first map
-# (workaround for labwc/Chromium race condition — labwc issue #1994)
-cat > "$LABWC_DIR/rc.xml" << 'RCXML'
-<?xml version="1.0"?>
-<labwc_config>
-  <touch deviceName="" mouseEmulation="no"/>
-  <windowRules>
-    <windowRule identifier="chromium">
-      <serverDecoration>no</serverDecoration>
-      <skipTaskbar>yes</skipTaskbar>
-      <onFirstMap>
-        <action name="ToggleFullscreen"/>
-      </onFirstMap>
-    </windowRule>
-  </windowRules>
-</labwc_config>
-RCXML
-
-chown -R "$OPENAVC_USER:$OPENAVC_USER" "$OPENAVC_HOME/.config"
-
-# --- Disable screen blanking (system-wide) ---
-
-# Prevent DPMS from turning off the display
-mkdir -p /etc/X11/xorg.conf.d
-cat > /etc/X11/xorg.conf.d/10-no-blanking.conf << 'XCONF'
-Section "ServerFlags"
-    Option "BlankTime" "0"
-    Option "StandbyTime" "0"
-    Option "SuspendTime" "0"
-    Option "OffTime" "0"
-EndSection
-XCONF
-
-# --- SSH banner ---
-
-cat > /etc/motd << 'MOTD'
-
-  ╔═══════════════════════════════════════╗
-  ║         OpenAVC Room Control          ║
-  ╠═══════════════════════════════════════╣
-  ║  Programmer: http://openavc.local     ║
-  ║  Panel:      http://openavc.local/p   ║
-  ║  API:        http://openavc.local/api ║
-  ╚═══════════════════════════════════════╝
-
-MOTD
+# --- Screen blanking and the SSH banner ---
+#
+# DPMS never turns the display off (installer/host-files/pi/10-no-blanking.conf)
+# and an SSH login shows the access URLs (installer/host-files/pi/motd), both
+# laid down above.
 
 # --- Build verification ---
 #
@@ -351,6 +292,27 @@ for unit in ssh ssh.socket; do
         errors=$((errors + 1))
     fi
 done
+
+# Every file the manifest lists for the image is in place and recorded as laid
+# down, and the marker names the list, or the first update would read them as
+# files the integrator changed and keep them.
+if [ "$(cat "$HOST_FILES_DIR/set" 2>/dev/null)" != pi_image ]; then
+    echo "FATAL: $HOST_FILES_DIR/set does not name the pi_image list"
+    errors=$((errors + 1))
+fi
+while read -r entry_set _ owner _ _ _ path; do
+    [ "$entry_set" = pi_image ] || continue
+    if [ ! -f "$path" ]; then
+        echo "FATAL: $path, which the manifest lists, was not laid down"
+        errors=$((errors + 1))
+    elif ! grep -q " $path\$" "$HOST_FILES_DIR/laid-down" 2>/dev/null; then
+        echo "FATAL: $path is not in $HOST_FILES_DIR/laid-down"
+        errors=$((errors + 1))
+    elif [ "$(stat -c '%U:%G' "$path")" != "$owner" ]; then
+        echo "FATAL: $path is owned by $(stat -c '%U:%G' "$path"), not $owner"
+        errors=$((errors + 1))
+    fi
+done < /opt/openavc/installer/host-files/manifest
 
 if [ "$errors" -gt 0 ]; then
     echo "Pi-image build aborted: $errors verification error(s) above"

@@ -16,3 +16,11 @@ installer/docker-start.sh text eol=lf
 # line endings: every checkout the Windows installer is built from gets
 # Windows ones.
 installer/*.bat text eol=crlf
+
+# Laid down outside the code tree by an install and refreshed by each update,
+# which tells the project's versions from a changed file by their SHA-256
+# (installer/host-files/shipped): a checkout that changed their line endings
+# would build a Pi image or a bundle whose files read as changed.
+installer/host-files/**              text eol=lf
+installer/com.openavc.server.plist   text eol=lf
+installer/com.openavc.menubar.plist  text eol=lf

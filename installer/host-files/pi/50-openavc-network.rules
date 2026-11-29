@@ -1,0 +1,13 @@
+// Allow the OpenAVC service user to manage host network configuration
+// (Network settings in the OpenAVC web UI). Installed by the Pi image.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "openavc") {
+        if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
+            return polkit.Result.YES;
+        }
+        if (action.id == "org.freedesktop.hostname1.set-hostname" ||
+            action.id == "org.freedesktop.hostname1.set-static-hostname") {
+            return polkit.Result.YES;
+        }
+    }
+});

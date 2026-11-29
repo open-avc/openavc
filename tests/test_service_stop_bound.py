@@ -43,7 +43,7 @@ from openavc.core.stop_stages import (
     SIGNAL_STOP_SECONDS,
     STOP_SECONDS,
 )
-from tests.macos_launch_settings import MAC_WRAPPER, sandboxed_mac
+from tests.macos_launch_settings import sandboxed_mac
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = REPO_ROOT / "installer"
@@ -239,11 +239,15 @@ def mac(tmp_path):
 
 
 def test_an_update_gives_earlier_launch_settings_the_bound(mac):
-    mac.install(settings={"ExitTimeOut": None})
+    """An earlier .pkg's settings, which named no bound, are replaced by this
+    release's, which launchd reads the next time it loads the job."""
+    mac.install_shipped("v0.40.0")
+    assert "ExitTimeOut" not in mac.installed()
 
     mac.run()
 
     assert mac.installed()["ExitTimeOut"] == SERVICE_STOP_SECONDS
+    assert mac.daemon_plist.read_bytes() == MAC_PLIST.read_bytes()
 
 
 def test_a_bound_someone_set_stays(mac):
@@ -252,21 +256,17 @@ def test_a_bound_someone_set_stays(mac):
     mac.run()
 
     assert mac.installed()["ExitTimeOut"] == 45
-
-
-def test_the_wrapper_adds_the_bound_the_shipped_plist_names():
-    """One number in the run wrapper, the same the .pkg installs."""
-    script = MAC_WRAPPER.read_text(encoding="utf-8")
-    named = re.findall(r"^STOP_BOUND_SECONDS=(\d+)\s*$", script, re.M)
-    assert named == [str(SERVICE_STOP_SECONDS)]
+    beside = mac.daemon_plist.with_name(mac.daemon_plist.name + ".new")
+    assert beside.read_bytes() == MAC_PLIST.read_bytes()
 
 
 def test_the_launch_settings_given_the_bound_stay_root_owned():
     """launchd refuses a daemon plist that is not root's or that others can
     write; the wrapper runs as root, so this is what a test run cannot show."""
-    script = MAC_WRAPPER.read_text(encoding="utf-8")
-    add = script[script.index("add_stop_bound() {"):]
-    add = add[:add.index("\n}\n")]
-    added = add[add.index("Add :ExitTimeOut"):]
-    assert 'chown root:wheel "$DAEMON_PLIST"' in added
-    assert 'chmod 644 "$DAEMON_PLIST"' in added
+    lines = [
+        line.split() for line in (MAC_PLIST.parent / "host-files" / "manifest").read_text(encoding="utf-8").splitlines()
+        if line.startswith("macos_app ")
+    ]
+    assert lines, "the manifest lays down no launch settings on a Mac"
+    for fields in lines:
+        assert fields[1:3] == ["644", "root:wheel"], fields

@@ -101,6 +101,9 @@ export interface UpdateStatus {
   deferred_reason?: string;
   /** True once the helper has stopped retrying that update. */
   deferred_final?: boolean;
+  /** Files outside the code the last start kept because they were changed on
+   *  this system, each with OpenAVC's version beside it as <path>.new. */
+  kept_host_files?: string[];
   rollback_available: boolean;
   rollback_version: string;
   /** The version the last update installed, while an older one is running ("" otherwise). */

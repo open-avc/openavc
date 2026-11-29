@@ -17,18 +17,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 STAGE_DIR = REPO_ROOT / "installer" / "pi-image" / "stage-openavc"
-RUN_SH = STAGE_DIR / "01-install-openavc" / "00-run.sh"
-UNIT_FILE = STAGE_DIR / "01-install-openavc" / "files" / "openavc-info.service"
+UNIT_FILE = REPO_ROOT / "installer" / "host-files" / "pi" / "openavc-info.service"
+MANIFEST = REPO_ROOT / "installer" / "host-files" / "manifest"
 CHROOT_SH = STAGE_DIR / "02-configure" / "00-run-chroot.sh"
 
 
 def test_info_service_unit_is_installed():
-    """01-install must copy the unit into the image, or there is nothing to
-    enable."""
-    text = RUN_SH.read_text(encoding="utf-8")
-    assert "openavc-info.service" in text, (
-        "00-run.sh no longer installs openavc-info.service into the rootfs"
-    )
+    """The image lays the unit down from the manifest, or there is nothing to
+    enable; an update lays it down, enabled, on a Pi that has none."""
+    lines = [line.split() for line in MANIFEST.read_text(encoding="utf-8").splitlines()]
+    unit = [f for f in lines if f and f[0] == "pi_image" and f[-1] == "/etc/systemd/system/openavc-info.service"]
+    assert unit, "the manifest no longer lays openavc-info.service down on the Pi image"
+    assert unit[0][4] == "enable", "an update laying openavc-info.service down would not enable it"
 
 
 def test_info_service_unit_has_install_section():

@@ -1,0 +1,260 @@
+"""Write installer/host-files/shipped: every version of each file an install
+lays down outside the code tree (installer/host-files/manifest) that the
+project ever shipped, by its SHA-256, read from the release tags.
+
+The update helper (installer/apply-lib.sh, refresh_host_files) replaces a file
+it finds at one of these versions and keeps one it does not: a file matching no
+version the project shipped is the integrator's. So the list only ever grows: a
+version, once shipped, stays on it, and the version each source file holds now
+is added (tests/test_host_files.py holds that).
+
+Before these files had sources of their own, the Raspberry Pi image's
+configure step wrote most of them inline, so for those tags the script reads
+the version out of that step; and every release since v0.37.0 has patched the
+macOS LaunchDaemon's settings in place with PlistBuddy, so for the Mac the
+patched forms are versions the project wrote too, made here the same way
+(macOS only, where PlistBuddy is).
+
+    python scripts/host_files_history.py           # rewrite the list
+    python scripts/host_files_history.py --check   # fail if it is out of date
+
+Run from the openavc checkout, with the release tags fetched
+(``git fetch --tags``); a checkout without them has nothing to read.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+HOST_FILES = REPO / "installer" / "host-files"
+MANIFEST = HOST_FILES / "manifest"
+SHIPPED = HOST_FILES / "shipped"
+
+STAGE = "installer/pi-image/stage-openavc"
+OLD_FILES = f"{STAGE}/01-install-openavc/files"
+CONFIGURE = f"{STAGE}/02-configure/00-run-chroot.sh"
+PLISTBUDDY = Path("/usr/libexec/PlistBuddy")
+
+# Where each destination's earlier versions were kept, before
+# installer/host-files: a file in the Pi image's stage, or a heredoc in its
+# configure step, named by the destination it was written to (the variables
+# the step used, written out).
+EARLIER_FILES = {
+    "/opt/openavc/scripts/panel-kiosk.sh": f"{OLD_FILES}/panel-kiosk.sh",
+    "/opt/openavc/scripts/openavc-firstboot.sh": f"{OLD_FILES}/openavc-firstboot.sh",
+    "/opt/openavc/scripts/openavc-info.sh": f"{OLD_FILES}/openavc-info.sh",
+    "/etc/systemd/system/openavc-firstboot.service": f"{OLD_FILES}/openavc-firstboot.service",
+    "/etc/systemd/system/openavc-info.service": f"{OLD_FILES}/openavc-info.service",
+    "/etc/systemd/system/openavc-panel.service": f"{OLD_FILES}/openavc-panel.service",
+    "/etc/avahi/services/openavc-http.service": f"{OLD_FILES}/openavc-http.service.avahi",
+    "/etc/udev/rules.d/99-streamdeck.rules": f"{OLD_FILES}/99-streamdeck.rules",
+}
+HEREDOC_TARGETS = {
+    "/etc/systemd/system/openavc-privileged.path": "/etc/systemd/system/openavc-privileged.path",
+    "/etc/systemd/system/openavc-privileged.service": "/etc/systemd/system/openavc-privileged.service",
+    "/etc/polkit-1/rules.d/50-openavc-network.rules": "/etc/polkit-1/rules.d/50-openavc-network.rules",
+    '"$LABWC_DIR/autostart"': "/home/openavc/.config/labwc/autostart",
+    '"$LABWC_DIR/rc.xml"': "/home/openavc/.config/labwc/rc.xml",
+    '"$SYSTEM_AUTOSTART"': "/etc/xdg/labwc/autostart",
+    "/etc/X11/xorg.conf.d/10-no-blanking.conf": "/etc/X11/xorg.conf.d/10-no-blanking.conf",
+    "/etc/motd": "/etc/motd",
+}
+MAC_SERVER_PLIST = "/Library/LaunchDaemons/com.openavc.server.plist"
+
+
+def git(*args: str) -> bytes | None:
+    done = subprocess.run(["git", *args], cwd=REPO, capture_output=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def read_at_tags(names: list[str]) -> dict[str, bytes]:
+    """The contents of each "<tag>:<path>" that exists, in one git process."""
+    done = subprocess.run(
+        ["git", "cat-file", "--batch"], cwd=REPO, capture_output=True,
+        input="".join(f"{name}\n" for name in names).encode(),
+    )
+    out, found, at = done.stdout, {}, 0
+    for name in names:
+        header_end = out.index(b"\n", at)
+        header = out[at:header_end].split()
+        at = header_end + 1
+        if header[-1] == b"missing":
+            continue
+        size = int(header[2])
+        found[name] = out[at:at + size]
+        at += size + 1
+    return found
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# Where a set's sources are in the source tree (the manifest's "source").
+SOURCE_ROOTS = {"macos_app": "installer"}
+DEFAULT_SOURCE_ROOT = "installer/host-files"
+
+
+def source_path(set_name: str, source: str) -> str:
+    """A manifest source's path in the source tree, from the repo root."""
+    return f"{SOURCE_ROOTS.get(set_name, DEFAULT_SOURCE_ROOT)}/{source}"
+
+
+def manifest_entries() -> list[tuple[str, str]]:
+    """(source's path in the tree, destination) of every line in the manifest."""
+    entries = []
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith("#"):
+            continue
+        entries.append((source_path(fields[0], fields[5]), fields[6]))
+    return entries
+
+
+def release_tags() -> list[str]:
+    out = git("tag", "-l", "v*", "--sort=v:refname")
+    return out.decode().split() if out else []
+
+
+def heredocs(script: str) -> dict[str, bytes]:
+    """What each `cat > DEST << 'END'` in a configure step writes, by DEST."""
+    found: dict[str, bytes] = {}
+    lines = script.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        words = lines[i].split()
+        if len(words) == 5 and words[0] == "cat" and words[1] == ">" and words[3] == "<<":
+            target, end = words[2], words[4].strip("'\"")
+            body = []
+            i += 1
+            while i < len(lines) and lines[i].rstrip("\n") != end:
+                body.append(lines[i])
+                i += 1
+            if target in HEREDOC_TARGETS:
+                found[HEREDOC_TARGETS[target]] = "".join(body).encode()
+        i += 1
+    return found
+
+
+def plistbuddy_forms(plist: bytes) -> list[bytes]:
+    """The forms a macOS wrapper since v0.37.0 could leave the installed
+    LaunchDaemon settings in: OPENAVC_BIND=0.0.0.0 removed, ExitTimeOut added,
+    or both, in the order the wrapper runs them."""
+    if not PLISTBUDDY.exists():
+        return []
+    forms = []
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "p.plist"
+
+        def run(*commands: str) -> bytes | None:
+            work.write_bytes(plist)
+            for command in commands:
+                done = subprocess.run([str(PLISTBUDDY), "-c", command, str(work)], capture_output=True)
+                if done.returncode != 0:
+                    return None
+            return work.read_bytes()
+
+        bind = subprocess.run(
+            [str(PLISTBUDDY), "-c", "Print :EnvironmentVariables:OPENAVC_BIND", "/dev/stdin"],
+            input=plist, capture_output=True,
+        )
+        has_bind = bind.returncode == 0 and bind.stdout.strip() == b"0.0.0.0"
+        timeout = subprocess.run(
+            [str(PLISTBUDDY), "-c", "Print :ExitTimeOut", "/dev/stdin"], input=plist, capture_output=True,
+        )
+        has_timeout = timeout.returncode == 0
+        drop = "Delete :EnvironmentVariables:OPENAVC_BIND"
+        add = "Add :ExitTimeOut integer 20"
+        candidates = []
+        if has_bind:
+            candidates.append((drop,))
+        if not has_timeout:
+            candidates.append((add,))
+            if has_bind:
+                candidates.append((drop, add))
+        for commands in candidates:
+            out = run(*commands)
+            if out is not None:
+                forms.append(out)
+    return forms
+
+
+def history() -> dict[str, set[str]]:
+    """Every shipped version's SHA-256, by destination."""
+    entries = manifest_entries()
+    wanted = {dest for _, dest in entries}
+    shipped: dict[str, set[str]] = {dest: set() for dest in wanted}
+    tags = release_tags()
+    paths = {CONFIGURE} | {p for source, dest in entries for p in (source, EARLIER_FILES.get(dest)) if p}
+    contents = read_at_tags([f"{tag}:{path}" for tag in tags for path in sorted(paths)])
+    for tag in tags:
+        configure = contents.get(f"{tag}:{CONFIGURE}")
+        inline = heredocs(configure.decode(errors="replace")) if configure else {}
+        for source, dest in entries:
+            versions = []
+            for path in (source, EARLIER_FILES.get(dest)):
+                if path and f"{tag}:{path}" in contents:
+                    versions.append(contents[f"{tag}:{path}"])
+                    break
+            if not versions and dest in inline:
+                versions.append(inline[dest])
+            if dest == MAC_SERVER_PLIST:
+                versions += [form for data in list(versions) for form in plistbuddy_forms(data)]
+            shipped[dest].update(sha256(data) for data in versions)
+    for source, dest in entries:
+        shipped[dest].add(sha256((REPO / source).read_bytes()))
+    return shipped
+
+
+def render(shipped: dict[str, set[str]], keep: dict[str, set[str]]) -> str:
+    lines = [
+        "# Every version of each file in ./manifest the project ever shipped, by SHA-256.",
+        "# Written by scripts/host_files_history.py from the release tags; it only grows.",
+        "# A file found at one of these versions is replaced by the release's; any other",
+        "# is the integrator's and kept (installer/apply-lib.sh, refresh_host_files).",
+    ]
+    for dest in sorted(shipped):
+        for digest in sorted(shipped[dest] | keep.get(dest, set())):
+            lines.append(f"{digest} {dest}")
+    return "\n".join(lines) + "\n"
+
+
+def read_shipped() -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {}
+    if not SHIPPED.exists():
+        return found
+    for line in SHIPPED.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            digest, dest = line.split(" ", 1)
+            found.setdefault(dest, set()).add(digest)
+    return found
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true", help="fail if the list is out of date")
+    args = parser.parse_args()
+    if not release_tags():
+        print("No release tags in this checkout (git fetch --tags); nothing to read.")
+        return 0 if args.check else 1
+    if not PLISTBUDDY.exists():
+        print("PlistBuddy is macOS's; the Mac's patched forms are kept from the list as it stands.")
+    text = render(history(), read_shipped())
+    if args.check:
+        if not SHIPPED.exists() or SHIPPED.read_text(encoding="utf-8") != text:
+            print(f"{SHIPPED.relative_to(REPO)} is out of date: run python scripts/host_files_history.py")
+            return 1
+        return 0
+    SHIPPED.write_text(text, encoding="utf-8")
+    print(f"Wrote {SHIPPED.relative_to(REPO)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

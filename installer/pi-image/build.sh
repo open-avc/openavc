@@ -114,6 +114,7 @@ tar czf "$OPENAVC_ARCHIVE" \
     requirements.txt \
     pyproject.toml \
     installer/apply-lib.sh \
+    installer/host-files/ \
     installer/trusted-keys/
 
 ARCHIVE_SIZE=$(du -h "$OPENAVC_ARCHIVE" | cut -f1)

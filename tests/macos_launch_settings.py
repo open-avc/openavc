@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +21,10 @@ from tests import gates
 from tests.test_update_system import _BASH_MISSING, _BASH_PATH, _to_msys2_path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MAC_WRAPPER = REPO_ROOT / "installer" / "openavc-macos-run.sh"
+INSTALLER = REPO_ROOT / "installer"
+MAC_WRAPPER = INSTALLER / "openavc-macos-run.sh"
+# Launch settings earlier .pkgs installed, from their release tags.
+EARLIER_SETTINGS = REPO_ROOT / "tests" / "fixtures" / "launch_settings"
 
 FAKE_PLISTBUDDY = r'''
 import plistlib, sys
@@ -120,7 +124,23 @@ class SandboxedMac:
         self.data = tmp_path / "data"
         self.data.mkdir()
         self.plistbuddy = _plistbuddy(tmp_path)
-        self.daemon_plist = tmp_path / "com.openavc.server.plist"
+        # The bundle's launch settings and the host-file lists, as
+        # build-macos.sh lays them out, so the wrapper's keep rule runs.
+        resources = self.app / "Contents" / "Resources"
+        for name in ("com.openavc.server.plist", "com.openavc.menubar.plist"):
+            shutil.copyfile(INSTALLER / name, resources / name)
+        (resources / "host-files").mkdir()
+        for name in ("manifest", "shipped"):
+            shutil.copyfile(INSTALLER / "host-files" / name, resources / "host-files" / name)
+        # Where the keep rule takes /Library and /etc from.
+        self.root = tmp_path / "root"
+        self.daemon_plist = self.root / "Library" / "LaunchDaemons" / "com.openavc.server.plist"
+        self.daemon_plist.parent.mkdir(parents=True)
+        self.kept_note = self.root / "etc" / "openavc-host-files" / "kept"
+
+    def install_shipped(self, release: str) -> None:
+        """Install the launch settings RELEASE's .pkg installed, as it did."""
+        shutil.copyfile(EARLIER_SETTINGS / f"com.openavc.server-{release}.plist", self.daemon_plist)
 
     def install(self, *, settings: dict | None = None, **environment: str) -> None:
         """Install INSTALLED with ``environment`` added to its variables and
@@ -153,7 +173,7 @@ class SandboxedMac:
         """Run the wrapper; return everything it and the server printed."""
         environment = {
             key: value for key, value in os.environ.items()
-            if key not in ("OPENAVC_BIND", "OPENAVC_FIRMWARE_HOST", "OPENAVC_DAEMON_PLIST")
+            if key not in ("OPENAVC_BIND", "OPENAVC_FIRMWARE_HOST", "OPENAVC_DAEMON_PLIST", "OPENAVC_HOST_ROOT")
         }
         environment.update({
             "OPENAVC_APP": bash_path(self.app),
@@ -163,6 +183,7 @@ class SandboxedMac:
         })
         if name_plist:
             environment["OPENAVC_DAEMON_PLIST"] = bash_path(self.daemon_plist)
+            environment["OPENAVC_HOST_ROOT"] = bash_path(self.root)
         if loaded_bind is not None:
             environment["OPENAVC_BIND"] = loaded_bind
         done = subprocess.run(

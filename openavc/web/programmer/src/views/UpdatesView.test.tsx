@@ -326,6 +326,27 @@ describe("UpdatesView deferred update", () => {
     expect(screen.queryByText("You're up to date")).not.toBeInTheDocument();
   });
 
+  it("names each file a start kept because it was changed here, and where the new one is", async () => {
+    statusWith({ kept_host_files: ["/etc/motd", "/etc/udev/rules.d/99-streamdeck.rules"] });
+
+    render(<UpdatesView />);
+
+    expect(await screen.findByText("2 files changed on this system were kept")).toBeInTheDocument();
+    expect(screen.getByText(/saved beside it, with .new added to the name/)).toBeInTheDocument();
+    expect(screen.getByText("/etc/motd")).toBeInTheDocument();
+    expect(screen.getByText("/etc/udev/rules.d/99-streamdeck.rules")).toBeInTheDocument();
+  });
+
+  it("says a single kept file in the singular", async () => {
+    statusWith({ kept_host_files: ["/etc/motd"] });
+
+    render(<UpdatesView />);
+
+    expect(await screen.findByText("A file changed on this system was kept")).toBeInTheDocument();
+    expect(screen.getByText(/goes on using it\. OpenAVC's version of it/)).toBeInTheDocument();
+    expect(screen.getByText(/delete the .new file to clear this notice/)).toBeInTheDocument();
+  });
+
   it("says nothing when there is nothing deferred", async () => {
     statusWith({});
 

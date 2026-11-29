@@ -44,19 +44,31 @@ fi
 # pointed elsewhere, as the tests do) installs and starts none.
 [ "$APP" = "/Applications/OpenAVC.app" ] || exit 0
 
-# Install the LaunchDaemon and (re)load it.
-cp "$APP/Contents/Resources/com.openavc.server.plist" "$DAEMON_PLIST"
-chown root:wheel "$DAEMON_PLIST"
-chmod 644 "$DAEMON_PLIST"
+# Lay down the LaunchDaemon's and the menu bar's launch settings by the apply
+# library's install rule (installer/host-files/manifest's macos_app lines),
+# recording each as this release's so the run wrapper's keep rule tells them
+# from settings someone changes later; then (re)load the LaunchDaemon.
+if [ ! -f "$APPLY_LIB" ] || ! (
+    # shellcheck disable=SC2034  # read by the apply library
+    HOST_RECORD="/etc/openavc-host-files/laid-down"
+    # shellcheck disable=SC2034
+    HOST_KEPT="/etc/openavc-host-files/kept"
+    # shellcheck source=SCRIPTDIR/../../apply-lib.sh
+    . "$APPLY_LIB" &&
+        refresh_host_files macos_app "$APP/Contents/Resources" "$APP/Contents/Resources/host-files" install
+); then
+    echo "$LOG_TAG: could not lay down the launch settings with $APPLY_LIB; copying them"
+    cp "$APP/Contents/Resources/com.openavc.server.plist" "$DAEMON_PLIST"
+    cp "$APP/Contents/Resources/com.openavc.menubar.plist" "$AGENT_PLIST"
+fi
+chown root:wheel "$DAEMON_PLIST" "$AGENT_PLIST"
+chmod 644 "$DAEMON_PLIST" "$AGENT_PLIST"
 launchctl bootout system "$DAEMON_PLIST" 2>/dev/null || true
 launchctl bootstrap system "$DAEMON_PLIST"
 launchctl enable system/com.openavc.server 2>/dev/null || true
 
-# Install the menu-bar LaunchAgent and load it into the logged-in user's GUI
-# session (a menu-bar app can't run as a daemon — it needs an Aqua session).
-cp "$APP/Contents/Resources/com.openavc.menubar.plist" "$AGENT_PLIST"
-chown root:wheel "$AGENT_PLIST"
-chmod 644 "$AGENT_PLIST"
+# Load the menu-bar LaunchAgent into the logged-in user's GUI session (a
+# menu-bar app can't run as a daemon — it needs an Aqua session).
 
 CONSOLE_UID="$(stat -f %u /dev/console 2>/dev/null)"
 if [ -n "${CONSOLE_UID:-}" ] && [ "$CONSOLE_UID" != "0" ]; then

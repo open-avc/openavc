@@ -83,6 +83,12 @@ A project saved by an earlier release is brought up to date the first time it lo
 
 A project saved by a later version loads too, after a rollback or when a project is sent to a system running an older version. A setting that holds a choice this version does not know, such as a trigger type added later, is kept as it is: that trigger does not fire here, and an Overlap, a page's Contents, a background picture's Size or a layout's orientation works as its default. The Dashboard lists each one where it is, once; a save here keeps them, and the later version reads them again. A value an earlier version saved past a range this one keeps is changed to the nearest value that works, whichever version saved the project. This needs the version you go back to to be later than v0.40.0.
 
+### Files outside the application
+
+On a Raspberry Pi flashed from the OpenAVC image, an update also brings the files the image put outside the application up to date: the screen launcher and its desktop settings, the boot information screen, the first-boot setup, the network announcement, the Stream Deck USB rule, the rule that lets Network settings make changes, and the units behind actions such as a reboot. A file the image never had, because it was flashed from an older image, is added. On a Mac, an update does the same for the server's and the menu bar's launch settings, which take effect the next time the Mac restarts or the installer runs.
+
+If one of these files was changed on your system, the update leaves your version in place and saves OpenAVC's beside it, with `.new` added to the name (`/etc/motd.new`, for example). The Updates view lists each file kept this way. Compare the two and copy across what you need, then delete the `.new` file to clear the notice. A later update that brings a different version saves it beside yours again. A file you delete stays deleted. This needs a version later than v0.41.0.
+
 A backup zip is created before every update and every rollback, stored in your data directory under `backups/`. The five most recent backups are kept automatically. On Linux and macOS the folder and each backup in it are readable only by the account the service runs as, so open one with `sudo` there.
 
 ### What each backup holds

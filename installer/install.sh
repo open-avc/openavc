@@ -412,6 +412,250 @@ apply_instructions() {
     return 0
 }
 
+# What an install lays down outside its code tree, refreshed by every start
+# from the release it runs (refresh_host_files): the files installer/host-files/
+# manifest lists for the install type, as each line says (its mode, owner, what
+# follows a change). Where one is missing it is laid down; where it is at a
+# version the project laid down (one on the manifest's ./shipped list, or one
+# this system's record says it wrote) it is replaced; any other file is the
+# integrator's and stays, with the release's saved beside it as <name>.new and
+# its path written to the kept note, which the Updates page reads while the
+# .new is there (deleting it is how the integrator says it is dealt with; a
+# release with another version saves that one beside it again). A file the
+# record says was laid down and is now gone was removed by someone, and stays
+# removed. A symbolic link, or anything but a regular file, is left alone.
+#
+# The caller sets HOST_RECORD (the record of what was laid down, one
+# "<sha256> <path>" line each, with "offered" beside it, the same for each .new
+# saved) and HOST_KEPT (the kept note, one path a line), both somewhere only
+# root can write, and may set HOST_ROOT, a folder every path
+# is taken under (the tests'). A file owned by another account is written as
+# that account (runuser), so a link or a swapped name in a folder it owns can
+# send nothing root writes anywhere else; a root one is written into a folder
+# made root's first.
+
+# The SHA-256 of FILE: sha256sum on Linux, shasum on macOS.
+host_file_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" 2>/dev/null | awk '{print $1}'
+    else
+        shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
+    fi
+}
+
+# Whether "SHA PATH" is a line of FILE.
+host_file_listed() {
+    [ -f "$3" ] && grep -qxF "$1 $2" "$3"
+}
+
+# Whether the record says a version of PATH was laid down here.
+host_file_recorded() {
+    [ -f "$HOST_RECORD" ] && awk -v p="$1" '$2 == p { found = 1 } END { exit !found }' "$HOST_RECORD"
+}
+
+# Add "SHA PATH" to the record.
+host_file_record() {
+    host_file_listed "$1" "$2" "$HOST_RECORD" && return 0
+    mkdir -p "${HOST_RECORD%/*}" 2>/dev/null
+    printf '%s %s\n' "$1" "$2" >> "$HOST_RECORD" ||
+        echo "$LOG_TAG: could not record $2 in $HOST_RECORD"
+}
+
+# As root: make DIR a folder only root can add a name to or rename one in,
+# before root writes into it or sets an owner there. /opt/openavc/scripts was
+# the service account's on every Pi image before this, while root runs two of
+# its scripts at boot.
+host_file_take_dir() {
+    [ "$(id -u)" = 0 ] || return 0
+    { [ -O "$1" ] || chown root "$1"; } && chmod go-w "$1"
+}
+
+# As root: give TARGET, a file at the release's version, its line's MODE and
+# OWNER when root is to own it (a file an earlier image left the service
+# account's). One owned by another account is that account's to keep.
+host_file_hold() {
+    local target="$1" mode="$2" owner="$3"
+    [ "$(id -u)" = 0 ] && [ "${owner%%:*}" = root ] || return 0
+    host_file_take_dir "${target%/*}" && host_file_plain "$target" &&
+        chown "$owner" "$target" && chmod "$mode" "$target" ||
+        echo "$LOG_TAG: could not give ${target#"${HOST_ROOT:-}"} to $owner"
+}
+
+# Write SOURCE to TARGET with MODE, owned by OWNER (user:group). Through a new
+# file in TARGET's folder renamed over it, so nothing reads half a file. Owner
+# and the account to write as are set only when this runs as root.
+host_file_place() {
+    local source="$1" target="$2" mode="$3" owner="$4" dir="${2%/*}" user="${4%%:*}" tmp
+    if [ "$(id -u)" = 0 ] && [ "$user" != root ]; then
+        # shellcheck disable=SC2016  # expanded by the shell runuser starts
+        runuser -u "$user" -- /bin/sh -c '
+            mkdir -p "$2" && t=$(mktemp "$2/.openavc-host.XXXXXX") &&
+                cat "$1" > "$t" && chmod "$4" "$t" && mv -f "$t" "$3" ||
+                { [ -n "${t:-}" ] && rm -f "$t"; exit 1; }' sh "$source" "$dir" "$target" "$mode"
+        return
+    fi
+    mkdir -p "$dir" || return 1
+    host_file_take_dir "$dir" || return 1
+    tmp=$(mktemp "$dir/.openavc-host.XXXXXX") || return 1
+    if cp "$source" "$tmp" && chmod "$mode" "$tmp" &&
+        { [ "$(id -u)" != 0 ] || chown "$owner" "$tmp"; } && mv -f "$tmp" "$target"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+# What follows laying down or replacing a file whose line says AFTER (the
+# manifest's "then"), at PATH:
+# nothing, a systemd reload (HOST_DAEMON_RELOAD, run once at the end), the
+# unit enabled where it was MISSING, or the udev rules reloaded with the
+# service account in the group the rule grants first.
+host_file_after() {
+    local after="$1" path="$2" missing="$3"
+    case "$after" in
+        unit) HOST_DAEMON_RELOAD=1 ;;
+        enable)
+            HOST_DAEMON_RELOAD=1
+            if [ "$missing" = 1 ]; then
+                systemctl enable "${path##*/}" >/dev/null 2>&1 ||
+                    echo "$LOG_TAG: could not enable ${path##*/}"
+            fi
+            ;;
+        udev:*)
+            udevadm control --reload-rules >/dev/null 2>&1 || true
+            udevadm trigger --action=change --subsystem-match=usb >/dev/null 2>&1 || true
+            ;;
+    esac
+}
+
+# Before a udev rule granting GROUP is laid down: the service account is put
+# in it, so the server, started after this, can still open what the rule
+# grants. On every Pi image the first account is in plugdev already.
+host_file_before() {
+    local group
+    case "$1" in
+        udev:*) group="${1#udev:}" ;;
+        *) return 0 ;;
+    esac
+    id -nG "$HOST_SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF "$group" && return 0
+    usermod -aG "$group" "$HOST_SERVICE_USER" >/dev/null 2>&1 ||
+        echo "$LOG_TAG: could not add $HOST_SERVICE_USER to $group"
+}
+
+# Whether FILE is a regular file and not a link to one: the only kind hashed
+# or replaced, so a pipe put in a file's place cannot hold up the start.
+host_file_plain() {
+    [ -f "$1" ] && [ ! -L "$1" ]
+}
+
+# What host_file_refresh returns for a file kept as the integrator's.
+HOST_FILE_KEPT=10
+
+# One manifest line, in MODE (install or update): FMODE OWNER WHEN AFTER SOURCE
+# PATH as the manifest has them (AFTER is its "then"). Returns HOST_FILE_KEPT when the file is the
+# integrator's and was kept.
+host_file_refresh() {
+    local mode="$1" sources="$2" lists="$3" fmode="$4" owner="$5" when="$6" after="$7" source="$8" path="$9"
+    local target="${HOST_ROOT:-}$path" src="$sources/$source" want have missing=0
+    local offered="${HOST_RECORD%/*}/offered"
+    if [ ! -f "$src" ]; then
+        echo "$LOG_TAG: $src is not in this release; $path left as it is"
+        return 0
+    fi
+    want=$(host_file_sha256 "$src")
+    if [ "$mode" = update ]; then
+        if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+            [ "$when" = always ] || return 0
+            # Laid down before and gone now: someone removed it.
+            host_file_recorded "$path" && return 0
+            missing=1
+        elif ! host_file_plain "$target"; then
+            # A link or anything but a file: somebody's doing, left alone.
+            return 0
+        else
+            have=$(host_file_sha256 "$target")
+            if [ "$have" = "$want" ]; then
+                host_file_record "$want" "$path"
+                host_file_hold "$target" "$fmode" "$owner"
+                # Taken by copying: the .new it came from is done with.
+                host_file_plain "$target.new" && [ "$(host_file_sha256 "$target.new")" = "$want" ] &&
+                    rm -f "$target.new"
+                return 0
+            fi
+            if ! host_file_listed "$have" "$path" "$lists/shipped" &&
+                ! host_file_listed "$have" "$path" "$HOST_RECORD"; then
+                # The integrator's: kept, the release's saved beside it once
+                # (the offered list), so deleting the .new is how the
+                # integrator says it is dealt with, until a release brings
+                # another version.
+                if ! host_file_listed "$want" "$path" "$offered"; then
+                    if host_file_place "$src" "$target.new" "$fmode" "$owner"; then
+                        mkdir -p "${offered%/*}" 2>/dev/null
+                        printf '%s %s\n' "$want" "$path" >> "$offered" ||
+                            echo "$LOG_TAG: could not record $path.new in $offered"
+                    else
+                        echo "$LOG_TAG: could not save $path.new"
+                    fi
+                fi
+                host_file_plain "$target.new" && return "$HOST_FILE_KEPT"
+                return 0
+            fi
+        fi
+    elif [ ! -e "$target" ]; then
+        missing=1
+    fi
+    host_file_before "$after"
+    if ! host_file_place "$src" "$target" "$fmode" "$owner"; then
+        echo "$LOG_TAG: could not write $path"
+        return 0
+    fi
+    host_file_record "$want" "$path"
+    host_file_after "$after" "$path" "$missing"
+    if [ "$missing" = 1 ]; then
+        echo "$LOG_TAG: laid down $path"
+    else
+        echo "$LOG_TAG: refreshed $path"
+    fi
+}
+
+# Lay down, refresh or keep each file the manifest in LISTS (a folder holding
+# manifest and shipped) lists for SET, from the release's copies under
+# SOURCES. MODE is "update" (the keep rule above) or "install" (an installer
+# laying down its own release: every file written). The kept note is rewritten
+# each time, and removed when nothing is kept or there is no manifest.
+refresh_host_files() {
+    local set="$1" sources="$2" lists="$3" mode="${4:-update}" kept="" status
+    local entry_set fmode owner when after source path
+    HOST_DAEMON_RELOAD=""
+    HOST_SERVICE_USER="${HOST_SERVICE_USER:-openavc}"
+    if [ ! -f "$lists/manifest" ]; then
+        rm -f "$HOST_KEPT"
+        return 0
+    fi
+    # The manifest on its own descriptor, so nothing run for a line reads it.
+    while read -r entry_set fmode owner when after source path <&3; do
+        case "$entry_set" in '' | '#'*) continue ;; esac
+        [ "$entry_set" = "$set" ] || continue
+        status=0
+        host_file_refresh "$mode" "$sources" "$lists" "$fmode" "$owner" "$when" "$after" "$source" "$path" \
+            </dev/null || status=$?
+        if [ "$status" = "$HOST_FILE_KEPT" ]; then
+            kept="$kept$path
+"
+            echo "$LOG_TAG: kept $path, which was changed on this system; this release's is beside it as $path.new"
+        fi
+    done 3< "$lists/manifest"
+    if [ -n "$HOST_DAEMON_RELOAD" ]; then
+        systemctl daemon-reload >/dev/null 2>&1 </dev/null || true
+    fi
+    if [ -z "$kept" ]; then
+        rm -f "$HOST_KEPT"
+    elif ! { mkdir -p "${HOST_KEPT%/*}" && printf '%s' "$kept" > "$HOST_KEPT"; } 2>/dev/null; then
+        echo "$LOG_TAG: could not write $HOST_KEPT"
+    fi
+    return 0
+}
+
 # Drop every instruction the server left for the next start (an update staged
 # or set aside to try again, and a rollback), once install.sh has put a release
 # in place. Somebody chose that release just now, as a newly staged update wins

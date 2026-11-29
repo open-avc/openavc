@@ -11,11 +11,11 @@ variable now only appears where someone set it on purpose:
   replaces the installed unit at the next start (update-helper.sh sync_unit),
   and an override an administrator wrote stays. The Pi's seeded system.json
   no longer carries a bind address either.
-- macOS: the LaunchDaemon plist. An in-app update never replaces the
-  installed one, so the run wrapper removes the 0.0.0.0 earlier installers
-  put there, and starts the server with OPENAVC_BIND as the installed file
-  holds it now, because launchd keeps what it loaded until the job is loaded
-  again.
+- macOS: the LaunchDaemon plist. The run wrapper replaces settings left as
+  an earlier .pkg installed them, 0.0.0.0 and all, by this release's, keeps
+  settings someone changed (installer/apply-lib.sh, refresh_host_files), and
+  starts the server with OPENAVC_BIND as the installed file holds it now,
+  because launchd keeps what it loaded until the job is loaded again.
 - Docker: the image keeps 0.0.0.0 on purpose; the compose file decides who
   can connect (OPENAVC_BIND under environment: with host networking, ports:
   with bridge networking), and Settings says so.
@@ -98,23 +98,25 @@ def mac(tmp_path):
 
 
 def test_an_update_removes_the_bind_earlier_installers_set(mac):
-    mac.install(OPENAVC_BIND="0.0.0.0")
+    """Every .pkg before v0.37.0 put OPENAVC_BIND=0.0.0.0 in the settings;
+    left as that .pkg installed them, they are this release's now."""
+    mac.install_shipped("v0.36.0")
 
     started_with = mac.run(loaded_bind="0.0.0.0")
 
     assert started_with == "OPENAVC_BIND=<unset>"
-    assert mac.installed() == INSTALLED
+    assert "OPENAVC_BIND" not in mac.installed()["EnvironmentVariables"]
 
 
-def test_the_rewritten_launch_settings_stay_root_owned():
-    """launchd refuses a daemon plist that is not root's or that others can
-    write; the wrapper runs as root, so this is what a test run cannot show."""
-    script = MAC_WRAPPER.read_text(encoding="utf-8")
-    drop = script[script.index("drop_earlier_installer_bind() {"):]
-    drop = drop[:drop.index("\n}\n")]
-    deleted = drop[drop.index("Delete :EnvironmentVariables:OPENAVC_BIND"):]
-    assert 'chown root:wheel "$DAEMON_PLIST"' in deleted
-    assert 'chmod 644 "$DAEMON_PLIST"' in deleted
+def test_settings_someone_changed_keep_their_bind_and_are_named(mac):
+    """Changed since, they are kept, bind and all, with this release's beside
+    them and the Updates page told."""
+    mac.install(OPENAVC_BIND="0.0.0.0")
+
+    assert mac.run(loaded_bind="0.0.0.0") == "OPENAVC_BIND=0.0.0.0"
+    assert mac.installed()["EnvironmentVariables"]["OPENAVC_BIND"] == "0.0.0.0"
+    assert mac.daemon_plist.with_name(mac.daemon_plist.name + ".new").exists()
+    assert mac.kept_note.read_text().split() == ["/Library/LaunchDaemons/com.openavc.server.plist"]
 
 
 def test_launchds_stale_copy_does_not_reach_the_server(mac):
