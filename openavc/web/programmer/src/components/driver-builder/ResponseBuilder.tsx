@@ -52,6 +52,7 @@ import {
 } from "./responseBuilderHelpers";
 import { parseApiError } from "../../api/errors";
 import { QueryListEditor } from "./QueryListEditor";
+import { childVariables } from "./childVariables";
 import type { QueryEntry } from "./queryEntryHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 
@@ -936,9 +937,7 @@ function ChildSetEditor({
           : "Route captured values into child entities:"}
       </div>
       {entries.map((entry, idx) => {
-        const props = Object.keys(
-          childTypes[entry.type]?.state_variables ?? {},
-        );
+        const props = Object.keys(childVariables(childTypes[entry.type]));
         const stateEntries = Object.entries(entry.state ?? {});
         return (
           <div
@@ -1177,7 +1176,7 @@ function ChildListEditor({
       </button>
     );
   }
-  const props = Object.keys(childTypes[value.type]?.state_variables ?? {});
+  const props = Object.keys(childVariables(childTypes[value.type]));
   const byId = value.id !== undefined;
   const set = (patch: Partial<DriverChildListEntry>) => {
     const next: DriverChildListEntry = { ...value, ...patch };

@@ -169,6 +169,10 @@ describe("Reports", () => {
       "power=Reports power",
       "mute=Reports mute",
       "level=Reports level",
+      "online=Reports online",
+      "label=Reports label",
+      "offline_reason=Reports offline_reason",
+      "offline_detail=Reports offline_detail",
     ]);
     expect(screen.getByText(/Variables of the/).textContent).toContain("zone child type");
   });
@@ -211,6 +215,83 @@ describe("Reports", () => {
       ),
     );
     expect(groupLabels(reportsSelect())).toEqual(["zone variables"]);
+  });
+});
+
+describe("a command addressed to one child", () => {
+  // Every child has online, label and the offline pair whether its type
+  // declares them or not, and the platform lets a command addressed to one
+  // child set or report any of them.
+  const RESERVED = ["online", "label", "offline_reason", "offline_detail"];
+  const renameZone = (extra: Partial<DriverCommandDef> = {}) => ({
+    rename_zone: {
+      label: "Rename Zone",
+      send: "N{zone}={name}\r",
+      params: {
+        zone: { type: "child_id", child_type: "zone" },
+        name: { type: "string" },
+      },
+      ...extra,
+    },
+  });
+
+  it("shows a sets entry for a child's label as the child's, not undeclared", () => {
+    host(draftWith(renameZone({ sets: { label: "{name}" } }), { child_entity_types: ZONES } as never));
+    const options = optionTexts(keySelects()[0]);
+    expect(keySelects()[0].value).toBe("label");
+    expect(options.some((o) => o.includes("not declared"))).toBe(false);
+    expect(options).toEqual([
+      "mute=mute",
+      "level=level",
+      "online=online",
+      "label=label",
+      "offline_reason=offline_reason",
+      "offline_detail=offline_detail",
+    ]);
+    expect(modeSelects()[0].value).toBe("{name}");
+  });
+
+  it("offers the properties every child has in Reports, after the type's own", () => {
+    host(draftWith(renameZone(), { child_entity_types: ZONES } as never));
+    expect(groupLabels(reportsSelect())).toEqual(["zone variables"]);
+    expect(optionTexts(reportsSelect())).toEqual([
+      "=Reports (auto)",
+      "mute=Reports mute",
+      "level=Reports level",
+      ...RESERVED.map((p) => `${p}=Reports ${p}`),
+    ]);
+  });
+
+  it("offers them on a child type that declares no variables of its own", () => {
+    const bare = { zone: { id_format: { type: "integer", min: 1, max: 4 } } };
+    const h = host(draftWith(renameZone(), { child_entity_types: bare } as never));
+    expect(optionTexts(reportsSelect()).slice(1)).toEqual(RESERVED.map((p) => `${p}=Reports ${p}`));
+    fireEvent.click(screen.getByText("+ Set a variable"));
+    expect(h.cmd().sets).toEqual({ online: "{zone}" });
+  });
+
+  it("reads a literal for the child's online as a flag", () => {
+    const h = host(draftWith(renameZone({ sets: { online: "" } }), { child_entity_types: ZONES } as never));
+    expect(literalBox(0)!.placeholder).toBe("true / false");
+    fireEvent.change(literalBox(0)!, { target: { value: "false" } });
+    fireEvent.blur(literalBox(0)!);
+    expect(h.cmd().sets).toEqual({ online: false });
+  });
+
+  it("hides a device variable the child's own property shadows", () => {
+    host(
+      draftWith(renameZone(), {
+        state_variables: { power: { type: "boolean" }, label: { type: "string" } },
+        child_entity_types: ZONES,
+      } as never),
+    );
+    expect(optionTexts(reportsSelect())).toEqual([
+      "=Reports (auto)",
+      "power=Reports power",
+      "mute=Reports mute",
+      "level=Reports level",
+      ...RESERVED.map((p) => `${p}=Reports ${p}`),
+    ]);
   });
 });
 

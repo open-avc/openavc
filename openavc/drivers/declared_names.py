@@ -140,7 +140,8 @@ def child_variables(type_def: Any) -> dict[str, Any]:
     checker's reading of a child's reply map (``yaml_text``), the commands it
     lets a child-addressed command set (:func:`child_writable_props`) and the
     simulator (``yaml_auto``) all ask this, so a child's ``online`` is a flag
-    wherever it is read."""
+    wherever it is read. The Driver Builder's copy, ``childVariables.ts``,
+    runs the same case table (``tests/fixtures/child_variables_cases.json``)."""
     declared = type_def.get("state_variables") if isinstance(type_def, dict) else None
     variables = dict(declared) if isinstance(declared, dict) else {}
     for name, spec in CHILD_RESERVED_PROP_SCHEMA.items():

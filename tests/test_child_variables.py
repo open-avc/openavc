@@ -6,12 +6,17 @@ Every child has ``online``, ``label``, ``offline_reason`` and
 One reading (``declared_names.child_variables``) answers it for the runtime's
 schema of a child, a reply rule's typing of a child's values, the checker's
 reading of a reply map and the simulator, so a child's ``online`` is a flag
-wherever it is read. An invented device (Acme) throughout.
+wherever it is read. The Driver Builder's copy (``childVariables.ts``) runs the
+same case table, ``tests/fixtures/child_variables_cases.json``. An invented
+device (Acme) throughout.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+
+import pytest
 
 import openavc
 from openavc.core.event_bus import EventBus
@@ -20,6 +25,10 @@ from openavc.drivers.base import BaseDriver
 from openavc.drivers.declared_names import child_variables, child_writable_props
 from openavc.drivers.spec import CHILD_RESERVED_PROP_SCHEMA
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
+
+_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "child_variables_cases.json").read_text(encoding="utf-8")
+)["cases"]
 
 _OUTPUT = {"state_variables": {"input": {"type": "integer"}, "label": {"type": "string", "label": "Name"}}}
 
@@ -36,6 +45,25 @@ def test_the_reading():
     # A copy: a reader that edits it edits no other reader's.
     child_variables(None)["online"]["type"] = "string"
     assert CHILD_RESERVED_PROP_SCHEMA["online"]["type"] == "boolean"
+
+
+@pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
+def test_the_case_table(case):
+    """The rows the Driver Builder's copy runs too, so the two read alike."""
+    variables = child_variables(case["type_def"])
+    assert list(variables) == case["names"]
+    assert variables == case["variables"]
+
+
+def test_the_case_table_covers_every_property_every_child_has():
+    reserved = set(CHILD_RESERVED_PROP_SCHEMA)
+    assert all(reserved <= set(c["names"]) for c in _CASES)
+    assert any(
+        isinstance(c["type_def"], dict)
+        and isinstance(c["type_def"].get("state_variables"), dict)
+        and reserved & set(c["type_def"]["state_variables"])
+        for c in _CASES
+    ), "no row has a type declaring one of the properties itself"
 
 
 def test_the_runtime_schema_of_a_child_is_the_reading():
@@ -69,11 +97,16 @@ def test_the_simulator_types_a_property_every_child_has_as_the_runtime_does():
     assert "online" not in sim._state
 
 
+# The table's owner, the reading, and the generator that writes the table out
+# for the Driver Builder's copy (childVariables.ts, held by the case table).
+_MAY_NAME_THE_TABLE = {"drivers/spec.py", "drivers/declared_names.py", "drivers/contract_gen_ts.py"}
+
+
 def test_no_module_but_the_reading_adds_the_properties_itself():
     root = Path(openavc.__file__).parent
     readers = sorted(
         path.relative_to(root).as_posix() for path in root.rglob("*.py")
-        if path.relative_to(root).as_posix() not in {"drivers/spec.py", "drivers/declared_names.py"}
+        if path.relative_to(root).as_posix() not in _MAY_NAME_THE_TABLE
         and "CHILD_RESERVED_PROP_SCHEMA" in path.read_text(encoding="utf-8")
     )
     assert readers == []

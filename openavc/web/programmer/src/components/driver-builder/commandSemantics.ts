@@ -8,14 +8,15 @@
  *  effect.
  *
  *  A command addressed to exactly one child (a single child_id parameter whose
- *  child type is declared) may also name that type's state variables, and the
- *  runtime resolves a name declared in both scopes to the child's, so the
- *  device's variable of that name is not offered. The platform's own check is
- *  `_addressed_child_vars` in `openavc/drivers/command_checks.py`; it also
- *  accepts the reserved child properties the runtime adds (online, label, the
- *  offline pair), which these fields do not offer. */
+ *  child type is declared) may also name that type's variables as the
+ *  platform reads them (`childVariables.ts`: its declared ones, then online,
+ *  label and the offline pair, which every child has), and the runtime
+ *  resolves a name in both scopes to the child's, so the device's variable of
+ *  that name is not offered. The platform's own check is
+ *  `_addressed_child_vars` in `openavc/drivers/command_checks.py`. */
 
 import type { DriverCommandDef, DriverDefinition } from "../../api/types";
+import { childVariables } from "./childVariables";
 
 export type SetValue = string | number | boolean;
 export type SetsTable = Record<string, SetValue>;
@@ -51,9 +52,8 @@ export function commandStateScope(
 ): CommandStateScope {
   const deviceVars = (draft.state_variables ?? {}) as Declared;
   const childType = addressedChildType(cmd, draft);
-  const childVars = (
-    childType !== null ? (draft.child_entity_types?.[childType]?.state_variables ?? {}) : {}
-  ) as Declared;
+  const childVars: Declared =
+    childType !== null ? childVariables(draft.child_entity_types?.[childType]) : {};
   const deviceVarNames = Object.keys(deviceVars).filter((v) => !(v in childVars));
   const childVarNames = Object.keys(childVars);
   return {

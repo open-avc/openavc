@@ -146,6 +146,19 @@ export const PUSH_KEYS_BY_TYPE: Readonly<Record<string, ReadonlySet<string>>> = 
 };
 
 /**
+ * The properties every child has whether its type declares them or not, and
+ * the definition each takes when it does not, in the platform's order
+ * (drivers/spec.py CHILD_RESERVED_PROP_SCHEMA). Read a child type's variables
+ * through childVariables.ts, which adds these as the platform does.
+ */
+export const CHILD_RESERVED_PROP_SCHEMA: Readonly<Record<string, { readonly type: string; readonly label: string }>> = {
+  online: {"type": "boolean", "label": "Online"},
+  label: {"type": "string", "label": "Label"},
+  offline_reason: {"type": "string", "label": "Fault"},
+  offline_detail: {"type": "string", "label": "Fault Detail"},
+};
+
+/**
  * Each form a command or a device setting's write is sent in, with the fields
  * that choose it, in the order the runtime tries them. A field that is null,
  * false, zero, or an empty string, list or mapping chooses nothing

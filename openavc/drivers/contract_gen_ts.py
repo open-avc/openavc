@@ -728,6 +728,27 @@ def _push_keys_by_type() -> str:
     return out
 
 
+def _child_reserved_prop_schema() -> str:
+    """Emit the properties every child has and the definition each takes when
+    its type does not declare it (``spec.CHILD_RESERVED_PROP_SCHEMA``), in
+    the table's order, for ``childVariables.ts``."""
+    out = _doc_block(
+        "The properties every child has whether its type declares them or "
+        "not, and the definition each takes when it does not, in the "
+        "platform's order (drivers/spec.py CHILD_RESERVED_PROP_SCHEMA). Read "
+        "a child type's variables through childVariables.ts, which adds these "
+        "as the platform does.", "",
+    )
+    out += (
+        "export const CHILD_RESERVED_PROP_SCHEMA: Readonly<Record<string, "
+        "{ readonly type: string; readonly label: string }>> = {\n"
+    )
+    for name, decl in spec.CHILD_RESERVED_PROP_SCHEMA.items():
+        out += f"  {name}: {json.dumps(decl)},\n"
+    out += "};\n"
+    return out
+
+
 def _ts_value(value: Any) -> str:
     """A table cell as TypeScript: a boolean, a string, or null."""
     if value is None:
@@ -1034,6 +1055,7 @@ def render_types_ts() -> str:
     for name, shape, getter, doc in CONSTANTS:
         sections.append(_render_constant(name, shape, getter(), doc) + "\n")
     sections.append(_push_keys_by_type() + "\n")
+    sections.append(_child_reserved_prop_schema() + "\n")
     sections.append(_send_forms() + "\n")
     sections.append(_transport_traits() + "\n")
     sections.append(value_type_traits_ts("valueTypeTraits.ts") + "\n")

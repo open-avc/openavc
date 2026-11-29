@@ -1,0 +1,74 @@
+{
+  "about": "A child type's variables as every reader takes them: its declared state_variables, in their order, then each property every child has that the type does not declare itself (online, label, offline_reason, offline_detail), a type that declares one keeping its own. The platform's reading is openavc/drivers/declared_names.py (child_variables); the Driver Builder's copy is childVariables.ts. tests/test_child_variables.py and childVariables.test.ts run every row. names is the order; variables is each one's definition.",
+  "cases": [
+    {
+      "name": "no type at all",
+      "type_def": null,
+      "names": ["online", "label", "offline_reason", "offline_detail"],
+      "variables": {
+        "online": {"type": "boolean", "label": "Online"},
+        "label": {"type": "string", "label": "Label"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    },
+    {
+      "name": "a type that declares no variables",
+      "type_def": {"id_format": {"type": "integer", "min": 1, "max": 4}},
+      "names": ["online", "label", "offline_reason", "offline_detail"],
+      "variables": {
+        "online": {"type": "boolean", "label": "Online"},
+        "label": {"type": "string", "label": "Label"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    },
+    {
+      "name": "declared variables come first, in their order",
+      "type_def": {"state_variables": {"mute": {"type": "boolean"}, "level": {"type": "integer", "min": 0, "max": 100}}},
+      "names": ["mute", "level", "online", "label", "offline_reason", "offline_detail"],
+      "variables": {
+        "mute": {"type": "boolean"},
+        "level": {"type": "integer", "min": 0, "max": 100},
+        "online": {"type": "boolean", "label": "Online"},
+        "label": {"type": "string", "label": "Label"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    },
+    {
+      "name": "a type that declares a reserved property keeps its own, where it wrote it",
+      "type_def": {"state_variables": {"label": {"type": "string", "label": "Zone Name", "help": "What the zone is called"}, "mute": {"type": "boolean"}}},
+      "names": ["label", "mute", "online", "offline_reason", "offline_detail"],
+      "variables": {
+        "label": {"type": "string", "label": "Zone Name", "help": "What the zone is called"},
+        "mute": {"type": "boolean"},
+        "online": {"type": "boolean", "label": "Online"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    },
+    {
+      "name": "state_variables that is not a mapping declares nothing",
+      "type_def": {"state_variables": ["mute", "level"]},
+      "names": ["online", "label", "offline_reason", "offline_detail"],
+      "variables": {
+        "online": {"type": "boolean", "label": "Online"},
+        "label": {"type": "string", "label": "Label"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    },
+    {
+      "name": "a type that is not a mapping declares nothing",
+      "type_def": "zone",
+      "names": ["online", "label", "offline_reason", "offline_detail"],
+      "variables": {
+        "online": {"type": "boolean", "label": "Online"},
+        "label": {"type": "string", "label": "Label"},
+        "offline_reason": {"type": "string", "label": "Fault"},
+        "offline_detail": {"type": "string", "label": "Fault Detail"}
+      }
+    }
+  ]
+}
