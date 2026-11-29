@@ -4,6 +4,7 @@ import qrcode from "qrcode-generator";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { DeviceStatusDot } from "../components/shared/DeviceStatusDot";
 import { CloudUpgradeNotice } from "../components/shared/CloudUpgradeNotice";
+import { cloudLabel, cloudSentence, cloudTone } from "../components/shared/cloudPairing";
 import { Dialog } from "../components/shared/Dialog";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { PromptDialog } from "../components/shared/PromptDialog";
@@ -866,18 +867,10 @@ export function DashboardView() {
   const triggerCount = macros.reduce((sum, m) => sum + (m.triggers?.filter(t => t.enabled !== false).length ?? 0), 0);
   const scriptCount = scripts.filter(s => s.enabled).length;
 
-  const isCloudConnected = cloudStatus?.connected === true;
-  const isCloudEnabled = cloudStatus?.enabled === true;
-  // The agent stops retrying when nothing about waiting would help — a revoked
-  // key, or no protocol version in common with the cloud. Say which, because
-  // both need someone to do something and a plain "Offline" reads as a blip.
-  const cloudStopReason = !isCloudConnected && isCloudEnabled ? (cloudStatus?.stop_reason || "") : "";
-  const cloudStopDetail = cloudStopReason ? (cloudStatus?.stop_detail || "") : "";
-  const cloudOfflineLabel = cloudStopReason === "version_mismatch"
-    ? "Needs update"
-    : cloudStopReason === "auth_failed"
-      ? "Needs pairing"
-      : "Offline";
+  // The server words the state; a stop says what happened and what fixes it,
+  // because a plain "Disconnected" reads as a blip to wait out.
+  const cloudToneNow = cloudTone(cloudStatus);
+  const cloudSentenceNow = cloudSentence(cloudStatus);
 
   const uptimeSeconds = typeof (systemStatus as any)?.uptime_seconds === "number"
     ? (systemStatus as any).uptime_seconds as number
@@ -1002,14 +995,14 @@ export function DashboardView() {
               onClick={() => useNavigationStore.getState().navigateTo("scripts")}
             />
             <StatCard
-              icon={<Cloud size={14} style={{ color: isCloudConnected ? "var(--color-success)" : "var(--text-muted)" }} />}
+              icon={<Cloud size={14} style={{ color: cloudToneNow === "connected" ? "var(--color-success)" : "var(--text-muted)" }} />}
               label="Cloud"
-              value={!isCloudEnabled ? "Not set up" : isCloudConnected ? "Online" : cloudOfflineLabel}
+              value={cloudLabel(cloudStatus)}
               // Grey, not red. Nobody has said this system belongs on the
               // cloud, so an unmade choice must not wear the colour of a fault.
-              valueColor={!isCloudEnabled ? "var(--text-muted)" : isCloudConnected ? "var(--color-success)" : "var(--color-error)"}
-              hint={!isCloudEnabled ? "Remote access and alerts" : cloudStopDetail || undefined}
-              hintTitle={cloudStopDetail || undefined}
+              valueColor={cloudToneNow === "unset" ? "var(--text-muted)" : cloudToneNow === "connected" ? "var(--color-success)" : "var(--color-error)"}
+              hint={cloudToneNow === "unset" ? "Remote access and alerts" : cloudSentenceNow || undefined}
+              hintTitle={cloudSentenceNow || undefined}
               onClick={() => useNavigationStore.getState().navigateTo("cloud")}
             />
           </div>

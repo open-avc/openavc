@@ -738,7 +738,7 @@ class TestHandshakeErrorClassification:
     # These are the fatal reasons checked in agent._connection_loop.
     # Must match the cloud platform's actual rejection codes.
     FATAL_REASONS = (
-        "unknown_system", "no_key", "bad_system_id", "version_mismatch",
+        "unknown_system", "no_key", "bad_system_id", "bad_proof", "version_mismatch",
     )
 
     def test_handshake_error_stores_reason(self):

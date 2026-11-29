@@ -116,8 +116,10 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
         assert capability in DEFAULT_CAPABILITIES
 
 
-def test_the_agent_stops_only_on_a_refusal_that_means_its_key_is_gone():
-    assert protocol.FATAL_REFUSAL_REASONS == {"unknown_system", "no_key", "bad_system_id"}
+def test_the_agent_stops_only_on_a_refusal_that_means_its_key_is_no_longer_accepted():
+    # bad_proof: the cloud holds another key for the system, as after its space
+    # was paired again, so no retry can verify.
+    assert protocol.FATAL_REFUSAL_REASONS == {"unknown_system", "no_key", "bad_system_id", "bad_proof"}
 
 
 def test_limits_are_unchanged():

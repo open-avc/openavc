@@ -261,7 +261,7 @@ class TestTheSetupScreenConsultsTheBind:
         assert net["own_screen_opens_programmer"] is False
         assert net["cloud_remote_access"] is False
 
-        claimed.cloud_agent = object()
+        claimed.cloud_agent = SimpleNamespace(get_status=lambda: {"connected": True})
         net = await _network(claimed, monkeypatch, bind="127.0.0.1", hostname="avc-1")
         assert net["cloud_remote_access"] is True
 

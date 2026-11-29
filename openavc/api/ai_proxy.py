@@ -221,17 +221,20 @@ async def ai_status() -> dict[str, Any]:
     the cloud's refusal of a system behind the release the assistant needs,
     and carries that release as ``needs_release``.
     """
-    if not cfg.CLOUD_ENABLED or not cfg.CLOUD_SYSTEM_ID:
+    from openavc.cloud.config import pairing_state
+
+    agent = getattr(_engine, "cloud_agent", None) if _engine else None
+    if not pairing_state(agent).paired:
         return {"available": False, "state": "unpaired", "reason": "Cloud not paired"}
 
-    if not (_engine and _engine.cloud_agent):
+    if agent is None:
         return {
             "available": False,
             "state": "disconnected",
             "reason": "Cloud agent not running",
         }
 
-    status = _engine.cloud_agent.get_status()
+    status = agent.get_status()
     if not status.get("connected"):
         return {
             "available": False,

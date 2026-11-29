@@ -70,13 +70,15 @@ def _cloud_cert_block(sys_cfg) -> dict[str, Any]:
     from openavc import tls as tls_module
     from openavc.api._engine import get_engine_optional
 
+    from openavc.cloud.config import pairing_state
+
     engine = get_engine_optional()
     agent = getattr(engine, "cloud_agent", None) if engine else None
     manager = agent.cert_manager if agent else None
 
     block: dict[str, Any] = {
         "enabled": bool(sys_cfg.get("tls", "cloud_cert", False)),
-        "paired": agent is not None,
+        "paired": pairing_state(agent).paired,
         "available": bool(
             agent and agent.connected and agent.has_capability("trusted_certs")
         ),

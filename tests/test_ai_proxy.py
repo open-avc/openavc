@@ -294,12 +294,15 @@ class TestAiStatusEndpoint:
         assert data["available"] is False
         assert data["state"] == "unpaired"
 
-    async def test_cloud_enabled_but_no_agent(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            set_engine(None)
-            resp = await client.get("/api/ai/status")
+    async def test_cloud_enabled_but_no_agent(self, client, monkeypatch):
+        # Paired in the system config (as OPENAVC_CLOUD_* pairs it), with no
+        # agent running: cloud/config's pairing state reads it there.
+        import openavc.config as config
+
+        monkeypatch.setattr(config, "CLOUD_ENABLED", True)
+        monkeypatch.setattr(config, "CLOUD_SYSTEM_ID", "sys-123")
+        set_engine(None)
+        resp = await client.get("/api/ai/status")
         data = resp.json()
         assert data["available"] is False
         assert data["state"] == "disconnected"

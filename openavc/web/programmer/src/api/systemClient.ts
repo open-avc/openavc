@@ -5,17 +5,26 @@ import { ApiError } from "./errors";
 
 // --- Cloud Connection ---
 
+/** The server's pairing state (cloud/config.py's pairing_state). Screens draw
+ *  it through components/shared/cloudPairing.ts. */
 export interface CloudStatus {
+  /** Paired: `state` is anything but "not_paired". */
   enabled: boolean;
   connected: boolean;
+  state: "not_paired" | "connecting" | "connected" | "stopped";
+  /** The short word for the state, as a screen shows it. */
+  state_label: string;
+  /** What happened and what to do; empty when there is nothing to say. */
+  state_sentence: string;
   system_id: string;
   endpoint: string;
   session_id?: string;
   last_heartbeat?: string;
   uptime?: number;
-  /** Set when the agent stopped trying: "auth_failed" | "version_mismatch". */
+  /** Why nothing is trying to connect, when `state` is "stopped":
+   *  "auth_failed" | "bad_proof" | "version_mismatch" | "insecure_endpoint" | "not_started". */
   stop_reason?: string;
-  /** Plain-language cause and fix for stop_reason, safe to show as-is. */
+  /** The stop's sentence (`state_sentence` while stopped), safe to show as-is. */
   stop_detail?: string;
 }
 

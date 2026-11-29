@@ -3735,7 +3735,10 @@
       {
         "value": "bad_proof",
         "since": "0.5.14",
-        "description": "The proof did not verify."
+        "description": "The proof did not verify: the cloud holds another key for this system, as after its space was paired again.",
+        "flags": [
+          "stops_agent"
+        ]
       },
       {
         "value": "bad_timestamp",

@@ -810,7 +810,9 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("no_key", "The system has no active key: it was unpaired.",
               flags=frozenset({"stops_agent"})),
         Entry("system_id_mismatch", "authenticate named a different system from hello."),
-        Entry("bad_proof", "The proof did not verify."),
+        Entry("bad_proof", "The proof did not verify: the cloud holds another key for this "
+                           "system, as after its space was paired again.",
+              flags=frozenset({"stops_agent"})),
         Entry("bad_timestamp", "The proof's timestamp could not be read."),
         Entry("timestamp_expired", "The proof's timestamp is too far from the cloud's clock."),
     ),

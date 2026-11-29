@@ -12,6 +12,7 @@ import {
   type CloudStatus,
 } from "../api/restClient";
 import { parseApiError } from "../api/errors";
+import { cloudLabel, cloudPaired, cloudSentence, cloudTone, type CloudTone } from "../components/shared/cloudPairing";
 
 function formatUptime(s: number): string {
   if (s < 60) return `${Math.floor(s)}s`;
@@ -76,7 +77,7 @@ const btnDangerStyle: React.CSSProperties = {
  *  is the look of something that has gone wrong rather than something not yet
  *  chosen. The dashboard tile says "Not set up" in grey; this is the same
  *  state and says the same thing. */
-const statusDotStyle = (state: "connected" | "faulted" | "unset"): React.CSSProperties => ({
+const statusDotStyle = (state: CloudTone): React.CSSProperties => ({
   display: "inline-block",
   width: 10,
   height: 10,
@@ -182,7 +183,8 @@ export function CloudSettingsView() {
     );
   }
 
-  const isPaired = status?.enabled && status?.system_id;
+  const isPaired = cloudPaired(status);
+  const sentence = cloudSentence(status);
 
   return (
     <ViewContainer title="Cloud Connection">
@@ -191,21 +193,13 @@ export function CloudSettingsView() {
         <div style={cardStyle}>
           <div style={labelStyle}>Status</div>
           <div style={{ ...valueStyle, display: "flex", alignItems: "center" }}>
-            <span style={statusDotStyle(!isPaired ? "unset" : status?.connected ? "connected" : "faulted")} />
-            {!isPaired
-              ? "Not set up"
-              : status?.connected
-                ? "Connected"
-                : status?.stop_reason === "version_mismatch"
-                  ? "Stopped: needs update"
-                  : status?.stop_reason === "auth_failed"
-                    ? "Stopped: needs pairing"
-                    : "Disconnected"}
+            <span style={statusDotStyle(cloudTone(status))} />
+            {cloudLabel(status)}
           </div>
 
-          {/* The agent only stops when retrying is pointless. Say what happened
-              and what fixes it, right where someone would come looking. */}
-          {isPaired && !status?.connected && !!status?.stop_detail && (
+          {/* Stopped: nothing is trying any more. Say what happened and what
+              fixes it, right where someone would come looking. */}
+          {status?.state === "stopped" && !!sentence && (
             <div
               style={{
                 marginTop: "var(--space-sm)",
@@ -217,8 +211,11 @@ export function CloudSettingsView() {
                 color: "var(--text-secondary)",
               }}
             >
-              {status.stop_detail}
+              {sentence}
             </div>
+          )}
+          {status?.state === "connecting" && !!sentence && (
+            <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-md)" }}>{sentence}</p>
           )}
 
           {isPaired && <CloudUpgradeNotice style={{ margin: "var(--space-sm) 0 var(--space-md)" }} />}

@@ -472,6 +472,9 @@ def fake_engine(monkeypatch):
         def has_capability(self, capability):
             return capability == "trusted_certs"
 
+        def get_status(self):
+            return {"connected": True, "system_id": "sys-1", "endpoint": "wss://cloud.example.test"}
+
     class FakeEngine:
         def __init__(self):
             self.cloud_agent = FakeAgent()

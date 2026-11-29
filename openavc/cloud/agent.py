@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
+from openavc.cloud.config import REFUSAL_STOPS, stop_sentence
 from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.protocol import (
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
@@ -287,7 +288,7 @@ class CloudAgent:
                 "wss:// is required (ws:// is allowed only for loopback dev).",
                 self._endpoint,
             )
-            self.state.set("system.cloud.status", "insecure_endpoint", source="cloud")
+            self._give_up("insecure_endpoint", endpoint=self._endpoint)
             return
 
         self._running = True
@@ -410,12 +411,16 @@ class CloudAgent:
 
     # --- Connection Loop ---
 
-    def _give_up(self, reason: str, detail: str) -> None:
+    def _give_up(self, reason: str, **facts: Any) -> None:
         """Stop retrying for a refusal no retry can win, and say why on screen.
+
+        ``reason`` is one of cloud/config's STOP_REASONS, whose sentence
+        ``facts`` fill in: the words every screen shows for it.
 
         No cloud session applies after this, so the last upgrade notice goes
         with it rather than standing beside the stop reason.
         """
+        detail = stop_sentence(reason, **facts)
         self._running = False
         self._stop_reason = reason
         self._stop_detail = detail
@@ -431,13 +436,11 @@ class CloudAgent:
             except HandshakeError as e:
                 log.error(f"Cloud agent: handshake failed — {e} (reason: {e.reason})")
                 if e.reason in FATAL_REFUSAL_REASONS:
-                    # Fatal — don't retry, key is permanently invalid
+                    # Fatal: the cloud no longer accepts this key (removed, or
+                    # replaced by a newer pairing of the space), so every retry
+                    # earns the same refusal.
                     log.error("Cloud agent: system key is invalid or revoked. Stopping.")
-                    self._give_up(
-                        "auth_failed",
-                        "This instance's cloud key was revoked or is no longer "
-                        "recognized. Pair it with the cloud again to reconnect.",
-                    )
+                    self._give_up(REFUSAL_STOPS[e.reason])
                     return
                 if e.reason == "version_mismatch":
                     # Also fatal, for a different reason: the two sides share no
@@ -446,13 +449,10 @@ class CloudAgent:
                     # the door every five minutes forever with nothing to show
                     # the operator. Stop, and name the fix — updating this
                     # instance is a person's action, not something to wait out.
-                    versions = e.detail_versions or []
                     self._give_up(
                         "version_mismatch",
-                        "This instance speaks cloud protocol "
-                        f"{SUPPORTED_PROTOCOL_VERSIONS}, but the cloud requires "
-                        f"{versions or 'a newer version'}. Update OpenAVC on this "
-                        "instance to reconnect.",
+                        supported=SUPPORTED_PROTOCOL_VERSIONS,
+                        required=e.detail_versions or "a newer version",
                     )
                     log.error(f"Cloud agent: {self._stop_detail} Stopping.")
                     return
@@ -489,8 +489,7 @@ class CloudAgent:
         # endpoint can't downgrade us. Stop the loop rather than reconnecting.
         if not self._endpoint_is_encrypted(self._endpoint):
             log.error("Cloud agent: refusing insecure endpoint %r — wss:// required.", self._endpoint)
-            self.state.set("system.cloud.status", "insecure_endpoint", source="cloud")
-            self._running = False
+            self._give_up("insecure_endpoint", endpoint=self._endpoint)
             return
 
         self.state.set("system.cloud.status", "connecting", source="cloud")

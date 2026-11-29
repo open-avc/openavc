@@ -28,33 +28,34 @@ open_router = APIRouter(route_class=PublicProgrammerRoute)
 
 @open_router.get("/cloud/status")
 async def cloud_status() -> dict[str, Any]:
-    """Get cloud connection status."""
+    """Get cloud connection status: cloud/config's pairing state, with the
+    label and sentence the Cloud Connection page and the Dashboard show."""
     engine = _get_engine()
-    from openavc.cloud.config import load_cloud_config
-    saved = load_cloud_config()
+    from openavc.cloud.config import CONNECTED, STOPPED, pairing_state
 
-    if engine.cloud_agent is None:
-        return {
-            "enabled": saved.get("enabled", False),
-            "connected": False,
-            "system_id": saved.get("system_id", ""),
-            "endpoint": saved.get("endpoint", ""),
-        }
-
-    status = engine.cloud_agent.get_status()
-    return {
-        "enabled": True,
-        "connected": status.get("connected", False),
-        "system_id": saved.get("system_id", ""),
-        "endpoint": saved.get("endpoint", ""),
-        "session_id": status.get("session_id", ""),
-        "last_heartbeat": status.get("last_heartbeat", ""),
-        "uptime": status.get("uptime", 0),
-        # Set only when the agent gave up on something retrying can't fix, so
-        # the UI can explain an offline instance instead of just reporting it.
-        "stop_reason": status.get("stop_reason", ""),
-        "stop_detail": status.get("stop_detail", ""),
+    agent = engine.cloud_agent
+    pairing = pairing_state(agent)
+    answer: dict[str, Any] = {
+        "enabled": pairing.paired,
+        "connected": pairing.state == CONNECTED,
+        "state": pairing.state,
+        "state_label": pairing.label,
+        "state_sentence": pairing.sentence,
+        "system_id": pairing.system_id,
+        "endpoint": pairing.endpoint,
+        # Set only when nothing is trying to connect: the agent gave up on
+        # something retrying can't fix, or never started.
+        "stop_reason": pairing.reason,
+        "stop_detail": pairing.sentence if pairing.state == STOPPED else "",
     }
+    if agent is not None:
+        status = agent.get_status()
+        answer.update(
+            session_id=status.get("session_id", ""),
+            last_heartbeat=status.get("last_heartbeat", ""),
+            uptime=status.get("uptime", 0),
+        )
+    return answer
 
 
 async def _validate_cloud_api_url(url: str) -> str:

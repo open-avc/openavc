@@ -251,7 +251,7 @@ class TestPreview:
         codes = [x["code"] for x in c.post("/api/system/listen/preview", json=choice).json()["consequences"]]
         assert codes == ["no_programmer"]
 
-        api.engine.cloud_agent = object()
+        api.engine.cloud_agent = SimpleNamespace(get_status=lambda: {"connected": True})
         paired = c.post("/api/system/listen/preview", json=choice).json()
         assert paired["consequences"] == [] and paired["cloud_remote_access"] is True
 
@@ -286,7 +286,7 @@ class TestPreviewNamesCloudRemoteAccess:
 
     def test_a_running_agent_means_it_is_set_up(self, api, project_dir):
         c, cfg = api(base_url=WIFI_BROWSER)
-        api.engine.cloud_agent = object()
+        api.engine.cloud_agent = SimpleNamespace(get_status=lambda: {"connected": True})
         assert cfg.get("cloud", "enabled") is False
         assert self._cut_off(c)["cloud_remote_access"] is True
 

@@ -230,8 +230,9 @@ CAPABILITIES = vocabulary("capabilities")
 # (tests/test_person_here.py holds the two equal).
 PERSON_HERE = "person.here"
 
-# auth_failed reasons that mean the system key itself is gone: retrying earns
-# the same refusal forever, so the agent stops.
+# auth_failed reasons that mean the cloud no longer accepts the system key (it
+# was removed, or replaced by a newer pairing of the space): retrying earns the
+# same refusal forever, so the agent stops, showing cloud/config's REFUSAL_STOPS.
 FATAL_REFUSAL_REASONS = frozenset(
     e.value for e in VOCABULARIES["refusal_reasons"] if "stops_agent" in e.flags
 )
