@@ -266,7 +266,8 @@ class TestPreviewNamesCloudRemoteAccess:
     working." only when the preview says it is set up. Pairing writes
     cloud.json beside the project, and system.json's cloud section can read
     enabled: false with no system_id on a paired, connected system (found on
-    a real one), so that section must not decide."""
+    a real one), so that section never makes a system unpaired, and one
+    without a key pairs nothing."""
 
     @pytest.fixture
     def project_dir(self, tmp_path, monkeypatch):

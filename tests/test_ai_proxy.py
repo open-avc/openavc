@@ -301,6 +301,7 @@ class TestAiStatusEndpoint:
 
         monkeypatch.setattr(config, "CLOUD_ENABLED", True)
         monkeypatch.setattr(config, "CLOUD_SYSTEM_ID", "sys-123")
+        monkeypatch.setattr(config, "CLOUD_SYSTEM_KEY", "ab" * 32)
         set_engine(None)
         resp = await client.get("/api/ai/status")
         data = resp.json()

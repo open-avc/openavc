@@ -71,6 +71,7 @@ def saved(tmp_path, monkeypatch):
     monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
     monkeypatch.setattr(cfg, "CLOUD_ENABLED", False)
     monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "")
+    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", "")
 
     def write(contents):
         path = tmp_path / cloud_config.CLOUD_CONFIG_FILE
@@ -122,11 +123,29 @@ def test_a_pairing_from_the_environment_whose_agent_never_started_is_stopped(sav
     saved(None)
     monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
     monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "env-system")
+    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", "ab" * 32)
     monkeypatch.setattr(cfg, "CLOUD_ENDPOINT", "wss://cloud.example.test/agent/v1")
     state = pairing_state(None)
     assert state.state == STOPPED
     assert state.reason == "not_started"
     assert state.system_id == "env-system"
+
+
+def test_a_cloud_section_without_its_key_pairs_nothing(saved, monkeypatch):
+    """An id left in system.json with no key starts no agent: not a pairing."""
+    saved(None)
+    monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
+    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "acme-room-1")
+    assert pairing_state(None).state == NOT_PAIRED
+
+
+@pytest.mark.parametrize("reason", sorted(STOP_REASONS))
+def test_a_stop_that_asks_to_pair_again_names_unpair_first(reason):
+    """Every stop leaves the system paired, so the page offers Unpair, not the
+    pair form: a sentence sending someone to pair again says to unpair first."""
+    sentence = STOP_REASONS[reason].sentence.lower()
+    if "pair" in sentence.replace("unpair", "").replace("paired", ""):
+        assert "unpair" in sentence
 
 
 def test_a_system_paired_through_the_environment_is_paired(saved):

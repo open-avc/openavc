@@ -52,14 +52,14 @@ STOP_REASONS: dict[str, StopReason] = {
     "auth_failed": StopReason(
         "Needs pairing",
         "This system's cloud key was revoked or is no longer recognized. "
-        "Pair it with the cloud again to reconnect.",
+        "To reconnect, unpair this system and pair it with the cloud again.",
     ),
     # The cloud holds another key for this system's space.
     "bad_proof": StopReason(
         "Needs pairing",
         "The cloud no longer accepts this system's key. This happens when its "
-        "space is paired again from another system. Pair this system again to "
-        "reconnect.",
+        "space is paired again from another system. To reconnect this system, "
+        "unpair it and pair it again.",
     ),
     "version_mismatch": StopReason(
         "Needs update",
@@ -69,8 +69,8 @@ STOP_REASONS: dict[str, StopReason] = {
     "insecure_endpoint": StopReason(
         "Not encrypted",
         "This cloud address is not encrypted, so this system will not connect "
-        "to it ({endpoint}). Pair again with the cloud's https:// address, or "
-        "ask the cloud's operator to serve it over https.",
+        "to it ({endpoint}). Unpair, then pair again with the cloud's https:// "
+        "address, or ask the cloud's operator to serve it over https.",
     ),
     # Paired on disk, with no agent running.
     "not_started": StopReason(
@@ -157,12 +157,15 @@ def _agent_pairing(status: dict[str, Any]) -> PairingState:
 
 def _saved_pairing() -> tuple[str, str] | None:
     """The (system id, endpoint) of the pairing this system is configured
-    with, or None: cloud.json, else the system config, which is where a
-    pairing given through ``OPENAVC_CLOUD_*`` (no cloud.json) is read from."""
+    with, or None: cloud.json, else a whole pairing in the system config
+    (enabled, a system id and a key), which is where a pairing given through
+    ``OPENAVC_CLOUD_*`` (no cloud.json) is read from, and what the engine
+    starts an agent from. A cloud section missing its key starts nothing and
+    pairs nothing."""
     saved = load_cloud_config()
     if saved.get("enabled") and saved.get("system_id"):
         return saved["system_id"], saved.get("endpoint", "")
-    if cfg.CLOUD_ENABLED and cfg.CLOUD_SYSTEM_ID:
+    if all((cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY)):
         return cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_ENDPOINT
     return None
 
@@ -190,9 +193,10 @@ def remote_access_set_up(agent: object | None) -> bool:
     through it works: ``pairing_state(agent).paired``, what
     ``/api/cloud/status`` reports as ``enabled``.
 
-    system.json's own ``cloud`` section says nothing about it: pairing writes
-    cloud.json, and a paired, connected system can read ``enabled: false``
-    there."""
+    system.json's ``cloud`` section reading ``enabled: false`` never makes a
+    system unpaired: pairing writes cloud.json, and a paired, connected system
+    can read ``enabled: false`` there. Only a whole pairing in that section
+    (an ``OPENAVC_CLOUD_*`` one) counts."""
     return pairing_state(agent).paired
 
 
