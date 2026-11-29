@@ -21,6 +21,7 @@ import pytest
 import openavc.core.help_requests as hr
 import openavc.core.macro_engine as me
 import openavc.core.trigger_engine as te
+from openavc.core.condition_eval import GroupedCondition, UnknownOperator
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.macro_engine import MacroEngine
@@ -103,7 +104,16 @@ def test_a_number_of_seconds_reads_as_a_person_says_it(seconds, said) -> None:
 def test_an_operator_nobody_knows_reads_as_a_person_says_it(operator, said) -> None:
     """The word as written; a blank one, which the project model takes, as
     blank rather than as a pair of quotes."""
-    assert skip_reason("invalid_condition", operator=operator)["message"] == said
+    assert skip_reason("invalid_condition", condition=UnknownOperator(operator))["message"] == said
+
+
+@pytest.mark.parametrize(("groups", "said"), [
+    (("any",), "A condition on the trigger has an 'any' group, which a trigger cannot check."),
+    (("all", "any"),
+     "A condition on the trigger has 'all' and 'any' groups, which a trigger cannot check."),
+])
+def test_a_condition_with_groups_reads_as_a_person_says_it(groups, said) -> None:
+    assert skip_reason("invalid_condition", condition=GroupedCondition(groups))["message"] == said
 
 
 def test_a_code_the_table_does_not_hold_is_refused() -> None:

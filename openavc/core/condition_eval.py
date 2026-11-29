@@ -51,13 +51,16 @@ Also THE rule for what a macro or trigger condition is where it sits
 (``PLACES``: a step's Skip If, a Conditional, a Wait Until, a trigger's guard,
 a State Change trigger's own operator): the operator names and their aliases
 (``OPERATORS``, ``OPERATOR_ALIASES``) and the trigger's own ``ANY_CHANGE``,
-what an operator left out reads as, and what a condition lacks. ``judge`` is
+what an operator left out reads as, and what a condition lacks. A macro or
+trigger condition is one key: it takes no ``all:`` or ``any:`` group, which a
+control's visibility and a reply gate take (``condition_groups``). ``judge`` is
 asked by every place that acts on one (``core/macro_steps.py``,
 ``core/trigger_engine.py``) and ``condition_issues`` by the validator
 (``core/macro_validation.py``) for every one it checks. A condition ``judge``
-cannot read raises ``UnknownOperator``, and no place acts on one: THE rule for
-a condition that cannot be read (``UnknownOperator``'s docstring, which names
-the reply gate's exception), which
+cannot read raises ``UnreadableCondition`` (``UnknownOperator`` for its
+operator, ``GroupedCondition`` for a group), and no place acts on one: THE rule
+for a condition that cannot be read (``UnreadableCondition``'s docstring, which
+names the reply gate's exception), which
 ``tests/test_condition_sites_pinned.py`` holds at each place. The Programmer's operator pickers, its trigger
 summaries and ``conditionEval.ts`` read the operator lists and the places from
 ``conditionOperators.gen.ts``, rendered from here by ``core/condition_gen``
@@ -160,10 +163,9 @@ def canonical_operator(op: Any) -> str | None:
     return canonical if canonical in OPERATORS else None
 
 
-class UnknownOperator(ValueError):
-    """An operator nobody knows, or one its place does not take: what
-    ``eval_operator`` and ``judge`` raise for a condition they cannot judge,
-    with the operator as written in ``operator``.
+class UnreadableCondition(ValueError):
+    """A condition no place can judge: what ``judge`` raises, as
+    ``UnknownOperator`` or ``GroupedCondition``.
 
     No place acts on a condition it cannot read. A macro's Skip If,
     Conditional or Wait Until fails its step before the step acts, with
@@ -177,6 +179,12 @@ class UnknownOperator(ValueError):
     holding: a malformed gate opens (``drivers/reply_gate.py``), so the
     device's replies are still read rather than going unread.
     """
+
+
+class UnknownOperator(UnreadableCondition):
+    """An operator nobody knows, or one its place does not take: what
+    ``eval_operator`` and ``judge`` raise, with the operator as written in
+    ``operator``."""
 
     def __init__(self, op: Any) -> None:
         super().__init__(
@@ -441,6 +449,38 @@ def match_key(keys: Iterable[Any], reading: Any) -> Any:
 #: A State Change trigger's own operator: every change to its key fires it.
 ANY_CHANGE = "any"
 
+
+def condition_groups(condition: Mapping[str, Any]) -> tuple[str, ...]:
+    """The groups a condition carries, by name: each of ``all`` and ``any``
+    that ``block_holds`` reads (a list holding a condition). A macro or trigger
+    condition takes none (``judge``)."""
+    return tuple(name for name in ("all", "any") if _group_conditions(condition.get(name)))
+
+
+def groups_words(groups: Iterable[str]) -> str:
+    """Groups as a sentence names them: "an 'any' group", "'all' and 'any'
+    groups"."""
+    quoted = [f"'{name}'" for name in groups]
+    if len(quoted) == 1:
+        return f"an {quoted[0]} group"
+    return f"{', '.join(quoted[:-1])} and {quoted[-1]} groups"
+
+
+class GroupedCondition(UnreadableCondition):
+    """A macro or trigger condition with an ``all:`` or ``any:`` group, named in
+    ``groups``: what ``judge`` raises for one, a key of its own beside it or
+    none. Such a condition checks one key, operator and value, and following
+    the key alone, or reading a condition with no key, would act on part of
+    what it says."""
+
+    def __init__(self, groups: Iterable[str]) -> None:
+        self.groups = tuple(groups)
+        super().__init__(
+            f"This condition has {groups_words(self.groups)}, which a macro or trigger "
+            "condition cannot check. Use one key, operator and value."
+        )
+
+
 #: The places a condition sits, each named the way ``judge`` and
 #: ``condition_issues`` are asked for it (``PLACES``).
 SKIP_IF = "skip_if"
@@ -461,28 +501,41 @@ class Place:
 
     ``no_key`` is the validator's sentence for a condition with no key and
     ``key_field`` the field an editor names for it; ``bad_operator`` is its
-    sentence for an operator the place does not take, written ``{op}``.
+    sentence for an operator the place does not take, written ``{op}``, and
+    ``grouped`` for a condition with a group (``condition_groups``), written
+    ``{groups}`` (``groups_words``). A State Change trigger's own condition is
+    made from its fields and holds none.
     """
 
     no_key: str
     key_field: str
     bad_operator: str
     takes_any_change: bool = False
+    grouped: str = ""
 
+
+#: What a macro step's and a trigger's validator says of a condition's groups.
+_STEP_GROUPED = "{groups}, which a macro step cannot check: use one key, operator and value"
+_GUARD_GROUPED = "{groups}, which a trigger cannot check: use one key, operator and value"
 
 PLACES: dict[str, Place] = {
     SKIP_IF: Place(
         "skip_if requires 'key'", "skip_if.key", "skip_if operator '{op}' is not valid",
+        grouped="skip_if has " + _STEP_GROUPED,
     ),
     CONDITIONAL: Place(
         "conditional condition requires 'key'", "condition.key",
-        "condition operator '{op}' is not valid",
+        "condition operator '{op}' is not valid", grouped="condition has " + _STEP_GROUPED,
     ),
     WAIT_UNTIL: Place(
         "wait_until condition requires 'key'", "condition.key",
         "wait_until condition operator '{op}' is not valid",
+        grouped="wait_until condition has " + _STEP_GROUPED,
     ),
-    GUARD: Place("missing 'key'", "conditions.key", "operator '{op}' is not valid"),
+    GUARD: Place(
+        "missing 'key'", "conditions.key", "operator '{op}' is not valid",
+        grouped="condition has " + _GUARD_GROUPED,
+    ),
     STATE_TRIGGER: Place(
         "state_change trigger requires 'state_key'", "state_key",
         "state_operator '{op}' is not valid. Use: " + ", ".join((ANY_CHANGE, *OPERATORS)),
@@ -529,10 +582,14 @@ def judge(condition: Mapping[str, Any], read: Callable[[str], Any], where: str) 
     of the firing context (``value_resolver.read_operand``). A value that
     names a key (``$var.wanted``) is read through it too, so both sides follow
     the place's rule for the firing context (``read_value``). ``ANY_CHANGE``, at a
-    place that takes it, holds without a read. An operator the place does not
-    take raises ``UnknownOperator``, the one answer for a condition that
-    cannot be judged.
+    place that takes it, holds without a read. A condition with a group raises
+    ``GroupedCondition``, and an operator the place does not take
+    ``UnknownOperator``: the one answer for a condition that cannot be judged,
+    each an ``UnreadableCondition``.
     """
+    groups = condition_groups(condition)
+    if groups:
+        raise GroupedCondition(groups)
     place = PLACES[where]
     op = written_operator(condition, where)
     if place.takes_any_change and op == ANY_CHANGE:
@@ -549,10 +606,13 @@ class ConditionIssue(NamedTuple):
 
 
 def condition_issues(condition: Mapping[str, Any], where: str) -> list[ConditionIssue]:
-    """What ``condition`` lacks at ``where`` (``PLACES``): a key, then an
-    operator the place takes. Empty for a condition ``judge`` reads."""
+    """What ``condition`` lacks at ``where`` (``PLACES``): no group, then a key,
+    then an operator the place takes. Empty for a condition ``judge`` reads."""
     place = PLACES[where]
     issues: list[ConditionIssue] = []
+    groups = condition_groups(condition)
+    if groups:
+        issues.append(ConditionIssue(place.grouped.format(groups=groups_words(groups))))
     if not condition.get("key"):
         issues.append(ConditionIssue(place.no_key, place.key_field))
     op = written_operator(condition, where)

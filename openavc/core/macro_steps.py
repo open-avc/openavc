@@ -28,7 +28,15 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any, Awaitable, Callable, TYPE_CHECKING
 
-from openavc.core.condition_eval import CONDITIONAL, SKIP_IF, WAIT_UNTIL, condition_keys, judge
+from openavc.core.condition_eval import (
+    CONDITIONAL,
+    SKIP_IF,
+    WAIT_UNTIL,
+    GroupedCondition,
+    condition_groups,
+    condition_keys,
+    judge,
+)
 from openavc.core.event_bus import check_project_emit, emit_page_move
 from openavc.core.group_command import reached_nobody
 from openavc.core.macro_text import StepFailed
@@ -95,7 +103,12 @@ def _wait_until_args(step: dict[str, Any]) -> tuple[dict[str, Any], Any, str]:
 
 
 def _wait_condition(step: dict[str, Any]) -> dict[str, Any]:
+    """The condition a wait_until waits on: one key (a condition with a group
+    is named for its groups first, as the validator names it)."""
     condition = step.get("condition")
+    groups = condition_groups(condition) if isinstance(condition, dict) else ()
+    if groups:
+        raise GroupedCondition(groups)
     if not isinstance(condition, dict) or not condition.get("key"):
         raise ValueError("wait_until step requires a condition with 'key'")
     return condition

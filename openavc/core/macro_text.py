@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, TYPE_CHECKING
 
+from openavc.core.condition_eval import GroupedCondition, UnreadableCondition, groups_words
 from openavc.core.state_store import StateStore
 from openavc.ui.page_rules import BACK, DISMISS
 
@@ -115,8 +116,9 @@ SKIP_REASONS: dict[str, str] = {
     "guard_not_met": "The trigger's conditions were no longer met when its wait ended.",
     "state_reverted": "The value changed back before the trigger's delay ended.",
     # "uses 'about', an operator this system does not know", or for a blank
-    # one "has a blank operator, ...": _operator_text.
-    "invalid_condition": "A condition on the trigger {operator}.",
+    # one "has a blank operator, ...", or "has an 'any' group, ...":
+    # _condition_text.
+    "invalid_condition": "A condition on the trigger {condition}.",
     "macro_running": "The macro was still running, and the trigger's Overlap is set to Skip.",
     "queue_timeout": (
         "The macro was still running after {seconds}, so the trigger's queued fire was "
@@ -164,9 +166,17 @@ def _operator_text(operator: Any) -> str:
     return f"uses '{operator}', an operator this system does not know"
 
 
+def _condition_text(bad: UnreadableCondition) -> str:
+    """What ``invalid_condition`` says of a condition the trigger cannot check:
+    the groups it has (``GroupedCondition``), else its operator."""
+    if isinstance(bad, GroupedCondition):
+        return f"has {groups_words(bad.groups)}, which a trigger cannot check"
+    return _operator_text(getattr(bad, "operator", ""))
+
+
 # How a field is written into a sentence, where ``str`` would not do.
 _FIELD_TEXT: dict[str, Callable[[Any], str]] = {
-    "seconds": _seconds_text, "operator": _operator_text,
+    "seconds": _seconds_text, "condition": _condition_text,
 }
 
 

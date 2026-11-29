@@ -1,0 +1,15 @@
+{
+  "_comment": "The groups a macro or trigger condition carries, which it cannot check: condition_groups in openavc/core/condition_eval.py (tests/test_condition_sites_pinned.py) and conditionGroups in the Programmer's conditionEval.ts (conditionEval.groups.test.ts) read each case alike. A group counts when it is a list holding a condition, as a block reads it; groups are named all, then any.",
+  "cases": [
+    {"name": "one key", "condition": {"key": "var.a", "operator": "eq", "value": 1}, "groups": []},
+    {"name": "an any group with no key", "condition": {"any": [{"key": "var.a"}]}, "groups": ["any"]},
+    {"name": "an all group with no key", "condition": {"all": [{"key": "var.a"}]}, "groups": ["all"]},
+    {"name": "a key beside an any group", "condition": {"key": "var.a", "any": [{"key": "var.b"}]}, "groups": ["any"]},
+    {"name": "both groups, any written first", "condition": {"any": [{"key": "var.a"}], "all": [{"key": "var.b"}]}, "groups": ["all", "any"]},
+    {"name": "an empty group asks nothing", "condition": {"key": "var.a", "any": []}, "groups": []},
+    {"name": "a group that is not a list asks nothing", "condition": {"key": "var.a", "all": "var.b", "any": {"key": "var.b"}}, "groups": []},
+    {"name": "a group of things that are not conditions asks nothing", "condition": {"key": "var.a", "any": ["var.b", null, 1]}, "groups": []},
+    {"name": "one condition among other things counts", "condition": {"any": ["var.b", {"key": "var.b"}]}, "groups": ["any"]},
+    {"name": "a group of null asks nothing", "condition": {"key": "var.a", "all": null}, "groups": []}
+  ]
+}

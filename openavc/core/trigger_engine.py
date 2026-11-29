@@ -25,7 +25,7 @@ from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 from openavc.core.condition_eval import (
     GUARD,
     STATE_TRIGGER,
-    UnknownOperator,
+    UnreadableCondition,
     judge,
     state_condition,
 )
@@ -536,7 +536,7 @@ class TriggerEngine:
         own = state_condition(t, CHANGED_VALUE)
         try:
             matched = judge(own, self._reads(context), STATE_TRIGGER)
-        except UnknownOperator as bad:
+        except UnreadableCondition as bad:
             self._spawn(self._cannot_judge(ts, bad))
             return
         if not matched:
@@ -768,7 +768,7 @@ class TriggerEngine:
                 own = state_condition(t, changed_key)
                 try:
                     matched = judge(own, self._rechecks(changed_key, context), STATE_TRIGGER)
-                except UnknownOperator as bad:
+                except UnreadableCondition as bad:
                     await self._cannot_judge(ts, bad)
                     return
                 if not matched:
@@ -1059,7 +1059,7 @@ class TriggerEngine:
         value, is that context's field, so a guard checked again after a
         delay or a queue wait reads the values from the moment it fired. Any
         other key, and a value that names one (``$var.wanted``), reads the
-        state as it is now. One it cannot judge raises ``UnknownOperator``
+        state as it is now. One it cannot judge raises ``UnreadableCondition``
         whatever its place among them: every guard is judged, so one that
         can never be read is said even while an earlier one does not hold.
         """
@@ -1078,23 +1078,23 @@ class TriggerEngine:
         try:
             if self._check_conditions(ts.trigger.get("conditions", []), context):
                 return True
-        except UnknownOperator as bad:
+        except UnreadableCondition as bad:
             await self._cannot_judge(ts, bad)
             return False
         log.debug(f"Trigger {ts.trigger['id']} skipped — {not_met}")
         await self._skipped(ts.trigger["id"], not_met)
         return False
 
-    async def _cannot_judge(self, ts: _TriggerState, bad: UnknownOperator) -> None:
+    async def _cannot_judge(self, ts: _TriggerState, bad: UnreadableCondition) -> None:
         """A fire stopped by a condition the trigger cannot judge, a guard or
         its own operator, on whichever path it met it: never acted on. Said
         as ``trigger.skipped`` ``invalid_condition`` and, since the trigger
         cannot fire until the condition is fixed, written to its last-run
         record and announced, so the trigger card says why."""
         trigger_id = ts.trigger["id"]
-        log.error(f"Trigger {trigger_id} has invalid operator '{bad.operator}'")
-        await self._skipped(trigger_id, "invalid_condition", operator=bad.operator)
-        reason = skip_reason("invalid_condition", operator=bad.operator)
+        log.error(f"Trigger {trigger_id} has a condition it cannot check: {bad}")
+        await self._skipped(trigger_id, "invalid_condition", condition=bad)
+        reason = skip_reason("invalid_condition", condition=bad)
         await self._announce_run(ts, self._record_run(ts, "skipped", reason=reason))
 
     # --- Status / API ---
