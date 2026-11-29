@@ -653,7 +653,7 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
     ("AUTH_TYPES", _LIST, lambda: spec.AUTH_TYPES,
      "Auth handshake types the runtime implements."),
     ("PUSH_TYPES", _LIST, lambda: tuple(spec.PUSH_TYPE_KEYS),
-     "Push subscription types, in the order PUSH_KEYS_BY_TYPE lists them."),
+     "Push subscription types, in the order spec.PUSH_TYPE_KEYS lists them."),
     ("PUSH_FRAME_PARSER_TYPES", _LIST, lambda: spec.PUSH_FRAME_PARSER_TYPES,
      "Frame parsers a push: tcp_listener subscription may declare."),
     ("FRAME_PARSER_TYPES", _LIST, lambda: spec.FRAME_PARSER_TYPES,
@@ -724,19 +724,6 @@ def _render_constant(name: str, shape: str, values: Any, doc: str) -> str:
     if shape not in _CONSTANT_SHAPES:
         raise ValueError(shape)
     return _doc_block(doc, "") + _CONSTANT_SHAPES[shape](name, values)
-
-
-def _push_keys_by_type() -> str:
-    out = _doc_block(
-        "The keys each push type accepts (unknown keys are rejected at "
-        "load).", "",
-    )
-    out += "export const PUSH_KEYS_BY_TYPE: Readonly<Record<string, ReadonlySet<string>>> = {\n"
-    for ptype, keys in spec.PUSH_TYPE_KEYS.items():
-        items = ", ".join(f'"{k}"' for k in sorted(keys))
-        out += f"  {ptype}: new Set([{items}]),\n"
-    out += "};\n"
-    return out
 
 
 def _child_reserved_prop_schema() -> str:
@@ -863,39 +850,6 @@ def _send_forms() -> str:
     for origin, forms in spec.SEND_FORM_ORIGINS.items():
         out += f"  {origin}: [{_quoted(forms)}],\n"
     out += "} as const;\n"
-    return out
-
-
-def _contract_keys() -> str:
-    """Emit the declared key set of every block the registry closes.
-
-    The Builder needs these to tell an author that ``state_varibles`` is a
-    typo rather than saving a driver whose state variables silently vanish.
-    Generated rather than hand-typed for the usual reason: a field added to
-    the registry has to become a legal key everywhere at once, and a
-    hand-maintained copy is the drift this contract exists to prevent.
-
-    Selected by ``spec.block_has_fixed_keys``, the same predicate the Python
-    validator asks — so the Builder, the schema, and the server cannot
-    disagree about which keys are legal. ``__root__`` is the top-level node.
-    """
-    blocks: list[tuple[str, Any]] = [("__root__", spec.FIELDS)]
-    for name, node in spec.DEFS.items():
-        if spec.block_has_fixed_keys(node):
-            blocks.append((name, node["fields"]))
-
-    out = _doc_block(
-        "Declared keys of every closed contract block, for the unknown-key "
-        "check. __root__ is the top level; the rest are $defs names.", "",
-    )
-    out += (
-        "export const DRIVER_CONTRACT_KEYS: "
-        "Readonly<Record<string, ReadonlySet<string>>> = {\n"
-    )
-    for name, fields in blocks:
-        items = ", ".join(f'"{k}"' for k in sorted(fields))
-        out += f"  {name}: new Set([{items}]),\n"
-    out += "};\n"
     return out
 
 
@@ -1065,12 +1019,10 @@ def render_types_ts() -> str:
     sections.append("// --- contract constant tables ---\n\n")
     for name, shape, getter, doc in CONSTANTS:
         sections.append(_render_constant(name, shape, getter(), doc) + "\n")
-    sections.append(_push_keys_by_type() + "\n")
     sections.append(_child_reserved_prop_schema() + "\n")
     sections.append(_send_forms() + "\n")
     sections.append(_transport_traits() + "\n")
     sections.append(value_type_traits_ts("valueTypeTraits.ts") + "\n")
-    sections.append(_contract_keys() + "\n")
     sections.append(_serial_line_settings() + "\n")
 
     sections.append("// --- driver definition types ---\n\n")

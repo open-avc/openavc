@@ -79,7 +79,7 @@ export const OSC_ARG_TYPES = ["f", "i", "s", "h", "d", "T", "F", "N"] as const;
 /** Auth handshake types the runtime implements. */
 export const AUTH_TYPES = ["telnet_login"] as const;
 
-/** Push subscription types, in the order PUSH_KEYS_BY_TYPE lists them. */
+/** Push subscription types, in the order spec.PUSH_TYPE_KEYS lists them. */
 export const PUSH_TYPES = ["multicast", "sse", "tcp_listener", "http_listener", "udp_listener"] as const;
 
 /** Frame parsers a push: tcp_listener subscription may declare. */
@@ -155,15 +155,6 @@ export const RESTART_SECONDS_MAX = 600;
  * not say (simulator/reply_delay.py; the Builder's Response Delay reads it).
  */
 export const DEFAULT_REPLY_DELAY = 0.005;
-
-/** The keys each push type accepts (unknown keys are rejected at load). */
-export const PUSH_KEYS_BY_TYPE: Readonly<Record<string, ReadonlySet<string>>> = {
-  multicast: new Set(["group", "port", "type"]),
-  sse: new Set(["idle_timeout", "path", "register", "session", "type", "unregister"]),
-  tcp_listener: new Set(["frame_parser", "port", "register", "type", "unregister"]),
-  http_listener: new Set(["type"]),
-  udp_listener: new Set(["port", "type"]),
-};
 
 /**
  * The properties every child has whether its type declares them or not, and
@@ -265,47 +256,6 @@ export const VALUE_TYPE_TRAITS: Readonly<Record<string, ValueTypeTraits>> = {
   boolean: { numeric: false, real: false, zero: false, osc_tag: "i", control: "toggle", label: "Boolean" },
   enum: { numeric: false, real: false, zero: "", osc_tag: "s", control: "choice", label: "Enum" },
   float: { numeric: true, real: true, zero: 0.0, osc_tag: "f", control: "slider", label: "Float" },
-};
-
-/**
- * Declared keys of every closed contract block, for the unknown-key check.
- * __root__ is the top level; the rest are $defs names.
- */
-export const DRIVER_CONTRACT_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
-  __root__: new Set(["actions", "auth", "author", "bridge", "category", "child_entity_types", "command_prefix", "command_suffix", "commands", "compatible_models", "config_derived", "config_schema", "default_config", "delimiter", "deprecated", "description", "device_settings", "discovery", "frame_parser", "help", "id", "inline_protocol", "ir_codes", "liveness", "manufacturer", "min_platform_version", "name", "on_connect", "polling", "ports", "protocols", "push", "quick_actions", "replacement_id", "responses", "routing", "send_frame", "simulated", "simulator", "source_url", "state_variables", "tags", "transport", "transports", "verified", "version", "web_ui"]),
-  helpBlock: new Set(["connection", "overview", "setup"]),
-  compatibleModelsEntry: new Set(["confidence", "manufacturer", "models", "notes"]),
-  stateVariableEntry: new Set(["cloud_priority", "control", "default", "help", "label", "max", "min", "offset", "scale", "step", "type", "unit", "unknown", "values"]),
-  childStateVariableEntry: new Set(["cloud_priority", "control", "default", "help", "label", "max", "min", "offset", "scale", "step", "type", "unit", "unknown", "values"]),
-  childEntityType: new Set(["dynamic", "id_format", "instances", "label", "label_field", "label_plural", "state_variables", "summary_fields"]),
-  childInstances: new Set(["count", "count_from", "count_from_state", "ids", "ids_from", "label", "presence"]),
-  childSetEntry: new Set(["id", "state", "type"]),
-  childListEntry: new Set(["element", "group", "id", "separator", "start", "state", "type"]),
-  eachChildQuery: new Set(["each_child", "page_size", "query_for", "send", "when", "when_state"]),
-  queryEntry: new Set(["query_for", "send", "when", "when_state"]),
-  paramEntry: new Set(["accept", "child_type", "decimals", "default", "description", "help", "label", "map", "max", "max_bytes", "min", "offset", "options_from", "options_state", "pattern", "required", "scale", "secret", "trim", "type", "type_from", "unit", "values"]),
-  oscArg: new Set(["type", "value"]),
-  udpSendEntry: new Set(["broadcast", "host", "magic_packet", "payload", "port"]),
-  commandEntry: new Set(["address", "args", "available_offline", "body", "confirm", "headers", "help", "label", "method", "params", "path", "query_for", "query_params", "raw", "read_back", "restarts_device_for", "returns_file", "send", "sets", "sleeps_device", "udp"]),
-  actionEntry: new Set(["availability", "command", "confirm", "icon", "id", "kind", "label", "params", "url", "visible_when"]),
-  visibleWhenCondition: new Set(["key", "operator", "value"]),
-  mappingEntry: new Set(["arg", "contains", "group", "json_path", "key", "map", "state", "type", "value"]),
-  responseEntry: new Set(["address", "after_json", "child_list", "child_set", "json", "mappings", "match", "only_when", "require", "set", "then_query", "throttle"]),
-  pushSession: new Set(["close_event", "event", "header", "key", "pattern"]),
-  pushRegisterEntry: new Set(["command", "each_child", "when"]),
-  authBlock: new Set(["failure_pattern", "line_ending", "password_field", "password_prompt", "skip_if_empty", "success_pattern", "timeout_seconds", "type", "username_field", "username_prompt"]),
-  livenessBlock: new Set(["args", "expect", "interval", "max_failures", "send", "timeout"]),
-  frameParser: new Set(["header_extra", "header_offset", "header_reserve", "header_size", "include_header", "length", "length_adjust", "length_endian", "length_offset", "length_size", "mid_reserve", "trailer_reserve", "type"]),
-  sendFrame: new Set(["after_length", "header", "length_endian", "length_size", "type"]),
-  configSchemaEntry: new Set(["advanced", "columns", "default", "description", "help", "label", "learned_from", "max", "min", "regex", "required", "row_label", "secret", "type", "values"]),
-  deviceSettingEntry: new Set(["default", "help", "label", "map", "max", "min", "regex", "secret", "setup", "state_key", "type", "unique", "values", "write"]),
-  deviceSettingWrite: new Set(["address", "args", "body", "headers", "method", "path", "query_params", "send"]),
-  simulatorSection: new Set(["capacity", "command_handlers", "controls", "delays", "error_modes", "initial_state", "notifications", "push_state", "single_client", "state_machines"]),
-  routingBlock: new Set(["command", "destination_child_type", "destination_param", "params", "planes", "source_child_type", "source_param"]),
-  routingPlane: new Set(["command", "destination_child_type", "destination_param", "label", "params", "route_property", "source_child_type", "source_param"]),
-  discoveryBlock: new Set(["amx_ddp", "hostname", "manufacturer_alias", "mdns", "oui", "port_open", "python", "requires", "snmp_pen", "ssdp", "tcp_probe", "udp_probe"]),
-  amxDdpItem: new Set(["cross_vendor", "make", "model_pattern"]),
-  actionParamEntry: new Set(["accept", "child_type", "decimals", "default", "description", "help", "label", "map", "max", "max_bytes", "min", "offset", "options_from", "options_state", "pattern", "required", "scale", "secret", "trim", "type", "type_from", "unit", "values"]),
 };
 
 /**
