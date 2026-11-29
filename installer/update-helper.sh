@@ -235,6 +235,13 @@ harden_privileged_paths() {
     chown -R root:root "$APP_DIR/installer" 2>/dev/null || true
     chown root:root "$APP_DIR/update-helper.sh" "$APP_DIR/firewall-sync.sh" 2>/dev/null || true
     chmod 755 "$APP_DIR" "$APP_DIR/installer" "$keys_dir" 2>/dev/null || true
+    # The Pi image's launchers: root runs the boot-info and first-boot ones at
+    # boot, and the screen's runs in the desktop session, which is the service
+    # account's, so none may be that account's to rewrite.
+    if [ -d "$APP_DIR/scripts" ]; then
+        chown -R root:root "$APP_DIR/scripts" 2>/dev/null || true
+        chmod -R go-w "$APP_DIR/scripts" 2>/dev/null || true
+    fi
     chmod 644 "$keys_dir"/*.pem 2>/dev/null || true
 }
 
