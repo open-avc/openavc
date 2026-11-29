@@ -9,7 +9,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ConditionEditor } from "./ConditionEditor";
 import { TriggerEditor } from "./TriggerEditor";
 import { useProjectStore } from "../../store/projectStore";
-import type { StepCondition, TriggerConfig } from "../../api/types";
+import type { StepCondition, TriggerCondition, TriggerConfig } from "../../api/types";
 
 afterEach(() => {
   useProjectStore.setState({ project: null });
@@ -54,10 +54,10 @@ describe("a macro step's condition with a group", () => {
 describe("a trigger's guard with a group", () => {
   it("says the trigger does not fire, and removes the group", () => {
     const onChange = vi.fn();
-    const trigger = {
+    const trigger: TriggerConfig = {
       id: "t1", type: "startup", enabled: true,
-      conditions: [{ key: "var.a", operator: "eq", value: 1, all: GROUP }],
-    } as TriggerConfig;
+      conditions: [{ key: "var.a", operator: "eq", value: 1, all: GROUP } as TriggerCondition],
+    };
     render(<TriggerEditor trigger={trigger} onChange={onChange} />);
     expect(screen.getByText(
       "This condition has an 'all' group, which a trigger cannot check, so the trigger does not fire.",

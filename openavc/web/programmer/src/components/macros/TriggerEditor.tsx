@@ -28,7 +28,7 @@ import {
 } from "./triggerHelpers";
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { ComparedWith } from "../shared/ComparedWith";
-import { cannotCheck, guardVerdict, isFiredField, readsWhatFired, type GuardVerdict } from "./guardReading";
+import { guardVerdict, holdsNow, isFiredField, readsWhatFired, type GuardVerdict } from "./guardReading";
 import { quotedValueText } from "../shared/booleanWords";
 import { NumericInput } from "../shared/NumericInput";
 import { operatorPicker } from "./operatorChoices";
@@ -909,14 +909,14 @@ export function ConditionPreview({ conditions }: { conditions: TriggerCondition[
   // reads it. A guard that reads what fired the trigger is judged when it
   // fires (guardReading.ts).
   const read = (key: string) => currentState[key];
-  const evaluateCondition = (cond: TriggerCondition): boolean => {
-    if (cannotCheck(cond)) return false;
+  const judgeNow = (cond: TriggerCondition): boolean => {
     try {
       return evalOperator(cond.operator ?? "eq", read(cond.key), readValue(cond.value, read));
     } catch {
       return false;
     }
   };
+  const evaluateCondition = (cond: TriggerCondition): boolean => holdsNow(cond, judgeNow);
 
   const verdict = guardVerdict(conditions, evaluateCondition);
   const look = VERDICT_LOOK[verdict];

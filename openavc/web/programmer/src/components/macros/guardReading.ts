@@ -27,6 +27,12 @@ export function cannotCheck(cond: TriggerCondition): boolean {
   return conditionGroups(cond).length > 0;
 }
 
+/** Whether a guard holds now, `holds` judging one the engine can check: one
+ *  with a group never does. */
+export function holdsNow(cond: TriggerCondition, holds: (cond: TriggerCondition) => boolean): boolean {
+  return !cannotCheck(cond) && holds(cond);
+}
+
 /** Whether a guard reads what fired the trigger, so the preview leaves it to
  *  the fire: its key, or the key its value names. Never one it cannot check,
  *  which fails now. */

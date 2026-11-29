@@ -807,7 +807,7 @@ export function getConversionWarnings(
   }
   warnings.push(..._runMacroWarnings(macro, macros));
   warnings.push(...timingWarnings(macro));
-  if (_holdsGroupedCondition(macro)) warnings.push(GROUPED_CONDITION_WARNING);
+  warnings.push(..._groupedConditionWarnings(macro));
 
   return warnings;
 }
@@ -819,6 +819,11 @@ const GROUPED_CONDITION_WARNING =
   "A condition in this macro has an 'any' or 'all' group, which the macro cannot check, so its step " +
   "fails or its trigger does not fire. The script checks only the condition's key: remove the group " +
   "first, or write it into the script.";
+
+/** The warning for a macro holding a condition with a group, once. */
+function _groupedConditionWarnings(macro: MacroConfig): string[] {
+  return _holdsGroupedCondition(macro) ? [GROUPED_CONDITION_WARNING] : [];
+}
 
 /** Whether any step's condition, at any depth, or any trigger's guard holds a group. */
 function _holdsGroupedCondition(macro: MacroConfig): boolean {
