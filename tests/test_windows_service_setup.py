@@ -291,12 +291,52 @@ class _Hold:
             self._manager = None
 
 
+def _service_settings(name: str) -> dict | None:
+    """Every value under a service's key, its NSSM parameters included, or
+    None when there is no such service."""
+    import winreg
+
+    def values(key) -> dict:
+        found, i = {}, 0
+        while True:
+            try:
+                value_name, value, _kind = winreg.EnumValue(key, i)
+            except OSError:
+                return found
+            found[value_name] = value
+            i += 1
+
+    def walk(key, prefix: str, found: dict) -> None:
+        found.update({f"{prefix}[{k}]": v for k, v in values(key).items()})
+        j = 0
+        while True:
+            try:
+                sub = winreg.EnumKey(key, j)
+            except OSError:
+                return
+            with winreg.OpenKey(key, sub) as opened:
+                walk(opened, f"{prefix}{sub}\\", found)
+            j += 1
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Services\{name}") as key:
+            found: dict = {}
+            walk(key, "", found)
+            return found
+    except FileNotFoundError:
+        return None
+
+
 @pytest.fixture
 def service(tmp_path):
     """An install folder holding install-service.bat with only the service's
-    name changed, so the test never touches an OpenAVC service on this
-    computer; yields (run the script, the name). Spaces and parentheses in
-    the folder, as in Program Files (x86)."""
+    name and display name changed; yields (run the script, the name). Spaces
+    and parentheses in the folder, as in Program Files (x86).
+
+    The display name too, because nssm finds a service by its display name:
+    a second service shown as "OpenAVC Room Control Server" has every
+    setting after the first written to the OpenAVC service. The OpenAVC
+    service this computer may have is held to be left exactly as it was."""
     gates.skip_or_fail(gates.HOST_FIREWALL, _elevated_reason())
     name = f"OpenAVCTest{uuid.uuid4().hex[:8]}"
     install = tmp_path / "Open AVC (x86)"
@@ -304,6 +344,8 @@ def service(tmp_path):
     text = INSTALL_SERVICE_BAT.read_text(encoding="utf-8")
     renamed, count = re.subn(r'(\.exe" \w+ )OpenAVC\b', rf"\g<1>{name}", text)
     assert count and not re.search(r'\.exe" \w+ OpenAVC\b', renamed)
+    renamed, shown = re.subn(r' DisplayName "[^"]+"', f' DisplayName "{name} (a test)"', renamed)
+    assert shown == 1
     (install / "install-service.bat").write_text(renamed, encoding="utf-8")
     shutil.copy2(SECURE_BAT, install / "secure-data-dir.bat")
     shutil.copy2(NSSM, install / "nssm.exe")
@@ -318,12 +360,20 @@ def service(tmp_path):
             capture_output=True, text=True, errors="replace", timeout=180,
         )
 
-    yield run, name
-    subprocess.run([str(NSSM), "remove", name, "confirm"], capture_output=True, timeout=60)
-    for _ in range(30):
-        if _sc_query(name) == DOES_NOT_EXIST:
-            break
-        time.sleep(1)
+    installed = _service_settings("OpenAVC")
+    try:
+        yield run, name
+    finally:
+        # Windows' own sc, which takes the name as given.
+        subprocess.run(
+            [os.path.join(os.environ["SystemRoot"], "System32", "sc.exe"), "delete", name],
+            capture_output=True, timeout=60,
+        )
+        for _ in range(30):
+            if _sc_query(name) == DOES_NOT_EXIST:
+                break
+            time.sleep(1)
+    assert _service_settings("OpenAVC") == installed, "the test changed this computer's OpenAVC service"
 
 
 def _app_exit_42(name: str) -> str:
@@ -341,6 +391,10 @@ def test_the_script_installs_the_service_and_writes_every_setting(service):
     assert "OpenAVC service installed." in done.stdout
     assert _sc_query(name) == 0
     assert _app_exit_42(name) == "Exit"
+    settings = _service_settings(name)
+    assert settings["Parameters\\[AppDirectory]"].endswith("Open AVC (x86)")
+    assert settings["Parameters\\[AppStopMethodConsole]"] == 20000
+    assert any(entry.startswith("OPENAVC_DATA_DIR=") for entry in settings["Parameters\\[AppEnvironmentExtra]"])
 
     # An update over it, with nothing holding it open.
     again = run()
