@@ -18,7 +18,7 @@ from pathlib import Path
 
 from openavc.drivers.spec import ValueTypeTraits, transport_traits, value_type_traits
 from openavc.drivers.transport_choice import declared_transport
-from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY, REPLY_DELAY_KEY
+from openavc.simulator.reply_delay import ANSWERS_AT_ONCE, DEFAULT_REPLY_DELAY, REPLY_DELAY_KEY
 
 
 def main():
@@ -168,23 +168,8 @@ def generate_skeleton(info: dict, driver_stem: str) -> str:
     # an HTTP, OSC, MQTT or SNMP simulator frames by its protocol.
     traits = transport_traits(transport)
     framed = traits is None or traits.line_form == "raw"
-    delimiter_literal = _delimiter_literal(info)
-    if not framed:
-        delimiter_block = ""
-    elif delimiter_literal:
-        delimiter_block = (
-            f'        "delimiter": {delimiter_literal},'
-            "  # carried from the driver's DRIVER_INFO\n"
-        )
-    else:
-        delimiter_block = (
-            '        # "delimiter": "\\r\\n",  # the driver declares none. If it '
-            'sets one\n'
-            "        # in _transport_kwargs (code, which this cannot read), "
-            "declare the same\n"
-            "        # value here — otherwise this simulator receives raw "
-            "chunks.\n"
-        )
+    delimiter_block = _delimiter_block(info) if framed else ""
+    delays_block = _delays_block(traits.simulator if traits is not None else "tcp")
 
     child_block = _child_entity_block(info)
     checks = [
@@ -218,10 +203,7 @@ class {class_name}({base_class}):
 {delimiter_block}        "initial_state": {{
 {initial_state_block}
         }},
-        "delays": {{
-            "{REPLY_DELAY_KEY}": {DEFAULT_REPLY_DELAY},
-        }},
-        "error_modes": {{
+{delays_block}        "error_modes": {{
             # "communication_timeout" (the device stops responding) is
             # offered without being declared. Add the ones particular to
             # this device, e.g.:
@@ -233,6 +215,37 @@ class {class_name}({base_class}):
 {child_block}
 {handler_method}
 '''
+
+
+def _delimiter_block(info: dict) -> str:
+    """The SIMULATOR_INFO framing line for a driver that sends raw lines: the
+    driver's delimiter carried across, or a note where it declares none."""
+    delimiter_literal = _delimiter_literal(info)
+    if delimiter_literal:
+        return (
+            f'        "delimiter": {delimiter_literal},'
+            "  # carried from the driver's DRIVER_INFO\n"
+        )
+    return (
+        '        # "delimiter": "\\r\\n",  # the driver declares none. If it '
+        'sets one\n'
+        "        # in _transport_kwargs (code, which this cannot read), "
+        "declare the same\n"
+        "        # value here — otherwise this simulator receives raw "
+        "chunks.\n"
+    )
+
+
+def _delays_block(server: str) -> str:
+    """The SIMULATOR_INFO reply delay at the simulator's default, for a server
+    that waits one (``reply_delay``); none for one that answers at once."""
+    if server in ANSWERS_AT_ONCE:
+        return ""
+    return (
+        '        "delays": {\n'
+        f'            "{REPLY_DELAY_KEY}": {DEFAULT_REPLY_DELAY},\n'
+        '        },\n'
+    )
 
 
 def _server_template(transport: str) -> tuple[str, str, Callable[[dict, dict, str, str], str]]:

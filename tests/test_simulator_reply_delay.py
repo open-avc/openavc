@@ -206,15 +206,30 @@ def test_no_simulator_module_reads_the_reply_delay_itself():
 # ── The skeleton a hand-written simulator starts from ───────────────────────
 
 
-def test_a_scaffolded_simulator_starts_at_the_default():
+def _scaffolded_info(transport: str) -> dict:
     skeleton = generate_skeleton({
-        "id": "acme_widget", "name": "Acme Widget", "category": "audio", "transport": "tcp",
+        "id": "acme_widget", "name": "Acme Widget", "category": "audio", "transport": transport,
         "default_config": {"port": 8000}, "state_variables": {}, "commands": {},
     }, "acme_widget")
     namespace: dict = {}
-    exec(compile(skeleton, "<scaffold>", "exec"), namespace)
-    info = namespace["AcmeWidgetSimulator"].SIMULATOR_INFO
-    assert info["delays"]["command_response"] == DEFAULT_REPLY_DELAY
+    exec(compile(skeleton, f"<scaffold-{transport}>", "exec"), namespace)
+    return namespace["AcmeWidgetSimulator"].SIMULATOR_INFO
+
+
+@pytest.mark.parametrize("transport", ["tcp", "serial", "udp", "http", "osc"])
+def test_a_scaffolded_simulator_starts_at_the_default(transport):
+    assert _scaffolded_info(transport)["delays"]["command_response"] == DEFAULT_REPLY_DELAY
+
+
+@pytest.mark.parametrize("transport", ["mqtt", "snmp"])
+def test_a_scaffolded_simulator_on_a_server_that_answers_at_once_names_no_delay(transport):
+    assert "delays" not in _scaffolded_info(transport)
+
+
+@pytest.mark.parametrize("module", ["mqtt_simulator.py", "snmp_simulator.py"])
+def test_a_server_that_answers_at_once_reads_no_delay(module):
+    """What the scaffold leaves out for these servers is what they do."""
+    assert "seconds_before_reply" not in (SIMULATOR_DIR / module).read_text(encoding="utf-8")
 
 
 def test_creating_drivers_names_the_default():
