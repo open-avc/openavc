@@ -498,6 +498,7 @@ Each entry in the array represents one physical button:
   "label_source": "var.x",   // State key whose live value replaces the label (optional)
   "value_source": "var.lvl", // State key shown live under the label (optional)
   "unit": "dB",              // Appended to the live value (optional)
+  "display_decimals": 1,     // Decimal places a number shows, 0-20 (optional)
   "meter": { "min": 0, "max": 100, "color": "#8ab493",   // Level bar along the
     "thresholds": [{ "above": 90, "color": "#e05341" }] }, // bottom edge (optional)
   "bindings": {          // Action and feedback configuration
@@ -567,6 +568,7 @@ state. Configure them with a top-level "dials" array (dials are not paged):
     "label": "Volume",     // Shown on the surface's display if it has one
     "icon": "volume-2",    // Optional icon on the dial's strip readout
     "unit": "%",           // Optional unit appended to the live value
+    "display_decimals": 0, // Optional decimal places the live value shows
     "meter": {...},        // Optional level-bar override (automatic when the
                            // adjust has min+max; false disables)
     "adjust": {            // Optional: turn increments a numeric state value
@@ -605,6 +607,7 @@ out). Take over the strip with a top-level "touchscreen" object:
       "label": "Mics",                 // Static label (label_source state key overrides)
       "value_source": "var.mic_gain",  // State key whose live value is displayed
       "unit": "dB",                    // Optional unit appended to the value
+      "display_decimals": 1,           // Optional decimal places, 0-20
       "icon": "mic",                   // Optional Lucide icon
       "meter": { "min": 0, "max": 100, "thresholds": [{...}] },  // Level bar
       "feedback": {...},               // Optional state-driven colors (same
@@ -645,8 +648,8 @@ Info screen (optional): surfaces reporting has_info_screen accept a top-level
 ] }
 
 A "state" source shows the key's live value and refreshes when it changes.
-Info elements accept the same display fields as zones (icon, unit, meter,
-feedback). With no info_strip configured the screen shows a clock;
+Info elements accept the same display fields as zones (icon, unit,
+display_decimals, meter, feedback). With no info_strip configured the screen shows a clock;
 {"source": "clock"} asks for it explicitly, {"source": "blank"} turns it off.
 """.replace("HOLD_REPEAT_MS", _press_default("hold_repeat_ms")).replace(
     "HOLD_THRESHOLD_MS", _press_default("hold_threshold_ms")
