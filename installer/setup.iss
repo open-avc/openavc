@@ -547,8 +547,10 @@ end;
 //   (UpdateManager.get_deferred_update in openavc/updater/manager.py). If an
 //   earlier version is started instead, its Updates page says this one was
 //   not installed, and why.
-// A release this installer puts in place drops that record first, as
-// apply-lib.sh's drop_instructions does: only an installer writes it here.
+// An install whose service is set up drops the record when it names this
+// version, which is then installed. One naming another version stays: an
+// earlier installer run to get the system going again leaves it for its
+// server to read, and a server ignores one that is not newer than itself.
 const
   ServiceDataDir = '{commonappdata}\OpenAVC';
   ServiceRecordName = 'apply-update.retry';
@@ -597,9 +599,14 @@ begin
     ServiceFailureReason(Code) + '", "final": true}', False);
 end;
 
-procedure DropServiceRecord(const DataDir: String);
+// Drops the record when it names Version (RecordServiceFailure's shape).
+procedure DropServiceRecordFor(const DataDir, Version: String);
+var
+  Text: AnsiString;
 begin
-  DeleteFile(DataDir + '\' + ServiceRecordName);
+  if LoadStringFromFile(DataDir + '\' + ServiceRecordName, Text) and
+    (Pos('"to_version": "' + Version + '"', String(Text)) > 0) then
+    DeleteFile(DataDir + '\' + ServiceRecordName);
 end;
 
 procedure ServiceNotSetUp(const DataDir: String; Code: Integer);
@@ -629,7 +636,6 @@ var
 begin
   App := ExpandConstant('{app}');
   DataDir := ExpandConstant(ServiceDataDir);
-  DropServiceRecord(DataDir);
   WizardForm.StatusLabel.Caption := 'Installing OpenAVC service...';
   RememberServiceEnvironment();
   Code := RunServiceScript('install-service.bat', AddQuotes(App) + ' ' + AddQuotes(DataDir));
@@ -641,7 +647,9 @@ begin
   KeepAdministratorEnvironment();
   WizardForm.StatusLabel.Caption := 'Starting OpenAVC service...';
   if RunServiceScript('start-service.bat', AddQuotes(App)) <> 0 then
-    ServiceNotSetUp(DataDir, ServiceNotStarted);
+    ServiceNotSetUp(DataDir, ServiceNotStarted)
+  else
+    DropServiceRecordFor(DataDir, '{#MyAppVersion}');
 end;
 
 function ServiceIsSetUp(): Boolean;

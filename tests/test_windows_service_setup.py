@@ -27,6 +27,7 @@ Windows shell, which CI's Windows leg is (the HOST_FIREWALL gate).
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import re
 import shutil
@@ -36,11 +37,13 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from openavc.updater import update_run
 from openavc.updater.manager import UpdateManager
+from openavc.updater.platform import DeploymentType
 from tests import gates, inno_harness
 from tests.test_installer_keeps_admin_settings import _commands, _procedure, _section
 
@@ -188,7 +191,7 @@ def test_a_service_that_was_not_set_up_is_what_the_next_start_reads(run_code, tm
 
     run_code([f"RecordServiceFailure({_pascal(data)}, '0.41.0', {STILL_BEING_REMOVED});"])
 
-    deferred = UpdateManager(state_store=None, data_dir=data).get_deferred_update()
+    deferred = _deferred(data, "0.40.0", DeploymentType.WINDOWS_INSTALLER)
     reason = "could not set up the OpenAVC Windows service while Windows was still removing the previous one"
     assert deferred == {"to_version": "0.41.0", "attempts": 1, "reason": reason, "final": True}
 
@@ -205,7 +208,7 @@ def test_any_other_service_failure_gives_the_plain_reason(run_code, tmp_path):
     data = tmp_path / "OpenAVC"
     data.mkdir()
     run_code([f"RecordServiceFailure({_pascal(data)}, '0.41.0', 3);"])
-    deferred = UpdateManager(state_store=None, data_dir=data).get_deferred_update()
+    deferred = _deferred(data, "0.40.0", DeploymentType.WINDOWS_INSTALLER)
     assert deferred["reason"] == "could not set up the OpenAVC Windows service"
 
 
@@ -217,12 +220,52 @@ def test_a_first_install_leaves_no_record_where_no_data_folder_is(run_code, tmp_
     assert not data.exists()
 
 
-def test_a_release_put_in_place_drops_the_record(run_code, tmp_path):
+def test_the_record_survives_an_earlier_installer_and_goes_with_its_own_version(run_code, tmp_path):
+    """0.42.0's installer could not set up the service; 0.41.0's installer,
+    run to get a system going again, sets up its own and leaves the record,
+    so the 0.41.0 server says why 0.42.0 is not installed. Installing 0.42.0
+    again drops it."""
     data = tmp_path / "OpenAVC"
     data.mkdir()
-    (data / "apply-update.retry").write_text("{}", encoding="utf-8")
-    run_code([f"DropServiceRecord({_pascal(data)});"])
-    assert not (data / "apply-update.retry").exists()
+    record = data / "apply-update.retry"
+
+    run_code([
+        f"RecordServiceFailure({_pascal(data)}, '0.42.0', {STILL_BEING_REMOVED});",
+        f"DropServiceRecordFor({_pascal(data)}, '0.41.0');",
+    ])
+    assert record.exists()
+    deferred = _deferred(data, "0.41.0", DeploymentType.WINDOWS_INSTALLER)
+    assert deferred["to_version"] == "0.42.0" and deferred["final"] is True
+
+    run_code([f"DropServiceRecordFor({_pascal(data)}, '0.42.0');"])
+    assert not record.exists()
+
+
+def _deferred(data: Path, running: str, deployment: DeploymentType) -> dict | None:
+    with patch("openavc.updater.manager.__version__", running):
+        manager = UpdateManager(state_store=None, data_dir=data)
+        manager._deployment_type = deployment
+        return manager.get_deferred_update()
+
+
+def test_a_windows_server_not_older_than_the_record_reads_none(tmp_path):
+    """A record for 0.42.0 left after 0.43.0 was installed is no update that
+    is still waiting."""
+    (tmp_path / "apply-update.retry").write_text(json.dumps({
+        "to_version": "0.42.0", "attempts": 1, "reason": "could not set up the OpenAVC Windows service",
+        "final": True,
+    }), encoding="utf-8")
+    assert _deferred(tmp_path, "0.41.0", DeploymentType.WINDOWS_INSTALLER)["to_version"] == "0.42.0"
+    for running in ("0.42.0", "0.43.0"):
+        assert _deferred(tmp_path, running, DeploymentType.WINDOWS_INSTALLER) is None, running
+
+
+def test_elsewhere_the_helper_s_record_is_read_whatever_its_version(tmp_path):
+    """The Linux and Mac helper sets aside a downgrade the cloud sent too."""
+    (tmp_path / "apply-update.retry").write_text(json.dumps({
+        "to_version": "0.40.0", "attempts": 1, "reason": "no room", "final": False,
+    }), encoding="utf-8")
+    assert _deferred(tmp_path, "0.41.0", DeploymentType.LINUX_PACKAGE)["to_version"] == "0.40.0"
 
 
 def test_setup_exits_non_zero_once_the_service_was_not_set_up(run_code, tmp_path):

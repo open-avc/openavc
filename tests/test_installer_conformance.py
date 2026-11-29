@@ -11,8 +11,9 @@ their own, and these tests hold them to what the library decides:
 - what the server left for its next start (an update staged or set aside to
   try again, a rollback) is dropped once a release is in place, so that start
   cannot put an older release over it or roll it back. On Windows an update
-  and a rollback run an installer, never an instruction, and the one such
-  record is the installer's own: an update whose service it could not set up;
+  and a rollback run an installer, never an instruction; the one record there
+  is the installer's own report of a service it could not set up, which the
+  server only reads;
 - the data folder is the system's, and neither installer deletes from it
   beyond those records.
 
@@ -363,9 +364,8 @@ def test_every_windows_install_caches_itself_where_rollback_finds_it(tmp_path):
 
 def test_the_windows_installer_deletes_nothing_in_the_data_folder_but_its_own_record():
     """The one file it deletes there is the record of a service it could not
-    set up, which only an installer writes on Windows: an instruction the next
-    start reads, dropped once a release is in place, as the library's
-    drop_instructions drops the rest (test_windows_service_setup.py)."""
+    set up, which only an installer writes on Windows: dropped once the
+    version it names has its service set up (test_windows_service_setup.py)."""
     data_dir = _service_data_dir()
     for section in ("InstallDelete", "UninstallDelete"):
         try:
@@ -383,10 +383,10 @@ def test_the_windows_installer_deletes_nothing_in_the_data_folder_but_its_own_re
     for routine in re.finditer(r"^(?:procedure|function) (\w+).*?^end;$", code, re.M | re.S):
         name, body = routine.group(1), routine.group(0)
         for target in deleting.findall(body):
-            if name == "DropServiceRecord":
+            if name == "DropServiceRecordFor":
                 assert target == "DataDir + '\\' + ServiceRecordName", target
                 continue
             assert not any(word in body for word in (data_dir.split("\\")[0], "ServiceDataDir", "DataDir")), (
                 f"{name} reaches into {data_dir} and deletes"
             )
-    assert "DropServiceRecord(DataDir);" in _code_routine("SetUpService")
+    assert "DropServiceRecordFor(DataDir, '{#MyAppVersion}');" in _code_routine("SetUpService")

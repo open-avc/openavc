@@ -802,6 +802,12 @@ class UpdateManager:
 
         Read-only on purpose — the file is the helper's, and clearing it here
         would cancel the retry it exists to schedule.
+
+        On Windows the installer writes it, for an update whose service it
+        could not set up (installer/setup.iss, RecordServiceFailure), and an
+        earlier installer run to get the system going again leaves it. There
+        a record for the version that runs or an earlier one is no update
+        still waiting, and is not reported.
         """
         if self._firmware_host:
             return None
@@ -814,6 +820,10 @@ class UpdateManager:
             log.warning("Could not read deferred-update record at %s; ignoring", path)
             return None
         if not isinstance(data, dict) or not data.get("to_version"):
+            return None
+        if self._deployment_type == DeploymentType.WINDOWS_INSTALLER and not still_an_update(
+            str(data["to_version"]), __version__,
+        ):
             return None
         try:
             attempts = int(data.get("attempts", 0) or 0)
