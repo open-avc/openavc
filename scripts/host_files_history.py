@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -122,93 +123,89 @@ def release_tags() -> list[str]:
     return out.decode().split() if out else []
 
 
+# A configure step's `cat > DEST << 'END'` ... `END`, its body read as bash
+# writes it (through the newline before END).
+HEREDOC = re.compile(r"^cat > (\S+) << '?(\w+)'?\n(.*?\n)\2$", re.MULTILINE | re.DOTALL)
+
+
 def heredocs(script: str) -> dict[str, bytes]:
-    """What each `cat > DEST << 'END'` in a configure step writes, by DEST."""
-    found: dict[str, bytes] = {}
-    lines = script.splitlines(keepends=True)
-    i = 0
-    while i < len(lines):
-        words = lines[i].split()
-        if len(words) == 5 and words[0] == "cat" and words[1] == ">" and words[3] == "<<":
-            target, end = words[2], words[4].strip("'\"")
-            body = []
-            i += 1
-            while i < len(lines) and lines[i].rstrip("\n") != end:
-                body.append(lines[i])
-                i += 1
-            if target in HEREDOC_TARGETS:
-                found[HEREDOC_TARGETS[target]] = "".join(body).encode()
-        i += 1
-    return found
+    """What each heredoc in a configure step writes, by the destination it
+    names, for the destinations HEREDOC_TARGETS knows."""
+    return {
+        HEREDOC_TARGETS[found.group(1)]: found.group(3).encode()
+        for found in HEREDOC.finditer(script)
+        if found.group(1) in HEREDOC_TARGETS
+    }
+
+
+def _plistbuddy(command: str, path: str, plist: bytes | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([str(PLISTBUDDY), "-c", command, path], input=plist, capture_output=True)
+
+
+def _patched(plist: bytes, commands: tuple[str, ...]) -> bytes | None:
+    """PLIST as PlistBuddy leaves it after COMMANDS, or None if one fails."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "p.plist"
+        work.write_bytes(plist)
+        if any(_plistbuddy(command, str(work)).returncode for command in commands):
+            return None
+        return work.read_bytes()
+
+
+DROP_BIND = "Delete :EnvironmentVariables:OPENAVC_BIND"
+ADD_BOUND = "Add :ExitTimeOut integer 20"
+
+
+def _wrapper_edits(plist: bytes) -> list[tuple[str, ...]]:
+    """The edits a wrapper since v0.37.0 made to PLIST, alone and together, in
+    its order: OPENAVC_BIND=0.0.0.0 removed (v0.37.0 on), ExitTimeOut added
+    (v0.41.0 on)."""
+    bind = _plistbuddy("Print :EnvironmentVariables:OPENAVC_BIND", "/dev/stdin", plist)
+    has_bind = bind.returncode == 0 and bind.stdout.strip() == b"0.0.0.0"
+    needs_bound = _plistbuddy("Print :ExitTimeOut", "/dev/stdin", plist).returncode != 0
+    edits = [(DROP_BIND,)] if has_bind else []
+    if needs_bound:
+        edits += [(ADD_BOUND,), (DROP_BIND, ADD_BOUND)] if has_bind else [(ADD_BOUND,)]
+    return edits
 
 
 def plistbuddy_forms(plist: bytes) -> list[bytes]:
     """The forms a macOS wrapper since v0.37.0 could leave the installed
-    LaunchDaemon settings in: OPENAVC_BIND=0.0.0.0 removed, ExitTimeOut added,
-    or both, in the order the wrapper runs them."""
+    LaunchDaemon settings in (none where PlistBuddy is not, off a Mac)."""
     if not PLISTBUDDY.exists():
         return []
-    forms = []
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp) / "p.plist"
+    forms = (_patched(plist, edits) for edits in _wrapper_edits(plist))
+    return [form for form in forms if form is not None]
 
-        def run(*commands: str) -> bytes | None:
-            work.write_bytes(plist)
-            for command in commands:
-                done = subprocess.run([str(PLISTBUDDY), "-c", command, str(work)], capture_output=True)
-                if done.returncode != 0:
-                    return None
-            return work.read_bytes()
 
-        bind = subprocess.run(
-            [str(PLISTBUDDY), "-c", "Print :EnvironmentVariables:OPENAVC_BIND", "/dev/stdin"],
-            input=plist, capture_output=True,
-        )
-        has_bind = bind.returncode == 0 and bind.stdout.strip() == b"0.0.0.0"
-        timeout = subprocess.run(
-            [str(PLISTBUDDY), "-c", "Print :ExitTimeOut", "/dev/stdin"], input=plist, capture_output=True,
-        )
-        has_timeout = timeout.returncode == 0
-        drop = "Delete :EnvironmentVariables:OPENAVC_BIND"
-        add = "Add :ExitTimeOut integer 20"
-        candidates = []
-        if has_bind:
-            candidates.append((drop,))
-        if not has_timeout:
-            candidates.append((add,))
-            if has_bind:
-                candidates.append((drop, add))
-        for commands in candidates:
-            out = run(*commands)
-            if out is not None:
-                forms.append(out)
-    return forms
+def _versions_at(tag: str, contents: dict[str, bytes], inline: dict[str, bytes], source: str, dest: str) -> list[bytes]:
+    """What TAG shipped for DEST: its file (under today's path, else the one it
+    had before installer/host-files), else what the configure step wrote."""
+    for path in (source, EARLIER_FILES.get(dest)):
+        if path and f"{tag}:{path}" in contents:
+            return [contents[f"{tag}:{path}"]]
+    return [inline[dest]] if dest in inline else []
+
+
+def _tag_versions(tag: str, contents: dict[str, bytes], entries: list[tuple[str, str]]) -> dict[str, list[bytes]]:
+    configure = contents.get(f"{tag}:{CONFIGURE}")
+    inline = heredocs(configure.decode(errors="replace")) if configure else {}
+    found = {dest: _versions_at(tag, contents, inline, source, dest) for source, dest in entries}
+    if MAC_SERVER_PLIST in found:
+        found[MAC_SERVER_PLIST] += [form for data in found[MAC_SERVER_PLIST] for form in plistbuddy_forms(data)]
+    return found
 
 
 def history() -> dict[str, set[str]]:
-    """Every shipped version's SHA-256, by destination."""
+    """Every shipped version's SHA-256, by destination, and each source's now."""
     entries = manifest_entries()
-    wanted = {dest for _, dest in entries}
-    shipped: dict[str, set[str]] = {dest: set() for dest in wanted}
     tags = release_tags()
     paths = {CONFIGURE} | {p for source, dest in entries for p in (source, EARLIER_FILES.get(dest)) if p}
     contents = read_at_tags([f"{tag}:{path}" for tag in tags for path in sorted(paths)])
+    shipped = {dest: {sha256((REPO / source).read_bytes())} for source, dest in entries}
     for tag in tags:
-        configure = contents.get(f"{tag}:{CONFIGURE}")
-        inline = heredocs(configure.decode(errors="replace")) if configure else {}
-        for source, dest in entries:
-            versions = []
-            for path in (source, EARLIER_FILES.get(dest)):
-                if path and f"{tag}:{path}" in contents:
-                    versions.append(contents[f"{tag}:{path}"])
-                    break
-            if not versions and dest in inline:
-                versions.append(inline[dest])
-            if dest == MAC_SERVER_PLIST:
-                versions += [form for data in list(versions) for form in plistbuddy_forms(data)]
+        for dest, versions in _tag_versions(tag, contents, entries).items():
             shipped[dest].update(sha256(data) for data in versions)
-    for source, dest in entries:
-        shipped[dest].add(sha256((REPO / source).read_bytes()))
     return shipped
 
 
