@@ -20,6 +20,17 @@ function WarningCard({ title, children }: { title: string; children: ReactNode }
   );
 }
 
+/** Why an update the helper (or the Windows installer) set aside is not installed, and what happens next. */
+function deferredSentence(status: UpdateStatus | null): string {
+  const attempts = status?.deferred_attempts ?? 0;
+  const reason = status?.deferred_reason ?? "";
+  if (!status?.deferred_final) {
+    return "The last attempt stopped because it " + reason + ". It will try again the next time this system restarts.";
+  }
+  const stopped = attempts > 1 ? "It has stopped " + attempts + " times, most recently because it " : "It stopped because it ";
+  return stopped + reason + ". Nothing will try again on its own, so install it again once that is sorted out.";
+}
+
 /**
  * The cards that say this system is not running what was meant to be
  * installed. Everything else on the Updates page reads healthy in both cases.
@@ -29,17 +40,13 @@ export function UpdateWarnings({ status, currentVersion }: { status: UpdateStatu
   // so without this the box looks fine while running the version somebody
   // was trying to leave.
   const deferredVersion = status?.deferred_version ?? "";
-  const deferredAttempts = status?.deferred_attempts ?? 0;
-  const deferredReason = status?.deferred_reason ?? "";
   // Something other than an update put an older version on this system.
   const lastUpdateVersion = status?.last_update_version ?? "";
   return (
     <>
       {!!deferredVersion && (
         <WarningCard title={"Update to v" + deferredVersion + " has not been installed"}>
-          {status?.deferred_final
-            ? (deferredAttempts > 1 ? "It has stopped " + deferredAttempts + " times, most recently because it " : "It stopped because it ") + deferredReason + ". Nothing will try again on its own, so install it again once that is sorted out."
-            : "The last attempt stopped because it " + deferredReason + ". It will try again the next time this system restarts."}
+          {deferredSentence(status)}
         </WarningCard>
       )}
       {!!lastUpdateVersion && (

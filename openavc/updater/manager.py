@@ -34,6 +34,7 @@ from openavc.updater.checker import (
 )
 from openavc.updater import update_run
 from openavc.updater.history import note_an_older_version
+from openavc.updater.set_aside import read_set_aside
 from openavc.updater.platform import (
     DeploymentType,
     detect_deployment_type,
@@ -784,61 +785,15 @@ class UpdateManager:
     def _staged_path(self) -> Path:
         return self._data_dir / "staged-update.json"
 
-    def _deferred_path(self) -> Path:
-        return self._data_dir / "apply-update.retry"
-
     def get_deferred_update(self) -> dict[str, Any] | None:
-        """Return the update the root helper set aside to retry, if any.
-
-        The helper (update-helper.sh, or openavc-macos-run.sh on macOS; root,
-        before this process exists) defers an update that failed for a reason
-        about the box at that moment (a dependency sync or venv rebuild, a
-        swap that could not be made), so the next start tries again
-        instead of leaving the box on the version it was trying to leave. That
-        is invisible from here otherwise: the install still works, the server
-        reports healthy, and the only trace is a line in a boot log nobody
-        reads. Surfacing it is what makes an appliance stuck on its golden
-        baseline discoverable from the Updates page.
-
-        Read-only on purpose — the file is the helper's, and clearing it here
-        would cancel the retry it exists to schedule.
-
-        On Windows the installer writes it, for an update whose service it
-        could not set up (installer/setup.iss, RecordServiceFailure), and an
-        earlier installer run to get the system going again leaves it. There
-        a record for the version that runs or an earlier one is no update
-        still waiting, and is not reported.
-        """
+        """The update the root helper, or on Windows the installer, set aside
+        (``set_aside.read_set_aside``), or None."""
         if self._firmware_host:
             return None
-        path = self._deferred_path()
-        if not path.exists():
-            return None
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            log.warning("Could not read deferred-update record at %s; ignoring", path)
-            return None
-        if not isinstance(data, dict) or not data.get("to_version"):
-            return None
-        if self._deployment_type == DeploymentType.WINDOWS_INSTALLER and not still_an_update(
-            str(data["to_version"]), __version__,
-        ):
-            return None
-        try:
-            attempts = int(data.get("attempts", 0) or 0)
-        except (TypeError, ValueError):
-            attempts = 0
-        return {
-            "to_version": str(data.get("to_version", "")),
-            "attempts": attempts,
-            "reason": str(data.get("reason", "")),
-            # The helper owns the attempt ceiling and records whether it has
-            # been reached, so nothing here or in the IDE keeps a second copy
-            # of that number. An older record without the field predates the
-            # ceiling and is still going to be retried.
-            "final": bool(data.get("final", False)),
-        }
+        return read_set_aside(
+            self._data_dir, __version__,
+            by_installer=self._deployment_type == DeploymentType.WINDOWS_INSTALLER,
+        )
 
     def stage_update(
         self, target_version: str, update_url: str,
