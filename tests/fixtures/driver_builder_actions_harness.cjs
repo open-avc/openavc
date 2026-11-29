@@ -1,6 +1,7 @@
 "use strict";
-// Loads the real Driver Builder validator (validateDriver.ts) and the Actions
-// editor's pure helpers (actionsEditorHelpers.ts), bundled on the fly with the
+// Loads the real Driver Builder validator (validateDriver.ts), the Actions
+// editor's pure helpers (actionsEditorHelpers.ts) and the condition-block edit
+// helpers it shares with the IDE (shared/conditionBlockEdit.ts), bundled on the fly with the
 // esbuild already in openavc/web/programmer/node_modules, and exercises the
 // actions/quick_actions/web_ui rules: id and kind legality, command
 // resolution, visible_when conditions, URL placeholder coverage, and the
@@ -10,6 +11,7 @@ const path = require("path");
 
 const validatorPath = process.argv[2];
 const helpersPath = process.argv[3];
+const blockEditPath = process.argv[4];
 
 const esbuild = require("esbuild");
 const loadTs = (entry) => {
@@ -30,6 +32,7 @@ const loadTs = (entry) => {
 
 const V = loadTs(validatorPath);
 const H = loadTs(helpersPath);
+const B = loadTs(blockEditPath);
 
 const results = {};
 
@@ -220,7 +223,7 @@ const errorsOf = (issues) => issues.filter((i) => i.severity === "error");
 
 // --- helpers: extra-key preservation --------------------------------------
 {
-  const extras = H.extraKeys(
+  const extras = B.extraKeys(
     { key: "power", operator: "eq", value: 1, note: "hand-authored" },
     ["key", "operator", "value"],
   );

@@ -40,6 +40,7 @@ BUILDER_DIR = (
 )
 VALIDATOR = BUILDER_DIR / "validateDriver.ts"
 HELPERS = BUILDER_DIR / "actionsEditorHelpers.ts"
+BLOCK_EDIT = BUILDER_DIR.parent / "shared" / "conditionBlockEdit.ts"
 NODE_MODULES = OPENAVC_ROOT / "openavc" / "web" / "programmer" / "node_modules"
 ESBUILD_DIR = NODE_MODULES / "esbuild"
 
@@ -55,6 +56,8 @@ def _toolchain_reason() -> str | None:
         return "validateDriver.ts missing"
     if not HELPERS.is_file():
         return "actionsEditorHelpers.ts missing"
+    if not BLOCK_EDIT.is_file():
+        return "conditionBlockEdit.ts missing"
     return None
 
 
@@ -64,7 +67,7 @@ def actions_results() -> dict:
     if reason:
         gates.skip_or_fail(gates.NODE, reason)
     proc = subprocess.run(
-        ["node", str(HARNESS), str(VALIDATOR), str(HELPERS)],
+        ["node", str(HARNESS), str(VALIDATOR), str(HELPERS), str(BLOCK_EDIT)],
         capture_output=True,
         text=True,
         encoding="utf-8",
