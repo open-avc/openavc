@@ -46,6 +46,7 @@ from tests.simulated_parity import (
     differing,
     first_polls,
     poll_cycles,
+    replies_in,
     unasked_commands,
     watch_writes,
 )
@@ -114,12 +115,14 @@ async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(p
         assert not failed, (
             f"{path.name}: a response rule failed on its own simulator's reply: {failed[0]}"
         )
+        await replies_in(drv)
         kept = first_polls(drv, sim, definition, written)
         first = differing(drv, sim, definition, kept, written)
         assert not first, (
             f"{path.name}: after its first polls, the driver shows what its generated "
             f"simulator does not hold, as (driver, simulator): {first}"
         )
+        await drv.start_polling(_INTERVAL)
         # Each command goes out at the driver's own pace, and its reply is in
         # before the next; the polls after the last are whole cycles.
         settle = float(config.get("inter_command_delay") or 0) + 0.1
@@ -127,6 +130,7 @@ async def test_a_healthy_simulated_device_is_never_reported_and_reads_as_it_is(p
             await drv.send_command(name, {})
             await asyncio.sleep(settle)
         await poll_cycles(judged, _JUDGED_CYCLES, 60)
+        await replies_in(drv)
         assert compared(drv, definition, kept, written), (
             f"{path.name}: the driver read no variable its simulator holds in its terms"
         )

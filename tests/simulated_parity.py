@@ -69,6 +69,29 @@ async def poll_cycles(judged: list[bool], count: int, within: float) -> None:
     )
 
 
+async def replies_in(driver: Any, quiet: float = 0.3, within: float = 30.0) -> None:
+    """Stop polling, then wait until the replies to what the driver has sent
+    are in: no message framed for ``quiet`` seconds. A poll cycle is judged
+    when the next one starts, which can come long before a device that
+    answers each line in turn has answered a burst (the lines a driver sends
+    on connect), so the cycles counted do not prove the replies are in. A
+    device that keeps pushing is waited on for ``within`` seconds at most.
+    The caller starts polling again if it polls on."""
+    await driver.stop_polling()
+    if driver._framed_count() is None:
+        return
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    last, since = driver._framed_count(), loop.time()
+    while loop.time() < deadline:
+        await asyncio.sleep(0.05)
+        framed = driver._framed_count()
+        if framed != last:
+            last, since = framed, loop.time()
+        elif loop.time() - since >= quiet:
+            return
+
+
 def hand_written(definition: dict[str, Any]) -> bool:
     """Whether the ``simulator:`` section writes command handlers of its own."""
     section = definition.get("simulator")
