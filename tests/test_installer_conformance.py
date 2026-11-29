@@ -10,9 +10,11 @@ their own, and these tests hold them to what the library decides:
   installer in the data folder's update-cache, which a rollback runs again;
 - what the server left for its next start (an update staged or set aside to
   try again, a rollback) is dropped once a release is in place, so that start
-  cannot put an older release over it or roll it back. Windows has none: its
-  update and rollback run an installer, never an instruction;
-- the data folder is the system's, and neither installer deletes from it.
+  cannot put an older release over it or roll it back. On Windows an update
+  and a rollback run an installer, never an instruction, and the one such
+  record is the installer's own: an update whose service it could not set up;
+- the data folder is the system's, and neither installer deletes from it
+  beyond those records.
 
 Both lay the release over the old copy where the library unpacks it into a
 fresh folder, so a file a release removed stays unless the installer deletes
@@ -324,11 +326,11 @@ def _code_routine(name: str) -> str:
 def _service_data_dir() -> str:
     """The data folder the installer gives the service (install-service.bat's
     second argument), which the server's rollback reads update-cache from."""
-    found = re.search(
-        r'^Filename: "\{app\}\\install-service\.bat"; Parameters: """\{app\}"" ""([^"]+)""";',
-        _iss_section("Run"), re.M,
-    )
-    assert found, "setup.iss's [Run] no longer passes install-service.bat a data folder this can read"
+    found = re.search(r"^  ServiceDataDir = '([^']+)';$", SETUP_ISS.read_text(encoding="utf-8"), re.M)
+    set_up = _code_routine("SetUpService")
+    assert found and "DataDir := ExpandConstant(ServiceDataDir);" in set_up and (
+        "RunServiceScript('install-service.bat', AddQuotes(App) + ' ' + AddQuotes(DataDir));" in set_up
+    ), "setup.iss no longer passes install-service.bat a data folder this can read"
     return found.group(1)
 
 
@@ -359,7 +361,11 @@ def test_every_windows_install_caches_itself_where_rollback_finds_it(tmp_path):
     )
 
 
-def test_the_windows_installer_deletes_nothing_in_the_data_folder():
+def test_the_windows_installer_deletes_nothing_in_the_data_folder_but_its_own_record():
+    """The one file it deletes there is the record of a service it could not
+    set up, which only an installer writes on Windows: an instruction the next
+    start reads, dropped once a release is in place, as the library's
+    drop_instructions drops the rest (test_windows_service_setup.py)."""
     data_dir = _service_data_dir()
     for section in ("InstallDelete", "UninstallDelete"):
         try:
@@ -369,11 +375,18 @@ def test_the_windows_installer_deletes_nothing_in_the_data_folder():
         assert data_dir.split("\\")[0] not in entries, (
             f"setup.iss's [{section}] deletes in {data_dir}"
         )
-    deleting = re.compile(r"\b(?:DelTree|DeleteFile|RemoveDir)\(")
     text = SETUP_ISS.read_text(encoding="utf-8")
+    record = re.search(r"^  ServiceRecordName = '([^']+)';$", text, re.M)
+    assert record and record.group(1) in INSTRUCTIONS
+    deleting = re.compile(r"\b(?:DelTree|DeleteFile|RemoveDir)\(([^;]*)\);")
     code = text[text.index("[Code]"):]
     for routine in re.finditer(r"^(?:procedure|function) (\w+).*?^end;$", code, re.M | re.S):
-        if data_dir.split("\\")[0] in routine.group(0):
-            assert not deleting.search(routine.group(0)), (
-                f"{routine.group(1)} reaches into {data_dir} and deletes"
+        name, body = routine.group(1), routine.group(0)
+        for target in deleting.findall(body):
+            if name == "DropServiceRecord":
+                assert target == "DataDir + '\\' + ServiceRecordName", target
+                continue
+            assert not any(word in body for word in (data_dir.split("\\")[0], "ServiceDataDir", "DataDir")), (
+                f"{name} reaches into {data_dir} and deletes"
             )
+    assert "DropServiceRecord(DataDir);" in _code_routine("SetUpService")

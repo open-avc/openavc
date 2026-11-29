@@ -115,14 +115,12 @@ Name: "{group}\Uninstall OpenAVC"; Filename: "{uninstallexe}"; Components: short
 Name: "{commonstartup}\OpenAVC Tray"; Filename: "{app}\openavc-tray.exe"; Components: tray
 
 [Run]
-; Install the service, put back the variables an administrator set on the
-; previous one, then start it (mandatory)
-Filename: "{app}\install-service.bat"; Parameters: """{app}"" ""{commonappdata}\OpenAVC"""; Flags: runhidden waituntilterminated; StatusMsg: "Installing OpenAVC service..."; BeforeInstall: RememberServiceEnvironment; AfterInstall: KeepAdministratorEnvironment
-Filename: "{app}\start-service.bat"; Parameters: """{app}"""; Flags: runhidden waituntilterminated; StatusMsg: "Starting OpenAVC service..."
+; The service is installed and started by SetUpService below, which reads
+; what each step answered.
 ; Launch tray app (a silent install that stopped it starts it again: StartTray below)
 Filename: "{app}\openavc-tray.exe"; Flags: nowait postinstall skipifsilent; Components: tray; Description: "Launch OpenAVC system tray"
-; Open Programmer IDE in browser
-Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Description: "Open Programmer IDE in browser"
+; Open Programmer IDE in browser, when the service was set up
+Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Description: "Open Programmer IDE in browser"; Check: ServiceIsSetUp
 
 [UninstallRun]
 ; Stop and remove service
@@ -531,6 +529,134 @@ begin
     MergeServiceEnvironment(PreviousServiceEnvironment, Fresh));
 end;
 
+// Setting up the service.
+//
+// install-service.bat removes the previous service and creates this one,
+// the administrator's variables are put back on it (above), and
+// start-service.bat starts it. They run from here, first in the post-install
+// step (where the Run section's programs ran, once the files are in place),
+// because Setup ignores the exit code of a program that section starts. When
+// the service was not set up, OpenAVC is not running:
+// - an install run by hand says so in a message, and its Finish page offers
+//   no link to the server (ServiceIsSetUp);
+// - Setup exits with ServiceNotSetUpExitCode, which a deployment tool that
+//   runs it silently reads as a failed install (GetCustomSetupExitCode);
+// - the failure is recorded as an update that did not apply and will not be
+//   tried again: apply-update.retry, the record installer/apply-lib.sh writes
+//   on Linux and the Mac, which the next start reads
+//   (UpdateManager.get_deferred_update in openavc/updater/manager.py). If an
+//   earlier version is started instead, its Updates page says this one was
+//   not installed, and why.
+// A release this installer puts in place drops that record first, as
+// apply-lib.sh's drop_instructions does: only an installer writes it here.
+const
+  ServiceDataDir = '{commonappdata}\OpenAVC';
+  ServiceRecordName = 'apply-update.retry';
+  // install-service.bat's exit code when Windows was still removing the
+  // previous service; any other is reported as the service not set up.
+  ServiceStillBeingRemoved = 2;
+  ServiceNotStarted = 3;
+  // Setup's own codes are 1 to 8.
+  ServiceNotSetUpExitCode = 9;
+
+var
+  // 0 while the service is set up, else the code of the step that failed.
+  ServiceFailure: Integer;
+
+// Why the service was not set up, as the update record gives it. The Updates
+// page reads it after "because it".
+function ServiceFailureReason(Code: Integer): String;
+begin
+  if Code = ServiceStillBeingRemoved then
+    Result := 'could not set up the OpenAVC Windows service while Windows was still removing the previous one'
+  else
+    Result := 'could not set up the OpenAVC Windows service';
+end;
+
+function ServiceFailureMessage(Code: Integer): String;
+begin
+  Result := 'OpenAVC was installed, but its Windows service could not be set up, so OpenAVC is not running.' + #13#10#13#10;
+  if Code = ServiceStillBeingRemoved then
+    Result := Result + 'Windows was still removing the previous OpenAVC service. ' +
+      'Close the Services window if it is open, then run this installer again.'
+  else
+    Result := Result + 'Run this installer again. If this message comes back, ' +
+      'restart the computer and run the installer once more.';
+end;
+
+// The record of an update that did not apply, in the shape
+// UpdateManager.get_deferred_update reads; never made where no data folder is
+// (a first install, with nothing earlier to start). SaveStringToFile writes
+// the system code page: a version and the reasons above are ASCII.
+procedure RecordServiceFailure(const DataDir, Version: String; Code: Integer);
+begin
+  if not DirExists(DataDir) then
+    Exit;
+  SaveStringToFile(DataDir + '\' + ServiceRecordName,
+    '{"to_version": "' + Version + '", "attempts": 1, "reason": "' +
+    ServiceFailureReason(Code) + '", "final": true}', False);
+end;
+
+procedure DropServiceRecord(const DataDir: String);
+begin
+  DeleteFile(DataDir + '\' + ServiceRecordName);
+end;
+
+procedure ServiceNotSetUp(const DataDir: String; Code: Integer);
+begin
+  ServiceFailure := Code;
+  Log(Format('The OpenAVC service was not set up (step code %d)', [Code]));
+  RecordServiceFailure(DataDir, '{#MyAppVersion}', Code);
+  if not WizardSilent() then
+    MsgBox(ServiceFailureMessage(Code), mbCriticalError, MB_OK);
+end;
+
+// A service script's exit code, or -1 when it could not be run.
+function RunServiceScript(const Script, Parameters: String): Integer;
+var
+  ResultCode: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\') + Script, Parameters, '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode) then
+    ResultCode := -1;
+  Result := ResultCode;
+end;
+
+procedure SetUpService();
+var
+  App, DataDir: String;
+  Code: Integer;
+begin
+  App := ExpandConstant('{app}');
+  DataDir := ExpandConstant(ServiceDataDir);
+  DropServiceRecord(DataDir);
+  WizardForm.StatusLabel.Caption := 'Installing OpenAVC service...';
+  RememberServiceEnvironment();
+  Code := RunServiceScript('install-service.bat', AddQuotes(App) + ' ' + AddQuotes(DataDir));
+  if Code <> 0 then
+  begin
+    ServiceNotSetUp(DataDir, Code);
+    Exit;
+  end;
+  KeepAdministratorEnvironment();
+  WizardForm.StatusLabel.Caption := 'Starting OpenAVC service...';
+  if RunServiceScript('start-service.bat', AddQuotes(App)) <> 0 then
+    ServiceNotSetUp(DataDir, ServiceNotStarted);
+end;
+
+function ServiceIsSetUp(): Boolean;
+begin
+  Result := ServiceFailure = 0;
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  if ServiceFailure <> 0 then
+    Result := ServiceNotSetUpExitCode
+  else
+    Result := 0;
+end;
+
 // The starter project is put in place by the server's first start, never
 // here: a reinstall over a system whose project file went missing must leave
 // the server to start the project's newest backup instead.
@@ -554,6 +680,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    SetUpService();
     AddFirewallRule();
     CacheInstallerForRollback();
   end;

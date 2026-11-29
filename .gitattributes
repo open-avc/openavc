@@ -11,3 +11,8 @@ openavc/web/programmer/src/components/ui-builder/spriteIconNames.ts text eol=lf
 # Copied into the Docker image and run by /bin/sh: a Windows checkout that
 # gave it CRLF endings would build an image whose server never starts.
 installer/docker-start.sh text eol=lf
+
+# Run by cmd.exe, which can miss a goto's label in a batch file with Unix
+# line endings: every checkout the Windows installer is built from gets
+# Windows ones.
+installer/*.bat text eol=crlf

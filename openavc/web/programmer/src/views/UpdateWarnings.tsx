@@ -38,7 +38,7 @@ export function UpdateWarnings({ status, currentVersion }: { status: UpdateStatu
       {!!deferredVersion && (
         <WarningCard title={"Update to v" + deferredVersion + " has not been installed"}>
           {status?.deferred_final
-            ? "It has stopped " + deferredAttempts + " times, most recently because it " + deferredReason + ". Nothing will try again on its own, so install it again once that is sorted out."
+            ? (deferredAttempts > 1 ? "It has stopped " + deferredAttempts + " times, most recently because it " : "It stopped because it ") + deferredReason + ". Nothing will try again on its own, so install it again once that is sorted out."
             : "The last attempt stopped because it " + deferredReason + ". It will try again the next time this system restarts."}
         </WarningCard>
       )}

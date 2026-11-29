@@ -293,6 +293,25 @@ describe("UpdatesView deferred update", () => {
     expect(screen.getByText(/stopped 3 times/)).toBeInTheDocument();
   });
 
+  it("says once plainly, for an update tried a single time", async () => {
+    // The Windows installer records an update whose service it could not set up this way.
+    statusWith({
+      deferred_version: "0.25.0",
+      deferred_attempts: 1,
+      deferred_reason: "could not set up the OpenAVC Windows service",
+      deferred_final: true,
+    });
+
+    render(<UpdatesView />);
+
+    expect(
+      await screen.findByText(
+        "It stopped because it could not set up the OpenAVC Windows service. Nothing will try again on its own, so install it again once that is sorted out.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/1 times/)).not.toBeInTheDocument();
+  });
+
   it("does not call the box up to date while an update is sitting undone", async () => {
     statusWith({
       deferred_version: "0.25.0",

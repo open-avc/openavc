@@ -1,15 +1,19 @@
 @echo off
 REM Start the OpenAVC service and wait briefly for it to accept connections.
-REM Called by the Inno Setup installer after install-service.bat, once the
-REM installer has put back the environment an administrator set on the
-REM previous service, so the server starts with it.
+REM Run by the Inno Setup installer after install-service.bat (SetUpService in
+REM setup.iss), once the installer has put back the environment an
+REM administrator set on the previous service, so the server starts with it.
 REM
 REM Arguments:
 REM   %1 = Install directory (e.g., C:\Program Files\OpenAVC)
+REM
+REM Exits 2 when there is no OpenAVC service to start, and 0 otherwise.
 
 set INSTALL_DIR=%~1
 
 "%INSTALL_DIR%\nssm.exe" start OpenAVC
+"%SystemRoot%\System32\sc.exe" query OpenAVC >nul 2>&1
+if errorlevel 1060 if not errorlevel 1061 goto openavc_no_service
 
 REM Wait briefly for the server to actually accept connections.
 REM
@@ -57,12 +61,20 @@ REM this line against netstat rows of each kind.
 set OPENAVC_WAIT_TRIES=20
 :openavc_wait_loop
 netstat -an | findstr /r /c:" 0\.0\.0\.0:8080 " /c:" 127\.0\.0\.1:8080  *0\.0\.0\.0:0 " >nul 2>&1
-if not errorlevel 1 goto openavc_wait_done
+if not errorlevel 1 goto openavc_answered
 set /a OPENAVC_WAIT_TRIES-=1
-if %OPENAVC_WAIT_TRIES% LEQ 0 goto openavc_wait_done
+if %OPENAVC_WAIT_TRIES% LEQ 0 goto openavc_not_answered
 ping -n 2 127.0.0.1 >nul 2>&1
 goto openavc_wait_loop
-:openavc_wait_done
 
+:openavc_not_answered
+echo OpenAVC service start requested; nothing answered on port 8080 within 20 seconds.
+exit /b 0
+
+:openavc_answered
 echo OpenAVC service started.
 exit /b 0
+
+:openavc_no_service
+1>&2 echo The OpenAVC service was not started: it is not installed.
+exit /b 2

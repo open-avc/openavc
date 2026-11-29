@@ -1,0 +1,395 @@
+"""The Windows installer sets up the OpenAVC service, or says that it did not.
+
+install-service.bat removes the previous service and creates this one through
+NSSM. Windows deletes a removed service only once nothing holds it open (the
+Services window, or Windows itself just after the service stopped), and until
+then creating one of the same name fails ("marked for deletion"). The script
+waits for the old service to be gone, for a bounded time, checks every step,
+and when the service was not set up it prints why and exits non-zero; it says
+the service was installed only when it was.
+
+Setup ignores the exit code of a program its [Run] section starts, so setup.iss
+runs both service scripts from its [Code] (SetUpService) and reads their
+results. When the service was not set up, an install run by hand says so and
+offers no link to a server that is not running, a silent install (an update, or
+a deployment tool) exits with ServiceNotSetUpExitCode, and the failure is
+recorded where the next start reads why an update did not apply
+(apply-update.retry, UpdateManager.get_deferred_update), so a system started
+on an earlier version says on its Updates page why this one is not installed.
+
+The first tests read the files, on every platform. The record's round trip
+compiles the installer's own [Code] (Windows and Inno Setup, no elevation). The
+last tests run the script against Windows' service manager under a service
+name of their own, with only that name changed in it; they need an elevated
+Windows shell, which CI's Windows leg is (the HOST_FIREWALL gate).
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+
+from openavc.updater import update_run
+from openavc.updater.manager import UpdateManager
+from tests import gates, inno_harness
+from tests.test_installer_keeps_admin_settings import _commands, _procedure, _section
+
+INSTALLER = inno_harness.SETUP_ISS.parent
+INSTALL_SERVICE_BAT = INSTALLER / "install-service.bat"
+START_SERVICE_BAT = INSTALLER / "start-service.bat"
+SECURE_BAT = INSTALLER / "secure-data-dir.bat"
+NSSM = INSTALLER / "nssm.exe"
+
+# install-service.bat's exit code when Windows was still removing the previous
+# service (setup.iss's ServiceStillBeingRemoved).
+STILL_BEING_REMOVED = 2
+
+
+def _setup_iss() -> str:
+    return inno_harness.SETUP_ISS.read_text(encoding="utf-8")
+
+
+def _install_service_lines() -> list[str]:
+    return _commands(INSTALL_SERVICE_BAT.read_text(encoding="utf-8"))
+
+
+# -- the installer reads what the service scripts answered --------------------
+
+
+def test_no_run_entry_starts_a_service_script():
+    """Setup does not read the exit code of a program [Run] starts."""
+    for line in _section(_setup_iss(), "Run"):
+        assert "install-service.bat" not in line and "start-service.bat" not in line, line
+
+
+def test_the_installer_sets_up_the_service_once_the_files_are_in_place():
+    post_install = re.search(
+        r"if CurStep = ssPostInstall then\s*begin(.*?)end;",
+        _procedure(_setup_iss(), "procedure CurStepChanged("), re.S,
+    )
+    assert post_install, "CurStepChanged no longer reads as this expects"
+    steps = post_install.group(1)
+    assert "SetUpService();" in steps
+    # Where the [Run] entries ran: before the post-install step's own work.
+    assert steps.index("SetUpService();") < steps.index("AddFirewallRule();")
+
+
+def test_a_service_that_was_not_installed_is_not_started():
+    """The order of the steps is test_installer_keeps_admin_settings.py's."""
+    body = _procedure(_setup_iss(), "procedure SetUpService(")
+    install = body[body.index("'install-service.bat'"):body.index("KeepAdministratorEnvironment();")]
+    assert "Code <> 0 then" in install and "ServiceNotSetUp(DataDir, Code);" in install and "Exit;" in install, (
+        "a failed install-service.bat no longer stops the service being started"
+    )
+    start = body[body.index("'start-service.bat'"):]
+    assert "<> 0 then" in start and "ServiceNotSetUp(" in start
+
+
+def test_a_service_that_was_not_set_up_gets_no_link_to_the_server():
+    browser = [line for line in _section(_setup_iss(), "Run") if "localhost:8080/programmer" in line]
+    assert len(browser) == 1
+    assert "Check: ServiceIsSetUp" in browser[0]
+
+
+# -- install-service.bat -------------------------------------------------------
+
+
+def test_the_script_says_the_service_was_installed_only_at_its_end():
+    lines = _install_service_lines()
+    installed = [i for i, line in enumerate(lines) if line == "echo OpenAVC service installed."]
+    assert len(installed) == 1
+    assert lines[installed[0] + 1] == "exit /b 0"
+    # Every other way out is a failure, with its reason printed first.
+    exits = [i for i, line in enumerate(lines) if line.lower().startswith("exit /b")]
+    for i in exits:
+        if i == installed[0] + 1:
+            continue
+        assert lines[i] != "exit /b 0", f"a failure exits 0: {lines[i - 1]}"
+        assert any("echo The OpenAVC service was not installed" in line for line in lines[i - 3:i]), (
+            f"a failure exits with no reason printed: {lines[i]}"
+        )
+
+
+def test_every_step_that_makes_the_service_is_checked():
+    lines = _install_service_lines()
+    for i, line in enumerate(lines):
+        if re.match(r'^"%INSTALL_DIR%\\nssm\.exe" (install|set) OpenAVC ', line):
+            assert lines[i + 1].startswith("if errorlevel 1 goto openavc_"), (
+                f"nothing checks: {line}"
+            )
+
+
+def test_the_script_waits_until_windows_has_removed_the_previous_service():
+    """Asked of Windows (sc's 1060, no such service, in every language), never
+    of nssm's exit code alone, which is 0 for some refusals."""
+    lines = _install_service_lines()
+    remove = lines.index('"%INSTALL_DIR%\\nssm.exe" remove OpenAVC confirm >nul 2>&1')
+    query = '"%SystemRoot%\\System32\\sc.exe" query OpenAVC >nul 2>&1'
+    assert lines[remove + 1] == query
+    assert "1060" in lines[remove + 2] and "1061" in lines[remove + 3]
+    tries = next(line for line in lines if line.startswith("set OPENAVC_TRIES="))
+    assert 10 <= int(tries.split("=")[1]) <= 60, "the wait is not bounded to under a minute"
+
+
+def test_start_service_says_started_only_when_the_server_answered():
+    lines = _commands(START_SERVICE_BAT.read_text(encoding="utf-8"))
+    started = lines.index("echo OpenAVC service started.")
+    assert lines[started - 1] == ":openavc_answered"
+    assert lines[started + 1] == "exit /b 0"
+
+
+# -- the record the next start reads, through the installer's own code --------
+
+
+def _code_host_reason() -> str | None:
+    if not sys.platform.startswith("win"):
+        return "this is not Windows"
+    if not inno_harness.iscc():
+        return "Inno Setup (iscc) is not installed"
+    return None
+
+
+@pytest.fixture(scope="module")
+def run_code(tmp_path_factory):
+    """Run lines of Pascal with the installer's [Code] in reach."""
+    gates.skip_or_fail(gates.HOST_FIREWALL, _code_host_reason())
+    folder = tmp_path_factory.mktemp("service_code")
+    count = 0
+
+    def run(body: list[str]) -> None:
+        nonlocal count
+        count += 1
+        exe = inno_harness.build(
+            inno_harness.code_harness(_setup_iss(), f"OpenAVC service check {count}", body, run_as_invoker=True),
+            folder, f"service_check_{count}",
+        )
+        inno_harness.run(exe)
+
+    return run
+
+
+def _pascal(path: Path) -> str:
+    return "'" + str(path).replace("'", "''") + "'"
+
+
+def test_a_service_that_was_not_set_up_is_what_the_next_start_reads(run_code, tmp_path):
+    data = tmp_path / "OpenAVC"
+    data.mkdir()
+
+    run_code([f"RecordServiceFailure({_pascal(data)}, '0.41.0', {STILL_BEING_REMOVED});"])
+
+    deferred = UpdateManager(state_store=None, data_dir=data).get_deferred_update()
+    reason = "could not set up the OpenAVC Windows service while Windows was still removing the previous one"
+    assert deferred == {"to_version": "0.41.0", "attempts": 1, "reason": reason, "final": True}
+
+    # An update to 0.41.0 whose installer could not set up the service, on a
+    # system started on 0.40.0 again: its history row says why.
+    run = update_run.UpdateRun("0.41.0", update_run.CHECKED, step=update_run.RESTARTING, from_version="0.40.0")
+    settled = update_run.settle(run, "0.40.0", deferred)
+    assert (settled.end, settled.error) == (
+        update_run.FAILED, f"Update did not apply ({reason}); install v0.41.0 again once that is fixed",
+    )
+
+
+def test_any_other_service_failure_gives_the_plain_reason(run_code, tmp_path):
+    data = tmp_path / "OpenAVC"
+    data.mkdir()
+    run_code([f"RecordServiceFailure({_pascal(data)}, '0.41.0', 3);"])
+    deferred = UpdateManager(state_store=None, data_dir=data).get_deferred_update()
+    assert deferred["reason"] == "could not set up the OpenAVC Windows service"
+
+
+def test_a_first_install_leaves_no_record_where_no_data_folder_is(run_code, tmp_path):
+    """Nothing earlier is there to start, and the folder would be made
+    before the script that locks it ran."""
+    data = tmp_path / "OpenAVC"
+    run_code([f"RecordServiceFailure({_pascal(data)}, '0.41.0', 3);"])
+    assert not data.exists()
+
+
+def test_a_release_put_in_place_drops_the_record(run_code, tmp_path):
+    data = tmp_path / "OpenAVC"
+    data.mkdir()
+    (data / "apply-update.retry").write_text("{}", encoding="utf-8")
+    run_code([f"DropServiceRecord({_pascal(data)});"])
+    assert not (data / "apply-update.retry").exists()
+
+
+def test_setup_exits_non_zero_once_the_service_was_not_set_up(run_code, tmp_path):
+    answers = tmp_path / "answers.txt"
+    answer = (
+        f"SaveStringToFile({_pascal(answers)}, IntToStr(GetCustomSetupExitCode()) + ' '"
+        " + IntToStr(Ord(ServiceIsSetUp())) + ' ', True);"
+    )
+    run_code([answer, "ServiceFailure := 3;", answer])
+    before_code, before_linked, after_code, after_linked = answers.read_text(encoding="ascii").split()
+    assert (before_code, before_linked) == ("0", "1")
+    assert after_linked == "0", "the Finish page still offers the link to a server that is not running"
+    assert after_code not in ("0", "1", "2", "3", "4", "5", "6", "7", "8"), (
+        "0 is success, and Setup's own exit codes say other things"
+    )
+
+
+# -- the script against Windows' service manager -------------------------------
+
+SC_MANAGER_CONNECT = 0x0001
+SERVICE_QUERY_STATUS = 0x0004
+DOES_NOT_EXIST = 1060
+
+
+def _elevated_reason() -> str | None:
+    if not sys.platform.startswith("win"):
+        return "this is not Windows"
+    try:
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            return "this process is not elevated"
+    except (AttributeError, OSError) as exc:
+        return f"elevation could not be checked ({exc})"
+    return None
+
+
+def _sc_query(name: str) -> int:
+    return subprocess.run(
+        [os.path.join(os.environ["SystemRoot"], "System32", "sc.exe"), "query", name],
+        capture_output=True, timeout=30,
+    ).returncode
+
+
+class _Hold:
+    """A handle on a service, which keeps Windows from deleting it once it is
+    removed: what an open Services window does."""
+
+    def __init__(self, name: str):
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi.OpenSCManagerW.restype = ctypes.c_void_p
+        advapi.OpenSCManagerW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi.OpenServiceW.restype = ctypes.c_void_p
+        advapi.OpenServiceW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi.CloseServiceHandle.argtypes = [ctypes.c_void_p]
+        self._advapi = advapi
+        self._manager = advapi.OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+        assert self._manager, ctypes.WinError(ctypes.get_last_error())
+        self._service = advapi.OpenServiceW(self._manager, name, SERVICE_QUERY_STATUS)
+        assert self._service, ctypes.WinError(ctypes.get_last_error())
+
+    def release(self) -> None:
+        if self._service:
+            self._advapi.CloseServiceHandle(self._service)
+            self._service = None
+        if self._manager:
+            self._advapi.CloseServiceHandle(self._manager)
+            self._manager = None
+
+
+@pytest.fixture
+def service(tmp_path):
+    """An install folder holding install-service.bat with only the service's
+    name changed, so the test never touches an OpenAVC service on this
+    computer; yields (run the script, the name). Spaces and parentheses in
+    the folder, as in Program Files (x86)."""
+    gates.skip_or_fail(gates.HOST_FIREWALL, _elevated_reason())
+    name = f"OpenAVCTest{uuid.uuid4().hex[:8]}"
+    install = tmp_path / "Open AVC (x86)"
+    install.mkdir()
+    text = INSTALL_SERVICE_BAT.read_text(encoding="utf-8")
+    renamed, count = re.subn(r'(\.exe" \w+ )OpenAVC\b', rf"\g<1>{name}", text)
+    assert count and not re.search(r'\.exe" \w+ OpenAVC\b', renamed)
+    (install / "install-service.bat").write_text(renamed, encoding="utf-8")
+    shutil.copy2(SECURE_BAT, install / "secure-data-dir.bat")
+    shutil.copy2(NSSM, install / "nssm.exe")
+    # The program the service would run; never started here.
+    shutil.copy2(NSSM, install / "openavc-server.exe")
+    data = tmp_path / "data"
+    script = install / "install-service.bat"
+
+    def run() -> subprocess.CompletedProcess:
+        return subprocess.run(
+            f'cmd /d /s /c ""{script}" "{install}" "{data}""',
+            capture_output=True, text=True, errors="replace", timeout=180,
+        )
+
+    yield run, name
+    subprocess.run([str(NSSM), "remove", name, "confirm"], capture_output=True, timeout=60)
+    for _ in range(30):
+        if _sc_query(name) == DOES_NOT_EXIST:
+            break
+        time.sleep(1)
+
+
+def _app_exit_42(name: str) -> str:
+    import winreg
+
+    key = rf"SYSTEM\CurrentControlSet\Services\{name}\Parameters\AppExit"
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as opened:
+        return winreg.QueryValueEx(opened, "42")[0]
+
+
+def test_the_script_installs_the_service_and_writes_every_setting(service):
+    run, name = service
+    done = run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "OpenAVC service installed." in done.stdout
+    assert _sc_query(name) == 0
+    assert _app_exit_42(name) == "Exit"
+
+    # An update over it, with nothing holding it open.
+    again = run()
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert _app_exit_42(name) == "Exit"
+
+
+def test_a_reinstall_waits_for_windows_to_finish_removing_the_previous_service(service):
+    run, name = service
+    assert run().returncode == 0
+    hold = _Hold(name)
+    released = threading.Timer(4, hold.release)
+    released.start()
+    try:
+        started = time.monotonic()
+        done = run()
+        took = time.monotonic() - started
+    finally:
+        released.cancel()
+        hold.release()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "OpenAVC service installed." in done.stdout
+    assert took >= 3, "the reinstall did not wait: the previous service was never held"
+    assert _sc_query(name) == 0
+    assert _app_exit_42(name) == "Exit"
+
+
+def test_a_service_windows_never_finishes_removing_fails_the_install_and_says_so(service):
+    run, name = service
+    assert run().returncode == 0
+    hold = _Hold(name)
+    try:
+        done = run()
+    finally:
+        hold.release()
+    assert done.returncode == STILL_BEING_REMOVED, done.stdout + done.stderr
+    assert "installed." not in done.stdout
+    assert "Windows was still removing the previous one" in done.stderr
+    for _ in range(30):
+        if _sc_query(name) == DOES_NOT_EXIST:
+            break
+        time.sleep(1)
+    assert _sc_query(name) == DOES_NOT_EXIST, "the previous service outlived its last handle"
+
+
+def test_the_record_is_written_in_ascii():
+    """SaveStringToFile writes the system code page, so what the record says
+    reads the same in every one only while it is ASCII; a version is."""
+    body = _procedure(_setup_iss(), "procedure RecordServiceFailure(")
+    reasons = _procedure(_setup_iss(), "function ServiceFailureReason(")
+    for text in re.findall(r"'([^']*)'", body + reasons):
+        assert text.isascii(), text

@@ -79,16 +79,25 @@ def _environment_line() -> str:
 
 
 def test_the_service_is_started_only_after_its_environment_is_put_back():
-    run = _section(_setup_iss(), "Run")
-    install = next(i for i, line in enumerate(run) if "install-service.bat" in line)
-    start = next(i for i, line in enumerate(run) if "start-service.bat" in line)
-    assert install < start
-    assert "BeforeInstall: RememberServiceEnvironment" in run[install]
-    assert "AfterInstall: KeepAdministratorEnvironment" in run[install]
-    for line in (run[install], run[start]):
-        assert "waituntilterminated" in line
-        for gate in ("Components:", "Tasks:", "Check:"):
-            assert gate not in line, f"a service step is gated: {line}"
+    """SetUpService runs the two scripts (test_windows_service_setup.py has
+    why from there), at every install, gated on nothing."""
+    body = _procedure(_setup_iss(), "procedure SetUpService(")
+    order = [
+        body.index("RememberServiceEnvironment();"),
+        body.index("'install-service.bat'"),
+        body.index("KeepAdministratorEnvironment();"),
+        body.index("'start-service.bat'"),
+    ]
+    assert order == sorted(order), body
+    assert "ewWaitUntilTerminated" in _procedure(_setup_iss(), "function RunServiceScript(")
+    post_install = re.search(
+        r"if CurStep = ssPostInstall then\s*begin(.*?)end;",
+        _procedure(_setup_iss(), "procedure CurStepChanged("), re.S,
+    )
+    assert post_install and "  SetUpService();" in post_install.group(1), (
+        "the service is no longer set up at every install"
+    )
+    assert "if " not in post_install.group(1).split("SetUpService();")[0], "the service step is gated"
 
 
 def test_only_start_service_starts_the_service():
