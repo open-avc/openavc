@@ -319,7 +319,7 @@ describe("validateProject: the state a control shows", () => {
     expect(checked(project({ elements: [el] }))).toEqual([]);
   });
 
-  it("names an unknown device in a visibility condition, one, all or any", () => {
+  it("names an unknown device in a visibility condition, one, all, any, both or a key beside a group", () => {
     const one = { id: "l1", type: "label", text: "T", bindings: { show: { visible_when: { key: "device.ghost.power", equals: true } } } };
     const all = {
       id: "l2", type: "label", text: "T",
@@ -330,7 +330,11 @@ describe("validateProject: the state a control shows", () => {
       id: "l4", type: "label", text: "T",
       bindings: { show: { visible_when: { all: [{ key: "device.from_all.x" }], any: [{ key: "device.from_any.x" }] } } },
     };
-    const said = checked(project({ elements: [one, all, any, both] }));
+    const beside = {
+      id: "l5", type: "label", text: "T",
+      bindings: { show: { visible_when: { key: "device.beside.x", any: [{ key: "device.amp.x" }, { key: "device.g5.x" }] } } },
+    };
+    const said = checked(project({ elements: [one, all, any, both, beside] }));
     const visibility = (id: string, device: string) => ({
       severity: "warning",
       message: `Visibility condition references unknown device "${device}"`,
@@ -342,6 +346,9 @@ describe("validateProject: the state a control shows", () => {
       visibility("l2", "g2"),
       visibility("l3", "g3"),
       visibility("l4", "from_all"),
+      visibility("l4", "from_any"),
+      visibility("l5", "beside"),
+      visibility("l5", "g5"),
     ]);
   });
 });

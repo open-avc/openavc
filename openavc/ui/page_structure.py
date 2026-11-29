@@ -89,7 +89,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
-from openavc.core.condition_eval import canonical_operator
+from openavc.core.condition_eval import canonical_operator, has_own_condition
 from openavc.ui.page_geometry import first_by_id
 from openavc.ui.page_rules import NAVIGATION_PREFIX, NAVIGATION_WORDS, names_no_page
 
@@ -857,16 +857,23 @@ def _nested_style_issues(states: Mapping[str, Any]) -> list[Issue]:
 
 
 def _check_visible_when(vw: Mapping[str, Any], issues: list[Issue]) -> None:
-    """``show.visible_when``: a single condition, or any:[] (OR) / all:[] (AND)
-    groups of them. A group that is not a list has nothing to check."""
-    group = "any" if "any" in vw else ("all" if "all" in vw else None)
-    if group is None:
+    """``show.visible_when``: a single condition, or a block with an all:[]
+    (AND) group, an any:[] (OR) group or both, and a key of its own beside
+    them. Every part the panel reads is checked (``condition_eval.block_holds``
+    reads them all): the key beside the groups, then each condition in
+    ``all``, then each in ``any``. A group that is not a list has nothing to
+    check."""
+    groups = [group for group in ("all", "any") if group in vw]
+    if not groups:
         issues.extend(_condition_issues(vw, "show.visible_when", " (state key to evaluate)"))
         return
-    conditions = vw[group] if isinstance(vw[group], list) else []
-    for i, cond in enumerate(conditions):
-        if isinstance(cond, Mapping):
-            issues.extend(_condition_issues(cond, f"show.visible_when.{group}[{i}]"))
+    if has_own_condition(vw):
+        issues.extend(_condition_issues(vw, "show.visible_when"))
+    for group in groups:
+        conditions = vw[group] if isinstance(vw[group], list) else []
+        for i, cond in enumerate(conditions):
+            if isinstance(cond, Mapping):
+                issues.extend(_condition_issues(cond, f"show.visible_when.{group}[{i}]"))
 
 
 def _condition_issues(cond: Mapping[str, Any], path: str, key_note: str = "") -> list[Issue]:

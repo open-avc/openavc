@@ -339,8 +339,9 @@ def _group_conditions(group: Any) -> list[Mapping[str, Any]]:
     return [item for item in group if isinstance(item, Mapping)]
 
 
-def _own_condition(block: Mapping[str, Any]) -> bool:
-    """Whether a block with a group names a key of its own beside it."""
+def has_own_condition(block: Mapping[str, Any]) -> bool:
+    """Whether a block with a group names a key of its own beside it, which
+    is one of its parts: a key that is neither missing nor blank."""
     return block.get("key") not in (None, "")
 
 
@@ -369,7 +370,7 @@ def block_holds(
     ]
     if not groups:
         return holds(block)
-    if _own_condition(block) and not holds(block):
+    if has_own_condition(block) and not holds(block):
         return False
     return all(combine(holds(c) for c in conditions) for combine, conditions in groups)
 
@@ -382,7 +383,7 @@ def block_conditions(block: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     groups = [c for name, _combine in BLOCK_GROUPS for c in _group_conditions(block.get(name))]
     if not groups:
         return [block]
-    return ([block] if _own_condition(block) else []) + groups
+    return ([block] if has_own_condition(block) else []) + groups
 
 
 def value_words(value: Any) -> str:

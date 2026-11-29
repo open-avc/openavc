@@ -34,7 +34,7 @@ import type {
   UIElement,
   UIPage,
 } from "../../api/types";
-import { readsNoValue, referencedKey } from "../../api/conditionEval";
+import { blockConditions, readsNoValue, referencedKey, type BlockCondition } from "../../api/conditionEval";
 import type { MissingPage, PageIssue } from "../../api/pageIssues";
 import {
   ACTION_SLOTS,
@@ -251,13 +251,14 @@ function visibilityReferenceIssues(c: ConditionRead, refs: ProjectRefs): Control
 }
 
 /** A visibility condition reads a device that is not in the project, or its
- *  value names a key the project does not define. `all` is read before `any`,
- *  and a single condition stands on its own. An operator nobody knows is the
- *  platform's to say (`api/pageIssues.ts`). */
+ *  value names a key the project does not define. Every condition the panel
+ *  reads is checked (`blockConditions`: a key beside a group, then each in
+ *  `all`, then each in `any`), and a single condition stands on its own. An
+ *  operator nobody knows is the platform's to say (`api/pageIssues.ts`). */
 function visibilityIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   const vw = shownBinding(el, "visible_when");
   if (!vw) return [];
-  const conditions = (vw.all || vw.any || [vw]) as ConditionRead[];
+  const conditions = blockConditions(vw as BlockCondition) as ConditionRead[];
   return conditions.flatMap((c) => visibilityReferenceIssues(c, refs));
 }
 

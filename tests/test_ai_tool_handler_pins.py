@@ -509,16 +509,26 @@ class TestShowBindings:
             f"show.visible_when.{group}[3]: operator 'between' is not valid, so the panel reads that condition as false. Use: {OPS}",
         )
 
-    def test_any_is_read_before_all(self):
-        assert _show(visible_when={"any": [{"key": "a"}], "all": [{}]}) is None
-        assert _show(visible_when={"all": [{}], "any": []}) is None
+    def test_both_groups_are_checked(self):
+        """The panel reads every part of a block, so each group's conditions are checked."""
+        assert _show(visible_when={"any": [{"key": "a"}], "all": [{}]}) == _refusal(
+            "show.visible_when.all[0]: missing 'key'",
+        )
+        assert _show(visible_when={"all": [{"key": "a"}], "any": [{"operator": "~", "key": "b"}]}) == _refusal(
+            f"show.visible_when.any[0]: operator '~' is not valid, so the panel reads that condition as false. Use: {OPS}",
+        )
+        assert _show(visible_when={"all": [], "any": []}) is None
 
     @pytest.mark.parametrize("conditions", [None, {"key": "a"}, "x", 0])
     def test_a_group_that_is_not_a_list_has_nothing_to_check(self, conditions):
         assert _show(visible_when={"any": conditions}) is None
 
-    def test_a_group_ignores_a_key_beside_it(self):
+    def test_a_key_beside_a_group_is_checked(self):
+        """A block's own key is one of its parts; an operator with no key beside a group is none."""
         assert _show(visible_when={"all": [{"key": "a"}], "operator": "~"}) is None
+        assert _show(visible_when={"all": [{"key": "a"}], "key": "k", "operator": "~"}) == _refusal(
+            f"show.visible_when: operator '~' is not valid, so the panel reads that condition as false. Use: {OPS}",
+        )
 
     def test_the_slots_are_checked_in_order(self):
         assert _show(
