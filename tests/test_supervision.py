@@ -212,6 +212,40 @@ def test_given_up_says_what_the_last_failure_answered():
     assert supervisor.given_up is False
 
 
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_failed_try_is_due_once_its_wait_has_passed():
+    """When the next try is due lives on the supervisor, so a loop whose
+    timer was cancelled (its connection dropped) can arm it again for the
+    time left."""
+    clock = _Clock()
+    supervisor = Supervisor(Schedule(first=300), clock=clock)
+    assert supervisor.left() is None
+    assert supervisor.failed(Fault.TRANSIENT) == 300
+    assert supervisor.left() == 300
+    clock.now += 120
+    assert supervisor.left() == 180
+    clock.now += 500
+    assert supervisor.left() == 0
+
+
+@pytest.mark.parametrize("end", ["succeeded", "start_over", "give_up"])
+def test_no_try_is_due_once_one_works_it_starts_over_or_it_gives_up(end):
+    supervisor = Supervisor(Schedule(first=300), permanent_tries=2, clock=_Clock())
+    supervisor.failed(Fault.PERMANENT)
+    if end == "give_up":
+        assert supervisor.failed(Fault.PERMANENT) is None
+    else:
+        getattr(supervisor, end)()
+    assert supervisor.left() is None
+
+
 # --- The service record -----------------------------------------------------
 
 

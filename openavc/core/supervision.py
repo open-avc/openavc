@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Callable
@@ -185,6 +186,10 @@ class Supervisor:
     it waits after a permanent fault when the give-up never comes
     (``permanent_tries=None``): a peer that refuses our key is asked again
     slowly, since a person may fix it on the other side.
+
+    When the next try is due is kept here too (:meth:`left`), so a loop whose
+    timer is cancelled with its connection (the trusted certificate's retry)
+    arms it again for the time left when the connection comes back.
     """
 
     def __init__(
@@ -195,14 +200,17 @@ class Supervisor:
         permanent_tries: int | None = 1,
         permanent_schedule: Schedule | None = None,
         tell: Listener | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.schedule = schedule
         self.permanent_schedule = permanent_schedule or schedule
         self._fault_class = fault_class
         self._give_up = GiveUp(permanent_tries)
         self._tell = tell
+        self._clock = clock or time.monotonic
         self.attempt = 0  # failed tries since the last one that worked
         self.given_up = False
+        self.due_at: float | None = None  # the clock's time the next try is due
 
     def classify(self, cause: Cause) -> Fault:
         """What the hook answers for ``cause`` (a Fault answers itself)."""
@@ -221,11 +229,13 @@ class Supervisor:
         fault = self.classify(cause)
         self.given_up = self._give_up.after(fault)
         if self.given_up:
+            self.due_at = None
             self._say(GIVEN_UP, reason)
             return None
         if schedule is None:
             schedule = self.permanent_schedule if fault is Fault.PERMANENT else self.schedule
         wait = schedule.wait(self.attempt)
+        self.due_at = self._clock() + wait
         self.attempt += 1
         self._say(RETRYING, reason)
         return wait
@@ -242,6 +252,14 @@ class Supervisor:
         self.attempt = 0
         self._give_up.reset()
         self.given_up = False
+        self.due_at = None
+
+    def left(self) -> float | None:
+        """Seconds until the next try is due (0 once it is), or None when no
+        try is waiting: the loop runs, has given up, or is starting over."""
+        if self.due_at is None:
+            return None
+        return max(self.due_at - self._clock(), 0.0)
 
     def _say(self, state: str, reason: str) -> None:
         if self._tell is not None:
