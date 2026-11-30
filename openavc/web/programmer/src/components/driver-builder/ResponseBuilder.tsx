@@ -13,6 +13,10 @@ import type {
 } from "../../api/types";
 import { VISIBLE_WHEN_OPERATORS } from "../../api/types.gen";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
+import { IssueList } from "./IssueList";
+import { ResponsePatternField, fieldLabelStyle } from "./ResponsePatternField";
+import { responseRuleIssues } from "./responseIssues";
+import type { ValidationIssue } from "./validateDriver";
 import {
   addValueMapEntry,
   buildJsonResponse,
@@ -51,7 +55,6 @@ import {
   withThenQuery,
   type JsonRuleRow,
 } from "./responseBuilderHelpers";
-import { parseApiError } from "../../api/errors";
 import { QueryListEditor } from "./QueryListEditor";
 import { childVariables } from "./childVariables";
 import { MAPPING_TYPE_OPTIONS } from "../shared/valueTypeTraits";
@@ -87,9 +90,11 @@ function _captureTitle(group: number): string {
 interface ResponseBuilderProps {
   draft: DriverDraft;
   onUpdate: (partial: Partial<DriverDefinition>) => void;
+  /** The editor's issues; each rule's card shows those placed at it. */
+  issues?: ValidationIssue[];
 }
 
-export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
+export function ResponseBuilder({ draft, onUpdate, issues = [] }: ResponseBuilderProps) {
   const responses = draft.responses ?? [];
   // `after_json` only means something where a JSON rule can read the body
   // first — the validator rejects it otherwise, so the box only appears once
@@ -205,12 +210,6 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
     }
   };
 
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "var(--font-size-sm)",
-    color: "var(--text-secondary)",
-    marginBottom: "var(--space-xs)",
-  };
 
   // Collect state variable names for dropdown
   const stateVarNames = Object.keys(draft.state_variables);
@@ -257,9 +256,14 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
         const pattern = getPattern(resp);
         const mappings = isJson ? [] : getMappings(resp, stateVars);
         const jsonRows = isJson ? getJsonRows(resp, stateVars) : [];
+        const hasPatternBox = !isJson && draft.transport !== "osc";
+        const placed = responseRuleIssues(issues, i);
+        const cardIssues = hasPatternBox ? placed.rule : [...placed.rule, ...placed.pattern];
         return (
         <div
           key={i}
+          role="group"
+          aria-label={`Response Rule ${i + 1}`}
           style={{
             border: "1px solid var(--border-color)",
             borderRadius: "var(--border-radius)",
@@ -310,6 +314,8 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
               <Trash2 size={14} />
             </button>
           </div>
+
+          <IssueList issues={cardIssues} />
 
           {isJson ? (
             <div style={{ marginBottom: "var(--space-md)" }}>
@@ -477,7 +483,7 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
             </div>
           ) : draft.transport === "osc" ? (
             <div style={{ marginBottom: "var(--space-md)" }}>
-              <label style={labelStyle}>OSC Address Pattern</label>
+              <label style={fieldLabelStyle}>OSC Address Pattern</label>
               <input
                 value={resp.address ?? pattern}
                 onChange={(e) =>
@@ -505,26 +511,13 @@ export function ResponseBuilder({ draft, onUpdate }: ResponseBuilderProps) {
             </div>
           ) : (
             <div style={{ marginBottom: "var(--space-md)" }}>
-              <label style={labelStyle}>Regex Pattern</label>
-              <input
+              <ResponsePatternField
                 value={pattern}
-                onChange={(e) =>
-                  updateResponse(i, buildResponse(e.target.value, mappings, resp, stateVars))
+                onChange={(next) =>
+                  updateResponse(i, buildResponse(next, mappings, resp, stateVars))
                 }
-                placeholder="e.g., In(\d+) All"
-                style={{
-                  width: "100%",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--font-size-sm)",
-                  borderColor: pattern && (() => { try { new RegExp(pattern); return false; } catch { return true; } })()
-                    ? "var(--color-error, #f44336)" : undefined,
-                }}
+                issues={placed.pattern}
               />
-              {pattern && (() => { try { new RegExp(pattern); return null; } catch (e) { return (
-                <div style={{ fontSize: 11, color: "var(--color-error, #f44336)", marginTop: 2 }}>
-                  Invalid regex: {parseApiError(e)}
-                </div>
-              ); } })()}
               {hasJsonRule && (
                 <label
                   style={{
@@ -1706,7 +1699,7 @@ function OnlyWhenEditor({
   const condition = isGroup ? null : (value as DriverVisibleWhenCondition | undefined);
   const names = Object.keys(stateVars);
 
-  const labelStyle: React.CSSProperties = {
+  const fieldLabelStyle: React.CSSProperties = {
     fontSize: "var(--font-size-sm)",
     color: "var(--text-muted)",
     whiteSpace: "nowrap",
@@ -1730,7 +1723,7 @@ function OnlyWhenEditor({
         flexWrap: "wrap",
       }}
     >
-      <label style={labelStyle}>Only when</label>
+      <label style={fieldLabelStyle}>Only when</label>
       <input
         list="only-when-state-vars"
         value={condition?.key ?? ""}

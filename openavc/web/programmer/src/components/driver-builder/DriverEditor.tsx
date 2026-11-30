@@ -965,7 +965,7 @@ export function DriverEditor({
               meta={countMeta(responseCount, "pattern")}
               helpHref={DOCS.responses}
             >
-              <ResponseBuilder draft={draft} onUpdate={onUpdate} />
+              <ResponseBuilder draft={draft} onUpdate={onUpdate} issues={effectiveIssues} />
             </CollapsibleSection>
 
             <CollapsibleSection
