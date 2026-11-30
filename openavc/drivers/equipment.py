@@ -426,7 +426,7 @@ class EquipmentDriver(BaseDriver):
             }
             self._sdk_session = description["session"]
             await self._refresh()
-            await self.events.emit(f"device.connected.{self.device_id}")
+            await self._connect_declare(False, "https")
             self._sdk_poll_task = asyncio.create_task(self._poll())
         except TimeoutError as exc:
             # The request timer gives up with no text, which reads as a
@@ -501,8 +501,6 @@ class EquipmentDriver(BaseDriver):
         self.set_states(snapshot["state"])
         self.set_state("_sdk_identity", self._sdk_identity)
         self.set_state("_sdk_model", self._sdk_model)
-        self._connected = True
-        self.set_state("connected", True)
 
     async def _poll(self):
         while True:
@@ -589,9 +587,18 @@ class EquipmentDriver(BaseDriver):
             raise CommandOutcomeError(result["outcome"])
         if result["outcome"] != "completed":
             raise RuntimeError("The product returned an unsupported command outcome.")
-        # The command is done; this refresh only shows its effect sooner. If
-        # the equipment restarted or the link dropped in between, the poll
-        # meets the same thing and reconnects, and the outcome still stands.
+        await self._show_effect(command)
+        return result
+
+    async def _show_effect(self, command):
+        """Read the product once more after a command it finished, so its
+        effect shows before the next poll. If the equipment restarted or the
+        link dropped in between, the poll meets the same thing and
+        reconnects, and the outcome still stands. A connection the poll has
+        already dropped is left to the reconnect, which reads the product
+        afresh: nothing polls it until then, so it stays offline."""
+        if not self._connected:
+            return
         try:
             await self._refresh()
         except Exception as exc:
@@ -599,7 +606,6 @@ class EquipmentDriver(BaseDriver):
                 f"[{self.device_id}] '{command}' completed; the update after it "
                 f"waits for the next poll: {exc}"
             )
-        return result
 
     def _completion_wait(self):
         try:

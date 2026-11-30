@@ -67,6 +67,8 @@ async def equipment_peer(tmp_path, monkeypatch):
             "session": peer["session"], "capabilities": peer["model"]})
 
     async def snapshot(request):
+        if peer.get("snapshot_fails"):
+            return web.json_response({"message": "Not now."}, status=500)
         return web.json_response({"identity": "example-unit",
             "session": peer["snapshot_session"] or peer["session"],
             "state": {"counter": len(peer["commands"])}, "children": peer["children"]})
@@ -77,12 +79,17 @@ async def equipment_peer(tmp_path, monkeypatch):
         if peer.get("restart_after_command"):
             # Finishes the command, then restarts before anything else is read.
             peer["session"] = "second"
-        return web.json_response({"id": body["id"], "outcome": "completed"})
+        return web.json_response({"id": body["id"], "outcome": peer.get("outcome", "completed")})
+
+    async def outcome(request):
+        identifier = int(request.match_info["identifier"])
+        return web.json_response({"id": identifier, "outcome": peer.get("outcome", "completed")})
 
     app = web.Application()
     app.router.add_get("/v1/description", description)
     app.router.add_get("/v1/snapshot", snapshot)
     app.router.add_post("/v1/command", command)
+    app.router.add_get("/v1/commands/{identifier}", outcome)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=tls)
@@ -187,6 +194,33 @@ async def test_a_command_that_completed_stays_completed_when_the_product_restart
     assert peer["descriptions"] == [("first", PROTOCOL), ("second", PROTOCOL)]
 
 
+@pytest.mark.asyncio
+async def test_a_command_that_finishes_after_the_connection_dropped_leaves_the_product_offline(
+        equipment_peer):
+    """The poll lost the product while a command waited for its outcome, and
+    the command finished after. Nothing polls the product now and the
+    reconnect reads it afresh, so it stays offline with its readings cleared."""
+    driver, peer = equipment_peer
+    await driver.connect()
+    peer["outcome"] = "pending"
+    command = asyncio.create_task(driver.send_command("increment"))
+    async with asyncio.timeout(2):
+        while not peer["commands"]:
+            await asyncio.sleep(.01)
+    peer["snapshot_fails"] = True
+    async with asyncio.timeout(2):
+        while driver.get_state("connected"):
+            await asyncio.sleep(.01)
+    peer["snapshot_fails"] = False
+    peer["outcome"] = "completed"
+
+    result = await command
+
+    assert result["outcome"] == "completed"
+    assert driver.get_state("connected") is False
+    assert driver.get_state("counter") is None
+
+
 @contextlib.asynccontextmanager
 async def _managed(driver, monkeypatch):
     """A device manager holding the peer's product as device 'amp'."""
@@ -200,6 +234,32 @@ async def _managed(driver, monkeypatch):
         yield manager, state
     finally:
         await manager.disconnect_all()
+
+
+@pytest.mark.asyncio
+async def test_the_card_of_a_product_that_dropped_during_a_command_stays_offline(
+        equipment_peer, monkeypatch):
+    """The same drop through the device manager: the card keeps the reason
+    the drop published, and connected stays False beside it until the
+    reconnect dials the product again."""
+    driver, peer = equipment_peer
+    async with _managed(driver, monkeypatch) as (manager, state):
+        peer["outcome"] = "pending"
+        command = asyncio.create_task(manager.send_command("amp", "increment"))
+        async with asyncio.timeout(2):
+            while not peer["commands"]:
+                await asyncio.sleep(.01)
+        peer["snapshot_fails"] = True
+        async with asyncio.timeout(2):
+            while state.get("device.amp.offline_reason") is None:
+                await asyncio.sleep(.01)
+        peer["snapshot_fails"] = False
+        peer["outcome"] = "completed"
+
+        await command
+
+        assert state.get("device.amp.connected") is False
+        assert state.get("device.amp.offline_reason") is not None
 
 
 @pytest.mark.asyncio
