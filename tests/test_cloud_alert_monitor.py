@@ -1,12 +1,16 @@
 """Tests for the agent-side AlertMonitor — rule evaluation, alerts, resolution."""
 
 import asyncio
+import json
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 
 from openavc.cloud.alert_monitor import AlertMonitor, _compare, _extract_device_id
+
+MONITOR_CORPUS = Path(__file__).parent / "fixtures" / "monitor_parity_cases.json"
 
 
 def alerts(agent):
@@ -149,9 +153,87 @@ def test_compare_double_eq():
     assert _compare("on", "==", "on") is True
     assert _compare("off", "==", "on") is False
     assert _compare(10, "==", 10) is True
-    assert _compare(None, "==", None) is True
     assert _compare(True, "==", True) is True
     assert _compare(True, "==", False) is False
+
+
+def test_equality_reads_words_apart_from_case():
+    """A rule written `power = On` matches a device that reports "on": a
+    device's casing is the vendor's, not the author's."""
+    assert _compare("on", "=", "On") is True
+    assert _compare("ON", "==", "on") is True
+    assert _compare("on", "!=", "On") is False
+    assert _compare("hdmi1", "=", "HDMI2") is False
+
+
+def test_equality_reads_one_number_however_it_is_spelled():
+    """A number variable stores 1.0, and a rule says 1."""
+    assert _compare(1.0, "=", 1) is True
+    assert _compare(1.0, "=", "1") is True
+    assert _compare("1.0", "=", 1) is True
+    assert _compare(1.0, "!=", "1") is False
+    assert _compare(2.5, "=", "2.50") is True
+    assert _compare(2, "=", 3) is False
+
+
+def test_equality_reads_a_boolean_against_the_words_that_mean_true():
+    assert _compare(True, "=", "on") is True
+    assert _compare(True, "=", 1) is True
+    assert _compare(False, "!=", "off") is False
+    assert _compare(False, "=", "on") is False
+
+
+def test_equality_makes_no_decision_without_a_reading_or_a_value():
+    """A reading that has not arrived neither matches nor fails to match, and
+    a rule holding no value compares with nothing: neither raises an alert."""
+    assert _compare(None, "=", "on") is False
+    assert _compare(None, "!=", "on") is False
+    assert _compare("on", "=", None) is False
+    assert _compare("on", "!=", None) is False
+    assert _compare(None, "==", None) is False
+
+
+def _pattern_rule(operator: str, value):
+    return _make_rule(
+        rule_type="pattern",
+        condition={"key": "device.proj.power", "operator": operator, "value": value},
+    )
+
+
+async def _fired_on(rule, reading, *, before_the_rule: bool = False):
+    """The alert traffic a pattern rule sends for one reading."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(agent, state, MockEventBus())
+    if before_the_rule:
+        state.set(rule["condition"]["key"], reading)
+    await monitor.start()
+    monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [rule]})
+    if not before_the_rule:
+        state.set(rule["condition"]["key"], reading)
+    await _drain(monitor, agent)
+    await monitor.stop()
+    return [t for t, _ in alerts(agent)]
+
+
+@pytest.mark.asyncio
+async def test_a_rule_written_in_another_case_fires():
+    assert await _fired_on(_pattern_rule("=", "On"), "on") == ["alert"]
+
+
+@pytest.mark.asyncio
+async def test_a_rule_naming_a_whole_number_fires_on_a_float_reading():
+    assert await _fired_on(_pattern_rule("=", 1), 1.0) == ["alert"]
+
+
+@pytest.mark.asyncio
+async def test_a_not_equal_rule_raises_nothing_when_only_the_case_differs():
+    """On a restart the instance tells the cloud what is firing, and the cloud
+    resolves what it is not told, so a `!=` alert that was open only because
+    of case ends there."""
+    rule = _pattern_rule("!=", "On")
+    assert await _fired_on(rule, "on", before_the_rule=True) == []
+    assert await _fired_on(rule, "off", before_the_rule=True) == ["alert"]
 
 
 def test_compare_contains():
@@ -966,11 +1048,26 @@ def test_compare_set_membership():
     # A live boolean and a project's JSON-string spelling are one value.
     assert _compare(True, "in", ["true"]) is True
     assert _compare(False, "not_in", ["true"]) is True
-    # ...and everything else stays case-sensitive.
+    # ...and everything else stays case-sensitive, as the monitor's tile reads it.
     assert _compare("mic", "in", ["Mic"]) is False
     # Absence is neither in the set nor out of it.
     assert _compare(None, "not_in", ["true"]) is False
     assert _compare(None, "in", ["true"]) is False
+
+
+def test_a_monitors_alert_reads_its_normal_set_as_its_tile_does():
+    """A project monitor's values compile to `not_in` the set its author
+    called normal, so the alert asks the question the tile asks, of every
+    reading in the corpus both are held to."""
+    from openavc.core.monitors import ABNORMAL, monitor_status, normal_values
+
+    cases = json.loads(MONITOR_CORPUS.read_text(encoding="utf-8"))["cases"]
+    judged = [c for c in cases if normal_values(c["monitor"]) and c["value"] is not None]
+    assert judged, "the corpus holds no monitor with a normal set"
+    for case in judged:
+        monitor, value = case["monitor"], case["value"]
+        fires = _compare(value, "not_in", normal_values(monitor))
+        assert fires == (monitor_status(monitor, value) == ABNORMAL), case["name"]
 
 
 # --- What is firing here, told to the cloud on connect ---

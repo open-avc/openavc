@@ -67,6 +67,15 @@ def _norm(value: Any) -> str:
     return lowered if lowered in ("true", "false") else text
 
 
+def value_among(value: Any, values: Any) -> bool:
+    """Whether a reading is one of ``values``: a monitor's normal set, as its
+    tile reads it (``monitor_status``) and as the alert compiled from it does
+    (``not_in``, ``cloud/alert_monitor.py``), so the two cannot disagree.
+    A single value stands for a set of one."""
+    options = values if isinstance(values, (list, tuple, set)) else [values]
+    return _norm(value) in {_norm(option) for option in options}
+
+
 #: What counts as a number when a range is compared against a reading.
 #: Deliberately narrower than ``float()``: a state value is a flat primitive off
 #: a wire, and ``float()`` also accepts ``"inf"``, ``"nan"`` and (unlike the
@@ -164,7 +173,7 @@ def monitor_status(monitor: dict[str, Any], value: Any) -> str:
 
     allowed = normal_values(monitor)
     if allowed:
-        return NORMAL if _norm(value) in allowed else ABNORMAL
+        return NORMAL if value_among(value, allowed) else ABNORMAL
 
     low, high = normal_bounds(monitor)
     number = as_number(value)

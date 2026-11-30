@@ -10,6 +10,7 @@ are managed as cloud-configurable rules, not hardcoded thresholds.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -23,7 +24,8 @@ from openavc.cloud.protocol import (
     build_alert_resolved_payload, build_monitors_payload,
 )
 from openavc.cloud.state_relay import cloud_state_value
-from openavc.core.monitors import as_number, compile_alert_rules, monitor_reading
+from openavc.core.condition_eval import eval_operator
+from openavc.core.monitors import as_number, compile_alert_rules, monitor_reading, value_among
 from openavc.utils.logger import get_logger
 from openavc.utils.regex_safety import regex_safety_error
 
@@ -834,83 +836,72 @@ def _duration_of(rule: dict[str, Any]) -> float:
         return 0.0
 
 
-def _norm_for_set(value: Any) -> str:
-    """A value as the string a set comparison agrees on.
+#: An alert rule's equality operators, each the condition rule's own
+#: (``core/condition_eval``): the comparison a macro condition makes.
+_EQUALITY = {"=": "eq", "==": "eq", "!=": "ne"}
 
-    Same rule as ``core.monitors._norm`` and for the same reason: a driver
-    reports a Python ``True``, a project spells the same thing ``"true"``, and
-    the two must be one value from either direction. Everything else stays
-    case-sensitive — "Mic" and "mic" are different inputs on plenty of frames.
-    """
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    text = str(value)
-    lowered = text.lower()
-    return lowered if lowered in ("true", "false") else text
+#: An alert rule's orderings, which compare two numbers.
+_ORDERINGS: dict[str, Callable[[float, float], bool]] = {
+    ">": lambda v, t: v > t,
+    "<": lambda v, t: v < t,
+    ">=": lambda v, t: v >= t,
+    "<=": lambda v, t: v <= t,
+}
 
 
 def _compare(value: Any, operator: str, threshold: Any) -> bool:
-    """Compare a value against a threshold using the given operator."""
-    import re
+    """Compare a value against a threshold using the given operator.
 
+    ``=`` and ``!=`` read as a macro condition reads them (``condition_eval``):
+    words apart from case, one number however it is spelled, a boolean against
+    the words that mean true, and no decision on a reading that has not arrived
+    or on a rule that holds no value. ``in`` and ``not_in`` read a project
+    monitor's normal set as its tile does (``monitors.value_among``).
+    """
     try:
-        # Set membership comes first: it is the one pair of operators whose
-        # threshold is a LIST, so the scalar coercions below would all be
-        # comparing against "['a', 'b']".
         if operator in ("in", "not_in"):
-            # A key that has never reported is neither in the set nor out of
-            # it. `not_in` would otherwise fire on every monitored reading the
-            # moment the agent connects, before the device has said anything —
-            # and the tile beside it correctly reads "no reading yet". Absence
-            # is what the absence rule type is for.
-            if value is None:
-                return False
-            options = threshold if isinstance(threshold, (list, tuple, set)) else [threshold]
-            present = _norm_for_set(value) in {_norm_for_set(o) for o in options}
-            return present if operator == "in" else not present
-
-        # Handle None explicitly
-        if value is None:
-            return operator in ("=", "==") and threshold is None
-        if threshold is None:
-            return operator == "!=" and value is not None
-
-        # Handle booleans — compare as strings to avoid bool/int confusion
-        if isinstance(value, bool) or isinstance(threshold, bool):
-            if operator in ("=", "=="):
-                return str(value).lower() == str(threshold).lower()
-            if operator == "!=":
-                return str(value).lower() != str(threshold).lower()
+            return _in_set(value, operator, threshold)
+        if operator in _EQUALITY:
+            return eval_operator(_EQUALITY[operator], value, threshold)
+        if value is None or threshold is None:
             return False
-
-        if operator in (">", "<", ">=", "<="):
-            # What counts as a number is the monitor rule's answer, not
-            # float()'s: float() takes "inf" and "1_000", which the tile
-            # beside this alert reads as no number at all.
-            v = as_number(value)
-            t = as_number(threshold)
-            if v is None or t is None:
-                return False
-            if operator == ">":
-                return v > t
-            if operator == "<":
-                return v < t
-            if operator == ">=":
-                return v >= t
-            if operator == "<=":
-                return v <= t
-        if operator in ("=", "=="):
-            return str(value) == str(threshold)
-        if operator == "!=":
-            return str(value) != str(threshold)
-        if operator == "contains":
-            return str(threshold) in str(value)
-        if operator == "not_contains":
-            return str(threshold) not in str(value)
-        if operator == "matches":
-            return bool(re.search(str(threshold), str(value)))
+        # A boolean is no number and no text to search.
+        if isinstance(value, bool) or isinstance(threshold, bool):
+            return False
+        return _ordered_or_text(value, operator, threshold)
     except (TypeError, ValueError, re.error):
         return False
+
+
+def _in_set(value: Any, operator: str, options: Any) -> bool:
+    """``in`` or ``not_in``: the one pair of operators whose threshold is a
+    list, the set a project monitor's author called normal.
+
+    A key that has never reported is neither in the set nor out of it.
+    ``not_in`` would otherwise fire on every monitored reading the moment the
+    agent connects, before the device has said anything, while the tile beside
+    it reads "no reading yet". Absence is what the absence rule type is for.
+    """
+    if value is None:
+        return False
+    present = value_among(value, options)
+    return present if operator == "in" else not present
+
+
+def _ordered_or_text(value: Any, operator: str, threshold: Any) -> bool:
+    """An ordering, or a search of the reading's text."""
+    if operator in _ORDERINGS:
+        # What counts as a number is the monitor rule's answer, not float()'s:
+        # float() takes "inf" and "1_000", which the tile beside this alert
+        # reads as no number at all.
+        v, t = as_number(value), as_number(threshold)
+        return v is not None and t is not None and _ORDERINGS[operator](v, t)
+    if operator == "contains":
+        return str(threshold) in str(value)
+    if operator == "not_contains":
+        return str(threshold) not in str(value)
+    if operator == "matches":
+        return bool(re.search(str(threshold), str(value)))
     return False
 
 
