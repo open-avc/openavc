@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import random
+
 import pytest
 
 from openavc.core.runtime_services import (
@@ -57,6 +59,12 @@ def test_jitter_moves_each_wait_inside_its_bounds():
     assert schedule.wait(0, rand=lambda low, high: high) == pytest.approx(6.0)
     for _ in range(200):
         assert 4.0 <= schedule.wait(0) <= 6.0
+
+
+def test_jitter_is_drawn_when_the_wait_is_asked(monkeypatch):
+    """A loop's test can fix the draw by swapping random.uniform."""
+    monkeypatch.setattr(random, "uniform", lambda low, high: high)
+    assert Schedule(first=5, jitter=0.2).wait(0) == pytest.approx(6.0)
 
 
 def test_the_cap_bounds_a_jittered_and_stretched_wait():
@@ -170,6 +178,38 @@ def test_a_try_that_works_starts_the_schedule_and_the_count_again():
     assert told[-1] == RUNNING
     assert supervisor.failed(Fault.PERMANENT) == 5  # one permanent, not two
     assert supervisor.attempt == 1
+
+
+def test_starting_over_tells_nobody_and_starts_the_schedule_and_the_count_again():
+    """A person changed the setting that was refused: the next try is a
+    fresh one, but nothing is running yet."""
+    told: list[str] = []
+    supervisor = Supervisor(
+        Schedule(first=5, factor=2, cap=60), permanent_tries=2,
+        tell=lambda state, reason: told.append(state),
+    )
+    supervisor.failed(Fault.TRANSIENT)
+    supervisor.failed(Fault.PERMANENT)
+    supervisor.start_over()
+    assert told == [RETRYING, RETRYING]
+    assert supervisor.attempt == 0
+    assert supervisor.failed(Fault.PERMANENT) == 5  # one permanent, not two
+
+
+def test_a_cause_that_names_its_own_wait_waits_it_and_the_fault_class_still_decides():
+    supervisor = Supervisor(Schedule(first=86400), permanent_tries=1)
+    assert supervisor.failed("busy", schedule=Schedule(first=300)) == 300
+    assert supervisor.failed(Fault.PERMANENT, schedule=Schedule(first=300)) is None
+
+
+def test_given_up_says_what_the_last_failure_answered():
+    """A loop that goes on after a give-up (a person asked again) is not
+    still given up once a failure is waited out."""
+    supervisor = Supervisor(Schedule(first=5), permanent_tries=1)
+    assert supervisor.failed(Fault.PERMANENT) is None
+    assert supervisor.given_up is True
+    assert supervisor.failed(Fault.TRANSIENT) == 5
+    assert supervisor.given_up is False
 
 
 # --- The service record -----------------------------------------------------

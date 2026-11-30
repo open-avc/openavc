@@ -87,14 +87,16 @@ class Schedule:
         attempt: int,
         *,
         stretch: float = 1.0,
-        rand: Callable[[float, float], float] = random.uniform,
+        rand: Callable[[float, float], float] | None = None,
     ) -> float:
         """The wait before try ``attempt`` again, jittered. ``stretch``
         multiplies it first (a device that keeps dropping just after it
-        connects waits longer); the cap bounds the result."""
+        connects waits longer); the cap bounds the result. ``rand`` draws the
+        jitter (``random.uniform``, looked up at each wait)."""
         wait = self.base(attempt) * stretch
         if self.jitter:
-            wait *= 1.0 + rand(-self.jitter, self.jitter)
+            draw = rand or random.uniform
+            wait *= 1.0 + draw(-self.jitter, self.jitter)
         if self.cap is not None:
             wait = min(wait, self.cap)
         return wait
@@ -174,8 +176,10 @@ class Supervisor:
     A loop calls :meth:`failed` after each failed try, and waits what it
     answers before the next, or stops when it answers None (given up); it
     calls :meth:`succeeded` once a try works, which starts the schedule and
-    the give-up count again. ``permanent_schedule`` is how long it waits
-    after a permanent fault when the give-up never comes
+    the give-up count again, and :meth:`start_over` when something outside
+    the loop makes the next try a fresh one (a person changed the setting
+    that was refused, the far end moved). ``permanent_schedule`` is how long
+    it waits after a permanent fault when the give-up never comes
     (``permanent_tries=None``): a peer that refuses our key is asked again
     slowly, since a person may fix it on the other side.
     """
@@ -203,16 +207,21 @@ class Supervisor:
             return cause
         return self._fault_class(cause)
 
-    def failed(self, cause: Cause, reason: str = "") -> float | None:
+    def failed(
+        self, cause: Cause, reason: str = "", *, schedule: Schedule | None = None,
+    ) -> float | None:
         """A try failed because of ``cause``: the wait before the next, or
         None when the loop gives up. ``reason`` is the words the listener is
-        told."""
+        told. ``schedule`` is the wait for a cause that names its own (the
+        cloud saying an earlier request is still running); the fault class
+        still decides the give-up."""
         fault = self.classify(cause)
-        if self._give_up.after(fault):
-            self.given_up = True
+        self.given_up = self._give_up.after(fault)
+        if self.given_up:
             self._say(GIVEN_UP, reason)
             return None
-        schedule = self.permanent_schedule if fault is Fault.PERMANENT else self.schedule
+        if schedule is None:
+            schedule = self.permanent_schedule if fault is Fault.PERMANENT else self.schedule
         wait = schedule.wait(self.attempt)
         self.attempt += 1
         self._say(RETRYING, reason)
@@ -220,10 +229,16 @@ class Supervisor:
 
     def succeeded(self) -> None:
         """A try worked: the next failure waits the schedule's first wait."""
+        self.start_over()
+        self._say(RUNNING, "")
+
+    def start_over(self) -> None:
+        """The next try is a fresh one: the schedule and the give-up count
+        start again, and nobody is told anything, since nothing has worked
+        yet."""
         self.attempt = 0
         self._give_up.reset()
         self.given_up = False
-        self._say(RUNNING, "")
 
     def _say(self, state: str, reason: str) -> None:
         if self._tell is not None:
