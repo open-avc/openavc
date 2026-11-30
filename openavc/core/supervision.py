@@ -12,10 +12,10 @@ by itself. The ones that ask: a device's reconnect
 (core/device_reconnect.py), the cloud agent's connection (cloud/agent.py),
 an Inter-System peer (core/isc.py), a device's event stream
 (transport/http_client.py), the trusted certificate's retry
-(cloud/cert_manager.py), a filled-in setting's save
+(cloud/cert_manager.py), the network announcement's start
+(discovery/mdns_advertiser.py), a filled-in setting's save
 (core/learned_config.py) and the appliance's missing programs
-(system/os_programs.py). The network announcement's start retry
-(discovery/mdns_advertiser.py) still works out its own.
+(system/os_programs.py).
 
 **The fault-class hook** answers, for what made a try fail, whether it is
 :attr:`Fault.TRANSIENT` (waiting can clear it) or :attr:`Fault.PERMANENT`
@@ -24,7 +24,10 @@ permanent faults in a row as long as its ``permanent_tries`` ends the
 trying, a transient one starts that count again, and a transient fault never
 ends it by itself. A :class:`Supervisor` puts the three together for one
 loop and tells whoever is listening (a service's record,
-core/runtime_services.py) when it is running, retrying or has given up.
+core/runtime_services.py) when it is running, retrying or has given up. The
+cloud agent, an Inter-System peer, a device's event stream, the trusted
+certificate and the network announcement each run on one, with their own
+fault class; the device's reconnect asks the give-up rule (GiveUp) alone.
 
 Standard library only: core/, cloud/, transport/, discovery/ and system/ all
 import it.

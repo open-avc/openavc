@@ -9,10 +9,10 @@ wait out by itself (the way each one did before) fails here.
 
 The loops: a device's reconnect, the cloud agent's connection, an
 Inter-System peer's reconnect, a device's event stream, the trusted
-certificate's retry, a filled-in setting's save and the appliance's missing
-programs. (The network announcement's start retry, discovery/mdns_advertiser.py,
-still keeps its own waits.) No network: every connection is a
-fake that fails on cue.
+certificate's retry, the network announcement's start, a filled-in setting's
+save and the appliance's missing programs. (What ends each service loop's
+run, and its jitter, is tests/test_supervised_runs.py's.) No network: every
+connection is a fake that fails on cue.
 """
 
 from __future__ import annotations
