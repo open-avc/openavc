@@ -444,6 +444,8 @@ class _FakeCertManager:
             "hostname_suffix": f"{CLOUD_LABEL}.{CLOUD_ZONE}",
             "last_error": "acme_failed",
             "last_error_detail": "boom",
+            "last_error_words": "The certificate authority could not complete issuance. "
+                                "An automatic retry is scheduled.",
             "last_attempt_at": "2026-07-08T00:00:00+00:00",
             "retry_pending": True,
         }
@@ -538,6 +540,9 @@ def test_tls_status_cloud_cert_surfaces_manager_state(client, monkeypatch, tls_d
     assert cc["phase"] == "issuing"
     assert cc["last_error"] == "acme_failed"
     assert cc["last_error_detail"] == "boom"
+    assert cc["last_error_words"] == (
+        "The certificate authority could not complete issuance. An automatic retry is scheduled."
+    )
     assert cc["retry_pending"] is True
     assert cc["hostname_suffix"] == f"{CLOUD_LABEL}.{CLOUD_ZONE}"
 
