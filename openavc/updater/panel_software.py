@@ -51,6 +51,9 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from openavc.core.runtime_services import OFF as _OFF
+from openavc.core.supervision import RETRYING, RUNNING, Listener
 from urllib.parse import urlparse
 
 from openavc.utils.paths import is_link, plain_file_in
@@ -96,6 +99,8 @@ INSTALL_MODES = (INSTALL_AT_PANEL, INSTALL_WHEN_IDLE)
 PENDING_HELD = "held"
 
 POLL_SECONDS = 15.0
+# The service record's reason after a refresh that failed.
+STOPPED_ON_AN_ERROR = "Panel software updates stopped on an error. The server log has the details."
 # Far above any panel software build and far below anything that could fill
 # a panel's storage by accident.
 MAX_UPDATE_BYTES = 256 * 1024 * 1024
@@ -480,6 +485,7 @@ class PanelSoftwareUpdates:
         data_dir: Path | None = None,
         display_settings: Callable[[], Any] | None = None,
         poll_seconds: float = POLL_SECONDS,
+        tell: Listener | None = None,
     ) -> None:
         if data_dir is None:
             from openavc.system_config import get_system_config
@@ -497,6 +503,12 @@ class PanelSoftwareUpdates:
         self._hold_key = ""
         self._hold_sub: str | None = None
         self._published = False
+        # Who hears how panel software updates are (their service record,
+        # core/runtime_services.py): running while the device supervisor
+        # declares itself, off while it does not, retrying after a refresh
+        # that failed. ``_declared`` is what the last refresh read.
+        self._tell = tell
+        self._declared = False
         self._warned: str | None = None
         self._refresh_fault: str | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -505,6 +517,7 @@ class PanelSoftwareUpdates:
 
     async def start(self) -> None:
         if _firmware_host() is not None:
+            self._say(_OFF)
             return
         self._loop = asyncio.get_running_loop()
         self._remove_leftover_partial()
@@ -533,8 +546,14 @@ class PanelSoftwareUpdates:
             if self._refresh_fault != repr(e):
                 self._refresh_fault = repr(e)
                 log.exception("Panel software: refresh failed")
+            self._say(RETRYING, STOPPED_ON_AN_ERROR)
         else:
             self._refresh_fault = None
+            self._say(RUNNING if self._declared else _OFF)
+
+    def _say(self, state: str, reason: str = "") -> None:
+        if self._tell is not None:
+            self._tell(state, reason)
 
     # ---- what is installed and what is waiting --------------------------
 
@@ -621,6 +640,7 @@ class PanelSoftwareUpdates:
         self._write_record(record)
 
     def _publish(self, decl: Declaration | None, record: _Record | None, held: bool) -> None:
+        self._declared = decl is not None
         if self._state is None:
             return
         if decl is None:

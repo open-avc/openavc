@@ -24,17 +24,25 @@ one place both are read (``/api/isc/status`` asks it which one is down).
 
 THE record of how a service is (:class:`ServiceRecord`):
 ``system.service.<name>.state``, ``.reason`` and ``.since``, one per name in
-``SERVICES``. Its states are the supervisor's three (core/supervision.py:
-running, retrying, given up), which the service's loop tells it, and the two
-only a start knows (failed to start, off).
+``SERVICES``, kept in ``service_records``. Its states are the supervisor's
+three (core/supervision.py: running, retrying, given up), which the service
+itself tells it while it runs (the ISC mesh, made from every peer's
+supervisor; the announcement; the cloud agent; its certificate; the update
+checks; panel software updates), and the two only a start knows, which the
+starts and stops here write: off (switched off, nothing to do on this system,
+or stopped) and failed to start, with the sentence ``DID_NOT_START`` gives
+it, the same one the start's record keeps (core/engine_lifecycle.py). The
+cloud agent's and its certificate's are told through the agent they belong
+to (``_cloud_told``), so an agent that has been let go says nothing more.
 
 Mixed into Engine (core/engine.py). Logs under the engine's name.
 """
 
 from __future__ import annotations
 
+import functools
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from openavc import config
 from openavc.core.device_logins import saved_isc_key
@@ -58,6 +66,29 @@ FAILED_TO_START = "failed_to_start"
 OFF = "off"
 #: Every state a service's record can hold.
 SERVICE_STATES = (RUNNING, RETRYING, GIVEN_UP, FAILED_TO_START, OFF)
+
+#: What a service whose start failed says, by its name: its record's reason,
+#: and the sentence the start's record keeps for it (core/engine_lifecycle.py).
+DID_NOT_START = {
+    "isc": (
+        "Inter-System Communication did not start, so this system is not sharing "
+        "state or commands with other OpenAVC systems. Check the server log for "
+        "the reason."
+    ),
+    "mdns_announcement": (
+        "This server is not announcing itself on the network, so panels and the "
+        "panel app cannot find it by searching. Check the server log for the reason."
+    ),
+    "cloud_agent": (
+        "The connection to OpenAVC Cloud did not start, so this system cannot be "
+        "reached or managed from the cloud. Check the server log for the reason."
+    ),
+    "update_checks": (
+        "The update checks did not start, so this server does not look for "
+        "updates. Check the server log for the reason."
+    ),
+    "panel_software": "Panel software updates did not start. Check the server log for the reason.",
+}
 
 
 def _now_iso() -> str:
@@ -108,6 +139,17 @@ class RuntimeServicesMixin:
         self.mdns_advertiser = None  # MDNSAdvertiser, when advertise is on
         # UpdateManager and PanelSoftwareUpdates, both made in a start.
         self.update_manager = self.panel_software = None
+        # THE record of how each service is, by its name (ServiceRecord).
+        self.service_records = {name: ServiceRecord(self.state, name) for name in SERVICES}
+
+    def _mark(self, name: str, state: str, reason: str = "") -> None:
+        self.service_records[name].mark(state, reason)
+
+    def _did_not_start(self, name: str) -> bool:
+        """``name``'s start failed: its record says so in DID_NOT_START's
+        words, and the start is answered False."""
+        self._mark(name, FAILED_TO_START, DID_NOT_START[name])
+        return False
 
     async def _start_network_services(self) -> tuple[str, ...]:
         """Inter-System Communication, the mDNS advertisement, then the cloud
@@ -146,6 +188,7 @@ class RuntimeServicesMixin:
         system_enabled, project_enabled = self.isc_gates()
         # project_enabled is False with no project loaded (isc_gates).
         if not (system_enabled and project_enabled):
+            self._mark("isc", OFF)
             return True
         try:
             from openavc.core.isc import ISCManager
@@ -162,13 +205,14 @@ class RuntimeServicesMixin:
                 http_port=config.HTTP_PORT,
                 manual_peers=self.project.isc.peers,
                 allowed_remote_commands=self.project.isc.allowed_remote_commands,
+                tell=self.service_records["isc"].mark,
             )
             await self.isc.start()
             _plug_in_isc(self.isc)
         except Exception:  # Catch-all: isolates ISC subsystem errors from core startup
             log.exception("ISC: Failed to start — continuing without ISC")
             self.isc = None
-            return False
+            return self._did_not_start("isc")
         return True
 
     async def _reload_isc(self) -> None:
@@ -198,6 +242,7 @@ class RuntimeServicesMixin:
     async def _stop_isc(self) -> None:
         await self.isc.stop()
         self.isc = None
+        self._mark("isc", OFF)
         # The script API's proxy is unplugged too. Otherwise scripts calling
         # isc.send_to() / isc.broadcast() reach the stopped manager and
         # surface a misleading ConnectionError instead of the intended
@@ -210,6 +255,7 @@ class RuntimeServicesMixin:
         # Live system-config read (not an import-time constant) so a PATCH
         # /system/config toggle is honored on reconcile.
         if not self._mdns_wanted():
+            self._mark("mdns_announcement", OFF)
             return True
         try:
             from openavc.discovery.mdns_advertiser import MDNSAdvertiser
@@ -228,12 +274,13 @@ class RuntimeServicesMixin:
                 interface_ips=(
                     list(plan.network_addresses) if plan.mode == "adapter" else None
                 ),
+                tell=self.service_records["mdns_announcement"].mark,
             )
             await self.mdns_advertiser.start()
         except Exception:
             log.exception("mDNS advertiser: failed to start — continuing without advertisement")
             self.mdns_advertiser = None
-            return False
+            return self._did_not_start("mdns_announcement")
         return True
 
     def _mdns_wanted(self) -> bool:
@@ -258,6 +305,7 @@ class RuntimeServicesMixin:
         if self.mdns_advertiser:
             await self.mdns_advertiser.stop()
             self.mdns_advertiser = None
+        self._mark("mdns_announcement", OFF)
 
     async def reconcile_runtime_services(self) -> None:
         """Re-evaluate ISC and mDNS advertisement against the live system
@@ -273,6 +321,7 @@ class RuntimeServicesMixin:
         system whose device supervisor has not declared itself. False when
         it failed to start."""
         if self.update_manager is None:
+            self._mark("panel_software", OFF)
             return True
         try:
             from openavc.updater.panel_software import PanelSoftwareUpdates
@@ -281,6 +330,7 @@ class RuntimeServicesMixin:
                 display_settings=lambda: getattr(
                     getattr(self.project, "settings", None), "display", None
                 ),
+                tell=self.service_records["panel_software"].mark,
             )
             await self.panel_software.start()
             handler = self._cloud_command_handler()
@@ -289,12 +339,13 @@ class RuntimeServicesMixin:
         except Exception:
             log.exception("Panel software updates failed to start — continuing without them")
             self.panel_software = None
-            return False
+            return self._did_not_start("panel_software")
         return True
 
     async def _stop_panel_software(self) -> None:
         if self.panel_software:
             await self.panel_software.stop()
+        self._mark("panel_software", OFF)
 
     async def _start_update_manager(self) -> bool:
         """Check for updates and schedule the auto-check; a cloud agent
@@ -302,7 +353,9 @@ class RuntimeServicesMixin:
         False when it failed to start."""
         try:
             from openavc.updater.manager import UpdateManager
-            self.update_manager = UpdateManager(state_store=self.state)
+            self.update_manager = UpdateManager(
+                state_store=self.state, tell=self.service_records["update_checks"].mark,
+            )
             await self.update_manager.start_auto_check()
             handler = self._cloud_command_handler()
             if handler:
@@ -310,12 +363,13 @@ class RuntimeServicesMixin:
         except Exception:
             log.exception("Update manager failed to start — continuing without updates")
             self.update_manager = None
-            return False
+            return self._did_not_start("update_checks")
         return True
 
     async def _stop_update_manager(self) -> None:
         if self.update_manager:
             await self.update_manager.stop_auto_check()
+        self._mark("update_checks", OFF)
 
     def _cloud_command_handler(self):
         """The running cloud agent's command handler, the one that runs
@@ -330,6 +384,7 @@ class RuntimeServicesMixin:
 
         pairing = pairing_to_start()
         if pairing is None:
+            self._no_cloud()
             return True
         try:
             from openavc.cloud.agent import CloudAgent
@@ -347,7 +402,8 @@ class RuntimeServicesMixin:
                 "state_batch_interval": config.CLOUD_STATE_BATCH_INTERVAL,
             }
 
-            self.cloud_agent = CloudAgent(self.state, self.events, self.devices, cloud_config)
+            self.cloud_agent = agent = CloudAgent(self.state, self.events, self.devices, cloud_config)
+            agent.set_service_record(self._cloud_told(agent))
 
             # Wire subsystems
             heartbeat = HeartbeatCollector(
@@ -394,7 +450,10 @@ class RuntimeServicesMixin:
 
             from openavc.cloud.cert_manager import CertificateManager
             from openavc.system_config import get_system_config
-            cert_manager = CertificateManager(self.cloud_agent, get_system_config())
+            cert_manager = CertificateManager(
+                agent, get_system_config(), tell=self._cloud_told(agent, "cloud_certificate"),
+            )
+            cert_manager.tell_how_it_is()
             self.cloud_agent.set_cert_manager(cert_manager)
 
             # So an acknowledgement lands on the panel that asked.
@@ -408,16 +467,34 @@ class RuntimeServicesMixin:
         except Exception:  # Catch-all: isolates cloud subsystem errors from core startup
             log.exception("Cloud agent: failed to start — continuing without cloud")
             self.cloud_agent = None
-            return False
+            self._mark("cloud_certificate", OFF)
+            return self._did_not_start("cloud_agent")
         return True
 
+    def _cloud_told(self, agent: Any, name: str = "cloud_agent") -> Callable[[str, str], None]:
+        """What ``agent`` (or its certificate, ``name``) tells its record
+        with: written while it is this engine's agent, and nothing once it
+        has been let go or replaced."""
+        return functools.partial(self._cloud_said, agent, name)
+
+    def _cloud_said(self, agent: Any, name: str, state: str, reason: str) -> None:
+        if self.cloud_agent is agent:
+            self._mark(name, state, reason)
+
+    def _no_cloud(self) -> None:
+        """No agent runs: the cloud and its certificate read off."""
+        self._mark("cloud_agent", OFF)
+        self._mark("cloud_certificate", OFF)
+
     def _cloud_agent_unpaired(self, agent: Any) -> None:
-        """An agent's pairing was let go: nothing is handed it after. A newer
-        agent, one that replaced it, stays."""
+        """An agent's pairing was let go: nothing is handed it after, and the
+        cloud reads off. A newer agent, one that replaced it, stays."""
         if self.cloud_agent is agent:
             self.cloud_agent = None
+            self._no_cloud()
 
     async def _stop_cloud_agent(self) -> None:
         if self.cloud_agent:
             await self.cloud_agent.stop()
             self.cloud_agent = None
+        self._no_cloud()

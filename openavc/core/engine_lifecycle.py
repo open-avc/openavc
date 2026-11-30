@@ -75,6 +75,7 @@ from pathlib import Path
 
 from openavc.core.device_sync import add_devices, work_out_each
 from openavc.core.project_unit import INSTANCE_ID_FILE
+from openavc.core.runtime_services import DID_NOT_START
 from openavc.core.script_engine import ScriptEngine
 from openavc.core.start_stages import GoOn, StartRun
 from openavc.core.stop_stages import StopRun
@@ -315,22 +316,14 @@ _NETWORK_SERVICES = GoOn(
 )
 # The parts of the network services, kept apart when one catches its own
 # failure (core/runtime_services.py), so the record says which one is missing.
-_ISC = GoOn(
-    "isc", "starting Inter-System Communication",
-    "Inter-System Communication did not start, so this system is not sharing "
-    "state or commands with other OpenAVC systems. Check the server log for "
-    "the reason.",
-)
+# Their sentences, and the update checks' and panel software's, are the ones
+# each service's own record says (DID_NOT_START).
+_ISC = GoOn("isc", "starting Inter-System Communication", DID_NOT_START["isc"])
 _MDNS_ANNOUNCEMENT = GoOn(
     "mdns_announcement", "starting the network announcement",
-    "This server is not announcing itself on the network, so panels and the "
-    "panel app cannot find it by searching. Check the server log for the reason.",
+    DID_NOT_START["mdns_announcement"],
 )
-_CLOUD_AGENT = GoOn(
-    "cloud_agent", "connecting to OpenAVC Cloud",
-    "The connection to OpenAVC Cloud did not start, so this system cannot be "
-    "reached or managed from the cloud. Check the server log for the reason.",
-)
+_CLOUD_AGENT = GoOn("cloud_agent", "connecting to OpenAVC Cloud", DID_NOT_START["cloud_agent"])
 _NETWORK_PARTS = {part.stage: part for part in (_ISC, _MDNS_ANNOUNCEMENT, _CLOUD_AGENT)}
 _PERIODIC_TASKS = GoOn(
     "periodic_tasks", "starting the periodic backup and clean-up",
@@ -343,13 +336,10 @@ _STAGED_FILES = GoOn(
     "Check the server log for the reason.",
 )
 UPDATE_CHECKS = GoOn(
-    "update_checks", "starting the update checks",
-    "The update checks did not start, so this server does not look for "
-    "updates. Check the server log for the reason.",
+    "update_checks", "starting the update checks", DID_NOT_START["update_checks"],
 )
 _PANEL_SOFTWARE = GoOn(
-    "panel_software", "starting panel software updates",
-    "Panel software updates did not start. Check the server log for the reason.",
+    "panel_software", "starting panel software updates", DID_NOT_START["panel_software"],
 )
 
 

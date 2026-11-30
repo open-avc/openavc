@@ -620,3 +620,283 @@ async def test_an_announcement_stopped_by_an_error_says_so(state, monkeypatch):
         )
     finally:
         await adv.stop()
+
+
+# --- At start: off, failed to start, and off again when stopped ----------------
+
+
+def _engine(tmp_path, *, isc_on: bool = False):
+    from openavc.core.engine import Engine
+    from openavc.core.project_loader import load_project
+
+    project = {
+        "openavc_version": "0.7.0",
+        "project": {"id": "p", "name": "Hall A"},
+        "variables": [], "macros": [], "devices": [], "device_groups": [],
+        "connections": {}, "scripts": [], "plugins": {},
+        "ui": {"settings": {}, "pages": [
+            {"id": "main", "name": "Main", "grid": {"columns": 12, "rows": 8}, "elements": []},
+        ]},
+        "isc": {"enabled": isc_on, "shared_state": [], "peers": [], "auth_key": ""},
+    }
+    path = tmp_path / "project.avc"
+    path.write_text(json.dumps(project), encoding="utf-8")
+    eng = Engine(str(path))
+    eng.project = load_project(eng.project_path)
+    eng._running = True
+    return eng
+
+
+def _did_not_start(name: str) -> dict[str, str]:
+    from openavc.core.runtime_services import DID_NOT_START, FAILED_TO_START
+
+    return {"state": FAILED_TO_START, "reason": DID_NOT_START[name]}
+
+
+OFF_RECORD = {"state": "off", "reason": ""}
+
+
+@pytest.fixture
+def failing(monkeypatch):
+    """``failing(module, name)``: the class ``name`` in ``module`` raises
+    when it is built."""
+    def install(module: str, name: str) -> None:
+        def broken(*args, **kwargs):
+            raise RuntimeError("acme part broke")
+
+        monkeypatch.setattr(f"{module}.{name}", broken)
+
+    return install
+
+
+async def test_isc_switched_off_reads_off(tmp_path):
+    eng = _engine(tmp_path)
+    assert await eng._start_isc() is True
+    assert _record(eng.state, "isc") == OFF_RECORD
+
+
+async def test_isc_that_failed_to_start_says_so_in_the_start_records_words(tmp_path, failing):
+    failing("openavc.core.isc", "ISCManager")
+    eng = _engine(tmp_path, isc_on=True)
+    assert await eng._start_isc() is False
+    assert _record(eng.state, "isc") == _did_not_start("isc")
+
+
+async def test_isc_turned_off_by_an_edit_reads_off(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    eng = _engine(tmp_path, isc_on=True)
+    eng.isc = MagicMock(stop=AsyncMock())
+    eng.service_records["isc"].mark(RUNNING)
+    eng.project.isc.enabled = False
+    await eng.reconcile_runtime_services()
+    assert _record(eng.state, "isc") == OFF_RECORD
+
+
+def _network(monkeypatch, *, local_only: bool) -> None:
+    from types import SimpleNamespace
+
+    from openavc import config as config_mod
+
+    plan = SimpleNamespace(local_only=local_only, mode="any", network_addresses=())
+    monkeypatch.setattr(config_mod, "listen_plan", lambda: plan)
+
+
+async def test_an_announcement_with_nothing_to_announce_reads_off(tmp_path, monkeypatch):
+    _network(monkeypatch, local_only=True)
+    eng = _engine(tmp_path)
+    assert await eng._start_mdns_advertiser() is True
+    assert _record(eng.state, "mdns_announcement") == OFF_RECORD
+
+
+async def test_an_announcement_that_failed_to_start_says_so(tmp_path, monkeypatch, failing):
+    _network(monkeypatch, local_only=False)
+    failing("openavc.discovery.mdns_advertiser", "MDNSAdvertiser")
+    eng = _engine(tmp_path)
+    assert await eng._start_mdns_advertiser() is False
+    assert _record(eng.state, "mdns_announcement") == _did_not_start("mdns_announcement")
+
+
+async def test_an_announcement_stopped_by_a_settings_change_reads_off(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    _network(monkeypatch, local_only=True)
+    eng = _engine(tmp_path)
+    eng.mdns_advertiser = MagicMock(stop=AsyncMock())
+    eng.service_records["mdns_announcement"].mark(RUNNING)
+    await eng.reconcile_runtime_services()
+    assert _record(eng.state, "mdns_announcement") == OFF_RECORD
+
+
+def _paired(monkeypatch, tmp_path, paired: bool = True) -> None:
+    from tests.helpers import pair_this_system
+
+    pair_this_system(
+        monkeypatch, tmp_path, system_id="sys-1" if paired else "", system_key="key" if paired else "",
+    )
+
+
+async def test_a_system_not_paired_reads_off_for_the_cloud_and_its_certificate(tmp_path, monkeypatch):
+    _paired(monkeypatch, tmp_path, paired=False)
+    eng = _engine(tmp_path)
+    assert await eng._start_cloud_agent() is True
+    assert _record(eng.state, "cloud_agent") == OFF_RECORD
+    assert _record(eng.state, "cloud_certificate") == OFF_RECORD
+
+
+async def test_a_cloud_agent_that_failed_to_start_says_so(tmp_path, monkeypatch, failing):
+    _paired(monkeypatch, tmp_path)
+    failing("openavc.cloud.agent", "CloudAgent")
+    eng = _engine(tmp_path)
+    assert await eng._start_cloud_agent() is False
+    assert _record(eng.state, "cloud_agent") == _did_not_start("cloud_agent")
+    assert _record(eng.state, "cloud_certificate") == OFF_RECORD
+
+
+async def test_an_unpaired_agent_leaves_the_cloud_off(tmp_path, monkeypatch):
+    """A refused key gives up, then the unpair lets the agent go: the record
+    ends off, and anything the old agent says after that is not its own."""
+    from unittest.mock import MagicMock
+
+    from openavc.core.supervision import GIVEN_UP
+
+    eng = _engine(tmp_path)
+    agent = MagicMock()
+    eng.cloud_agent = agent
+    told = eng._cloud_told(agent)
+    told(GIVEN_UP, "The cloud no longer accepts this system's key.")
+    eng._cloud_agent_unpaired(agent)
+    assert _record(eng.state, "cloud_agent") == OFF_RECORD
+    told(RETRYING, "Lost the connection to OpenAVC Cloud.")
+    assert _record(eng.state, "cloud_agent") == OFF_RECORD
+
+
+async def test_update_checks_that_failed_to_start_say_so(tmp_path, failing):
+    failing("openavc.updater.manager", "UpdateManager")
+    eng = _engine(tmp_path)
+    assert await eng._start_update_manager() is False
+    assert _record(eng.state, "update_checks") == _did_not_start("update_checks")
+
+
+async def test_panel_software_with_no_update_manager_reads_off(tmp_path):
+    eng = _engine(tmp_path)
+    assert await eng._start_panel_software() is True
+    assert _record(eng.state, "panel_software") == OFF_RECORD
+
+
+async def test_panel_software_that_failed_to_start_says_so(tmp_path, failing):
+    from unittest.mock import MagicMock
+
+    failing("openavc.updater.panel_software", "PanelSoftwareUpdates")
+    eng = _engine(tmp_path)
+    eng.update_manager = MagicMock()
+    assert await eng._start_panel_software() is False
+    assert _record(eng.state, "panel_software") == _did_not_start("panel_software")
+
+
+def test_the_start_record_and_the_service_record_say_one_sentence():
+    """A part of the start that did not start says the same words on the
+    start's record (core/engine_lifecycle.py) and on its service record."""
+    from openavc.core import engine_lifecycle
+    from openavc.core.runtime_services import DID_NOT_START
+
+    parts = {**engine_lifecycle._NETWORK_PARTS, "update_checks": engine_lifecycle.UPDATE_CHECKS,
+             "panel_software": engine_lifecycle._PANEL_SOFTWARE}
+    assert {name: part.detail for name, part in parts.items()} == DID_NOT_START
+
+
+# --- While they run: the update checks and panel software updates --------------
+
+
+async def test_the_update_checks_say_a_failed_check_and_a_good_one(state, tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    import httpx
+
+    from openavc.updater.manager import UpdateManager
+
+    monkeypatch.setattr(UpdateManager, "_firmware_host", None)
+    manager = UpdateManager(
+        state_store=state, data_dir=tmp_path, tell=ServiceRecord(state, "update_checks").mark,
+    )
+    await manager.start_auto_check()
+    try:
+        assert _record(state, "update_checks") == {"state": RUNNING, "reason": ""}
+        real = httpx.AsyncClient
+
+        def refused(request):
+            raise httpx.ConnectError("Connection refused", request=request)
+
+        with patch(
+            "openavc.updater.checker.httpx.AsyncClient",
+            lambda **_k: real(transport=httpx.MockTransport(refused)),
+        ):
+            answer = await manager.check_for_updates("stable")
+        assert _record(state, "update_checks") == {"state": RETRYING, "reason": answer["error"]}
+        assert answer["error"]
+
+        with patch(
+            "openavc.updater.checker.httpx.AsyncClient",
+            lambda **_k: real(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[{
+                "tag_name": "v0.0.1", "prerelease": False, "draft": False, "body": "",
+                "published_at": "2026-11-01T00:00:00Z", "assets": [],
+            }]))),
+        ):
+            await manager.check_for_updates("stable")
+        assert _record(state, "update_checks") == {"state": RUNNING, "reason": ""}
+    finally:
+        await manager.stop_auto_check()
+
+
+async def test_update_checks_switched_off_read_off_and_a_check_by_hand_leaves_it(
+        state, tmp_path, monkeypatch):
+    from openavc import system_config
+    from openavc.updater.manager import UpdateManager
+
+    monkeypatch.setattr(UpdateManager, "_firmware_host", None)
+    real = system_config.get_system_config()
+    monkeypatch.setattr(real, "get", lambda section, key, default=None: (
+        False if (section, key) == ("updates", "check_enabled") else default
+    ))
+    manager = UpdateManager(
+        state_store=state, data_dir=tmp_path, tell=ServiceRecord(state, "update_checks").mark,
+    )
+    await manager.start_auto_check()
+    assert _record(state, "update_checks") == OFF_RECORD
+    manager._tell_checks("Network error: refused")
+    assert _record(state, "update_checks") == OFF_RECORD
+
+
+async def test_panel_software_reads_running_while_declared_and_off_while_not(state, tmp_path):
+    from openavc.updater.panel_software import PanelSoftwareUpdates
+
+    panel = PanelSoftwareUpdates(
+        state, object(), data_dir=tmp_path, poll_seconds=3600,
+        tell=ServiceRecord(state, "panel_software").mark,
+    )
+    panel._safe_refresh()
+    assert _record(state, "panel_software") == OFF_RECORD
+
+    folder = tmp_path / "supervisor"
+    folder.mkdir()
+    (folder / "supervisor.json").write_text(json.dumps({
+        "schema": 1, "package": "com.example.panel", "version": "0.3.27", "version_code": 30,
+        "signer_sha256": "ab" * 32, "update_file": str(folder / "update.bin"),
+        "request_file": str(folder / "install-request"),
+        "request_format": "sha256=<lowercase hex SHA-256 of update_file>",
+        "auto_install_idle_seconds": 600, "written_at": "2026-11-05T12:00:00Z",
+        "last_result": None, "last_result_version": None, "last_result_message": None,
+        "last_result_at": None,
+    }), encoding="utf-8")
+    panel._safe_refresh()
+    assert _record(state, "panel_software") == {"state": RUNNING, "reason": ""}
+
+    def broken():
+        raise OSError("acme folder unreadable")
+
+    panel.refresh = broken
+    panel._safe_refresh()
+    assert _record(state, "panel_software") == {
+        "state": RETRYING,
+        "reason": "Panel software updates stopped on an error. The server log has the details.",
+    }

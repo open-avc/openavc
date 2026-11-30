@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from openavc import restart
+from openavc.core.runtime_services import OFF
+from openavc.core.supervision import RETRYING, RUNNING, Listener
 from openavc.updater.checker import (
     ReleaseInfo,
     UpdateChecker,
@@ -69,6 +71,8 @@ class UpdateManager:
     _run_record: update_run.RunRecord | None = None
     #: The last run as this start settled it (``update_run.settle``).
     _settled: update_run.UpdateRun | None = None
+    #: Who hears how the automatic checks are; none until one is given.
+    _tell: Listener | None = None
 
     @property
     def run_record(self) -> update_run.RunRecord:
@@ -87,8 +91,14 @@ class UpdateManager:
         state_store=None,
         data_dir: Path | None = None,
         project_path: Path | None = None,
+        *,
+        tell: Listener | None = None,
     ):
         self._state = state_store
+        # Who hears how the automatic checks are (their service record,
+        # core/runtime_services.py): running, retrying after a failed check
+        # with its error, off when they do not run.
+        self._tell = tell
         self._checker = UpdateChecker()
         self._deployment_type = detect_deployment_type()
         self._auto_check_task: asyncio.Task | None = None
@@ -503,6 +513,7 @@ class UpdateManager:
         finally:
             if touch_status:
                 self._set_state("system.update_status", "idle")
+        self._tell_checks(self._checker.last_error if result is None else "")
 
         self._publish_install_version(self.get_staged_update())
         if result is None:
@@ -1157,9 +1168,23 @@ class UpdateManager:
         """Get update history."""
         return list(self._history)
 
+    @property
+    def checks_automatically(self) -> bool:
+        """The periodic checks run (start_auto_check started them)."""
+        return self._auto_check_task is not None and not self._auto_check_task.done()
+
+    def _tell_checks(self, error: str) -> None:
+        """A check ended with ``error`` ("" when it worked): the record
+        hears it while the automatic checks run."""
+        if self._tell is not None and self.checks_automatically:
+            self._tell(RETRYING if error else RUNNING, error)
+
     async def start_auto_check(self, interval_hours: int = 24) -> None:
-        """Start periodic background update checks."""
+        """Start periodic background update checks. The record reads off
+        when they do not run: the product firmware carries the updates, or
+        the checks are switched off."""
         if self._firmware_host:
+            self._say_off()
             return
         if self._auto_check_task and not self._auto_check_task.done():
             return  # Already running
@@ -1168,6 +1193,7 @@ class UpdateManager:
         cfg = get_system_config()
         if not cfg.get("updates", "check_enabled", True):
             log.info("Automatic update checks disabled")
+            self._say_off()
             return
 
         # Coerce + bound the configured interval: a string (e.g. "12" from
@@ -1199,7 +1225,13 @@ class UpdateManager:
                     log.warning("Update check failed: %s", e)
 
         self._auto_check_task = asyncio.create_task(_periodic_check())
+        if self._tell is not None:
+            self._tell(RUNNING, "")
         log.info("Automatic update check every %d hour(s)", interval_hours)
+
+    def _say_off(self) -> None:
+        if self._tell is not None:
+            self._tell(OFF, "")
 
     async def stop_auto_check(self) -> None:
         """Stop periodic background update checks and maintenance window task."""

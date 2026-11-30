@@ -15,6 +15,7 @@ import pytest
 
 from openavc import reach_devices
 from openavc.core import isc as isc_module
+from openavc.core.state_store import StateStore
 from openavc.discovery import multicast
 from openavc.listen import Adapter
 from tests.listen_helpers import ETHERNET, WIFI, use_plan
@@ -105,7 +106,8 @@ class TestMdns:
         monkeypatch.setattr(mdns_advertiser, "MDNSAdvertiser", FakeAdvertiser)
         use_plan(mode, adapter)
         engine = Engine.__new__(Engine)
-        engine.mdns_advertiser = None
+        engine.state = StateStore()
+        engine._init_runtime_services()
         engine._instance_id = "test-instance"
         engine.project = SimpleNamespace(project=SimpleNamespace(name="Lecture Hall"))
         assert engine._mdns_wanted() is wanted
