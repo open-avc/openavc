@@ -106,6 +106,38 @@ function usePairAddress(status: CloudStatus | null): [string, (value: string) =>
   return [typed ?? status?.default_cloud_api_url ?? "", setTyped];
 }
 
+/** The next step a pairing answer names while the trusted-certificate
+ *  setting is off: get one, from Settings opened at that card. */
+function TrustedCertificateNextStep() {
+  return (
+    <div
+      style={{
+        ...cardStyle,
+        borderColor: "rgba(76, 175, 80, 0.45)",
+        background: "rgba(76, 175, 80, 0.06)",
+      }}
+    >
+      <div style={{ fontWeight: 600, marginBottom: "var(--space-xs)", display: "flex", alignItems: "center", gap: 6 }}>
+        <ShieldCheck size={16} style={{ color: "rgb(76, 175, 80)" }} />
+        Next step: get a trusted certificate
+      </div>
+      <p style={{ ...helpTextStyle, marginTop: 0 }}>
+        Your cloud pairing can now issue this system a real, browser-trusted HTTPS
+        certificate, with no more security warnings for anyone on this network, nothing to
+        install on devices, and it renews automatically.
+      </p>
+      <button
+        style={{ ...btnStyle, marginTop: "var(--space-sm)" }}
+        onClick={() => useNavigationStore.getState().navigateTo(
+          "settings", { type: "section", id: "trusted_certificate" },
+        )}
+      >
+        Open Security settings
+      </button>
+    </div>
+  );
+}
+
 export function CloudSettingsView() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -304,35 +336,8 @@ export function CloudSettingsView() {
             {success.text}
           </div>
         )}
-        {/* The next step the pairing answer named: the trusted certificate,
-            while its setting is off. */}
-        {success?.nextStep === "trusted_certificate" && (
-          <div
-            style={{
-              ...cardStyle,
-              borderColor: "rgba(76, 175, 80, 0.45)",
-              background: "rgba(76, 175, 80, 0.06)",
-            }}
-          >
-            <div style={{ fontWeight: 600, marginBottom: "var(--space-xs)", display: "flex", alignItems: "center", gap: 6 }}>
-              <ShieldCheck size={16} style={{ color: "rgb(76, 175, 80)" }} />
-              Next step: get a trusted certificate
-            </div>
-            <p style={{ ...helpTextStyle, marginTop: 0 }}>
-              Your cloud pairing can now issue this system a real, browser-trusted HTTPS
-              certificate, with no more security warnings for anyone on this network, nothing to
-              install on devices, and it renews automatically.
-            </p>
-            <button
-              style={{ ...btnStyle, marginTop: "var(--space-sm)" }}
-              onClick={() => useNavigationStore.getState().navigateTo(
-                "settings", { type: "section", id: "trusted_certificate" },
-              )}
-            >
-              Open Security settings
-            </button>
-          </div>
-        )}
+        {/* The next step the pairing answer named. */}
+        {success?.nextStep === "trusted_certificate" && <TrustedCertificateNextStep />}
 
         {/* Pair / Unpair */}
         {!isPaired ? (
