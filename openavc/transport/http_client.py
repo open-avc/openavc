@@ -487,6 +487,15 @@ class StreamOwner:
     on_answer: Callable[[int], bool] | None = None
 
 
+def _sse_field(line: str) -> tuple[str, str]:
+    """One event-stream line's field and value; a ":" line (a comment or
+    keepalive) is no field. id and retry carry no data and are ignored."""
+    if line.startswith(":"):
+        return "", ""
+    field, _, value = line.partition(":")
+    return field, value[1:] if value.startswith(" ") else value
+
+
 class SSEEventStream:
     """One persistent Server-Sent-Events subscription (``push: {type: sse}``).
 
@@ -621,32 +630,35 @@ class SSEEventStream:
 
     async def _read_events(self, response: httpx.Response) -> bool:
         """Read the open stream until it ends, delivering each event: True
-        when the device closed the session. The first line is data flowing,
-        which starts the supervisor's schedule again."""
+        when the device closed the session."""
         data_lines: list[str] = []
         event_type = ""
-        flowing = False
-        async for line in response.aiter_lines():
-            if not flowing:
-                self._retry.succeeded()
-                flowing = True
+        async for line in self._lines(response):
             if line == "":
                 # Blank line ends an event.
                 if await self._deliver(event_type, data_lines) == "close":
                     return True
                 data_lines, event_type = [], ""
-            elif not line.startswith(":"):  # a ":" line is a comment / keepalive
-                field, _, value = line.partition(":")
-                value = value[1:] if value.startswith(" ") else value
-                if field == "data":
-                    data_lines.append(value)
-                elif field == "event":
-                    event_type = value.strip()
-                # id/retry fields carry no data — ignored.
+                continue
+            field, value = _sse_field(line)
+            if field == "data":
+                data_lines.append(value)
+            elif field == "event":
+                event_type = value.strip()
         # Server closed the stream cleanly; fall through to retry.
         if data_lines:
             await self._deliver(event_type, data_lines)
         return False
+
+    async def _lines(self, response: httpx.Response) -> AsyncIterator[str]:
+        """The open stream's lines. The first is data flowing, which starts
+        the supervisor's schedule again."""
+        flowing = False
+        async for line in response.aiter_lines():
+            if not flowing:
+                self._retry.succeeded()
+                flowing = True
+            yield line
 
     async def _deliver(self, event_type: str, data_lines: list[str]) -> str | None:
         """An event ended: the session takes its opening and closing events
