@@ -5,7 +5,9 @@ Maps common Python exceptions to actionable messages that AV integrators
 can understand and act on, instead of raw tracebacks. THE words for a device
 command that did not run (``describe_command_failure``): every door that
 sends one answers from them, a script's ``devices.send`` through
-``script_command_error``. THE words for what a
+``script_command_error``. THE words for a device command that went out
+(``describe_command_sent``, the line Send Command writes), which the cloud's
+answer record asks. THE words for what a
 project change did (``describe_change_failure``, ``describe_not_running``):
 every door that changes the project answers from them. THE words for a press
 whose own handling failed (``describe_press_failure``): the WebSocket door

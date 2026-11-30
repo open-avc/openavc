@@ -12,8 +12,10 @@ cloud left out. A request (a message ``REQUEST_ANSWERS`` names) is read
 through ``read_request`` first, which refuses one whose payload is not an
 object, that carries no ``request_id``, or that sends a field as a JSON type
 its row does not declare, before any handler runs. It also builds every
-upstream message. ``contract_gen.py``
-renders the same rows into ``wire_contract.json`` for the cloud.
+upstream message, and ``Answer``, THE record of what a request from the
+cloud did, which ``build_answer_payload`` sends as its ``command_result``.
+``contract_gen.py`` renders the same rows into ``wire_contract.json`` for the
+cloud.
 
 Messages fall into three phases:
 1. Handshake (hello, challenge, authenticate, session_start, ...): no seq,

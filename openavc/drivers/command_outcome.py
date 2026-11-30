@@ -18,7 +18,9 @@ own fault) carries no code and is a plain failure. The codes:
 
 The readers that need more than "it failed" ask :func:`outcome_of`,
 :func:`went_out` or :func:`outcome_fields`, never the exception's class: the
-panel press's record and a group step's members (``sent`` and ``outcome``). The sentence is safe to show: an allowlisted one, the
+panel press's record and a group step's members (``sent`` and ``outcome``),
+and Send Command's answer and the cloud's answer record, which give the
+outcome beside :data:`INCOMPLETE`. The sentence is safe to show: an allowlisted one, the
 platform's own (``not_sent`` names the command), or the driver's
 (``partial``); never the device's raw text or a credential.
 """
