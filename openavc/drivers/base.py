@@ -373,7 +373,8 @@ class BaseDriver(
 
         A bridge-routed device has no transport of its own (it emits through a
         live bridge instance), so its liveness is carried by ``_connected``
-        alone — the DeviceManager sets it to mirror the bound bridge's state.
+        alone, which ``follow_bridge`` keeps with the bound bridge's state
+        (at its own connect, and from the device manager's mirror).
         """
         if not self._connected:
             return False

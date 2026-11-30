@@ -19,11 +19,16 @@ The rules worth knowing before changing anything here:
   injects (core/device_bridges.py).
 * IR codes are stored as Pronto hex: ``bridge_import_code()`` and the learner
   turn a bridge's native format into it.
+* A bridge-routed device's connection is its bridge's. ``follow_bridge()`` is
+  the one door that moves it, at its own connect and from the device
+  manager's mirror whenever the bridge comes up or goes down; it comes up
+  through the driver's one up write (drivers/liveness.py ``_declare_up``).
 
 ``BridgePorts`` is a mixin ``BaseDriver`` inherits, so every name stays on
 the driver object, where a bridge driver overrides it. From its host this
 needs ``device_id``, ``config``, ``DRIVER_INFO`` and the ``_bridge_router``
-its constructor sets to None.
+its constructor sets to None, and for ``follow_bridge`` ``reachable``,
+``set_state()`` and ``_declare_up()``.
 """
 
 from __future__ import annotations
@@ -41,6 +46,9 @@ class BridgePorts:
     device_id: str
     config: dict[str, Any]
     _bridge_router: Any
+    _bridge_routed: bool
+    _connected: bool
+    reachable: bool
 
     @property
     def is_bridge(self) -> bool:
@@ -135,6 +143,21 @@ class BridgePorts:
         """End the learn session (disable the learner, close the socket, resume
         polling). Override on a learning bridge. Must be safe to call twice.
         """
+
+    def follow_bridge(self, online: bool) -> bool:
+        """Carry this bridge-routed device's connection with its bridge's:
+        up through the up write, or down. True when its published
+        ``connected`` changed. Whoever calls it emits the event, when there
+        is an edge to tell; the device manager also sets or clears the
+        device's ``bridge_offline`` reason first."""
+        was = self.reachable
+        self._bridge_routed = True
+        if online:
+            self._declare_up()
+        else:
+            self._connected = False
+            self.set_state("connected", False)
+        return was != online
 
     async def emit_via_bridge(self, kind: str, payload: dict[str, Any]) -> Any:
         """Emit ``payload`` through the bridge this device is bound to.

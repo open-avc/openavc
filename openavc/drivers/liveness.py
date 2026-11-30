@@ -23,6 +23,13 @@ The rules worth knowing before changing anything here:
   ends it (``_announce_held``), as do a deliberate disconnect and a
   connection that comes up unheld. A driver's own ``_force_disconnect`` is
   not a start: it is a plain drop, with a reason that lasts one attempt.
+* THE write that says a connection is up: ``_declare_up``, the internal
+  flag, the hold's verdict and mark cleared (the device answers again) and
+  ``connected``. connect()'s declare, the end of a hold, a bridge-routed
+  device following its bridge (``follow_bridge``) and a product with OpenAVC
+  built in (drivers/equipment.py) all take it, each emitting its own
+  ``device.connected.<id>``. tests/test_connection_up_write.py fails any
+  other write of the flag or the key as up.
 * The hold's marks are the driver's own. Everything else asks the public
   doors: ``held_offline`` (the connection is up but not yet announced),
   ``silence_verdict``, ``hold_next_connect_if_silent()``,
@@ -503,6 +510,16 @@ class LivenessWatch:
         self._dropped_for_silence = True
         self._handle_transport_disconnect()
 
+    def _declare_up(self) -> None:
+        """THE write that says this connection is up (the module docstring):
+        the flag, the silence verdict and the reconnect's mark cleared, then
+        ``connected``, which its children follow. The event is the caller's:
+        an announce emits it, a bridge-routed device only on a change."""
+        self._connected = True
+        self._dropped_for_silence = False
+        self._silence_verdict = None
+        self.set_state("connected", True)
+
     async def _announce_held(self) -> None:
         """A held connection's device answered a poll or a liveness probe:
         announce it now, the way connect() announces any other connection.
@@ -512,9 +529,7 @@ class LivenessWatch:
         if not self._held or not self._connected:
             return
         self._held = False
-        self._dropped_for_silence = False
-        self._silence_verdict = None
-        self.set_state("connected", True)
+        self._declare_up()
         log.info(f"[{self.device_id}] The device answered; connected")
         self._settle_answer(True)
         await self.events.emit(f"device.connected.{self.device_id}")

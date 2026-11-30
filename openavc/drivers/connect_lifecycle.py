@@ -420,12 +420,10 @@ class ConnectLifecycle:
         has a bridge to mirror; the device manager refuses one that did not
         resolve before it gets here.
         """
-        self._bridge_routed = True
         binding = bridge_binding(self.config)
         bridge_id = binding.bridge if binding.emits else ""
         online = bool(bridge_id and self.state.get(f"device.{bridge_id}.connected"))
-        self._connected = online
-        self.set_state("connected", online)
+        self.follow_bridge(online)
         if online:
             await self.events.emit(f"device.connected.{self.device_id}")
             log.info(
@@ -571,15 +569,16 @@ class ConnectLifecycle:
         return self._health_enabled() or self._watches_for_silence()
 
     async def _connect_declare(self, hold: bool, transport_type: str) -> None:
-        """The canonical declare: the internal flag, the ``connected`` state
-        key, then the ``device.connected.<id>`` event.
+        """The canonical declare: the up write (drivers/liveness.py
+        ``_declare_up``: the internal flag, the ``connected`` state key), then
+        the ``device.connected.<id>`` event.
 
         A held connection gets the flag alone. Sends, polling and the
         liveness probe run as usual; ``connected`` and the event wait for the
         first poll or probe the device answers (_announce_held).
         """
-        self._connected = True
         if self._connect_is_held(hold):
+            self._connected = True
             self._held = True
             self._answer_waiter = asyncio.get_running_loop().create_future()
             log.info(
@@ -588,9 +587,7 @@ class ConnectLifecycle:
                 f"until it answers"
             )
             return
-        self._dropped_for_silence = False
-        self._silence_verdict = None
-        self.set_state("connected", True)
+        self._declare_up()
         await self.events.emit(f"device.connected.{self.device_id}")
         log.info(f"[{self.device_id}] Connected via {transport_type}")
 

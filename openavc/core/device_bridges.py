@@ -234,19 +234,17 @@ class DeviceBridgesMixin:
     async def _mirror_onto(
         self, dev_id: str, driver: BaseDriver, bridge_id: str, online: bool
     ) -> None:
-        """One dependent follows its bridge: connected set to ``online``, the
+        """One dependent follows its bridge: connected set to ``online`` by
+        the driver's own door (``BaseDriver.follow_bridge``), the
         ``bridge_offline`` reason published going down and cleared coming up,
         then its lifecycle event, only on an actual transition, so triggers see
         one edge, not a stream."""
-        was = bool(driver.get_state("connected"))
-        driver._bridge_routed = True
-        driver._connected = online
-        driver.set_state("connected", online)
+        changed = driver.follow_bridge(online)
         if online:
             self._clear_offline_reason(dev_id)
         else:
             self._set_bridge_offline_reason(dev_id, bridge_id)
-        if was != online:
+        if changed:
             edge = "connected" if online else "disconnected"
             await self.events.emit(f"device.{edge}.{dev_id}")
 
