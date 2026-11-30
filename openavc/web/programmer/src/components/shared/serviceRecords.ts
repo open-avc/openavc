@@ -111,13 +111,17 @@ export function serviceLine(record: ServiceRecord): ServiceLine | null {
   };
 }
 
+/** A line that says the service is switched on. */
+function isOn(line: ServiceLine | null): line is ServiceLine {
+  return line !== null && line.state !== "off";
+}
+
 /** A line for each service that is switched on, in the server's order: off,
  *  and a name or state this file does not know, make none. */
 export function serviceLines(records: readonly ServiceRecord[]): ServiceLine[] {
   const byName = new Map<string, ServiceLine>();
-  for (const record of records) {
-    const line = serviceLine(record);
-    if (line && line.state !== "off" && !byName.has(line.name)) byName.set(line.name, line);
+  for (const line of records.map(serviceLine)) {
+    if (isOn(line) && !byName.has(line.name)) byName.set(line.name, line);
   }
   return SERVICE_NAMES.flatMap((name) => byName.get(name) ?? []);
 }
