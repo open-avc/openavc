@@ -441,7 +441,7 @@ class CertificateManager:
         self._last_error_detail = detail
         self._set_state("error", code)
         log.warning("Trusted certificate: issuance failed — %s: %s", code, detail)
-        wait = self._supervisor.failed(cause, detail, schedule=schedule)
+        wait = self._supervisor.failed(cause, schedule=schedule)
         if wait is not None and self.enabled():
             self._schedule_retry(wait)
 

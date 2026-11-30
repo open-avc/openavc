@@ -105,9 +105,8 @@ class ISCRemoteError(RuntimeError):
 # cleared, its loop dialing again), so a peer that lost power or its cable is
 # dropped within PING_INTERVAL + PING_TIMEOUT. The dial passes them; an
 # inbound peer's socket is the server's, which pings every WebSocket it holds
-# on the same two numbers (main.py), so it is dropped on the same terms. The
-# library answers a ping itself, so a peer busy running a remote command still
-# answers. An isc.ping an older peer sends is still answered with isc.pong.
+# on the same two numbers (main.py), so it is dropped on the same terms. An
+# isc.ping an older peer sends is still answered with isc.pong.
 PING_INTERVAL = 20.0
 PING_TIMEOUT = 20.0
 
