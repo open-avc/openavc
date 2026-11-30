@@ -170,8 +170,8 @@ async def test_a_plain_failure_carries_the_worded_sentence_and_no_outcome():
 
 
 def test_the_records_codes_are_the_platforms():
-    assert set(protocol.COMMAND_OUTCOMES) == set(command_outcome.MESSAGES)
-    assert command_outcome.INCOMPLETE in protocol.ANSWER_CODES
+    assert set(answer.COMMAND_OUTCOMES) == set(command_outcome.MESSAGES)
+    assert command_outcome.INCOMPLETE in answer.ANSWER_CODES
 
 
 def test_a_record_refuses_a_code_the_contract_lacks():

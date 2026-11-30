@@ -18,11 +18,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from openavc.cloud.protocol import (
-    ANSWER_CODES,
     ANSWER_RESULT_MAX_BYTES,
-    COMMAND_OUTCOMES,
     build_command_result_payload,
+    vocabulary,
 )
+
+#: The codes an answer's ``code`` and ``outcome`` draw from.
+ANSWER_CODES = vocabulary("answer_codes")
+COMMAND_OUTCOMES = vocabulary("command_outcomes")
 
 
 @dataclass(frozen=True)

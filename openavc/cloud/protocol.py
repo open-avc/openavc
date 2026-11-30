@@ -12,9 +12,8 @@ cloud left out. A request (a message ``REQUEST_ANSWERS`` names) is read
 through ``read_request`` first, which refuses one whose payload is not an
 object, that carries no ``request_id``, or that sends a field as a JSON type
 its row does not declare, before any handler runs. It also builds every
-upstream message but the answer record, which ``cloud/answer.py`` builds
-from this module's rows. ``contract_gen.py`` renders the same rows into ``wire_contract.json`` for the
-cloud.
+upstream message. ``contract_gen.py``
+renders the same rows into ``wire_contract.json`` for the cloud.
 
 Messages fall into three phases:
 1. Handshake (hello, challenge, authenticate, session_start, ...): no seq,
@@ -83,6 +82,7 @@ MESSAGE_SIZE_MARGIN = _limit("message_size_margin")
 # sequenced — an oversize message in the replay buffer would be re-sent and
 # re-rejected on every reconnect forever.
 MAX_EMBED_BYTES = _limit("max_embed_bytes")
+ANSWER_RESULT_MAX_BYTES = _limit("answer_result_max_bytes")  # cloud/answer.py's
 
 # The longest wait between two reconnect attempts.
 RECONNECT_BACKOFF_MAX = _limit("reconnect_backoff_max_seconds")
@@ -570,19 +570,8 @@ def build_command_result_payload(
     request_id: str, success: bool, result: Any = None, error: str | None = None
 ) -> dict[str, Any]:
     """Result payload for config_push / restart / software_update /
-    panel_software_update, which do not fill the answer record yet; a device
-    command answers through ``cloud/answer.py``'s ``build_answer_payload``."""
+    panel_software_update; a command's is ``cloud/answer.py``'s."""
     return _request_result_payload(request_id, success, result, error)
-
-
-# --- The answer record's limits (cloud/answer.py builds the record) ---
-
-#: The largest value an answer's result carries, as JSON in UTF-8 bytes.
-ANSWER_RESULT_MAX_BYTES = _limit("answer_result_max_bytes")
-
-#: The codes an answer record's ``code`` and ``outcome`` draw from.
-ANSWER_CODES = vocabulary("answer_codes")
-COMMAND_OUTCOMES = vocabulary("command_outcomes")
 
 
 def build_diagnostic_result_payload(
