@@ -152,6 +152,30 @@ _RESULT_FIELDS = (
     Field("error", "string|null", None, "Why it failed; null on success."),
 )
 
+# command_result is one answer record: the four fields every release sends,
+# and the sentence and codes a newer release adds. A device command fills the
+# whole record; a push, a restart and an update still answer with the four
+# fields alone, and leave the rest out.
+_COMMAND_RESULT_FIELDS = (
+    _RESULT_FIELDS[0], _RESULT_FIELDS[1],
+    Field("result", "any", "OK",
+          "What it produced; its shape is the request's. A device command's is what the "
+          "driver handed back: null when it handed back nothing, or something too large to "
+          "send (answer_result_max_bytes), and text for a value JSON cannot hold."),
+    _RESULT_FIELDS[3],
+    Field("sentence", "string", "Power On sent.",
+          "What the request did, in words for the person who sent it, on success as on "
+          "failure; on failure it is also error. Absent from an answer that does not fill "
+          "the record yet.", required=False, since="0.41.1"),
+    Field("code", "string", "command_incomplete",
+          "Why the answer is not a plain success or a plain failure; absent when it is.",
+          required=False, since="0.41.1", vocabulary="answer_codes"),
+    Field("outcome", "string", "uncertain",
+          "How far a device command got that went out, or stopped short, without finishing "
+          "(code command_incomplete); absent otherwise.",
+          required=False, since="0.41.1", vocabulary="command_outcomes"),
+)
+
 _ALERT_RULE = (
     Field("id", "string", "3c0e8d6a-77b2-4f0a-b0e1-0d9a5c2f1e44", "The rule's id.", default=None),
     Field("name", "string", "High CPU usage", "The rule's name, shown with what it raises.",
@@ -380,7 +404,7 @@ MESSAGES: tuple[Message, ...] = (
             ), since="0.28.0"),
     Message("command_result", "up", "session",
             "Answers command, config_push, restart, software_update and "
-            "panel_software_update.", _RESULT_FIELDS, priority=5),
+            "panel_software_update.", _COMMAND_RESULT_FIELDS, priority=5),
     Message("diagnostic_result", "up", "session", "Answers a diagnostic.", _RESULT_FIELDS,
             priority=5),
     Message("ai_tool_result", "up", "session", "Answers an ai_tool_call.", _RESULT_FIELDS,
@@ -871,6 +895,24 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("Config applied", "A push's result when there was no earlier project to send "
                                 "back for a rollback."),
     ),
+    # Why an answer is not a plain success or failure (command_result's code).
+    "answer_codes": (
+        Entry("command_incomplete", "A device command went out, or stopped short, and did not "
+                                    "finish; outcome says how far it got.", since="0.41.1"),
+    ),
+    # How far a device command got (command_result's outcome): the platform's
+    # own codes for a command that was not a plain success.
+    "command_outcomes": (
+        Entry("not_sent", "Nothing reached the device: the command is written in a form its "
+                          "connection cannot carry, or has nothing to send.", since="0.41.1"),
+        Entry("partial", "It changed the device and then stopped partway.", since="0.41.1"),
+        Entry("uncertain", "It went out and the product did not confirm it finished.",
+              since="0.41.1"),
+        Entry("pending", "It went out and the product had not finished it when it answered.",
+              since="0.41.1"),
+        Entry("failed", "It went out and the product said it did not finish.", since="0.41.1"),
+        Entry("rejected", "It went out and the product could not accept it.", since="0.41.1"),
+    ),
     "diagnostic_actions": (
         Entry("ping", "Ping a host.", since="0.11.0"),
         Entry("tcp_check", "Open a TCP port.", since="0.11.0"),
@@ -920,6 +962,11 @@ LIMITS: dict[str, tuple[Any, str]] = {
     "max_message_bytes": (2**20, "The largest message either side takes."),
     "message_size_margin": (8192, "Headroom a sender keeps for the envelope."),
     "max_embed_bytes": (2**20 - 8192, "The largest document one message may embed."),
+    "answer_result_max_bytes": (
+        65536,
+        "The largest value an answer record's result carries, as JSON in UTF-8 bytes; a larger "
+        "one is left out and its sentence says so.",
+    ),
     "reconnect_backoff_max_seconds": (300, "The longest wait between reconnects."),
     "tunnel_data_max_bytes": (2**24, "The largest message on a tunnel's data socket."),
     "tunnel_stream_idle_seconds": (300, "How long a streamed response may sit idle."),

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 
 import { commandResultText } from "./commandParams";
@@ -32,5 +34,29 @@ describe("commandResultText", () => {
     const out = sent("Status", { success: true, result: { power: "on", input: 2 } });
     expect(out.text).toBe("Status sent. The device answered:");
     expect(out.detail).toBe(JSON.stringify({ power: "on", input: 2 }, null, 2));
+  });
+});
+
+// The server writes the same line for a command sent from the cloud
+// (api/error_messages.command_sent_text). Read off disk rather than imported:
+// the corpus lives outside this Vite project, and vitest runs with
+// openavc/web/programmer as its cwd.
+interface SentCase {
+  name: string;
+  label: string;
+  result: unknown;
+  text: string;
+}
+const sentCases: SentCase[] = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../../../tests/fixtures/command_sent_cases.json"), "utf-8"),
+);
+
+describe("the line the server writes for a command sent from the cloud", () => {
+  it("has cases", () => {
+    expect(sentCases.length).toBeGreaterThan(0);
+  });
+
+  it.each(sentCases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    expect(commandResultText(c.label, { result: c.result }).text).toBe(c.text);
   });
 });

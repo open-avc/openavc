@@ -105,6 +105,38 @@ def describe_command_failure(
     )
 
 
+#: What a command's line says in place of the device's answer when that answer
+#: is too large to carry.
+ANSWER_TOO_LARGE = "The device's answer is too large to show here."
+
+
+def command_sent_text(label: str, answered: Any, *, fits: bool = True) -> str:
+    """The line for a command that went out: that it was sent, and the
+    device's answer when the driver handed one back. The Programmer's Send
+    Command writes the same line (``commandResultText`` in
+    ``components/shared/commandParams.ts``; ``tests/fixtures/command_sent_cases.json``
+    holds the two together). A structured answer ends the line with a colon,
+    and the screen shows the answer below it."""
+    if not fits:
+        return f"{label} sent. {ANSWER_TOO_LARGE}"
+    if answered is True or answered is None:
+        return f"{label} sent."
+    if isinstance(answered, (dict, list)):
+        return f"{label} sent. The device answered:"
+    from openavc.utils.boolean_words import value_text
+
+    return f"{label} sent. The device answered: {value_text(answered)}"
+
+
+def describe_command_sent(driver: Any, command: str, answered: Any, *, fits: bool = True) -> str:
+    """THE words for a device command that went out, naming the command by
+    its declared label: the cloud's answer record (``cloud/command_handler.py``)
+    asks it; ``fits`` is False when the answer was too large to carry."""
+    return command_sent_text(
+        _declared_label(driver, "commands", command, "The command"), answered, fits=fits,
+    )
+
+
 def script_command_error(
     exc: Exception, device_id: str, command: str, *,
     state: StateStore, project: ProjectConfig | None = None, driver: Any = None,

@@ -27,6 +27,10 @@
       "value": 1040384,
       "description": "The largest document one message may embed."
     },
+    "answer_result_max_bytes": {
+      "value": 65536,
+      "description": "The largest value an answer record's result carries, as JSON in UTF-8 bytes; a larger one is left out and its sentence says so."
+    },
     "reconnect_backoff_max_seconds": {
       "value": 300,
       "description": "The longest wait between reconnects."
@@ -1143,7 +1147,7 @@
             "x-since": "0.5.14"
           },
           "result": {
-            "description": "What it produced; its shape is the request's.",
+            "description": "What it produced; its shape is the request's. A device command's is what the driver handed back: null when it handed back nothing, or something too large to send (answer_result_max_bytes), and text for a value JSON cannot hold.",
             "x-since": "0.5.14"
           },
           "error": {
@@ -1153,6 +1157,34 @@
             ],
             "description": "Why it failed; null on success.",
             "x-since": "0.5.14"
+          },
+          "sentence": {
+            "type": "string",
+            "description": "What the request did, in words for the person who sent it, on success as on failure; on failure it is also error. Absent from an answer that does not fill the record yet.",
+            "x-since": "0.41.1"
+          },
+          "code": {
+            "type": "string",
+            "x-vocabulary": "answer_codes",
+            "enum": [
+              "command_incomplete"
+            ],
+            "description": "Why the answer is not a plain success or a plain failure; absent when it is.",
+            "x-since": "0.41.1"
+          },
+          "outcome": {
+            "type": "string",
+            "x-vocabulary": "command_outcomes",
+            "enum": [
+              "not_sent",
+              "partial",
+              "uncertain",
+              "pending",
+              "failed",
+              "rejected"
+            ],
+            "description": "How far a device command got that went out, or stopped short, without finishing (code command_incomplete); absent otherwise.",
+            "x-since": "0.41.1"
           }
         },
         "required": [
@@ -1172,9 +1204,12 @@
           "request_id": "8f7c2a90-3d1e-4b6a-9c55-1f0e2d3c4b5a",
           "success": true,
           "result": "OK",
-          "error": null
+          "error": null,
+          "sentence": "Power On sent.",
+          "code": "command_incomplete",
+          "outcome": "uncertain"
         },
-        "sig": "a96f8af1a770a993d2573960501e4562c5c21e589d31cf49fe08a8988662dd10"
+        "sig": "80d0a345da775585766c17d6203c68e34aab57af7f5fcdf09b5d5e2e52d76db6"
       }
     },
     "diagnostic_result": {
@@ -3902,6 +3937,45 @@
         "value": "Config applied",
         "since": "0.5.14",
         "description": "A push's result when there was no earlier project to send back for a rollback."
+      }
+    ],
+    "answer_codes": [
+      {
+        "value": "command_incomplete",
+        "since": "0.41.1",
+        "description": "A device command went out, or stopped short, and did not finish; outcome says how far it got."
+      }
+    ],
+    "command_outcomes": [
+      {
+        "value": "not_sent",
+        "since": "0.41.1",
+        "description": "Nothing reached the device: the command is written in a form its connection cannot carry, or has nothing to send."
+      },
+      {
+        "value": "partial",
+        "since": "0.41.1",
+        "description": "It changed the device and then stopped partway."
+      },
+      {
+        "value": "uncertain",
+        "since": "0.41.1",
+        "description": "It went out and the product did not confirm it finished."
+      },
+      {
+        "value": "pending",
+        "since": "0.41.1",
+        "description": "It went out and the product had not finished it when it answered."
+      },
+      {
+        "value": "failed",
+        "since": "0.41.1",
+        "description": "It went out and the product said it did not finish."
+      },
+      {
+        "value": "rejected",
+        "since": "0.41.1",
+        "description": "It went out and the product could not accept it."
       }
     ],
     "diagnostic_actions": [

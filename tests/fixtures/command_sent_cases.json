@@ -1,0 +1,13 @@
+[
+  {"name": "handed back true", "label": "Power On", "result": true, "text": "Power On sent."},
+  {"name": "handed back nothing", "label": "Power On", "result": null, "text": "Power On sent."},
+  {"name": "a number", "label": "Get Level", "result": -12.5, "text": "Get Level sent. The device answered: -12.5"},
+  {"name": "a whole number", "label": "Get Hours", "result": 511, "text": "Get Hours sent. The device answered: 511"},
+  {"name": "zero", "label": "Get Input", "result": 0, "text": "Get Input sent. The device answered: 0"},
+  {"name": "text", "label": "Get Name", "result": "Lobby", "text": "Get Name sent. The device answered: Lobby"},
+  {"name": "empty text", "label": "Get Name", "result": "", "text": "Get Name sent. The device answered: "},
+  {"name": "false", "label": "Is Muted", "result": false, "text": "Is Muted sent. The device answered: No"},
+  {"name": "an object", "label": "Status", "result": {"power": "on", "input": 2}, "text": "Status sent. The device answered:"},
+  {"name": "an array", "label": "Inputs", "result": ["hdmi1", "hdmi2"], "text": "Inputs sent. The device answered:"},
+  {"name": "an empty object", "label": "Status", "result": {}, "text": "Status sent. The device answered:"}
+]

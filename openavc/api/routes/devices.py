@@ -9,7 +9,7 @@ from openavc.api._engine import _get_engine, _rate_limit_test
 from openavc.api.errors import StructuredApiError, api_error as _api_error
 from openavc.api.error_messages import describe_command_failure, describe_setting_failure
 from openavc.drivers.command_files import FileCommandError
-from openavc.drivers.command_outcome import CommandOutcomeError
+from openavc.drivers.command_outcome import INCOMPLETE, CommandOutcomeError
 from openavc.api.models import (
     ActionInvokeRequest,
     ChildEntityPatchRequest,
@@ -589,7 +589,7 @@ def setting_failure(device_id: str, key: str, exc: Exception) -> HTTPException:
     if isinstance(exc, CommandOutcomeError):
         return StructuredApiError(
             502 if exc.outcome == "failed" else 409, detail,
-            code="command_incomplete", outcome=exc.outcome,
+            code=INCOMPLETE, outcome=exc.outcome,
         )
     if isinstance(exc, CommandRefusedError) and str(exc).strip():
         return HTTPException(status_code=409, detail=detail)
@@ -652,7 +652,7 @@ def command_failure(device_id: str, command: str, exc: Exception) -> HTTPExcepti
     if isinstance(exc, CommandOutcomeError):
         return StructuredApiError(
             502 if exc.outcome == "failed" else 409, detail,
-            code="command_incomplete", outcome=exc.outcome,
+            code=INCOMPLETE, outcome=exc.outcome,
         )
     if isinstance(exc, CommandRefusedError) and str(exc).strip():
         # The device saying no, in a sentence written for the reader.

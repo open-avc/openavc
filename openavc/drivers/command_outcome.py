@@ -44,6 +44,11 @@ UNCONFIRMED_AFTER_WAIT = (
 #: The outcomes after which the command had reached the equipment.
 WENT_OUT = frozenset({"uncertain", "pending", "failed", "rejected", "partial"})
 
+#: The code a door gives a command whose failure carries an outcome: Send
+#: Command's structured answer and the cloud's answer record, each beside the
+#: outcome itself.
+INCOMPLETE = "command_incomplete"
+
 #: The outcomes whose sentence somebody at a panel can act on. A command that
 #: was not sent is the setup's fault, which only the Programmer can correct,
 #: so the panel says whom to call instead (api/error_messages.py).

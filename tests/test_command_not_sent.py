@@ -27,6 +27,7 @@ from openavc.api.error_messages import describe_command_failure
 from openavc.api.errors import StructuredApiError
 from openavc.api.routes import devices as device_routes
 from openavc.cloud.command_handler import CommandHandler
+from openavc.cloud.protocol import Answer
 from openavc.core.device_errors import not_connected
 from openavc.core.device_manager import DeviceManager
 from openavc.core.engine import Engine
@@ -285,20 +286,20 @@ async def test_the_cloud_is_told_it_failed_not_ok():
     handler._devices = dm
     handler._events = dm.events
 
-    async def send_result(request_id, success, result=None, error=None):
-        results.append({"success": success, "result": result, "error": error})
+    async def send_answer(request_id, answer):
+        results.append(answer)
 
-    handler._send_result = send_result
+    handler._send_answer = send_answer
     await handler._handle_device_command(
         {"device_id": "w1", "command": "reboot", "params": {}}, "r1", "someone",
     )
-    assert results == [{
-        "success": False, "result": None,
-        "error": (
-            "Reboot was not sent: it is written as an HTTP request, and "
-            "this device's connection is TCP. Check the command and the device's connection."
-        ),
-    }]
+    sentence = (
+        "Reboot was not sent: it is written as an HTTP request, and "
+        "this device's connection is TCP. Check the command and the device's connection."
+    )
+    assert results == [Answer(
+        False, sentence, result=None, code="command_incomplete", outcome="not_sent",
+    )]
 
 
 # --- the press's record ------------------------------------------------------

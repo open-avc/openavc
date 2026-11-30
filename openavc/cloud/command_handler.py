@@ -21,11 +21,13 @@ from openavc.cloud.protocol import (
     PANEL_SOFTWARE_UPDATE, GET_PROJECT, GET_DEVICE_COMMANDS,
     COMMAND_RESULT, PROJECT_DATA, DEVICE_COMMANDS_DATA,
     DIAGNOSTIC_RESULT, MAX_EMBED_BYTES,
+    Answer, answer_value, build_answer_payload,
     build_command_result_payload, build_diagnostic_result_payload,
     build_project_data_payload, build_device_commands_data_payload,
     read_message, read_payload,
 )
 from openavc.core.project_update import MigrationNotes
+from openavc.drivers.command_outcome import INCOMPLETE, outcome_of
 from openavc.drivers.spec import is_file_command
 from openavc.updater.checker import not_newer_refusal
 from openavc.utils.logger import get_logger
@@ -262,20 +264,32 @@ class CommandHandler:
             "request_id": request_id,
         })
 
+        from openavc.api.error_messages import describe_command_failure, describe_command_sent
+
         try:
-            await self._devices.send_command(device_id, command, params)
-            await self._send_result(request_id, True, result="OK")
+            result = await self._devices.send_command(device_id, command, params)
         except Exception as e:
             # Catch-all: device commands can fail with transport, protocol, or
             # driver errors. Worded as Send Command words it before it leaves
-            # the building.
-            from openavc.api.error_messages import describe_command_failure
-
+            # the building, with the outcome Send Command answers beside it.
             failure = describe_command_failure(
                 e, device_id, command, state=self._devices.state,
                 driver=self._devices.get_driver(device_id),
             )
-            await self._send_result(request_id, False, error=failure.programmer)
+            outcome = outcome_of(e)
+            await self._send_answer(request_id, Answer(
+                False, failure.programmer,
+                code=INCOMPLETE if outcome is not None else None, outcome=outcome,
+            ))
+            return
+        # Outside the try: what the driver handed back can never turn a
+        # command that ran into one reported as failed.
+        value, fits = answer_value(result)
+        await self._send_answer(request_id, Answer(
+            True,
+            describe_command_sent(self._devices.get_driver(device_id), command, value, fits=fits),
+            result=value,
+        ))
 
     async def _handle_config_push(
         self, payload: dict[str, Any], request_id: str, actor: str
@@ -710,6 +724,13 @@ class CommandHandler:
             COMMAND_RESULT,
             build_command_result_payload(request_id, success, result=result, error=error),
         )
+
+    async def _send_answer(self, request_id: str, answer: Answer) -> None:
+        """Send an answer record as the request's command_result."""
+        if not request_id:
+            return
+
+        await self._agent.send_message(COMMAND_RESULT, build_answer_payload(request_id, answer))
 
 
 # --- Diagnostic action implementations (module-level so they're easy to test) ---
