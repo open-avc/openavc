@@ -411,3 +411,38 @@ async def test_a_close_while_a_tunnel_opens_ends_the_open(monkeypatch):
         await handler.stop()
         await socket.close()
         await loop
+
+
+@pytest.mark.asyncio
+async def test_a_tunnel_whose_ready_could_not_be_sent_closes_its_data_socket(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from websockets.exceptions import ConnectionClosed
+
+    from openavc.api import cloud_session
+    from openavc.cloud import tunnel
+
+    data_ws = AsyncMock()
+    data_ws.recv = AsyncMock(side_effect=lambda: asyncio.sleep(30))
+
+    async def connect(*_args, **_kwargs):
+        return data_ws
+
+    monkeypatch.setattr(tunnel.websockets, "connect", connect)
+    agent, socket, _devices = _agent(delay=0)
+    handler = tunnel.TunnelHandler(agent)
+    sessions_before = cloud_session.active_count()
+
+    async def closed(msg_type, payload):
+        raise ConnectionClosed(None, None)
+
+    agent.send_message = closed
+    await handler.handle_tunnel_open({"type": "tunnel_open", "payload": {
+        "tunnel_id": "tun2", "tunnel_token": "tok",
+        "tunnel_data_url": "wss://cloud.example.com/agent/v1/tunnel/tun2",
+        "authorized_session": "owner", "stream_responses": True, "target_port": 8080,
+    }})
+
+    assert handler._tunnels == {}
+    assert cloud_session.active_count() == sessions_before
+    data_ws.close.assert_awaited()

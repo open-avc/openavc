@@ -338,11 +338,9 @@ class TunnelHandler:
         except Exception as e:
             # Catch-all: tunnel setup involves WS connect + protocol; any failure should be isolated
             log.exception(f"Failed to open tunnel {tunnel_id}")
-            # Clean up partial state
-            self._tunnels.pop(tunnel_id, None)
-            if conn.session_secret:
-                from openavc.api import cloud_session
-                cloud_session.close_session(tunnel_id)
+            # Clean up partial state: a data socket that connected before the
+            # failure is closed with its receive loop, not left serving.
+            await self._abandon_open(conn)
             # Notify cloud so it doesn't show the tunnel as active
             await self._tell_failed(tunnel_id, str(e))
 
