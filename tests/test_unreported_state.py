@@ -135,8 +135,10 @@ def test_the_four_platform_child_keys_keep_their_meaning():
     """These describe the child rather than report from it, so they are the
     platform speaking and they still say something. An unknown ``online``
     would blank the dot on every Child Entities row, the "N down" count and
-    the device banner at once."""
+    the device banner at once. Registered under a connected device: one
+    that reads offline gives its children ``parent_offline``."""
     drv = _driver()
+    drv.set_state("connected", True)
     drv.register_child("lamp", 1)
     assert drv.state.get("device.proj1.lamp.1.online") is True
     # None here is the platform claiming no fault -- the same value the
