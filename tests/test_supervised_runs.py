@@ -376,3 +376,61 @@ async def test_a_refused_login_is_the_event_streams_give_up(monkeypatch):
     await asyncio.wait_for(stream._task, timeout=5)
     assert answers == [401]
     assert stream._retry.given_up is True
+
+
+# --- The trusted certificate's retry -----------------------------------------
+
+
+@pytest.fixture
+def _clean_holder():
+    from openavc import tls
+
+    tls.cloud_cert_holder().clear()
+    yield
+    tls.cloud_cert_holder().clear()
+
+
+def _retry_in(manager) -> float:
+    from openavc.cloud import cert_manager as cert_module
+
+    return manager._next_retry_at - cert_module.time.monotonic()
+
+
+@pytest.mark.usefixtures("_clean_holder", "widest_jitter")
+async def test_a_failed_issuance_spreads_its_daily_retry(tmp_path):
+    """Systems whose issuance failed together (the cloud's certificate
+    authority was down) do not all ask again in the same second a day later."""
+    from openavc.cloud.cert_manager import CertificateManager
+    from tests.test_cloud_cert_manager import FakeAgent, FakeSysCfg, result_msg
+
+    manager = CertificateManager(FakeAgent(), FakeSysCfg(tmp_path))
+    try:
+        await manager.request_certificate(manual=True)
+        await manager.handle_cert_result(
+            result_msg({"status": "error", "error": "acme_failed", "detail": "boom"})
+        )
+        assert 1.1 * 86400 - 5 < _retry_in(manager) <= 1.1 * 86400
+    finally:
+        await manager.stop()
+
+
+@pytest.mark.usefixtures("_clean_holder")
+async def test_a_session_without_trusted_certificates_is_the_supervisors_give_up(tmp_path):
+    """The cloud session does not offer trusted certificates: nothing to
+    retry until a person asks again, and asking again is a fresh start."""
+    from openavc.cloud.cert_manager import CertificateManager
+    from tests.test_cloud_cert_manager import FakeAgent, FakeSysCfg
+
+    agent = FakeAgent()
+    agent.capabilities = ["monitoring"]
+    manager = CertificateManager(agent, FakeSysCfg(tmp_path))
+    try:
+        assert await manager.request_certificate(manual=True) == (False, "not_available")
+        assert manager._supervisor.given_up is True
+        assert manager.get_status()["retry_pending"] is False
+
+        agent.capabilities.append("trusted_certs")
+        assert await manager.request_certificate(manual=True) == (True, "")
+        assert manager._supervisor.given_up is False
+    finally:
+        await manager.stop()

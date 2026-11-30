@@ -241,9 +241,9 @@ async def test_error_result_surfaces_code_and_backs_off_daily(manager, agent):
     assert status["last_error_detail"] == "Issuance cap reached"
     assert status["retry_pending"] is True
 
-    # Automatic attempts are gated for ~a day
+    # Automatic attempts are gated for a day, moved by up to a tenth either way
     remaining = manager._next_retry_at - time.monotonic()
-    assert 23 * 3600 < remaining <= 24 * 3600
+    assert 0.9 * 24 * 3600 - 5 < remaining <= 1.1 * 24 * 3600
     started, reason = await manager.request_certificate()
     assert (started, reason) == (False, "backoff")
     await manager.stop()

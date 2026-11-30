@@ -35,7 +35,7 @@ from openavc.cloud.protocol import (
     CERT_RENEW_DUE, CERT_REQUEST, CERT_RESULT, CERT_STATUS, CERTIFICATE_NAMES,
     build_cert_request_payload, build_cert_status_payload, read_as,
 )
-from openavc.core.supervision import Schedule
+from openavc.core.supervision import Fault, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -44,10 +44,12 @@ log = get_logger(__name__)
 # that, the request is lost (dropped connection mid-flow) and must be retried.
 RESULT_TIMEOUT = 300
 
-# Client-side backoff after a failed issuance: retry daily. The Settings
-# card's manual action clears this for an early retry. (The waits are the
-# supervisor's schedules, core/supervision.py.)
-RETRY = Schedule(first=24 * 3600)
+# Client-side backoff after a failed issuance: retry daily, moved by up to a
+# tenth either way, so systems whose issuance failed together (the cloud's
+# certificate authority down) do not all ask again in the same second. The
+# Settings card's manual action clears this for an early retry. (The tries
+# run on a supervisor, core/supervision.py.)
+RETRY = Schedule(first=24 * 3600, jitter=0.1)
 
 # "busy" is not an issuance failure — a prior order (e.g. from before a
 # reconnect) is still running cloud-side and will finish on its own. Retry
@@ -133,6 +135,10 @@ class CertificateManager:
         self._self_check_task: asyncio.Task | None = None
 
         self._next_retry_at = 0.0  # time.monotonic() gate for self-initiated attempts
+        # The issuance's tries: every failure is waited out on RETRY (busy on
+        # BUSY_RETRY), but a session that does not offer trusted certificates
+        # is a permanent fault, given up on until someone asks again.
+        self._supervisor = Supervisor(RETRY)
         self._last_error = ""
         self._last_error_detail = ""
         self._last_attempt_at = ""
@@ -207,6 +213,7 @@ class CertificateManager:
         self._last_error = ""
         self._last_error_detail = ""
         self._next_retry_at = 0.0
+        self._supervisor.start_over()
 
     async def request_certificate(self, *, manual: bool = False) -> tuple[bool, str]:
         """Start an issuance attempt. Returns (started, reason_if_not).
@@ -218,17 +225,19 @@ class CertificateManager:
             return False, "busy"
         if not getattr(self._agent, "connected", False):
             return False, "not_connected"
+        if manual:
+            # A person asking is a fresh start, whatever came before.
+            self._supervisor.start_over()
+            self._next_retry_at = 0.0
+            self._cancel_retry()
         if not self._agent.has_capability("trusted_certs"):
             self._fail(
                 "not_available",
                 "The cloud session does not offer trusted certificates",
-                retry=False,
+                cause=Fault.PERMANENT,
             )
             return False, "not_available"
-        if manual:
-            self._next_retry_at = 0.0
-            self._cancel_retry()
-        elif time.monotonic() < self._next_retry_at:
+        if time.monotonic() < self._next_retry_at:
             return False, "backoff"
         await self._begin_request()
         return True, ""
@@ -266,7 +275,7 @@ class CertificateManager:
             self._clear_pending()
             code = str(payload["error"])
             detail = str(payload["detail"])
-            self._fail(code, detail, schedule=BUSY_RETRY if code == "busy" else RETRY)
+            self._fail(code, detail, schedule=BUSY_RETRY if code == "busy" else None)
         else:
             log.warning("Trusted certificate: unknown cert_result status %r", status)
 
@@ -342,6 +351,7 @@ class CertificateManager:
         self._last_error_detail = ""
         self._next_retry_at = 0.0
         self._cancel_retry()
+        self._supervisor.succeeded()
         self._set_state("installed", "")
         if self._agent.state:
             self._agent.state.set(
@@ -369,7 +379,7 @@ class CertificateManager:
                 self._fail(
                     "not_available",
                     "The cloud session does not offer trusted certificates",
-                    retry=False,
+                    cause=Fault.PERMANENT,
                 )
                 return
             due, reason = self._renewal_due()
@@ -421,15 +431,19 @@ class CertificateManager:
         code: str,
         detail: str,
         *,
-        retry: bool = True,
-        schedule: Schedule = RETRY,
+        cause: object = Fault.TRANSIENT,
+        schedule: Schedule | None = None,
     ) -> None:
+        """A try failed: say so, and ask the supervisor for the next one
+        (``schedule`` for a cause that names its own wait). A permanent
+        ``cause`` is its give-up: no retry until someone asks again."""
         self._last_error = code
         self._last_error_detail = detail
         self._set_state("error", code)
         log.warning("Trusted certificate: issuance failed — %s: %s", code, detail)
-        if retry and self.enabled():
-            self._schedule_retry(schedule.wait(0))
+        wait = self._supervisor.failed(cause, detail, schedule=schedule)
+        if wait is not None and self.enabled():
+            self._schedule_retry(wait)
 
     def _schedule_retry(self, delay: float) -> None:
         self._next_retry_at = time.monotonic() + delay
