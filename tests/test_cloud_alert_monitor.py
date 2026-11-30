@@ -1055,6 +1055,31 @@ def test_compare_set_membership():
     assert _compare(None, "in", ["true"]) is False
 
 
+@pytest.mark.asyncio
+async def test_a_monitor_naming_a_whole_number_raises_nothing_on_a_float_reading():
+    """A number variable holds 1.0 and the monitor calls "1" normal: the tile
+    reads it normal, so no alert goes to anybody's phone."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(
+        agent, state, MockEventBus(),
+        monitors_provider=lambda: [{
+            "key": "var.mode",
+            "states": {"1": {"normal": True}, "2": {"label": "Cooling"}},
+        }],
+    )
+    await monitor.start()
+
+    state.set("var.mode", 1.0)
+    await _drain(monitor, agent)
+    assert alerts(agent) == []
+    state.set("var.mode", 2.0)
+    await _drain(monitor, agent)
+    assert [t for t, _ in alerts(agent)] == ["alert"]
+
+    await monitor.stop()
+
+
 def test_a_monitors_alert_reads_its_normal_set_as_its_tile_does():
     """A project monitor's values compile to `not_in` the set its author
     called normal, so the alert asks the question the tile asks, of every

@@ -33,6 +33,7 @@ in the engine.
 from __future__ import annotations
 
 import decimal
+import math
 import re
 from typing import Any
 
@@ -50,6 +51,48 @@ ABNORMAL = "abnormal"
 _BOOLEAN_WORDS = {"true": "Yes", "false": "No"}
 
 
+def value_words(value: Any) -> str:
+    """A value as JavaScript spells it, so a map key reads the same on the
+    panel and in the Programmer: a boolean is "true", and a float is written
+    as ``String()`` writes a number (``_number_words``: 1.0 is "1", 0.00001 is
+    "0.00001", 1e21 is "1e+21"). A number variable holds 1.0, which the
+    Programmer's tile reads as the number 1, so this module's tile and alert
+    read a value through it (``_norm``, ``monitor_reading``); so does
+    ``core/condition_eval``, which reads every authored map's key through it
+    and imports it from here, below them both."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return _number_words(value)
+    return str(value)
+
+
+def _number_words(number: float) -> str:
+    """``String(number)`` in JavaScript: the shortest digits that read back
+    as the number (``repr`` finds the same ones), written with a point from
+    1e-7 up to 1e21 and with an exponent outside that. A float that is no
+    finite number keeps Python's "inf", "-inf" and "nan": no JSON carries one
+    to the panel, and a driver's value map names one that way."""
+    if not math.isfinite(number):
+        return str(number)
+    if number == 0:
+        return "0"
+    _sign, digit_tuple, exponent = decimal.Decimal(repr(abs(number))).as_tuple()
+    whole = "".join(map(str, digit_tuple))
+    digits = whole.rstrip("0")
+    point = len(whole) + int(exponent)  # the number is 0.<digits> x 10**point
+    sign = "-" if number < 0 else ""
+    if len(digits) <= point <= 21:
+        return sign + digits + "0" * (point - len(digits))
+    if 0 < point <= 21:
+        return sign + digits[:point] + "." + digits[point:]
+    if -6 < point <= 0:
+        return sign + "0." + "0" * -point + digits
+    power = point - 1
+    mantissa = digits if len(digits) == 1 else digits[0] + "." + digits[1:]
+    return f"{sign}{mantissa}e{'+' if power >= 0 else '-'}{abs(power)}"
+
+
 def _norm(value: Any) -> str:
     """A value as the string both sides of a comparison agree on.
 
@@ -58,11 +101,10 @@ def _norm(value: Any) -> str:
     ``states`` map is keyed by JSON strings. Lowercasing anything that spells a
     boolean makes those the same value from either direction, and leaves every
     other enum comparison case-sensitive -- which it must be, since ``"Mic"``
-    and ``"mic"`` are different inputs on plenty of frames.
+    and ``"mic"`` are different inputs on plenty of frames. A number is spelled
+    as the Programmer spells it (``value_words``), so 1.0 is the state "1".
     """
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    text = str(value)
+    text = value_words(value)
     lowered = text.lower()
     return lowered if lowered in ("true", "false") else text
 
@@ -281,7 +323,7 @@ def monitor_reading(monitor: dict[str, Any], value: Any) -> str:
     word = monitor_word(monitor, value)
     if word:
         return word
-    shown = str(value)
+    shown = value_words(value)
     decimals = display_decimals(monitor)
     if decimals is not None:
         num = as_number(value)

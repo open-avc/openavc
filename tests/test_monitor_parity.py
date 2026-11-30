@@ -51,6 +51,16 @@ def test_the_corpus_covers_words_and_bare_values():
     assert None in words, "no value that speaks for itself in the corpus"
 
 
+def test_the_corpus_carries_a_whole_number_float():
+    """A number variable holds 1.0, which the IDE reads as the number 1 and
+    this rule must read the same way. The case is a float only while the
+    corpus writes it ``1.0``; a rewrite that drops the point would pass both
+    sides for free."""
+    assert any(
+        isinstance(c["value"], float) and c["value"].is_integer() for c in CASES
+    ), "no whole-number float in the corpus"
+
+
 def test_a_boolean_never_renders_as_true_or_false():
     """The rule the whole states map exists for."""
     for case in CASES:

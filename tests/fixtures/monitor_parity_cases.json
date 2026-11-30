@@ -488,6 +488,34 @@
       "status": "unset",
       "word": null,
       "reading": "\u2014"
+    },
+    {
+      "name": "a whole-number float names the state its whole number names",
+      "monitor": {
+        "key": "var.mode",
+        "type": "enum",
+        "states": { "1": { "label": "Warming", "normal": true }, "2": { "label": "Cooling" } }
+      },
+      "value": 1.0,
+      "status": "normal",
+      "word": "Warming",
+      "reading": "Warming"
+    },
+    {
+      "name": "a whole-number float reads as its whole number",
+      "monitor": { "key": "var.lamp_hours", "unit": "hours", "type": "number", "normal_max": 2000 },
+      "value": 412.0,
+      "status": "normal",
+      "word": null,
+      "reading": "412 hours"
+    },
+    {
+      "name": "a small float reads as the Programmer writes it, without an exponent",
+      "monitor": { "key": "var.n", "type": "number" },
+      "value": 0.00001,
+      "status": "unset",
+      "word": null,
+      "reading": "0.00001"
     }
   ]
 }
