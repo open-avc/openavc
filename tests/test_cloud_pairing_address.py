@@ -8,6 +8,8 @@ for the pair route and the agent.
   address; on the same host and port, the wss:// form is stored. Any other
   unencrypted answer is refused and the new system handed back to the cloud.
 - The default cloud is written once and served to the IDE.
+- A pairing that started names its next step: the trusted certificate, unless
+  its setting is already on (a re-pair requests one without anyone asking).
 """
 
 from pathlib import Path
@@ -276,3 +278,51 @@ def test_status_serves_the_default_cloud(client):
     resp = c.get("/api/cloud/status")
     assert resp.status_code == 200
     assert resp.json()["default_cloud_api_url"] == DEFAULT_CLOUD_API_URL
+
+
+# --- the next step ------------------------------------------------------------
+
+
+class _Settings:
+    """The system config as the pair route reads it: the trusted-certificate
+    setting, on or off."""
+
+    def __init__(self, cloud_cert: bool):
+        self.cloud_cert = cloud_cert
+
+    def get(self, section, key, default=None):
+        if (section, key) == ("tls", "cloud_cert"):
+            return self.cloud_cert
+        return default
+
+
+def _pair_with_cloud_cert(client, monkeypatch, cloud_cert: bool):
+    c, engine, _ = client
+    monkeypatch.setattr(
+        "openavc.system_config.get_system_config", lambda: _Settings(cloud_cert),
+    )
+    _Cloud(_paired("wss://cloud.example.net/agent/v1")).install(monkeypatch)
+    return c.post("/api/cloud/pair", json={
+        "token": "t", "cloud_api_url": "https://cloud.example.net",
+    })
+
+
+def test_a_started_pairing_points_at_the_trusted_certificate(client, monkeypatch):
+    resp = _pair_with_cloud_cert(client, monkeypatch, cloud_cert=False)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["next_step"] == "trusted_certificate"
+
+
+def test_no_next_step_when_the_trusted_certificate_is_already_on(client, monkeypatch):
+    resp = _pair_with_cloud_cert(client, monkeypatch, cloud_cert=True)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["next_step"] is None
+
+
+def test_no_next_step_when_the_connection_did_not_start(client, monkeypatch):
+    _, engine, _ = client
+    engine._start_cloud_agent = AsyncMock()  # leaves cloud_agent None
+    resp = _pair_with_cloud_cert(client, monkeypatch, cloud_cert=False)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["agent_started"] is False
+    assert resp.json()["next_step"] is None

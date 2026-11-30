@@ -9,6 +9,7 @@ import {
   getCloudStatus,
   cloudPair,
   cloudUnpair,
+  type CloudPairResult,
   type CloudStatus,
 } from "../api/restClient";
 import { parseApiError } from "../api/errors";
@@ -113,7 +114,9 @@ export function CloudSettingsView() {
   const [pairing, setPairing] = useState(false);
   const [unpairing, setUnpairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  // The success line, and the next step the pairing answer named with it: the
+  // two are shown and cleared together.
+  const [success, setSuccess] = useState<{ text: string; nextStep?: CloudPairResult["next_step"] } | null>(null);
   const [showUnpairConfirm, setShowUnpairConfirm] = useState(false);
 
   const fetchStatus = useCallback(async () => {
@@ -146,11 +149,10 @@ export function CloudSettingsView() {
         // warning instead of an unqualified success.
         setError(result.warning ?? "Paired, but the cloud connection did not start. Check the server logs.");
       } else {
-        setSuccess(
-          result.cloud
-            ? `Paired with ${result.cloud}. System ID: ${result.system_id}`
-            : `Paired successfully! System ID: ${result.system_id}`
-        );
+        setSuccess({
+          text: `Paired with ${result.cloud}. System ID: ${result.system_id}`,
+          nextStep: result.next_step,
+        });
       }
       await fetchStatus();
     } catch (e) {
@@ -170,7 +172,7 @@ export function CloudSettingsView() {
       if (result.portal_removed === false) {
         setError(UNPAIRED_HERE_ONLY);
       } else {
-        setSuccess("Unpaired, and removed from the cloud portal.");
+        setSuccess({ text: "Unpaired, and removed from the cloud portal." });
       }
       await fetchStatus();
     } catch (e) {
@@ -299,12 +301,12 @@ export function CloudSettingsView() {
               background: "rgba(39, 174, 96, 0.1)",
             }}
           >
-            {success}
+            {success.text}
           </div>
         )}
-        {/* Pairing-success next step: the trusted certificate is the thing a
-            fresh pairing unlocks — point at it right at the success moment. */}
-        {success?.startsWith("Paired successfully") && (
+        {/* The next step the pairing answer named: the trusted certificate,
+            while its setting is off. */}
+        {success?.nextStep === "trusted_certificate" && (
           <div
             style={{
               ...cardStyle,

@@ -39,9 +39,12 @@ export interface CloudPairResult {
   system_id: string;
   endpoint: string;
   /** Host (and port) of the cloud that answered, so the success line can name it. */
-  cloud?: string;
+  cloud: string;
   agent_started?: boolean;
   warning?: string;
+  /** What the page points at once the pairing has started: the trusted
+   *  certificate while its setting is off, else null (the server decides). */
+  next_step?: "trusted_certificate" | null;
 }
 
 export async function getCloudStatus(): Promise<CloudStatus> {

@@ -328,6 +328,7 @@ async def _pair_with(engine: Any, token: str, cloud_api_url: str, cloud_name: st
         "endpoint": endpoint,
         "cloud": cloud_name,
         "agent_started": agent_started,
+        "next_step": _next_step() if agent_started else None,
     }
     if not agent_started:
         result["warning"] = (
@@ -335,6 +336,18 @@ async def _pair_with(engine: Any, token: str, cloud_api_url: str, cloud_name: st
             "Check the server logs and reconnect."
         )
     return result
+
+
+def _next_step() -> str | None:
+    """What the Cloud Connection page points at once a pairing has started:
+    the trusted certificate, unless its setting is already on, in which case
+    the new pairing asks the cloud for one without anyone asking (an unpair
+    leaves the setting as it was)."""
+    from openavc.system_config import get_system_config
+
+    if get_system_config().get("tls", "cloud_cert", False):
+        return None
+    return "trusted_certificate"
 
 
 async def _refuse_unencrypted_answer(
