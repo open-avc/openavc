@@ -55,9 +55,19 @@ function checkedText(def: ParamLike, value: string): string {
 /** What to enter instead of `number`: not one, not whole for an integer, or
  *  outside the declared `min` and `max`; null when it will do. */
 function numberRefusal(def: ParamLike, whole: boolean, number: number | null): string | null {
-  if (number === null || (whole && !Number.isInteger(number))) {
-    return whole ? "Must be a whole number." : "Must be a number.";
-  }
+  if (!ofItsType(number, whole)) return whole ? "Must be a whole number." : "Must be a number.";
+  return rangeRefusal(def, number);
+}
+
+/** Whether `number` is a number, and a whole one when `whole`. */
+function ofItsType(number: number | null, whole: boolean): number is number {
+  if (number === null) return false;
+  return !whole || Number.isInteger(number);
+}
+
+/** What to enter instead of a number outside the declared `min` and `max`;
+ *  null inside them. A bound that is not a number is no bound. */
+function rangeRefusal(def: ParamLike, number: number): string | null {
   if (typeof def.min === "number" && number < def.min) return `Must be at least ${def.min}.`;
   if (typeof def.max === "number" && number > def.max) return `Must be at most ${def.max}.`;
   return null;
