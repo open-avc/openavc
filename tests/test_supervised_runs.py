@@ -309,3 +309,70 @@ def test_an_inbound_peer_socket_is_kept_alive_on_the_same_numbers():
     assert (served.ws_ping_interval, served.ws_ping_timeout) == (
         isc_module.PING_INTERVAL, isc_module.PING_TIMEOUT,
     )
+
+
+# --- A device's event stream -------------------------------------------------
+
+
+@pytest.mark.usefixtures("widest_jitter")
+async def test_an_event_stream_spreads_its_reopens(monkeypatch):
+    """A rack of devices whose streams dropped together (a switch reboot)
+    reopens them at moved times, as their connections reconnect."""
+    import httpx
+
+    from openavc.transport import http_client
+    from openavc.transport.http_client import SSEEventStream
+    from tests.test_supervised_waits import _Client
+
+    waits: list[float] = []
+    stream: SSEEventStream | None = None
+
+    def stop() -> None:
+        stream._closed = True
+
+    monkeypatch.setattr(
+        http_client, "asyncio", _Asyncio(sleep=_recording_sleep(waits, 3, stop)),
+    )
+    client = _Client([httpx.ConnectError("refused")] * 3)
+    stream = SSEEventStream(client, "/events", lambda data: None, name="acme1")
+    await asyncio.wait_for(stream._task, timeout=5)
+    assert waits == pytest.approx([1.2, 2.4, 4.8])
+
+
+async def test_a_refused_login_is_the_event_streams_give_up(monkeypatch):
+    """The owner settling a refused login is the one permanent answer: the
+    supervisor gives up at once and the stream ends without a wait."""
+    from openavc.transport import http_client
+    from openavc.transport.http_client import SSEEventStream, StreamOwner
+    from tests.test_supervised_waits import _Answer
+
+    class _Refused(_Answer):
+        status_code = 401
+
+        async def __aenter__(self) -> _Answer:
+            return self
+
+        async def __aexit__(self, *exc: Any) -> bool:
+            return False
+
+    class _RefusingClient:
+        def stream(self, method: str, path: str, **kwargs: Any) -> _Refused:
+            return _Refused([])
+
+    async def unexpected_sleep(delay: float, *args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a refused login waited to reopen")
+
+    monkeypatch.setattr(http_client, "asyncio", _Asyncio(sleep=unexpected_sleep))
+    answers: list[int] = []
+
+    def on_answer(status: int) -> bool:
+        answers.append(status)
+        return status == 401
+
+    stream = SSEEventStream(
+        _RefusingClient(), "/events", lambda data: None, name="acme1",
+        owner=StreamOwner(on_answer=on_answer),
+    )
+    await asyncio.wait_for(stream._task, timeout=5)
+    assert answers == [401]
+    assert stream._retry.given_up is True

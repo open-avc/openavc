@@ -60,7 +60,7 @@ from openavc.core.device_traffic import (
     header_pairs,
     record_traffic,
 )
-from openavc.core.supervision import Schedule
+from openavc.core.supervision import Fault, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport, env_proxy_for, environment_has_proxy
 from openavc.transport.http_line import HttpLine, body_parts, read_http_line, rooted
@@ -70,7 +70,9 @@ log = get_logger(__name__)
 
 # The wait before an event stream that dropped or was refused opens again
 # (core/supervision.py): 1 s, doubling to 30 s, from the start once data flows.
-STREAM_RECONNECT = Schedule(first=1, factor=2, cap=30)
+# Each wait moves by up to a fifth either way, as a device's reconnect does, so
+# a rack of devices whose streams dropped together does not reopen in lockstep.
+STREAM_RECONNECT = Schedule(first=1, factor=2, cap=30, jitter=0.2)
 
 
 # ---------------------------------------------------------------------------
@@ -490,12 +492,13 @@ class SSEEventStream:
 
     Holds a GET request open with ``Accept: text/event-stream`` and delivers
     each event's assembled data block to the callback. The stream owns its
-    own reconnect loop: a dropped or rejected connection is retried with
-    exponential backoff (1 s doubling to 30 s, reset once data flows), so a
-    device reboot or transient network cut re-establishes the subscription
-    without tearing the driver down — polling covers the gap. The one answer
-    that ends it is a refused login its owner settles (``on_answer``), since
-    every retry would be one more failed login on the device.
+    own reconnect loop, run on a supervisor (core/supervision.py): a dropped
+    or rejected connection is retried on STREAM_RECONNECT (reset once data
+    flows), so a device reboot or transient network cut re-establishes the
+    subscription without tearing the driver down — polling covers the gap.
+    The one permanent fault, whose give-up ends it, is a refused login its
+    owner settles (``on_answer``), since every retry would be one more failed
+    login on the device.
 
     ``idle_timeout`` (seconds) bounds the silence between received lines;
     when the device promises periodic keepalives, setting it slightly above
@@ -542,6 +545,7 @@ class SSEEventStream:
         # connection succeeds again, so an unreachable device doesn't flood
         # the log at the retry cadence.
         self._warned = False
+        self._retry = Supervisor(STREAM_RECONNECT)
         self._task: asyncio.Task | None = asyncio.get_running_loop().create_task(
             self._run()
         )
@@ -559,7 +563,6 @@ class SSEEventStream:
                 pass
 
     async def _run(self) -> None:
-        failures = 0  # since data last flowed: the place in STREAM_RECONNECT
         headers = {"Accept": "text/event-stream"}
         timeout = httpx.Timeout(
             connect=self._connect_timeout,
@@ -573,12 +576,14 @@ class SSEEventStream:
                     "GET", self.path, headers=headers, timeout=timeout
                 ) as response:
                     if await self._ended_by(response):
+                        # A refused login: the one permanent fault, so the
+                        # supervisor gives up and the stream ends here.
+                        self._retry.failed(Fault.PERMANENT)
                         return
                     log.info(
                         f"[{self._name}] Event stream open: {self.path}"
                     )
                     self._warned = False
-                    closed_by_device = False
                     session = self._session
                     if session is not None:
                         # The device names the session in the reply headers
@@ -589,38 +594,7 @@ class SSEEventStream:
                             await self._open_session(
                                 response.headers.get(str(header), "")
                             )
-                    data_lines: list[str] = []
-                    event_type = ""
-                    async for line in response.aiter_lines():
-                        failures = 0
-                        if line == "":
-                            # Blank line ends an event; dispatch its data.
-                            if data_lines or event_type:
-                                data = "\n".join(data_lines)
-                                kind = await self._session_event(event_type, data)
-                                if kind == "close":
-                                    closed_by_device = True
-                                    break
-                                if kind is None and data_lines:
-                                    await self._dispatch(data)
-                                data_lines = []
-                                event_type = ""
-                            continue
-                        if line.startswith(":"):
-                            continue  # comment / keepalive
-                        field, _, value = line.partition(":")
-                        if value.startswith(" "):
-                            value = value[1:]
-                        if field == "data":
-                            data_lines.append(value)
-                        elif field == "event":
-                            event_type = value.strip()
-                        # id/retry fields carry no data — ignored.
-                    # Server closed the stream cleanly; fall through to retry.
-                    if data_lines and not closed_by_device:
-                        data = "\n".join(data_lines)
-                        if await self._session_event(event_type, data) is None:
-                            await self._dispatch(data)
+                    closed_by_device = await self._read_events(response)
                 if closed_by_device:
                     log.info(
                         f"[{self._name}] Event stream {self.path}: the "
@@ -636,15 +610,55 @@ class SSEEventStream:
             except Exception as e:
                 if self._closed:
                     return
-                wait = STREAM_RECONNECT.wait(failures)
+                wait = self._retry.failed(e)
                 self._say_failed(e, wait)
             else:
-                wait = STREAM_RECONNECT.wait(failures)
-            failures += 1
+                wait = self._retry.failed(Fault.TRANSIENT)  # the stream ended
             await self._end_session()
             if self._closed:
                 return
             await asyncio.sleep(wait)
+
+    async def _read_events(self, response: httpx.Response) -> bool:
+        """Read the open stream until it ends, delivering each event: True
+        when the device closed the session. The first line is data flowing,
+        which starts the supervisor's schedule again."""
+        data_lines: list[str] = []
+        event_type = ""
+        flowing = False
+        async for line in response.aiter_lines():
+            if not flowing:
+                self._retry.succeeded()
+                flowing = True
+            if line == "":
+                # Blank line ends an event.
+                if await self._deliver(event_type, data_lines) == "close":
+                    return True
+                data_lines, event_type = [], ""
+            elif not line.startswith(":"):  # a ":" line is a comment / keepalive
+                field, _, value = line.partition(":")
+                value = value[1:] if value.startswith(" ") else value
+                if field == "data":
+                    data_lines.append(value)
+                elif field == "event":
+                    event_type = value.strip()
+                # id/retry fields carry no data — ignored.
+        # Server closed the stream cleanly; fall through to retry.
+        if data_lines:
+            await self._deliver(event_type, data_lines)
+        return False
+
+    async def _deliver(self, event_type: str, data_lines: list[str]) -> str | None:
+        """An event ended: the session takes its opening and closing events
+        (``_session_event``'s answer is returned, ``"close"`` when the device
+        closed the session) and the callback every other event's data."""
+        if not (data_lines or event_type):
+            return None
+        data = "\n".join(data_lines)
+        kind = await self._session_event(event_type, data)
+        if kind is None and data_lines:
+            await self._dispatch(data)
+        return kind
 
     def _say_failed(self, error: Exception, wait: float) -> None:
         """The log line for a stream that failed: a warning the first time,
