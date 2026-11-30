@@ -21,7 +21,7 @@ Pure: the standard library and the contract modules it reads.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Iterator
 
 from openavc.drivers.declared_names import UNEVALUATED_KEY, substitution_names
 from openavc.drivers.send_shape import COMMAND, sends, send_templates
@@ -45,19 +45,29 @@ def unjudged_placeholder_issues(driver_def: dict[str, Any]) -> list[dict[str, st
 
 
 def _command_issues(send: Any, names: set[str]) -> list[dict[str, str]]:
-    said: set[str] = set()
-    issues: list[dict[str, str]] = []
+    """One warning per name the command's templates leave unfilled, at the
+    first template that names it."""
+    first: dict[str, str] = {}
+    for place, token in _unfilled(send, names):
+        first.setdefault(token, place)
+    return [
+        {
+            "severity": "warning",
+            "message": f'Command "{send.name}" references {{{token}}} but no parameter '
+                       "or config field of that name is declared.",
+            "path": place,
+        }
+        for token, place in first.items()
+    ]
+
+
+def _unfilled(send: Any, names: set[str]) -> Iterator[tuple[str, str]]:
+    """(the template's place, the name) for each placeholder of the send's
+    templates that names nothing in ``names``, in order."""
     for template in send_templates(send):
-        if not isinstance(template.text, str):
-            continue
-        for token in placeholder_names(template.text):
-            if token in names or token in said:
-                continue
-            said.add(token)
-            issues.append({
-                "severity": "warning",
-                "message": f'Command "{send.name}" references {{{token}}} but no parameter '
-                           "or config field of that name is declared.",
-                "path": template.place,
-            })
-    return issues
+        if isinstance(template.text, str):
+            yield from (
+                (template.place, token)
+                for token in placeholder_names(template.text)
+                if token not in names
+            )
