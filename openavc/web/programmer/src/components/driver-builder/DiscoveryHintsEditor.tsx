@@ -586,10 +586,13 @@ function ProbeBlock({
     onChange({ ...probe, then: wait ? { ...rest, timeout_ms: wait } : rest });
   };
 
+  // An edit keeps the form the step sends in: text (send_ascii) stays text;
+  // a new step sends bytes, as the box's example shows.
   const setFollowSend = (val: string) => {
     if (!follow) return;
     const { send_ascii: _a, send_hex: _h, ...rest } = follow;
-    onChange({ ...probe, then: { ...rest, send_hex: val } });
+    const form = follow.send_ascii !== undefined ? "send_ascii" : "send_hex";
+    onChange({ ...probe, then: { ...rest, [form]: val } });
   };
 
   const setFollowMode = (mode: typeof followMode) => {
