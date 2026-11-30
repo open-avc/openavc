@@ -104,7 +104,27 @@ class HeartbeatCollector:
             active_ws_clients=self._get_ws_client_count(),
             temperature_celsius=self._get_temperature(),
             notify_only=self._get_notify_only(),
+            services=self._get_services(),
         )
+
+    def _get_services(self) -> list[dict[str, str]]:
+        """Each service's record (core/runtime_services.py), for one that
+        has been written: name, state, reason and since."""
+        from openavc.core.runtime_services import SERVICES
+
+        services = []
+        for name in SERVICES:
+            prefix = f"system.service.{name}"
+            state = self._state.get(f"{prefix}.state")
+            if state is None:
+                continue
+            services.append({
+                "name": name,
+                "state": state,
+                "reason": self._state.get(f"{prefix}.reason") or "",
+                "since": self._state.get(f"{prefix}.since") or "",
+            })
+        return services
 
     def _get_notify_only(self) -> bool:
         """Is this system set to be told about updates rather than take them.

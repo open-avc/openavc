@@ -786,6 +786,61 @@
             "description": "The host's temperature; absent when it has no sensor.",
             "default": null,
             "x-since": "0.5.14"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-vocabulary": "services",
+                  "enum": [
+                    "isc",
+                    "mdns_announcement",
+                    "cloud_agent",
+                    "cloud_certificate",
+                    "update_checks",
+                    "panel_software"
+                  ],
+                  "description": "Which service.",
+                  "x-since": "0.41.1"
+                },
+                "state": {
+                  "type": "string",
+                  "x-vocabulary": "service_states",
+                  "enum": [
+                    "running",
+                    "retrying",
+                    "given_up",
+                    "failed_to_start",
+                    "off"
+                  ],
+                  "description": "How it is.",
+                  "x-since": "0.41.1"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why it is not running; empty while it runs.",
+                  "x-since": "0.41.1"
+                },
+                "since": {
+                  "type": "string",
+                  "description": "When its state last changed, ISO 8601 UTC.",
+                  "x-since": "0.41.1"
+                }
+              },
+              "required": [
+                "name",
+                "state",
+                "reason",
+                "since"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each service beside the project that has a record: how it is and, when it is not running, why, in words for the integrator. Absent when nobody read them.",
+            "default": null,
+            "x-since": "0.41.1"
           }
         },
         "required": [
@@ -815,9 +870,23 @@
           "devices_error": 1,
           "active_ws_clients": 2,
           "notify_only": false,
-          "temperature_celsius": 48.5
+          "temperature_celsius": 48.5,
+          "services": [
+            {
+              "name": "cloud_agent",
+              "state": "running",
+              "reason": "",
+              "since": "2026-11-30T15:46:00+00:00"
+            },
+            {
+              "name": "isc",
+              "state": "retrying",
+              "reason": "Cannot reach Lobby 2.",
+              "since": "2026-11-30T15:52:10+00:00"
+            }
+          ]
         },
-        "sig": "ffa36b54de8665138e6aa41a1fb49484206c73044c9e76db494c5c15ddc9acb1"
+        "sig": "44b11896db267b8dcb0d4a53887754226f765cac5d201cca19b2d2792f7193e1"
       }
     },
     "state_batch": {
@@ -4050,6 +4119,65 @@
         "value": "error",
         "since": "0.23.0",
         "description": "Why it could not."
+      }
+    ],
+    "services": [
+      {
+        "value": "isc",
+        "since": "0.41.1",
+        "description": "Inter-System Communication."
+      },
+      {
+        "value": "mdns_announcement",
+        "since": "0.41.1",
+        "description": "The network announcement panels find this system by."
+      },
+      {
+        "value": "cloud_agent",
+        "since": "0.41.1",
+        "description": "The connection to OpenAVC Cloud."
+      },
+      {
+        "value": "cloud_certificate",
+        "since": "0.41.1",
+        "description": "The trusted certificate the cloud issues."
+      },
+      {
+        "value": "update_checks",
+        "since": "0.41.1",
+        "description": "The automatic checks for updates."
+      },
+      {
+        "value": "panel_software",
+        "since": "0.41.1",
+        "description": "Panel software updates on appliance hardware."
+      }
+    ],
+    "service_states": [
+      {
+        "value": "running",
+        "since": "0.41.1",
+        "description": "It runs."
+      },
+      {
+        "value": "retrying",
+        "since": "0.41.1",
+        "description": "It is trying again; the reason says why."
+      },
+      {
+        "value": "given_up",
+        "since": "0.41.1",
+        "description": "It stopped trying until a person acts; the reason says what to do."
+      },
+      {
+        "value": "failed_to_start",
+        "since": "0.41.1",
+        "description": "Its start failed; the reason says so."
+      },
+      {
+        "value": "off",
+        "since": "0.41.1",
+        "description": "Switched off, nothing to do on this system, or stopped."
       }
     ],
     "cert_states": [

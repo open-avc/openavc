@@ -900,3 +900,56 @@ async def test_panel_software_reads_running_while_declared_and_off_while_not(sta
         "state": RETRYING,
         "reason": "Panel software updates stopped on an error. The server log has the details.",
     }
+
+
+# --- The heartbeat carries the records ---------------------------------------
+
+
+class _NoDevices:
+    def list_devices(self):
+        return []
+
+    def pause_held(self, device_id):
+        return None
+
+
+async def test_the_heartbeat_carries_every_record_written(state):
+    from openavc.cloud.heartbeat import HeartbeatCollector
+    from openavc.core.supervision import GIVEN_UP
+
+    ServiceRecord(state, "isc").mark(RUNNING)
+    ServiceRecord(state, "cloud_agent").mark(GIVEN_UP, "Update OpenAVC on this system.")
+    payload = await HeartbeatCollector(state, _NoDevices()).collect()
+    assert [(s["name"], s["state"], s["reason"]) for s in payload["services"]] == [
+        ("isc", RUNNING, ""),
+        ("cloud_agent", GIVEN_UP, "Update OpenAVC on this system."),
+    ]
+    assert all(s["since"] == state.get(f"system.service.{s['name']}.since") for s in payload["services"])
+
+
+def test_a_heartbeat_nobody_read_the_records_for_leaves_them_out():
+    from openavc.cloud.protocol import build_heartbeat_payload
+
+    payload = build_heartbeat_payload(
+        uptime_seconds=1, cpu_percent=0.0, memory_percent=0.0, disk_percent=0.0,
+        device_count=0, devices_connected=0, devices_error=0, active_ws_clients=0,
+    )
+    assert "services" not in payload
+
+
+def test_the_records_names_and_states_are_the_wire_contracts():
+    from openavc.cloud.protocol import vocabulary
+    from openavc.core.runtime_services import SERVICE_STATES, SERVICES
+
+    assert vocabulary("services") == SERVICES
+    assert vocabulary("service_states") == SERVICE_STATES
+
+
+def test_the_heartbeat_declares_the_records():
+    from openavc.cloud import protocol
+
+    services = {f.name: f for f in protocol.MESSAGE_ROWS["heartbeat"].fields}["services"]
+    assert services.required is False and services.since == "0.41.1"
+    items = {f.name: f for f in services.items}
+    assert set(items) == {"name", "state", "reason", "since"}
+    assert (items["name"].vocabulary, items["state"].vocabulary) == ("services", "service_states")

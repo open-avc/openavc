@@ -360,6 +360,22 @@ MESSAGES: tuple[Message, ...] = (
         Field("temperature_celsius", "number", 48.5,
               "The host's temperature; absent when it has no sensor.", required=False,
               default=None),
+        Field("services", "array",
+              [{"name": "cloud_agent", "state": "running", "reason": "",
+                "since": "2026-11-30T15:46:00+00:00"},
+               {"name": "isc", "state": "retrying", "reason": "Cannot reach Lobby 2.",
+                "since": "2026-11-30T15:52:10+00:00"}],
+              "Each service beside the project that has a record: how it is and, when it is "
+              "not running, why, in words for the integrator. Absent when nobody read them.",
+              required=False, default=None, since="0.41.1", items=(
+                  Field("name", "string", "isc", "Which service.", vocabulary="services"),
+                  Field("state", "string", "retrying", "How it is.",
+                        vocabulary="service_states"),
+                  Field("reason", "string", "Cannot reach Lobby 2.",
+                        "Why it is not running; empty while it runs."),
+                  Field("since", "string", "2026-11-30T15:52:10+00:00",
+                        "When its state last changed, ISO 8601 UTC."),
+              )),
     ), priority=2),
     Message("state_batch", "up", "session", "State changes, batched.", (
         Field("changes", "array", [{"key": "device.projector.power", "value": "on",
@@ -942,6 +958,25 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("enrollment", "The label and zone to put in the CSR.", since="0.23.0"),
         Entry("issued", "The certificate chain.", since="0.23.0"),
         Entry("error", "Why it could not.", since="0.23.0"),
+    ),
+    # The services beside the project, each with a record (the heartbeat's
+    # services), and the states a record holds.
+    "services": (
+        Entry("isc", "Inter-System Communication.", since="0.41.1"),
+        Entry("mdns_announcement", "The network announcement panels find this system by.",
+              since="0.41.1"),
+        Entry("cloud_agent", "The connection to OpenAVC Cloud.", since="0.41.1"),
+        Entry("cloud_certificate", "The trusted certificate the cloud issues.", since="0.41.1"),
+        Entry("update_checks", "The automatic checks for updates.", since="0.41.1"),
+        Entry("panel_software", "Panel software updates on appliance hardware.", since="0.41.1"),
+    ),
+    "service_states": (
+        Entry("running", "It runs.", since="0.41.1"),
+        Entry("retrying", "It is trying again; the reason says why.", since="0.41.1"),
+        Entry("given_up", "It stopped trying until a person acts; the reason says what to do.",
+              since="0.41.1"),
+        Entry("failed_to_start", "Its start failed; the reason says so.", since="0.41.1"),
+        Entry("off", "Switched off, nothing to do on this system, or stopped.", since="0.41.1"),
     ),
     "cert_states": (
         Entry("requesting", "A request is under way.", since="0.23.0"),

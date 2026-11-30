@@ -430,6 +430,7 @@ def build_heartbeat_payload(
     active_ws_clients: int,
     temperature_celsius: float | None = None,
     notify_only: bool | None = None,
+    services: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Heartbeat metrics payload. temperature_celsius is omitted when the
     platform exposes no sensor.
@@ -445,6 +446,9 @@ def build_heartbeat_payload(
     reads a missing key as "has not said" and shows nothing, which is the only
     honest answer from a caller that did not read the setting -- ``False``
     there would assert the opposite of what half of those systems are set to.
+
+    ``services`` is each service's record (core/runtime_services.py), as the
+    heartbeat collector reads them; omitted the same way when nobody read them.
     """
     payload: dict[str, Any] = {
         "uptime_seconds": uptime_seconds,
@@ -460,6 +464,8 @@ def build_heartbeat_payload(
         payload["notify_only"] = bool(notify_only)
     if temperature_celsius is not None:
         payload["temperature_celsius"] = temperature_celsius
+    if services is not None:
+        payload["services"] = services
     return payload
 
 
