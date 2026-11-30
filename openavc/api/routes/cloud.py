@@ -66,6 +66,49 @@ async def cloud_status() -> dict[str, Any]:
     return answer
 
 
+def _address_refusal(ip: Any, allow_loopback: bool) -> str:
+    """Why the pair route will not contact this resolved address, or "".
+
+    Loopback is decided on its own, first. `::1` is loopback AND reserved (it
+    sits inside ::/8), so folding it into the test below refused `localhost`
+    even on a dev checkout where loopback is meant to be allowed -- and a
+    dual-stack machine resolves `localhost` to ::1 before 127.0.0.1, so
+    pairing a local instance to a local cloud never worked.
+    """
+    if ip.is_loopback:
+        if allow_loopback:
+            return ""
+        return (
+            f"Cloud API URL points back at this machine ({ip}). "
+            "Use the address other machines reach the cloud on."
+        )
+    if any((ip.is_link_local, ip.is_multicast, ip.is_reserved, ip.is_unspecified)):
+        return f"Cloud API URL resolves to a disallowed address ({ip})."
+    return ""
+
+
+async def _resolved_addresses(host: str, port: int) -> list[Any]:
+    """Every IP address a host name resolves to; a name that does not resolve
+    is a 400 naming it."""
+    import asyncio
+    import ipaddress
+    import socket
+
+    try:
+        infos = await asyncio.get_event_loop().getaddrinfo(
+            host, port, type=socket.SOCK_STREAM
+        )
+    except (OSError, socket.gaierror) as e:
+        raise _api_error(400, f"Could not resolve cloud API host '{host}'.", e)
+    addresses = []
+    for info in infos:
+        try:
+            addresses.append(ipaddress.ip_address(info[4][0]))
+        except ValueError:
+            continue
+    return addresses
+
+
 async def _validate_cloud_api_url(url: str) -> str:
     """Validate a caller-supplied cloud API base URL before the server makes an
     outbound request to it, closing the SSRF vector on an open instance.
@@ -76,9 +119,6 @@ async def _validate_cloud_api_url(url: str) -> str:
     self-hosted cloud on the local network can still be paired. Returns the
     URL with any trailing slash stripped.
     """
-    import asyncio
-    import ipaddress
-    import socket
     from urllib.parse import urlparse
 
     parsed = urlparse(url)
@@ -91,45 +131,12 @@ async def _validate_cloud_api_url(url: str) -> str:
         raise HTTPException(status_code=400, detail="Cloud API URL is missing a host.")
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
 
-    try:
-        infos = await asyncio.get_event_loop().getaddrinfo(
-            host, port, type=socket.SOCK_STREAM
-        )
-    except (OSError, socket.gaierror) as e:
-        raise _api_error(400, f"Could not resolve cloud API host '{host}'.", e)
-
     from openavc.api.auth import _deployment_is_dev
     allow_loopback = _deployment_is_dev()
-    for info in infos:
-        try:
-            ip = ipaddress.ip_address(info[4][0])
-        except ValueError:
-            continue
-        # Loopback is decided on its own, first. `::1` is loopback AND reserved
-        # (it sits inside ::/8), so folding it into the test below refused
-        # `localhost` even on a dev checkout where loopback is meant to be
-        # allowed -- and a dual-stack machine resolves `localhost` to ::1 before
-        # 127.0.0.1, so pairing a local instance to a local cloud never worked.
-        if ip.is_loopback:
-            if allow_loopback:
-                continue
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Cloud API URL points back at this machine ({ip}). "
-                    "Use the address other machines reach the cloud on."
-                ),
-            )
-        if (
-            ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Cloud API URL resolves to a disallowed address ({ip}).",
-            )
+    for ip in await _resolved_addresses(host, port):
+        refusal = _address_refusal(ip, allow_loopback)
+        if refusal:
+            raise HTTPException(status_code=400, detail=refusal)
     return url.rstrip("/")
 
 
@@ -330,7 +337,7 @@ async def _remove_from_the_portal(api_url: str, system_id: str, key: bytes) -> b
 
     from openavc.api.ai_proxy import _sign_request
 
-    if not system_id or not key or not api_url:
+    if not all((system_id, key, api_url)):
         return False
     try:
         async with internet_client(timeout=UNPAIR_CLOUD_TIMEOUT_SEC) as client:
