@@ -139,6 +139,21 @@ A monitor with limits raises an alert through OpenAVC Cloud, using whatever noti
 
 That page lists what each room's project monitors under **Set in the project**, so an alert from a limit you set here can be traced back to it. They are shown there, not edited there: the project owns them, and the next time the project loads it would overwrite anything the portal had changed.
 
+## Is each service running?
+
+Each service that runs beside the project keeps three state keys a panel, a trigger or a script can read: `system.service.<name>.state`, `.reason` and `.since`. The names are:
+
+| Name | Service |
+|------|---------|
+| `isc` | Inter-System Communication |
+| `mdns_announcement` | The announcement panels and the panel app find this server by |
+| `cloud_agent` | The connection to OpenAVC Cloud |
+| `cloud_certificate` | The trusted certificate OpenAVC Cloud issues |
+| `update_checks` | The automatic checks for updates |
+| `panel_software` | Panel software updates on appliance hardware |
+
+The state is `running`, `retrying`, `given_up` (it stopped trying until somebody acts), `failed_to_start`, or `off` (switched off, nothing to do on this system, or stopped). While a service is not running, `reason` says why, such as `Cannot reach OpenAVC Cloud.` or `Lobby 2 refused this system's shared auth key. Use the same key on both systems.` It is empty while the service runs. `since` is when the state last changed. Inter-System Communication reads `retrying` while any peer it dials is unreachable or refuses the key, and its reason names each one.
+
 ## `$` references
 
 A `$`-prefixed value is a live reference that resolves to the current value when it runs, instead of a fixed value you type in:
