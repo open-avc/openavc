@@ -538,3 +538,85 @@ async def test_a_certificate_still_good_at_the_connect_reads_running(certificate
     await certificates.start()
     await certificates._self_check_task
     assert _record(state, "cloud_certificate") == {"state": RUNNING, "reason": ""}
+
+
+# --- The network announcement -------------------------------------------------
+
+
+def _announcement(state, monkeypatch, steps: list[Any]):
+    """An advertiser that tells the ``mdns_announcement`` record, whose
+    socket opens take ``steps`` in turn (an exception, or a socket), and
+    whose announcing and responder do nothing."""
+    from unittest.mock import AsyncMock
+
+    from openavc.discovery import mdns_advertiser
+    from openavc.discovery.mdns_advertiser import MDNSAdvertiser
+
+    def create(interface_ips=None):
+        step = steps.pop(0) if steps else OSError("no network yet")
+        if isinstance(step, BaseException):
+            raise step
+        return step, ["10.0.0.5"]
+
+    monkeypatch.setattr(mdns_advertiser, "_create_advertiser_socket", create)
+    monkeypatch.setattr(mdns_advertiser, "ANNOUNCEMENT_INTERVAL", 0)
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=0.01))
+    adv = MDNSAdvertiser(
+        "Acme Room", "instance-id", 8080, "1.0",
+        tell=ServiceRecord(state, "mdns_announcement").mark,
+    )
+    adv._send_announcement = AsyncMock()
+    adv._send_goodbye = AsyncMock()
+    adv._responder_loop = AsyncMock()
+    return adv
+
+
+async def test_an_announcement_that_starts_reads_running(state, monkeypatch):
+    from unittest.mock import MagicMock
+
+    adv = _announcement(state, monkeypatch, [MagicMock()])
+    await adv.start()
+    try:
+        assert _record(state, "mdns_announcement") == {"state": RUNNING, "reason": ""}
+    finally:
+        await adv.stop()
+
+
+async def test_an_announcement_with_no_network_yet_retries_then_runs(state, monkeypatch):
+    from unittest.mock import MagicMock
+
+    from openavc.discovery import mdns_advertiser
+
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=30))
+    adv = _announcement(state, monkeypatch, [OSError("no network yet")])
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=30))
+    await adv.start()
+    try:
+        await _until(lambda: _record(state, "mdns_announcement")["state"] == RETRYING)
+        assert _record(state, "mdns_announcement")["reason"] == (
+            "No network connection is ready for the announcement yet."
+        )
+    finally:
+        await adv.stop()
+
+    adv = _announcement(state, monkeypatch, [OSError("no network yet"), MagicMock()])
+    await adv.start()
+    try:
+        await _until(lambda: _record(state, "mdns_announcement")["state"] == RUNNING)
+    finally:
+        await adv.stop()
+
+
+async def test_an_announcement_stopped_by_an_error_says_so(state, monkeypatch):
+    from openavc.discovery import mdns_advertiser
+
+    adv = _announcement(state, monkeypatch, [ValueError("a name the encoder refused")])
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=30))
+    await adv.start()
+    try:
+        await _until(lambda: _record(state, "mdns_announcement")["state"] == RETRYING)
+        assert _record(state, "mdns_announcement")["reason"] == (
+            "The announcement stopped on an error. The server log has the details."
+        )
+    finally:
+        await adv.stop()

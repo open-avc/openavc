@@ -22,7 +22,7 @@ import struct
 from collections.abc import Coroutine
 from typing import Any
 
-from openavc.core.supervision import Fault, Schedule, Supervisor
+from openavc.core.supervision import RUNNING, Fault, Listener, Schedule, Supervisor
 from openavc.discovery.mdns_scanner import (
     DNS_CLASS_IN,
     DNS_TYPE_A,
@@ -68,6 +68,12 @@ DEFAULT_TTL = 4500
 # doubling to 60 s, then every 60 s forever, since the network may appear
 # minutes later. No jitter: nothing but this computer waits on it.
 RETRY = Schedule(first=5, factor=2, cap=60)
+
+# Why a start did not work, for whoever is told how the announcement is (its
+# service record, core/runtime_services.py): the network not ready, or any
+# other error.
+NO_NETWORK_YET = "No network connection is ready for the announcement yet."
+STOPPED_ON_AN_ERROR = "The announcement stopped on an error. The server log has the details."
 
 
 # --- Helpers ---
@@ -314,6 +320,7 @@ class MDNSAdvertiser:
         tls_enabled: bool = False,
         tls_port: int = 0,
         interface_ips: list[str] | None = None,
+        tell: Listener | None = None,
     ):
         # The DNS label is sanitised (no spaces, ASCII only); the TXT `name`
         # keeps the project's own name, which is what a panel app displays.
@@ -329,6 +336,10 @@ class MDNSAdvertiser:
 
         self._sock: socket.socket | None = None
         self._running = False
+        # Who hears how the announcement is: running, or retrying its start
+        # with why the last try did not work (``_trouble``).
+        self._tell = tell
+        self._trouble = ""
         self._responder_task: asyncio.Task | None = None
         self._retry_task: asyncio.Task | None = None
         self._announce_tasks: set[asyncio.Task] = set()
@@ -360,6 +371,8 @@ class MDNSAdvertiser:
         """
         self._running = True
         if await self._try_start():
+            if self._tell is not None:
+                self._tell(RUNNING, "")
             return
         self._retry_task = asyncio.create_task(self._retry_loop())
         self._retry_task.add_done_callback(self._on_task_done)
@@ -371,8 +384,10 @@ class MDNSAdvertiser:
             await self._open_and_announce()
         except OSError as exc:
             log.warning("mDNS advertiser: cannot start yet (%s) — will retry", exc)
+            self._trouble = NO_NETWORK_YET
         except Exception:
             log.exception("mDNS advertiser: could not start — will retry")
+            self._trouble = STOPPED_ON_AN_ERROR
         else:
             return True
         self._close_socket()
@@ -409,10 +424,10 @@ class MDNSAdvertiser:
     async def _retry_loop(self) -> None:
         """Try to start again on a supervisor until it does: every failure
         is waited out (the default fault class), never given up on."""
-        supervisor = Supervisor(RETRY)
+        supervisor = Supervisor(RETRY, tell=self._tell)
         while self._running:
             # The try before this one (start's, or the last here) failed.
-            await asyncio.sleep(supervisor.failed(Fault.TRANSIENT))
+            await asyncio.sleep(supervisor.failed(Fault.TRANSIENT, self._trouble))
             if not self._running:
                 return
             if await self._try_start():
