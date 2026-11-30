@@ -48,7 +48,7 @@ export function cloudCert(over: Record<string, unknown> = {}): Record<string, un
   return {
     enabled: false, paired: true, available: true, active: false,
     hostname_suffix: "abc123.certs.example.net", expires_at: null, renews_at: null,
-    phase: "idle", last_error: "", last_error_detail: "", last_attempt_at: "", retry_pending: false,
+    phase: "idle", last_error: "", last_error_detail: "", last_error_words: "", last_attempt_at: "", retry_pending: false,
     ...over,
   };
 }

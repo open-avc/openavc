@@ -89,6 +89,7 @@ def _cloud_cert_block(sys_cfg) -> dict[str, Any]:
         "phase": "idle",
         "last_error": "",
         "last_error_detail": "",
+        "last_error_words": "",
         "last_attempt_at": "",
         "retry_pending": False,
     }
@@ -109,6 +110,7 @@ def _cloud_cert_block(sys_cfg) -> dict[str, Any]:
         block["phase"] = mgr["phase"]
         block["last_error"] = mgr["last_error"]
         block["last_error_detail"] = mgr["last_error_detail"]
+        block["last_error_words"] = mgr["last_error_words"]
         block["last_attempt_at"] = mgr["last_attempt_at"]
         block["retry_pending"] = mgr["retry_pending"]
         block["hostname_suffix"] = block["hostname_suffix"] or mgr["hostname_suffix"]

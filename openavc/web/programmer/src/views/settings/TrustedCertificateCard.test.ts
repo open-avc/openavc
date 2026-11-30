@@ -32,7 +32,7 @@ describe("certifiedAddresses", () => {
 describe("trustedCertState", () => {
   const cc = (over: Partial<CloudCertStatus>): CloudCertStatus => ({
     enabled: true, paired: true, available: true, active: false, hostname_suffix: "x", expires_at: null,
-    renews_at: null, phase: "idle", last_error: "", last_error_detail: "", last_attempt_at: "", retry_pending: false,
+    renews_at: null, phase: "idle", last_error: "", last_error_detail: "", last_error_words: "", last_attempt_at: "", retry_pending: false,
     ...over,
   });
 

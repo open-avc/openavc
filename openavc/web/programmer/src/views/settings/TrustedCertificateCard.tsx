@@ -15,21 +15,6 @@ import { parseApiError } from "../../api/errors";
 import { sectionAnchor } from "./openedSection";
 import type { CloudCertStatus, NetworkAdapter, SystemConfig, TlsStatus } from "../../api/restClient";
 
-/** Friendly text for the typed error codes a failed certificate issuance
- *  reports through tls-status. Unknown codes fall back to the raw code. */
-const CLOUD_CERT_ERROR_LABELS: Record<string, string> = {
-  rate_limited: "Too many certificate requests today. An automatic retry is scheduled.",
-  acme_failed: "The certificate authority could not complete issuance. An automatic retry is scheduled.",
-  dns_failed: "Certificate validation failed at the DNS step. An automatic retry is scheduled.",
-  not_available: "The cloud service does not offer trusted certificates for this system.",
-  busy: "A certificate request is already in progress.",
-  timeout: "No response from the cloud. An automatic retry is scheduled.",
-  install_failed: "The issued certificate could not be installed on this system.",
-  invalid_csr: "The cloud rejected the certificate request.",
-  invalid_enrollment: "The cloud sent an unexpected enrollment response.",
-  internal: "The cloud hit an internal error during issuance. An automatic retry is scheduled.",
-};
-
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 /** The certified address encodes the IPv4 the browser is using (dash-for-dot)
@@ -371,7 +356,7 @@ function FailedLines({ cloudCert, trusted }: { cloudCert: CloudCertStatus; trust
       <div style={warningBox}>
         <AlertTriangle size={16} style={{ color: "rgb(255, 152, 0)", flexShrink: 0, marginTop: 2 }} />
         <span>
-          {CLOUD_CERT_ERROR_LABELS[cloudCert.last_error] ?? `Issuance failed (${cloudCert.last_error}).`}
+          {cloudCert.last_error_words || `Issuance failed (${cloudCert.last_error}).`}
           {cloudCert.last_error_detail && (
             <>
               {" "}

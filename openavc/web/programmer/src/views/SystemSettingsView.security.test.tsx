@@ -603,7 +603,7 @@ describe("The trusted certificate", () => {
   it.each([
     [{ phase: "enrolling" }, true, /Requesting a certificate from the cloud\.\.\. this usually takes under a minute\./],
     [{}, false, /Waiting for HTTPS to start \(restart pending\)/],
-    [{ last_error: "rate_limited", last_error_detail: "5 today" }, true, /Too many certificate requests today\. An automatic retry is scheduled\./],
+    [{ last_error: "rate_limited", last_error_detail: "5 today", last_error_words: "Too many certificate requests today. An automatic retry is scheduled." }, true, /Too many certificate requests today\. An automatic retry is scheduled\./],
     [{ last_error: "weird_code" }, true, /Issuance failed \(weird_code\)\./],
     [{ available: false }, true, /Waiting for the cloud connection\./],
     [{}, true, /Preparing the certificate\.\.\./],

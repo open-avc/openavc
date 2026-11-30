@@ -34,7 +34,8 @@ from openavc.cloud.protocol import (
     CERT_RENEW_DUE, CERT_REQUEST, CERT_RESULT, CERT_STATUS, CERTIFICATE_NAMES,
     build_cert_request_payload, build_cert_status_payload, read_as,
 )
-from openavc.core.supervision import Fault, Schedule, Supervisor
+from openavc.core.runtime_services import OFF
+from openavc.core.supervision import RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -54,6 +55,36 @@ RETRY = Schedule(first=24 * 3600, jitter=0.1)
 # reconnect) is still running cloud-side and will finish on its own. Retry
 # soon rather than burning a day.
 BUSY_RETRY = Schedule(first=300)
+
+# What a failed issuance says, by its code: the Settings card's words and the
+# service record's reason (core/runtime_services.py). A code the cloud names in
+# a word of its own reads "Issuance failed (<code>)."; anything else it sends
+# is not repeated.
+ISSUANCE_WORDS = {
+    "rate_limited": "Too many certificate requests today. An automatic retry is scheduled.",
+    "acme_failed": "The certificate authority could not complete issuance. "
+                   "An automatic retry is scheduled.",
+    "dns_failed": "Certificate validation failed at the DNS step. An automatic retry is scheduled.",
+    "not_available": "The cloud service does not offer trusted certificates for this system.",
+    "busy": "A certificate request is already in progress.",
+    "timeout": "No response from the cloud. An automatic retry is scheduled.",
+    "install_failed": "The issued certificate could not be installed on this system.",
+    "invalid_csr": "The cloud rejected the certificate request.",
+    "invalid_enrollment": "The cloud sent an unexpected enrollment response.",
+    "internal": "The cloud hit an internal error during issuance. An automatic retry is scheduled.",
+}
+_CODE_WORD = re.compile(r"^[a-z0-9_]{1,40}$")
+
+# The record's reason while a certificate is wanted and none is good yet.
+WAITING_FOR_CLOUD = "Waiting for the connection to OpenAVC Cloud to ask for a certificate."
+
+
+def issuance_words(code: str) -> str:
+    """What a failed issuance with ``code`` says (ISSUANCE_WORDS)."""
+    if code in ISSUANCE_WORDS:
+        return ISSUANCE_WORDS[code]
+    return f"Issuance failed ({code})." if _CODE_WORD.match(code) else "Issuance failed."
+
 
 # The enrollment label/zone cross the cloud trust boundary and become both
 # CSR names and served hostnames — accept only plain lowercase DNS labels.
@@ -121,9 +152,12 @@ class CertificateManager:
     never install anything — there is no key to pair it with.
     """
 
-    def __init__(self, agent: Any, system_config: Any) -> None:
+    def __init__(self, agent: Any, system_config: Any, *, tell: Listener | None = None) -> None:
         self._agent = agent
         self._syscfg = system_config
+        # Who hears how the certificate is (its service record): running
+        # while a good one is served, retrying or given up with why, off.
+        self._tell = tell
 
         self._phase = "idle"  # idle | enrolling | issuing
         self._pending_key_pem: bytes | None = None
@@ -139,7 +173,7 @@ class CertificateManager:
         # holds when the next automatic try is due, the gate on self-initiated
         # attempts, which outlives a dropped connection (stop cancels only the
         # timer; start arms it again for the time left).
-        self._supervisor = Supervisor(RETRY)
+        self._supervisor = Supervisor(RETRY, tell=tell)
         self._last_error = ""
         self._last_error_detail = ""
         self._last_attempt_at = ""
@@ -168,6 +202,21 @@ class CertificateManager:
                     pass
         self._phase = "idle"
         self._pending_key_pem = None
+
+    def tell_how_it_is(self) -> None:
+        """Say how the certificate is before the cloud connects: off when
+        the setting is, running while an installed one is still good, else
+        waiting for the connection to ask for one."""
+        if not self.enabled():
+            self._say(OFF)
+            return
+        from openavc import tls
+
+        facts = tls.read_cloud_cert_facts(self._syscfg.data_dir)
+        if facts and not facts["expired"]:
+            self._say(RUNNING)
+        else:
+            self._say(RETRYING, WAITING_FOR_CLOUD)
 
     # --- Public surface (REST endpoints / Settings) ---
 
@@ -249,6 +298,7 @@ class CertificateManager:
             "hostname_suffix": self._hostname_suffix,
             "last_error": self._last_error,
             "last_error_detail": self._last_error_detail,
+            "last_error_words": issuance_words(self._last_error) if self._last_error else "",
             "last_attempt_at": self._last_attempt_at,
             "retry_pending": self._phase == "idle" and self._supervisor.left() is not None,
         }
@@ -439,7 +489,7 @@ class CertificateManager:
         self._last_error_detail = detail
         self._set_state("error", code)
         log.warning("Trusted certificate: issuance failed — %s: %s", code, detail)
-        wait = self._supervisor.failed(cause, schedule=schedule)
+        wait = self._supervisor.failed(cause, issuance_words(code), schedule=schedule)
         if wait is not None and self.enabled():
             self._schedule_retry()
 
@@ -511,6 +561,16 @@ class CertificateManager:
             state.set("system.cloud.cert_error", error_code, source="cloud")
             if status in ("disabled", "unpaired"):
                 state.set("system.cloud.cert_hostname", "", source="cloud")
+        # The record follows the status it reaches without a try (a failed
+        # try is the supervisor's to tell).
+        if status == "installed":
+            self._say(RUNNING)
+        elif status in ("disabled", "unpaired"):
+            self._say(OFF)
+
+    def _say(self, state: str, reason: str = "") -> None:
+        if self._tell is not None:
+            self._tell(state, reason)
 
     async def _send_status(self, state_str: str) -> None:
         try:

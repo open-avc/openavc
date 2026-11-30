@@ -393,3 +393,148 @@ async def test_the_agent_reads_connecting_until_its_first_try_ends(state, monkey
     await agent._connection_loop_task
     assert started
     assert _record(state, "cloud_agent") == {"state": RETRYING, "reason": CONNECTING_SENTENCE}
+
+
+# --- The trusted certificate --------------------------------------------------
+
+CERT_LABEL = "ab12cd34ef56ab78"
+CERT_ZONE = "i.certtest.invalid"
+
+
+class _CertAgent:
+    """What the certificate manager asks of the cloud agent."""
+
+    def __init__(self, state) -> None:
+        self.state = state
+        self.connected = True
+        self.capabilities = ["trusted_certs"]
+        self.sent: list[tuple[str, dict]] = []
+
+    def has_capability(self, capability: str) -> bool:
+        return capability in self.capabilities
+
+    async def send_message(self, msg_type: str, payload: dict) -> None:
+        self.sent.append((msg_type, payload))
+
+
+class _CertSettings:
+    def __init__(self, data_dir, enabled: bool = True) -> None:
+        self.data_dir = data_dir
+        self._values = {("tls", "cloud_cert"): enabled}
+
+    def get(self, section, key, default=None):
+        return self._values.get((section, key), default)
+
+    def set(self, section, key, value):
+        self._values[(section, key)] = value
+
+    def save(self):
+        return None
+
+
+@pytest.fixture
+def certificates(state, tmp_path):
+    """A certificate manager that tells the ``cloud_certificate`` record."""
+    from openavc import tls
+    from openavc.cloud.cert_manager import CertificateManager
+
+    tls.cloud_cert_holder().clear()
+    manager = CertificateManager(
+        _CertAgent(state), _CertSettings(tmp_path),
+        tell=ServiceRecord(state, "cloud_certificate").mark,
+    )
+    yield manager
+    tls.cloud_cert_holder().clear()
+
+
+async def _failed_with(manager, code: str) -> None:
+    await manager.request_certificate(manual=True)
+    await manager.handle_cert_result(
+        {"type": "cert_result", "payload": {"status": "error", "error": code, "detail": "from the cloud"}},
+    )
+    await manager.stop()
+
+
+async def test_a_failed_issuance_says_why_and_that_it_retries(certificates, state):
+    await _failed_with(certificates, "rate_limited")
+    assert _record(state, "cloud_certificate") == {
+        "state": RETRYING,
+        "reason": "Too many certificate requests today. An automatic retry is scheduled.",
+    }
+
+
+async def test_a_failure_the_cloud_names_in_a_word_of_its_own_is_named(certificates, state):
+    await _failed_with(certificates, "weird_code")
+    assert _record(state, "cloud_certificate")["reason"] == "Issuance failed (weird_code)."
+
+
+async def test_a_failure_the_cloud_names_in_anything_else_is_not_repeated(certificates, state):
+    await _failed_with(certificates, "<b>Ask support</b> at once")
+    assert _record(state, "cloud_certificate")["reason"] == "Issuance failed."
+
+
+async def test_the_cloud_not_offering_certificates_is_a_give_up(certificates, state):
+    from openavc.core.supervision import GIVEN_UP
+
+    certificates._agent.capabilities = []
+    await certificates.request_certificate(manual=True)
+    assert _record(state, "cloud_certificate") == {
+        "state": GIVEN_UP,
+        "reason": "The cloud service does not offer trusted certificates for this system.",
+    }
+
+
+async def test_the_settings_page_shows_the_same_words(certificates, state):
+    await _failed_with(certificates, "timeout")
+    status = certificates.get_status()
+    assert status["last_error_words"] == _record(state, "cloud_certificate")["reason"]
+    assert status["last_error_detail"] == "from the cloud"
+
+
+async def test_a_certificate_turned_off_reads_off(certificates, state):
+    from openavc.core.runtime_services import OFF
+
+    await _failed_with(certificates, "timeout")
+    await certificates.disable()
+    assert _record(state, "cloud_certificate") == {"state": OFF, "reason": ""}
+
+
+async def test_before_the_cloud_connects_an_installed_certificate_reads_running(certificates, state, tmp_path):
+    from openavc import tls
+    from tests.helpers import make_cloud_cert_pem
+
+    cert_pem, key_pem = make_cloud_cert_pem(CERT_LABEL, CERT_ZONE, age_days=10, lifetime_days=90)
+    tls.install_cloud_cert(tmp_path, cert_pem, key_pem)
+    certificates.tell_how_it_is()
+    assert _record(state, "cloud_certificate") == {"state": RUNNING, "reason": ""}
+
+
+async def test_before_the_cloud_connects_a_missing_certificate_waits_for_it(certificates, state):
+    certificates.tell_how_it_is()
+    assert _record(state, "cloud_certificate") == {
+        "state": RETRYING,
+        "reason": "Waiting for the connection to OpenAVC Cloud to ask for a certificate.",
+    }
+
+
+async def test_a_certificate_switched_off_reads_off_from_the_start(state, tmp_path):
+    from openavc.cloud.cert_manager import CertificateManager
+    from openavc.core.runtime_services import OFF
+
+    manager = CertificateManager(
+        _CertAgent(state), _CertSettings(tmp_path, enabled=False),
+        tell=ServiceRecord(state, "cloud_certificate").mark,
+    )
+    manager.tell_how_it_is()
+    assert _record(state, "cloud_certificate") == {"state": OFF, "reason": ""}
+
+
+async def test_a_certificate_still_good_at_the_connect_reads_running(certificates, state, tmp_path):
+    from openavc import tls
+    from tests.helpers import make_cloud_cert_pem
+
+    cert_pem, key_pem = make_cloud_cert_pem(CERT_LABEL, CERT_ZONE, age_days=10, lifetime_days=90)
+    tls.install_cloud_cert(tmp_path, cert_pem, key_pem)
+    await certificates.start()
+    await certificates._self_check_task
+    assert _record(state, "cloud_certificate") == {"state": RUNNING, "reason": ""}

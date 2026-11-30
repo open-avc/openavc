@@ -578,6 +578,8 @@ export interface CloudCertStatus {
   /** Typed error code from the last failed issuance ("" when none). */
   last_error: string;
   last_error_detail: string;
+  /** What the last failed issuance says, in words ("" when none). */
+  last_error_words: string;
   last_attempt_at: string;
   retry_pending: boolean;
 }
