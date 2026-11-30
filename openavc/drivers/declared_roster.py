@@ -15,7 +15,8 @@ worth knowing before changing anything here:
   anything answers or not, so the roster is built when the project hands
   its labels over, and a child registered while the device is unreachable
   carries ``parent_offline`` like every other child under an offline
-  parent. A ``reported`` roster already says "empty" for itself.
+  parent (the registration seed's rule, drivers/child_entities.py). A
+  ``reported`` roster already says "empty" for itself.
 * **Reconcile is the wanted set.** The wanted ids register, anything
   registered and no longer wanted is deregistered. Re-registering is a
   no-op, so it is safe on every connect, a config edit, and every write of
@@ -38,7 +39,7 @@ the simulated device from config alone. They differ where their jobs do
 
 ``DeclaredRoster`` is a mixin ``ConfigurableDriver`` inherits, so every name
 stays on the driver object. From its host it needs ``device_id``,
-``_definition``, ``config``, ``reachable``, ``_project_child_entities``,
+``_definition``, ``config``, ``_project_child_entities``,
 ``get_state`` and the child-entity methods ``BaseDriver`` provides; the host
 calls ``_init_declared_roster()`` in ``__init__`` once its definition is
 final, and ``_build_declared_roster()`` at connect.
@@ -171,9 +172,8 @@ class DeclaredRoster:
         """Deregister what is no longer wanted, register the wanted ids;
         how many registered."""
         self._deregister_unwanted(ctype, set(ids))
-        offline_seed = self._offline_seed(ctype)
         return sum(
-            self._register_declared(ctype, local_id, label_template, offline_seed)
+            self._register_declared(ctype, local_id, label_template)
             for local_id in ids
         )
 
@@ -181,17 +181,6 @@ class DeclaredRoster:
         for local_id in list(self.list_children(ctype)):
             if local_id not in wanted:
                 self.deregister_child(ctype, local_id)
-
-    def _offline_seed(self, ctype: str) -> dict[str, Any] | None:
-        """The mark a child registered while the device is unreachable takes
-        (at construction, a roster that resized after a drop, or one that grew
-        from a reply read while the connection is held): it has never been
-        seen. Reachable is what the children follow (``reachable``), not
-        whether the link is open. A ``reported`` roster says "empty" for
-        itself."""
-        if not self.reachable and not self._child_unknown_presence(ctype)["offline_reason"]:
-            return self._child_parent_offline_presence()
-        return None
 
     def _template_label(
         self, ctype: str, local_id: int | str, label_template: Any,
@@ -216,16 +205,15 @@ class DeclaredRoster:
         ctype: str,
         local_id: int | str,
         label_template: Any,
-        offline_seed: dict[str, Any] | None,
     ) -> bool:
-        """One wanted child, with its template label and the offline mark;
-        False when the type's id format refuses it (warned)."""
+        """One wanted child, with its template label; False when the type's
+        id format refuses it (warned). A child registered while the device is
+        unreachable starts offline, as the registration seed says
+        (``child_entities._seed_presence``)."""
         initial = self._template_label(ctype, local_id, label_template) or {}
-        if offline_seed is not None:
-            initial = {**initial, **offline_seed}
         try:
-            # The platform's door: the offline mark is the platform's own
-            # parent_offline, which a driver's register_child would drop.
+            # The platform's door: the template label is the platform's
+            # statement, judged by no declaration.
             self._register_child(ctype, local_id, initial)
         except (TypeError, ValueError) as e:
             log.warning(

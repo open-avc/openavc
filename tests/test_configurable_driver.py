@@ -379,6 +379,7 @@ def test_yaml_driver_register_child_through_base_path(state, events):
     state.set_event_bus(events)
     cls = create_configurable_driver_class(CHILD_TYPES_DEFINITION)
     drv = cls("ctrl_a", {"host": "127.0.0.1", "port": 23}, state, events)
+    drv.set_state("connected", True)
 
     drv.register_child("encoder", 5, initial_state={
         "name": "Lobby TX", "signal_present": True,

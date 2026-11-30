@@ -16,6 +16,7 @@ import pytest
 
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
+from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 
 
@@ -122,3 +123,91 @@ async def test_a_roster_rebuilt_from_changed_settings_waits_while_held():
     driver.config["outputs"] = 3
     driver._rebuild_rosters_from_config()
     assert not driver._bg_tasks
+
+
+class _AcmeOutputs(BaseDriver):
+    """A Python driver that registers its outputs itself, and supplies a
+    liveness probe so a connection of it can be held."""
+
+    DRIVER_INFO: dict[str, Any] = {
+        "id": "acme_outputs",
+        "name": "Acme Outputs",
+        "transport": "tcp",
+        "state_variables": {},
+        "commands": {},
+        "child_entity_types": {
+            "output": {
+                "label": "Output",
+                "id_format": {"type": "integer", "min": 1},
+                "state_variables": {"level": {"type": "integer"}},
+            },
+            "slot": {
+                "label": "Slot",
+                "id_format": {"type": "integer", "min": 1},
+                "state_variables": {},
+                "instances": {"count": 0, "presence": "reported"},
+            },
+        },
+    }
+
+    async def send_command(self, command: str, params: dict | None = None) -> Any:
+        return None
+
+    async def _liveness_probe(self) -> None:
+        return None
+
+
+def _python_driver() -> _AcmeOutputs:
+    state = StateStore()
+    events = EventBus()
+    state.set_event_bus(events)
+    return _AcmeOutputs("dev2", {}, state, events)
+
+
+def _python_presence(driver: Any, ctype: str, local_id: int) -> tuple[Any, Any]:
+    child = driver.get_child_state(ctype, local_id)
+    return child["online"], child["offline_reason"]
+
+
+@pytest.mark.asyncio
+async def test_a_child_a_python_driver_registers_while_held_reads_offline_until_it_answers():
+    driver = _python_driver()
+    await driver._connect_declare(True, "tcp")
+    driver.register_child("output", 1, {"level": 3})
+    assert _python_presence(driver, "output", 1) == (False, "parent_offline")
+    assert driver.get_child_state("output", 1)["level"] == 3
+
+    await driver._announce_held()
+    assert _python_presence(driver, "output", 1) == (True, None)
+
+
+@pytest.mark.asyncio
+async def test_a_child_registered_while_reachable_is_in_service():
+    driver = _python_driver()
+    await driver._connect_declare(False, "tcp")
+    driver.register_child("output", 1)
+    assert _python_presence(driver, "output", 1) == (True, None)
+
+
+def test_a_child_registered_before_the_first_connect_reads_offline():
+    driver = _python_driver()
+    driver.register_child("output", 1)
+    assert _python_presence(driver, "output", 1) == (False, "parent_offline")
+    driver.set_state("connected", True)
+    assert _python_presence(driver, "output", 1) == (True, None)
+
+
+def test_a_drivers_own_presence_claim_is_kept_while_unreachable():
+    driver = _python_driver()
+    driver.register_child(
+        "output", 1, {"online": False, "offline_reason": "not_responding"},
+    )
+    driver.register_child("output", 2, {"online": True})
+    assert _python_presence(driver, "output", 1) == (False, "not_responding")
+    assert _python_presence(driver, "output", 2) == (True, None)
+
+
+def test_an_empty_slot_registered_while_unreachable_stays_not_fitted():
+    driver = _python_driver()
+    driver.register_child("slot", 1)
+    assert _python_presence(driver, "slot", 1) == (False, "not_fitted")

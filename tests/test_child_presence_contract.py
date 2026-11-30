@@ -82,10 +82,14 @@ class _SlotDriver(BaseDriver):
         return None
 
 
-def _driver() -> _SlotDriver:
-    return _SlotDriver(
+def _driver(*, connected: bool = True) -> _SlotDriver:
+    """The mixer, its device connected unless asked otherwise."""
+    drv = _SlotDriver(
         device_id="mix", config={}, state=StateStore(), events=EventBus(),
     )
+    if connected:
+        drv.set_state("connected", True)
+    return drv
 
 
 def _presence(drv: BaseDriver, ctype: str, lid: int) -> tuple[Any, Any, Any]:
@@ -120,6 +124,20 @@ def test_an_assumed_roster_still_registers_in_service():
     drv.register_child("input", 1)
 
     assert _presence(drv, "input", 1) == (True, None, None)
+
+
+def test_a_child_registered_while_the_device_is_unreachable_reads_parent_offline():
+    # Every child under an unreachable parent reads parent_offline, whenever
+    # it was registered; it comes back with the others when the device does.
+    drv = _driver(connected=False)
+    drv.register_child("input", 1)
+    drv.register_child("slot", 1)
+
+    assert _presence(drv, "input", 1)[:2] == (False, CHILD_PARENT_OFFLINE)
+    assert _presence(drv, "slot", 1)[:2] == (False, CHILD_NOT_FITTED)
+    drv.set_state("connected", True)
+    assert _presence(drv, "input", 1) == (True, None, None)
+    assert _presence(drv, "slot", 1)[:2] == (False, CHILD_NOT_FITTED)
 
 
 def test_an_empty_slot_is_not_counted_as_trouble():

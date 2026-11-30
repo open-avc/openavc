@@ -86,13 +86,16 @@ def _make_driver(
     device_id: str = "ctrl1",
     child_entities: dict[str, dict[str, dict[str, Any]]] | None = None,
 ) -> _FakeControllerDriver:
-    """Fresh driver + state/event store. Each test gets an isolated set."""
+    """Fresh driver + state/event store, the device connected. Each test gets
+    an isolated set. A child registered while its device is unreachable
+    starts offline, which these tests are not about."""
     drv = _FakeControllerDriver(
         device_id=device_id,
         config={},
         state=StateStore(),
         events=EventBus(),
     )
+    drv.set_state("connected", True)
     if child_entities is not None:
         drv.set_project_child_entities(child_entities)
     return drv
@@ -609,9 +612,12 @@ class _AcmeDspDriver(BaseDriver):
 
 
 def _make_dsp(device_id: str = "dsp1") -> _AcmeDspDriver:
-    return _AcmeDspDriver(
+    """A fresh DSP driver, its device connected (see _make_driver)."""
+    drv = _AcmeDspDriver(
         device_id=device_id, config={}, state=StateStore(), events=EventBus(),
     )
+    drv.set_state("connected", True)
+    return drv
 
 
 def test_string_local_id_static_type_creates_keys():
@@ -919,6 +925,7 @@ def test_a_declared_enum_fault_key_still_registers_claiming_nothing():
             return None
 
     drv = EnumDeclaring("dev", {}, StateStore(), EventBus())
+    drv.set_state("connected", True)
     drv.register_child("port", 1)
     assert drv.get_child_state("port", 1)["offline_reason"] is None
 

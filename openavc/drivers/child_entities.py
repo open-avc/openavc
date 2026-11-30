@@ -87,6 +87,11 @@ _Child = tuple[str, "int | str"]
 _ChildWrite = tuple[str, "int | str", dict[str, Any]]
 
 
+# The reserved props a driver claims presence with: a registration that names
+# any of them says for itself, and the platform's seed keeps out of its way.
+_PRESENCE_PROPS = frozenset({"online", "offline_reason", "offline_detail"})
+
+
 def _in_service() -> dict[str, Any]:
     """The three presence keys of a child in service with nothing claimed."""
     return {
@@ -578,8 +583,7 @@ class ChildEntities(ChildRegistration):
     ) -> None:
         """``register_child`` with ``initial_state`` written as given and
         judged by no declaration: the platform's own door, through which the
-        declared roster marks a child registered while the device is away
-        ``parent_offline``."""
+        declared roster seeds its template label."""
         seed = self._admit_child(child_type, local_id, initial_state, None)
         if seed is not None:
             self._write_state(seed)
@@ -685,17 +689,27 @@ class ChildEntities(ChildRegistration):
     def _seed_presence(
         self, child_type: str, overrides: dict[str, Any],
     ) -> dict[str, Any]:
-        """The presence a new child starts with.
+        """The presence a new child starts with: THE seed every registration
+        door takes (``register_child`` and the declared roster).
 
         A driver saying "this slot IS populated" (``online: True`` and no
         reason of its own) clears the roster's default claim with it.
         Otherwise a ``reported`` roster would hold ``online: True`` beside
         ``not_fitted``, a contradiction the store cannot resolve and every
         reader would resolve differently.
+
+        A child claiming nothing, registered while the device is not
+        ``reachable`` (before it connects, or held), starts ``parent_offline``
+        and comes back with the rest (``_children_follow_parent``).
         """
         if overrides.get("online") is True and "offline_reason" not in overrides:
             return _in_service()
-        return self._child_unknown_presence(child_type)
+        unknown = self._child_unknown_presence(child_type)
+        if self.reachable or unknown["offline_reason"]:
+            return unknown
+        if _PRESENCE_PROPS & overrides.keys():
+            return unknown
+        return self._child_parent_offline_presence()
 
     def _project_child_label(self, child_type: str, local_id: int | str) -> str:
         """The label the project file gives this child, or ``""``.
