@@ -22,6 +22,7 @@ from openavc.api import isc_ws
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.core.script_api import isc as isc_proxy
+from tests.helpers import pair_this_system
 
 
 def _project_dict(*, name="P", isc=None, variables=None):
@@ -374,9 +375,7 @@ async def test_panel_software_that_cannot_start_leaves_the_engine_without_it(
 
 @pytest.mark.asyncio
 async def test_a_cloud_pairing_with_no_key_starts_no_agent(tmp_path, monkeypatch, caplog):
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_KEY", "")
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_ID", "sys-1")
+    pair_this_system(monkeypatch, tmp_path, system_id="sys-1", system_key="")
     eng = _engine(tmp_path)
 
     with caplog.at_level(logging.WARNING):
@@ -400,9 +399,7 @@ async def test_a_cloud_agent_that_cannot_start_leaves_the_engine_without_one(
     def failing_agent(*args, **kwargs):
         raise RuntimeError("bad endpoint")
 
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_KEY", "key")
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_ID", "sys-1")
+    _cloud_on(monkeypatch, tmp_path)
     monkeypatch.setattr(agent_mod, "CloudAgent", failing_agent)
     eng = _engine(tmp_path)
 
@@ -505,10 +502,8 @@ async def test_a_stop_stops_panel_software(tmp_path, monkeypatch):
     eng.panel_software.stop.assert_awaited_once()
 
 
-def _cloud_on(monkeypatch):
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_KEY", "key")
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_ID", "sys-1")
+def _cloud_on(monkeypatch, tmp_path, **changes):
+    pair_this_system(monkeypatch, tmp_path, system_id="sys-1", system_key="key", **changes)
 
 
 @pytest.mark.asyncio
@@ -516,8 +511,7 @@ async def test_cloud_switched_off_starts_no_agent(tmp_path, monkeypatch):
     from openavc.cloud import agent as agent_mod
 
     built = []
-    _cloud_on(monkeypatch)
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", False)
+    _cloud_on(monkeypatch, tmp_path, enabled=False)
     monkeypatch.setattr(agent_mod, "CloudAgent", lambda *a, **k: built.append(a))
     eng = _engine(tmp_path)
 
@@ -533,7 +527,7 @@ async def test_the_cloud_agent_is_wired_to_every_part_and_connects(tmp_path, mon
 
     agent = MagicMock()
     agent.connect = AsyncMock()
-    _cloud_on(monkeypatch)
+    _cloud_on(monkeypatch, tmp_path)
     monkeypatch.setattr(agent_mod, "CloudAgent", lambda *a, **k: agent)
     eng = _engine(tmp_path)
 
@@ -563,7 +557,7 @@ async def test_an_agent_whose_pairing_is_let_go_is_dropped(tmp_path, monkeypatch
 
     agent = MagicMock()
     agent.connect = AsyncMock()
-    _cloud_on(monkeypatch)
+    _cloud_on(monkeypatch, tmp_path)
     monkeypatch.setattr(agent_mod, "CloudAgent", lambda *a, **k: agent)
     eng = _engine(tmp_path)
     await eng._start_cloud_agent()

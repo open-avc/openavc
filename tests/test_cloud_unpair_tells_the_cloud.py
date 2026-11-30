@@ -51,10 +51,6 @@ def paired(monkeypatch, tmp_path):
     order: list[str] = []
     saved: list[dict] = []
     monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
-    monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", SYSTEM_ID)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", SYSTEM_KEY)
-    monkeypatch.setattr(cfg, "CLOUD_ENDPOINT", "wss://cloud.example.test/agent/v1")
     engine = _Engine(order)
     monkeypatch.setattr(cloud_routes, "_get_engine", lambda: engine)
     monkeypatch.setattr("openavc.cloud.config.save_cloud_config", saved.append)
@@ -72,7 +68,6 @@ def _cloud_answers(monkeypatch, handler):
 
 def _cleared_locally(saved, engine):
     assert engine.cloud_agent is None
-    assert cfg.CLOUD_ENABLED is False and cfg.CLOUD_SYSTEM_KEY == "" and cfg.CLOUD_SYSTEM_ID == ""
     assert saved and saved[-1]["system_key"] == "" and saved[-1]["enabled"] is False
 
 

@@ -219,16 +219,19 @@ async def _endpoint_to_store(cloud_api_url: str, cloud_name: str, pair_data: dic
 
 def _held_pairing(engine: Any) -> tuple[str, str, bytes]:
     """The pairing this system holds, as (cloud API address, system id, key
-    bytes): the running agent's own, else the runtime config's."""
-    import openavc.config as cfg
+    bytes): the running agent's own, else cloud/config's ``held_pairing``
+    (empty when it holds none)."""
     from openavc.cloud.address import api_url
-    from openavc.cloud.config import system_key_bytes
+    from openavc.cloud.config import held_pairing
 
     agent = engine.cloud_agent
     if agent is not None:
         status = agent.get_status()
         return api_url(status.get("endpoint") or ""), status.get("system_id") or "", agent._system_key
-    return api_url(cfg.CLOUD_ENDPOINT), cfg.CLOUD_SYSTEM_ID, system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
+    held = held_pairing()
+    if held is None:
+        return "", "", b""
+    return api_url(held.endpoint), held.system_id, held.key_bytes
 
 
 async def _let_go_of_the_held_pairing(engine: Any, new_system_id: str) -> None:
@@ -242,7 +245,7 @@ async def _let_go_of_the_held_pairing(engine: Any, new_system_id: str) -> None:
     if not pairing_state(engine.cloud_agent).paired:
         return
     old_api, old_id, old_key = _held_pairing(engine)
-    if old_id != new_system_id:
+    if old_id and old_id != new_system_id:
         await _remove_from_the_portal(old_api, old_id, old_key)
     await unpair(REPAIRED, engine.cloud_agent)
     engine.cloud_agent = None
@@ -305,14 +308,8 @@ async def _pair_with(engine: Any, token: str, cloud_api_url: str, cloud_name: st
     except OSError as e:
         raise _api_error(500, _NOT_SAVED_AFTER_PAIRING, e)
 
-    # Update runtime config. The config.py constants are import-time snapshots
-    # of system config, so a pairing has to write back into them by hand or the
-    # running process keeps serving the pre-pairing values.
-    import openavc.config as cfg
-    cfg.CLOUD_ENABLED = True
-    cfg.CLOUD_ENDPOINT = endpoint
-    cfg.CLOUD_SYSTEM_KEY = pair_data["system_key"]
-    cfg.CLOUD_SYSTEM_ID = pair_data["system_id"]
+    # Saved is held: the agent, the masking and every other reader take the
+    # pairing from cloud.json (cloud/config.held_pairing).
     register_system_secrets()
 
     await engine._start_cloud_agent()

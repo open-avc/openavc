@@ -32,7 +32,7 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.core.setup_actions import SetupActionRunner
 from openavc.middleware.client_origin import ClientOriginMiddleware
-from openavc import config as config_mod
+from tests.helpers import pair_this_system
 
 
 def _project_dict():
@@ -210,10 +210,7 @@ def test_a_cloud_agent_started_by_a_pairing_request_names_no_tab(tmp_path, monke
         await release.wait()
         seen.append(reload_origin())
 
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_KEY", "a" * 64)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_ID", "acme-system")
-    monkeypatch.setattr(config_mod, "CLOUD_ENDPOINT", "wss://cloud.example.invalid/agent")
+    pair_this_system(monkeypatch, tmp_path)
     monkeypatch.setattr(agent_mod.CloudAgent, "_connection_loop", recorded_loop)
 
     async def start():
@@ -297,10 +294,7 @@ def test_a_cloud_agent_started_by_a_pairing_request_can_take_updates(tmp_path, m
     async def idle_loop(self):
         return None
 
-    monkeypatch.setattr(config_mod, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_KEY", "a" * 64)
-    monkeypatch.setattr(config_mod, "CLOUD_SYSTEM_ID", "acme-system")
-    monkeypatch.setattr(config_mod, "CLOUD_ENDPOINT", "wss://cloud.example.invalid/agent")
+    pair_this_system(monkeypatch, tmp_path)
     monkeypatch.setattr(agent_mod.CloudAgent, "_connection_loop", idle_loop)
 
     async def run():

@@ -98,17 +98,12 @@ class _SystemConfig:
 
 @pytest.fixture
 def system(tmp_path, monkeypatch):
-    """A paired system: cloud.json beside the project, the runtime mirror
-    holding the same pairing, and a cloud certificate on disk."""
+    """A paired system: cloud.json beside the project, and a cloud
+    certificate on disk."""
     monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
     syscfg = _SystemConfig(tmp_path)
     monkeypatch.setattr(cloud_config, "get_system_config", lambda: syscfg)
     monkeypatch.setattr("openavc.system_config.get_system_config", lambda: syscfg)
-    for name, value in (
-        ("CLOUD_ENABLED", True), ("CLOUD_SYSTEM_ID", OLD_ID),
-        ("CLOUD_SYSTEM_KEY", OLD_KEY), ("CLOUD_ENDPOINT", OLD_ENDPOINT),
-    ):
-        monkeypatch.setattr(cfg, name, value)
     cloud_config.save_cloud_config({
         "enabled": True, "endpoint": OLD_ENDPOINT,
         "system_key": OLD_KEY, "system_id": OLD_ID,
@@ -184,7 +179,7 @@ async def test_a_refused_key_unpairs_the_system(system, refusal):
     saved = _saved()
     assert saved["enabled"] is False and saved["system_key"] == "" and saved["system_id"] == ""
     assert saved["unpaired"]["reason"] == KEY_REFUSED
-    assert (cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY) == (False, "", "")
+    assert cloud_config.held_pairing() is None
     assert _certificate_set_aside(system)
     assert agent.state.values["system.cloud.status"] == NOT_PAIRED
     assert agent.state.values["system.cloud.status_detail"] == REFUSED_SENTENCE
@@ -212,7 +207,7 @@ async def test_the_status_route_shows_the_pair_form_and_says_why(system, monkeyp
 
 async def test_the_reason_is_still_said_after_a_restart(system):
     await unpair(KEY_REFUSED, _agent(system))
-    cloud_config.apply_saved_cloud_config()
+    assert cloud_config.pairing_to_start() is None
     state = pairing_state(None)
     assert state.state == NOT_PAIRED
     assert state.sentence == REFUSED_SENTENCE
@@ -227,10 +222,10 @@ async def test_a_refusal_after_the_pairing_was_replaced_leaves_the_new_one(syste
         "system_key": "cd" * 32, "system_id": "sys-new",
     }
     cloud_config.save_cloud_config(new_pairing)
-    cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY = "sys-new", "cd" * 32
     await unpair(KEY_REFUSED, old)
     assert _saved() == new_pairing
-    assert (cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY) == ("sys-new", "cd" * 32)
+    held = cloud_config.held_pairing()
+    assert (held.system_id, held.system_key) == ("sys-new", "cd" * 32)
     # The new pairing's certificate and status are its own.
     assert all(path.exists() for path in tls.cloud_cert_paths(system.data_dir))
     assert "system.cloud.status" not in old.state.values
@@ -256,7 +251,7 @@ async def test_an_unpair_that_cannot_be_saved_still_stops_the_agent_and_can_be_r
     assert agent._stopping is True
     assert engine.cloud_agent is None
     # Nothing was let go, so an Unpair with no agent finds the key again.
-    assert cfg.CLOUD_SYSTEM_KEY == OLD_KEY
+    assert cloud_config.held_pairing().system_key == OLD_KEY
     assert all(path.exists() for path in tls.cloud_cert_paths(system.data_dir))
     monkeypatch.setattr(cloud_config, "save_cloud_config", real_save)
     await unpair(UNPAIRED_HERE, None)
@@ -451,7 +446,7 @@ async def test_a_repair_tells_the_old_cloud_then_lets_the_old_pairing_go(repair,
     told = cloud.requests[-1]
     assert told.headers["X-System-ID"] == OLD_ID
     assert _saved()["system_id"] == "sys-new"
-    assert cfg.CLOUD_SYSTEM_ID == "sys-new"
+    assert cloud_config.held_pairing().system_id == "sys-new"
     assert engine.started == 1
     assert not any(path.exists() for path in tls.cloud_cert_paths(system.data_dir))
     assert system.get("tls", "cloud_cert") is True
@@ -502,20 +497,20 @@ def from_the_environment(system, monkeypatch):
     return syscfg
 
 
-def _restart(env_key=OLD_KEY):
-    """The runtime mirror read again from the system config, as at a start."""
-    cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID = True, OLD_ID
-    cfg.CLOUD_SYSTEM_KEY, cfg.CLOUD_ENDPOINT = env_key, OLD_ENDPOINT
-    cloud_config.apply_saved_cloud_config()
+def _restart(syscfg, env_key=OLD_KEY):
+    """The pairing a start takes, the environment's key set to ``env_key``."""
+    syscfg.set("cloud", "system_key", env_key)
+    return cloud_config.pairing_to_start()
 
 
 async def test_an_environment_pairing_the_cloud_refused_is_not_used_again(from_the_environment, caplog):
     await unpair(KEY_REFUSED, _agent(from_the_environment))
 
     with caplog.at_level(logging.WARNING, logger="openavc.cloud.config"):
-        _restart()
+        started = _restart(from_the_environment)
 
-    assert (cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY) == (False, "", "")
+    assert started is None
+    assert cloud_config.held_pairing() is None
     words = caplog.text
     for variable in ("OPENAVC_CLOUD_ENABLED", "OPENAVC_CLOUD_SYSTEM_ID", "OPENAVC_CLOUD_SYSTEM_KEY"):
         assert variable in words
@@ -526,15 +521,13 @@ async def test_an_environment_pairing_the_cloud_refused_is_not_used_again(from_t
 
 async def test_an_environment_pairing_unpaired_in_the_programmer_stays_unpaired(from_the_environment):
     await unpair(UNPAIRED_HERE, _agent(from_the_environment))
-    _restart()
-    assert cfg.CLOUD_ENABLED is False
+    assert _restart(from_the_environment) is None
     assert pairing_state(None).state == NOT_PAIRED
 
 
 async def test_a_new_key_in_the_environment_pairs_again(from_the_environment):
     await unpair(KEY_REFUSED, _agent(from_the_environment))
-    _restart(env_key="ef" * 32)
-    assert cfg.CLOUD_ENABLED is True and cfg.CLOUD_SYSTEM_KEY == "ef" * 32
+    assert _restart(from_the_environment, env_key="ef" * 32).system_key == "ef" * 32
     state = pairing_state(None)
     assert state.state == STOPPED and state.reason == "not_started"
 

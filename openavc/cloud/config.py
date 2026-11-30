@@ -1,5 +1,14 @@
 """Cloud config persistence (the pairing saved in cloud.json, so it survives a
-restart), THE pairing state, and what an unpair leaves on disk.
+restart), THE pairing this system holds, THE pairing state, and what an unpair
+leaves on disk.
+
+``held_pairing()`` is the one answer to which pairing this system holds (its
+system id, its key and the endpoint its agent connects to), read where it is
+kept each time it is asked: cloud.json, else a pairing in the system config.
+The engine starts the agent from it (``pairing_to_start``), and a re-pair,
+the unpair, the AI assistant's proxy, a signed problem report and the log
+masking all ask it. Nothing keeps a copy: a pairing saved is a pairing every
+reader sees.
 
 ``pairing_state(agent)`` is the one answer to whether this system is paired
 with OpenAVC Cloud, connected, or stopped and why, with the words a screen
@@ -16,9 +25,9 @@ An unpair (``cloud/unpair.unpair``, the only caller of ``forget_pairing``)
 leaves cloud.json holding no pairing and a marker: why the pairing was let go,
 which the not-paired state words when nobody here chose it
 (``UNPAIRED_WORDS``), and a fingerprint of the system config's own pairing
-key, so a pairing given through ``OPENAVC_CLOUD_*`` with that key is not used
-again at a restart (``apply_saved_cloud_config`` logs which variables to
-change). Every change to the pairing takes ``pairing_lock()``.
+key, so a pairing given through ``OPENAVC_CLOUD_*`` with that key is not held
+again (``pairing_to_start`` logs which variables to change). Every change to
+the pairing takes ``pairing_lock()``.
 """
 
 import asyncio
@@ -128,23 +137,102 @@ class PairingState:
         return self.state != NOT_PAIRED
 
 
+@dataclass(frozen=True)
+class HeldPairing:
+    """A pairing as it is kept: the system id, the endpoint its agent connects
+    to, and the key as stored (hex, or text: ``key_bytes`` reads it)."""
+
+    system_id: str
+    endpoint: str
+    system_key: str
+
+    @property
+    def whole(self) -> bool:
+        """Whether it holds its id and its key: only a whole pairing is held."""
+        return bool(self.system_id and self.system_key)
+
+    @property
+    def key_bytes(self) -> bytes:
+        return system_key_bytes(self.system_key)
+
+
+def held_pairing() -> HeldPairing | None:
+    """THE pairing this system holds, or None, read where it is kept each
+    time it is asked (``_pairing_turned_on`` says where). Only a whole one,
+    its system id and its key, is held: an id with no key starts nothing and
+    pairs nothing, wherever it is set."""
+    pairing = _pairing_turned_on()
+    return pairing if pairing is not None and pairing.whole else None
+
+
+def pairing_to_start() -> HeldPairing | None:
+    """The pairing the engine starts the agent from (``held_pairing``), or
+    None. A pairing turned on that starts none says why in the log: one
+    missing its id or key, or one in the system config an unpair let go,
+    naming what to change."""
+    pairing = _pairing_turned_on()
+    if pairing is None:
+        if _configured_pairing_let_go():
+            log.warning(_let_go_words())
+        return None
+    if not pairing.whole:
+        log.warning("Cloud agent: enabled but missing system_key or system_id, skipping")
+        return None
+    log.info("Cloud agent: starting (system_id=%s)", pairing.system_id)
+    return pairing
+
+
+def _pairing_turned_on() -> HeldPairing | None:
+    """The pairing turned on, whole or not, or None when none is.
+
+    cloud.json's when it turns one on there, which the pair route writes and
+    which outranks the system config, whole or not; its endpoint, when it
+    names none, is the system config's. Else the system config's cloud
+    section (``OPENAVC_CLOUD_*``, or system.json's), unless an unpair let its
+    key go."""
+    saved = load_cloud_config()
+    if saved.get("enabled"):
+        return HeldPairing(
+            str(saved.get("system_id") or ""),
+            str(saved.get("endpoint") or get_system_config().get("cloud", "endpoint") or ""),
+            str(saved.get("system_key") or ""),
+        )
+    configured = _configured_pairing()
+    if configured is None or _let_go(saved, configured.system_key):
+        return None
+    return configured
+
+
+def _configured_pairing() -> HeldPairing | None:
+    """The pairing the system config's cloud section turns on
+    (``OPENAVC_CLOUD_*``, or system.json's), whole or not, or None. Pairing
+    and unpairing never write the system config, so this is the pairing a
+    restart would read again."""
+    syscfg = get_system_config()
+    if not syscfg.get("cloud", "enabled"):
+        return None
+    return HeldPairing(*(
+        str(syscfg.get("cloud", key) or "") for key in ("system_id", "endpoint", "system_key")
+    ))
+
+
 def pairing_state(agent: Any | None) -> PairingState:
     """THE pairing state, from the running agent when there is one, else from
-    the pairing this system is configured with (``_saved_pairing``).
+    the pairing this system holds (``held_pairing``).
 
     A running agent decides it, whatever cloud.json says: a system paired
-    through ``OPENAVC_CLOUD_*`` has no file. With no agent, a configured
-    pairing is stopped as ``not_started``, and no pairing is not paired, with
-    the words of the unpair that left it so when nobody here chose it.
+    through ``OPENAVC_CLOUD_*`` has no file. With no agent, a held pairing is
+    stopped as ``not_started``, and no pairing is not paired, with the words
+    of the unpair that left it so when nobody here chose it.
     """
     if agent is not None:
         return _agent_pairing(agent.get_status())
-    saved = _saved_pairing()
-    if saved is None:
+    held = held_pairing()
+    if held is None:
         return _not_paired()
     return PairingState(
         STOPPED, STOP_REASONS["not_started"].label, stop_sentence("not_started"),
-        "not_started", *saved,
+        "not_started", held.system_id, held.endpoint,
     )
 
 
@@ -191,25 +279,6 @@ def unpaired_sentence(reason: str) -> str:
     return words.sentence if words else ""
 
 
-def _saved_pairing() -> tuple[str, str] | None:
-    """The (system id, endpoint) of the pairing this system is configured
-    with, or None: cloud.json, else a whole pairing in the system config
-    (enabled, a system id and a key), which is where a pairing given through
-    ``OPENAVC_CLOUD_*`` (no cloud.json) is read from, and what the engine
-    starts an agent from. A cloud section missing its key starts nothing and
-    pairs nothing, and one whose key an unpair let go pairs nothing either."""
-    saved = load_cloud_config()
-    if saved.get("enabled") and saved.get("system_id"):
-        return saved["system_id"], saved.get("endpoint", "")
-    if _mirror_holds_a_pairing() and not _let_go(saved, cfg.CLOUD_SYSTEM_KEY):
-        return cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_ENDPOINT
-    return None
-
-
-def _mirror_holds_a_pairing() -> bool:
-    return all((cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY))
-
-
 def _key_fingerprint(key: str) -> str:
     """What the unpair marker keeps of a key: never the key itself."""
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
@@ -225,13 +294,9 @@ def _let_go(saved: dict, key: str) -> bool:
 
 
 def _configured_pairing_key() -> str:
-    """The key of a whole pairing in the system config (``OPENAVC_CLOUD_*``,
-    or system.json's cloud section), or "". Pairing and unpairing never write
-    the system config, so this is the pairing a restart would read again."""
-    syscfg = get_system_config()
-    if not all(syscfg.get("cloud", key) for key in ("enabled", "system_id", "system_key")):
-        return ""
-    return str(syscfg.get("cloud", "system_key"))
+    """The key of a whole pairing in the system config, or ""."""
+    configured = _configured_pairing()
+    return configured.system_key if configured is not None and configured.whole else ""
 
 
 def system_key_bytes(key: str | bytes) -> bytes:
@@ -249,13 +314,13 @@ def system_key_bytes(key: str | bytes) -> bytes:
 def forget_pairing(reason: str, system_key: bytes) -> bool:
     """Let go of the pairing that holds ``system_key``: cloud.json keeps no
     pairing, only the marker (why, and the fingerprint of the system
-    config's own pairing key, if it holds one), and the runtime mirror is
-    cleared. ``cloud/unpair.unpair`` is the only caller.
+    config's own pairing key, if it holds one), so ``held_pairing`` answers
+    none. ``cloud/unpair.unpair`` is the only caller.
 
     False, and nothing changed, when a newer pairing (another key, saved
     since this one) holds the system: an old agent's late refusal never
     clears what replaced it. A cloud.json that cannot be written raises
-    OSError before the mirror is touched, so the unpair can be tried again.
+    OSError with the pairing still held, so the unpair can be tried again.
     """
     saved = load_cloud_config()
     if saved.get("enabled") and system_key_bytes(saved.get("system_key", "")) != system_key:
@@ -269,10 +334,6 @@ def forget_pairing(reason: str, system_key: bytes) -> bool:
         "enabled": False, "system_key": "", "system_id": "", "endpoint": "",
         "unpaired": marker,
     })
-    if system_key_bytes(cfg.CLOUD_SYSTEM_KEY) in (system_key, b""):
-        cfg.CLOUD_ENABLED = False
-        cfg.CLOUD_SYSTEM_KEY = ""
-        cfg.CLOUD_SYSTEM_ID = ""
     return True
 
 
@@ -359,30 +420,16 @@ def save_cloud_config(config: dict) -> None:
         raise
 
 
-def apply_saved_cloud_config() -> None:
-    """Apply saved cloud config to runtime config (called at startup).
-
-    A pairing in cloud.json outranks the system config's. With none, a whole
-    pairing in the system config whose key an unpair let go is cleared from
-    the runtime, so it starts no agent, and the log names what to change."""
+def _configured_pairing_let_go() -> bool:
+    """Whether the system config holds a whole pairing whose key an unpair
+    let go, with no pairing in cloud.json in its place."""
     saved = load_cloud_config()
-    if saved.get("enabled"):
-        cfg.CLOUD_ENABLED = True
-        cfg.CLOUD_ENDPOINT = saved.get("endpoint", cfg.CLOUD_ENDPOINT)
-        cfg.CLOUD_SYSTEM_KEY = saved.get("system_key", "")
-        cfg.CLOUD_SYSTEM_ID = saved.get("system_id", "")
-        log.info("Applied saved cloud config (system_id=%s)", cfg.CLOUD_SYSTEM_ID)
-        return
-    if _mirror_holds_a_pairing() and _let_go(saved, cfg.CLOUD_SYSTEM_KEY):
-        cfg.CLOUD_ENABLED = False
-        cfg.CLOUD_SYSTEM_KEY = ""
-        cfg.CLOUD_SYSTEM_ID = ""
-        log.warning(_let_go_words())
+    return not saved.get("enabled") and _let_go(saved, _configured_pairing_key())
 
 
 def _let_go_words() -> str:
-    """The log line for a configured pairing an unpair let go: where it is
-    set, and what to change."""
+    """The log line for a configured pairing an unpair let go, at the agent's
+    start: where it is set, and what to change."""
     syscfg = get_system_config()
     held = [
         var for var in (

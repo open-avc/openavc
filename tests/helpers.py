@@ -239,3 +239,25 @@ def settled_applied(data_dir, running: str):
         from_version=str(marker.get("from_version", "")),
     )
     return SimpleNamespace(last_update_applied=update_run.settle(run, running).end == update_run.SUCCESS)
+
+
+def pair_this_system(
+    monkeypatch,
+    folder,
+    *,
+    system_id: str = "acme-system",
+    system_key: str = "a" * 64,
+    endpoint: str = "wss://cloud.example.invalid/agent",
+    **changes: Any,
+) -> None:
+    """This system paired: the project path pointed into ``folder``, and
+    cloud.json beside it as the pair route leaves it (``changes`` overrides
+    a field). Every reader of the pairing takes it from there."""
+    import openavc.config as runtime
+    from openavc.cloud.config import save_cloud_config
+
+    monkeypatch.setattr(runtime, "PROJECT_PATH", str(folder / "project.avc"))
+    save_cloud_config({
+        "enabled": True, "endpoint": endpoint, "system_key": system_key,
+        "system_id": system_id, **changes,
+    })

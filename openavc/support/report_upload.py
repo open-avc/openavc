@@ -147,15 +147,14 @@ def multipart_body(
 
 def _signing_headers(body: bytes) -> dict[str, str]:
     """The paired system's signature over ``body``, or nothing when this
-    system is not paired."""
-    if not cfg.CLOUD_ENABLED or not cfg.CLOUD_SYSTEM_ID:
-        return {}
-    from openavc.api.ai_proxy import _get_system_key_bytes, _sign_request
+    system holds no pairing (``cloud/config.held_pairing``)."""
+    from openavc.api.ai_proxy import _sign_request
+    from openavc.cloud.config import held_pairing
 
-    key = _get_system_key_bytes()
-    if not key:
+    held = held_pairing()
+    if held is None:
         return {}
-    return _sign_request(cfg.CLOUD_SYSTEM_ID, key, body)
+    return _sign_request(held.system_id, held.key_bytes, body)
 
 
 def _reference(resp: httpx.Response) -> str | None:

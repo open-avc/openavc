@@ -524,11 +524,12 @@ def register_system_secrets() -> None:
     (:func:`system_secret_values`), as they stand now: at the start, and
     whenever the cloud pairing changes. Never raises."""
     try:
-        import openavc.config as runtime
+        from openavc.cloud.config import held_pairing
         from openavc.system_config import get_system_config
 
+        held = held_pairing()
         get_secret_registry().set_system_secrets(system_secret_values(
-            get_system_config().to_dict(), getattr(runtime, "CLOUD_SYSTEM_KEY", ""),
+            get_system_config().to_dict(), held.system_key if held is not None else "",
         ))
     except Exception:  # never block a start or a pairing on the masking
         logging.getLogger(__name__).debug("Could not register this system's secrets", exc_info=True)

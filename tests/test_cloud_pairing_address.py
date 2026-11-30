@@ -141,7 +141,7 @@ def test_the_default_cloud_is_written_once():
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     state = StateStore()
     state.set_event_bus(EventBus())
     engine = MagicMock()
@@ -159,8 +159,7 @@ def client(monkeypatch):
     monkeypatch.setattr(cloud_routes, "_validate_cloud_api_url", _passthrough)
     saved: list[dict] = []
     monkeypatch.setattr("openavc.cloud.config.save_cloud_config", saved.append)
-    for name in ("CLOUD_ENABLED", "CLOUD_ENDPOINT", "CLOUD_SYSTEM_KEY", "CLOUD_SYSTEM_ID"):
-        monkeypatch.setattr(cfg, name, getattr(cfg, name), raising=False)
+    monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
 
     rest.set_engine(engine)
     ws.set_engine(engine)
@@ -237,9 +236,8 @@ def test_an_https_pairing_answered_with_ws_on_the_same_host_stores_wss(client, m
     })
     assert resp.status_code == 200, resp.text
     assert resp.json()["endpoint"] == "wss://cloud.example.net/agent/v1"
+    # The agent starts from the pairing saved, which takes the repair.
     assert saved[0]["endpoint"] == "wss://cloud.example.net/agent/v1"
-    # The agent starts from the runtime config, which takes the repair too.
-    assert cfg.CLOUD_ENDPOINT == "wss://cloud.example.net/agent/v1"
     engine._start_cloud_agent.assert_awaited_once()
 
 

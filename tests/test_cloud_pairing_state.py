@@ -63,14 +63,29 @@ class _Agent:
         return dict(self._status)
 
 
+class _SystemConfig:
+    """The system config's cloud section, holding a pairing only when one is
+    put in it (as ``OPENAVC_CLOUD_*`` puts one)."""
+
+    def __init__(self):
+        self.cloud: dict = {}
+
+    def get(self, section, key, default=None):
+        return self.cloud.get(key, default) if section == "cloud" else default
+
+
 @pytest.fixture
-def saved(tmp_path, monkeypatch):
+def system_config(monkeypatch):
+    syscfg = _SystemConfig()
+    monkeypatch.setattr(cloud_config, "get_system_config", lambda: syscfg)
+    return syscfg
+
+
+@pytest.fixture
+def saved(tmp_path, monkeypatch, system_config):
     """cloud.json beside a project in a fresh folder; write(None) leaves none.
     The system config holds no pairing of its own."""
     monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
-    monkeypatch.setattr(cfg, "CLOUD_ENABLED", False)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "")
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", "")
 
     def write(contents):
         path = tmp_path / cloud_config.CLOUD_CONFIG_FILE
@@ -117,24 +132,29 @@ def test_a_pairing_whose_agent_never_started_is_stopped_and_says_so(saved):
     assert state.system_id == SYSTEM_ID
 
 
-def test_a_pairing_from_the_environment_whose_agent_never_started_is_stopped(saved, monkeypatch):
+def test_a_pairing_from_the_environment_whose_agent_never_started_is_stopped(saved, system_config):
     """OPENAVC_CLOUD_* writes no cloud.json: the system config holds it."""
     saved(None)
-    monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "env-system")
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", "ab" * 32)
-    monkeypatch.setattr(cfg, "CLOUD_ENDPOINT", "wss://cloud.example.test/agent/v1")
+    system_config.cloud = {
+        "enabled": True, "system_id": "env-system", "system_key": "ab" * 32,
+        "endpoint": "wss://cloud.example.test/agent/v1",
+    }
     state = pairing_state(None)
     assert state.state == STOPPED
     assert state.reason == "not_started"
     assert state.system_id == "env-system"
 
 
-def test_a_cloud_section_without_its_key_pairs_nothing(saved, monkeypatch):
+def test_a_cloud_section_without_its_key_pairs_nothing(saved, system_config):
     """An id left in system.json with no key starts no agent: not a pairing."""
     saved(None)
-    monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "acme-room-1")
+    system_config.cloud = {"enabled": True, "system_id": "acme-room-1"}
+    assert pairing_state(None).state == NOT_PAIRED
+
+
+def test_a_saved_pairing_without_its_key_pairs_nothing(saved):
+    """The same in cloud.json: an id with no key starts no agent."""
+    saved({**PAIRED_FILE, "system_key": ""})
     assert pairing_state(None).state == NOT_PAIRED
 
 
@@ -312,9 +332,6 @@ async def test_the_assistant_asks_the_pairing(saved, monkeypatch, contents, agen
     from openavc.api import ai_proxy
 
     saved(contents)
-    # The import-time config says nothing either way: the pairing decides.
-    monkeypatch.setattr(cfg, "CLOUD_ENABLED", False)
-    monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", "")
     monkeypatch.setattr(ai_proxy, "_engine", _Engine(agent))
     result = await ai_proxy.ai_status()
     assert result["available"] is False

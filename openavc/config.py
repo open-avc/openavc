@@ -18,14 +18,12 @@ state a second, silently divergent default. **A new user-editable setting
 belongs in ``DEFAULTS``**, and gets a line here only if callers want the
 constant form.
 
-The mirror is a snapshot, and a mutable one — that is the sharp edge. Editing
-settings at runtime updates the ``SystemConfig`` singleton, not these
-constants, so the two views can disagree until restart. Code that must see a
-live value calls ``get_system_config()``; code that writes a settings change
-someone will read back through a constant has to update both, which is what
-the cloud-pairing routes do to ``CLOUD_*``. That double-write is the reason
-several modules import *both* this and ``system_config`` — not an accident to
-be tidied away.
+The mirror is a snapshot — that is the sharp edge. Editing settings at
+runtime updates the ``SystemConfig`` singleton, not these constants, so the
+two views can disagree until restart. Code that must see a live value calls
+``get_system_config()``; nothing writes back into these constants. The cloud
+pairing has no constant here: it changes while the server runs, so
+``cloud/config.held_pairing`` reads it where it is kept each time.
 
 ``tests/test_config_ownership.py`` enforces the split: env-only names stay
 out of ``DEFAULTS``, and mirrored names stay in it with no local fallback.
@@ -125,14 +123,6 @@ LOG_LEVEL: str = _cfg.get("logging", "level")
 # Authentication (all empty = fully open)
 PROGRAMMER_PASSWORD: str = _cfg.get("auth", "programmer_password")
 API_KEY: str = _cfg.get("auth", "api_key")
-
-# Cloud Agent. These four are the ones the cloud-pairing routes write back to
-# after a pair/unpair, so the constant and the singleton stay in step without
-# a restart — see the module docstring.
-CLOUD_ENABLED: bool = _cfg.get("cloud", "enabled")
-CLOUD_ENDPOINT: str = _cfg.get("cloud", "endpoint")
-CLOUD_SYSTEM_KEY: str = _cfg.get("cloud", "system_key")
-CLOUD_SYSTEM_ID: str = _cfg.get("cloud", "system_id")
 
 
 # --- Owned here: env-only, no system.json entry, no Settings UI ---

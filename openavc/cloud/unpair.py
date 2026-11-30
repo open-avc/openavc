@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from openavc.cloud.config import NOT_PAIRED, forget_pairing, system_key_bytes, unpaired_sentence
+from openavc.cloud.config import NOT_PAIRED, forget_pairing, held_pairing, unpaired_sentence
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -24,9 +24,8 @@ async def unpair(reason: str, agent: CloudAgent | None = None) -> None:
     when none is, as for a pairing whose agent never started).
 
     ``reason`` is one of cloud/config's ``UNPAIR_REASONS``. The pairing is
-    forgotten first (cloud.json and the runtime mirror, with the marker that
-    keeps an ``OPENAVC_CLOUD_*`` pairing from coming back), and the engine
-    told, before anything waits, so no screen sees a half-unpaired system. Then
+    forgotten first (cloud.json, with the marker that keeps an
+    ``OPENAVC_CLOUD_*`` pairing from coming back), and the engine told, before anything waits, so no screen sees a half-unpaired system. Then
     the agent stops, its tunnels with it, and the cloud certificate is set
     aside. ``system.cloud.status`` reads ``not_paired`` after, its detail the
     sentence the not-paired state says. The caller holds ``pairing_lock()``
@@ -37,9 +36,7 @@ async def unpair(reason: str, agent: CloudAgent | None = None) -> None:
     cloud.json that cannot be written raises OSError with the pairing still
     held, the certificate kept, so the unpair can be tried again.
     """
-    import openavc.config as cfg
-
-    key = agent._system_key if agent is not None else system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
+    key = agent._system_key if agent is not None else _held_key()
     if agent is not None and agent._unpaired_hook is not None:
         agent._unpaired_hook(agent)
     try:
@@ -50,6 +47,12 @@ async def unpair(reason: str, agent: CloudAgent | None = None) -> None:
     if let_go:
         await _after_letting_go(reason, agent)
         log.info("Cloud agent: unpaired (%s)", reason)
+
+
+def _held_key() -> bytes:
+    """The key of the pairing this system holds, with no agent running it."""
+    held = held_pairing()
+    return held.key_bytes if held is not None else b""
 
 
 async def _after_letting_go(reason: str, agent: CloudAgent | None) -> None:

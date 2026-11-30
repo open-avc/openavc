@@ -15,8 +15,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-import openavc.config as cfg
-from openavc.cloud.config import system_key_bytes
+from openavc.cloud.config import held_pairing
 from openavc.api.auth import require_programmer_auth
 from openavc.utils.outbound import internet_client
 from openavc.utils.version_rule import compare_versions, read_version
@@ -40,21 +39,6 @@ def set_engine(engine) -> None:
     _engine = engine
 
 
-def _get_cloud_api_url() -> str:
-    """The cloud's HTTP address, from the endpoint this system is paired with
-    (``cloud/address.api_url``)."""
-    from openavc.cloud.address import api_url
-
-    return api_url(cfg.CLOUD_ENDPOINT)
-
-
-def _get_system_key_bytes() -> bytes:
-    """Load system key bytes from config."""
-    return system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
-
-
-
-
 def _sign_request(system_id: str, system_key: bytes, body: bytes) -> dict[str, str]:
     """Create HMAC auth headers for a cloud system-authenticated request."""
     from openavc.cloud.crypto import sign_system_request
@@ -68,19 +52,18 @@ def _sign_request(system_id: str, system_key: bytes, body: bytes) -> dict[str, s
 
 
 def _check_cloud_ready() -> tuple[str, str, bytes]:
-    """Check cloud is configured and return (api_url, system_id, system_key).
-    Raises HTTPException if not ready."""
-    if not cfg.CLOUD_ENABLED:
+    """The pairing this system holds (``cloud/config.held_pairing``), as
+    (the cloud's HTTP address, system id, key bytes). Raises HTTPException
+    when it holds none."""
+    from openavc.cloud.address import api_url
+
+    held = held_pairing()
+    if held is None:
         raise HTTPException(status_code=503, detail="Cloud not enabled. Pair this system first.")
-
-    system_id = cfg.CLOUD_SYSTEM_ID
-    system_key = _get_system_key_bytes()
-    api_url = _get_cloud_api_url()
-
-    if not system_id or not system_key or not api_url:
+    cloud_api_url = api_url(held.endpoint)
+    if not cloud_api_url:
         raise HTTPException(status_code=503, detail="Cloud not configured. Pair this system first.")
-
-    return api_url, system_id, system_key
+    return cloud_api_url, held.system_id, held.key_bytes
 
 
 async def _cloud_request(

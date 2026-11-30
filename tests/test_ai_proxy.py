@@ -1,6 +1,7 @@
 """Tests for the AI proxy — routes AI requests to cloud via HMAC auth."""
 
 import json
+from contextlib import contextmanager, nullcontext
 from unittest.mock import patch, AsyncMock, MagicMock
 
 import httpx
@@ -8,11 +9,10 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 
+import openavc.config as runtime
 from openavc.api.ai_proxy import (
     router,
     set_engine,
-    _get_cloud_api_url,
-    _get_system_key_bytes,
     _sign_request,
     _check_cloud_ready,
     _error_json,
@@ -47,56 +47,71 @@ def reset_engine():
     set_engine(None)
 
 
-# --- _get_cloud_api_url tests ---
+@pytest.fixture(autouse=True)
+def project_folder(tmp_path, monkeypatch):
+    """A project folder of its own, where cloud.json says whether this system
+    is paired: none there, and it is not."""
+    monkeypatch.setattr(runtime, "PROJECT_PATH", str(tmp_path / "project.avc"))
 
 
-class TestGetCloudApiUrl:
+@contextmanager
+def _paired(**changes):
+    """This system paired, as the pair route leaves cloud.json."""
+    from openavc.cloud.config import _config_path, save_cloud_config
+
+    save_cloud_config({
+        "enabled": True, "system_id": "sys-123", "system_key": "aa" * 32,
+        "endpoint": "wss://cloud.openavc.com/agent/v1", **changes,
+    })
+    try:
+        yield
+    finally:
+        _config_path().unlink(missing_ok=True)
+
+
+def _unpaired():
+    """Not paired: the project folder holds no cloud.json."""
+    return nullcontext()
+
+
+# --- The cloud's address, from the endpoint the pairing holds ---
+
+
+class TestCloudApiUrl:
     def test_wss_to_https(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
-            assert _get_cloud_api_url() == "https://cloud.openavc.com"
+        with _paired(endpoint="wss://cloud.openavc.com/agent/v1"):
+            assert _check_cloud_ready()[0] == "https://cloud.openavc.com"
 
     def test_ws_to_http(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENDPOINT = "ws://localhost:8000/agent/v1"
-            assert _get_cloud_api_url() == "http://localhost:8000"
-
-    def test_empty_endpoint(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENDPOINT = ""
-            assert _get_cloud_api_url() == ""
+        with _paired(endpoint="ws://localhost:8000/agent/v1"):
+            assert _check_cloud_ready()[0] == "http://localhost:8000"
 
     def test_no_agent_path(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com"
-            assert _get_cloud_api_url() == "https://cloud.openavc.com"
+        with _paired(endpoint="wss://cloud.openavc.com"):
+            assert _check_cloud_ready()[0] == "https://cloud.openavc.com"
 
 
-# --- _get_system_key_bytes tests ---
+# --- The key, as the pairing stores it ---
 
 
-class TestGetSystemKeyBytes:
-    def test_empty_key(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_SYSTEM_KEY = ""
-            assert _get_system_key_bytes() == b""
-
+class TestSystemKeyBytes:
     def test_hex_key(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_SYSTEM_KEY = "abcdef0123456789"
-            result = _get_system_key_bytes()
-            assert result == bytes.fromhex("abcdef0123456789")
-
-    def test_bytes_key(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_SYSTEM_KEY = b"\x01\x02\x03"
-            assert _get_system_key_bytes() == b"\x01\x02\x03"
+        with _paired(system_key="abcdef0123456789"):
+            assert _check_cloud_ready()[2] == bytes.fromhex("abcdef0123456789")
 
     def test_non_hex_string_key(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_SYSTEM_KEY = "not-hex-key"
-            result = _get_system_key_bytes()
-            assert result == b"not-hex-key"
+        with _paired(system_key="not-hex-key"):
+            assert _check_cloud_ready()[2] == b"not-hex-key"
+
+    def test_empty_key(self):
+        from openavc.cloud.config import system_key_bytes
+
+        assert system_key_bytes("") == b""
+
+    def test_bytes_key(self):
+        from openavc.cloud.config import system_key_bytes
+
+        assert system_key_bytes(b"\x01\x02\x03") == b"\x01\x02\x03"
 
 
 # --- _sign_request tests ---
@@ -136,8 +151,7 @@ class TestSignRequest:
 
 class TestCheckCloudReady:
     def test_cloud_not_enabled_raises_503(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             from fastapi import HTTPException
             with pytest.raises(HTTPException) as exc_info:
                 _check_cloud_ready()
@@ -145,22 +159,14 @@ class TestCheckCloudReady:
             assert "not enabled" in exc_info.value.detail
 
     def test_missing_system_id_raises_503(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = ""
-            mock_cfg.CLOUD_SYSTEM_KEY = "abcd"
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired(system_id=""):
             from fastapi import HTTPException
             with pytest.raises(HTTPException) as exc_info:
                 _check_cloud_ready()
             assert exc_info.value.status_code == 503
 
     def test_success_returns_tuple(self):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aabb"
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired(system_key="aabb"):
             api_url, system_id, system_key = _check_cloud_ready()
             assert api_url == "https://cloud.openavc.com"
             assert system_id == "sys-123"
@@ -255,13 +261,6 @@ def _connected_engine():
     return engine
 
 
-def _paired_cfg(mock_cfg):
-    mock_cfg.CLOUD_ENABLED = True
-    mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-    mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-    mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
-
-
 def _cloud_get(status_code, json_body=None, raises=None):
     """Patch context for one GET to the cloud."""
     mock_response = MagicMock()
@@ -285,9 +284,7 @@ def _cloud_get(status_code, json_body=None, raises=None):
 
 class TestAiStatusEndpoint:
     async def test_cloud_not_enabled(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
-            mock_cfg.CLOUD_SYSTEM_ID = ""
+        with _unpaired():
             resp = await client.get("/api/ai/status")
         assert resp.status_code == 200
         data = resp.json()
@@ -297,11 +294,15 @@ class TestAiStatusEndpoint:
     async def test_cloud_enabled_but_no_agent(self, client, monkeypatch):
         # Paired in the system config (as OPENAVC_CLOUD_* pairs it), with no
         # agent running: cloud/config's pairing state reads it there.
-        import openavc.config as config
+        from openavc.cloud import config as cloud_config
 
-        monkeypatch.setattr(config, "CLOUD_ENABLED", True)
-        monkeypatch.setattr(config, "CLOUD_SYSTEM_ID", "sys-123")
-        monkeypatch.setattr(config, "CLOUD_SYSTEM_KEY", "ab" * 32)
+        section = {"enabled": True, "system_id": "sys-123", "system_key": "ab" * 32}
+
+        class _SystemConfig:
+            def get(self, s, key, default=None):
+                return section.get(key, default) if s == "cloud" else default
+
+        monkeypatch.setattr(cloud_config, "get_system_config", _SystemConfig)
         set_engine(None)
         resp = await client.get("/api/ai/status")
         data = resp.json()
@@ -311,8 +312,7 @@ class TestAiStatusEndpoint:
     async def test_cloud_agent_connected(self, client):
         set_engine(_connected_engine())
         ctx, mock_client = _cloud_get(200, {"available": True, "reason": None})
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -324,9 +324,7 @@ class TestAiStatusEndpoint:
         engine = MagicMock()
         engine.cloud_agent.get_status.return_value = {"connected": False}
         set_engine(engine)
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
+        with _paired():
             resp = await client.get("/api/ai/status")
         data = resp.json()
         assert data["available"] is False
@@ -342,8 +340,7 @@ class TestAiStatusEndpoint:
                 "reason": "This account has used the AI assistant allowance.",
             },
         )
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -355,8 +352,7 @@ class TestAiStatusEndpoint:
     async def test_refusal_without_a_sentence_still_gets_one(self, client):
         set_engine(_connected_engine())
         ctx, mock_client = _cloud_get(200, {"available": False})
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -373,8 +369,7 @@ class TestAiStatusEndpoint:
         """
         set_engine(_connected_engine())
         ctx, mock_client = _cloud_get(404, {"detail": "Not Found"})
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -385,8 +380,7 @@ class TestAiStatusEndpoint:
     async def test_unreachable_status_door_stays_available(self, client):
         set_engine(_connected_engine())
         ctx, mock_client = _cloud_get(200, raises=httpx.TimeoutException("timed out"))
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -395,8 +389,7 @@ class TestAiStatusEndpoint:
     async def test_unparseable_answer_stays_available(self, client):
         set_engine(_connected_engine())
         ctx, mock_client = _cloud_get(200, None)
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            _paired_cfg(mock_cfg)
+        with _paired():
             with ctx as mock_client_cls:
                 mock_client_cls.return_value = mock_client
                 resp = await client.get("/api/ai/status")
@@ -405,10 +398,9 @@ class TestAiStatusEndpoint:
     async def test_the_probe_never_500s_the_ide(self, client):
         """Whatever the probe trips over, status still answers."""
         set_engine(_connected_engine())
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            # left as MagicMocks: signing blows up on them
+        with _paired(), patch(
+            "openavc.api.ai_proxy._sign_request", side_effect=TypeError("unsignable"),
+        ):
             resp = await client.get("/api/ai/status")
         assert resp.status_code == 200
         assert resp.json()["available"] is True
@@ -418,8 +410,7 @@ async def _status_for(client, body):
     """The IDE's status answer when the cloud's status says ``body``."""
     set_engine(_connected_engine())
     ctx, mock_client = _cloud_get(200, body)
-    with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-        _paired_cfg(mock_cfg)
+    with _paired():
         with ctx as mock_client_cls:
             mock_client_cls.return_value = mock_client
             resp = await client.get("/api/ai/status")
@@ -464,8 +455,7 @@ class TestAiStatusNamesTheReleaseToInstall:
 
 class TestAiChatEndpoint:
     async def test_cloud_not_ready_returns_503(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             resp = await client.post("/api/ai/chat", content=b'{"message": "hi"}')
         assert resp.status_code == 503
 
@@ -475,11 +465,7 @@ class TestAiChatEndpoint:
         mock_response.status_code = 200
         mock_response.json.return_value = {"response": "hello"}
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()
@@ -500,11 +486,7 @@ class TestAiChatEndpoint:
         mock_response.status_code = 429
         mock_response.content = b"Rate limited: account 4c9f... over quota"
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()
@@ -526,11 +508,7 @@ class TestAiChatEndpoint:
         a raw 500."""
         import httpx as _httpx
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()
@@ -548,11 +526,7 @@ class TestAiChatEndpoint:
         """A cloud connection failure yields a graceful 502, not a raw 500."""
         import httpx as _httpx
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()
@@ -569,20 +543,17 @@ class TestAiChatEndpoint:
 
 class TestConversationsEndpoints:
     async def test_list_conversations_cloud_not_ready(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             resp = await client.get("/api/ai/conversations")
         assert resp.status_code == 503
 
     async def test_get_conversation_cloud_not_ready(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             resp = await client.get("/api/ai/conversations/conv-123")
         assert resp.status_code == 503
 
     async def test_delete_conversation_cloud_not_ready(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             resp = await client.delete("/api/ai/conversations/conv-123")
         assert resp.status_code == 503
 
@@ -591,11 +562,7 @@ class TestConversationsEndpoints:
         mock_response.status_code = 200
         mock_response.json.return_value = [{"id": "conv-1"}]
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()
@@ -612,8 +579,7 @@ class TestConversationsEndpoints:
 
 class TestUsageEndpoint:
     async def test_usage_cloud_not_ready(self, client):
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = False
+        with _unpaired():
             resp = await client.get("/api/ai/usage")
         assert resp.status_code == 503
 
@@ -622,11 +588,7 @@ class TestUsageEndpoint:
         mock_response.status_code = 200
         mock_response.json.return_value = {"tokens_used": 1000, "limit": 50000}
 
-        with patch("openavc.api.ai_proxy.cfg") as mock_cfg:
-            mock_cfg.CLOUD_ENABLED = True
-            mock_cfg.CLOUD_SYSTEM_ID = "sys-123"
-            mock_cfg.CLOUD_SYSTEM_KEY = "aa" * 32
-            mock_cfg.CLOUD_ENDPOINT = "wss://cloud.openavc.com/agent/v1"
+        with _paired():
 
             with patch("httpx.AsyncClient") as mock_client_cls:
                 mock_client = AsyncMock()

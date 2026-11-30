@@ -32,6 +32,7 @@ from openavc.utils.log_redaction import (
     register_config_secrets,
     register_system_secrets,
 )
+from tests.helpers import pair_this_system
 
 
 class _Handler(SystemToolsMixin):
@@ -164,15 +165,14 @@ async def test_get_logs_redacts_the_projects_mesh_key(monkeypatch):
     assert [e["message"] for e in result] == ["peer joined with ***"]
 
 
-async def test_get_logs_redacts_this_system_s_own_secrets(monkeypatch):
-    import openavc.config as runtime
+async def test_get_logs_redacts_this_system_s_own_secrets(monkeypatch, tmp_path):
     import openavc.system_config as system_config
 
     system = {"auth": {"programmer_password": "env-admin-pw", "api_key": "env-api-key-3"},
               "cloud": {"system_id": "sys-1"}}
+    pair_this_system(monkeypatch, tmp_path, system_key="cloud-key-5521")
     monkeypatch.setattr(system_config, "get_system_config",
                         lambda: SimpleNamespace(to_dict=lambda: system))
-    monkeypatch.setattr(runtime, "CLOUD_SYSTEM_KEY", "cloud-key-5521", raising=False)
     register_system_secrets()
     _install_buffer(monkeypatch, [_entry("env-admin-pw env-api-key-3 cloud-key-5521 sys-1")])
 

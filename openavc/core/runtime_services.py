@@ -111,16 +111,14 @@ class RuntimeServicesMixin:
 
     async def _start_network_services(self) -> tuple[str, ...]:
         """Inter-System Communication, the mDNS advertisement, then the cloud
-        agent (its saved pairing applied first). Answers which of them failed
-        to start: ``isc``, ``mdns_announcement``, ``cloud_agent``."""
+        agent. Answers which of them failed to start: ``isc``,
+        ``mdns_announcement``, ``cloud_agent``."""
         failed = []
         if await self._start_isc() is False:
             failed.append("isc")
         if await self._start_mdns_advertiser() is False:
             failed.append("mdns_announcement")
-        from openavc.cloud.config import apply_saved_cloud_config
         from openavc.utils.log_redaction import register_system_secrets
-        apply_saved_cloud_config()
         # The masking learns this system's own secrets, the pairing's key
         # among them, before the agent that presents it starts.
         register_system_secrets()
@@ -325,12 +323,13 @@ class RuntimeServicesMixin:
         return getattr(self.cloud_agent, "_command_handler", None)
 
     async def _start_cloud_agent(self) -> bool:
-        """Initialize the cloud agent if enabled in system config. False
-        when it failed to start."""
-        if not config.CLOUD_ENABLED:
-            return True
-        if not config.CLOUD_SYSTEM_KEY or not config.CLOUD_SYSTEM_ID:
-            log.warning("Cloud agent: enabled but missing system_key or system_id, skipping")
+        """Start the cloud agent from the pairing this system holds
+        (cloud/config's ``pairing_to_start``), when it holds one. False when
+        it failed to start."""
+        from openavc.cloud.config import pairing_to_start
+
+        pairing = pairing_to_start()
+        if pairing is None:
             return True
         try:
             from openavc.cloud.agent import CloudAgent
@@ -341,9 +340,9 @@ class RuntimeServicesMixin:
             from openavc.cloud.tunnel import TunnelHandler
 
             cloud_config = {
-                "endpoint": config.CLOUD_ENDPOINT,
-                "system_key": config.CLOUD_SYSTEM_KEY,
-                "system_id": config.CLOUD_SYSTEM_ID,
+                "endpoint": pairing.endpoint,
+                "system_key": pairing.system_key,
+                "system_id": pairing.system_id,
                 "heartbeat_interval": config.CLOUD_HEARTBEAT_INTERVAL,
                 "state_batch_interval": config.CLOUD_STATE_BATCH_INTERVAL,
             }

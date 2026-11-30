@@ -19,14 +19,16 @@ import httpx
 import pytest
 
 from openavc.support import report_upload as ru
+from tests.helpers import pair_this_system
 
 REPORT_ID = str(uuid.uuid4())
 
 
 @pytest.fixture(autouse=True)
-def _url(monkeypatch):
+def _url(monkeypatch, tmp_path):
     monkeypatch.setattr(ru.cfg, "REPORT_URL", "https://reports.example/api/v1/reports")
-    monkeypatch.setattr(ru.cfg, "CLOUD_ENABLED", False)
+    # Not paired: no cloud.json beside a project in a folder of its own.
+    monkeypatch.setattr(ru.cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
 
 
 def _zip(tmp_path, report: dict | None = None, name="openavc-problem-report-x-20260101-0000.zip"):
@@ -122,16 +124,14 @@ def test_sending_is_off_without_a_url(tmp_path, monkeypatch):
     )
 
 
-def _pair(monkeypatch):
-    monkeypatch.setattr(ru.cfg, "CLOUD_ENABLED", True)
-    monkeypatch.setattr(ru.cfg, "CLOUD_SYSTEM_ID", "sys-123")
-    monkeypatch.setattr(ru.cfg, "CLOUD_SYSTEM_KEY", "00" * 32)
+def _pair(monkeypatch, tmp_path):
+    pair_this_system(monkeypatch, tmp_path, system_id="sys-123", system_key="00" * 32)
 
 
 def test_a_paired_system_signs_the_exact_bytes_it_sends(tmp_path, monkeypatch):
     from openavc.cloud.crypto import compute_hmac, derive_auth_key
 
-    _pair(monkeypatch)
+    _pair(monkeypatch, tmp_path)
     seen = []
 
     def handler(request):
@@ -148,7 +148,7 @@ def test_a_paired_system_signs_the_exact_bytes_it_sends(tmp_path, monkeypatch):
 
 
 def test_a_refused_signature_is_sent_once_more_unsigned(tmp_path, monkeypatch):
-    _pair(monkeypatch)
+    _pair(monkeypatch, tmp_path)
     seen = []
 
     def handler(request):

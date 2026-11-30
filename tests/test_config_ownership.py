@@ -130,8 +130,6 @@ def test_mirrors_resolve_to_the_defaults_value():
     """End to end, with no system.json and no env override in the test
     environment: the constant equals what DEFAULTS says."""
     for name, (section, key, _) in _mirror_reads().items():
-        if section == "cloud":
-            continue  # pairing routes write these back at runtime
         assert getattr(config, name) == DEFAULTS[section][key], name
 
 

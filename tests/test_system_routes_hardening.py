@@ -59,7 +59,11 @@ def _mock_engine():
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    import openavc.config as runtime
+
+    # cloud.json in a folder of its own: the routes read the pairing there.
+    monkeypatch.setattr(runtime, "PROJECT_PATH", str(tmp_path / "project.avc"))
     engine = _mock_engine()
     rest.set_engine(engine)
     ws.set_engine(engine)
@@ -183,10 +187,6 @@ def _pair_env(monkeypatch, *, save=None):
     monkeypatch.setattr(
         "openavc.cloud.config.save_cloud_config", save or (lambda cfg: None)
     )
-    # Don't leak runtime config mutations across tests.
-    import openavc.config as cfg
-    for name in ("CLOUD_ENABLED", "CLOUD_ENDPOINT", "CLOUD_SYSTEM_KEY", "CLOUD_SYSTEM_ID"):
-        monkeypatch.setattr(cfg, name, getattr(cfg, name), raising=False)
 
 
 # ── partial/renamed cloud body -> 502 ────────────────────────────────
