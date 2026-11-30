@@ -307,9 +307,11 @@ class ScriptEngine:
             self._load_errors[script_id] = msg
             return None
         if not script_path.exists():
-            msg = f"Script file not found: {script_path}"
-            log.error(msg)
-            self._load_errors[script_id] = msg
+            # The project's own file name: the error reaches the cloud's
+            # doors, so it never says where this system keeps its scripts.
+            # The log has the full path.
+            log.error(f"Script file not found: {script_path}")
+            self._load_errors[script_id] = f"Script file not found: {script_file}"
             return None
         return script_path
 

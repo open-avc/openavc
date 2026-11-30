@@ -177,6 +177,25 @@ async def test_a_change_names_each_part_it_could_not_run_and_why(tmp_path, caplo
 
 
 @pytest.mark.asyncio
+async def test_a_script_whose_file_is_not_there_is_named_by_the_project_file_not_a_path(tmp_path):
+    """A project sent from somewhere else (a cloud push brings no script
+    files) names a script this system does not have. Why it is not running
+    goes to the cloud's doors too, so it names the project's own file, never
+    where this system keeps its scripts."""
+    eng = await _engine(tmp_path, _project())
+    try:
+        outcome = await eng.apply_project(ProjectConfig(**_project(
+            scripts=[{"id": "s_gone", "file": "gone.py"}],
+        )))
+
+        part = {(p.kind, p.part_id): p for p in outcome.failed}[("script", "s_gone")]
+        assert part.detail == "Script file not found: gone.py"
+        assert str(tmp_path) not in part.detail
+    finally:
+        await _done(eng)
+
+
+@pytest.mark.asyncio
 async def test_a_change_with_every_part_running_names_none(tmp_path):
     eng = await _engine(tmp_path, _project())
     try:
