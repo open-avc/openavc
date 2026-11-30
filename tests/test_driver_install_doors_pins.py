@@ -317,6 +317,7 @@ def _update(file_name: str | None, **body):
         ("discovery: null", None),
         ("- a list", None),
         ("key: [unclosed", None),
+        ("version: 2024-13-45\ndiscovery:\n  python: ./a_discovery.py", None),  # a date that does not exist
         (b"discovery:\n  python: ./a_discovery.py", "./a_discovery.py"),
     ],
 )

@@ -271,10 +271,10 @@ def companion_relpath_from_yaml(yaml_text: str | bytes) -> str | None:
     the caller decides what that means in context.
     """
     try:
-        parsed = yaml.safe_load(yaml_text)
-    except yaml.YAMLError:
+        parsed = definition_from_text(yaml_text)
+    except NotADefinition:
         return None
-    return companion_relpath_from_def(parsed) if isinstance(parsed, dict) else None
+    return companion_relpath_from_def(parsed)
 
 
 def count_comment_lines(filepath: Path) -> int:
@@ -326,28 +326,54 @@ def load_driver_file(filepath: Path) -> dict[str, Any] | None:
     return read_driver_file(filepath).definition
 
 
+class NotADefinition(ValueError):
+    """Driver file text that holds no definition; the message is the
+    sentence the loader records for it."""
+
+
+def definition_from_text(text: str | bytes) -> dict[str, Any]:
+    """THE reading of a driver file's text: the definition the loader reads
+    from it. YAML 1.1 (``yaml.safe_load``), so a bare on, off, yes or no is a
+    boolean and bare digits a number; the top level a mapping; a null
+    top-level section read as absent (``spec.without_null_sections``). The
+    loader reads every ``.avcdriver`` through it (``read_driver_file``), and
+    the Driver Builder's import asks it for a file's YAML
+    (``POST /api/driver-definitions/parse``), so an imported file means what
+    it means installed. Raises ``NotADefinition`` with the sentence to say
+    when the text is not YAML (a value read as a date that is no real date
+    among it) or holds no mapping."""
+    try:
+        driver_def = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise NotADefinition(f"The file is not valid YAML: {e}") from e
+    except ValueError as e:  # the date YAML reads 2024-13-45 as does not exist
+        raise NotADefinition(
+            f"The file is not valid YAML: a value YAML reads as a date is not a real date ({e}). "
+            "Put it in quotes."
+        ) from e
+    if not isinstance(driver_def, dict):
+        raise NotADefinition("The file holds no driver definition: its top level is not a YAML mapping.")
+    return without_null_sections(driver_def)
+
+
 def read_driver_file(filepath: Path) -> DefinitionRead:
     """Read and check one driver definition file: THE verdict on whether an
     ``.avcdriver`` loads and, when it does not, why. Each reason is also
     logged, with the file's path."""
     try:
         text = filepath.read_text(encoding="utf-8")
-        driver_def = yaml.safe_load(text)
     except UnicodeDecodeError:
         log.warning(f"Driver file {filepath} is not UTF-8 text; save it as UTF-8 to load it")
         return DefinitionRead(None, ("The file is not UTF-8 text. Save it as UTF-8.",))
     except OSError as e:
         log.warning(f"Failed to load driver file {filepath}: {e}")
         return DefinitionRead(None, (f"The file could not be read: {e.strerror or e}",))
-    except yaml.YAMLError as e:
+    try:
+        driver_def = definition_from_text(text)
+    except NotADefinition as e:
         log.warning(f"Failed to load driver file {filepath}: {e}")
-        return DefinitionRead(None, (f"The file is not valid YAML: {e}",))
+        return DefinitionRead(None, (str(e),))
 
-    if not isinstance(driver_def, dict):
-        log.warning(f"Driver file {filepath} is not a valid YAML mapping")
-        return DefinitionRead(
-            None, ("The file holds no driver definition: its top level is not a YAML mapping.",)
-        )
     declared = driver_def.get("id")
     declared_id = declared if isinstance(declared, str) and declared else None
     try:
@@ -357,7 +383,7 @@ def read_driver_file(filepath: Path) -> DefinitionRead:
         reasons, notices = (f"The driver check could not read it: {exc}",), ()
     if reasons:
         return DefinitionRead(None, reasons, declared_id)
-    return DefinitionRead(without_null_sections(driver_def), (), declared_id, notices)
+    return DefinitionRead(driver_def, (), declared_id, notices)
 
 
 def _definition_refusals(

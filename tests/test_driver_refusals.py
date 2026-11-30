@@ -119,6 +119,14 @@ YAML_REFUSALS = {
         b"- acme_widget\n",
         ("The file holds no driver definition: its top level is not a YAML mapping.",),
     ),
+    # YAML reads a bare 2024-13-45 as a date, and no such date exists.
+    "a date that does not exist": (
+        b"id: acme_widget\nname: Acme Widget\nversion: 2024-13-45\n",
+        (
+            "The file is not valid YAML: a value YAML reads as a date is not a real date "
+            "(month must be in 1..12). Put it in quotes.",
+        ),
+    ),
     "a missing discovery file": (
         _yaml(discovery={"python": {"file": "./acme_widget_discovery.py"}}),
         (
