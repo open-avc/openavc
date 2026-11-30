@@ -149,7 +149,7 @@ async def test_an_update_the_cloud_sends_with_no_link_installs_the_release_it_ch
 
     _assert_the_checked_release_went_ahead(mgr, tmp_path)
     (_, answer), = agent.sent
-    assert (answer["success"], answer["result"]) == (True, f"Update to v{CHECKED.version} started")
+    assert (answer["success"], answer["sentence"]) == (True, f"Update to v{CHECKED.version} started")
 
 
 @pytest.mark.asyncio

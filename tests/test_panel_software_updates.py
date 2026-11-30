@@ -674,19 +674,19 @@ async def test_the_cloud_message_reaches_the_stager_and_answers_with_its_sentenc
         target_version_code=31, signer_sha256=SIGNER, install="when_idle",
     )
     agent.send_message.assert_awaited_once_with("command_result", {
-        "request_id": "req-1", "success": True,
-        "result": "Panel software 0.3.28 is ready on this panel.", "error": None,
+        "request_id": "req-1", "success": True, "result": None, "error": None,
+        "sentence": "Panel software 0.3.28 is ready on this panel.",
     })
 
 
-async def test_a_refusal_answers_with_its_code_then_its_sentence():
+async def test_a_refusal_answers_with_its_sentence():
     panel = MagicMock()
     panel.stage = AsyncMock(return_value=StageOutcome(False, "This panel already has panel software 0.3.28.", "not_newer"))
     handler, agent = _handler(panel)
     await handler.handle(_message())
+    said = "This panel already has panel software 0.3.28."
     agent.send_message.assert_awaited_once_with("command_result", {
-        "request_id": "req-1", "success": False, "result": None,
-        "error": "not_newer: This panel already has panel software 0.3.28.",
+        "request_id": "req-1", "success": False, "result": None, "error": said, "sentence": said,
     })
 
 
@@ -695,7 +695,9 @@ async def test_a_system_without_panel_software_updates_answers_unavailable():
     await handler.handle(_message())
     (_, payload), _ = agent.send_message.await_args
     assert payload["success"] is False
-    assert payload["error"].startswith("subsystem_unavailable:")
+    assert payload["error"] == payload["sentence"] == (
+        "Panel software updates are not running on this system."
+    )
 
 
 async def test_end_to_end_the_message_stages_the_file(tmp_path):

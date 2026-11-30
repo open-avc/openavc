@@ -496,7 +496,7 @@ async def test_command_handler_no_url_no_update_available():
 
     assert len(agent.sent) == 1
     assert agent.sent[0][1]["success"] is True
-    assert "up to date" in agent.sent[0][1]["result"]
+    assert "up to date" in agent.sent[0][1]["sentence"]
 
 
 @pytest.mark.asyncio
@@ -531,9 +531,9 @@ async def test_command_handler_auto_restart_false():
     update_manager.apply_cloud_update.assert_not_called()
     update_manager.apply_update.assert_not_called()
     update_manager.stage_update.assert_called_once()
-    result_text = agent.sent[0][1]["result"]
-    assert "staged" in result_text
-    assert "Programmer IDE" in result_text
+    said = agent.sent[0][1]["sentence"]
+    assert "staged" in said
+    assert "Programmer IDE" in said
 
 
 # ===========================================================================
@@ -591,7 +591,7 @@ async def test_end_to_end_cloud_update_message():
     assert msg_type == "command_result"
     assert result_payload["request_id"] == "req-e2e"
     assert result_payload["success"] is True
-    assert result_payload["result"] is not None
+    assert result_payload["sentence"]
     assert "error" in result_payload  # field must exist (even if None)
 
 
@@ -600,8 +600,8 @@ async def test_end_to_end_cloud_update_message():
     "https://github.com/open-avc/openavc/releases/download/v1.0.0/setup.exe", "",
 ], ids=["cloud_url", "github"])
 async def test_a_refused_update_answers_with_the_updaters_instructions(update_url):
-    """The updater says what to do instead when it will not update itself, and
-    the answer went back with only the error."""
+    """The updater says what to do instead when it will not update itself:
+    the answer's sentence says why, then what to do."""
     agent = MockAgent()
     refusal = {
         "success": False,
@@ -631,5 +631,5 @@ async def test_a_refused_update_answers_with_the_updaters_instructions(update_ur
     [(msg_type, payload)] = agent.sent
     assert msg_type == "command_result"
     assert payload["success"] is False
-    assert payload["error"] == refusal["error"]
-    assert payload["result"] == refusal["instructions"]
+    said = f"{refusal['error']} {refusal['instructions']}"
+    assert (payload["sentence"], payload["error"], payload["result"]) == (said, said, None)

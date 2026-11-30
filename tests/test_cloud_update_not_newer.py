@@ -78,8 +78,7 @@ async def test_a_target_that_is_not_newer_is_refused_and_nothing_is_installed(ta
     [(msg_type, payload)] = agent.sent
     assert msg_type == "command_result"
     assert payload["success"] is False
-    assert payload["error"] == "not_newer"
-    assert payload["result"] == ALREADY
+    assert payload["error"] == payload["sentence"] == ALREADY
 
 
 @pytest.mark.asyncio
@@ -92,7 +91,7 @@ async def test_a_target_that_is_not_newer_is_not_staged_either():
     manager.stage_update.assert_not_called()
     [(_, payload)] = agent.sent
     assert payload["success"] is False
-    assert payload["result"] == ALREADY
+    assert payload["sentence"] == ALREADY
 
 
 @pytest.mark.asyncio
@@ -104,8 +103,7 @@ async def test_a_target_that_names_no_version_is_refused_in_its_own_words():
 
     manager.apply_cloud_update.assert_not_called()
     [(_, payload)] = agent.sent
-    assert payload["error"] == "not_newer"
-    assert payload["result"] == (
+    assert payload["error"] == payload["sentence"] == (
         "The update names no release version; a fleet update installs only a newer version"
     )
 

@@ -5,9 +5,10 @@ OpenAVC Cloud: THE record of what a request from the cloud did.
 it asked, in words for the person who sent it, what it produced, and, for an
 answer that is not a plain success or failure, a code with how far it got.
 Each handler fills it from the platform's own outcome, and the cloud keeps it
-whole. A device command and a config push fill it today
-(``command_handler.py``; an applied push's is ``applied_push_answer``); a
-restart and an update still answer with the four fields every release reads.
+whole. A device command, a config push (an applied push's is
+``applied_push_answer``), an update for OpenAVC (``updater_answer``) and one
+for the panel software fill it (``command_handler.py``); a restart still
+answers with the four fields every release reads.
 
 Its fields, codes and limits are the wire contract's, asked of ``protocol.py``.
 """
@@ -91,8 +92,8 @@ class Answer:
     failure), what it produced (``result``), and, for an answer that is not a
     plain success or failure, a code (``code``, from ``answer_codes``) with
     how far it got (``outcome``). Each handler fills it from the platform's
-    own outcome; the cloud keeps it whole. A device command and a config
-    push fill it today.
+    own outcome; the cloud keeps it whole. A device command, a config push
+    and an update (OpenAVC's or the panel software's) fill it.
     """
 
     success: bool
@@ -183,6 +184,25 @@ def applied_push_answer(
         log.exception("Config push applied; the parts of it not running could not be listed")
         in_part = None
     return in_part or Answer(True, APPLIED, result=kept or CONFIG_APPLIED)
+
+
+#: What an update answers when the updater's result says nothing in words.
+UPDATE_STARTED = "The update started."
+UPDATE_NOT_STARTED = "The update did not start."
+
+
+def updater_answer(result: dict[str, Any]) -> Answer:
+    """What a ``software_update`` answers from the updater's result: its
+    ``message`` when it has one (an update that started, a target that is no
+    update); otherwise why it did not go ahead (``error``), then what to do
+    instead (``instructions``) when that says something more. A code the
+    updater keeps beside its words (``not_newer``) is its own, and stays
+    here."""
+    success = result.get("success") is True
+    message = result.get("message")
+    said = [message] if message else [result.get("error"), result.get("instructions")]
+    sentence = " ".join(dict.fromkeys(part for part in said if isinstance(part, str) and part))
+    return Answer(success, sentence or (UPDATE_STARTED if success else UPDATE_NOT_STARTED))
 
 
 def _applied_in_part(

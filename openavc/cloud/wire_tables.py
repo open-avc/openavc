@@ -153,9 +153,9 @@ _RESULT_FIELDS = (
 )
 
 # command_result is one answer record: the four fields every release sends,
-# and the sentence and codes a newer release adds. A device command fills the
-# whole record; a push, a restart and an update still answer with the four
-# fields alone, and leave the rest out.
+# and the sentence and codes a newer release adds. A device command, a config
+# push and an update (OpenAVC's or the panel software's) fill it; a restart
+# still answers with the four fields alone, and leaves the rest out.
 _COMMAND_RESULT_FIELDS = (
     _RESULT_FIELDS[0], _RESULT_FIELDS[1],
     Field("result", "any", "OK",
@@ -165,7 +165,9 @@ _COMMAND_RESULT_FIELDS = (
           "(answer_result_max_bytes). An applied config push's is the project it replaced "
           "(previous_project_json, the rollback copy, not held to that bound) and, from "
           "0.41.1, each part of the new project not running (not_running: kind, id, reason, "
-          "detail), left out past that bound or the message limit."),
+          "detail), left out past that bound or the message limit. An update's, "
+          "OpenAVC's or the panel software's, is null from 0.41.1: its sentence says "
+          "what it did."),
     _RESULT_FIELDS[3],
     Field("sentence", "string", "Power On sent.",
           "What the request did, in words for the person who sent it, on success as on "

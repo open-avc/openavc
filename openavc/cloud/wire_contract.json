@@ -1147,7 +1147,7 @@
             "x-since": "0.5.14"
           },
           "result": {
-            "description": "What it produced; its shape is the request's. A device command's is what the driver handed back, bytes as their text: null when it handed back nothing, something JSON cannot hold, or something too large to send (answer_result_max_bytes). An applied config push's is the project it replaced (previous_project_json, the rollback copy, not held to that bound) and, from 0.41.1, each part of the new project not running (not_running: kind, id, reason, detail), left out past that bound or the message limit.",
+            "description": "What it produced; its shape is the request's. A device command's is what the driver handed back, bytes as their text: null when it handed back nothing, something JSON cannot hold, or something too large to send (answer_result_max_bytes). An applied config push's is the project it replaced (previous_project_json, the rollback copy, not held to that bound) and, from 0.41.1, each part of the new project not running (not_running: kind, id, reason, detail), left out past that bound or the message limit. An update's, OpenAVC's or the panel software's, is null from 0.41.1: its sentence says what it did.",
             "x-since": "0.5.14"
           },
           "error": {

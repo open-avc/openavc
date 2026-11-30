@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from openavc import restart
 from openavc.cloud.answer import (
     PUSH_ANSWER_ROOM, Answer, answer_value, applied_push_answer, build_answer_payload,
+    updater_answer,
 )
 from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, SOFTWARE_UPDATE,
@@ -478,13 +479,14 @@ class CommandHandler:
         When the cloud provides an update_url, downloads directly from that URL
         and verifies against the provided checksum. Otherwise falls back to
         checking GitHub Releases independently. A target that is not newer is
-        refused, staged or not, unless the cloud marks it a rollback.
+        refused, staged or not, unless the cloud marks it a rollback. Every
+        answer is an answer record in the updater's words (``updater_answer``).
         """
         payload = read_payload(SOFTWARE_UPDATE, payload)
         from openavc.updater.host import get_firmware_host
         firmware_host = get_firmware_host()
         if firmware_host:
-            await self._send_result(request_id, False, error="firmware_managed", result=firmware_host.guidance)
+            await self._send_answer(request_id, Answer(False, firmware_host.guidance))
             return
         target_version = payload["target_version"]
         auto_restart = payload["auto_restart"]
@@ -506,26 +508,20 @@ class CommandHandler:
             deployment_type = detect_deployment_type()
 
             if self._update_manager is None:
-                await self._send_result(
-                    request_id, True,
-                    result=f"Update to {target_version} noted. Check the Programmer IDE for update status.",
-                )
+                await self._send_answer(request_id, Answer(
+                    True, f"Update to {target_version} noted. Check the Programmer IDE for update status.",
+                ))
                 return
 
             if not can_self_update(deployment_type):
-                # A64 — fleet operations need to tell immutable deployments
-                # (Docker, git_dev) apart from a real failure. Return failure
-                # with a structured error tag so the cloud bucket isn't a
-                # green "applied" for systems that haven't moved.
-                await self._send_result(
-                    request_id, False,
-                    error="deployment_immutable",
-                    result=(
-                        f"Update to {target_version} cannot be applied: this "
-                        f"deployment ({deployment_type}) is immutable. Update "
-                        "via the deployment's native channel."
-                    ),
-                )
+                # A failure, so a system that has not moved never counts as
+                # updated (Docker, a git checkout).
+                await self._send_answer(request_id, Answer(
+                    False,
+                    f"Update to {target_version} cannot be applied: this "
+                    f"deployment ({deployment_type}) is immutable. Update "
+                    "via the deployment's native channel.",
+                ))
                 return
 
             refusal = not_newer_refusal(target_version, __version__, payload["rollback"])
@@ -540,10 +536,7 @@ class CommandHandler:
 
         except Exception as e:
             log.exception("Cloud software update failed")
-            await self._send_result(
-                request_id, False,
-                error=f"Update failed: {e}",
-            )
+            await self._send_answer(request_id, Answer(False, f"Update failed: {e}"))
 
     async def _stage_software_update(self, request_id: str, payload: dict[str, Any]) -> None:
         """A63: persist the cloud-provided URL + checksum (and a rollback's
@@ -559,10 +552,10 @@ class CommandHandler:
             if refused:
                 await self._send_apply_result(request_id, refused)
                 return
-            result_text = f"Update to {target_version} staged. Apply from the Programmer IDE when ready."
+            said = f"Update to {target_version} staged. Apply from the Programmer IDE when ready."
         else:
-            result_text = f"Update to {target_version} available. auto_restart=false, waiting for manual apply."
-        await self._send_result(request_id, True, result=result_text)
+            said = f"Update to {target_version} available. auto_restart=false, waiting for manual apply."
+        await self._send_answer(request_id, Answer(True, said))
 
     async def _install_software_update(self, request_id: str, payload: dict[str, Any]) -> None:
         """From the cloud's URL when it sent one; otherwise the newest release
@@ -582,7 +575,7 @@ class CommandHandler:
                 return
             check_result = await self._update_manager.check_for_updates()
             if not check_result.get("update_available"):
-                await self._send_result(request_id, True, result="System is already up to date.")
+                await self._send_answer(request_id, Answer(True, "System is already up to date."))
                 return
             apply_result = await self._update_manager.apply_checked_update(
                 check_result["available_version"],
@@ -590,12 +583,9 @@ class CommandHandler:
         await self._send_apply_result(request_id, apply_result)
 
     async def _send_apply_result(self, request_id: str, apply_result: dict[str, Any]) -> None:
-        """Answer with what the updater said: its message, or what to do instead of updating."""
-        await self._send_result(
-            request_id, apply_result.get("success", False),
-            result=apply_result.get("message") or apply_result.get("instructions"),
-            error=apply_result.get("error"),
-        )
+        """Answer with what the updater said: its message, or why it did not
+        go ahead and what to do instead (``updater_answer``)."""
+        await self._send_answer(request_id, updater_answer(apply_result))
 
     async def _handle_update(
         self, msg_type: str, payload: dict[str, Any], request_id: str, actor: str
@@ -612,19 +602,18 @@ class CommandHandler:
     ) -> None:
         """Stage a panel software update the cloud sent.
 
-        The result says whether the file is staged. The install happens later,
-        on the panel, and its outcome arrives as ``system.panel_software.*``
-        state. A refusal answers ``error`` as ``<code>: <sentence>``. Under a
-        product firmware host it is refused like a software update: firmware
-        owns every update there.
+        The answer record says whether the file is staged, in the stager's
+        sentence (a refusal's code stays in the log). The install happens
+        later, on the panel, and its outcome arrives as
+        ``system.panel_software.*`` state. Under a product firmware host it is
+        refused like a software update: firmware owns every update there.
         """
         payload = read_payload(PANEL_SOFTWARE_UPDATE, payload)
         panel = self._panel_software
         if panel is None:
-            await self._send_result(
-                request_id, False,
-                error="subsystem_unavailable: panel software updates are not running on this system",
-            )
+            await self._send_answer(request_id, Answer(
+                False, "Panel software updates are not running on this system.",
+            ))
             return
         target_version = payload["target_version"]
         log.info(f"Cloud panel software update: {actor} → version={target_version}")
@@ -643,10 +632,9 @@ class CommandHandler:
             signer_sha256=payload["signer_sha256"],
             install=payload["install"],
         )
-        if outcome.success:
-            await self._send_result(request_id, True, result=outcome.message)
-        else:
-            await self._send_result(request_id, False, error=f"{outcome.code}: {outcome.message}")
+        if not outcome.success:
+            log.info(f"Panel software update {target_version} refused ({outcome.code}): {outcome.message}")
+        await self._send_answer(request_id, Answer(outcome.success, outcome.message))
 
     async def _handle_get_project(
         self, payload: dict[str, Any], request_id: str, actor: str

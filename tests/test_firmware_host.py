@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from openavc.cloud.answer import Answer
 from openavc.updater.host import get_firmware_host
 from openavc.updater.manager import UpdateManager
 from openavc.updater.platform import DeploymentType
@@ -301,7 +302,7 @@ async def test_optional_update_caller_reports_firmware_ownership(
     manager = Mock() if has_manager else None
     events = SimpleNamespace(emit=AsyncMock())
     handler = CommandHandler(Mock(), Mock(), events, update_manager=manager)
-    handler._send_result = AsyncMock()
+    handler._send_answer = AsyncMock()
     await handler._handle_software_update(
         {
             "target_version": "9.9.9",
@@ -311,11 +312,8 @@ async def test_optional_update_caller_reports_firmware_ownership(
         "fixture-request",
         "fixture-user",
     )
-    handler._send_result.assert_awaited_once_with(
-        "fixture-request",
-        False,
-        error="firmware_managed",
-        result=get_firmware_host().guidance,
+    handler._send_answer.assert_awaited_once_with(
+        "fixture-request", Answer(False, get_firmware_host().guidance),
     )
     events.emit.assert_not_awaited()
     if manager:
