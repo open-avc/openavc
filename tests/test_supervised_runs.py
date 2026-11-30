@@ -536,3 +536,32 @@ async def test_a_try_that_failed_after_opening_its_socket_closes_it(monkeypatch)
     assert adv._retry_task is not None and not adv._retry_task.done()
     await adv.stop()
 
+
+
+async def test_the_responder_goes_on_after_an_error(monkeypatch):
+    """A query the responder could not handle leaves it answering the next:
+    a responder that ended left panels unable to find this system."""
+    from openavc.discovery import mdns_advertiser
+    from openavc.discovery.mdns_advertiser import MDNSAdvertiser
+
+    adv = MDNSAdvertiser("Acme Room", "instance-id", 8080, "1.0")
+    adv._sock = MagicMock()
+    adv._sock.recvfrom.return_value = (b"query", ("10.0.0.9", 5353))
+    adv._running = True
+    handled: list[int] = []
+
+    def handle(data, addr) -> None:
+        handled.append(len(handled))
+        if len(handled) == 1:
+            raise ValueError("a packet the parser did not expect")
+        adv._running = False
+
+    adv._handle_query = handle
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay: float, *args: Any, **kwargs: Any) -> None:
+        await real_sleep(0)
+
+    monkeypatch.setattr(mdns_advertiser, "asyncio", _Asyncio(sleep=sleep))
+    await asyncio.wait_for(adv._responder_loop(), timeout=5)
+    assert handled == [0, 1]

@@ -15,6 +15,7 @@ References:
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import socket
 import struct
@@ -472,22 +473,23 @@ class MDNSAdvertiser:
         self._instance_name = _sanitize_instance_name(new_name)
 
     async def _responder_loop(self) -> None:
-        """Listen for mDNS queries and respond; periodically re-announce."""
+        """Listen for mDNS queries and respond; periodically re-announce. A
+        query or announcement that fails for any reason is logged (the first
+        with its traceback) and the responder goes on: one that ended left
+        panels unable to find this system until a restart."""
         loop = asyncio.get_running_loop()
         last_announce = loop.time()
+        failed_before = False
 
         while self._running:
-            # Periodic re-announcement
-            now = loop.time()
-            if now - last_announce >= RE_ANNOUNCE_INTERVAL:
-                await self._send_announcement()
-                last_announce = loop.time()
-
             # Listen for incoming queries. Executor + timeout recvfrom, NOT
             # loop.sock_recvfrom — uvloop doesn't implement it (same reason
             # as the send path). socket.timeout is an OSError subclass, so
             # it must be caught first.
             try:
+                if loop.time() - last_announce >= RE_ANNOUNCE_INTERVAL:
+                    await self._send_announcement()
+                    last_announce = loop.time()
                 self._sock.settimeout(min(5.0, RE_ANNOUNCE_INTERVAL))
                 data, addr = await loop.run_in_executor(
                     None, self._sock.recvfrom, 4096,
@@ -501,6 +503,14 @@ class MDNSAdvertiser:
                 if self._running:
                     log.debug("mDNS advertiser: socket error", exc_info=True)
                     await asyncio.sleep(1.0)
+            except Exception:
+                log.log(
+                    logging.DEBUG if failed_before else logging.WARNING,
+                    "mDNS advertiser: a query or announcement failed",
+                    exc_info=not failed_before,
+                )
+                failed_before = True
+                await asyncio.sleep(1.0)
 
     def _handle_query(self, data: bytes, addr: tuple) -> None:
         """Check if an incoming query matches our service and schedule a response."""
