@@ -1,5 +1,5 @@
 import type { ActionParam, DriverParamDef } from "../../api/types";
-import { choiceNamed } from "./declaredText";
+import { choiceNamed, matchesWhole } from "./declaredText";
 import { isSavedParam } from "./savedParams";
 import { usableNumber } from "./usableNumber";
 import { isNumericType } from "./valueTypeTraits";
@@ -65,20 +65,12 @@ function numberRefusal(def: ParamLike, whole: boolean, number: number | null): s
 
 /** The refusal for text its `pattern` does not match whole. A label from
  *  the param's `values` list is read as its value first; text naming no
- *  entry is checked as typed. A malformed pattern refuses nothing:
- *  load-time validation owns it. */
+ *  entry is checked as typed. */
 function formatRefusal(def: ParamLike, text: string): string | null {
   if (typeof def.pattern !== "string" || def.pattern === "") return null;
   const values = Array.isArray(def.values) ? (def.values as unknown[]) : [];
   const wire = choiceNamed(values, text) ?? text;
-  let re: RegExp;
-  try {
-    // Full-match, mirroring the runtime's re.fullmatch.
-    re = new RegExp(`^(?:${def.pattern})$`);
-  } catch {
-    return null;
-  }
-  return re.test(wire) ? null : "Value doesn't match the required format.";
+  return matchesWhole(def.pattern, wire) ? null : "Value doesn't match the required format.";
 }
 
 /**

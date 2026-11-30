@@ -62,6 +62,8 @@
     {"name": "a value off the list that fits the format", "param": {"values": ["01", "02"], "pattern": "\\d{2}"}, "typed": "07", "posts": {"p": "07"}},
     {"name": "a choice's label", "param": {"type": "enum", "values": [{"value": "hdmi1", "label": "HDMI 1"}]}, "typed": "HDMI 1", "posts": {"p": "HDMI 1"}},
     {"name": "a choice off the list", "param": {"type": "enum", "values": ["a", "b"]}, "typed": "c", "posts": {"p": "c"}},
+    {"name": "a format that does not compile refuses nothing", "param": {"pattern": "("}, "typed": "x", "posts": {"p": "x"}},
+    {"name": "a format that compiles only once wrapped refuses nothing", "param": {"pattern": ")("}, "typed": "x", "posts": {"p": "x"}},
     {"name": "a flag", "param": {"type": "boolean"}, "typed": "true", "posts": {"p": true}}
   ]
 }
