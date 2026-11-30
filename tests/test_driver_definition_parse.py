@@ -52,7 +52,12 @@ async def test_a_json_file_reads_as_json() -> None:
         ("id: [acme_widget\n", "The file is not valid YAML: "),
         ("- acme_widget\n", "The file holds no driver definition: its top level is not a YAML mapping."),
         ("[1, 2]", "The file holds no driver definition: its top level is not a YAML mapping."),
-        ("id: acme_widget\nversion: 2024-13-45\n", "The file is not valid YAML: a value YAML reads as a date"),
+        ("42", "The file holds no driver definition: its top level is not a YAML mapping."),
+        ("null", "The file holds no driver definition: its top level is not a YAML mapping."),
+        ("", "The file holds no driver definition: its top level is not a YAML mapping."),
+        ("{ this: is: not: valid", "The file is not valid YAML: "),
+        ("id: acme_widget\nversion: 2024-13-45\n", "The file is not valid YAML: a bare value could not be read"),
+        ("id: acme_widget\nlevel: " + "9" * 5000 + "\n", "The file is not valid YAML: a bare value could not be read"),
     ],
 )
 async def test_text_holding_no_definition_is_refused_in_the_loaders_words(text: str, said: str) -> None:

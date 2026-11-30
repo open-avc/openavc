@@ -97,13 +97,6 @@ SCENARIOS = [
     "m229_clone_fills_every_indexed_collection",
     "m229_clone_invents_no_scalars",
     "m229_clone_preserves_shape_and_is_deep",
-    "l150_json_object_ok",
-    "l150_yaml_mapping_ok",
-    "l150_json_array_rejected",
-    "l150_yaml_sequence_rejected",
-    "l150_scalar_rejected",
-    "l150_null_rejected",
-    "l150_unparseable_distinct_message",
 ]
 
 

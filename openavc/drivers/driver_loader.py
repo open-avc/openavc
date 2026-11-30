@@ -340,16 +340,15 @@ def definition_from_text(text: str | bytes) -> dict[str, Any]:
     the Driver Builder's import asks it for a file's YAML
     (``POST /api/driver-definitions/parse``), so an imported file means what
     it means installed. Raises ``NotADefinition`` with the sentence to say
-    when the text is not YAML (a value read as a date that is no real date
-    among it) or holds no mapping."""
+    when the text is not YAML (a bare value it cannot read, such as a date
+    that does not exist, among it) or holds no mapping."""
     try:
         driver_def = yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise NotADefinition(f"The file is not valid YAML: {e}") from e
-    except ValueError as e:  # the date YAML reads 2024-13-45 as does not exist
+    except ValueError as e:  # a bare 2024-13-45 (no such date), or a number too long to read
         raise NotADefinition(
-            f"The file is not valid YAML: a value YAML reads as a date is not a real date ({e}). "
-            "Put it in quotes."
+            f"The file is not valid YAML: a bare value could not be read ({e}). Put it in quotes."
         ) from e
     if not isinstance(driver_def, dict):
         raise NotADefinition("The file holds no driver definition: its top level is not a YAML mapping.")

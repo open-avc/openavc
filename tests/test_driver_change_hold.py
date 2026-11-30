@@ -530,7 +530,8 @@ _HELD_ROUTES = {
     "create_python_driver", "save_python_driver_source", "delete_python_driver",
     "reload_python_driver_endpoint",
 }
-_NO_DRIVER_CHANGE = {"validate_driver_definition_draft"}  # checks a draft, writes nothing
+# Each checks or reads what it is sent and writes nothing.
+_NO_DRIVER_CHANGE = {"validate_driver_definition_draft", "parse_driver_file_text"}
 
 
 def test_every_route_that_can_change_a_driver_is_a_listed_door():

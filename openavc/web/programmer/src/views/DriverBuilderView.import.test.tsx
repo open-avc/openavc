@@ -8,7 +8,15 @@ vi.mock("../api/restClient", () => ({
   createDriverDefinition: vi.fn(),
   updateDriverDefinition: vi.fn(),
 }));
-vi.mock("../api/driverClient", () => ({ validateDriverDefinition: vi.fn() }));
+// The server reads an imported file; the files here are JSON or fully
+// quoted YAML, which every YAML dialect reads alike.
+vi.mock("../api/driverClient", async () => {
+  const { default: yamlParser } = await import("js-yaml");
+  return {
+    validateDriverDefinition: vi.fn(),
+    parseDriverFile: vi.fn(async (text: string) => ({ definition: yamlParser.load(text) })),
+  };
+});
 vi.mock("../components/driver-builder/InstalledDriversView", () => ({ InstalledDriversView: () => null }));
 vi.mock("../components/driver-builder/CommunityBrowser", () => ({ CommunityBrowser: () => null }));
 vi.mock("../components/driver-builder/DriverEditor", () => ({
@@ -16,7 +24,7 @@ vi.mock("../components/driver-builder/DriverEditor", () => ({
 }));
 
 import * as api from "../api/restClient";
-import { validateDriverDefinition } from "../api/driverClient";
+import { parseDriverFile, validateDriverDefinition } from "../api/driverClient";
 import { useDriverBuilderStore } from "../store/driverBuilderStore";
 import { useProjectStore } from "../store/projectStore";
 import { DriverPanel } from "./DriverBuilderView";
@@ -59,6 +67,7 @@ describe("Importing an edited driver", () => {
   it("asks before updating, names affected devices, and calls update with the same ID", async () => {
     await offerImport();
     expect(await screen.findByRole("alertdialog", { name: "Update Existing Driver" })).toHaveTextContent("Room amplifier");
+    expect(parseDriverFile).toHaveBeenCalledWith(JSON.stringify(edited));
     expect(screen.queryByText("private-device-secret")).toBeNull();
     expect(api.updateDriverDefinition).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Update Driver" }));

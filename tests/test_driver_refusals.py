@@ -123,8 +123,8 @@ YAML_REFUSALS = {
     "a date that does not exist": (
         b"id: acme_widget\nname: Acme Widget\nversion: 2024-13-45\n",
         (
-            "The file is not valid YAML: a value YAML reads as a date is not a real date "
-            "(month must be in 1..12). Put it in quotes.",
+            "The file is not valid YAML: a bare value could not be read (month must be in 1..12). "
+            "Put it in quotes.",
         ),
     ),
     "a missing discovery file": (
