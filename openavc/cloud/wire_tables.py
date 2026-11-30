@@ -162,7 +162,10 @@ _COMMAND_RESULT_FIELDS = (
           "What it produced; its shape is the request's. A device command's is what the "
           "driver handed back, bytes as their text: null when it handed back nothing, "
           "something JSON cannot hold, or something too large to send "
-          "(answer_result_max_bytes)."),
+          "(answer_result_max_bytes). An applied config push's is the project it replaced "
+          "(previous_project_json, the rollback copy, not held to that bound) and, from "
+          "0.41.1, each part of the new project not running (not_running: kind, id, reason, "
+          "detail), left out past that bound or the message limit."),
     _RESULT_FIELDS[3],
     Field("sentence", "string", "Power On sent.",
           "What the request did, in words for the person who sent it, on success as on "
@@ -893,13 +896,16 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("hard", "Stops and restarts at once."),
     ),
     "config_push_results": (
-        Entry("Config applied", "A push's result when there was no earlier project to send "
-                                "back for a rollback."),
+        Entry("Config applied", "A push's result when there was nothing to send back: no "
+                                "earlier project for a rollback, and no part not running."),
     ),
     # Why an answer is not a plain success or failure (command_result's code).
     "answer_codes": (
         Entry("command_incomplete", "A device command went out, or stopped short, and did not "
                                     "finish; outcome says how far it got.", since="0.41.1"),
+        Entry("applied_in_part", "A pushed project was applied and part of it is not running; "
+                                 "the sentence names them, and result's not_running lists each "
+                                 "one when it fits.", since="0.41.1"),
     ),
     # How far a device command got (command_result's outcome): the platform's
     # own codes for a command that was not a plain success.

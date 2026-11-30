@@ -5,7 +5,8 @@ OpenAVC Cloud: THE record of what a request from the cloud did.
 it asked, in words for the person who sent it, what it produced, and, for an
 answer that is not a plain success or failure, a code with how far it got.
 Each handler fills it from the platform's own outcome, and the cloud keeps it
-whole. A device command fills it today (``command_handler.py``); a push, a
+whole. A device command and a config push fill it today
+(``command_handler.py``; an applied push's is ``applied_push_answer``); a
 restart and an update still answer with the four fields every release reads.
 
 Its fields, codes and limits are the wire contract's, asked of ``protocol.py``.
@@ -15,17 +16,71 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterable
 
 from openavc.cloud.protocol import (
     ANSWER_RESULT_MAX_BYTES,
+    CONFIG_APPLIED,
+    MAX_EMBED_BYTES,
     build_command_result_payload,
     vocabulary,
 )
+from openavc.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 #: The codes an answer's ``code`` and ``outcome`` draw from.
 ANSWER_CODES = vocabulary("answer_codes")
 COMMAND_OUTCOMES = vocabulary("command_outcomes")
+
+#: The code of a project change that was applied with part of it not running.
+APPLIED_IN_PART = "applied_in_part"
+
+#: What a push's answer keeps beside the rollback copy it carries: the
+#: message's envelope, the sentence and the parts not running. A copy larger
+#: than ``MAX_EMBED_BYTES`` less this is refused before the push changes
+#: anything (``command_handler._RollbackCopy``), so the answer always fits.
+PUSH_ANSWER_ROOM = 4096
+
+#: What a message holds besides its payload (its type and time) and the
+#: sender's margin does not already cover.
+_ENVELOPE_BYTES = 256
+
+
+#: What a pushed project that replaced the running one says, every part of it running.
+APPLIED = "Applied. The new project is running."
+
+#: How many of the parts not running an applied push's sentence names.
+PARTS_NAMED = 3
+
+_PART_KINDS = {"device": "Device", "plugin": "Plugin", "script": "Script"}
+
+
+def _named_part(part: dict[str, str]) -> str:
+    detail = part["detail"].strip()
+    if detail and detail[-1] not in ".!?":
+        detail += "."
+    return f"{_PART_KINDS.get(part['kind'], part['kind'].capitalize())} '{part['id']}': {detail}"
+
+
+def describe_applied(not_running: list[dict[str, str]], *, named: int = PARTS_NAMED) -> str:
+    """The sentence for a pushed project that replaced the running one, from
+    ``api/error_messages.describe_not_running``'s list: ``APPLIED`` when every
+    part runs; otherwise how many parts are not running, the first ``named``
+    of them each with its own sentence, and where to see the rest."""
+    count = len(not_running)
+    if not count:
+        return APPLIED
+    head = (
+        "Applied, but 1 part of the new project is not running."
+        if count == 1 else f"Applied, but {count} parts of the new project are not running."
+    )
+    shown = [_named_part(part) for part in not_running[:named]]
+    if not shown:
+        shown.append("Open this system's Programmer to see each one.")
+    elif count > len(shown):
+        shown.append(f"Open this system's Programmer to see the other {count - len(shown)}.")
+    return " ".join([head, *shown])
 
 
 @dataclass(frozen=True)
@@ -36,7 +91,8 @@ class Answer:
     failure), what it produced (``result``), and, for an answer that is not a
     plain success or failure, a code (``code``, from ``answer_codes``) with
     how far it got (``outcome``). Each handler fills it from the platform's
-    own outcome; the cloud keeps it whole. A device command fills it today.
+    own outcome; the cloud keeps it whole. A device command and a config
+    push fill it today.
     """
 
     success: bool
@@ -55,7 +111,8 @@ class Answer:
 def build_answer_payload(request_id: str, answer: Answer) -> dict[str, Any]:
     """An answer record as its ``command_result``: the four fields every
     release reads, then the sentence, and the code and outcome when it has
-    them. ``result`` must already be what ``answer_value`` returns."""
+    them. ``result`` must already be what ``answer_value`` returns, or an
+    applied push's (``applied_push_answer``)."""
     payload = build_command_result_payload(
         request_id, answer.success, answer.result,
         None if answer.success else answer.sentence,
@@ -92,3 +149,60 @@ def answer_value(value: Any) -> tuple[Any, bool]:
     if len(text.encode("utf-8")) > ANSWER_RESULT_MAX_BYTES:
         return None, False
     return json.loads(text), True
+
+
+def _fits(request_id: str, answer: Answer) -> bool:
+    """Whether the answer goes out whole: within what one message embeds,
+    its envelope added (the check ``CloudAgent._send_signed`` makes)."""
+    payload = build_answer_payload(request_id, answer)
+    return len(json.dumps(payload)) + _ENVELOPE_BYTES <= MAX_EMBED_BYTES
+
+
+def applied_push_answer(
+    request_id: str, previous: dict[str, Any] | None, failed: Iterable[Any],
+) -> Answer:
+    """What an applied config push answers: success, in
+    ``describe_applied``'s words, with the project it
+    replaced under ``previous_project_json`` (the cloud's rollback copy) and,
+    when a part of the new project is not running (``failed``, the change's
+    ``FailedPart``s), the code ``APPLIED_IN_PART`` and each part under
+    ``not_running`` as Save lists them.
+
+    The fullest of these that fits one message: the list goes first (and
+    past ``ANSWER_RESULT_MAX_BYTES``), then the names in the sentence, which
+    keeps the count; the copy is never left out, and the room it leaves was
+    checked before the push changed anything (``PUSH_ANSWER_ROOM``). The push
+    is applied whatever is said about its parts: one that cannot be listed
+    answers plain ``APPLIED``, since a failure would be counted failed and
+    leave the cloud no copy to roll back to."""
+    kept: dict[str, Any] = {"previous_project_json": previous} if previous else {}
+    try:
+        in_part = _applied_in_part(request_id, kept, failed)
+    except Exception:
+        # Catch-all: see the docstring; the cause is in the log.
+        log.exception("Config push applied; the parts of it not running could not be listed")
+        in_part = None
+    return in_part or Answer(True, APPLIED, result=kept or CONFIG_APPLIED)
+
+
+def _applied_in_part(
+    request_id: str, kept: dict[str, Any], failed: Iterable[Any],
+) -> Answer | None:
+    """An applied push's answer naming the parts not running, the fullest
+    that fits; None when every part runs."""
+    from openavc.api.error_messages import describe_not_running
+
+    not_running = describe_not_running(failed)
+    if not not_running:
+        return None
+    listed, fits = answer_value({"not_running": not_running})
+    tries = [(PARTS_NAMED, {**kept, **listed})] if fits and listed else []
+    tries += [(PARTS_NAMED, kept), (0, kept)]
+    for named, result in tries:
+        answer = Answer(
+            True, describe_applied(not_running, named=named),
+            result=result or CONFIG_APPLIED, code=APPLIED_IN_PART,
+        )
+        if _fits(request_id, answer):
+            break
+    return answer

@@ -1381,10 +1381,11 @@ class TestCommandHandler:
         # Mirror the seam contract: apply_project persists the pushed project
         # (the reconcile itself is pinned by the engine tests).
         async def apply_fn(project, **kwargs):
+            from openavc.core.project_changes import ApplyOutcome
             from openavc.core.project_loader import save_project
             save_project(project_path, project)
             applied.append(kwargs)
-            return 1
+            return ApplyOutcome("r-1")
 
         handler = CommandHandler(
             MockAgent(), devices, events,

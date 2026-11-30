@@ -195,9 +195,10 @@ async def test_a_push_with_no_project_is_refused(tmp_path, project):
 
     assert applied == []
     assert project_path.read_text(encoding="utf-8") == before
+    refused = "Not applied: the push carried no project. The previous project is still running."
     assert agent.sent == [("command_result", {
         "request_id": "r1", "success": False, "result": None,
-        "error": "Not applied: the push carried no project. The previous project is still running.",
+        "error": refused, "sentence": refused,
     })]
 
 

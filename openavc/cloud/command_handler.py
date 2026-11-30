@@ -16,7 +16,9 @@ from typing import Any, TYPE_CHECKING
 from pydantic import ValidationError
 
 from openavc import restart
-from openavc.cloud.answer import Answer, answer_value, build_answer_payload
+from openavc.cloud.answer import (
+    PUSH_ANSWER_ROOM, Answer, answer_value, applied_push_answer, build_answer_payload,
+)
 from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, SOFTWARE_UPDATE,
     PANEL_SOFTWARE_UPDATE, GET_PROJECT, GET_DEVICE_COMMANDS,
@@ -127,15 +129,24 @@ def _read_push(project_json: dict[str, Any]) -> tuple[Any, MigrationNotes]:
         raise _PushRefused(not_applied(_UNREADABLE)) from unreadable
 
 
+#: Why a push was not applied when the copy of the project it replaces
+#: would not fit in its answer beside the rest of it (``PUSH_ANSWER_ROOM``).
+_TOO_LARGE_TO_SEND_BACK = (
+    "the project this system runs now is too large to send back to the cloud for a "
+    "rollback. Make this change in this system's Programmer instead."
+)
+
+
 class _RollbackCopy:
     """The project file a push replaces, read as JSON under the project lock
     once the push has its turn (``Engine.replace_project``'s ``before``), so
     an edit saved while the push waited is in it. It goes back in the push's
     answer for the cloud's rollback (``previous``; ``None`` when the file
-    could not be read), so it has to fit the cloud message limit: one too
-    large refuses the push before anything changes. Applied first, the
-    answer could not be sent, and the fleet operation would be left on a
-    system running the push with no copy on either side."""
+    could not be read), so it has to fit the cloud message limit with the
+    rest of the answer beside it (``PUSH_ANSWER_ROOM``): one too large
+    refuses the push before anything changes. Applied first, the answer
+    could not be sent, and the fleet operation would be left on a system
+    running the push with no copy on either side."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -147,12 +158,11 @@ class _RollbackCopy:
         except (OSError, ValueError):
             return  # Best-effort: the push goes on without a rollback copy
         size = len(json.dumps(previous))
-        if size > MAX_EMBED_BYTES:
-            raise _PushRefused(
-                f"rollback_snapshot_too_large: current project serializes to {size} bytes, "
-                f"which exceeds the {MAX_EMBED_BYTES}-byte cloud message limit; "
-                f"config push refused so rollback stays possible"
-            )
+        if size > MAX_EMBED_BYTES - PUSH_ANSWER_ROOM:
+            from openavc.api.error_messages import not_applied
+
+            log.warning(f"Config push refused: the project it replaces is {size} bytes")
+            raise _PushRefused(not_applied(_TOO_LARGE_TO_SEND_BACK))
         self.previous = previous
 
 
@@ -300,7 +310,11 @@ class CommandHandler:
     async def _handle_config_push(
         self, payload: dict[str, Any], request_id: str, actor: str
     ) -> None:
-        """Handle a project config push."""
+        """A project pushed from the cloud, answered as an answer record:
+        applied (``applied_push_answer``: the project it replaced, and each
+        part of the new one not running), or not applied or refused, a
+        failure whose sentence says why and that the previous project is
+        still running."""
         payload = read_payload(CONFIG_PUSH, payload)
         mode = payload["mode"]
         project_json = payload["project_json"]
@@ -318,13 +332,15 @@ class CommandHandler:
             # success would report a push that changed nothing.
             from openavc.api.error_messages import not_applied
 
-            await self._send_result(
-                request_id, False, error=not_applied("the push carried no project."),
-            )
+            await self._send_answer(request_id, Answer(False, not_applied("the push carried no project.")))
             return
 
         if not (self._apply_fn and self._project_path):
-            await self._send_result(request_id, False, error="Apply not available")
+            from openavc.api.error_messages import not_applied
+
+            await self._send_answer(
+                request_id, Answer(False, not_applied("this system cannot take a pushed project.")),
+            )
             return
         from openavc.core.project_changes import KeepReplaced
 
@@ -337,21 +353,22 @@ class CommandHandler:
             # of reverting it. A push built on a read (a template merged into
             # this system's project) names the revision it read, and a save
             # since refuses it; one built on no read names none and wins.
-            await self._apply_fn(
+            outcome = await self._apply_fn(
                 project, update_notes=update_notes,
                 expected_revision=payload["expected_revision"],
                 keep=KeepReplaced(before=kept.take, backup=_PUSH_BACKUP),
             )
         except _PushRefused as refusal:
-            await self._send_result(request_id, False, error=str(refusal))
+            await self._send_answer(request_id, Answer(False, str(refusal)))
             return
         except Exception as e:
             # A push that fails anywhere (the backup, the apply, its write)
             # was not taken in: the project before it still runs.
-            await self._send_result(request_id, False, error=_not_applied_answer(e))
+            await self._send_answer(request_id, Answer(False, _not_applied_answer(e)))
             return
-        result = {"previous_project_json": kept.previous} if kept.previous else "Config applied"
-        await self._send_result(request_id, True, result=result)
+        await self._send_answer(
+            request_id, applied_push_answer(request_id, kept.previous, outcome.failed),
+        )
 
     async def _handle_restart(
         self, payload: dict[str, Any], request_id: str, actor: str

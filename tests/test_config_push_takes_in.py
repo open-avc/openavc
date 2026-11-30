@@ -139,7 +139,9 @@ async def test_a_push_whose_rollback_copy_would_not_fit_is_refused_before_anythi
     answer = await _push(engine, _pushed())
 
     assert answer["success"] is False
-    assert answer["error"].startswith("rollback_snapshot_too_large: ")
+    assert answer["error"].startswith(
+        "Not applied: the project this system runs now is too large to send back to the cloud"
+    )
     assert engine.project.project.name == "Hall"
     assert engine.project_path.read_bytes() == before
     assert _backups(engine, PUSH_BACKUP) == []
