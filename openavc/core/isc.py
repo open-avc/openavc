@@ -20,6 +20,7 @@ Architecture:
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import hmac as hmac_mod
 import ipaddress
@@ -36,7 +37,7 @@ from time import time
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.project_unit import INSTANCE_ID_FILE
-from openavc.core.supervision import Fault, Schedule, Supervisor
+from openavc.core.supervision import RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import is_local_destination
 from openavc.version import __version__ as _platform_version
@@ -75,6 +76,15 @@ AUTH_REJECTED = Schedule(first=300)
 
 class _ISCAuthRejected(ConnectionRefusedError):
     """Outbound connect was rejected for an auth reason — backoff is long."""
+
+
+#: What a peer's refusal of the key says on the mesh's record, by the refusal.
+_KEY_REFUSALS = {
+    "auth_failed": "{who} refused this system's shared auth key.",
+    "auth_not_configured": "{who} has no shared auth key set.",
+    "server_auth_failed": "{who} does not have this system's shared auth key.",
+}
+_SAME_KEY = " Use the same key on both systems."
 
 
 def _peer_fault(cause: object) -> Fault:
@@ -338,6 +348,7 @@ class ISCManager:
         http_port: int,
         manual_peers: list[str] | None = None,
         allowed_remote_commands: list[str] | None = None,
+        tell: Listener | None = None,
     ):
         self.state = state
         self.events = events
@@ -370,6 +381,16 @@ class ISCManager:
         # One event per live outbound loop, set to cut its reconnect wait
         # short. See _wake_reconnects.
         self._reconnect_wakeups: dict[str, asyncio.Event] = {}
+        # Each live outbound loop's supervisor, by the key it dials under, so
+        # a connection tells it the moment the peer welcomes this system.
+        self._peer_runs: dict[str, Supervisor] = {}
+
+        # Who hears how the mesh is (its service record,
+        # core/runtime_services.py), and why each outbound peer being retried
+        # is, by its loop's key: the mesh's one record is made from these.
+        self._tell = tell
+        self._peer_trouble: dict[str, str] = {}
+        self._peer_names: dict[str, str] = {}  # the name each peer gave, by loop key
 
         self._running = False
 
@@ -441,6 +462,7 @@ class ISCManager:
             self._schedule_connect(tmp_key, host, port)
 
         self.state.set("system.isc.enabled", True, source="system")
+        self._tell_mesh()
         log.info("ISC started")
 
     async def stop(self) -> None:
@@ -1190,13 +1212,67 @@ class ISCManager:
         # out of the backoff in the body.
         wake = asyncio.Event()
         self._reconnect_wakeups[peer_id] = wake
+        supervisor = Supervisor(
+            RECONNECT, fault_class=_peer_fault,
+            permanent_tries=None, permanent_schedule=AUTH_REJECTED,
+            tell=functools.partial(self._peer_told, peer_id),
+        )
+        self._peer_runs[peer_id] = supervisor
         try:
-            await self._outbound_loop_body(peer_id, host, port, scheme, wake)
+            await self._outbound_loop_body(peer_id, host, port, scheme, wake, supervisor)
         finally:
             # Identity-checked: a reload that dropped and re-added this peer
             # may already have registered a fresh loop under the same id.
             if self._reconnect_wakeups.get(peer_id) is wake:
                 del self._reconnect_wakeups[peer_id]
+            if self._peer_runs.get(peer_id) is supervisor:
+                del self._peer_runs[peer_id]
+                self._peer_names.pop(peer_id, None)
+                # A peer no longer dialled is nothing the mesh is retrying.
+                self._peer_told(peer_id, RUNNING, "")
+
+    # --- How the mesh is: its one record, made from every outbound peer ---
+
+    def _peer_connected(self, dial_key: str, name: str) -> None:
+        """The peer the loop at ``dial_key`` dials welcomed this system:
+        its supervisor hears it worked, and the mesh's record names the peer
+        by the name it gave from now on."""
+        self._peer_names[dial_key] = name
+        supervisor = self._peer_runs.get(dial_key)
+        if supervisor is not None:
+            supervisor.succeeded()
+
+    def _peer_told(self, dial_key: str, state: str, reason: str) -> None:
+        """What one outbound peer's supervisor said: anything but running
+        keeps its reason against the mesh until it runs again."""
+        if state == RUNNING:
+            self._peer_trouble.pop(dial_key, None)
+        else:
+            self._peer_trouble[dial_key] = reason
+        self._tell_mesh()
+
+    def _tell_mesh(self) -> None:
+        """Tell the mesh's listener how it is: retrying, with every peer it
+        is retrying and why, or running. Nothing once it has stopped."""
+        if self._tell is None or not self._running:
+            return
+        reasons = " ".join(self._peer_trouble.values())
+        self._tell(RETRYING if reasons else RUNNING, reasons)
+
+    def _trouble_with(self, dial_key: str, cause: object) -> str:
+        """Why the peer at ``dial_key`` is being retried, in words for the
+        integrator: who it is (the name it gave, else its address) and what
+        ``cause`` was."""
+        peer = self._peers.get(dial_key)
+        who = self._peer_names.get(dial_key) or (peer.name if peer else "") or dial_key
+        if isinstance(cause, _ISCAuthRejected):
+            refusal = _KEY_REFUSALS.get(str(cause), _KEY_REFUSALS["auth_failed"])
+            return refusal.format(who=who) + _SAME_KEY
+        if cause is Fault.TRANSIENT:
+            return f"Lost the connection to {who}."
+        if isinstance(cause, ConnectionRefusedError) and cause.errno is None:
+            return f"{who} refused the connection."
+        return f"Cannot reach {who}."
 
     def _dial_endpoint(self, peer_id: str, host: str, port: int, scheme: str) -> tuple[str, int, str]:
         """Where to dial ``peer_id`` now: the peer's latest beacon, recorded
@@ -1210,22 +1286,21 @@ class ISCManager:
 
     async def _outbound_loop_body(
         self, peer_id: str, host: str, port: int, scheme: str, wake: asyncio.Event,
+        supervisor: Supervisor,
     ) -> None:
-        """Connect, then reconnect on a schedule ``wake`` can cut short.
+        """Connect, then reconnect on ``supervisor``'s schedule, which
+        ``wake`` can cut short.
 
         Every attempt dials where the peer was last heard from, so a peer
         that comes back on another address, port or scheme is reached there.
+        The connection tells ``supervisor`` it worked once the peer welcomes
+        this system (``_outbound_connect``); its end is a failed try.
         """
-        supervisor = Supervisor(
-            RECONNECT, fault_class=_peer_fault,
-            permanent_tries=None, permanent_schedule=AUTH_REJECTED,
-        )
         warned = False  # the first key refusal since a fresh start is a warning
         while self._running:
             host, port, scheme = self._dial_endpoint(peer_id, host, port, scheme)
             try:
                 await self._outbound_connect(peer_id, host, port, scheme)
-                supervisor.succeeded()
                 warned = False
                 cause: object = Fault.TRANSIENT  # the connection ended
             except asyncio.CancelledError:
@@ -1266,7 +1341,7 @@ class ISCManager:
 
             # A key refusal waits AUTH_REJECTED's long wait, anything else
             # RECONNECT's; a peer is never given up on (permanent_tries=None).
-            delay = supervisor.failed(cause)
+            delay = supervisor.failed(cause, self._trouble_with(peer_id, cause))
             log.debug(f"ISC: Reconnecting to {peer_id[:8]} in {delay:.0f}s")
             wake.clear()
             try:
@@ -1296,6 +1371,7 @@ class ISCManager:
         """
         import websockets
 
+        dial_key = peer_id  # the key the loop dials under, before any remap
         ssl_ctx = None
         if scheme == "https":
             import ssl as _ssl
@@ -1428,6 +1504,7 @@ class ISCManager:
             # replaced this one in the meantime (A55).
             try:
                 log.info(f"ISC: Connected to «{peer.name}» ({peer_id[:8]}) at {host}:{port}")
+                self._peer_connected(dial_key, peer.name)
 
                 # Send our shared state
                 shared = self._get_shared_state()
