@@ -113,19 +113,24 @@ def _reply_literal_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str
 
 
 def _sets_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
-    """A command's ``sets:`` literal into a variable that holds text: the
-    addressed child's when its type has the name (as the simulator and the
-    audit write it), else the device's."""
+    """Each command's ``sets:`` literals (``_command_sets_problems``)."""
     state_vars = _mapping(definition.get("state_variables"))
     child_types = _mapping(definition.get("child_entity_types"))
     for name, command in _mapping(definition.get("commands")).items():
-        if not isinstance(command, Mapping):
-            continue
-        child_type = addressed_child_type(command.get("params"), child_types)
-        child_vars = child_variables(child_types.get(child_type)) if child_type is not None else {}
-        for var, value in _mapping(command.get("sets")).items():
-            variables = child_vars if var in child_vars else state_vars
-            yield from _literal_problems(f"commands.{name}.sets", {var: value}, variables)
+        yield from _command_sets_problems(f"commands.{name}.sets", _mapping(command), state_vars, child_types)
+
+
+def _command_sets_problems(
+    place: str, command: Mapping[str, Any], state_vars: Mapping[str, Any], child_types: Mapping[str, Any],
+) -> Iterator[tuple[str, str]]:
+    """A command's ``sets:`` literal into a variable that holds text: the
+    addressed child's when its type has the name (as the simulator and the
+    audit write it), else the device's."""
+    child_type = addressed_child_type(command.get("params"), child_types)
+    child_vars = child_variables(child_types.get(child_type)) if child_type is not None else {}
+    for var, value in _mapping(command.get("sets")).items():
+        variables = child_vars if var in child_vars else state_vars
+        yield from _literal_problems(place, {var: value}, variables)
 
 
 def _literal_problems(place: str, values: Any, variables: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
