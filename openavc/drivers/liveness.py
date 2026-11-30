@@ -505,8 +505,11 @@ class LivenessWatch:
 
     async def _announce_held(self) -> None:
         """A held connection's device answered a poll or a liveness probe:
-        announce it now, the way connect() announces any other connection."""
-        if not self._held:
+        announce it now, the way connect() announces any other connection.
+        One that closed before the answer was heard is not announced: the
+        drop's report tells the reconnect waiting on it
+        (_report_connection_down)."""
+        if not self._held or not self._connected:
             return
         self._held = False
         self._dropped_for_silence = False

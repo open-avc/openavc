@@ -25,6 +25,8 @@ from typing import Any
 import pytest
 
 from openavc.core.connection_fault import NO_RESPONSE, ConnectionFault
+from openavc.core.device_manager import DeviceManager
+from openavc.core.device_reconnect import _ReconnectRun
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
@@ -116,6 +118,54 @@ async def test_held_offline_is_read_only():
         driver.held_offline = True  # type: ignore[misc]
     with pytest.raises(AttributeError):
         driver.silence_verdict = None  # type: ignore[misc]
+
+
+class _AcmeAnswersThenCloses(_AcmeProbed):
+    """Answers its probe and closes the connection in one breath: the link's
+    reader takes the reply and the close before the probe's task runs on."""
+
+    async def _liveness_probe(self) -> None:
+        await self.answered.wait()
+        self.transport.connected = False
+        self._handle_transport_disconnect()
+
+
+async def test_a_held_connection_that_closes_as_the_device_answers_stays_offline():
+    """The drop came first, so the reconnect waiting on the hold is told the
+    connection closed, and nothing reads connected on a dead link (the device
+    manager starts no reconnect for a device that reads connected)."""
+    driver = _AcmeAnswersThenCloses()
+    _dropped_for_silence(driver)
+    driver.hold_next_connect_if_silent()
+    await driver.connect()
+    try:
+        driver.answered.set()
+        assert await driver.wait_for_answer() is False
+        assert driver.get_state("connected") is False
+    finally:
+        await driver.disconnect()
+
+
+async def test_the_device_manager_tries_again_when_a_held_connection_closes_as_the_device_answers():
+    """Through the automatic reconnect: the attempt is a failed one, so the
+    loop tries again, and the drop's disconnect does not leave the device
+    reading connected with nothing retrying it."""
+    driver = _AcmeAnswersThenCloses()
+    manager = DeviceManager(driver.state, driver.events)
+    manager._devices["acme1"] = driver
+    manager._device_configs["acme1"] = {
+        "id": "acme1", "driver": "acme_probed", "config": driver.config,
+    }
+    _dropped_for_silence(driver)
+    driver.answered.set()
+    try:
+        finished = await manager._dial_attempt("acme1", driver, _ReconnectRun())
+        for _ in range(20):  # the drop's cleanup and its disconnect event
+            await asyncio.sleep(0)
+        assert finished is False
+        assert driver.get_state("connected") is False
+    finally:
+        await manager.disconnect_all()
 
 
 # --- hold_next_connect_if_silent ----------------------------------------------
