@@ -59,8 +59,13 @@ from openavc.drivers.discovery_hint import (
     normalize_oui_prefix,
 )
 from openavc.drivers.spec import (
+    DEFS,
     DISALLOWED_OPEN_PORTS as _DISALLOWED_OPEN_PORTS,
     GENERIC_ID_PREFIXES,
+    MAX_PROBE_TIMEOUT_MS,
+    TCP_PROBE_TIMEOUT_MS,
+    TLS_ONLY_PROBE_KEYS,
+    UDP_PROBE_TIMEOUT_MS,
 )
 from openavc.drivers.transport_choice import declared_transport
 from openavc.utils.version_rule import read_version
@@ -71,28 +76,14 @@ from openavc.utils.version_rule import read_version
 # refuse the same ports this reader does.
 DISALLOWED_OPEN_PORTS: frozenset[int] = frozenset(_DISALLOWED_OPEN_PORTS)
 
-# Cap on how long a probe may wait for a reply: anything longer stretches the
-# scan budget unreasonably.
-MAX_PROBE_TIMEOUT_MS: int = 10000
-
-# The keys the block itself may hold.
-KNOWN_DISCOVERY_KEYS: frozenset[str] = frozenset({
-    "requires",
-    "mdns", "ssdp", "amx_ddp",
-    "tcp_probe", "udp_probe", "python",
-    "oui", "hostname", "port_open", "manufacturer_alias", "snmp_pen",
-})
-
-_KNOWN_PROBE_KEYS = frozenset({
-    "port", "send_hex", "send_ascii",
-    "expect", "expect_regex", "expect_hex",
-    "cross_vendor", "timeout_ms", "tls", "cert_subject",
-    "extract", "extract_manufacturer", "then", "reply_port",
-})
-_KNOWN_FOLLOW_UP_KEYS = frozenset({
-    "send_hex", "send_ascii", "expect_silence",
-    "expect", "expect_regex", "expect_hex", "timeout_ms",
-})
+# The keys the block, a probe and a probe's ``then:`` step may hold: the
+# contract's schema for each (spec.DEFS), so the schema, this reader and the
+# Builder (types.gen.ts DISCOVERY_BLOCK_KEYS) name the same keys. A key one
+# kind of probe does not take (tls on a udp_probe, reply_port on a tcp_probe)
+# is refused in its own words, not as unknown.
+KNOWN_DISCOVERY_KEYS: frozenset[str] = frozenset(DEFS["discoveryBlock"]["fields"])
+_KNOWN_PROBE_KEYS = frozenset(DEFS["tcpProbe"]["fields"]) | frozenset(DEFS["udpProbe"]["fields"])
+_KNOWN_FOLLOW_UP_KEYS = frozenset(DEFS["tcpProbe"]["fields"]["then"]["fields"])
 _SSDP_FILTER_KEYS = ("model", "manufacturer", "friendly_name")
 _KNOWN_MDNS_KEYS = frozenset({"service", "txt", "cross_vendor"})
 _KNOWN_SSDP_KEYS = frozenset({"device_type", "cross_vendor", *_SSDP_FILTER_KEYS})
@@ -502,7 +493,7 @@ def _follow_up(r: _Reader, probe: _Probe) -> ProbeFollowUp | None:
     send = r.part(_step_send, r, at, block)
     expect_silence = r.part(r.flag, f"{at}.expect_silence", block.get("expect_silence"))
     match = r.part(_step_expectation, r, at, block, expect_silence)
-    timeout_ms = r.part(r.timeout, at, block, probe.timeout_ms or 3000)
+    timeout_ms = r.part(r.timeout, at, block, probe.timeout_ms or TCP_PROBE_TIMEOUT_MS)
     r.unknown_keys(at, block, _KNOWN_FOLLOW_UP_KEYS)
     if not _all_read(send, match, timeout_ms):
         raise _Failed()
@@ -577,9 +568,11 @@ def _probe(r: _Reader, kind: str, raw: Any) -> CustomProbeSpec:
     port = r.part(r.integer, f"{where}.port", block.get("port"), minimum=1, maximum=65535)
     send = r.part(_send, r, where, block)
     match = _probe_match(r, probe, send)
-    probe.timeout_ms = r.part(r.timeout, where, block, 3000 if kind == "tcp" else 2000)
+    wait = TCP_PROBE_TIMEOUT_MS if kind == "tcp" else UDP_PROBE_TIMEOUT_MS
+    probe.timeout_ms = r.part(r.timeout, where, block, wait)
     cross_vendor = r.part(r.flag, f"{where}.cross_vendor", block.get("cross_vendor"))
     tls = r.part(_tls, r, probe)
+    _needs_tls(r, probe, tls)
     cert_subject = r.part(_cert_subject, r, probe, tls, default=_NOT_READ)
     extract = r.part(_probe_extract, r, probe)
     follow_up = r.part(_follow_up, r, probe, default=_NOT_READ)
@@ -635,18 +628,22 @@ def _tls(r: _Reader, probe: _Probe) -> bool:
     return tls
 
 
+def _needs_tls(r: _Reader, probe: _Probe, tls: bool | None) -> None:
+    """Each key only TLS reads (spec.TLS_ONLY_PROBE_KEYS) on a probe whose tls is false."""
+    for key in TLS_ONLY_PROBE_KEYS if tls is False else ():
+        if probe.block.get(key) is not None:
+            r.error(f"discovery.{probe.where}.{key} requires tls: true "
+                    "(the certificate is only read on a TLS probe)")
+
+
 def _cert_subject(r: _Reader, probe: _Probe, tls: bool | None) -> tuple[re.Pattern | None, str]:
     raw = probe.block.get("cert_subject")
     if raw is None:
         return None, ""
-    if tls is None:
-        # The tls flag did not read, so whether this needs it cannot be said.
-        raise _Failed()
     if not tls:
-        raise r.fail(
-            f"discovery.{probe.where}.cert_subject requires tls: true "
-            "(the certificate is only read on a TLS probe)"
-        )
+        # Refused by _needs_tls, or the tls flag did not read, so whether
+        # this needs it cannot be said.
+        raise _Failed()
     source = r.text(f"{probe.where}.cert_subject", raw)
     return r.pattern(f"{probe.where}.cert_subject", source), source
 

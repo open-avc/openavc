@@ -602,6 +602,7 @@ _SET = "set"
 _NUM_SET = "num_set"
 _TEXT = "text"
 _NUMBER = "number"
+_OBJECT = "object"
 
 CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
     ("DRIVER_ID_CHARS", _TEXT, lambda: spec.DRIVER_ID_CHARS,
@@ -681,6 +682,23 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
     ("DISALLOWED_OPEN_PORTS", _NUM_SET, lambda: spec.DISALLOWED_OPEN_PORTS,
      "Ports a discovery port_open hint may not use (they match every "
      "web/SSH host)."),
+    ("DISCOVERY_BLOCK_KEYS", _LIST, lambda: tuple(spec.DEFS["discoveryBlock"]["fields"]),
+     "The keys a discovery block may hold, in the schema's order (the "
+     "discovery reader refuses any other; the Builder's Discovery tab "
+     "writes them in this order)."),
+    ("TCP_PROBE_TIMEOUT_MS", _NUMBER, lambda: spec.TCP_PROBE_TIMEOUT_MS,
+     "How long a tcp_probe waits for its answer when it does not say."),
+    ("UDP_PROBE_TIMEOUT_MS", _NUMBER, lambda: spec.UDP_PROBE_TIMEOUT_MS,
+     "How long a udp_probe waits for its answer when it does not say."),
+    ("MAX_PROBE_TIMEOUT_MS", _NUMBER, lambda: spec.MAX_PROBE_TIMEOUT_MS,
+     "The longest a discovery probe, or its then: step, may wait."),
+    ("TLS_ONLY_PROBE_KEYS", _LIST, lambda: spec.TLS_ONLY_PROBE_KEYS,
+     "The tcp_probe keys that mean something only over TLS: the discovery "
+     "reader refuses one without tls: true, and the Discovery tab drops each "
+     "when TLS is turned off."),
+    ("FOLLOW_UP_STEP_TEMPLATE", _OBJECT, lambda: spec.FOLLOW_UP_STEP_TEMPLATE,
+     "A probe's then: step as the Discovery tab starts one. It has nothing to "
+     "send yet, which the server's check names until the author writes it."),
     ("TRUE_WORDS", _SET, lambda: truth_words.TRUE_WORDS,
      "The words that mean true, trimmed and apart from case "
      "(drivers/truth_words.py; conditionEval.ts readTruth reads them)."),
@@ -723,6 +741,7 @@ _CONSTANT_SHAPES: dict[str, Callable[[str, Any], str]] = {
     ),
     _TEXT: lambda name, values: f"export const {name} = {json.dumps(values)};\n",
     _NUMBER: lambda name, values: f"export const {name} = {values};\n",
+    _OBJECT: lambda name, values: f"export const {name} = {json.dumps(values)} as const;\n",
 }
 
 

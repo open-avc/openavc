@@ -1,18 +1,24 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type {
-  DriverDefinition,
-  DriverDiscoveryAmxDdpFingerprint,
-  DriverDiscoveryConfig,
-  DriverDiscoveryExtractRule,
-  DriverDiscoveryMdnsFingerprint,
-  DriverDiscoveryProbe,
-  DriverDiscoveryPython,
-  DriverDiscoverySsdpFingerprint,
+// The discovery tables are the driver contract's (types.gen.ts, from
+// drivers/spec.py), the ones the server's discovery reader reads.
+import {
+  DISALLOWED_OPEN_PORTS,
+  DISCOVERY_BLOCK_KEYS,
+  FOLLOW_UP_STEP_TEMPLATE,
+  MAX_PROBE_TIMEOUT_MS,
+  TCP_PROBE_TIMEOUT_MS,
+  TLS_ONLY_PROBE_KEYS,
+  UDP_PROBE_TIMEOUT_MS,
+  type DriverDefinition,
+  type DriverDiscoveryAmxDdpFingerprint,
+  type DriverDiscoveryConfig,
+  type DriverDiscoveryExtractRule,
+  type DriverDiscoveryMdnsFingerprint,
+  type DriverDiscoveryProbe,
+  type DriverDiscoveryPython,
+  type DriverDiscoverySsdpFingerprint,
 } from "../../api/types";
-// Single source of truth for the disallowed-open-ports rule (mirrors
-// openavc/discovery/hints.py), shared with the driver validator.
-import { DISALLOWED_OPEN_PORTS } from "./validateDriver";
 import { valuesAsText } from "./fieldText";
 
 /** A fingerprint field as the platform reads it: one entry written on its
@@ -119,12 +125,36 @@ const writePython = (fp: DriverDiscoveryPython) =>
 // Top-level
 // ---------------------------------------------------------------------------
 
-// Schema fields the update() function below knows how to persist. Keep in
-// sync with DriverDiscoveryConfig in api/types.ts.
-const KNOWN_DISCOVERY_KEYS: ReadonlySet<string> = new Set([
-  "requires", "mdns", "ssdp", "amx_ddp", "tcp_probe", "udp_probe", "python",
-  "oui", "hostname", "port_open", "manufacturer_alias", "snmp_pen",
-]);
+// The fingerprints an edit writes as a list (one written on its own is a list
+// of one to the platform).
+const LISTED_FINGERPRINTS: ReadonlySet<string> = new Set(["mdns", "ssdp", "amx_ddp"]);
+
+/** What an edit keeps of one key's value: a key left empty (unset, an empty
+ *  string or list) is left out, so the written YAML stays clean. */
+function keptValue(key: string, value: unknown): unknown {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (LISTED_FINGERPRINTS.has(key)) {
+    const list = asList(value);
+    return list.length ? list : undefined;
+  }
+  if (Array.isArray(value) && value.length === 0) return undefined;
+  return value;
+}
+
+/** The block an edit writes: the contract's keys in its order, then any key
+ *  the tab does not show, kept as written (the server's check names a key
+ *  the platform does not read; an edit elsewhere never drops it). */
+function writtenBlock(next: DriverDiscoveryConfig): DriverDiscoveryConfig | undefined {
+  const fields = next as Record<string, unknown>;
+  const contract: readonly string[] = DISCOVERY_BLOCK_KEYS;
+  const others = Object.keys(fields).filter((key) => !contract.includes(key));
+  const block: Record<string, unknown> = {};
+  for (const key of [...contract, ...others]) {
+    const value = keptValue(key, fields[key]);
+    if (value !== undefined) block[key] = value;
+  }
+  return Object.keys(block).length > 0 ? block : undefined;
+}
 
 interface DiscoveryHintsEditorProps {
   draft: DriverDefinition;
@@ -137,41 +167,8 @@ export function DiscoveryHintsEditor({
 }: DiscoveryHintsEditorProps) {
   const cfg: DriverDiscoveryConfig = draft.discovery ?? {};
 
-  // Drop empty arrays / undefined fields so the persisted YAML stays clean.
-  const update = (next: DriverDiscoveryConfig) => {
-    // Dev-time guard: future fields added to DriverDiscoveryConfig will
-    // silently disappear from edits unless they're handled below. Warn
-    // loudly so the omission gets noticed during development.
-    for (const key of Object.keys(next)) {
-      if (!KNOWN_DISCOVERY_KEYS.has(key)) {
-        console.warn(
-          `DiscoveryHintsEditor: unknown discovery field "${key}" will be ` +
-          "dropped on save. Add it to KNOWN_DISCOVERY_KEYS and the per-key " +
-          "handling below.",
-        );
-      }
-    }
-    const t: DriverDiscoveryConfig = {};
-    // `requires` is catalog-stamped, not authored here — but it must survive
-    // edits to the other discovery fields (this rebuild used to drop it).
-    if (next.requires) t.requires = next.requires;
-    const mdns = asList(next.mdns);
-    const ssdp = asList(next.ssdp);
-    const amxDdp = asList(next.amx_ddp);
-    if (mdns.length) t.mdns = mdns;
-    if (ssdp.length) t.ssdp = ssdp;
-    if (amxDdp.length) t.amx_ddp = amxDdp;
-    if (next.tcp_probe) t.tcp_probe = next.tcp_probe;
-    if (next.udp_probe) t.udp_probe = next.udp_probe;
-    if (next.python) t.python = next.python;
-    if (next.oui?.length) t.oui = next.oui;
-    if (next.hostname?.length) t.hostname = next.hostname;
-    if (next.port_open?.length) t.port_open = next.port_open;
-    if (next.manufacturer_alias?.length)
-      t.manufacturer_alias = next.manufacturer_alias;
-    if (next.snmp_pen != null) t.snmp_pen = next.snmp_pen;
-    onUpdate({ discovery: Object.keys(t).length > 0 ? t : undefined });
-  };
+  const update = (next: DriverDiscoveryConfig) =>
+    onUpdate({ discovery: writtenBlock(next) });
 
   return (
     <div>
@@ -485,6 +482,10 @@ function ProbeBlock({
     );
   }
 
+  // How long the probe waits when it writes no timeout_ms (the contract's).
+  const defaultWait =
+    kind === "tcp" ? TCP_PROBE_TIMEOUT_MS : UDP_PROBE_TIMEOUT_MS;
+
   // "send" mode: ascii / hex / none (none = TCP connect-only).
   const sendMode: "ascii" | "hex" | "none" =
     probe.send_hex !== undefined
@@ -534,15 +535,16 @@ function ProbeBlock({
     onChange({ ...rest, [expectMode]: val });
   };
 
-  // cert_subject is only meaningful over TLS — the loader refuses a probe
-  // that declares one without the other (hints.py). Dropping it here means
-  // the editor cannot produce that combination in the first place.
+  // A key only TLS reads (the contract's TLS_ONLY_PROBE_KEYS, cert_subject)
+  // is refused on a probe without tls: true, so turning TLS off drops each.
   const setTls = (next: boolean) => {
     if (next) {
       onChange({ ...probe, tls: true });
       return;
     }
-    const { tls: _t, cert_subject: _c, ...rest } = probe;
+    const rest: DriverDiscoveryProbe = { ...probe };
+    delete rest.tls;
+    for (const key of TLS_ONLY_PROBE_KEYS) delete rest[key];
     onChange(rest);
   };
 
@@ -559,12 +561,12 @@ function ProbeBlock({
           ? "expect_hex"
           : "expect";
 
+  // A new step starts from the contract's template: no answer expected, a
+  // short wait, and nothing to send yet (the server's check names that until
+  // the author writes it).
   const setFollowEnabled = (next: boolean) => {
     if (next) {
-      onChange({
-        ...probe,
-        then: { send_hex: "", expect_silence: true, timeout_ms: 600 },
-      });
+      onChange({ ...probe, then: { ...FOLLOW_UP_STEP_TEMPLATE } });
       return;
     }
     const { then: _t, ...rest } = probe;
@@ -826,7 +828,7 @@ function ProbeBlock({
                   <input
                     type="number"
                     min={1}
-                    max={10000}
+                    max={MAX_PROBE_TIMEOUT_MS}
                     value={follow.timeout_ms ?? 600}
                     onChange={(e) =>
                       patchFollow({
@@ -877,9 +879,10 @@ function ProbeBlock({
           <span style={FIELD_W}>Timeout (ms)</span>
           <input
             type="number"
+            aria-label="Probe timeout (ms)"
             min={1}
-            max={10000}
-            placeholder={kind === "tcp" ? "3000" : "2000"}
+            max={MAX_PROBE_TIMEOUT_MS}
+            placeholder={String(defaultWait)}
             value={probe.timeout_ms ?? ""}
             onChange={(e) =>
               onChange({

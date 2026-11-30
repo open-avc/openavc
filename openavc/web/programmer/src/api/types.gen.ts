@@ -126,6 +126,35 @@ export const CHILD_RESERVED_PROPS: ReadonlySet<string> = new Set(["label", "offl
 export const DISALLOWED_OPEN_PORTS: ReadonlySet<number> = new Set([22, 80, 443, 8000, 8080, 8443, 8888]);
 
 /**
+ * The keys a discovery block may hold, in the schema's order (the discovery
+ * reader refuses any other; the Builder's Discovery tab writes them in this
+ * order).
+ */
+export const DISCOVERY_BLOCK_KEYS = ["requires", "mdns", "ssdp", "amx_ddp", "tcp_probe", "udp_probe", "python", "oui", "hostname", "port_open", "manufacturer_alias", "snmp_pen"] as const;
+
+/** How long a tcp_probe waits for its answer when it does not say. */
+export const TCP_PROBE_TIMEOUT_MS = 3000;
+
+/** How long a udp_probe waits for its answer when it does not say. */
+export const UDP_PROBE_TIMEOUT_MS = 2000;
+
+/** The longest a discovery probe, or its then: step, may wait. */
+export const MAX_PROBE_TIMEOUT_MS = 10000;
+
+/**
+ * The tcp_probe keys that mean something only over TLS: the discovery reader
+ * refuses one without tls: true, and the Discovery tab drops each when TLS is
+ * turned off.
+ */
+export const TLS_ONLY_PROBE_KEYS = ["cert_subject"] as const;
+
+/**
+ * A probe's then: step as the Discovery tab starts one. It has nothing to send
+ * yet, which the server's check names until the author writes it.
+ */
+export const FOLLOW_UP_STEP_TEMPLATE = {"expect_silence": true, "timeout_ms": 600} as const;
+
+/**
  * The words that mean true, trimmed and apart from case
  * (drivers/truth_words.py; conditionEval.ts readTruth reads them).
  */

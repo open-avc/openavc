@@ -9,17 +9,12 @@ import type { DriverValidationIssue } from "../../api/driverClient";
 import {
   CHILD_RESERVED_PROPS,
   CONNECTION_FIELDS,
-  DISALLOWED_OPEN_PORTS,
   SEND_FORM_ORIGINS,
   SEND_FORMS,
 } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { isSecretSetting } from "../shared/secretSetting";
 import { hiddenVisibilityIssues } from "./actionsEditorHelpers";
-
-// Re-exported for the Discovery editor, which shows the rule inline at
-// authoring time.
-export { DISALLOWED_OPEN_PORTS };
 
 // ─────────────────────────────────────────────────────────────────────────
 // The Driver Builder does not know the driver contract. It asks.

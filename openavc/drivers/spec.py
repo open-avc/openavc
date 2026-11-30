@@ -19,7 +19,7 @@ from __future__ import annotations
 import copy
 import ipaddress
 import re
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 # --- top-level contract ------------------------------------------------------
 
@@ -959,6 +959,24 @@ VISIBLE_WHEN_OPERATORS: tuple[str, ...] = (
 # 8000 / 8080 / 8443 / 8888 are admin-UI alternates that show up on far too
 # many devices to narrow anything. Ordered for display.
 DISALLOWED_OPEN_PORTS: tuple[int, ...] = (22, 80, 443, 8000, 8080, 8443, 8888)
+
+# How long a discovery probe waits for its answer when it does not say
+# (timeout_ms), by kind, and the longest it may say: a longer wait stretches
+# every scan. A probe's `then:` step waits as long as its probe when it does
+# not say. The discovery reader (discovery_block) and the Builder read these.
+TCP_PROBE_TIMEOUT_MS: int = 3000
+UDP_PROBE_TIMEOUT_MS: int = 2000
+MAX_PROBE_TIMEOUT_MS: int = 10000
+
+# The tcp_probe keys that mean something only over TLS: the discovery reader
+# refuses one on a probe without tls: true, and the Builder drops each when
+# TLS is turned off.
+TLS_ONLY_PROBE_KEYS: tuple[str, ...] = ("cert_subject",)
+
+# A `then:` step as the Builder starts one: it expects no answer (the case the
+# step exists for) and waits briefly, since proving silence costs the whole
+# wait. It has nothing to send yet; the reader names that until it does.
+FOLLOW_UP_STEP_TEMPLATE: dict[str, Any] = {"expect_silence": True, "timeout_ms": 600}
 
 # --- shared predicates -------------------------------------------------------
 
@@ -3736,7 +3754,7 @@ DEFS = {
             'timeout_ms': {
                 'type': 'integer',
                 'min': 1,
-                'max': 10000,
+                'max': MAX_PROBE_TIMEOUT_MS,
             },
             'extract': {
                 'type': 'object',
@@ -3778,7 +3796,7 @@ DEFS = {
                     'expect': {'type': 'string'},
                     'expect_regex': {'type': 'string'},
                     'expect_hex': {'type': 'string'},
-                    'timeout_ms': {'type': 'integer', 'min': 1, 'max': 10000},
+                    'timeout_ms': {'type': 'integer', 'min': 1, 'max': MAX_PROBE_TIMEOUT_MS},
                 },
                 # The discovery reader refuses any other key here
                 # (discovery_block._KNOWN_FOLLOW_UP_KEYS), so the schema does too.
@@ -3829,7 +3847,7 @@ DEFS = {
             'timeout_ms': {
                 'type': 'integer',
                 'min': 1,
-                'max': 10000,
+                'max': MAX_PROBE_TIMEOUT_MS,
             },
             'extract': {
                 'type': 'object',
