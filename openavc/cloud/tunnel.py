@@ -356,9 +356,11 @@ class TunnelHandler:
             pass  # Best-effort notification
 
     async def _abandon_open(self, conn: TunnelConnection) -> None:
-        """Undo an open that was ended partway: the tunnel when it was
-        routed, else its secret and its data socket."""
-        if await self._close_tunnel(conn.tunnel_id):
+        """Undo an open that was ended partway: the tunnel when this open
+        routed it, else its secret and its data socket. A tunnel routed under
+        the same id by another open is left alone."""
+        if self._tunnels.get(conn.tunnel_id) is conn:
+            await self._close_tunnel(conn.tunnel_id)
             return
         if conn.session_secret:
             from openavc.api import cloud_session

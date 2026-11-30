@@ -161,8 +161,8 @@ async def test_a_ping_is_answered_while_a_device_command_runs():
 
 @pytest.mark.asyncio
 async def test_the_watchdog_counts_what_arrived_while_a_command_ran(monkeypatch):
-    # The review's run: a 3 s device send under a 1.5 s watchdog was cancelled
-    # and sent no result. Pings keep arriving while it runs.
+    # A 3 s device send under a 1.5 s silence deadline, with pings arriving
+    # while it runs: the connection stays up and the command answers.
     monkeypatch.setattr(agent_mod, "DOWNSTREAM_SILENCE_TIMEOUT", 1.5)
     monkeypatch.setattr(agent_mod, "_WATCHDOG_CHECK_INTERVAL", 0.25)
     agent, socket, devices = _agent(delay=3.0)
@@ -172,9 +172,9 @@ async def test_the_watchdog_counts_what_arrived_while_a_command_ran(monkeypatch)
     steady = asyncio.create_task(agent._await_steady_state(recv, watchdog))
 
     async def pings():
-        for n in range(8):
+        for n in range(40):
             socket.feed("ping", {"nonce": f"n{n}"})
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.1)
 
     pinger = asyncio.create_task(pings())
     try:
@@ -446,3 +446,138 @@ async def test_a_tunnel_whose_ready_could_not_be_sent_closes_its_data_socket(mon
     assert handler._tunnels == {}
     assert cloud_session.active_count() == sessions_before
     data_ws.close.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_answer_made_between_connections_goes_out_on_the_next(monkeypatch):
+    """Through the agent's own connection loop: the connection drops while a
+    command runs, the command finishes before the next connection is up, and
+    its answer is sent on that connection."""
+    from openavc.cloud.crypto import generate_system_key
+    from openavc.cloud.handshake import HandshakeResult
+    from openavc.cloud.session import Session
+    from openavc.core.supervision import Schedule
+
+    monkeypatch.setattr(agent_mod, "RECONNECT", Schedule(first=0.01, factor=1, cap=0.01, jitter=0))
+    monkeypatch.setattr(Session, "verify_incoming", lambda self, msg: True)
+    devices = _Devices(delay=0.3)
+    events = EventBus()
+    agent = CloudAgent(StateStore(), events, devices, {
+        "endpoint": "wss://cloud.example.com/agent/v1", "system_id": "s1",
+        "system_key": generate_system_key().hex(),
+    })
+    agent.set_command_handler(CommandHandler(agent, devices, events))
+
+    first, second = _Socket(), _Socket()
+    reconnect = asyncio.Event()
+    sockets = [first, second]
+
+    async def connect(*_args, **_kwargs):
+        if sockets[0] is not first:
+            await reconnect.wait()
+        return sockets.pop(0)
+
+    result = HandshakeResult(
+        session_id="s-1", session_token="tok", signing_key=b"k" * 32,
+        session_expires="", enabled_capabilities=list(DEFAULT_CAPABILITIES), config={},
+    )
+    monkeypatch.setattr(agent_mod.websockets, "connect", connect)
+    monkeypatch.setattr(agent_mod.Handshake, "perform", lambda self, **_kw: _returns(result))
+    monkeypatch.setattr(agent_mod.Handshake, "send_resume", lambda self, **_kw: _returns(1))
+
+    await agent.connect()
+    try:
+        await _until(lambda: agent.connected)
+        _command(first)
+        await asyncio.wait_for(devices.started.wait(), 2)
+        await first.close()  # the connection drops while the command runs
+        await _until(lambda: not agent.connected)
+
+        await _until(lambda: devices.finished)
+        await _until(lambda: agent._in_flight.running == 0)
+        assert first.of_type("command_result") == []
+
+        reconnect.set()
+        await _until(lambda: second.of_type("command_result"))
+        answer = second.of_type("command_result")[0]["payload"]
+        assert (answer["request_id"], answer["success"]) == ("r1", True)
+        assert devices.cancelled is False
+    finally:
+        await agent.stop()
+
+
+async def _returns(value):
+    return value
+
+
+@pytest.mark.asyncio
+async def test_a_stop_leaves_a_system_update_to_the_version_it_comes_back_on():
+    """A system update the stop ends may still install (an installer runs on
+    its own once started), and the cloud settles one on the version the
+    system next reports: a "stopped" answer would read it failed."""
+    agent, socket, _devices = _agent(delay=0)
+    started = asyncio.Event()
+
+    class _Installing:
+        async def handle(self, msg):
+            started.set()
+            await asyncio.sleep(30)
+
+    agent.set_command_handler(_Installing())
+    await agent._handle_message({"type": "software_update", "payload": {
+        "request_id": "u1", "target_version": "9.9.9", "auto_restart": True,
+        "user_id": "u", "user_name": "Pat",
+    }})
+    await asyncio.wait_for(started.wait(), 1)
+
+    await agent.stop()
+    assert socket.of_type("command_result") == []
+
+
+@pytest.mark.asyncio
+async def test_a_ping_is_answered_while_a_script_hears_new_alert_rules():
+    agent, socket, _devices = _agent(delay=0)
+    heard = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_script(event, payload):
+        heard.set()
+        await release.wait()
+
+    agent.events.on("cloud.alert_rules_update", slow_script)
+    loop = asyncio.create_task(agent._receive_loop())
+    try:
+        socket.feed("alert_rules_update", {"rules": []})
+        await asyncio.wait_for(heard.wait(), 1)
+        socket.feed("ping", {"nonce": "n1"})
+        await _until(lambda: socket.of_type("pong"))
+    finally:
+        release.set()
+        await agent.stop()
+        await socket.close()
+        await loop
+
+
+@pytest.mark.asyncio
+async def test_a_ping_is_answered_while_a_help_acknowledgement_is_heard():
+    agent, socket, _devices = _agent(delay=0)
+    heard = asyncio.Event()
+    release = asyncio.Event()
+
+    class _Help:
+        async def handle_acknowledged(self, payload):
+            heard.set()
+            await release.wait()
+
+    agent.set_help_requests(_Help())
+    loop = asyncio.create_task(agent._receive_loop())
+    try:
+        socket.feed("help_acknowledged", {"acknowledged_by": "Pat"})
+        await asyncio.wait_for(heard.wait(), 1)
+        socket.feed("ping", {"nonce": "n1"})
+        await _until(lambda: socket.of_type("pong"))
+    finally:
+        release.set()
+        await agent.stop()
+        await socket.close()
+        await loop

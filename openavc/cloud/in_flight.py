@@ -5,8 +5,10 @@ A request (a message the wire contract gives an answer, ``REQUEST_ANSWERS``)
 runs as its own task, held here by its record until it ends, so the agent's
 receive loop never waits on one: pings, acks and session messages are read
 while a device command, a diagnostic, a push or an update runs, and the
-silence watchdog counts them. At most ``MAX_RUNNING`` run at once; the agent
-refuses one past that in kind, with ``BUSY``.
+silence watchdog counts them. A message whose event a script may hear (an
+alert-rules update, a help acknowledgement) runs the same way, with no answer
+to give. At most ``MAX_RUNNING`` run at once; the agent refuses a request
+past that in kind, with ``BUSY``.
 
 A reconnect ends no request. An answer made while there is no connection is
 held (``hold``: at most ``MAX_HELD``, the oldest dropped first), and the agent
@@ -14,7 +16,9 @@ sends what is held once the next connection is up (``take_held``); the cloud
 takes an answer by its request_id on whichever connection it arrives. A stop
 ends every request still running except the one that asked for the stop, and
 answers each that had not answered, in kind, with ``STOPPED``, while the
-connection can still carry it (``stop``); what was held goes with it.
+connection can still carry it (``stop``); what was held goes with it. A
+system update is the exception (``NOT_ANSWERED_AT_STOP``): the cloud settles
+it on the version the system next reports.
 
 A request whose handler raised past its own answer is answered with
 ``NOT_FINISHED``.
@@ -29,7 +33,7 @@ from typing import Any, Awaitable, Callable
 
 from openavc.cloud.answer import NOT_FINISHED, STOPPED, Answer, build_answer_payload
 from openavc.cloud.protocol import (
-    COMMAND_RESULT, REQUEST_ANSWERS, UPSTREAM_PAYLOAD_BUILDERS, request_id_of,
+    COMMAND_RESULT, REQUEST_ANSWERS, SOFTWARE_UPDATE, UPSTREAM_PAYLOAD_BUILDERS, request_id_of,
 )
 from openavc.utils.logger import get_logger
 
@@ -46,6 +50,12 @@ MAX_HELD = 64
 
 #: How long a stop waits for the requests it ended to finish ending.
 STOP_WAIT_SECONDS = 5.0
+
+#: The requests a stop ends without an answer. A system update may still
+#: install after it (an installer, once started, runs on its own), and the
+#: cloud settles one on the version the system next reports, which an answer
+#: saying it failed would overrule.
+NOT_ANSWERED_AT_STOP = frozenset({SOFTWARE_UPDATE})
 
 #: What a request past ``MAX_RUNNING`` is refused with.
 BUSY = (
@@ -155,8 +165,16 @@ class InFlight:
         ended = {task: record for task, record in self._running.items() if task is not current}
         await self._end(ended)
         for record in ended.values():
-            await self._answer(record, STOPPED)
+            await self._answer_stopped(record)
         self._held.clear()
+
+    async def _answer_stopped(self, record: _Request) -> None:
+        """Answer a request a stop ended, unless it is one the stop leaves
+        unanswered (``NOT_ANSWERED_AT_STOP``)."""
+        if record.msg.get("type") in NOT_ANSWERED_AT_STOP:
+            log.warning(f"Cloud request {record.label} stopped; the version the system comes back on answers it")
+            return
+        await self._answer(record, STOPPED)
 
     @staticmethod
     async def _end(ended: dict[asyncio.Task, _Request]) -> None:

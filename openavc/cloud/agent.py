@@ -12,9 +12,11 @@ through ``cloud/unpair.py``.
 The receive loop awaits no handler that can take long: each request from the
 cloud runs as its own task (``cloud/in_flight.py``), and a tunnel opens in a
 task of its own (``cloud/tunnel.py``), so pings, acks and session messages
-are read and answered while they run. The messages it still handles in line
-(config, capabilities, throttles, alert rules, certificates, a help
-acknowledgement, a tunnel's close) are quick and kept in the order they came.
+are read and answered while they run. An alert-rules update and a help
+acknowledgement, whose events a script may hear for up to its handler's
+timeout, run that way too. The messages it still handles in line (config,
+capabilities, throttles, certificates, a tunnel's close) are quick and kept
+in the order they came.
 """
 
 from __future__ import annotations
@@ -1047,18 +1049,18 @@ class CloudAgent:
         elif msg_type in (COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, GET_PROJECT,
                           GET_DEVICE_COMMANDS, SOFTWARE_UPDATE, PANEL_SOFTWARE_UPDATE):
             if self._command_handler:
-                await self._start_request(msg, self._command_handler.handle)
+                await self._hand_off(msg, self._command_handler.handle)
             else:
                 log.info(f"Cloud agent: received {msg_type} but no command handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: command handler not running")
         elif msg_type == AI_TOOL_CALL:
             if self._ai_tool_handler:
-                await self._start_request(msg, self._ai_tool_handler.handle)
+                await self._hand_off(msg, self._ai_tool_handler.handle)
             else:
                 log.info("Cloud agent: received ai_tool_call but no AI tool handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: AI tool handler not running")
         elif msg_type == ALERT_RULES_UPDATE:
-            await self._handle_alert_rules_update(msg)
+            await self._hand_off(msg, self._handle_alert_rules_update)
         elif msg_type == TUNNEL_OPEN:
             if self._tunnel_handler:
                 self._tunnel_handler.start_open(msg)
@@ -1085,7 +1087,7 @@ class CloudAgent:
             # drives nothing, so refusing it would only leave a room believing
             # nobody answered.
             if self._help_requests is not None:
-                await self._help_requests.handle_acknowledged(read_as(HELP_ACKNOWLEDGED, msg))
+                await self._hand_off(msg, self._acknowledge_help)
             else:
                 log.info("Cloud agent: received help_acknowledged but no help subsystem")
         else:
@@ -1093,9 +1095,11 @@ class CloudAgent:
 
     # --- Message Handlers ---
 
-    async def _start_request(self, msg: dict[str, Any], handler: Callable) -> None:
-        """Run a request as its own task (``cloud/in_flight.py``). One that
-        comes while the agent stops, or past the limit, is refused in kind."""
+    async def _hand_off(self, msg: dict[str, Any], handler: Callable) -> None:
+        """Handle a message in a task of its own (``cloud/in_flight.py``): a
+        request, or one whose event a script or plugin hears. One that comes
+        while the agent stops, or past the limit, is refused: a request in
+        kind, anything else with the log line alone."""
         if self._stopping:
             await self._nack_undispatched(msg, STOPPED)
         elif not self._in_flight.start(msg, handler):
@@ -1262,8 +1266,14 @@ class CloudAgent:
         message = payload["message"]
         log.warning(f"Cloud agent: server error — {code}: {message} (ref: {ref_type})")
 
+    async def _acknowledge_help(self, msg: dict[str, Any]) -> None:
+        """Hand the cloud's acknowledgement of a help request to the help
+        subsystem, which writes it and announces it to scripts."""
+        await self._help_requests.handle_acknowledged(read_as(HELP_ACKNOWLEDGED, msg))
+
     async def _handle_alert_rules_update(self, msg: dict[str, Any]) -> None:
-        """Forward alert rules to the alert monitor (future)."""
+        """Announce the cloud's alert rules: the alert monitor takes them,
+        and a script may hear them."""
         rules = read_as(ALERT_RULES_UPDATE, msg)["rules"]
         log.info(f"Cloud agent: received {len(rules)} alert rule(s)")
         await self.events.emit("cloud.alert_rules_update", {"rules": rules})
