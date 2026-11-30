@@ -5,7 +5,7 @@ Programmer: on success, that it was sent and what the driver handed back; on
 failure, the same sentence and, for a failure that carries an outcome, the
 same ``command_incomplete`` code and outcome. The record is the
 ``command_result`` the contract declares (``cloud/wire_tables.py``), built by
-``protocol.build_answer_payload``.
+``answer.build_answer_payload``.
 
 Every device here is invented (Acme).
 """
@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openavc.api.error_messages import command_sent_text
-from openavc.cloud import protocol
+from openavc.cloud import answer, protocol
 from openavc.cloud.command_handler import CommandHandler
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
@@ -176,20 +176,20 @@ def test_the_records_codes_are_the_platforms():
 
 def test_a_record_refuses_a_code_the_contract_lacks():
     with pytest.raises(ValueError):
-        protocol.Answer(False, "No.", code="nope")
+        answer.Answer(False, "No.", code="nope")
     with pytest.raises(ValueError):
-        protocol.Answer(False, "No.", code="command_incomplete", outcome="nope")
+        answer.Answer(False, "No.", code="command_incomplete", outcome="nope")
 
 
 def test_every_field_the_record_sends_is_one_command_result_declares():
     row = protocol.MESSAGE_ROWS[protocol.COMMAND_RESULT]
     declared = {f.name for f in row.fields}
-    full = protocol.build_answer_payload("r1", protocol.Answer(
+    full = answer.build_answer_payload("r1", answer.Answer(
         False, "Not confirmed.", code="command_incomplete", outcome="uncertain",
     ))
     assert set(full) <= declared
     assert set(full) == declared
-    plain = protocol.build_answer_payload("r1", protocol.Answer(True, "Power On sent."))
+    plain = answer.build_answer_payload("r1", answer.Answer(True, "Power On sent."))
     # What every release reads is always there.
     assert {"request_id", "success", "result", "error"} <= set(plain)
 

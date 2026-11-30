@@ -27,7 +27,7 @@ from openavc.api.error_messages import describe_command_failure
 from openavc.api.errors import StructuredApiError
 from openavc.api.routes import devices as device_routes
 from openavc.cloud.command_handler import CommandHandler
-from openavc.cloud.protocol import Answer
+from openavc.cloud.answer import Answer
 from openavc.core.device_errors import not_connected
 from openavc.core.device_manager import DeviceManager
 from openavc.core.engine import Engine

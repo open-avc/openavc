@@ -12,9 +12,8 @@ cloud left out. A request (a message ``REQUEST_ANSWERS`` names) is read
 through ``read_request`` first, which refuses one whose payload is not an
 object, that carries no ``request_id``, or that sends a field as a JSON type
 its row does not declare, before any handler runs. It also builds every
-upstream message, and ``Answer``, THE record of what a request from the
-cloud did, which ``build_answer_payload`` sends as its ``command_result``.
-``contract_gen.py`` renders the same rows into ``wire_contract.json`` for the
+upstream message but the answer record, which ``cloud/answer.py`` builds
+from this module's rows. ``contract_gen.py`` renders the same rows into ``wire_contract.json`` for the
 cloud.
 
 Messages fall into three phases:
@@ -29,8 +28,6 @@ Messages fall into three phases:
 from __future__ import annotations
 
 import copy
-import json
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -574,11 +571,11 @@ def build_command_result_payload(
 ) -> dict[str, Any]:
     """Result payload for config_push / restart / software_update /
     panel_software_update, which do not fill the answer record yet; a device
-    command answers through ``build_answer_payload``."""
+    command answers through ``cloud/answer.py``'s ``build_answer_payload``."""
     return _request_result_payload(request_id, success, result, error)
 
 
-# --- The answer record ---
+# --- The answer record's limits (cloud/answer.py builds the record) ---
 
 #: The largest value an answer's result carries, as JSON in UTF-8 bytes.
 ANSWER_RESULT_MAX_BYTES = _limit("answer_result_max_bytes")
@@ -586,70 +583,6 @@ ANSWER_RESULT_MAX_BYTES = _limit("answer_result_max_bytes")
 #: The codes an answer record's ``code`` and ``outcome`` draw from.
 ANSWER_CODES = vocabulary("answer_codes")
 COMMAND_OUTCOMES = vocabulary("command_outcomes")
-
-
-@dataclass(frozen=True)
-class Answer:
-    """THE record of what a request from the cloud did, sent as its
-    ``command_result``: whether it did what it asked (``success``), in words
-    for the person who sent it (``sentence``, also the ``error`` of a
-    failure), what it produced (``result``), and, for an answer that is not a
-    plain success or failure, a code (``code``, from ``answer_codes``) with
-    how far it got (``outcome``). Each handler fills it from the platform's
-    own outcome; the cloud keeps it whole. A device command fills it today.
-    """
-
-    success: bool
-    sentence: str
-    result: Any = None
-    code: str | None = None
-    outcome: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.code is not None and self.code not in ANSWER_CODES:
-            raise ValueError(f"Unknown answer code: {self.code}")
-        if self.outcome is not None and self.outcome not in COMMAND_OUTCOMES:
-            raise ValueError(f"Unknown command outcome: {self.outcome}")
-
-
-def build_answer_payload(request_id: str, answer: Answer) -> dict[str, Any]:
-    """An answer record as its ``command_result``: the four fields every
-    release reads, then the sentence, and the code and outcome when it has
-    them. ``result`` must already be what ``answer_value`` returns."""
-    payload = _request_result_payload(
-        request_id, answer.success, answer.result,
-        None if answer.success else answer.sentence,
-    )
-    payload["sentence"] = answer.sentence
-    if answer.code is not None:
-        payload["code"] = answer.code
-    if answer.outcome is not None:
-        payload["outcome"] = answer.outcome
-    return payload
-
-
-def _as_json(value: Any) -> Any:
-    """A value JSON cannot hold, as its text; bytes as UTF-8 text."""
-    if isinstance(value, (bytes, bytearray)):
-        return bytes(value).decode("utf-8", errors="replace")
-    return str(value)
-
-
-def answer_value(value: Any) -> tuple[Any, bool]:
-    """The value an answer's ``result`` carries, and whether it fits.
-
-    JSON as it is; a value JSON cannot hold (bytes, an object, a number that
-    is not finite, a key that is not text) as its text, so a command that ran
-    is never answered as failed because of what it handed back; and nothing,
-    with ``False``, past ``ANSWER_RESULT_MAX_BYTES``.
-    """
-    try:
-        text = json.dumps(value, default=_as_json, allow_nan=False)
-    except (TypeError, ValueError):
-        text = json.dumps(_as_json(value))
-    if len(text.encode("utf-8")) > ANSWER_RESULT_MAX_BYTES:
-        return None, False
-    return json.loads(text), True
 
 
 def build_diagnostic_result_payload(

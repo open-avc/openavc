@@ -16,12 +16,12 @@ from typing import Any, TYPE_CHECKING
 from pydantic import ValidationError
 
 from openavc import restart
+from openavc.cloud.answer import Answer, answer_value, build_answer_payload
 from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, SOFTWARE_UPDATE,
     PANEL_SOFTWARE_UPDATE, GET_PROJECT, GET_DEVICE_COMMANDS,
     COMMAND_RESULT, PROJECT_DATA, DEVICE_COMMANDS_DATA,
     DIAGNOSTIC_RESULT, MAX_EMBED_BYTES,
-    Answer, answer_value, build_answer_payload,
     build_command_result_payload, build_diagnostic_result_payload,
     build_project_data_payload, build_device_commands_data_payload,
     read_message, read_payload,
