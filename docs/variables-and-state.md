@@ -152,9 +152,9 @@ Each service that runs beside the project keeps three state keys a panel, a trig
 | `update_checks` | The automatic checks for updates |
 | `panel_software` | Panel software updates on appliance hardware |
 
-The state is `running`, `retrying`, `given_up` (it stopped trying until somebody acts), `failed_to_start`, or `off` (switched off, nothing to do on this system, or stopped). While a service is not running, `reason` says why, such as `Cannot reach OpenAVC Cloud.` or `Lobby 2 refused this system's shared auth key. Use the same key on both systems.` It is empty while the service runs. `since` is when the state last changed. Inter-System Communication reads `retrying` while any peer it dials is unreachable or refuses the key, and its reason names each one.
+The state is `running`, `retrying`, `given_up` (it stopped trying until somebody acts), `failed_to_start`, or `off` (switched off, nothing to do on this system, or stopped). While a service is not running, `reason` says why, such as `Cannot reach OpenAVC Cloud.` or `Lobby 2 refused this system's shared auth key. Use the same key on both systems.` It is empty while the service runs, and for a service that is `off` except one thing: Inter-System Communication that the project turns on, on a system that has it switched off in `system.json` (`isc.enabled`), reads `off` with a reason saying so. `since` is when the state last changed. Inter-System Communication reads `retrying` while any peer it dials is unreachable or refuses the key, and its reason names each one.
 
-The Dashboard's **Services** section shows a line for each service that is not `off`, with its state and reason, and so does the space's page in the cloud portal.
+The Dashboard's **Services** section shows a line for each service that is not `off`, or is `off` with a reason, with its state and reason, and so does the space's page in the cloud portal.
 
 ## `$` references
 

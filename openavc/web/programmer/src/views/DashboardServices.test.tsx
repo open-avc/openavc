@@ -46,15 +46,16 @@ describe("DashboardServices", () => {
     expect(lineOf("Inter-System").textContent).toContain("Inter-System Communication did not start.");
   });
 
-  it("says Inter-System is switched off for the whole system when the project asks for it", () => {
-    draw(record("isc", "off"), ISC_ON);
+  it("says Inter-System is off, and why, when its record says why", () => {
+    draw(record("isc", "off", "Inter-System Communication is switched off for this whole system."), ISC_ON);
     const line = lineOf("Inter-System");
     expect(line.textContent).toContain("Off");
-    expect(line.textContent).toContain("Switched off for this whole system");
+    expect(line.textContent).toContain("switched off for this whole system");
   });
 
-  it("draws no Inter-System line when it is off and the project does not ask for it", () => {
-    draw({ ...record("isc", "off"), ...record("update_checks", "running") }, { ...ISC_ON, enabled: false });
+  it("draws no Inter-System line when it is off with no reason, whatever the project says", () => {
+    // A project edit not yet saved and loaded asks nothing of the server.
+    draw({ ...record("isc", "off"), ...record("update_checks", "running") }, ISC_ON);
     expect(screen.queryByText("Inter-System")).toBeNull();
     expect(lineOf("Check for updates").textContent).toContain("Running");
   });

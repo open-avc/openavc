@@ -37,6 +37,14 @@ describe("serviceLines", () => {
     ]);
   });
 
+  it("draws an off service that says why, and not one that does not", () => {
+    const lines = serviceLines([
+      { name: "isc", state: "off", reason: "Inter-System Communication is switched off for this whole system." },
+      { name: "cloud_agent", state: "off", reason: "" },
+    ]);
+    expect(lines.map((l) => [l.name, l.word, l.tone])).toEqual([["isc", "Off", "off"]]);
+  });
+
   it("says no reason for a running service", () => {
     expect(serviceLine({ name: "isc", state: "running", reason: "left over" })?.reason).toBe("");
   });

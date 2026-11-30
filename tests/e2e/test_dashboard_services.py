@@ -3,7 +3,8 @@
 A project that asks for Inter-System and dials a peer nobody answers: its
 line reads Retrying, with the reason, never the green dot the Dashboard drew
 whenever the project enabled it. On a system with Inter-System switched off
-for the whole system, the same project's line reads Off and names that switch.
+for the whole system, the same project's line reads Off, its record naming
+that switch.
 """
 
 from __future__ import annotations
@@ -49,4 +50,4 @@ def test_inter_system_reads_off_when_the_whole_system_has_it_switched_off(server
     line.wait_for(state="visible", timeout=SELECT_TIMEOUT)
 
     expect(line).to_contain_text("Off")
-    expect(line).to_contain_text("Switched off for this whole system")
+    expect(line).to_contain_text("switched off for this whole system in system.json")

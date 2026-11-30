@@ -1,17 +1,13 @@
 /**
  * The Dashboard's Services section: one line for each service beside the
- * project that is switched on, with its state and, when it is not running,
- * why, read from its record through `serviceRecords.ts`.
- *
- * Inter-System also says how many peers and shared patterns the project
- * gives it. A project that asks for Inter-System on a system where it is
- * switched off for the whole system (system.json, `isc.enabled`) gets an Off
- * line saying so, because the project's own switch says on.
+ * project that is switched on, or off with a reason, with its state and, when
+ * it is not running, why, read from its record through `serviceRecords.ts`.
+ * Inter-System also says how many peers and shared patterns the project gives
+ * it.
  */
 import type React from "react";
 import type { ISCConfig } from "../api/types";
 import {
-  serviceLine,
   serviceLines,
   serviceRecordsIn,
   type ServiceLine,
@@ -24,10 +20,6 @@ const TONE_COLOR: Record<ServiceTone, string> = {
   fault: "var(--color-error)",
   off: "var(--text-muted)",
 };
-
-/** Said for Inter-System when the project asks for it and the whole system
- *  has it switched off. */
-const ISC_OFF_FOR_THE_SYSTEM = "Switched off for this whole system in system.json (isc.enabled).";
 
 const sectionTitle: React.CSSProperties = {
   fontSize: "var(--font-size-sm)",
@@ -50,19 +42,6 @@ const quiet: React.CSSProperties = { fontSize: 11, color: "var(--text-muted)", m
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
-/** The lines to draw: every service switched on, and Inter-System when the
- *  project asks for it while the whole system has it off. */
-function linesFor(liveState: Record<string, unknown>, isc: ISCConfig | undefined): ServiceLine[] {
-  const records = serviceRecordsIn(liveState);
-  const lines = serviceLines(records);
-  const iscRecord = records.find((r) => r.name === "isc");
-  if (isc?.enabled === true && iscRecord?.state === "off") {
-    const off = serviceLine({ ...iscRecord, reason: ISC_OFF_FOR_THE_SYSTEM });
-    if (off) lines.unshift(off);
-  }
-  return lines;
 }
 
 function ServiceRow({ line, detail, first }: { line: ServiceLine; detail?: string; first: boolean }) {
@@ -94,7 +73,7 @@ export function DashboardServices({ liveState, isc }: {
   /** The project's Inter-System settings. */
   isc?: ISCConfig;
 }) {
-  const lines = linesFor(liveState, isc);
+  const lines = serviceLines(serviceRecordsIn(liveState));
   if (lines.length === 0) return null;
   const iscDetail = isc
     ? `${plural(isc.peers?.length ?? 0, "manual peer")} · ${plural(isc.shared_state?.length ?? 0, "shared pattern")}`

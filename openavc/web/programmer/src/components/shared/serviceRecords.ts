@@ -8,7 +8,10 @@
  * This file holds what a surface adds: the name a person knows each service
  * by (the words of the setting that switches it on, where there is one), the
  * word for each state, its tone, and which records make a line (every one
- * that is not off, in the server's order). The Dashboard reads it, and the
+ * that is not off, and an off one that says why, in the server's order: the
+ * server gives an off service a reason only when it is asked for and cannot
+ * run, such as Inter-System on a project whose system has it switched off).
+ * The Dashboard reads it, and the
  * cloud service's system page runs this file as it stands to draw the same
  * lines from the last heartbeat, so it imports nothing.
  *
@@ -111,17 +114,18 @@ export function serviceLine(record: ServiceRecord): ServiceLine | null {
   };
 }
 
-/** A line that says the service is switched on. */
-function isOn(line: ServiceLine | null): line is ServiceLine {
-  return line !== null && line.state !== "off";
+/** A line worth drawing: the service is switched on, or it is off and says why. */
+function isShown(line: ServiceLine | null): line is ServiceLine {
+  return line !== null && (line.state !== "off" || line.reason !== "");
 }
 
-/** A line for each service that is switched on, in the server's order: off,
- *  and a name or state this file does not know, make none. */
+/** A line for each service that is switched on, or off with a reason, in the
+ *  server's order: an off one with no reason, and a name or state this file
+ *  does not know, make none. */
 export function serviceLines(records: readonly ServiceRecord[]): ServiceLine[] {
   const byName = new Map<string, ServiceLine>();
   for (const line of records.map(serviceLine)) {
-    if (isOn(line) && !byName.has(line.name)) byName.set(line.name, line);
+    if (isShown(line) && !byName.has(line.name)) byName.set(line.name, line);
   }
   return SERVICE_NAMES.flatMap((name) => byName.get(name) ?? []);
 }
