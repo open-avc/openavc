@@ -263,9 +263,7 @@ class StateWrites:
             self._last_error_writes += 1
         self._write_state({property_name: value}, declared)
         if property_name == "connected":
-            self._published_connected = bool(value)
-            if self._children:
-                self._children_follow_parent(bool(value))
+            self._published(value)
 
     @property
     def reachable(self) -> bool:
@@ -280,6 +278,13 @@ class StateWrites:
         device's key.
         """
         return self._published_connected
+
+    def _published(self, connected: Any) -> None:
+        """A write of ``connected``, through either door: what ``reachable``
+        reads, and every registered child carried with it."""
+        self._published_connected = bool(connected)
+        if self._children:
+            self._children_follow_parent(bool(connected))
 
     @property
     def strict_state(self) -> bool:
@@ -470,9 +475,7 @@ class StateWrites:
         # Same rule as set_state: reachability carries the children with it,
         # whichever door the driver used to write it.
         if "connected" in updates:
-            self._published_connected = bool(updates["connected"])
-            if self._children:
-                self._children_follow_parent(bool(updates["connected"]))
+            self._published(updates["connected"])
 
     def get_state(self, property_name: str) -> Any:
         """Get a state value from this device's namespace."""
