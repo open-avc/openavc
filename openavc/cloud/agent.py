@@ -798,39 +798,53 @@ class CloudAgent:
         send found the connection closed was sequenced first, so the next
         connection replays it; that is True as well.
         """
-        answer = msg_type in ANSWER_TYPES
-        if answer:
-            self._in_flight.answered(payload)
-        if not self._connected or not self._session or not self._ws:
-            return self._in_flight.hold(msg_type, payload) if answer else False
-
-        # Check global and per-type throttle.
-        #
-        # A heartbeat rides through the GLOBAL gate. It is not something the
-        # room wants to say — it is how the cloud knows the room is there, and
-        # the cloud marks a system offline after two minutes without one. So
-        # dropping heartbeats for the backoff tells the portal a working room
-        # is offline, which is the one thing it exists to be right about; a
-        # chatty room throttled repeatedly reaches that in three misses. Same
-        # reasoning as the pong and gap_report bypass in _send_signed. The
-        # per-type heartbeat limit still applies below (the cloud allows 10 a
-        # minute against an interval of one every 30 seconds), so this is a
-        # bypass of the ceiling, not of the bound.
-        global_throttle = self._throttles.get("global")
-        if global_throttle and not global_throttle.is_set() and msg_type != HEARTBEAT:
-            log.debug("Cloud agent: global throttle active, dropping message")
+        if msg_type in ANSWER_TYPES:
+            return await self._send_answer(msg_type, payload)
+        if not self._can_send() or self._throttled(msg_type):
             return False
-        throttle_event = self._throttles.get(msg_type)
-        if throttle_event and not throttle_event.is_set():
-            log.debug(f"Cloud agent: message type {msg_type} is throttled, dropping")
-            return False
+        return await self._send_signed(msg_type, payload)
 
-        if not answer:
-            return await self._send_signed(msg_type, payload)
+    async def _send_answer(self, msg_type: str, payload: dict[str, Any]) -> bool:
+        """A request's answer (``send_message``): held for the next connection
+        when there is none, and True once sequenced, the send's own close
+        included."""
+        self._in_flight.answered(payload)
+        if not self._can_send():
+            return self._in_flight.hold(msg_type, payload)
+        if self._throttled(msg_type):
+            return False
         try:
             return await self._send_signed(msg_type, payload)
         except ConnectionClosed:
             return True
+
+    def _can_send(self) -> bool:
+        """Whether there is a connection and a session to send on."""
+        return bool(self._connected and self._session and self._ws)
+
+    def _throttled(self, msg_type: str) -> bool:
+        """Whether the cloud's throttle drops this message now.
+
+        A heartbeat rides through the GLOBAL gate. It is not something the
+        room wants to say — it is how the cloud knows the room is there, and
+        the cloud marks a system offline after two minutes without one. So
+        dropping heartbeats for the backoff tells the portal a working room
+        is offline, which is the one thing it exists to be right about; a
+        chatty room throttled repeatedly reaches that in three misses. Same
+        reasoning as the pong and gap_report bypass in _send_signed. The
+        per-type heartbeat limit still applies (the cloud allows 10 a minute
+        against an interval of one every 30 seconds), so this is a bypass of
+        the ceiling, not of the bound.
+        """
+        global_throttle = self._throttles.get("global")
+        if global_throttle and not global_throttle.is_set() and msg_type != HEARTBEAT:
+            log.debug("Cloud agent: global throttle active, dropping message")
+            return True
+        throttle_event = self._throttles.get(msg_type)
+        if throttle_event and not throttle_event.is_set():
+            log.debug(f"Cloud agent: message type {msg_type} is throttled, dropping")
+            return True
+        return False
 
     async def _send_held_answers(self) -> None:
         """Send the answers the requests made while there was no connection,

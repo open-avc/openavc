@@ -152,25 +152,32 @@ class InFlight:
         """End every request still running except the one asking, answer
         each that had not answered with ``STOPPED``, and drop what was held."""
         current = asyncio.current_task()
-        ended = [(task, record) for task, record in self._running.items() if task is not current]
-        for task, _record in ended:
-            task.cancel()
-        if ended:
-            _done, still = await asyncio.wait([task for task, _ in ended], timeout=STOP_WAIT_SECONDS)
-            for task in still:
-                log.warning(f"Cloud request {self._running[task].label} did not end when stopped")
-        for _task, record in ended:
-            if not record.answered:
-                log.warning(f"Cloud request {record.label} stopped before it finished")
-                await self._answer(record, STOPPED)
+        ended = {task: record for task, record in self._running.items() if task is not current}
+        await self._end(ended)
+        for record in ended.values():
+            await self._answer(record, STOPPED)
         self._held.clear()
+
+    @staticmethod
+    async def _end(ended: dict[asyncio.Task, _Request]) -> None:
+        """Cancel these requests and wait, a while, for them to end."""
+        if not ended:
+            return
+        for task in ended:
+            task.cancel()
+        _done, still = await asyncio.wait(list(ended), timeout=STOP_WAIT_SECONDS)
+        for task in still:
+            log.warning(f"Cloud request {ended[task].label} did not end when stopped")
 
     async def _answer(self, record: _Request, sentence: str) -> None:
         """Answer a request that did not answer itself, in its own result
-        type, with ``sentence``: an answer record for a ``command_result``."""
+        type, with ``sentence``: an answer record for a ``command_result``.
+        One that answered, or that nothing could match an answer to, is
+        left alone."""
         answer_type = REQUEST_ANSWERS.get(record.msg.get("type", ""))
-        if not answer_type or not record.request_id or record.answered:
+        if record.answered or not (answer_type and record.request_id):
             return
+        log.warning(f"Cloud request {record.label} ended without its answer: {sentence}")
         if answer_type == COMMAND_RESULT:
             payload = build_answer_payload(record.request_id, Answer(False, sentence))
         else:

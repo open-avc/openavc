@@ -292,37 +292,44 @@ class TunnelHandler:
             from openavc.api import cloud_session
             conn.session_secret = cloud_session.open_session(tunnel_id, authorized)
 
+        await self._open(conn, tunnel_data_url, tunnel_token)
+
+    async def _connect(self, conn: TunnelConnection, tunnel_data_url: str, tunnel_token: str) -> None:
+        """Connect the tunnel's data socket, route it, and tell the cloud it is ready."""
+        from urllib.parse import urlencode
+        ws_url = f"{tunnel_data_url}?{urlencode({'token': tunnel_token})}"
+        conn.data_ws = await websockets.connect(
+            ws_url,
+            ping_interval=None,
+            ping_timeout=None,
+            close_timeout=10,
+            # 16 MB ceiling (A46). The previous 1 MB ceiling broke any
+            # upload past ~750 KB after base64 inflation, killing driver
+            # / plugin / asset / theme uploads through a remote tunnel.
+            # 16 MB matches the typical FastAPI/Starlette default on the
+            # cloud receive side and keeps memory bounded.
+            max_size=TUNNEL_DATA_MAX_BYTES,
+            **internet_tls_kwargs(ws_url),
+        )
+
+        self._tunnels[conn.tunnel_id] = conn
+
+        # Start receive loop
+        conn.recv_task = asyncio.create_task(self._data_receive_loop(conn))
+
+        # Send tunnel_ready on main WS
+        from openavc.cloud.protocol import TUNNEL_READY, build_tunnel_ready_payload
+        await self._agent.send_message(
+            TUNNEL_READY, build_tunnel_ready_payload(conn.tunnel_id)
+        )
+
+        log.info(f"Tunnel {conn.tunnel_id} ready")
+
+    async def _open(self, conn: TunnelConnection, tunnel_data_url: str, tunnel_token: str) -> None:
+        """Open the tunnel (``_connect``), undoing what an ending or a failure left."""
+        tunnel_id = conn.tunnel_id
         try:
-            # Connect secondary WebSocket to cloud
-            from urllib.parse import urlencode
-            ws_url = f"{tunnel_data_url}?{urlencode({'token': tunnel_token})}"
-            conn.data_ws = await websockets.connect(
-                ws_url,
-                ping_interval=None,
-                ping_timeout=None,
-                close_timeout=10,
-                # 16 MB ceiling (A46). The previous 1 MB ceiling broke any
-                # upload past ~750 KB after base64 inflation, killing driver
-                # / plugin / asset / theme uploads through a remote tunnel.
-                # 16 MB matches the typical FastAPI/Starlette default on the
-                # cloud receive side and keeps memory bounded.
-                max_size=TUNNEL_DATA_MAX_BYTES,
-                **internet_tls_kwargs(ws_url),
-            )
-
-            self._tunnels[tunnel_id] = conn
-
-            # Start receive loop
-            conn.recv_task = asyncio.create_task(self._data_receive_loop(conn))
-
-            # Send tunnel_ready on main WS
-            from openavc.cloud.protocol import TUNNEL_READY, build_tunnel_ready_payload
-            await self._agent.send_message(
-                TUNNEL_READY, build_tunnel_ready_payload(tunnel_id)
-            )
-
-            log.info(f"Tunnel {tunnel_id} ready")
-
+            await self._connect(conn, tunnel_data_url, tunnel_token)
         except asyncio.CancelledError:
             # Ended while it opened (a tunnel_close, or a stop): the cloud
             # asked for it, or is gone, so nothing is told.
