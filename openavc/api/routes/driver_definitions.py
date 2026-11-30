@@ -41,7 +41,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
 from openavc.api.errors import StructuredApiError
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, endpoint_policy
-from openavc.api.models import DriverDefinitionRequest, DriverFileTextRequest
+from openavc.api.models import DriverDefinitionRequest
 from openavc.api.routes.drivers import (
     admit_or_answer,
     claim_or_answer,
@@ -228,11 +228,12 @@ async def validate_driver_definition_draft(
 
 
 @router.post("/driver-definitions/parse")
-async def parse_driver_file_text(body: DriverFileTextRequest) -> dict[str, Any]:
+async def parse_driver_file_text(text: str = Body(..., embed=True)) -> dict[str, Any]:
     """The definition a driver file's text holds, read as the platform reads it.
 
-    The Driver Builder's import sends the file it was given here instead of
-    parsing it in the browser, so the editor holds what the driver runs as:
+    The Driver Builder's import sends the file it was given here
+    (``{"text": ...}``) instead of parsing it in the browser, so the editor
+    holds what the driver runs as:
     YAML is read by the loader's own call (``definition_from_text``: YAML
     1.1, where a bare on, off, yes or no is a boolean, which the checker then
     says to quote), and a file that is JSON as JSON, since YAML reads a JSON
@@ -244,7 +245,7 @@ async def parse_driver_file_text(body: DriverFileTextRequest) -> dict[str, Any]:
     from openavc.drivers.driver_loader import NotADefinition
 
     try:
-        return {"definition": _imported_definition(body.text)}
+        return {"definition": _imported_definition(text)}
     except NotADefinition as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 

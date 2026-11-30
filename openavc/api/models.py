@@ -174,12 +174,6 @@ class ScriptCreateRequest(BaseModel):
         return v
 
 
-class DriverFileTextRequest(BaseModel):
-    """A driver file's text, as the Driver Builder's import was given it."""
-
-    text: str
-
-
 class DriverDefinitionRequest(BaseModel):
     # The YAML driver schema is intentionally extensible — fields like
     # `discovery`, `device_settings`, `simulator`, `help`, `on_connect`,

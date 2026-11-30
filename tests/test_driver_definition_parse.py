@@ -13,7 +13,6 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from openavc.api.models import DriverFileTextRequest
 from openavc.api.routes import driver_definitions as ROUTES
 
 _YAML = "\n".join([
@@ -31,7 +30,7 @@ _YAML = "\n".join([
 
 
 async def _parsed(text: str) -> dict:
-    return (await ROUTES.parse_driver_file_text(DriverFileTextRequest(text=text)))["definition"]
+    return (await ROUTES.parse_driver_file_text(text=text))["definition"]
 
 
 async def test_a_yaml_file_reads_as_the_loader_reads_it() -> None:
