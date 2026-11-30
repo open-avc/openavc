@@ -82,6 +82,11 @@ ALLOWED = {
     # (enum), so it widens nothing either.
     "openavc.utils.secret_audience",
     "openavc.system_config",
+    # The default cloud, which system_config's defaults take from THE cloud
+    # address rule. Standard library only (urllib.parse); the package's own
+    # __init__ is a docstring.
+    "openavc.cloud",
+    "openavc.cloud.address",
 }
 
 
