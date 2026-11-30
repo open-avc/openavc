@@ -75,8 +75,10 @@ ISSUANCE_WORDS = {
 }
 _CODE_WORD = re.compile(r"^[a-z0-9_]{1,40}$")
 
-# The record's reason while a certificate is wanted and none is good yet.
+# The record's reason while a certificate is wanted and none is good yet:
+# before the cloud connects, and while a request is under way.
 WAITING_FOR_CLOUD = "Waiting for the connection to OpenAVC Cloud to ask for a certificate."
+ASKING_FOR_ONE = "Asking OpenAVC Cloud for a certificate."
 
 
 def issuance_words(code: str) -> str:
@@ -209,14 +211,19 @@ class CertificateManager:
         waiting for the connection to ask for one."""
         if not self.enabled():
             self._say(OFF)
-            return
+        else:
+            self._say_installed_or(WAITING_FOR_CLOUD)
+
+    def _say_installed_or(self, reason: str) -> None:
+        """Running while an installed certificate is still good, else
+        retrying with ``reason``."""
         from openavc import tls
 
         facts = tls.read_cloud_cert_facts(self._syscfg.data_dir)
         if facts and not facts["expired"]:
             self._say(RUNNING)
         else:
-            self._say(RETRYING, WAITING_FOR_CLOUD)
+            self._say(RETRYING, reason)
 
     # --- Public surface (REST endpoints / Settings) ---
 
@@ -567,6 +574,8 @@ class CertificateManager:
             self._say(RUNNING)
         elif status in ("disabled", "unpaired"):
             self._say(OFF)
+        elif status == "requesting":
+            self._say_installed_or(ASKING_FOR_ONE)
 
     def _say(self, state: str, reason: str = "") -> None:
         if self._tell is not None:

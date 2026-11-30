@@ -953,3 +953,28 @@ def test_the_heartbeat_declares_the_records():
     items = {f.name: f for f in services.items}
     assert set(items) == {"name", "state", "reason", "since"}
     assert (items["name"].vocabulary, items["state"].vocabulary) == ("services", "service_states")
+
+
+async def test_a_certificate_being_asked_for_says_so(certificates, state):
+    """Turned on from Settings, or asked for at the connect: the record says
+    a request is under way rather than off or still waiting."""
+    from openavc.cloud.cert_manager import ASKING_FOR_ONE
+
+    await certificates.request_certificate(manual=True)
+    try:
+        assert _record(state, "cloud_certificate") == {"state": RETRYING, "reason": ASKING_FOR_ONE}
+    finally:
+        await certificates.stop()
+
+
+async def test_a_renewal_under_way_keeps_a_good_certificate_running(certificates, state, tmp_path):
+    from openavc import tls
+    from tests.helpers import make_cloud_cert_pem
+
+    cert_pem, key_pem = make_cloud_cert_pem(CERT_LABEL, CERT_ZONE, age_days=70, lifetime_days=90)
+    tls.install_cloud_cert(tmp_path, cert_pem, key_pem)
+    await certificates.request_certificate(manual=True)
+    try:
+        assert _record(state, "cloud_certificate") == {"state": RUNNING, "reason": ""}
+    finally:
+        await certificates.stop()
