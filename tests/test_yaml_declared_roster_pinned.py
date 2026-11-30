@@ -287,7 +287,7 @@ def test_children_registered_while_connected_take_no_offline_mark():
     driver = _driver({"output": _type({"count_from": "outputs"})}, {"outputs": 1})
     driver._register_declared_children()
     assert driver.get_child_state("output", 1)["offline_reason"] == "parent_offline"
-    driver._connected = True
+    driver.set_state("connected", True)
     driver.config["outputs"] = 2
     driver._register_declared_children()
     child = driver.get_child_state("output", 2)

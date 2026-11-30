@@ -61,11 +61,11 @@ class _SlowConnectDriver(BaseDriver):
         if gate is not None:
             await gate.wait()
         self._connected = True
-        self.state.set(f"device.{self.device_id}.connected", True, source="test")
+        self.set_state("connected", True)
 
     async def disconnect(self) -> None:
         self._connected = False
-        self.state.set(f"device.{self.device_id}.connected", False, source="test")
+        self.set_state("connected", False)
 
     async def send_command(self, command, params=None):
         return None
@@ -88,17 +88,32 @@ class _BridgeDriver(_SlowConnectDriver):
         return None
 
 
+class _HeldCapableDriver(_SlowConnectDriver):
+    """Supplies a liveness probe, so a connection of it can be held."""
+
+    DRIVER_INFO = dict(
+        _SlowConnectDriver.DRIVER_INFO,
+        id="acme_slow_probe",
+        name="Acme Slow Probe",
+    )
+
+    async def _liveness_probe(self) -> None:
+        return None
+
+
 @pytest.fixture
 def slow_driver():
     _SlowConnectDriver.gate = None
     _SlowConnectDriver.attempts = []
     register_driver(_SlowConnectDriver)
     register_driver(_BridgeDriver)
+    register_driver(_HeldCapableDriver)
     try:
         yield _SlowConnectDriver
     finally:
         unregister_driver("acme_slow_connect")
         unregister_driver("acme_bringup_bridge")
+        unregister_driver("acme_slow_probe")
         _SlowConnectDriver.gate = None
         _SlowConnectDriver.attempts = []
 
@@ -562,6 +577,36 @@ async def test_a_connect_that_lands_after_the_device_was_replaced_is_discarded(
 
 
 @pytest.mark.asyncio
+async def test_a_discarded_connect_leaves_a_held_replacement_reading_offline(
+    tmp_path, slow_driver
+):
+    """A held connection is up but not announced: its device reads offline
+    until it answers. The key put back after a discarded connect is what the
+    live instance published, not whether its link is open."""
+    eng = _engine(tmp_path, devices=[_dev(1, driver="acme_slow_probe")])
+    try:
+        await eng._sync_devices()
+        stale = eng.devices.get_driver("d1")
+        await eng.devices.update_device("d1", {
+            **_dev(1, name="Renamed", driver="acme_slow_probe"),
+            "config": {"host": "10.0.0.1", "port": 5000},
+        })
+        replacement = eng.devices.get_driver("d1")
+        # The replacement stopped answering and its reconnect is held.
+        await replacement.disconnect()
+        await replacement._connect_declare(True, "tcp")
+        assert (replacement._connected, replacement._held) == (True, True)
+        assert eng.state.get("device.d1.connected") is False
+
+        # The stale bring-up's connect lands, then is discarded.
+        await stale.connect()
+        assert await eng.devices._discard_if_superseded("d1", stale) is False
+        assert eng.state.get("device.d1.connected") is False
+    finally:
+        await _teardown(eng)
+
+
+@pytest.mark.asyncio
 async def test_stopping_the_engine_stops_the_bringup(tmp_path, slow_driver):
     eng = _engine(tmp_path)
     slow_driver.gate = asyncio.Event()
@@ -612,3 +657,4 @@ async def test_the_simulation_redirect_reconnects_devices_concurrently():
 
     # Every reconnect starts before any of them finishes.
     assert order[:5] == [f"start:d{i}" for i in range(1, 6)]
+

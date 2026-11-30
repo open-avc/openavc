@@ -489,7 +489,7 @@ class LivenessWatch:
         """
         waiter = self._answer_waiter
         if waiter is None:
-            return self.get_state("connected") is True
+            return self.reachable
         try:
             if not waiter.done() and self._nothing_asks():
                 await self._announce_held()

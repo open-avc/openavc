@@ -38,7 +38,7 @@ the simulated device from config alone. They differ where their jobs do
 
 ``DeclaredRoster`` is a mixin ``ConfigurableDriver`` inherits, so every name
 stays on the driver object. From its host it needs ``device_id``,
-``_definition``, ``config``, ``_connected``, ``_project_child_entities``,
+``_definition``, ``config``, ``reachable``, ``_project_child_entities``,
 ``get_state`` and the child-entity methods ``BaseDriver`` provides; the host
 calls ``_init_declared_roster()`` in ``__init__`` once its definition is
 final, and ``_build_declared_roster()`` at connect.
@@ -184,9 +184,12 @@ class DeclaredRoster:
 
     def _offline_seed(self, ctype: str) -> dict[str, Any] | None:
         """The mark a child registered while the device is unreachable takes
-        (at construction, or a roster that resized after a drop): it has never
-        been seen. A ``reported`` roster says "empty" for itself."""
-        if not self._connected and not self._child_unknown_presence(ctype)["offline_reason"]:
+        (at construction, a roster that resized after a drop, or one that grew
+        from a reply read while the connection is held): it has never been
+        seen. Reachable is what the children follow (``reachable``), not
+        whether the link is open. A ``reported`` roster says "empty" for
+        itself."""
+        if not self.reachable and not self._child_unknown_presence(ctype)["offline_reason"]:
             return self._child_parent_offline_presence()
         return None
 

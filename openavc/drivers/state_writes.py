@@ -23,6 +23,12 @@ The rules worth knowing before changing anything here:
   does. The platform's own statements pass no declaration and are not judged.
 * Writing ``connected`` carries every registered child entity with it
   (drivers/child_entities.py), whichever of the two doors wrote it.
+* THE reachability read: :attr:`reachable` is the ``connected`` value this
+  driver last published, the one its children follow. It is not the
+  ``connected`` property, which is True on a held connection (up, and not
+  announced until the device answers), nor the state key, which another
+  instance of the same device can write (a bring-up a save superseded).
+  Whether the device counts as reachable for its children asks it.
 * A value reported for a setting the driver marks secret is learned by the
   device's masking before it is stored (:meth:`_learn_reported_secrets`).
 * A write of ``connected`` carries the device's presence word in the same
@@ -158,6 +164,8 @@ class StateWrites:
         # (core/device_away.py ``presence_of``), handed the values about to be
         # written; None without a manager, and then no word is written.
         self._presence: Callable[[Mapping[str, Any]], str] | None = None
+        # The connected value this driver last published (``reachable``).
+        self._published_connected = False
 
         # Initialize state variables from DRIVER_INFO
         self._init_state_variables()
@@ -254,8 +262,24 @@ class StateWrites:
         if property_name == self.LAST_ERROR_PROPERTY:
             self._last_error_writes += 1
         self._write_state({property_name: value}, declared)
-        if property_name == "connected" and self._children:
-            self._children_follow_parent(bool(value))
+        if property_name == "connected":
+            self._published_connected = bool(value)
+            if self._children:
+                self._children_follow_parent(bool(value))
+
+    @property
+    def reachable(self) -> bool:
+        """Whether this device counts as reachable: the ``connected`` value
+        this driver last published, which its children follow.
+
+        False on a held connection, whose link is open (``connected`` the
+        property is True) while the device has not answered yet. Asked by
+        whatever decides on the device's behalf whether it is reachable: a
+        child registered while it is not reads ``parent_offline``, and the
+        device manager restates this after a superseded bring-up wrote the
+        device's key.
+        """
+        return self._published_connected
 
     @property
     def strict_state(self) -> bool:
@@ -445,8 +469,10 @@ class StateWrites:
         self._write_state(updates, declared)
         # Same rule as set_state: reachability carries the children with it,
         # whichever door the driver used to write it.
-        if "connected" in updates and self._children:
-            self._children_follow_parent(bool(updates["connected"]))
+        if "connected" in updates:
+            self._published_connected = bool(updates["connected"])
+            if self._children:
+                self._children_follow_parent(bool(updates["connected"]))
 
     def get_state(self, property_name: str) -> Any:
         """Get a state value from this device's namespace."""

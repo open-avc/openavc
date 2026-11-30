@@ -17,8 +17,10 @@ The rules worth knowing before changing anything here:
   ``offline_detail``. They are statements about the child, never readings off
   it, so registration seeds each one explicitly (``_child_seed``).
 * The platform has one opinion about a child's presence, its parent's
-  reachability. A child under an unreachable parent reads ``parent_offline``,
-  and coming back undoes that code and nothing else (``_children_follow_parent``).
+  reachability: the ``connected`` value the parent last published
+  (``reachable``, drivers/state_writes.py), never whether its link is open. A
+  child under an unreachable parent reads ``parent_offline``, and coming back
+  undoes that code and nothing else (``_children_follow_parent``).
   The code is the platform's alone: every door a driver writes a child through
   passes ``normalize_child_fault_claim``, which drops a driver's claim of it.
 * A write to a child that was never registered is skipped and reported, never

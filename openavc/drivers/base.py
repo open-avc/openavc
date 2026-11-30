@@ -620,7 +620,7 @@ class BaseDriver(
         the device, so it runs as a task of this connection, and only while
         the device is connected, as that button asks (the next connect builds
         them otherwise)."""
-        if self.get_state("connected"):
+        if self.reachable:
             self.spawn_task(self._refresh_children_after_config_change())
 
     async def _refresh_children_after_config_change(self) -> None:
