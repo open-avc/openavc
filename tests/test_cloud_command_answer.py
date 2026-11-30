@@ -204,3 +204,60 @@ def test_the_line_is_the_one_send_command_writes(case):
     ``commandResultText`` test too."""
     assert command_sent_text(case["label"], case["result"]) == case["text"]
 
+
+# --- a request that failed in a way nothing worded ---------------------------
+
+#: What every request answers when it raised something nothing worded.
+NOT_FINISHED = "This system could not finish the request. The Programmer's Log has the details."
+
+
+def _plain_handler(**kwargs: Any) -> tuple[CommandHandler, AsyncMock]:
+    agent = MagicMock()
+    agent.send_message = AsyncMock()
+    devices = MagicMock()
+    events = MagicMock()
+    events.emit = AsyncMock()
+    return CommandHandler(agent, devices, events, **kwargs), agent.send_message
+
+
+async def test_a_request_that_raised_is_answered_in_words_not_the_exceptions_text():
+    handler, send = _plain_handler()
+    handler._handle_restart = AsyncMock(side_effect=RuntimeError(PRIVATE))
+    await handler.handle({"type": "restart", "payload": {"request_id": "r1"}})
+    payload = send.await_args.args[1]
+    assert payload["success"] is False
+    assert payload["error"] == NOT_FINISHED
+    assert PRIVATE not in json.dumps(payload)
+
+
+async def test_a_diagnostic_that_raised_is_answered_in_words(monkeypatch):
+    from openavc.cloud import command_handler
+
+    async def boom(target, params):
+        raise RuntimeError(PRIVATE)
+
+    monkeypatch.setattr(command_handler, "_diagnostic_dns_lookup", boom)
+    handler, send = _plain_handler()
+    await handler._handle_diagnostic(
+        {"action": "dns_lookup", "target": "lobby.example"}, "r1", "someone",
+    )
+    payload = send.await_args.args[1]
+    assert payload["error"] == NOT_FINISHED
+    assert PRIVATE not in json.dumps(payload)
+
+
+async def test_a_project_read_that_raised_is_answered_in_words():
+    handler, send = _plain_handler(read_fn=AsyncMock(side_effect=RuntimeError(PRIVATE)))
+    await handler._handle_get_project({}, "r1", "someone")
+    payload = send.await_args.args[1]
+    assert payload["success"] is False
+    assert payload["error"] == NOT_FINISHED
+
+
+async def test_a_command_list_that_raised_is_answered_in_words():
+    handler, send = _plain_handler()
+    handler._devices.list_devices.side_effect = RuntimeError(PRIVATE)
+    await handler._handle_get_device_commands({}, "r1", "someone")
+    payload = send.await_args.args[1]
+    assert payload["success"] is False
+    assert payload["error"] == NOT_FINISHED

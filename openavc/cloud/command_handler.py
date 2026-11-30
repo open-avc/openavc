@@ -43,6 +43,12 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 
+#: What a request answers when it raised something nothing worded. The cloud
+#: keeps the answer and shows it, so it is never the exception's own text,
+#: which can hold a path or a value on this system; the cause is in the log.
+NOT_FINISHED = "This system could not finish the request. The Programmer's Log has the details."
+
+
 #: Why a push was not applied when it failed before the project was handed
 #: to the running system, for a cause ``describe_change_failure`` does not
 #: word (a backup that could not be saved it does). The cause is in the
@@ -234,10 +240,10 @@ class CommandHandler:
                 await self._handle_get_device_commands(payload, request_id, actor)
             else:
                 await self._send_result(request_id, False, error=f"Unknown command type: {msg_type}")
-        except Exception as e:
+        except Exception:
             # Catch-all: isolates command processing errors; reports failure to cloud
             log.exception(f"Command handler: error processing {msg_type}")
-            await self._send_result(request_id, False, error=str(e))
+            await self._send_result(request_id, False, error=NOT_FINISHED)
 
     async def _handle_device_command(
         self, payload: dict[str, Any], request_id: str, actor: str
@@ -412,9 +418,9 @@ class CommandHandler:
                 )
                 return
             await self._send_diagnostic_result(request_id, True, result=result)
-        except Exception as e:
+        except Exception:
             log.exception("Diagnostic %s failed", action)
-            await self._send_diagnostic_result(request_id, False, error=str(e))
+            await self._send_diagnostic_result(request_id, False, error=NOT_FINISHED)
 
     async def _held_port_guard(self) -> "PortGuard":
         """The ports connected project devices' drivers hold, which
@@ -641,9 +647,9 @@ class CommandHandler:
         except FileNotFoundError:
             await self._send_project_data(request_id, error="Project file not found")
             return
-        except Exception as e:
+        except Exception:
             log.exception("Error reading project file")
-            await self._send_project_data(request_id, error=str(e))
+            await self._send_project_data(request_id, error=NOT_FINISHED)
             return
 
         # The reply must fit the 1 MB wire cap or the cloud drops it and
@@ -705,11 +711,11 @@ class CommandHandler:
                 DEVICE_COMMANDS_DATA,
                 build_device_commands_data_payload(request_id, True, devices=result_devices),
             )
-        except Exception as e:
+        except Exception:
             log.exception("Error getting device commands")
             await self._agent.send_message(
                 DEVICE_COMMANDS_DATA,
-                build_device_commands_data_payload(request_id, False, error=str(e)),
+                build_device_commands_data_payload(request_id, False, error=NOT_FINISHED),
             )
 
     async def _send_result(
