@@ -261,3 +261,135 @@ async def test_the_mesh_reads_running_once_it_starts(state, events, monkeypatch)
         assert _record(state, "isc") == {"state": RUNNING, "reason": ""}
     finally:
         await manager.stop()
+
+
+# --- The cloud agent's connection ---------------------------------------------
+
+
+def _agent(state):
+    """A cloud agent that tells the ``cloud_agent`` record, with nothing
+    behind it: each test sets what its connection does."""
+    from openavc.cloud.agent import CloudAgent
+
+    agent = CloudAgent.__new__(CloudAgent)
+    agent._running = True
+    agent._stopping = False
+    agent._connected = False
+    agent._disconnect_time = None
+    agent._reconnect_count = 0
+    agent._stop_reason = ""
+    agent._stop_detail = ""
+    agent._enabled_capabilities = []
+    agent._endpoint = "wss://cloud.example.test/agent/v1"
+    agent.state = state
+    agent.set_service_record(ServiceRecord(state, "cloud_agent").mark)
+    return agent
+
+
+async def _first_failure(agent, monkeypatch, cause: BaseException | None) -> None:
+    """Run the connection loop until its first failed try has been told:
+    the connection raises ``cause``, or ends on its own when None."""
+    from openavc.cloud import agent as agent_module
+
+    async def connect() -> None:
+        if cause is not None:
+            raise cause
+
+    async def unpair() -> None:
+        return None
+
+    async def sleep(delay, *a, **k):
+        agent._running = False
+
+    agent._connect_and_run = connect
+    agent._unpair_refused_key = unpair
+    monkeypatch.setattr(agent_module.asyncio, "sleep", sleep)
+    await asyncio.wait_for(agent._connection_loop(), timeout=5)
+
+
+def _refusal(reason: str):
+    from openavc.cloud.handshake import HandshakeError
+
+    return HandshakeError("refused", reason=reason, detail_versions=[9])
+
+
+@pytest.mark.parametrize("cause, words", [
+    (OSError("Name or service not known"), "Cannot reach OpenAVC Cloud."),
+    (None, "Lost the connection to OpenAVC Cloud."),
+    (_refusal("timestamp_expired"),
+     "OpenAVC Cloud refused this system's clock, which is too far from the right time. "
+     "Set the clock, or turn on network time."),
+    (_refusal("unexpected_message"), "OpenAVC Cloud refused the connection."),
+    (RuntimeError("boom"),
+     "The connection to OpenAVC Cloud stopped on an error. The server log has the details."),
+], ids=["unreachable", "closed", "clock", "refused", "error"])
+async def test_a_connection_that_failed_says_why(state, monkeypatch, cause, words):
+    agent = _agent(state)
+    await _first_failure(agent, monkeypatch, cause)
+    assert _record(state, "cloud_agent") == {"state": RETRYING, "reason": words}
+
+
+async def test_a_lost_session_reads_as_a_lost_connection(state, monkeypatch):
+    from openavc.cloud.session import SessionInvalid
+
+    agent = _agent(state)
+    await _first_failure(agent, monkeypatch, SessionInvalid("rotated"))
+    assert _record(state, "cloud_agent") == {
+        "state": RETRYING, "reason": "Lost the connection to OpenAVC Cloud.",
+    }
+
+
+async def test_a_protocol_the_cloud_does_not_speak_gives_up_in_its_stop_words(state, monkeypatch):
+    from openavc.cloud.config import stop_sentence
+    from openavc.cloud.protocol import SUPPORTED_PROTOCOL_VERSIONS
+    from openavc.core.supervision import GIVEN_UP
+
+    agent = _agent(state)
+    await _first_failure(agent, monkeypatch, _refusal("version_mismatch"))
+    words = stop_sentence("version_mismatch", supported=SUPPORTED_PROTOCOL_VERSIONS, required=[9])
+    assert _record(state, "cloud_agent") == {"state": GIVEN_UP, "reason": words}
+    assert agent._stop_detail == words
+
+
+async def test_a_refused_key_gives_up_in_the_unpaired_words(state, monkeypatch):
+    from openavc.cloud.config import KEY_REFUSED, UNPAIRED_WORDS
+    from openavc.cloud.protocol import FATAL_REFUSAL_REASONS
+    from openavc.core.supervision import GIVEN_UP
+
+    agent = _agent(state)
+    await _first_failure(agent, monkeypatch, _refusal(sorted(FATAL_REFUSAL_REASONS)[0]))
+    assert _record(state, "cloud_agent") == {
+        "state": GIVEN_UP, "reason": UNPAIRED_WORDS[KEY_REFUSED].sentence,
+    }
+
+
+async def test_an_address_that_is_not_encrypted_gives_up_at_the_start(state):
+    from openavc.cloud.config import stop_sentence
+    from openavc.core.supervision import GIVEN_UP
+
+    agent = _agent(state)
+    agent._endpoint = "ws://cloud.example.test/agent/v1"
+    agent._system_key = b"k" * 64
+    await agent.connect()
+    assert _record(state, "cloud_agent") == {
+        "state": GIVEN_UP,
+        "reason": stop_sentence("insecure_endpoint", endpoint=agent._endpoint),
+    }
+
+
+async def test_the_agent_reads_connecting_until_its_first_try_ends(state, monkeypatch):
+    from openavc.cloud import agent as agent_module
+    from openavc.cloud.config import CONNECTING_SENTENCE
+
+    agent = _agent(state)
+    agent._system_key = b"k" * 64
+    started = []
+
+    async def loop(self):
+        started.append(True)
+
+    monkeypatch.setattr(agent_module.CloudAgent, "_connection_loop", loop)
+    await agent.connect()
+    await agent._connection_loop_task
+    assert started
+    assert _record(state, "cloud_agent") == {"state": RETRYING, "reason": CONNECTING_SENTENCE}

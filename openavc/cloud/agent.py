@@ -22,7 +22,10 @@ import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
 from openavc.cloud.address import endpoint_is_encrypted
-from openavc.cloud.config import KEY_REFUSED, pairing_lock, stop_sentence, system_key_bytes
+from openavc.cloud.config import (
+    CONNECTING_SENTENCE, KEY_REFUSED, UNPAIRED_WORDS, pairing_lock, stop_sentence,
+    system_key_bytes,
+)
 from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.protocol import (
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
@@ -44,7 +47,7 @@ from openavc.cloud.protocol import (
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.unpair import unpair
 from openavc.cloud.sequencer import Sequencer
-from openavc.core.supervision import Fault, Schedule, Supervisor
+from openavc.core.supervision import GIVEN_UP, RETRYING, Fault, Listener, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_tls_kwargs
 from openavc.version import __version__
@@ -67,6 +70,19 @@ class InsecureEndpoint(Exception):
     """The address the agent was about to connect to is not encrypted."""
 
 
+#: Why the connection is not up, by what ended its last try, in words for the
+#: integrator (the service record, core/runtime_services.py). A refusal no
+#: retry can win says its stop's own words instead (``_trouble_with``).
+_UNREACHABLE = "Cannot reach OpenAVC Cloud."
+_LOST = "Lost the connection to OpenAVC Cloud."
+_CLOCK_OFF = (
+    "OpenAVC Cloud refused this system's clock, which is too far from the right "
+    "time. Set the clock, or turn on network time."
+)
+_REFUSED = "OpenAVC Cloud refused the connection."
+_FAILED = "The connection to OpenAVC Cloud stopped on an error. The server log has the details."
+
+
 def _cloud_fault(cause: object) -> Fault:
     """The connection's fault class (core/supervision.py): a refusal no
     retry can win is permanent, and the first one ends the run (the cloud no
@@ -79,6 +95,14 @@ def _cloud_fault(cause: object) -> Fault:
     ):
         return Fault.PERMANENT
     return Fault.TRANSIENT
+
+
+def _version_facts(cause: HandshakeError) -> dict[str, Any]:
+    """What the version-mismatch stop's sentence is filled in with."""
+    return {
+        "supported": SUPPORTED_PROTOCOL_VERSIONS,
+        "required": cause.detail_versions or "a newer version",
+    }
 
 # How long the agent tolerates total downstream silence before declaring the
 # connection dead and reconnecting. Under traffic the cloud acks every ~5s;
@@ -157,6 +181,9 @@ class CloudAgent:
     4. stop() — graceful shutdown
     """
 
+    # Who hears how the connection is (set_service_record); none until set.
+    _tell: Listener | None = None
+
     def __init__(
         self,
         state: StateStore,
@@ -233,7 +260,7 @@ class CloudAgent:
 
         # Reconnection: the run's supervisor (its schedule, fault class and
         # give-up); each run of the connection loop starts its own.
-        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault)
+        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault, tell=self._tell)
         self._disconnect_time: str | None = None
         self._reconnect_count = 0
 
@@ -305,6 +332,7 @@ class CloudAgent:
 
         self._running = True
         self._stopping = False
+        self._say(RETRYING, CONNECTING_SENTENCE)
         log.info(f"Cloud agent: connecting to {self._endpoint}")
 
         # Start the connection loop as a background task. Keep the handle so
@@ -424,6 +452,7 @@ class CloudAgent:
         self._stop_detail = detail
         self.state.set("system.cloud.status", reason, source="cloud")
         self.state.set("system.cloud.status_detail", detail, source="cloud")
+        self._say(GIVEN_UP, detail)
         self._apply_upgrade_notice(None)
 
     async def _unpair_refused_key(self) -> None:
@@ -442,7 +471,7 @@ class CloudAgent:
         """Connect, and connect again on the run's supervisor
         (core/supervision.py) until a refusal no retry can win ends it
         (``_cloud_fault``)."""
-        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault)
+        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault, tell=self._tell)
         while self._running and not self._stopping:
             try:
                 cause = await self._one_connection()
@@ -452,7 +481,7 @@ class CloudAgent:
             if not self._running or self._stopping:
                 return
 
-            wait = self._reconnect.failed(cause)
+            wait = self._reconnect.failed(cause, self._trouble_with(cause))
             if wait is None:
                 await self._stop_for(cause)
                 return
@@ -513,12 +542,31 @@ class CloudAgent:
             # minutes forever with nothing to show the operator. Stop, and
             # name the fix: updating this instance is a person's action, not
             # something to wait out.
-            self._give_up(
-                "version_mismatch",
-                supported=SUPPORTED_PROTOCOL_VERSIONS,
-                required=cause.detail_versions or "a newer version",
-            )
+            self._give_up("version_mismatch", **_version_facts(cause))
             log.error(f"Cloud agent: {self._stop_detail} Stopping.")
+
+    def _trouble_with(self, cause: object) -> str:
+        """Why the connection is not up after ``cause``, in words for the
+        integrator: a refusal no retry can win in the words its stop shows,
+        anything else as what went wrong."""
+        if isinstance(cause, InsecureEndpoint):
+            return stop_sentence("insecure_endpoint", endpoint=self._endpoint)
+        if isinstance(cause, HandshakeError):
+            if cause.reason in FATAL_REFUSAL_REASONS:
+                return UNPAIRED_WORDS[KEY_REFUSED].sentence
+            if cause.reason == "version_mismatch":
+                return stop_sentence("version_mismatch", **_version_facts(cause))
+            return _CLOCK_OFF if cause.reason == "timestamp_expired" else _REFUSED
+        if cause is Fault.TRANSIENT or isinstance(cause, (ConnectionClosed, SessionInvalid)):
+            return _LOST
+        if isinstance(cause, (OSError, InvalidURI, InvalidHandshake)):
+            return _UNREACHABLE
+        return _FAILED
+
+    def _say(self, state: str, reason: str) -> None:
+        """Tell the service record how the connection is (set_service_record)."""
+        if self._tell is not None:
+            self._tell(state, reason)
 
     async def _connect_and_run(self) -> None:
         """Single connection attempt: connect, handshake, run."""
@@ -1334,6 +1382,12 @@ class CloudAgent:
     def set_help_requests(self, help_requests: Any) -> None:
         """Wire the help-request subsystem, so an acknowledgement reaches the room."""
         self._help_requests = help_requests
+
+    def set_service_record(self, tell: Listener) -> None:
+        """Who hears how the connection is: running, retrying (with why), or
+        given up (with its stop's words)."""
+        self._tell = tell
+        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault, tell=tell)
 
     def set_unpaired_hook(self, hook: Callable[[CloudAgent], None]) -> None:
         """Called with this agent when its pairing is let go (unpair)."""

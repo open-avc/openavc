@@ -108,7 +108,8 @@ UNPAIRED_WORDS: dict[str, StopReason] = {
 
 _CONNECTED_LABEL = "Connected"
 _CONNECTING_LABEL = "Disconnected"
-_CONNECTING_SENTENCE = (
+# Also the cloud agent's service record while it connects (cloud/agent.py).
+CONNECTING_SENTENCE = (
     "This system is trying to reach the cloud and reconnects on its own once "
     "the cloud answers."
 )
@@ -249,7 +250,7 @@ def _agent_pairing(status: dict[str, Any]) -> PairingState:
         return PairingState(
             STOPPED, STOP_REASONS[reason].label, status.get("stop_detail") or "", reason, **ids,
         )
-    return PairingState(CONNECTING, _CONNECTING_LABEL, _CONNECTING_SENTENCE, **ids)
+    return PairingState(CONNECTING, _CONNECTING_LABEL, CONNECTING_SENTENCE, **ids)
 
 
 def _not_paired() -> PairingState:
