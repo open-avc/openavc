@@ -3,15 +3,16 @@
  * write on the device itself (an input name, a volume, a network option), each
  * changed in place.
  *
- * A value is checked against the setting's definition before it is sent
- * (validateSettingValue), never coerced: a blank or mistyped number is refused
- * rather than written to the hardware as 0, and a Yes / No or a choice starts
- * on the option its list shows. A value queued for the device that
- * has not landed is marked pending, as the server's queue holds it; the server
- * sends it again on the next connection. The list and the queue are read again
- * every five seconds and a second after a save, and the value shown is the
- * live one when the device reports it. A setting the driver marks secret (a
- * login) reads masked and is edited in a password box; it is never queued.
+ * A value is read the way the server reads it before it is sent
+ * (readSettingValue, which the Device Setup dialog asks too): a blank or
+ * mistyped number is refused rather than written to the hardware as 0, and a
+ * Yes / No or a choice starts on the option its list shows. A value queued for
+ * the device that has not landed is marked pending, as the server's queue
+ * holds it; the server sends it again on the next connection. The list and the
+ * queue are read again every five seconds and a second after a save, and the
+ * value shown is the live one when the device reports it. A setting the driver
+ * marks secret (a login) reads masked and is edited in a password box; it is
+ * never queued.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Settings, X } from "lucide-react";
@@ -21,9 +22,9 @@ import type { DeviceSettingValue } from "../../api/types";
 import { BooleanOptions } from "../../components/shared/BooleanOptions";
 import { normalizeOptionList, settingValueText } from "../../components/shared/paramOptions";
 import { isSecretSetting } from "../../components/shared/secretSetting";
-import { settingStartText } from "../../components/shared/settingValue";
+import { readSettingValue, settingStartText } from "../../components/shared/settingValue";
+import { isNumericType } from "../../components/shared/valueTypeTraits";
 import { useConnectionStore } from "../../store/connectionStore";
-import { validateSettingValue } from "./deviceUtils";
 import { sectionTitleStyle, surfaceStyle } from "./deviceSectionStyles";
 
 type SaveResult = { key: string; success: boolean; error?: string };
@@ -109,13 +110,13 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
     setSaving(key);
     setSaveResult(null);
     try {
-      const validated = validateSettingValue(settings[key], editValue);
-      if (!validated.ok) {
-        setSaveResult({ key, success: false, error: validated.error });
+      const reading = readSettingValue(settings[key], editValue);
+      if (!reading.ok) {
+        setSaveResult({ key, success: false, error: reading.error });
         setSaving(null);
         return;
       }
-      await api.setDeviceSetting(deviceId, key, validated.value);
+      await api.setDeviceSetting(deviceId, key, reading.value);
       setSaveResult({ key, success: true });
       setEditingKey(null);
       reloadSoon();
@@ -333,7 +334,6 @@ function settingEditor(def: DeviceSettingValue | undefined, secret: boolean, { v
   );
 }
 
-const NUMBER_TYPES = new Set(["integer", "number", "float"]);
 const selectStyle = { fontSize: "var(--font-size-sm)", padding: "2px 6px" } as const;
 
 type InputProps = {
@@ -378,7 +378,7 @@ function boxAttributes(def: DeviceSettingValue | undefined, fieldType: string, s
   const max = def?.max;
   const ranged = min !== undefined && max !== undefined;
   return {
-    type: secret ? "password" : NUMBER_TYPES.has(fieldType) ? "number" : "text",
+    type: secret ? "password" : isNumericType(fieldType) ? "number" : "text",
     autoComplete: secret ? "new-password" : undefined,
     min,
     max,

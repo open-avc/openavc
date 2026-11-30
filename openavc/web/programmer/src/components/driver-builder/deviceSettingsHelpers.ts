@@ -1,6 +1,7 @@
-// Pure logic for the Device Settings editor + setup dialog, split out so it can
-// be unit tested without React (see test_device_settings_helpers.py). Keep this
-// file free of React/DOM imports.
+// Pure logic for the Device Settings editor, split out so it can be unit
+// tested without React (see test_device_settings_helpers.py). Keep this file
+// free of React/DOM imports. A setting's value as a person enters it is read
+// by components/shared/settingValue.ts.
 import type { DriverDeviceSettingDef } from "../../api/types";
 import { normalizeOptionList } from "../shared/paramOptions";
 import { BOOLEAN_OPTIONS } from "../shared/booleanWords";
@@ -98,61 +99,6 @@ export function oscWriteOmitsValue(write: WriteDef | undefined): boolean {
 
 /** OSC type tags that carry no value (true/false/nil) — their value input is N/A. */
 export const OSC_VALUELESS_TAGS = new Set(["T", "F", "N"]);
-
-export interface SettingValueCheck {
-  ok: boolean;
-  error?: string;
-}
-
-/**
- * Validate a raw string value entered for a setting against the def's type and
- * its min/max (numeric) / regex (string) constraints. Empty is allowed (the
- * field isn't required here); enum membership is enforced by the select.
- */
-export function validateSettingValue(
-  raw: string,
-  def: Pick<DriverDeviceSettingDef, "type" | "min" | "max" | "regex"> | undefined,
-): SettingValueCheck {
-  if (!def) return { ok: true };
-  const type = def.type ?? "string";
-
-  if (raw === "") {
-    // A numeric setting can't be pushed blank — it would silently coerce to 0
-    // (e.g. a cleared port/channel/gain field). Require a value. String /
-    // password / enum settings may legitimately be left blank.
-    if (type === "integer" || type === "number" || type === "float") {
-      return { ok: false, error: "Enter a value." };
-    }
-    return { ok: true };
-  }
-
-  if (type === "integer" || type === "number" || type === "float") {
-    const n = type === "integer" ? parseInt(raw, 10) : parseFloat(raw);
-    if (!Number.isFinite(n)) {
-      return { ok: false, error: `Must be ${type === "integer" ? "a whole number" : "a number"}.` };
-    }
-    if (def.min !== undefined && n < def.min) {
-      return { ok: false, error: `Must be at least ${def.min}.` };
-    }
-    if (def.max !== undefined && n > def.max) {
-      return { ok: false, error: `Must be at most ${def.max}.` };
-    }
-    return { ok: true };
-  }
-
-  if (typeof def.regex === "string" && def.regex) {
-    let re: RegExp;
-    try {
-      re = new RegExp(def.regex);
-    } catch {
-      return { ok: true }; // a malformed author regex shouldn't block the user
-    }
-    if (!re.test(raw)) {
-      return { ok: false, error: "Doesn't match the required format." };
-    }
-  }
-  return { ok: true };
-}
 
 // ── Wire value map (a setting's `map`) ──
 

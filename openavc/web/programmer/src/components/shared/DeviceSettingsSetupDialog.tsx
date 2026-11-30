@@ -3,12 +3,12 @@ import * as api from "../../api/restClient";
 import { ApiError, parseApiError } from "../../api/errors";
 import { syncDeviceFromServer } from "../../store/projectStore";
 import type { DriverInfo } from "../../api/types";
-import { validateSettingValue } from "../driver-builder/deviceSettingsHelpers";
 import { Modal } from "./Modal";
 import { normalizeOptionList } from "./paramOptions";
 import { BooleanOptions } from "./BooleanOptions";
 import { isSecretSetting } from "./secretSetting";
-import { settingStartText } from "./settingValue";
+import { readSettingValue, settingStartText } from "./settingValue";
+import { isNumericType } from "./valueTypeTraits";
 
 /** A login is never queued for a device that is not connected: the server
  *  refuses one, so the queue (saved with the project) never holds it. */
@@ -31,6 +31,23 @@ function finishAfter(results: Record<string, SettingResult>): "failed" | "stay" 
   if (all.some((r) => !r.success && !r.pending && !r.notQueued)) return "failed";
   if (all.some((r) => r.notQueued)) return "stay";
   return all.some((r) => r.pending) ? "linger" : "close";
+}
+
+/** Each setup setting's value as the server reads it (readSettingValue), or,
+ *  when any is refused, what to enter instead for each one refused. */
+function readSetupValues(
+  setupKeys: string[],
+  deviceSettings: NonNullable<DriverInfo["device_settings"]>,
+  values: Record<string, string>,
+): { ok: true; toWrite: Record<string, unknown> } | { ok: false; refused: Record<string, SettingResult> } {
+  const toWrite: Record<string, unknown> = {};
+  const refused: Record<string, SettingResult> = {};
+  for (const key of setupKeys) {
+    const reading = readSettingValue(deviceSettings[key], values[key] ?? "");
+    if (reading.ok) toWrite[key] = reading.value;
+    else refused[key] = { success: false, error: reading.error };
+  }
+  return Object.keys(refused).length > 0 ? { ok: false, refused } : { ok: true, toWrite };
 }
 
 /** Generate a non-clashing default value for a unique device setting. */
@@ -93,50 +110,30 @@ export function DeviceSettingsSetupDialog({
   }
 
   const handleApply = async () => {
-    // Enforce the driver-declared min/max (numeric) and regex (string)
-    // constraints before pushing anything to hardware.
-    const validationResults: Record<string, { success: boolean; error?: string }> = {};
-    let anyInvalid = false;
-    for (const key of setupKeys) {
-      const check = validateSettingValue(values[key] ?? "", deviceSettings[key]);
-      if (!check.ok) {
-        validationResults[key] = { success: false, error: check.error };
-        anyInvalid = true;
-      }
-    }
-    if (anyInvalid) {
-      setResults(validationResults);
+    // Every value is read before any is written to the hardware.
+    const read = readSetupValues(setupKeys, deviceSettings, values);
+    if (!read.ok) {
+      setResults(read.refused);
       setError("Fix the highlighted values before continuing.");
       return;
     }
+    const { toWrite } = read;
 
     setSaving(true);
     setError("");
     const newResults: Record<string, SettingResult> = {};
 
-    // Coerce all values first
-    const coercedValues: Record<string, unknown> = {};
-    for (const key of setupKeys) {
-      const def = deviceSettings[key];
-      const fieldType = String(def?.type ?? "string");
-      let coerced: unknown = values[key];
-      if (fieldType === "integer") coerced = parseInt(values[key], 10) || 0;
-      else if (fieldType === "number") coerced = parseFloat(values[key]) || 0;
-      else if (fieldType === "boolean") coerced = values[key] === "true";
-      coercedValues[key] = coerced;
-    }
-
     // Try to push each setting immediately
     const failedSettings: Record<string, unknown> = {};
     for (const key of setupKeys) {
       try {
-        await api.setDeviceSetting(deviceId, key, coercedValues[key]);
+        await api.setDeviceSetting(deviceId, key, toWrite[key]);
         newResults[key] = { success: true };
       } catch (e) {
         // 503 = "device not connected": stash the value to push once it's back
         // online (see storePendingSettings below), rather than reporting a fail.
         newResults[key] = failedWriteResult(e, key, deviceSettings[key]);
-        if (newResults[key].pending) failedSettings[key] = coercedValues[key];
+        if (newResults[key].pending) failedSettings[key] = toWrite[key];
       }
     }
 
@@ -246,23 +243,9 @@ export function DeviceSettingsSetupDialog({
                 <input
                   value={values[key] ?? ""}
                   onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                  type={
-                    isSecretSetting(key, def)
-                      ? "password"
-                      : fieldType === "integer" || fieldType === "number"
-                        ? "number"
-                        : "text"
-                  }
-                  min={
-                    (fieldType === "integer" || fieldType === "number") && def?.min !== undefined
-                      ? def.min
-                      : undefined
-                  }
-                  max={
-                    (fieldType === "integer" || fieldType === "number") && def?.max !== undefined
-                      ? def.max
-                      : undefined
-                  }
+                  type={isSecretSetting(key, def) ? "password" : isNumericType(fieldType) ? "number" : "text"}
+                  min={isNumericType(fieldType) ? def?.min : undefined}
+                  max={isNumericType(fieldType) ? def?.max : undefined}
                   pattern={fieldType === "string" && def?.regex ? def.regex : undefined}
                   autoComplete="new-password"
                   style={{ width: "100%" }}

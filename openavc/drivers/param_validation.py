@@ -206,8 +206,10 @@ def validate_device_setting_value(key: str, sdef: Any, value: Any) -> Any:
     """Validate + coerce one device-setting write against its declared schema.
 
     Returns the coerced value; raises :class:`DeviceSettingValueError` with a
-    user-facing message. Mirrors the IDE editor's rules so no caller can push
-    past them: boolean → a real bool (a word or number that means true or
+    user-facing message. This is the rule; the Programmer reads a value the
+    same way before it sends one (``settingValue.ts``, which the setup dialog
+    and the device page ask), held to this by
+    ``tests/fixtures/setting_value_cases.json``: boolean → a real bool (a word or number that means true or
     false, ``drivers/truth_words``, for REST callers), integer/number → numeric honoring ``min``/``max``, declared
     ``values`` → membership, accepting a {value, label} entry's
     label and normalizing to the wire value (settings are persisted device config — there is

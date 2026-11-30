@@ -321,8 +321,10 @@ describe("changing a setting", () => {
 });
 
 describe("what a setting's edit writes", () => {
+  // The setup dialog reads a value the same way, and both the way the server does.
   const MORE = {
     ...SETTINGS,
+    room_code: { label: "Room Code", type: "string", regex: "\\d+", state_key: "room_code", current_value: null },
     standby: { label: "Standby", type: "boolean", state_key: "standby", current_value: null },
     output: {
       label: "Output", type: "enum", state_key: "output", current_value: null,
@@ -333,6 +335,33 @@ describe("what a setting's edit writes", () => {
 
   beforeEach(() => {
     mocks.getDeviceSettings.mockResolvedValue({ settings: MORE });
+  });
+
+  function textBox(): HTMLInputElement {
+    return screen.getAllByRole("textbox").find((el) => el.dataset.testid !== "device-filter") as HTMLInputElement;
+  }
+
+  it("writes 1e3 as a thousand and refuses a fraction", async () => {
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Volume"));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "2.5" } });
+    fireEvent.click(screen.getByTitle("Save"));
+    expect(await screen.findByText("Error: Enter a whole number.")).toBeTruthy();
+    expect(mocks.setDeviceSetting).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1e1" } });
+    fireEvent.click(screen.getByTitle("Save"));
+    await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "volume", 10));
+  });
+
+  it("holds text to its whole format", async () => {
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Room Code"));
+    fireEvent.change(textBox(), { target: { value: "abc123" } });
+    fireEvent.click(screen.getByTitle("Save"));
+    expect(await screen.findByText("Error: Doesn't match the required format (\\d+).")).toBeTruthy();
+    expect(mocks.setDeviceSetting).not.toHaveBeenCalled();
   });
 
   it("starts an unset Yes / No on No, and writes false", async () => {

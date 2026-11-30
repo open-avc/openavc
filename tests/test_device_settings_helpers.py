@@ -1,7 +1,7 @@
-"""Regression tests for the Device Settings editor/setup helpers
+"""Regression tests for the Device Settings editor's helpers
 (deviceSettingsHelpers.ts).
 
-The editor + setup dialog are React with no jsdom-loadable entry point, so these
+The editor is React with no jsdom-loadable entry point, so these
 exercise the pure helpers by bundling deviceSettingsHelpers.ts on the fly with
 the esbuild already in openavc/web/programmer/node_modules and asserting on the results.
 Like the other frontend-logic suites it skips when the Node toolchain or esbuild
@@ -11,8 +11,10 @@ Covers the audit findings fixed in the DeviceSettingsEditor.tsx group:
   oscWriteOmitsValue flags an OSC write that would send no value (the
   editor now offers an args sub-editor + warning);
   normalizeWriteForTransport strips stale cross-transport write fields so a
-  transport switch can't mis-route the setting write; validateSettingValue
-  enforces the min/max/regex constraints the setup dialog now honors.
+  transport switch can't mis-route the setting write.
+
+A setting's value as a person enters it is read by settingValue.ts, which
+tests/test_setting_value_cases.py holds to the server.
 """
 from __future__ import annotations
 
@@ -89,17 +91,6 @@ SCENARIOS = [
     "next_setting_key_skips_existing",
     "sanitize_setting_key",
     "check_setting_rename",
-    "m169_int_in_range_ok",
-    "m169_int_below_min",
-    "m169_int_above_max",
-    "m169_int_not_a_number",
-    "m169_regex_match_ok",
-    "m169_regex_mismatch",
-    "l169_empty_integer_rejected",
-    "l169_empty_number_rejected",
-    "l169_empty_string_allowed",
-    "l169_empty_no_def_allowed",
-    "m169_malformed_regex_does_not_block",
 ]
 
 

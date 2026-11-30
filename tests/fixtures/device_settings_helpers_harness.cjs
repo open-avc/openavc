@@ -126,42 +126,4 @@ const results = {};
   };
 }
 
-// --- validateSettingValue enforces min/max (numeric) + regex (string) ---
-{
-  const def = { type: "integer", min: 1, max: 10 };
-  results.m169_int_in_range_ok = { pass: H.validateSettingValue("5", def).ok === true, detail: H.validateSettingValue("5", def) };
-  results.m169_int_below_min = { pass: H.validateSettingValue("0", def).ok === false, detail: H.validateSettingValue("0", def) };
-  results.m169_int_above_max = { pass: H.validateSettingValue("11", def).ok === false, detail: H.validateSettingValue("11", def) };
-  results.m169_int_not_a_number = { pass: H.validateSettingValue("abc", def).ok === false, detail: H.validateSettingValue("abc", def) };
-}
-{
-  const def = { type: "string", regex: "^[a-z0-9]+$" };
-  results.m169_regex_match_ok = { pass: H.validateSettingValue("abc123", def).ok === true, detail: H.validateSettingValue("abc123", def) };
-  results.m169_regex_mismatch = { pass: H.validateSettingValue("ABC!", def).ok === false, detail: H.validateSettingValue("ABC!", def) };
-}
-{
-  // an empty NUMERIC setting is rejected (it would silently coerce to 0
-  // on push); an empty string/enum or a def-less value is still allowed blank.
-  results.l169_empty_integer_rejected = {
-    pass: H.validateSettingValue("", { type: "integer", min: 1 }).ok === false,
-    detail: H.validateSettingValue("", { type: "integer", min: 1 }),
-  };
-  results.l169_empty_number_rejected = {
-    pass: H.validateSettingValue("", { type: "number" }).ok === false,
-    detail: H.validateSettingValue("", { type: "number" }),
-  };
-  results.l169_empty_string_allowed = {
-    pass: H.validateSettingValue("", { type: "string" }).ok === true,
-    detail: H.validateSettingValue("", { type: "string" }),
-  };
-  results.l169_empty_no_def_allowed = {
-    pass: H.validateSettingValue("", undefined).ok === true,
-    detail: H.validateSettingValue("", undefined),
-  };
-  results.m169_malformed_regex_does_not_block = {
-    pass: H.validateSettingValue("x", { type: "string", regex: "[" }).ok === true,
-    detail: H.validateSettingValue("x", { type: "string", regex: "[" }),
-  };
-}
-
 process.stdout.write(JSON.stringify(results));
