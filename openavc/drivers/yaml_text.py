@@ -42,14 +42,17 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from openavc.drivers.declared_names import addressed_child_type, child_variables, typed_entries
+from openavc.drivers.spec import TEXT_TYPES
 
 NOT_TEXT = (
     "YAML reads bare on/off/yes/no/true/false as booleans and bare "
     "digits as numbers. Put it in quotes."
 )
 
-# The value types whose variable holds text: a word, or one of its choices.
-_TEXT_TYPES = ("string", "enum")
+# The types whose field or variable holds text (spec.TEXT_TYPES: a string, a
+# config field's multi-line text, the older password spelling), or one of its
+# choices.
+_TEXT_TYPES = (*TEXT_TYPES, "enum")
 
 # A value spec with no type of its own and a variable that declares none is
 # read as text, as the compile reads it.
@@ -111,7 +114,8 @@ def _reply_literal_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str
 
 def _sets_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
     """A command's ``sets:`` literal into a variable that holds text: the
-    device's, else that of the child type the command is addressed to."""
+    addressed child's when its type has the name (as the simulator and the
+    audit write it), else the device's."""
     state_vars = _mapping(definition.get("state_variables"))
     child_types = _mapping(definition.get("child_entity_types"))
     for name, command in _mapping(definition.get("commands")).items():
@@ -120,7 +124,7 @@ def _sets_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
         child_type = addressed_child_type(command.get("params"), child_types)
         child_vars = child_variables(child_types.get(child_type)) if child_type is not None else {}
         for var, value in _mapping(command.get("sets")).items():
-            variables = state_vars if var in state_vars else child_vars
+            variables = child_vars if var in child_vars else state_vars
             yield from _literal_problems(f"commands.{name}.sets", {var: value}, variables)
 
 

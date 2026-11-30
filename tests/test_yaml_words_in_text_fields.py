@@ -86,6 +86,12 @@ _NAMED: dict[str, dict[str, Any]] = {
     "config_schema.pick.default": {
         "config_schema": {"pick": {"type": "enum", "label": "Pick", "values": ["on", "off"], "default": True}},
     },
+    "config_schema.note.default": {"config_schema": {"note": {"type": "text", "label": "Note", "default": True}}},
+    "config_schema.pin.default": {"config_schema": {"pin": {"type": "password", "label": "PIN", "default": False}}},
+    "commands.set_word.params.untyped.default": {"commands": {"set_word": {
+        "send": "W {untyped}\r",
+        "params": {"untyped": {"default": True}},
+    }}},
     "responses[0].set.mode": {"responses": [{"match": r"M (\w+)", "set": {"mode": True}}]},
     "responses[0].set.power": {"responses": [{"match": r"P (\w+)", "set": {"power": False}}]},
     "commands.power_on.sets.power": {"commands": {"power_on": {"send": "PON\r", "sets": {"power": True}}}},
@@ -144,6 +150,31 @@ _LEFT: dict[str, dict[str, Any]] = {
 def test_a_value_of_the_fields_own_kind_is_left_alone(case: str) -> None:
     errors = validate_driver_definition(_widget(**_LEFT[case]), strict=True)
     assert [e for e in errors if _QUOTE_IT in e] == [], errors
+
+
+def _both_declare_source(device_type: str, child_type: str) -> dict[str, Any]:
+    return _widget(
+        state_variables={"source": {"type": device_type, "label": "Source"}},
+        child_entity_types={"channel": {
+            "label": "Channel", "id_format": {"type": "integer"},
+            "state_variables": {"source": {"type": child_type, "label": "Source"}},
+        }},
+        commands={"pick_source": {
+            "send": "SRC {ch}\r",
+            "params": {"ch": {"type": "child_id", "child_type": "channel"}},
+            "sets": {"source": True},
+        }},
+    )
+
+
+@pytest.mark.parametrize(("device_type", "child_type", "named"), [("boolean", "string", True), ("string", "boolean", False)])
+def test_a_child_addressed_write_is_typed_by_the_childs_variable_first(
+    device_type: str, child_type: str, named: bool,
+) -> None:
+    # The simulator and the audit write the name to the addressed child when
+    # its type declares it, whatever the device declares.
+    errors = validate_driver_definition(_both_declare_source(device_type, child_type), strict=True)
+    assert len(_quote_it(errors, "commands.pick_source.sets.source")) == (1 if named else 0), errors
 
 
 def test_a_bare_word_is_refused_only_at_the_authors_doors(tmp_path: Path) -> None:
