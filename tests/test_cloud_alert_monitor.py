@@ -1080,6 +1080,27 @@ async def test_a_monitor_naming_a_whole_number_raises_nothing_on_a_float_reading
     await monitor.stop()
 
 
+@pytest.mark.asyncio
+async def test_a_monitors_alert_writes_its_limit_as_the_author_did():
+    """The range compiles to a float bound; the phone reads the author's 2000."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(
+        agent, state, MockEventBus(),
+        monitors_provider=lambda: [{
+            "key": "var.lamp", "label": "Lamp Hours", "unit": "hours", "normal_max": 2000,
+        }],
+    )
+    await monitor.start()
+
+    state.set("var.lamp", 2400.0)
+    await _drain(monitor, agent)
+    [(_, payload)] = alerts(agent)
+    assert payload["message"] == "Lamp Hours: var.lamp > 2000 (current: 2400 hours)"
+
+    await monitor.stop()
+
+
 def test_a_monitors_alert_reads_its_normal_set_as_its_tile_does():
     """A project monitor's values compile to `not_in` the set its author
     called normal, so the alert asks the question the tile asks, of every

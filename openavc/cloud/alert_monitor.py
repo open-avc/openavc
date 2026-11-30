@@ -25,7 +25,9 @@ from openavc.cloud.protocol import (
 )
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.core.condition_eval import eval_operator
-from openavc.core.monitors import as_number, compile_alert_rules, monitor_reading, value_among
+from openavc.core.monitors import (
+    as_number, compile_alert_rules, monitor_reading, value_among, value_words,
+)
 from openavc.utils.logger import get_logger
 from openavc.utils.regex_safety import regex_safety_error
 
@@ -392,7 +394,7 @@ class AlertMonitor:
         device_id = _extract_device_id(key)
         message, detail = self._quiet.naming_the_pause(
             device_id,
-            f"{rule['name']}: {key} {operator} {threshold} (current: {_reads_as(rule, value)})",
+            f"{rule['name']}: {key} {operator} {value_words(threshold)} (current: {_reads_as(rule, value)})",
             {"rule_id": rule["id"], "key": key, "value": value, "threshold": threshold},
         )
         return build_alert_payload(
