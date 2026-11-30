@@ -28,6 +28,7 @@
  * settingValue.test.ts and tests/test_setting_value_cases.py run every row.
  */
 import { readTruth } from "../../api/conditionEval";
+import { choiceNamed, matchesWhole } from "./declaredText";
 import { normalizeOptionList } from "./paramOptions";
 import { usableNumber } from "./usableNumber";
 import { isNumericType } from "./valueTypeTraits";
@@ -110,51 +111,6 @@ function formatRefusal(def: SettingRule, text: string): Refusal | null {
   const format = def.regex || def.pattern;
   if (typeof format !== "string" || text === "") return null;
   return matchesWhole(format, text) ? null : { ok: false, error: `Doesn't match the required format (${format}).` };
-}
-
-type Choice = { value: string; label?: string };
-type Pair = { value?: unknown; label?: unknown };
-
-/** One entry of a values list: a bare value, or a {value, label} pair. An
- *  entry with no value is no choice. */
-function choiceOf(entry: unknown): Choice | null {
-  if (!isPair(entry)) return { value: String(entry) };
-  if (entry.value === null || entry.value === undefined) return null;
-  return { value: String(entry.value), label: labelOf(entry.label) };
-}
-
-function isPair(entry: unknown): entry is Pair {
-  return typeof entry === "object" && entry !== null && !Array.isArray(entry);
-}
-
-function labelOf(label: unknown): string | undefined {
-  return typeof label === "string" && label !== "" ? label : undefined;
-}
-
-/** The value `text` names in a values list: a value it spells, else the
- *  first entry whose label it spells; undefined when it names none. */
-function choiceNamed(values: unknown[], text: string): string | undefined {
-  let byLabel: string | undefined;
-  for (const entry of values) {
-    const choice = choiceOf(entry);
-    if (!choice) continue;
-    if (choice.value === text) return choice.value;
-    if (byLabel === undefined && choice.label === text) byLabel = choice.value;
-  }
-  return byLabel;
-}
-
-/** Whether `text` matches `format` from its first character to its last. A
- *  format that does not compile refuses nothing. */
-function matchesWhole(format: string, text: string): boolean {
-  let whole: RegExp;
-  try {
-    new RegExp(format);
-    whole = new RegExp(`^(?:${format})$`);
-  } catch {
-    return true;
-  }
-  return whole.test(text);
 }
 
 /**
