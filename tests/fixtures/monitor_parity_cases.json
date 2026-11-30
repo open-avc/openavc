@@ -15,7 +15,14 @@
     "ENOENT. That happened once; do not move it back.",
     "",
     "`status` is one of unset | no_value | normal | abnormal.",
-    "`word` is the word a tile shows, or null when the value speaks for itself."
+    "`word` is the word a tile shows, or null when the value speaks for itself.",
+    "",
+    "tests/test_cloud_alert_monitor.py runs every case through the alert monitor",
+    "too: with nothing reported before it, the alert compiled from the monitor is",
+    "open exactly when the tile reads abnormal. A case carrying",
+    "`alert_raised_by` follows an alert already open: that earlier reading raised",
+    "it, then `value` arrived, and `alert_stays_open` says whether it is still",
+    "open. The IDE's suite reads only the tile's half."
   ],
   "cases": [
     {
@@ -516,6 +523,77 @@
       "status": "unset",
       "word": null,
       "reading": "0.00001"
+    },
+
+    {
+      "name": "a reading that goes missing leaves a range's open alert open",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
+      "alert_raised_by": 72,
+      "value": null,
+      "status": "no_value",
+      "word": null,
+      "reading": "—",
+      "alert_stays_open": true
+    },
+    {
+      "name": "a reading that goes missing clears a named set's open alert",
+      "monitor": {
+        "key": "device.amp.fault",
+        "type": "enum",
+        "states": { "ok": { "label": "Healthy", "normal": true } }
+      },
+      "alert_raised_by": "faulted",
+      "value": null,
+      "status": "no_value",
+      "word": null,
+      "reading": "—",
+      "alert_stays_open": false
+    },
+    {
+      "name": "N/A under a range claims nothing, and the range's open alert stays open",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
+      "alert_raised_by": 72,
+      "value": "N/A",
+      "status": "unset",
+      "word": null,
+      "reading": "N/A C",
+      "alert_stays_open": true
+    },
+    {
+      "name": "a reading of 1_000 is no number, though Python's float() reads one",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
+      "alert_raised_by": 72,
+      "value": "1_000",
+      "status": "unset",
+      "word": null,
+      "reading": "1_000 C",
+      "alert_stays_open": true
+    },
+    {
+      "name": "a reading of inf is no number, though Python's float() reads one",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
+      "alert_raised_by": 72,
+      "value": "inf",
+      "status": "unset",
+      "word": null,
+      "reading": "inf C",
+      "alert_stays_open": true
+    },
+    {
+      "name": "a bound written 1_000 is no limit",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": "1_000" },
+      "value": 5000,
+      "status": "unset",
+      "word": null,
+      "reading": "5000 C"
+    },
+    {
+      "name": "a bound written inf is no limit",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": "inf" },
+      "value": 5000,
+      "status": "unset",
+      "word": null,
+      "reading": "5000 C"
     }
   ]
 }

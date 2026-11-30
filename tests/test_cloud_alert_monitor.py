@@ -9,8 +9,12 @@ from pathlib import Path
 import pytest
 
 from openavc.cloud.alert_monitor import AlertMonitor, _compare, _extract_device_id
+from openavc.core.monitors import ABNORMAL, compile_alert_rules, monitor_status
 
 MONITOR_CORPUS = Path(__file__).parent / "fixtures" / "monitor_parity_cases.json"
+CORPUS_CASES = json.loads(MONITOR_CORPUS.read_text(encoding="utf-8"))["cases"]
+#: The corpus cases that follow an alert already open into a later reading.
+ALERT_ALREADY_OPEN = [c for c in CORPUS_CASES if "alert_raised_by" in c]
 
 
 def alerts(agent):
@@ -1101,19 +1105,62 @@ async def test_a_monitors_alert_writes_its_limit_as_the_author_did():
     await monitor.stop()
 
 
-def test_a_monitors_alert_reads_its_normal_set_as_its_tile_does():
-    """A project monitor's values compile to `not_in` the set its author
-    called normal, so the alert asks the question the tile asks, of every
-    reading in the corpus both are held to."""
-    from openavc.core.monitors import ABNORMAL, monitor_status, normal_values
+async def _alert_open_after(monitor_decl, readings):
+    """Run the alert compiled from one project monitor over ``readings`` in
+    turn: whether an alert is open after each one, and the alerts it sent."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(
+        agent, state, MockEventBus(), monitors_provider=lambda: [monitor_decl],
+    )
+    await monitor.start()
+    open_after = []
+    for value in readings:
+        state.set(monitor_decl["key"], value)
+        await _drain(monitor, agent)
+        open_after.append(bool(monitor._active_alerts))
+    await monitor.stop()
+    return open_after, alerts(agent)
 
-    cases = json.loads(MONITOR_CORPUS.read_text(encoding="utf-8"))["cases"]
-    judged = [c for c in cases if normal_values(c["monitor"]) and c["value"] is not None]
-    assert judged, "the corpus holds no monitor with a normal set"
-    for case in judged:
-        monitor, value = case["monitor"], case["value"]
-        fires = _compare(value, "not_in", normal_values(monitor))
-        assert fires == (monitor_status(monitor, value) == ABNORMAL), case["name"]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", CORPUS_CASES, ids=[c["name"] for c in CORPUS_CASES])
+async def test_the_alert_reads_every_corpus_reading_as_its_tile_does(case):
+    """The corpus the tile is held to, run through the alert compiled from the
+    same monitor: with nothing reported before it, a reading raises an alert
+    exactly when the tile reads it abnormal, and the alert quotes the reading
+    as the tile shows it."""
+    [is_open], sent = await _alert_open_after(case["monitor"], [case["value"]])
+    assert is_open == (case["status"] == ABNORMAL)
+    for _, payload in sent:
+        assert payload["message"].endswith(
+            (f"(current: {case['reading']})", f" is {case['reading']}")
+        ), payload["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ALERT_ALREADY_OPEN, ids=[c["name"] for c in ALERT_ALREADY_OPEN])
+async def test_what_a_reading_does_to_an_alert_already_open(case):
+    """A corpus case that follows an alert its earlier reading raised: whether
+    that alert is still open once the case's reading arrives. A range's alert
+    and a named set's answer a missing reading differently, and the corpus
+    holds both answers."""
+    [raised, still_open], _ = await _alert_open_after(
+        case["monitor"], [case["alert_raised_by"], case["value"]],
+    )
+    assert raised, "the earlier reading raised no alert"
+    assert still_open == case["alert_stays_open"]
+
+
+def test_the_corpus_follows_an_open_alert_into_a_missing_reading():
+    """...on a range and on a named set, the two kinds of rule a monitor
+    compiles to, so neither answer can leave the corpus unseen."""
+    kinds = {
+        rule["rule_type"]
+        for case in ALERT_ALREADY_OPEN if case["value"] is None
+        for rule in compile_alert_rules([case["monitor"]])
+    }
+    assert kinds == {"threshold", "pattern"}
 
 
 # --- What is firing here, told to the cloud on connect ---
@@ -1678,24 +1725,12 @@ async def test_a_monitor_removed_from_the_project_is_not_a_repair():
 
 
 async def _alert_agrees_with_tile_at(values, monitor_decl):
-    from openavc.core.monitors import ABNORMAL, monitor_status
-
-    agent = MockAgent()
-    state = MockStateStore()
-    monitor = AlertMonitor(
-        agent, state, MockEventBus(), monitors_provider=lambda: [monitor_decl],
-    )
-    await monitor.start()
-    disagreements = []
-    for value in values:
-        state.set(monitor_decl["key"], value)
-        await _drain(monitor, agent)
-        tile_abnormal = monitor_status(monitor_decl, value) == ABNORMAL
-        alert_open = bool(monitor._active_alerts)
-        if alert_open != tile_abnormal:
-            disagreements.append((value, monitor_status(monitor_decl, value), alert_open))
-    await monitor.stop()
-    return disagreements
+    open_after, _ = await _alert_open_after(monitor_decl, values)
+    return [
+        (value, monitor_status(monitor_decl, value), alert_open)
+        for value, alert_open in zip(values, open_after)
+        if alert_open != (monitor_status(monitor_decl, value) == ABNORMAL)
+    ]
 
 
 @pytest.mark.asyncio
