@@ -8,6 +8,7 @@ import { Modal } from "./Modal";
 import { normalizeOptionList } from "./paramOptions";
 import { BooleanOptions } from "./BooleanOptions";
 import { isSecretSetting } from "./secretSetting";
+import { settingStartText } from "./settingValue";
 
 /** A login is never queued for a device that is not connected: the server
  *  refuses one, so the queue (saved with the project) never holds it. */
@@ -70,7 +71,8 @@ export function DeviceSettingsSetupDialog({
         initial[key] = "";
         continue;
       }
-      let defaultVal = String(def?.default ?? "");
+      // A list starts on the option it shows, so that is what is written.
+      let defaultVal = settingStartText(def, def?.default);
 
       // Generate unique value if needed
       if (def?.unique) {
@@ -224,7 +226,7 @@ export function DeviceSettingsSetupDialog({
               </label>
               {fieldType === "boolean" ? (
                 <select
-                  value={values[key] ?? "false"}
+                  value={values[key] ?? ""}
                   onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
                   style={{ width: "100%" }}
                 >

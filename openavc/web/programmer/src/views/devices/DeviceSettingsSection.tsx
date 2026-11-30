@@ -5,7 +5,8 @@
  *
  * A value is checked against the setting's definition before it is sent
  * (validateSettingValue), never coerced: a blank or mistyped number is refused
- * rather than written to the hardware as 0. A value queued for the device that
+ * rather than written to the hardware as 0, and a Yes / No or a choice starts
+ * on the option its list shows. A value queued for the device that
  * has not landed is marked pending, as the server's queue holds it; the server
  * sends it again on the next connection. The list and the queue are read again
  * every five seconds and a second after a save, and the value shown is the
@@ -20,6 +21,7 @@ import type { DeviceSettingValue } from "../../api/types";
 import { BooleanOptions } from "../../components/shared/BooleanOptions";
 import { normalizeOptionList, settingValueText } from "../../components/shared/paramOptions";
 import { isSecretSetting } from "../../components/shared/secretSetting";
+import { settingStartText } from "../../components/shared/settingValue";
 import { useConnectionStore } from "../../store/connectionStore";
 import { validateSettingValue } from "./deviceUtils";
 import { sectionTitleStyle, surfaceStyle } from "./deviceSectionStyles";
@@ -94,11 +96,12 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
   if (!loaded || settingKeys.length === 0) return null;
 
   const handleStartEdit = (key: string) => {
-    const current = currentValueOf(liveState, deviceId, settings[key]);
+    const def = settings[key];
+    const current = currentValueOf(liveState, deviceId, def);
     // A secret is never seeded from a default.
-    const fallback = isSecretSetting(key, settings[key]) ? "" : String(settings[key]?.default ?? "");
+    const fallback = isSecretSetting(key, def) ? "" : def?.default;
     setEditingKey(key);
-    setEditValue(current != null ? String(current) : fallback);
+    setEditValue(settingStartText(def, current ?? fallback));
     setSaveResult(null);
   };
 

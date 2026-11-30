@@ -320,6 +320,49 @@ describe("changing a setting", () => {
   });
 });
 
+describe("what a setting's edit writes", () => {
+  const MORE = {
+    ...SETTINGS,
+    standby: { label: "Standby", type: "boolean", state_key: "standby", current_value: null },
+    output: {
+      label: "Output", type: "enum", state_key: "output", current_value: null,
+      values: [{ value: "out_a", label: "Out A" }, { value: "out_b", label: "Out B" }],
+    },
+    lamp: { label: "Lamp", type: "boolean", state_key: "lamp", current_value: "ON" },
+  };
+
+  beforeEach(() => {
+    mocks.getDeviceSettings.mockResolvedValue({ settings: MORE });
+  });
+
+  it("starts an unset Yes / No on No, and writes false", async () => {
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Standby"));
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("false");
+    fireEvent.click(screen.getByTitle("Save"));
+    await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "standby", false));
+  });
+
+  it("starts a Yes / No the device reports as a word on that word's answer", async () => {
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Lamp"));
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("true");
+    fireEvent.click(screen.getByTitle("Save"));
+    await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "lamp", true));
+  });
+
+  it("starts an unset choice on the choice the list shows, and writes it", async () => {
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Output"));
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("out_a");
+    fireEvent.click(screen.getByTitle("Save"));
+    await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "output", "out_a"));
+  });
+});
+
 describe("the keyboard in Device Settings", () => {
   it("keeps focus on the row's button as Edit turns into Cancel and back", async () => {
     await showPage();
