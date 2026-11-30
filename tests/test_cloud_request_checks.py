@@ -16,6 +16,7 @@ import logging
 
 import pytest
 
+from openavc.cloud.in_flight import InFlight
 from openavc.cloud.protocol import (
     REQUEST_ANSWERS,
     RequestRefused,
@@ -49,6 +50,8 @@ def _agent(handler=None, capabilities=("remote_access", "diagnostics", "fleet_up
         agent.sent.append((msg_type, payload))
 
     agent.send_message = spy_send
+    agent._stopping = False
+    agent._in_flight = InFlight(agent.send_message)
     return agent
 
 
@@ -141,6 +144,7 @@ async def test_a_request_the_contract_allows_reaches_its_handler(msg_type, paylo
     agent = _agent()
     msg = {"type": msg_type, "payload": {"request_id": "r2", **payload}}
     await agent._handle_message(msg)
+    await agent._in_flight.settle()
     assert agent._command_handler.handled == [msg]
     assert agent.sent == []
 
@@ -192,6 +196,7 @@ async def test_a_push_with_no_project_is_refused(tmp_path, project):
         payload["project_json"] = project
 
     await agent._handle_message({"type": "config_push", "payload": payload})
+    await agent._in_flight.settle()
 
     assert applied == []
     assert project_path.read_text(encoding="utf-8") == before

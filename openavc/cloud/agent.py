@@ -8,6 +8,13 @@ are wired through the agent.
 
 A refusal that means the cloud no longer accepts the key unpairs the system
 through ``cloud/unpair.py``.
+
+The receive loop awaits no handler that can take long: each request from the
+cloud runs as its own task (``cloud/in_flight.py``), and a tunnel opens in a
+task of its own (``cloud/tunnel.py``), so pings, acks and session messages
+are read and answered while they run. The messages it still handles in line
+(config, capabilities, throttles, alert rules, certificates, a help
+acknowledgement, a tunnel's close) are quick and kept in the order they came.
 """
 
 from __future__ import annotations
@@ -27,6 +34,8 @@ from openavc.cloud.config import (
     system_key_bytes,
 )
 from openavc.cloud.handshake import Handshake, HandshakeError
+from openavc.cloud.answer import STOPPED
+from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight
 from openavc.cloud.protocol import (
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
     CONFIG_UPDATE, CAPABILITIES_UPDATE, THROTTLE, ERROR,
@@ -241,6 +250,10 @@ class CloudAgent:
         # stops handing it out: a refused key unpairs from inside the agent.
         self._unpaired_hook: Callable[[CloudAgent], None] | None = None
 
+        # The requests from the cloud running now, and the answers held while
+        # there is no connection.
+        self._in_flight = InFlight(self.send_message)
+
         # Tasks
         self._recv_task: asyncio.Task | None = None
         self._heartbeat_task: asyncio.Task | None = None
@@ -347,7 +360,11 @@ class CloudAgent:
         self._stopping = True
         self._running = False
 
-        # Cancel the connection loop first. If it's mid-reconnect this lands a
+        # The requests still running end first, while the connection can
+        # still carry their answers.
+        await self._in_flight.stop()
+
+        # Then the connection loop. If it's mid-reconnect this lands a
         # CancelledError on its current await (running _connect_and_run's finally,
         # which closes the WS and stops the relay/alert subsystems), and if it's
         # asleep in backoff this wakes it immediately instead of blocking
@@ -369,14 +386,6 @@ class CloudAgent:
             await _cancel_and_wait(task)
         self._throttle_tasks.clear()
         self._throttle_deadlines.clear()
-
-        # Cancel any in-flight AI tool tasks (the receive loop is stopped, so
-        # no new ones will start) before tearing down subsystems.
-        if self._ai_tool_handler:
-            try:
-                await self._ai_tool_handler.shutdown()
-            except Exception:
-                log.debug("Error shutting down AI tool handler", exc_info=True)
 
         # Stop subsystems
         if self._tunnel_handler:
@@ -697,6 +706,9 @@ class CloudAgent:
             self.state.set("system.cloud.session_id", result.session_id, source="cloud")
             log.info("Cloud agent: connected and authenticated")
 
+            # What the requests answered while there was no connection.
+            await self._send_held_answers()
+
             # Start steady-state tasks
             self._last_downstream_at = _time.monotonic()
             self._recv_task = asyncio.create_task(self._receive_loop())
@@ -780,9 +792,17 @@ class CloudAgent:
             buffered for replay until the cloud acks it. False when it was
             dropped here (not connected, throttled, or too large), so a
             caller that tells a person it was sent can ask.
+
+        A request's answer is never dropped for want of a connection: it is
+        held for the next one (``cloud/in_flight.py``), and True. One whose
+        send found the connection closed was sequenced first, so the next
+        connection replays it; that is True as well.
         """
+        answer = msg_type in ANSWER_TYPES
+        if answer:
+            self._in_flight.answered(payload)
         if not self._connected or not self._session or not self._ws:
-            return False
+            return self._in_flight.hold(msg_type, payload) if answer else False
 
         # Check global and per-type throttle.
         #
@@ -805,7 +825,18 @@ class CloudAgent:
             log.debug(f"Cloud agent: message type {msg_type} is throttled, dropping")
             return False
 
-        return await self._send_signed(msg_type, payload)
+        if not answer:
+            return await self._send_signed(msg_type, payload)
+        try:
+            return await self._send_signed(msg_type, payload)
+        except ConnectionClosed:
+            return True
+
+    async def _send_held_answers(self) -> None:
+        """Send the answers the requests made while there was no connection,
+        oldest first."""
+        for msg_type, payload in self._in_flight.take_held():
+            await self.send_message(msg_type, payload)
 
     async def _send_signed(self, msg_type: str, payload: dict[str, Any]) -> bool:
         """Envelope, sequence, sign, and send — the one live wire path for
@@ -1002,13 +1033,13 @@ class CloudAgent:
         elif msg_type in (COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, GET_PROJECT,
                           GET_DEVICE_COMMANDS, SOFTWARE_UPDATE, PANEL_SOFTWARE_UPDATE):
             if self._command_handler:
-                await self._command_handler.handle(msg)
+                await self._start_request(msg, self._command_handler.handle)
             else:
                 log.info(f"Cloud agent: received {msg_type} but no command handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: command handler not running")
         elif msg_type == AI_TOOL_CALL:
             if self._ai_tool_handler:
-                await self._ai_tool_handler.handle(msg)
+                await self._start_request(msg, self._ai_tool_handler.handle)
             else:
                 log.info("Cloud agent: received ai_tool_call but no AI tool handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: AI tool handler not running")
@@ -1016,7 +1047,7 @@ class CloudAgent:
             await self._handle_alert_rules_update(msg)
         elif msg_type == TUNNEL_OPEN:
             if self._tunnel_handler:
-                await self._tunnel_handler.handle_tunnel_open(msg)
+                self._tunnel_handler.start_open(msg)
             else:
                 log.info("Cloud agent: received tunnel_open but no tunnel handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: tunnel handler not running")
@@ -1047,6 +1078,15 @@ class CloudAgent:
             log.warning(f"Cloud agent: unknown message type '{msg_type}'")
 
     # --- Message Handlers ---
+
+    async def _start_request(self, msg: dict[str, Any], handler: Callable) -> None:
+        """Run a request as its own task (``cloud/in_flight.py``). One that
+        comes while the agent stops, or past the limit, is refused in kind."""
+        if self._stopping:
+            await self._nack_undispatched(msg, STOPPED)
+        elif not self._in_flight.start(msg, handler):
+            log.warning(f"Cloud agent: not running {msg.get('type')}: too many requests running")
+            await self._nack_undispatched(msg, BUSY)
 
     async def _nack_undispatched(self, msg: dict[str, Any], error: str) -> None:
         """Answer a request the agent refuses to dispatch with its typed

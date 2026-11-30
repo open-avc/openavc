@@ -11,6 +11,10 @@ the tunnel's session secret before anything that can wait, so a secret never
 outlives the tunnel it was minted for. An ending the cloud did not ask for is
 told to it (tunnel_closed): at once when the connection is up, and once it is
 connected again when it is not. The cloud's own close is not answered.
+
+A tunnel opens in a task of its own (``start_open``), so the agent reads its
+connection while the data socket connects; a close or a stop that comes
+meanwhile ends the open first, leaving nothing of it behind.
 """
 
 from __future__ import annotations
@@ -140,6 +144,23 @@ class TunnelHandler:
         # tunnel_id -> why: tunnels ended here while the cloud could not be
         # told, told on the next connection (start).
         self._untold: dict[str, str] = {}
+        # tunnel_id -> the open still connecting its data socket (start_open).
+        self._opening: dict[str, asyncio.Task] = {}
+
+    def start_open(self, msg: dict[str, Any]) -> None:
+        """Open a tunnel in a task of its own, so the agent goes on reading
+        its connection while the data socket connects. A tunnel_close for it
+        meanwhile ends the open first (``handle_tunnel_close``), and so does a
+        stop; nothing of an ended open stays."""
+        tunnel_id = read_as(TUNNEL_OPEN, msg)["tunnel_id"]
+        task = asyncio.create_task(self.handle_tunnel_open(msg), name=f"tunnel open {tunnel_id}")
+        self._opening[tunnel_id] = task
+
+        def opened(done: asyncio.Task) -> None:
+            if self._opening.get(tunnel_id) is done:
+                del self._opening[tunnel_id]
+
+        task.add_done_callback(opened)
 
     async def _get_http_client(self) -> httpx.AsyncClient:
         if self._http_client is None:
@@ -302,6 +323,11 @@ class TunnelHandler:
 
             log.info(f"Tunnel {tunnel_id} ready")
 
+        except asyncio.CancelledError:
+            # Ended while it opened (a tunnel_close, or a stop): the cloud
+            # asked for it, or is gone, so nothing is told.
+            await self._abandon_open(conn)
+            raise
         except Exception as e:
             # Catch-all: tunnel setup involves WS connect + protocol; any failure should be isolated
             log.exception(f"Failed to open tunnel {tunnel_id}")
@@ -324,9 +350,25 @@ class TunnelHandler:
         except Exception:
             pass  # Best-effort notification
 
+    async def _abandon_open(self, conn: TunnelConnection) -> None:
+        """Undo an open that was ended partway: the tunnel when it was
+        routed, else its secret and its data socket."""
+        if await self._close_tunnel(conn.tunnel_id):
+            return
+        if conn.session_secret:
+            from openavc.api import cloud_session
+            cloud_session.close_session(conn.tunnel_id)
+            conn.session_secret = ""
+        if conn.data_ws:
+            await _close_quietly(conn.data_ws)
+            conn.data_ws = None
+
     async def handle_tunnel_close(self, msg: dict[str, Any]) -> None:
-        """Handle a tunnel_close message from the cloud."""
-        await self._close_tunnel(read_as(TUNNEL_CLOSE, msg)["tunnel_id"])
+        """Handle a tunnel_close message from the cloud: an open of it still
+        connecting ends first, so the close is never overtaken."""
+        tunnel_id = read_as(TUNNEL_CLOSE, msg)["tunnel_id"]
+        await _cancel_and_wait([self._opening.get(tunnel_id)])
+        await self._close_tunnel(tunnel_id)
 
     def _detach(self, tunnel_id: str) -> TunnelConnection | None:
         """Take a tunnel out of routing and discard its secret. Waits for nothing.
@@ -391,8 +433,11 @@ class TunnelHandler:
 
         The cloud may not have noticed, because a connection that comes back
         before the old one is seen to go replaces it without the cloud's own
-        cleanup, so each is told once the next connection is up (start).
+        cleanup, so each is told once the next connection is up (start). An
+        open still connecting ends first, and is told nothing: it was never
+        ready, and the cloud ends a session that never got ready itself.
         """
+        await _cancel_and_wait(list(self._opening.values()))
         for tunnel_id in await self._end_every_tunnel():
             self._untold[tunnel_id] = TUNNEL_CONNECTION_LOST
         if self._http_client:

@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openavc.cloud.command_handler import CommandHandler
+from openavc.cloud.in_flight import InFlight
 from openavc.core.project_loader import DisplaySettings
 from openavc.core.state_store import StateStore
 from openavc.updater import panel_software as ps
@@ -731,6 +732,8 @@ def _agent(enabled: list[str], handler=None):
         agent.sent.append((msg_type, payload))
 
     agent.send_message = spy_send
+    agent._stopping = False
+    agent._in_flight = InFlight(agent.send_message)
     return agent
 
 
@@ -760,5 +763,6 @@ async def test_with_the_capability_the_agent_hands_it_to_the_command_handler():
     agent = _agent(["panel_software_update"], handler)
     msg = _message()
     await agent._handle_message(msg)
+    await agent._in_flight.settle()
     handler.handle.assert_awaited_once_with(msg)
     assert agent.sent == []

@@ -74,26 +74,3 @@ async def test_execute_macro_does_not_block_project_edits():
         handler._execute_tool("r2", "add_device", t.run, {"id": "d1", "driver": "acme_widget"}),
     )
     assert t.max_active == 2
-
-
-async def test_handle_tracks_task_and_shutdown_cancels():
-    handler = _make_handler()
-    started = asyncio.Event()
-
-    async def hang(_tool_input: dict) -> dict:
-        started.set()
-        await asyncio.sleep(100)
-        return {}
-
-    handler._tools["add_device"] = hang  # swap in a hanging handler
-
-    msg = {"payload": {"request_id": "r1", "tool_name": "add_device", "tool_input": {"id": "d1", "driver": "acme_widget"}}}
-    await handler.handle(msg)
-    await asyncio.wait_for(started.wait(), timeout=1.0)
-
-    # handle() keeps a strong ref to the in-flight task.
-    assert len(handler._pending_tasks) == 1
-
-    # shutdown() cancels it and clears the set.
-    await handler.shutdown()
-    assert handler._pending_tasks == set()

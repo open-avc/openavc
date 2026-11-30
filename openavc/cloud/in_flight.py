@@ -1,0 +1,184 @@
+"""
+OpenAVC Cloud: THE rule for a request from the cloud while it runs.
+
+A request (a message the wire contract gives an answer, ``REQUEST_ANSWERS``)
+runs as its own task, held here by its record until it ends, so the agent's
+receive loop never waits on one: pings, acks and session messages are read
+while a device command, a diagnostic, a push or an update runs, and the
+silence watchdog counts them. At most ``MAX_RUNNING`` run at once; the agent
+refuses one past that in kind, with ``BUSY``.
+
+A reconnect ends no request. An answer made while there is no connection is
+held (``hold``: at most ``MAX_HELD``, the oldest dropped first), and the agent
+sends what is held once the next connection is up (``take_held``); the cloud
+takes an answer by its request_id on whichever connection it arrives. A stop
+ends every request still running except the one that asked for the stop, and
+answers each that had not answered, in kind, with ``STOPPED``, while the
+connection can still carry it (``stop``); what was held goes with it.
+
+A request whose handler raised past its own answer is answered with
+``NOT_FINISHED``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable
+
+from openavc.cloud.answer import NOT_FINISHED, STOPPED, Answer, build_answer_payload
+from openavc.cloud.protocol import (
+    COMMAND_RESULT, REQUEST_ANSWERS, UPSTREAM_PAYLOAD_BUILDERS, request_id_of,
+)
+from openavc.utils.logger import get_logger
+
+log = get_logger(__name__)
+
+#: The message types that answer a request.
+ANSWER_TYPES = frozenset(REQUEST_ANSWERS.values())
+
+#: How many requests run at once.
+MAX_RUNNING = 64
+
+#: How many answers are held while there is no connection.
+MAX_HELD = 64
+
+#: How long a stop waits for the requests it ended to finish ending.
+STOP_WAIT_SECONDS = 5.0
+
+#: What a request past ``MAX_RUNNING`` is refused with.
+BUSY = (
+    "This system is already running as many requests from OpenAVC Cloud as it takes at once. "
+    "Send it again once those finish."
+)
+
+#: What sends a message to the cloud: ``CloudAgent.send_message``.
+Send = Callable[[str, dict[str, Any]], Awaitable[Any]]
+Handler = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+@dataclass
+class _Request:
+    """A request while it runs: the message, and whether it has answered."""
+
+    msg: dict[str, Any]
+    request_id: str
+    answered: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.msg.get('type', '')} {self.request_id}"
+
+
+def _cancelled_by_us() -> bool:
+    """Whether the task running now was cancelled itself, rather than handed
+    a CancelledError by something it awaited."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
+class InFlight:
+    """The requests from the cloud running now, and the answers held for the
+    next connection (the module docstring has the rule)."""
+
+    def __init__(self, send: Send) -> None:
+        self._send = send
+        self._running: dict[asyncio.Task, _Request] = {}
+        self._held: deque[tuple[str, dict[str, Any]]] = deque()
+
+    @property
+    def running(self) -> int:
+        """How many requests are running."""
+        return len(self._running)
+
+    def start(self, msg: dict[str, Any], handler: Handler) -> bool:
+        """Run ``handler(msg)`` as a task of its own. False, with nothing
+        started, when ``MAX_RUNNING`` already run."""
+        if len(self._running) >= MAX_RUNNING:
+            return False
+        record = _Request(msg, request_id_of(msg) or "")
+        task = asyncio.create_task(self._run(record, handler), name=f"cloud request {record.label}")
+        self._running[task] = record
+        task.add_done_callback(self._ended)
+        return True
+
+    def _ended(self, task: asyncio.Task) -> None:
+        self._running.pop(task, None)
+
+    async def settle(self) -> None:
+        """Wait until every request running now has ended."""
+        while self._running:
+            await asyncio.wait(list(self._running))
+
+    async def _run(self, record: _Request, handler: Handler) -> None:
+        try:
+            await handler(record.msg)
+        except asyncio.CancelledError:
+            if _cancelled_by_us():
+                raise  # a stop: it answers
+            log.warning(f"Cloud request {record.label} was cut off by something it waited on")
+            await self._answer(record, NOT_FINISHED)
+        except Exception:
+            # Catch-all: a handler answers its own failures; this is what got past it.
+            log.exception(f"Cloud request {record.label} failed")
+            await self._answer(record, NOT_FINISHED)
+
+    def answered(self, payload: dict[str, Any]) -> None:
+        """An answer is on its way: its request has answered."""
+        request_id = payload.get("request_id") if isinstance(payload, dict) else None
+        for record in self._running.values():
+            if record.request_id and record.request_id == request_id:
+                record.answered = True
+
+    def hold(self, msg_type: str, payload: dict[str, Any]) -> bool:
+        """Keep an answer made while there is no connection, for the next one."""
+        self._held.append((msg_type, payload))
+        if len(self._held) > MAX_HELD:
+            dropped_type, dropped = self._held.popleft()
+            log.warning(
+                f"Cloud agent: dropped the {dropped_type} held for request "
+                f"{dropped.get('request_id')}: more than {MAX_HELD} answers waited for a connection"
+            )
+        return True
+
+    def take_held(self) -> list[tuple[str, dict[str, Any]]]:
+        """The answers held for this connection, oldest first; none are kept."""
+        held = list(self._held)
+        self._held.clear()
+        return held
+
+    async def stop(self) -> None:
+        """End every request still running except the one asking, answer
+        each that had not answered with ``STOPPED``, and drop what was held."""
+        current = asyncio.current_task()
+        ended = [(task, record) for task, record in self._running.items() if task is not current]
+        for task, _record in ended:
+            task.cancel()
+        if ended:
+            _done, still = await asyncio.wait([task for task, _ in ended], timeout=STOP_WAIT_SECONDS)
+            for task in still:
+                log.warning(f"Cloud request {self._running[task].label} did not end when stopped")
+        for _task, record in ended:
+            if not record.answered:
+                log.warning(f"Cloud request {record.label} stopped before it finished")
+                await self._answer(record, STOPPED)
+        self._held.clear()
+
+    async def _answer(self, record: _Request, sentence: str) -> None:
+        """Answer a request that did not answer itself, in its own result
+        type, with ``sentence``: an answer record for a ``command_result``."""
+        answer_type = REQUEST_ANSWERS.get(record.msg.get("type", ""))
+        if not answer_type or not record.request_id or record.answered:
+            return
+        if answer_type == COMMAND_RESULT:
+            payload = build_answer_payload(record.request_id, Answer(False, sentence))
+        else:
+            payload = UPSTREAM_PAYLOAD_BUILDERS[answer_type](
+                request_id=record.request_id, success=False, error=sentence,
+            )
+        try:
+            await self._send(answer_type, payload)
+        except Exception:
+            # Best effort: the connection may already be gone.
+            log.debug(f"Could not answer cloud request {record.label}", exc_info=True)

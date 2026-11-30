@@ -19,6 +19,7 @@ from openavc.cloud.agent import (
     THROTTLE_MAX_SECONDS,
 )
 from openavc.cloud.address import endpoint_is_encrypted
+from openavc.cloud.in_flight import InFlight
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.sequencer import Sequencer
 from openavc.cloud.crypto import generate_system_key, derive_signing_key
@@ -79,6 +80,7 @@ def _bare_agent() -> CloudAgent:
     agent._sig_failure_count = 0
     agent._enabled_capabilities = []
     agent.state = StateStore()
+    agent._in_flight = InFlight(agent.send_message)
     return agent
 
 
@@ -187,21 +189,6 @@ async def test_stop_cancels_pending_throttle_tasks():
     assert t.cancelled() or t.done()
     assert agent._throttle_tasks == {}
     assert agent._throttle_deadlines == {}
-
-
-@pytest.mark.asyncio
-async def test_stop_shuts_down_ai_tool_handler():
-    """In-flight AI tool tasks are cancelled via handler.shutdown()."""
-    agent = _bare_agent()
-    called: list = []
-
-    class _AI:
-        async def shutdown(self):
-            called.append(True)
-
-    agent._ai_tool_handler = _AI()
-    await agent.stop()
-    assert called == [True]
 
 
 # === remote-control messages gated on remote_access ==============

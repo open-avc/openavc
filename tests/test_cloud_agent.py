@@ -1675,9 +1675,13 @@ class TestAgentCapabilityGating:
         """Build a minimal CloudAgent for dispatch testing."""
         from openavc.cloud.agent import CloudAgent
 
+        from openavc.cloud.in_flight import InFlight
+
         agent = CloudAgent.__new__(CloudAgent)
         agent._session = None  # Skip signature verification path
-        agent._connected = False  # Refusal NACKs no-op in send_message
+        agent._connected = False  # Refusal NACKs are held, never sent
+        agent._stopping = False
+        agent._in_flight = InFlight(agent.send_message)
         agent._enabled_capabilities = enabled_capabilities
 
         # Spy handlers — record calls without actually doing anything
@@ -1685,7 +1689,7 @@ class TestAgentCapabilityGating:
             def __init__(self):
                 self.called = False
 
-            async def handle_tunnel_open(self, msg):
+            def start_open(self, msg):
                 self.called = "tunnel_open"
 
             async def handle_tunnel_close(self, msg):
@@ -1739,6 +1743,7 @@ class TestAgentCapabilityGating:
             "type": "diagnostic",
             "payload": {"request_id": "r1", "action": "ping", "target": "1.2.3.4"},
         })
+        await agent._in_flight.settle()
         assert agent._command_handler.called == "diagnostic"
 
     @pytest.mark.asyncio
@@ -1759,6 +1764,7 @@ class TestAgentCapabilityGating:
             "type": "command",
             "payload": {"request_id": "r1", "device_id": "d1", "command": "noop"},
         })
+        await agent._in_flight.settle()
         assert agent._command_handler.called == "command"
 
     @pytest.mark.asyncio
@@ -1774,8 +1780,10 @@ class TestAgentCapabilityGating:
         # With remote_access: both dispatched.
         agent = self._make_agent(enabled_capabilities=["remote_access"])
         await agent._handle_message({"type": "config_push", "payload": {"request_id": "r1"}})
+        await agent._in_flight.settle()
         assert agent._command_handler.called == "config_push"
         await agent._handle_message({"type": "restart", "payload": {"request_id": "r2"}})
+        await agent._in_flight.settle()
         assert agent._command_handler.called == "restart"
 
     def test_capability_map_vocabulary_matches_default(self):
@@ -1821,6 +1829,7 @@ class TestAgentCapabilityGating:
             "type": "software_update",
             "payload": {"request_id": "r1", "target_version": "1.2.3"},
         })
+        await agent._in_flight.settle()
         assert agent._command_handler.called == "software_update"
 
 

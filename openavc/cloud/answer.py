@@ -8,7 +8,9 @@ Each handler fills it from the platform's own outcome, and the cloud keeps it
 whole. A device command, a config push (an applied push's is
 ``applied_push_answer``), an update for OpenAVC (``updater_answer``) and one
 for the panel software fill it (``command_handler.py``); a restart still
-answers with the four fields every release reads.
+answers with the four fields every release reads. A request that raised past
+its own answer says ``NOT_FINISHED``, and one a stop ended says ``STOPPED``
+(``in_flight.py``).
 
 Its fields, codes and limits are the wire contract's, asked of ``protocol.py``.
 """
@@ -47,6 +49,19 @@ PUSH_ANSWER_ROOM = 4096
 #: sender's margin does not already cover.
 _ENVELOPE_BYTES = 256
 
+
+#: What a request answers when it raised something nothing worded. The cloud
+#: keeps the answer and shows it, so it is never the exception's own text,
+#: which can hold a path or a value on this system; the cause is in the log.
+NOT_FINISHED = "This system could not finish the request. The Programmer's Log has the details."
+
+#: What a request still running when the agent stopped answers
+#: (``cloud/in_flight.py``): a restart, a shutdown, an unpair or the cloud
+#: switched off ended it partway.
+STOPPED = (
+    "This system stopped before the request finished, so it may have been done only in part. "
+    "Check the system before sending it again."
+)
 
 #: What a pushed project that replaced the running one says, every part of it running.
 APPLIED = "Applied. The new project is running."

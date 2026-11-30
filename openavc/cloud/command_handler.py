@@ -17,8 +17,8 @@ from pydantic import ValidationError
 
 from openavc import restart
 from openavc.cloud.answer import (
-    PUSH_ANSWER_ROOM, Answer, answer_value, applied_push_answer, build_answer_payload,
-    updater_answer,
+    NOT_FINISHED, PUSH_ANSWER_ROOM, Answer, answer_value, applied_push_answer,
+    build_answer_payload, updater_answer,
 )
 from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, SOFTWARE_UPDATE,
@@ -44,12 +44,6 @@ if TYPE_CHECKING:
     from openavc.discovery.port_guard import PortGuard
 
 log = get_logger(__name__)
-
-
-#: What a request answers when it raised something nothing worded. The cloud
-#: keeps the answer and shows it, so it is never the exception's own text,
-#: which can hold a path or a value on this system; the cause is in the log.
-NOT_FINISHED = "This system could not finish the request. The Programmer's Log has the details."
 
 
 #: Why a push was not applied when it failed before the project was handed

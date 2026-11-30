@@ -3,8 +3,9 @@ OpenAVC Cloud — AI tool call handler.
 
 Handles AI_TOOL_CALL messages from the cloud platform: looks the tool up in
 ``TOOLS`` (``cloud/tool_declarations.py``: every tool the cloud may call,
-whether it runs under the project lock, and what it takes), runs it as a
-background task, and sends the result back as an AI_TOOL_RESULT. An input of
+whether it runs under the project lock, and what it takes), runs it in the
+task the agent gives each request (``cloud/in_flight.py``), and sends the
+result back as an AI_TOOL_RESULT. An input of
 the wrong shape, or a required one left out, is refused by name before the
 tool runs (``cloud/tools/input_shapes.py``). A tool that returned
 an error or raised is answered as a failure, and what a raised exception may
@@ -236,22 +237,18 @@ class AIToolHandler(
         self._ai_backup_created: bool = False
         self._ai_last_write_time: float = 0
 
-        # Serialize project-mutating tools so concurrent tool tasks can't
-        # interleave on the shared engine.project (lost updates). Hold strong
-        # refs to in-flight tasks so they aren't GC'd mid-run and can be
-        # cancelled on shutdown.
+        # Serialize project-mutating tools so concurrent tool calls can't
+        # interleave on the shared engine.project (lost updates).
         self._project_lock = asyncio.Lock()
-        self._pending_tasks: set[asyncio.Task] = set()
 
         # This handler's own copy: a test swaps one entry for a stand-in.
         self._tools: dict[str, Any] = {name: getattr(self, f"_{name}") for name in TOOLS}
 
     async def handle(self, msg: dict[str, Any]) -> None:
-        """Route an incoming AI_TOOL_CALL message to the appropriate handler.
-
-        Dispatches tool execution as a background task so long-running tools
-        (discovery scans, wait) don't block the agent's receive loop.
-        """
+        """Run an incoming AI_TOOL_CALL's tool and answer it. The agent runs
+        each call as a task of its own (``cloud/in_flight.py``), so a tool
+        that takes long (a discovery scan, a wait) never holds up its
+        receive loop, and the agent's stop ends one still running."""
         payload = read_as(AI_TOOL_CALL, msg)
         request_id = payload["request_id"]
         tool_name = payload["tool_name"]
@@ -269,12 +266,7 @@ class AIToolHandler(
             )
             return
 
-        # Run in background so the receive loop stays responsive to pings/acks.
-        # Keep a strong ref (GC-safety) and track it so shutdown() can cancel
-        # in-flight tools when the agent stops.
-        task = asyncio.create_task(self._execute_tool(request_id, tool_name, handler, tool_input))
-        self._pending_tasks.add(task)
-        task.add_done_callback(self._pending_tasks.discard)
+        await self._execute_tool(request_id, tool_name, handler, tool_input)
 
     async def _execute_tool(
         self, request_id: str, tool_name: str, handler: Any, tool_input: dict
@@ -385,22 +377,6 @@ class AIToolHandler(
 
         engine = self._get_engine()
         await (engine.read_project_files(take) if engine is not None else take())
-
-    async def shutdown(self) -> None:
-        """Cancel any in-flight tool tasks.
-
-        Called when the cloud agent stops so background tool execution doesn't
-        outlive the agent, write to a torn-down engine, or leak tasks.
-        """
-        tasks = list(self._pending_tasks)
-        for task in tasks:
-            task.cancel()
-        for task in tasks:
-            try:
-                await task
-            except (asyncio.CancelledError, Exception):
-                pass
-        self._pending_tasks.clear()
 
     # Tool handler methods are defined in the domain-specific mixins:
     # - ProjectToolsMixin: project state, metadata

@@ -1,0 +1,413 @@
+"""A request from the cloud runs as its own task, so the agent keeps reading
+its connection while one runs.
+
+The receive loop hands each request (a message the wire contract gives an
+answer) to the requests in flight and goes back to reading: a ping is
+answered, and an ack taken, while a slow device command or a diagnostic runs.
+The silence watchdog counts what arrived, so a long request is never taken
+for a dead connection. A reconnect cancels no request: an answer made while
+there is no connection is held and sent once the next one is up. A stop ends
+the requests still running and answers each in kind, while the connection can
+still carry it.
+
+These run the agent's own receive loop, dispatch and real CommandHandler with
+a device send that takes longer than the test's watchdog deadline.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+import openavc.cloud.agent as agent_mod
+from openavc.cloud.agent import DEFAULT_CAPABILITIES, CloudAgent
+from openavc.cloud.answer import STOPPED
+from openavc.cloud.command_handler import CommandHandler
+from openavc.core.event_bus import EventBus
+from openavc.core.state_store import StateStore
+
+
+class _Session:
+    """Signs nothing and accepts everything: the session is not under test."""
+
+    def verify_incoming(self, msg):
+        return True
+
+    def sign_outgoing(self, msg):
+        pass
+
+    def check_rotation(self, seq):
+        pass
+
+    def invalidate(self):
+        pass
+
+
+class _Socket:
+    """A connection whose downstream frames a test feeds and whose upstream
+    frames it reads, each with the time it was sent."""
+
+    def __init__(self):
+        self.inbox: asyncio.Queue = asyncio.Queue()
+        self.sent: list[tuple[float, dict]] = []
+        self.closed = False
+
+    async def recv(self) -> str:
+        from websockets.exceptions import ConnectionClosed
+
+        frame = await self.inbox.get()
+        if frame is None:
+            self.closed = True
+            raise ConnectionClosed(None, None)
+        return frame
+
+    async def send(self, raw: str) -> None:
+        self.sent.append((asyncio.get_running_loop().time(), json.loads(raw)))
+
+    async def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.inbox.put_nowait(None)
+
+    def feed(self, msg_type: str, payload: dict) -> None:
+        self.inbox.put_nowait(json.dumps({"type": msg_type, "payload": payload}))
+
+    def of_type(self, msg_type: str) -> list[dict]:
+        return [msg for _, msg in self.sent if msg["type"] == msg_type]
+
+    def time_of(self, msg_type: str) -> float:
+        return next(at for at, msg in self.sent if msg["type"] == msg_type)
+
+
+class _Devices:
+    """One device whose command takes ``delay`` seconds and answers "done"."""
+
+    def __init__(self, delay: float):
+        self.delay = delay
+        self.state = StateStore()
+        self.started = asyncio.Event()
+        self.finished = False
+        self.cancelled = False
+
+    def params_shown(self, device_id, command, params):
+        return params
+
+    def get_driver(self, device_id):
+        return None
+
+    async def send_command(self, device_id, command, params):
+        self.started.set()
+        try:
+            await asyncio.sleep(self.delay)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        self.finished = True
+        return "done"
+
+
+def _agent(delay: float) -> tuple[CloudAgent, _Socket, _Devices]:
+    devices = _Devices(delay)
+    events = EventBus()
+    agent = CloudAgent(StateStore(), events, devices, {
+        "endpoint": "wss://cloud.example.com/agent/v1", "system_id": "s1",
+    })
+    socket = _Socket()
+    agent._ws = socket
+    agent._session = _Session()
+    agent._running = True
+    agent._connected = True
+    agent._enabled_capabilities = list(DEFAULT_CAPABILITIES)
+    agent.set_command_handler(CommandHandler(agent, devices, events))
+    return agent, socket, devices
+
+
+def _command(socket: _Socket, request_id: str = "r1") -> None:
+    socket.feed("command", {
+        "request_id": request_id, "device_id": "acme1", "command": "power_on",
+        "params": {}, "user_id": "u1", "user_name": "Pat",
+    })
+
+
+async def _until(check, timeout: float = 5.0) -> None:
+    async def wait():
+        while not check():
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(wait(), timeout)
+
+
+@pytest.mark.asyncio
+async def test_a_ping_is_answered_while_a_device_command_runs():
+    agent, socket, devices = _agent(delay=1.0)
+    loop = asyncio.create_task(agent._receive_loop())
+    try:
+        _command(socket)
+        await asyncio.wait_for(devices.started.wait(), 1)
+        socket.feed("ping", {"nonce": "n1"})
+
+        await _until(lambda: socket.of_type("command_result"))
+        assert socket.of_type("pong")[0]["payload"]["nonce"] == "n1"
+        # The pong went out while the command still ran, not after it.
+        assert socket.time_of("pong") < socket.time_of("command_result")
+        assert socket.of_type("command_result")[0]["payload"]["success"] is True
+    finally:
+        await socket.close()
+        await loop
+
+
+@pytest.mark.asyncio
+async def test_the_watchdog_counts_what_arrived_while_a_command_ran(monkeypatch):
+    # The review's run: a 3 s device send under a 1.5 s watchdog was cancelled
+    # and sent no result. Pings keep arriving while it runs.
+    monkeypatch.setattr(agent_mod, "DOWNSTREAM_SILENCE_TIMEOUT", 1.5)
+    monkeypatch.setattr(agent_mod, "_WATCHDOG_CHECK_INTERVAL", 0.25)
+    agent, socket, devices = _agent(delay=3.0)
+    agent._last_downstream_at = asyncio.get_running_loop().time()
+    recv = asyncio.create_task(agent._receive_loop())
+    watchdog = asyncio.create_task(agent._liveness_watchdog())
+    steady = asyncio.create_task(agent._await_steady_state(recv, watchdog))
+
+    async def pings():
+        for n in range(8):
+            socket.feed("ping", {"nonce": f"n{n}"})
+            await asyncio.sleep(0.5)
+
+    pinger = asyncio.create_task(pings())
+    try:
+        _command(socket)
+        await _until(lambda: socket.of_type("command_result"), timeout=6)
+        assert socket.closed is False
+        assert devices.finished is True
+        assert socket.of_type("command_result")[0]["payload"]["success"] is True
+    finally:
+        pinger.cancel()
+        await socket.close()
+        await asyncio.wait_for(steady, 5)
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_connection_does_not_cancel_a_running_request():
+    agent, socket, devices = _agent(delay=0.5)
+    recv = asyncio.create_task(agent._receive_loop())
+    _command(socket)
+    await asyncio.wait_for(devices.started.wait(), 1)
+
+    # The connection drops: the steady-state tasks end, the agent is not connected.
+    await socket.close()
+    await asyncio.wait_for(recv, 1)
+    agent._connected = False
+    agent._ws = None
+
+    await _until(lambda: devices.finished)
+    assert devices.cancelled is False
+    # Nothing could be sent; the answer is held, not dropped.
+    assert socket.of_type("command_result") == []
+
+    # The next connection sends it.
+    fresh = _Socket()
+    agent._ws = fresh
+    agent._connected = True
+    await agent._send_held_answers()
+    answers = fresh.of_type("command_result")
+    assert [a["payload"]["request_id"] for a in answers] == ["r1"]
+    assert answers[0]["payload"]["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_stop_answers_each_request_it_ends():
+    agent, socket, devices = _agent(delay=30)
+    recv = asyncio.create_task(agent._receive_loop())
+    _command(socket)
+    await asyncio.wait_for(devices.started.wait(), 1)
+
+    await agent.stop()
+    await asyncio.wait_for(recv, 1)
+
+    assert devices.cancelled is True
+    answers = socket.of_type("command_result")
+    assert len(answers) == 1
+    answer = answers[0]["payload"]
+    assert answer["request_id"] == "r1"
+    assert answer["success"] is False
+    assert answer["sentence"] == STOPPED
+
+
+@pytest.mark.asyncio
+async def test_a_stop_from_inside_a_request_does_not_cancel_that_request():
+    agent, socket, _devices = _agent(delay=0)
+    stopped = asyncio.Event()
+
+    class _StopsTheAgent:
+        async def handle(self, msg):
+            await agent.stop()
+            stopped.set()
+
+    agent.set_command_handler(_StopsTheAgent())
+    await agent._handle_message({"type": "restart", "payload": {
+        "request_id": "r1", "mode": "graceful", "user_id": "u1", "user_name": "Pat",
+    }})
+    await asyncio.wait_for(stopped.wait(), 2)
+
+
+@pytest.mark.asyncio
+async def test_an_ai_tool_call_runs_as_a_request_the_stop_ends():
+    from openavc.cloud.ai_tool_handler import AIToolHandler
+
+    agent, socket, _devices = _agent(delay=0)
+    handler = AIToolHandler(agent, _devices, EventBus(), project_path=None)
+    started = asyncio.Event()
+
+    async def hang(_tool_input: dict) -> dict:
+        started.set()
+        await asyncio.sleep(30)
+        return {}
+
+    handler._tools["get_logs"] = hang
+    agent.set_ai_tool_handler(handler)
+    await agent._handle_message({"type": "ai_tool_call", "payload": {
+        "request_id": "t1", "tool_name": "get_logs", "tool_input": {},
+    }})
+    await asyncio.wait_for(started.wait(), 1)
+    assert agent._in_flight.running == 1
+
+    await agent.stop()
+    assert agent._in_flight.running == 0
+    answer = socket.of_type("ai_tool_result")[0]["payload"]
+    assert (answer["request_id"], answer["success"], answer["error"]) == ("t1", False, STOPPED)
+
+
+@pytest.mark.asyncio
+async def test_a_request_past_the_limit_is_refused_in_kind(monkeypatch):
+    from openavc.cloud import in_flight
+
+    monkeypatch.setattr(in_flight, "MAX_RUNNING", 1)
+    agent, socket, devices = _agent(delay=30)
+    await agent._handle_message({"type": "command", "payload": {
+        "request_id": "r1", "device_id": "acme1", "command": "power_on",
+        "params": {}, "user_id": "u1", "user_name": "Pat",
+    }})
+    await asyncio.wait_for(devices.started.wait(), 1)
+    await agent._handle_message({"type": "command", "payload": {
+        "request_id": "r2", "device_id": "acme1", "command": "power_on",
+        "params": {}, "user_id": "u1", "user_name": "Pat",
+    }})
+
+    refused = socket.of_type("command_result")
+    assert [a["payload"]["request_id"] for a in refused] == ["r2"]
+    assert refused[0]["payload"]["success"] is False
+    assert refused[0]["payload"]["error"] == in_flight.BUSY
+    await agent.stop()
+
+
+def _held(agent: CloudAgent) -> list[Any]:
+    return agent._in_flight.take_held()
+
+
+@pytest.mark.asyncio
+async def test_answers_held_past_the_limit_drop_the_oldest(monkeypatch):
+    from openavc.cloud import in_flight
+
+    monkeypatch.setattr(in_flight, "MAX_HELD", 2)
+    agent, _socket, _devices = _agent(delay=0)
+    agent._connected = False
+    for request_id in ("r1", "r2", "r3"):
+        assert await agent.send_message("command_result", {
+            "request_id": request_id, "success": True,
+        }) is True
+    assert [payload["request_id"] for _type, payload in _held(agent)] == ["r2", "r3"]
+
+
+@pytest.mark.asyncio
+async def test_a_stop_forgets_the_answers_it_held():
+    agent, _socket, _devices = _agent(delay=0)
+    agent._connected = False
+    await agent.send_message("command_result", {"request_id": "r1", "success": True})
+    await agent.stop()
+    assert _held(agent) == []
+
+
+def _tunnel_open(socket: _Socket, tunnel_id: str = "tun1") -> None:
+    socket.feed("tunnel_open", {
+        "tunnel_id": tunnel_id, "tunnel_token": "tok",
+        "tunnel_data_url": f"wss://cloud.example.com/agent/v1/tunnel/{tunnel_id}",
+        "authorized_session": "owner", "stream_responses": True, "target_port": 8080,
+    })
+
+
+def _slow_data_socket(monkeypatch) -> tuple[asyncio.Event, dict]:
+    """A data socket whose connect waits until the test lets it through."""
+    from unittest.mock import AsyncMock
+
+    from openavc.cloud import tunnel
+
+    release = asyncio.Event()
+    seen = {"cancelled": False}
+
+    async def connect(*_args, **_kwargs):
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            seen["cancelled"] = True
+            raise
+        data_ws = AsyncMock()
+        data_ws.recv = AsyncMock(side_effect=asyncio.CancelledError)
+        return data_ws
+
+    monkeypatch.setattr(tunnel.websockets, "connect", connect)
+    return release, seen
+
+
+@pytest.mark.asyncio
+async def test_a_ping_is_answered_while_a_tunnel_opens(monkeypatch):
+    from openavc.cloud.tunnel import TunnelHandler
+
+    release, _seen = _slow_data_socket(monkeypatch)
+    agent, socket, _devices = _agent(delay=0)
+    handler = TunnelHandler(agent)
+    agent.set_tunnel_handler(handler)
+    loop = asyncio.create_task(agent._receive_loop())
+    try:
+        _tunnel_open(socket)
+        socket.feed("ping", {"nonce": "n1"})
+        await _until(lambda: socket.of_type("pong"))
+        assert socket.of_type("tunnel_ready") == []
+
+        release.set()
+        await _until(lambda: socket.of_type("tunnel_ready"))
+        assert socket.time_of("pong") < socket.time_of("tunnel_ready")
+    finally:
+        await handler.stop()
+        await socket.close()
+        await loop
+
+
+@pytest.mark.asyncio
+async def test_a_close_while_a_tunnel_opens_ends_the_open(monkeypatch):
+    from openavc.api import cloud_session
+    from openavc.cloud.tunnel import TunnelHandler
+
+    _release, seen = _slow_data_socket(monkeypatch)
+    agent, socket, _devices = _agent(delay=0)
+    handler = TunnelHandler(agent)
+    agent.set_tunnel_handler(handler)
+    sessions_before = cloud_session.active_count()
+    loop = asyncio.create_task(agent._receive_loop())
+    try:
+        _tunnel_open(socket)
+        await _until(lambda: cloud_session.active_count() == sessions_before + 1)
+        socket.feed("tunnel_close", {"tunnel_id": "tun1"})
+
+        await _until(lambda: seen["cancelled"])
+        await _until(lambda: not handler._opening)
+        assert handler._tunnels == {}
+        assert cloud_session.active_count() == sessions_before
+        assert socket.of_type("tunnel_ready") == []
+        assert socket.of_type("tunnel_failed") == []
+    finally:
+        await handler.stop()
+        await socket.close()
+        await loop
