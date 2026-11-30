@@ -3583,13 +3583,17 @@ Three codes you can set, each earning its place by having a different remedy:
 There is a fourth code, **`parent_offline`**, that the platform writes and a
 driver cannot: when the connection to the device drops, every child that was in
 service is marked with it, and every one of them is put back as it was when the
-device returns. You do not have to do anything for that to happen, and
-`child_fault()` refuses the code — your transport is gone, so it is not
-something you can still see. Written any other way (`set_child_state`, a value
-the device reports through `child_set:`) it is dropped, and the child keeps the
-reason it already had. Children are never de-registered for it either: a
-panel bound to `input.1.level` keeps working and goes quiet, rather than
-pointing at a key that no longer exists.
+device returns. A child you register while the device reads offline (before
+its first connection, or while a reconnect waits for the device to answer)
+starts with `parent_offline` too, unless your `initial_state` sets `online`,
+`offline_reason` or `offline_detail`, and comes into service with the others.
+You do not have to do anything for that to happen, and `child_fault()` refuses
+the code — your transport is gone, so it is not something you can still see.
+Written any other way (`set_child_state`, a value the device reports through
+`child_set:`) it is dropped, and the child keeps the reason it already had.
+Children are never de-registered for it either: a panel bound to
+`input.1.level` keeps working and goes quiet, rather than pointing at a key
+that no longer exists.
 
 Build the fragment with `child_fault()` and merge it into whatever you were
 already writing for that child, so presence lands in the same batch as
