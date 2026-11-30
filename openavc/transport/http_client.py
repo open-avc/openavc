@@ -60,12 +60,17 @@ from openavc.core.device_traffic import (
     header_pairs,
     record_traffic,
 )
+from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport, env_proxy_for, environment_has_proxy
 from openavc.transport.http_line import HttpLine, body_parts, read_http_line, rooted
 from openavc.transport.pacing import sleep_at_least
 
 log = get_logger(__name__)
+
+# The wait before an event stream that dropped or was refused opens again
+# (core/supervision.py): 1 s, doubling to 30 s, from the start once data flows.
+STREAM_RECONNECT = Schedule(first=1, factor=2, cap=30)
 
 
 # ---------------------------------------------------------------------------
@@ -554,7 +559,7 @@ class SSEEventStream:
                 pass
 
     async def _run(self) -> None:
-        backoff = 1.0
+        failures = 0  # since data last flowed: the place in STREAM_RECONNECT
         headers = {"Accept": "text/event-stream"}
         timeout = httpx.Timeout(
             connect=self._connect_timeout,
@@ -587,7 +592,7 @@ class SSEEventStream:
                     data_lines: list[str] = []
                     event_type = ""
                     async for line in response.aiter_lines():
-                        backoff = 1.0
+                        failures = 0
                         if line == "":
                             # Blank line ends an event; dispatch its data.
                             if data_lines or event_type:
@@ -631,21 +636,28 @@ class SSEEventStream:
             except Exception as e:
                 if self._closed:
                     return
-                msg = (
-                    f"[{self._name}] Event stream {self.path} failed "
-                    f"({str(e) or type(e).__name__}); retrying in "
-                    f"{backoff:.0f}s"
-                )
-                if self._warned:
-                    log.debug(msg)
-                else:
-                    log.warning(msg)
-                    self._warned = True
+                wait = STREAM_RECONNECT.wait(failures)
+                self._say_failed(e, wait)
+            else:
+                wait = STREAM_RECONNECT.wait(failures)
+            failures += 1
             await self._end_session()
             if self._closed:
                 return
-            await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 30.0)
+            await asyncio.sleep(wait)
+
+    def _say_failed(self, error: Exception, wait: float) -> None:
+        """The log line for a stream that failed: a warning the first time,
+        then quiet until a connection works again."""
+        msg = (
+            f"[{self._name}] Event stream {self.path} failed "
+            f"({str(error) or type(error).__name__}); retrying in {wait:.0f}s"
+        )
+        if self._warned:
+            log.debug(msg)
+        else:
+            log.warning(msg)
+            self._warned = True
 
     async def _ended_by(self, response: httpx.Response) -> bool:
         """The answer, read before the stream opens: True when the owner's

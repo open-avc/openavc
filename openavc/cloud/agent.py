@@ -40,6 +40,7 @@ from openavc.cloud.protocol import (
 )
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.sequencer import Sequencer
+from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_tls_kwargs
 from openavc.version import __version__
@@ -51,10 +52,9 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-# Reconnection backoff parameters
-BACKOFF_INITIAL = 5
-BACKOFF_MULTIPLIER = 2
-BACKOFF_MAX = RECONNECT_BACKOFF_MAX
+# The wait before each reconnect (core/supervision.py): 5 s, doubling, never
+# longer than the wire contract's longest wait between reconnects.
+RECONNECT = Schedule(first=5, factor=2, cap=RECONNECT_BACKOFF_MAX)
 
 # How long the agent tolerates total downstream silence before declaring the
 # connection dead and reconnecting. Under traffic the cloud acks every ~5s;
@@ -193,8 +193,9 @@ class CloudAgent:
         # reconnects when it goes stale past DOWNSTREAM_SILENCE_TIMEOUT.
         self._last_downstream_at: float = 0.0
 
-        # Reconnection
-        self._backoff = BACKOFF_INITIAL
+        # Reconnection: failed connections since the last one that held, the
+        # place in RECONNECT the next wait is read from.
+        self._failed_tries = 0
         self._disconnect_time: str | None = None
         self._reconnect_count = 0
 
@@ -291,7 +292,7 @@ class CloudAgent:
         # CancelledError on its current await (running _connect_and_run's finally,
         # which closes the WS and stops the relay/alert subsystems), and if it's
         # asleep in backoff this wakes it immediately instead of blocking
-        # shutdown for up to BACKOFF_MAX seconds. Without this the detached loop
+        # shutdown for up to RECONNECT.cap seconds. Without this the detached loop
         # can re-establish the connection and restart subsystems we tear down
         # below.
         loop_task = self._connection_loop_task
@@ -455,10 +456,10 @@ class CloudAgent:
                 self._connected = False
                 self.state.set("system.cloud.status", "disconnected", source="cloud")
 
-            # Backoff
-            log.info(f"Cloud agent: reconnecting in {self._backoff}s")
-            await asyncio.sleep(self._backoff)
-            self._backoff = min(self._backoff * BACKOFF_MULTIPLIER, BACKOFF_MAX)
+            wait = RECONNECT.wait(self._failed_tries)
+            self._failed_tries += 1
+            log.info(f"Cloud agent: reconnecting in {wait:.0f}s")
+            await asyncio.sleep(wait)
             self._reconnect_count += 1
 
     async def _connect_and_run(self) -> None:
@@ -581,7 +582,7 @@ class CloudAgent:
             # Connected!
             self._connected = True
             self._connected_at = _time.time()
-            self._backoff = BACKOFF_INITIAL
+            self._failed_tries = 0
             self._disconnect_time = None
             self._sig_failure_count = 0
             # Any earlier give-up cause is history now — clear it so a stale

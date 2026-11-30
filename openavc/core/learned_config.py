@@ -55,6 +55,7 @@ import asyncio
 from typing import Any
 
 from openavc.core.device_config import apply_config_delta
+from openavc.core.supervision import Schedule
 from openavc.drivers.spec import NUMERIC_TYPES, is_secret_setting
 from openavc.drivers.truth_words import read_truth
 from openavc.drivers.usable_number import number_value, usable_number
@@ -63,6 +64,10 @@ from openavc.utils.logger import get_logger
 log = get_logger(__name__)
 
 _CONNECTED_EVENT = "device.connected."
+
+# The wait before a failed save is tried again (core/supervision.py): 1 s,
+# doubling to 30 s, per device, from the start once a save goes through.
+SAVE_RETRY = Schedule(first=1.0, factor=2, cap=30.0)
 
 
 def _accepted_number(field_def: dict[str, Any], ftype: str, value: Any) -> tuple[bool, Any]:
@@ -156,7 +161,8 @@ class LearnedConfig:
         # (device, field, value) already logged as not accepted.
         self._refused: set[tuple[str, str, str]] = set()
         self._retry_handles: dict[str, asyncio.TimerHandle] = {}
-        self._retry_delays: dict[str, float] = {}
+        # device -> failed saves in a row, the place in SAVE_RETRY.
+        self._retry_counts: dict[str, int] = {}
         # What the simulator reported, by state key: what is left in state
         # after simulation stops is not the equipment's report.
         self._simulated: dict[str, Any] = {}
@@ -180,7 +186,7 @@ class LearnedConfig:
         for handle in self._retry_handles.values():
             handle.cancel()
         self._retry_handles.clear()
-        self._retry_delays.clear()
+        self._retry_counts.clear()
         for event_id in self._event_ids:
             self._engine.events.off(event_id)
         self._event_ids.clear()
@@ -309,8 +315,9 @@ class LearnedConfig:
         old_handle = self._retry_handles.pop(report.device_id, None)
         if old_handle:
             old_handle.cancel()
-        delay = self._retry_delays.get(report.device_id, 1.0)
-        self._retry_delays[report.device_id] = min(delay * 2, 30.0)
+        failures = self._retry_counts.get(report.device_id, 0)
+        self._retry_counts[report.device_id] = failures + 1
+        delay = SAVE_RETRY.wait(failures)
         self._retry_handles[report.device_id] = asyncio.get_running_loop().call_later(
             delay, self._retry, report,
         )
@@ -320,7 +327,7 @@ class LearnedConfig:
         if self._active and self._engine._running and report.still_current():
             if self.evaluate(report.device_id):
                 return
-        self._retry_delays.pop(report.device_id, None)
+        self._retry_counts.pop(report.device_id, None)
 
     def _saved(self, report: "_Report") -> None:
         """A report the file now holds: its retry is over."""
@@ -329,7 +336,7 @@ class LearnedConfig:
         handle = self._retry_handles.pop(report.device_id, None)
         if handle:
             handle.cancel()
-        self._retry_delays.pop(report.device_id, None)
+        self._retry_counts.pop(report.device_id, None)
 
 
 class _Report:

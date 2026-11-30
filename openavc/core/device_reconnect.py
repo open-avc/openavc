@@ -4,7 +4,8 @@ The rule worth knowing before changing it: a device that is only absent is
 retried for as long as it is in the project, with no attempt ceiling, because
 the address of equipment on a wall is a permanent fact about the room. The wait
 is a short ramp, then the steady interval (the project's, else system.json's,
-clamped), jittered. Backoff is for a device that connects and drops again
+clamped), jittered: the supervisor's schedule (core/supervision.py), with
+this loop's own numbers. Backoff is for a device that connects and drops again
 (flapping), never for absence; inside a commanded-restart window the retry is
 faster, and a device asleep on purpose is never escalated. Only a fault a human
 has to clear stops the retry: a refused login, a missing address or a missing
@@ -17,8 +18,8 @@ failed attempt, because the drop's own handler leaves the retry to the loop.
 
 What follows each attempt is settled by core/device_settle.py, as every
 door's attempt is. This loop's own half is its count of the faults only a
-person can clear (``_retry_goes_on``) and when it last brought the device up
-(``_note_reconnected``, for flapping).
+person can clear (``_retry_goes_on``, on the supervisor's give-up rule) and
+when it last brought the device up (``_note_reconnected``, for flapping).
 
 Mixed into DeviceManager (core/device_manager.py). Logs under the device
 manager's name, which is how the log view files a line as the device's.
@@ -28,9 +29,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.bridge_binding import bridge_binding
@@ -49,6 +49,7 @@ from openavc.core.connection_fault import (
 from openavc.core.device_away import connection_descriptor
 from openavc.core.device_settle import RETRY, Attempt, Settled
 from openavc.core.event_bus import detach_emit_chain
+from openavc.core.supervision import Fault, GiveUp, Schedule
 from openavc.drivers.base import ConnectEndedError
 from openavc.drivers.spec import transport_has
 from openavc.utils.logger import get_logger
@@ -63,11 +64,12 @@ if TYPE_CHECKING:
 log = get_logger("openavc.core.device_manager")
 
 
-# How many reconnect attempts a permanent fault gets before the loop stops.
-# One retry past the first classification: enough to shrug off a device that
-# was mid-reboot when we read its certificate or host key, few enough that a
-# genuinely misconfigured device stops churning almost immediately. auth_failed
-# is stricter still (zero retries — see _pause_reconnect_for_auth).
+# How many reconnect attempts a permanent fault gets before the loop stops
+# (core/supervision.py's give-up rule counts them). One retry past the first
+# classification: enough to shrug off a device that was mid-reboot when we
+# read its certificate or host key, few enough that a genuinely misconfigured
+# device stops churning almost immediately. auth_failed is stricter still
+# (zero retries — see _pause_reconnect_for_auth).
 _MAX_PERMANENT_FAULT_ATTEMPTS = 2
 
 # --- Retry policy for a device that is simply ABSENT -----------------------
@@ -80,8 +82,7 @@ _MAX_PERMANENT_FAULT_ATTEMPTS = 2
 # The ramp is short and then flat. Its whole job is to catch a blip in a second
 # or two; past that, the steady interval is what a returning device waits for,
 # and slower does not help anyone.
-_RECONNECT_RAMP_SECONDS = (1.0, 2.0)
-
+#
 # Steady-state seconds between attempts. Two things set this floor, and neither
 # is CPU. Repeated SYNs to a non-responding address, continuing indefinitely,
 # is the signature of a slow horizontal port scan, and docs/it-network-guide.md
@@ -90,10 +91,14 @@ _RECONNECT_RAMP_SECONDS = (1.0, 2.0)
 # which is broadcast, and now runs around the clock. Overridable per-site via
 # system.json ("devices" -> "reconnect_interval_seconds").
 _RECONNECT_INTERVAL_DEFAULT = 5.0
-
-# Spread simultaneous retries so a rack full of devices doesn't redial in
-# lockstep after a switch reboot — the one moment when they are ALL offline.
-_RECONNECT_JITTER = 0.2  # +/- 20%
+#
+# The jitter spreads simultaneous retries so a rack full of devices doesn't
+# redial in lockstep after a switch reboot — the one moment when they are ALL
+# offline. The wait itself is the supervisor's (core/supervision.py); the
+# steady interval is replaced by the live setting at every wait.
+RECONNECT = Schedule(
+    first=_RECONNECT_INTERVAL_DEFAULT, ramp=(1.0, 2.0), jitter=0.2,
+)
 
 # Long enough for Windows to report a refused port: it sends the SYN twice more
 # after the first reset, so a refusal arrives about 2 s after the dial (2.00 s
@@ -118,7 +123,7 @@ _RECONNECT_LOG_EVERY = 60  # roughly every 5 minutes at the default interval
 # How often to re-dial a device that is inside a commanded-restart window.
 # Bounded by the site's own interval where that is already tighter (see
 # _reconnect_delay for why this one case earns a shorter wait at all).
-_RESTART_RECONNECT_INTERVAL = 2.0
+RESTART_RECONNECT = Schedule(first=2.0, jitter=RECONNECT.jitter)
 
 
 @dataclass
@@ -128,7 +133,9 @@ class _ReconnectRun:
     immediate: bool = False  # the first attempt goes without waiting
     attempt: int = 0  # 0-indexed: the attempt now being made
     # Permanent faults in a row; see _MAX_PERMANENT_FAULT_ATTEMPTS.
-    permanent_attempts: int = 0
+    give_up: GiveUp = field(
+        default_factory=lambda: GiveUp(_MAX_PERMANENT_FAULT_ATTEMPTS)
+    )
     noisy: bool = True  # whether this attempt is said in the log
 
 
@@ -383,22 +390,19 @@ class DeviceReconnectMixin:
         not flapped, and doubling the wait for it would punish the room for
         using the button.
         """
+        interval = self._reconnect_interval()
         if self.restart_seconds_left(device_id) is not None:
-            base = min(_RESTART_RECONNECT_INTERVAL, self._reconnect_interval())
-            return base * (1.0 + random.uniform(-_RECONNECT_JITTER, _RECONNECT_JITTER))
-        if attempt < len(_RECONNECT_RAMP_SECONDS):
-            base = _RECONNECT_RAMP_SECONDS[attempt]
-        else:
-            base = self._reconnect_interval()
+            restart = RESTART_RECONNECT
+            return restart.steady(min(restart.first, interval)).wait(0)
+        schedule = RECONNECT.steady(interval)
         # A device asleep on purpose is retried at the steady interval, never
         # escalated: it has not flapped (a display woken by its own remote is
         # found again within one interval).
         sleep = self._sleep.get(device_id)
         if sleep is not None and sleep.asleep:
-            return base * (1.0 + random.uniform(-_RECONNECT_JITTER, _RECONNECT_JITTER))
+            return schedule.wait(attempt)
         flaps = min(self._flap_counts.get(device_id, 0), _MAX_FLAP_ESCALATIONS)
-        base *= 2 ** flaps
-        return base * (1.0 + random.uniform(-_RECONNECT_JITTER, _RECONNECT_JITTER))
+        return schedule.wait(attempt, stretch=2 ** flaps)
 
     def _reconnect_interval(self) -> float:
         """The configured steady-state retry interval, in seconds.
@@ -514,11 +518,8 @@ class DeviceReconnectMixin:
         trust, connection settings, a missing client) has had its tries. A
         device rebooting mid-scan can briefly present one; nothing about
         waiting longer clears it."""
-        if not is_permanent_fault(code):
-            run.permanent_attempts = 0
-            return Settled.RETRYING
-        run.permanent_attempts += 1
-        if run.permanent_attempts < _MAX_PERMANENT_FAULT_ATTEMPTS:
+        fault = Fault.PERMANENT if is_permanent_fault(code) else Fault.TRANSIENT
+        if not run.give_up.after(fault):
             return Settled.RETRYING
         self._stop_reconnect_for_permanent_fault(device_id, code)
         return Settled.STOPPED

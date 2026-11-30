@@ -129,8 +129,8 @@ def test_limits_are_unchanged():
     assert protocol.MESSAGE_SIZE_MARGIN == 8192
     assert protocol.MAX_EMBED_BYTES == protocol.MAX_MESSAGE_BYTES - protocol.MESSAGE_SIZE_MARGIN
     assert protocol.RECONNECT_BACKOFF_MAX == 300
-    from openavc.cloud.agent import BACKOFF_MAX
-    assert BACKOFF_MAX == protocol.RECONNECT_BACKOFF_MAX
+    from openavc.cloud.agent import RECONNECT
+    assert RECONNECT.cap == protocol.RECONNECT_BACKOFF_MAX
 
 
 # --- The vocabularies are the ones the code uses ---

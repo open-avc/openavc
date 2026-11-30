@@ -1,7 +1,7 @@
 """
 Tests for OpenAVC Cloud Agent connection management.
 
-Covers: _load_system_key, backoff constants and growth, throttle management,
+Covers: _load_system_key, the reconnect schedule, throttle management,
 Session lifecycle, Sequencer operations, and HandshakeError classification.
 """
 
@@ -9,12 +9,7 @@ import asyncio
 
 import pytest
 
-from openavc.cloud.agent import (
-    CloudAgent,
-    BACKOFF_INITIAL,
-    BACKOFF_MULTIPLIER,
-    BACKOFF_MAX,
-)
+from openavc.cloud.agent import RECONNECT, CloudAgent
 from openavc.cloud.handshake import HandshakeError
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.sequencer import Sequencer
@@ -84,46 +79,17 @@ class TestLoadSystemKey:
 
 
 class TestBackoffLogic:
-    """Tests for reconnection backoff constants and growth."""
-
-    def test_backoff_initial_value(self):
-        """Initial backoff is 5 seconds."""
-        assert BACKOFF_INITIAL == 5
-
-    def test_backoff_multiplier_value(self):
-        """Backoff multiplier is 2."""
-        assert BACKOFF_MULTIPLIER == 2
-
-    def test_backoff_max_value(self):
-        """Maximum backoff is 300 seconds (5 minutes)."""
-        assert BACKOFF_MAX == 300
+    """The agent's reconnect waits: 5 s, doubling, held at the wire
+    contract's longest wait (the wait itself is core/supervision.py's)."""
 
     def test_backoff_growth_sequence(self):
-        """Backoff grows: 5 -> 10 -> 20 -> 40 -> 80 -> 160 -> 300 (capped)."""
-        backoff = BACKOFF_INITIAL
-        expected = [5, 10, 20, 40, 80, 160, 300]
-        actual = [backoff]
-        for _ in range(len(expected) - 1):
-            backoff = min(backoff * BACKOFF_MULTIPLIER, BACKOFF_MAX)
-            actual.append(backoff)
-        assert actual == expected
+        """5 -> 10 -> 20 -> 40 -> 80 -> 160 -> 300 (capped), then 300."""
+        waits = [RECONNECT.wait(attempt) for attempt in range(9)]
+        assert waits == [5, 10, 20, 40, 80, 160, 300, 300, 300]
 
     def test_backoff_stays_at_max(self):
-        """Once at max, backoff stays there indefinitely."""
-        backoff = BACKOFF_MAX
-        for _ in range(10):
-            backoff = min(backoff * BACKOFF_MULTIPLIER, BACKOFF_MAX)
-            assert backoff == BACKOFF_MAX
-
-    def test_backoff_reaches_max_within_reasonable_iterations(self):
-        """Backoff reaches the cap in fewer than 10 doublings."""
-        backoff = BACKOFF_INITIAL
-        iterations = 0
-        while backoff < BACKOFF_MAX:
-            backoff = min(backoff * BACKOFF_MULTIPLIER, BACKOFF_MAX)
-            iterations += 1
-        assert iterations <= 10
-        assert backoff == BACKOFF_MAX
+        """Once at the cap, the wait stays there indefinitely."""
+        assert RECONNECT.wait(10_000) == RECONNECT.cap == 300
 
 
 # ===========================================================================
@@ -948,7 +914,7 @@ class TestVersionMismatchStopsTheLoop:
         agent._stopping = False
         agent._connected = False
         agent._disconnect_time = None
-        agent._backoff = BACKOFF_INITIAL
+        agent._failed_tries = 0
         agent._reconnect_count = 0
         agent._stop_reason = ""
         agent._stop_detail = ""

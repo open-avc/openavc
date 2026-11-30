@@ -35,6 +35,7 @@ from openavc.cloud.protocol import (
     CERT_RENEW_DUE, CERT_REQUEST, CERT_RESULT, CERT_STATUS, CERTIFICATE_NAMES,
     build_cert_request_payload, build_cert_status_payload, read_as,
 )
+from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -44,13 +45,14 @@ log = get_logger(__name__)
 RESULT_TIMEOUT = 300
 
 # Client-side backoff after a failed issuance: retry daily. The Settings
-# card's manual action clears this for an early retry.
-RETRY_INTERVAL = 24 * 3600
+# card's manual action clears this for an early retry. (The waits are the
+# supervisor's schedules, core/supervision.py.)
+RETRY = Schedule(first=24 * 3600)
 
 # "busy" is not an issuance failure — a prior order (e.g. from before a
 # reconnect) is still running cloud-side and will finish on its own. Retry
 # soon rather than burning a day.
-BUSY_RETRY_INTERVAL = 300
+BUSY_RETRY = Schedule(first=300)
 
 # The enrollment label/zone cross the cloud trust boundary and become both
 # CSR names and served hostnames — accept only plain lowercase DNS labels.
@@ -248,8 +250,7 @@ class CertificateManager:
             self._clear_pending()
             code = str(payload["error"])
             detail = str(payload["detail"])
-            retry_delay = BUSY_RETRY_INTERVAL if code == "busy" else RETRY_INTERVAL
-            self._fail(code, detail, retry_delay=retry_delay)
+            self._fail(code, detail, schedule=BUSY_RETRY if code == "busy" else RETRY)
         else:
             log.warning("Trusted certificate: unknown cert_result status %r", status)
 
@@ -405,14 +406,14 @@ class CertificateManager:
         detail: str,
         *,
         retry: bool = True,
-        retry_delay: float = RETRY_INTERVAL,
+        schedule: Schedule = RETRY,
     ) -> None:
         self._last_error = code
         self._last_error_detail = detail
         self._set_state("error", code)
         log.warning("Trusted certificate: issuance failed — %s: %s", code, detail)
         if retry and self.enabled():
-            self._schedule_retry(retry_delay)
+            self._schedule_retry(schedule.wait(0))
 
     def _schedule_retry(self, delay: float) -> None:
         self._next_retry_at = time.monotonic() + delay

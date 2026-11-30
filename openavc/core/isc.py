@@ -35,6 +35,7 @@ from time import time
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.project_unit import INSTANCE_ID_FILE
+from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import is_local_destination
 from openavc.version import __version__ as _platform_version
@@ -60,13 +61,13 @@ BEACON_INTERVAL = 5.0              # seconds between broadcast beacons
 BEACON_TTL = 15.0                  # consider a peer gone after this many seconds without a beacon
 LIMITED_BROADCAST = "255.255.255.255"
 
-# Reconnection back-off (seconds)
-RECONNECT_DELAYS = [5, 10, 20, 40, 60]
+# The wait before each reconnect (core/supervision.py): 5 s, doubling to 60 s.
+RECONNECT = Schedule(first=5, factor=2, cap=60)
 # Auth-rejection back-off (seconds). When a peer rejects us with auth_failed or
 # auth_not_configured, retrying every minute forever is wasteful — auth keys
 # only change on a project reload. Stretch the wait to multi-minute intervals
 # and let reload() reset state when the user fixes the config.
-AUTH_REJECT_DELAY = 300
+AUTH_REJECTED = Schedule(first=300)
 
 
 class _ISCAuthRejected(ConnectionRefusedError):
@@ -1207,14 +1208,14 @@ class ISCManager:
                 if auth_fails == 1:
                     log.warning(
                         f"ISC: Peer {peer_id[:8]} auth rejected ({e}); "
-                        f"backing off to {AUTH_REJECT_DELAY}s until configuration changes"
+                        f"backing off to {AUTH_REJECTED.first:.0f}s until configuration changes"
                     )
                 else:
                     log.debug(
                         f"ISC: Peer {peer_id[:8]} auth rejected ({e}); "
                         f"attempt #{auth_fails}"
                     )
-                delay = AUTH_REJECT_DELAY
+                delay = AUTH_REJECTED.wait(auth_fails - 1)
             except ConnectionRefusedError as e:
                 if "duplicate" in str(e):
                     log.debug(f"ISC: Peer {peer_id[:8]} already connected (duplicate), stopping outbound")
@@ -1238,10 +1239,9 @@ class ISCManager:
             # Back off — auth rejections use the longer fixed delay; otherwise
             # walk the standard escalating schedule.
             if delay is None:
-                idx = min(attempt, len(RECONNECT_DELAYS) - 1)
-                delay = RECONNECT_DELAYS[idx]
+                delay = RECONNECT.wait(attempt)
                 attempt += 1
-            log.debug(f"ISC: Reconnecting to {peer_id[:8]} in {delay}s")
+            log.debug(f"ISC: Reconnecting to {peer_id[:8]} in {delay:.0f}s")
             wake.clear()
             try:
                 await asyncio.wait_for(wake.wait(), timeout=delay)

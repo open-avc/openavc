@@ -16,7 +16,7 @@ import pytest
 
 import openavc.config as cfg
 from openavc.cloud import config as cloud_config
-from openavc.cloud.agent import BACKOFF_INITIAL, CloudAgent
+from openavc.cloud.agent import CloudAgent
 from openavc.cloud.config import (
     CONNECTED,
     CONNECTING,
@@ -207,7 +207,7 @@ def _agent_for_loop() -> CloudAgent:
     agent._stopping = False
     agent._connected = False
     agent._disconnect_time = None
-    agent._backoff = BACKOFF_INITIAL
+    agent._failed_tries = 0
     agent._reconnect_count = 0
     agent._stop_reason = ""
     agent._stop_detail = ""

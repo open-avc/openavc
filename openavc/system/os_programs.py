@@ -31,6 +31,7 @@ import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -101,7 +102,8 @@ def missing_program_sentence(program: OsProgram = SSH_CLIENT) -> str:
 #: First attempt waits for device bring-up to finish; later attempts cover a
 #: panel that had no internet when it started.
 FIRST_ATTEMPT_DELAY = 60.0
-RETRY_INTERVAL = 6 * 3600.0
+#: The wait between tries (core/supervision.py).
+RETRY = Schedule(first=6 * 3600.0)
 _STEP_TIMEOUT = 300.0
 _APT_ENV = {
     "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
@@ -185,7 +187,7 @@ async def install_missing_programs() -> bool:
             log.warning(
                 "Could not install %s (needs internet access to the Debian package servers; "
                 "tried again in %d hours and at every start): %s",
-                ", ".join(p.apt for p in still_missing), int(RETRY_INTERVAL // 3600), out,
+                ", ".join(p.apt for p in still_missing), int(RETRY.first // 3600), out,
             )
             return False
         log.info("Installed %s", ", ".join(packages))
@@ -199,6 +201,7 @@ async def ensure_programs_loop(on_installed: Callable[[], Awaitable[None]]) -> N
     if not can_install_programs() or not missing_programs():
         return
     await asyncio.sleep(FIRST_ATTEMPT_DELAY)
+    failures = 0
     while True:
         try:
             if await install_missing_programs():
@@ -208,4 +211,5 @@ async def ensure_programs_loop(on_installed: Callable[[], Awaitable[None]]) -> N
             raise
         except Exception:
             log.exception("Installing missing operating-system packages failed")
-        await asyncio.sleep(RETRY_INTERVAL)
+        await asyncio.sleep(RETRY.wait(failures))
+        failures += 1
