@@ -9,7 +9,10 @@ sections those names point into are read once too (``DeclaredSections``,
 which the walk hands to the command and query-entry checks). A name that
 is not declared gets the nearest one that is (``did_you_mean``), and a mapping
 whose keys a Python driver builds at runtime is marked (``UNEVALUATED_KEY``),
-so a check does not report a name it could not see.
+so a check does not report a name it could not see. THE walk over every entry a
+definition declares a value for is here too (``typed_entries``: the enum
+lists' and the text fields' checks ask it), and which child type a command
+is addressed to (``addressed_child_type``).
 
 Purity contract, as for ``avcdriver_semantic``: standard library and the
 sibling ``spec`` table only. The module is vendored with the rest of the

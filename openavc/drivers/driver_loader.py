@@ -15,7 +15,9 @@ serves a driver id is THE rule ``serving_file`` keeps (``_rank``), and the
 id a file declares THE one ``driver_id_from_file`` reads (a ``.py`` file's
 from the class the runtime registers, ``python_info.driver_info_ast``): the
 loader, every listing, remover, updater and exporter, the audit and the
-simulator ask them. Whether a
+simulator ask them. A driver file's text is read once, as THE reading
+``definition_from_text`` gives (YAML 1.1, so a bare on or off is a boolean),
+which the loader and the Driver Builder's import ask. Whether a
 file loads, and why not, is decided once per kind (``read_driver_file``,
 ``python_modules.read_python_driver_file``); the library pass keeps each
 refused file's reasons in ``refused_files`` (``read_library_definition``,
