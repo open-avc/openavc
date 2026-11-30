@@ -150,32 +150,39 @@ def _pair_body(engine: Any, token: str) -> dict[str, Any]:
     return body
 
 
-async def _exchange_token(cloud_api_url: str, cloud_name: str, body: dict[str, Any]) -> dict[str, Any]:
-    """Post the pairing token to the cloud and return its answer, holding the
-    endpoint, the system key and the system id. Any other answer is an
-    HTTPException naming the cloud."""
+def _refusal_detail(resp: Any) -> str:
+    """The cloud's own words for a refused pairing, else its body's text."""
+    try:
+        return resp.json().get("detail", "Pairing failed")
+    except Exception:
+        return resp.text or "Pairing failed"
+
+
+async def _post_token(cloud_api_url: str, cloud_name: str, body: dict[str, Any]) -> Any:
+    """Post the pairing token to the cloud and return its JSON answer. A
+    cloud that cannot be reached, refuses, or answers something other than
+    JSON is an HTTPException naming the cloud."""
     import httpx
     try:
         async with internet_client(timeout=30.0) as client:
             resp = await client.post(f"{cloud_api_url}/api/v1/systems/pair", json=body)
-            if resp.status_code != 200:
-                try:
-                    detail = resp.json().get("detail", "Pairing failed")
-                except Exception:
-                    detail = resp.text or "Pairing failed"
-                raise HTTPException(
-                    status_code=resp.status_code,
-                    detail=f"{cloud_name} refused the pairing: {detail}",
-                )
-            try:
-                pair_data = resp.json()
-            except ValueError as e:
-                raise _api_error(502, "Cloud returned a non-JSON pairing response.", e)
     except httpx.HTTPError as e:
         raise _api_error(502, f"Could not reach {cloud_name} to pair with it", e)
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=resp.status_code,
+            detail=f"{cloud_name} refused the pairing: {_refusal_detail(resp)}",
+        )
+    try:
+        return resp.json()
+    except ValueError as e:
+        raise _api_error(502, "Cloud returned a non-JSON pairing response.", e)
 
-    # Guard the cross-service contract: a 200 with a partial or renamed body
-    # must surface as a clean 502, not an opaque KeyError 500.
+
+def _checked_answer(pair_data: Any) -> dict[str, Any]:
+    """The cloud's pairing answer, holding the endpoint, the system key and
+    the system id. Guards the cross-service contract: a 200 with a partial or
+    renamed body surfaces as a clean 502, not an opaque KeyError 500."""
     if not isinstance(pair_data, dict):
         raise _api_error(502, "Cloud returned an unexpected pairing response.")
     missing = [k for k in ("endpoint", "system_key", "system_id") if not pair_data.get(k)]
@@ -218,7 +225,9 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     from urllib.parse import urlparse
     cloud_name = urlparse(cloud_api_url).netloc or cloud_api_url
 
-    pair_data = await _exchange_token(cloud_api_url, cloud_name, _pair_body(engine, data.token))
+    pair_data = _checked_answer(
+        await _post_token(cloud_api_url, cloud_name, _pair_body(engine, data.token))
+    )
     endpoint = await _endpoint_to_store(cloud_api_url, cloud_name, pair_data)
 
     # Save cloud config locally. The cloud has already registered this system,
