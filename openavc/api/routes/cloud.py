@@ -133,48 +133,31 @@ async def _validate_cloud_api_url(url: str) -> str:
     return url.rstrip("/")
 
 
-@router.post("/cloud/pair")
-async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
-    """Pair this instance with the OpenAVC Cloud platform."""
-    engine = _get_engine()
-
-    cloud_api_url = await _validate_cloud_api_url(data.cloud_api_url)
-    # An address this system would never connect to is refused here, before
-    # the token is sent: once the cloud has it, the token is spent and a
-    # system exists in the portal.
-    refusal = pairing_refusal(cloud_api_url)
-    if refusal:
-        raise HTTPException(status_code=400, detail=refusal)
-    # Which cloud this went to, in every sentence that comes back. The URL
-    # defaults to the vendor's SaaS, so a person pairing to their own cloud can
-    # be refused by somebody else's and have no way to tell from the refusal --
-    # "Invalid or already used pairing token" reads as a bad token whoever said
-    # it. The scheme is dropped: the host (and port, when there is one) is the
-    # part that identifies the cloud.
-    from urllib.parse import urlparse
-    cloud_name = urlparse(cloud_api_url).netloc or cloud_api_url
-
-    # Tell the cloud what this room is called, so it arrives in the portal
-    # named rather than as one more "Unnamed System" in a list of them. The
-    # project name is the only name this instance has, and it is the one the
-    # person pairing has just been looking at. It seeds the cloud's name and
-    # nothing more: renaming the project later does not reach back, because the
-    # cloud name is the customer's word for the room and may not be ours.
+def _pair_body(engine: Any, token: str) -> dict[str, Any]:
+    """What the pairing posts to the cloud: the token, and what this room is
+    called, so it arrives in the portal named rather than as one more
+    "Unnamed System" in a list of them. The project name is the only name
+    this instance has, and it is the one the person pairing has just been
+    looking at. It seeds the cloud's name and nothing more: renaming the
+    project later does not reach back, because the cloud name is the
+    customer's word for the room and may not be ours."""
     room = str(engine.project.project.name or "").strip() if engine.project else ""
-
-    # Exchange the pairing token with the cloud API
-    import httpx
-    payload: dict[str, Any] = {"token": data.token}
+    body: dict[str, Any] = {"token": token}
     if room:
         # Capped to what the cloud's own rename field accepts, so a long
         # project name seeds a shorter name instead of failing the pairing.
-        payload["name"] = room[:ROOM_NAME_MAX_CHARS]
+        body["name"] = room[:ROOM_NAME_MAX_CHARS]
+    return body
+
+
+async def _exchange_token(cloud_api_url: str, cloud_name: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Post the pairing token to the cloud and return its answer, holding the
+    endpoint, the system key and the system id. Any other answer is an
+    HTTPException naming the cloud."""
+    import httpx
     try:
         async with internet_client(timeout=30.0) as client:
-            resp = await client.post(
-                f"{cloud_api_url}/api/v1/systems/pair",
-                json=payload,
-            )
+            resp = await client.post(f"{cloud_api_url}/api/v1/systems/pair", json=body)
             if resp.status_code != 200:
                 try:
                     detail = resp.json().get("detail", "Pairing failed")
@@ -200,14 +183,43 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
         raise _api_error(
             502, "Cloud pairing response is missing required field(s): " + ", ".join(missing)
         )
+    return pair_data
 
-    # The endpoint is judged by the agent's rule before it is saved, after the
-    # one repair (an https address answered with ws:// on the same host). One
-    # that still fails is handed back, so the portal is not left a system that
-    # never connects.
+
+async def _endpoint_to_store(cloud_api_url: str, cloud_name: str, pair_data: dict[str, Any]) -> str:
+    """The endpoint this pairing saves: the cloud's answer after the one
+    repair (an https address answered with ws:// on the same host), judged by
+    the agent's rule. One that still fails is handed back, so the portal is
+    not left a system that never connects."""
     endpoint = repaired_endpoint(cloud_api_url, pair_data["endpoint"])
     if not endpoint_is_encrypted(endpoint):
         await _refuse_unencrypted_answer(cloud_api_url, cloud_name, endpoint, pair_data)
+    return endpoint
+
+
+@router.post("/cloud/pair")
+async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
+    """Pair this instance with the OpenAVC Cloud platform."""
+    engine = _get_engine()
+
+    cloud_api_url = await _validate_cloud_api_url(data.cloud_api_url)
+    # An address this system would never connect to is refused here, before
+    # the token is sent: once the cloud has it, the token is spent and a
+    # system exists in the portal.
+    refusal = pairing_refusal(cloud_api_url)
+    if refusal:
+        raise HTTPException(status_code=400, detail=refusal)
+    # Which cloud this went to, in every sentence that comes back. The URL
+    # defaults to the vendor's SaaS, so a person pairing to their own cloud can
+    # be refused by somebody else's and have no way to tell from the refusal --
+    # "Invalid or already used pairing token" reads as a bad token whoever said
+    # it. The scheme is dropped: the host (and port, when there is one) is the
+    # part that identifies the cloud.
+    from urllib.parse import urlparse
+    cloud_name = urlparse(cloud_api_url).netloc or cloud_api_url
+
+    pair_data = await _exchange_token(cloud_api_url, cloud_name, _pair_body(engine, data.token))
+    endpoint = await _endpoint_to_store(cloud_api_url, cloud_name, pair_data)
 
     # Save cloud config locally. The cloud has already registered this system,
     # so if persistence fails we must not claim success — surface the split

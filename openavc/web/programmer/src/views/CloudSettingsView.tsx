@@ -98,14 +98,18 @@ const helpTextStyle: React.CSSProperties = {
 const UNPAIRED_HERE_ONLY =
   "Unpaired here, but the cloud did not confirm it, so the cloud portal may still list this system as offline. If it does, open the system in the portal and choose Unpair System.";
 
+/** The pair form's cloud address: the server's default cloud until somebody
+ *  edits it, then what they typed. */
+function usePairAddress(status: CloudStatus | null): [string, (value: string) => void] {
+  const [typed, setTyped] = useState<string | null>(null);
+  return [typed ?? status?.default_cloud_api_url ?? "", setTyped];
+}
+
 export function CloudSettingsView() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [pairingToken, setPairingToken] = useState("");
-  // Null until somebody edits the address; until then the form shows the
-  // server's default cloud.
-  const [typedCloudApiUrl, setCloudApiUrl] = useState<string | null>(null);
-  const cloudApiUrl = typedCloudApiUrl ?? status?.default_cloud_api_url ?? "";
+  const [cloudApiUrl, setCloudApiUrl] = usePairAddress(status);
   const [pairing, setPairing] = useState(false);
   const [unpairing, setUnpairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
