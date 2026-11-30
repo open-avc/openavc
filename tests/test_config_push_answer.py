@@ -274,3 +274,29 @@ async def test_a_system_with_nothing_to_apply_a_push_with_answers_in_words(engin
         "Not applied: this system cannot take a pushed project. "
         "The previous project is still running."
     )
+
+
+async def test_what_an_applied_push_says_of_its_parts_leaves_as_the_cloud_may_carry_it(engine):
+    """A part's sentence can quote what its driver or script raised, and the
+    cloud keeps the answer: every secret this system knows is masked in it,
+    as the relay masks the device card's same sentence."""
+    from openavc.utils.log_redaction import get_secret_registry
+
+    secret = "Hunter2-Acme-Push"
+    registry = get_secret_registry()
+    registry.add_runtime_secret("acme_push_dev", secret)
+    parts = (
+        FailedPart("device", "proj", "driver_failed",
+                   f"The driver 'acme_x' could not set up this device (RuntimeError: login {secret} refused)."),
+        FailedPart("script", "s_boom", "load_failed", f"rtsp://admin:{secret}@192.0.2.9/stream refused"),
+    )
+    try:
+        answer = await _push(engine, _pushed(), apply_fn=_applied_with(*parts))
+    finally:
+        registry.forget("acme_push_dev")
+
+    assert answer["success"] is True
+    assert answer["code"] == "applied_in_part"
+    assert secret not in json.dumps(answer)
+    assert "Device 'proj': The driver 'acme_x' could not set up this device" in answer["sentence"]
+    assert [part["id"] for part in answer["result"]["not_running"]] == ["proj", "s_boom"]

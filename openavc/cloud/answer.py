@@ -189,10 +189,14 @@ def _applied_in_part(
     request_id: str, kept: dict[str, Any], failed: Iterable[Any],
 ) -> Answer | None:
     """An applied push's answer naming the parts not running, the fullest
-    that fits; None when every part runs."""
+    that fits; None when every part runs. Each part's sentence can quote what
+    its driver or script raised, so it leaves as the cloud may carry it
+    (``utils/secret_exits``), as the relay sends a device card's."""
     from openavc.api.error_messages import describe_not_running
+    from openavc.utils.secret_audience import Exit
+    from openavc.utils.secret_exits import message_as
 
-    not_running = describe_not_running(failed)
+    not_running = message_as(Exit.CLOUD, describe_not_running(failed))
     if not not_running:
         return None
     listed, fits = answer_value({"not_running": not_running})
