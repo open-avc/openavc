@@ -1,8 +1,10 @@
 import type { ActionParam, DriverParamDef } from "../../api/types";
 import { ParamInput } from "../../components/shared/ParamInput";
+import { typedParamNumber } from "../../components/shared/commandParams";
 import { normalizeOptionList } from "../../components/shared/paramOptions";
 import { paramLabel } from "../../components/shared/paramLabel";
 import { isSecretSetting } from "../../components/shared/secretSetting";
+import { isNumericType } from "../../components/shared/valueTypeTraits";
 
 /** Default string value to seed param `name`'s field with. */
 export function defaultFor(def: ActionParam, name: string): string {
@@ -26,15 +28,13 @@ export function seedParamValues(
   return seed;
 }
 
-/** Coerce a string field value to the param's declared type. */
+/** Coerce a string field value to the param's declared type. A number is
+ *  read as the Send Command form reads it (`typedParamNumber`), and text that
+ *  is not one is sent as typed for the server to refuse. */
 export function coerceParam(value: string, type?: string): unknown {
-  if (type === "integer") {
-    const n = parseInt(value, 10);
-    return Number.isNaN(n) ? value : n;
-  }
-  if (type === "number" || type === "float") {
-    const n = parseFloat(value);
-    return Number.isNaN(n) ? value : n;
+  if (isNumericType(type)) {
+    const n = typedParamNumber(value);
+    return n === null ? value : n;
   }
   if (type === "boolean") return value === "true";
   return value;

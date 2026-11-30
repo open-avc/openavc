@@ -11,6 +11,7 @@ import type { DriverParamDef } from "../../api/types";
 import { normalizeOptionList } from "./paramOptions";
 import { hasInvalidParams, hasMissingRequiredParams } from "./paramValidation";
 import { valueText } from "./booleanWords";
+import { isNumericType } from "./valueTypeTraits";
 
 export type CommandParamDefs = Record<string, Partial<DriverParamDef>>;
 
@@ -55,11 +56,21 @@ export function seedCommandParams(
 }
 
 /**
+ * A number typed into a parameter's box, read the way the form's own check
+ * reads it (`validateParam`), so what passed is what is sent: `1e3` is a
+ * thousand, not 1. Null when it is not a number. The Send Command form and an
+ * action's button both send numbers read here.
+ */
+export function typedParamNumber(text: string): number | null {
+  const n = text.trim() === "" ? NaN : Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * The values to send, each as its declared type: a whole number, a number, a
  * flag. An empty field is left out, and so is a number that does not parse
- * (the form's own check has already said so). A number is read the way that
- * check reads it (`validateParam`), so what passed is what is sent: `1e3` is
- * a thousand, not 1. A value with no declaration is sent as typed.
+ * (the form's own check has already said so); a number is read by
+ * `typedParamNumber`. A value with no declaration is sent as typed.
  */
 export function coerceCommandParams(
   params: CommandParamDefs,
@@ -76,9 +87,9 @@ export function coerceCommandParams(
     // A file goes up on its own (api/commandFileClient.ts); the form holds
     // only its name.
     if (def.type === "file") continue;
-    if (def.type === "integer" || def.type === "number" || def.type === "float") {
-      const n = val.trim() === "" ? NaN : Number(val);
-      if (Number.isFinite(n)) out[name] = n;
+    if (isNumericType(def.type)) {
+      const n = typedParamNumber(val);
+      if (n !== null) out[name] = n;
     } else if (def.type === "boolean") {
       out[name] = val === "true";
     } else {
