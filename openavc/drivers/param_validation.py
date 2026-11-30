@@ -436,7 +436,9 @@ def normalize_and_validate_command_params(
     it to every driver (Python drivers included — declared ``min``/``max``/
     ``pattern`` are enforced, not cosmetic); ConfigurableDriver also runs it
     internally so direct YAML-driver use (the Driver Builder test harness)
-    stays gated.
+    stays gated. The Programmer's forms read a value the same way before they
+    send it (``paramValidation.ts``), held to this by
+    ``tests/fixtures/param_value_cases.json``.
 
     Normalization: string values are whitespace-trimmed (the overwhelmingly
     correct default for AV text protocols). A param whose edge whitespace is

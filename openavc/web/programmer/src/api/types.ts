@@ -666,6 +666,8 @@ export interface ActionParam {
   min?: number;
   max?: number;
   pattern?: string;
+  // False keeps the value's edge spaces; see DriverParamDef.
+  trim?: boolean;
   default?: unknown;
   secret?: boolean;
   child_type?: string;

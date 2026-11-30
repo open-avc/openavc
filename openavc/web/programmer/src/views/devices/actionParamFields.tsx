@@ -1,9 +1,10 @@
 import type { ActionParam, DriverParamDef } from "../../api/types";
 import { ParamInput } from "../../components/shared/ParamInput";
-import { typedParamNumber } from "../../components/shared/commandParams";
 import { normalizeOptionList } from "../../components/shared/paramOptions";
 import { paramLabel } from "../../components/shared/paramLabel";
+import { paramLeftBlank } from "../../components/shared/paramValidation";
 import { isSecretSetting } from "../../components/shared/secretSetting";
+import { usableNumber } from "../../components/shared/usableNumber";
 import { isNumericType } from "../../components/shared/valueTypeTraits";
 
 /** Default string value to seed param `name`'s field with. */
@@ -29,11 +30,11 @@ export function seedParamValues(
 }
 
 /** Coerce a string field value to the param's declared type. A number is
- *  read as the Send Command form reads it (`typedParamNumber`), and text that
- *  is not one is sent as typed for the server to refuse. */
+ *  read as the Send Command form and the server read it (`usableNumber`),
+ *  and text that is not one is sent as typed for the server to refuse. */
 export function coerceParam(value: string, type?: string): unknown {
   if (isNumericType(type)) {
-    const n = typedParamNumber(value);
+    const n = usableNumber(value);
     return n === null ? value : n;
   }
   if (type === "boolean") return value === "true";
@@ -55,13 +56,14 @@ export function buildParams(
   return out;
 }
 
-/** True when a required field is still blank. */
+/** True when a required field is still blank (`paramLeftBlank`: spaces
+ *  count under `trim: false`). A file is its picker's to hold. */
 export function hasMissingRequired(
   params: Record<string, ActionParam>,
   values: Record<string, string>,
 ): boolean {
   return Object.keys(params).some(
-    (k) => params[k].type !== "file" && params[k].required && (values[k] ?? "").trim() === "",
+    (k) => params[k].type !== "file" && params[k].required && paramLeftBlank(params[k], values[k] ?? ""),
   );
 }
 

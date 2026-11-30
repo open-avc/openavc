@@ -1,64 +1,78 @@
 import type { ActionParam, DriverParamDef } from "../../api/types";
 import { isSavedParam } from "./savedParams";
+import { usableNumber } from "./usableNumber";
+import { isNumericType } from "./valueTypeTraits";
 
 /** Either param-schema shape — the authoring surfaces use both. */
 type ParamLike = Partial<DriverParamDef> & Partial<ActionParam>;
 
 /**
- * Validate a single command/action param value against its declared schema —
- * the authoring-time mirror of the runtime gate in ConfigurableDriver
- * (`_normalize_and_validate_command_params`). Returns a short, user-facing
- * error string, or null when the value is acceptable (or can't be checked
- * here).
+ * Validate a single command/action param value against its declared schema,
+ * the way the runtime gate reads it (`normalize_and_validate_command_params`
+ * in openavc/drivers/param_validation.py). Returns a short, user-facing error
+ * string, or null when the value is acceptable (or can't be checked here).
+ *
+ *   - The text is trimmed first, unless the param declares `trim: false`,
+ *     whose edge spaces are part of the value and are checked with it.
+ *   - A number type: a usable number (`usableNumber`, the text Python's
+ *     `float()` reads, so `1_000` is a thousand and `0x10` is not a number),
+ *     whole for an integer, inside its `min` and `max`.
+ *   - Anything else with a `pattern`: matched whole.
  *
  * Deliberately skipped (returns null):
  *   - a dynamic `$var/$state` reference — the runtime resolves it, so the
  *     literal text can't be checked at authoring time;
- *   - an empty value — a missing *required* field is reported separately by
- *     `hasMissingRequired`, and an empty optional is fine.
- * Values are trimmed before checking, matching the runtime's normalization, so
- * `" 5 "` validates like `"5"`.
+ *   - a value saved on this system, checked when it is sent;
+ *   - a blank value — a missing *required* field is reported separately by
+ *     `paramLeftBlank`, and an empty optional is fine.
  *
  * This is an aid only — it never becomes the gate. The runtime re-validates
  * every value regardless of what the client sent; this just catches mistakes
- * before the user sends or saves.
+ * before the user sends or saves. The trim is JavaScript's, which takes a
+ * slightly different set of spaces than Python's; the server's holds.
+ *
+ * tests/fixtures/param_value_cases.json holds this to the server:
+ * paramValidation.test.ts and tests/test_param_value_cases.py run every row.
  */
 export function validateParam(def: ParamLike, value: string): string | null {
   if (typeof value !== "string") return null;
   if (value.startsWith("$")) return null; // dynamic ref — resolved at runtime
   if (isSavedParam(value)) return null; // a value saved on this system, checked when sent
-  const v = value.trim();
-  if (v === "") return null;
-  const type = def.type || "string";
+  const text = checkedText(def, value);
+  if (text === "") return null;
+  if (isNumericType(def.type)) return numberRefusal(def, def.type === "integer", usableNumber(text));
+  return formatRefusal(def, text);
+}
 
-  if (type === "integer" || type === "number" || type === "float") {
-    const n = Number(v);
-    if (!Number.isFinite(n)) {
-      return type === "integer" ? "Must be a whole number." : "Must be a number.";
-    }
-    if (type === "integer" && !Number.isInteger(n)) {
-      return "Must be a whole number.";
-    }
-    if (typeof def.min === "number" && n < def.min) {
-      return `Must be at least ${def.min}.`;
-    }
-    if (typeof def.max === "number" && n > def.max) {
-      return `Must be at most ${def.max}.`;
-    }
+/** The text a param's check reads: trimmed, unless it declares `trim: false`.
+ *  Only `false` itself keeps the spaces, as on the server. */
+function checkedText(def: ParamLike, value: string): string {
+  return def.trim === false ? value : value.trim();
+}
+
+/** What to enter instead of `number`: not one, not whole for an integer, or
+ *  outside the declared `min` and `max`; null when it will do. */
+function numberRefusal(def: ParamLike, whole: boolean, number: number | null): string | null {
+  if (number === null || (whole && !Number.isInteger(number))) {
+    return whole ? "Must be a whole number." : "Must be a number.";
+  }
+  if (typeof def.min === "number" && number < def.min) return `Must be at least ${def.min}.`;
+  if (typeof def.max === "number" && number > def.max) return `Must be at most ${def.max}.`;
+  return null;
+}
+
+/** The refusal for text its `pattern` does not match whole. A malformed
+ *  pattern refuses nothing: load-time validation owns it. */
+function formatRefusal(def: ParamLike, text: string): string | null {
+  if (typeof def.pattern !== "string" || def.pattern === "") return null;
+  let re: RegExp;
+  try {
+    // Full-match, mirroring the runtime's re.fullmatch.
+    re = new RegExp(`^(?:${def.pattern})$`);
+  } catch {
     return null;
   }
-
-  if (def.pattern) {
-    let re: RegExp;
-    try {
-      // Full-match, mirroring the runtime's re.fullmatch.
-      re = new RegExp(`^(?:${def.pattern})$`);
-    } catch {
-      return null; // malformed pattern — load-time validation owns this
-    }
-    if (!re.test(v)) return "Value doesn't match the required format.";
-  }
-  return null;
+  return re.test(text) ? null : "Value doesn't match the required format.";
 }
 
 /**
@@ -76,21 +90,33 @@ export function hasInvalidParams(
 }
 
 /**
- * True when a param declaring `required` has been left blank.
+ * Whether a param's box is left blank: nothing in it once it is trimmed, or,
+ * for a param declaring `trim: false`, nothing in it at all, since its spaces
+ * are a value. A required param left blank is not filled in.
+ *
+ * The form is stricter than the server here on purpose, for free text only:
+ * the server takes a blank string as a value (a driver may offer clearing a
+ * name by sending an empty one), but a form cannot tell a blank somebody meant
+ * from a blank somebody left, so a required text box that looks empty holds
+ * the send.
+ */
+export function paramLeftBlank(def: ParamLike | undefined, value: string): boolean {
+  return checkedText(def ?? {}, value) === "";
+}
+
+/**
+ * True when a param declaring `required` has been left blank (`paramLeftBlank`).
  *
  * Separate from `hasInvalidParams` because `validateParam` deliberately passes
  * an empty value (it can't tell an optional left blank from a required one).
- * The Quick Action strip and the setup wizard have always checked this through
- * their own `hasMissingRequired`; the plain Send Command form did not, so a
- * required param left blank was simply dropped from the request and the user
- * got whatever the driver did next. The runtime now refuses it outright, and
- * this is the same answer one step earlier, inline, without a round trip.
+ * The Quick Action strip and the setup wizard ask the same question through
+ * `hasMissingRequired` (actionParamFields), which leaves a file to its picker.
  */
 export function hasMissingRequiredParams(
   params: Record<string, ParamLike>,
   values: Record<string, string>,
 ): boolean {
   return Object.keys(params).some(
-    (k) => params[k]?.required && (values[k] ?? "").trim() === "",
+    (k) => params[k]?.required && paramLeftBlank(params[k], values[k] ?? ""),
   );
 }

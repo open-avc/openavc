@@ -61,7 +61,9 @@ describe("what a command form starts with, sends, and refuses", () => {
     const defs: Params = { n: { type: "integer" }, x: { type: "number" } };
     expect(commandParamsBlocked(defs, { n: "1e3", x: "2e2" })).toBe(false);
     expect(coerceCommandParams(defs, { n: "1e3", x: "2e2" })).toEqual({ n: 1000, x: 200 });
-    expect(coerceCommandParams(defs, { n: "0x10" })).toEqual({ n: 16 });
+    expect(commandParamsBlocked(defs, { n: "0x10" })).toBe(true);
+    expect(coerceCommandParams(defs, { n: "0x10" })).toEqual({});
+    expect(coerceCommandParams(defs, { n: "1_000" })).toEqual({ n: 1000 });
     expect(coerceCommandParams(defs, { n: " 7 ", x: " -2.5 " })).toEqual({ n: 7, x: -2.5 });
     expect(coerceCommandParams(defs, { n: "  ", x: "Infinity" })).toEqual({});
   });

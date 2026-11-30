@@ -310,7 +310,6 @@ _PROGRAMMER_COPIES = {
     f"{_PROGRAMMER}/components/macros/StepEditor.tsx",
     f"{_PROGRAMMER}/components/shared/MonitorControl.tsx",
     f"{_PROGRAMMER}/components/shared/ParamInput.tsx",
-    f"{_PROGRAMMER}/components/shared/paramValidation.ts",
     f"{_PROGRAMMER}/views/devices/ConfigTableEditor.tsx",
     f"{_PROGRAMMER}/views/devices/deviceConfigCoerce.ts",
     f"{_PROGRAMMER}/views/variables/VariableEditor.tsx",
