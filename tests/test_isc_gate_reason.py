@@ -32,6 +32,20 @@ class TestWhichGateIsNamed:
         assert "system.json" in answer["reason"]
         assert "isc.enabled" in answer["reason"]
 
+    def test_the_system_gate_reads_as_the_service_record_does(self):
+        """The Dashboard's Inter-System line reads the record; this page
+        says the same sentence."""
+        from openavc.core.runtime_services import ISC_OFF_FOR_THE_SYSTEM
+
+        answer = _why_isc_is_off(_engine(system=False, project=True))
+        assert answer["reason"] == ISC_OFF_FOR_THE_SYSTEM
+
+    def test_on_everywhere_but_not_running_reads_as_the_service_record_does(self):
+        from openavc.core.runtime_services import DID_NOT_START
+
+        answer = _why_isc_is_off(_engine(system=True, project=True))
+        assert answer["reason"] == DID_NOT_START["isc"]
+
     def test_the_project_gate_is_named_when_it_is_the_one_down(self):
         answer = _why_isc_is_off(_engine(system=True, project=False))
         assert answer["disabled_by"] == "project"
@@ -93,4 +107,5 @@ class TestTheGateReadingItself:
         # the helper now and nowhere else; a second copy is how the reported
         # reason and the rule that actually stops ISC would part.
         assert engine_src.count('get("isc", "enabled"') == 1
-        assert engine_src.count("self.isc_gates()") == 2
+        # The start, the reload, and the record's reason for an off mesh.
+        assert engine_src.count("self.isc_gates()") == 3

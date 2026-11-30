@@ -21,6 +21,7 @@ from openavc.api.models import (
 )
 from openavc.core.device_logins import SAVED_LOGIN, isc_key, saved_isc_key
 from openavc.core.isc import ISCRemoteError
+from openavc.core.runtime_services import DID_NOT_START, ISC_OFF_FOR_THE_SYSTEM
 
 router = APIRouter(route_class=ProgrammerRoute)
 
@@ -34,6 +35,10 @@ def _why_isc_is_off(engine) -> dict[str, Any]:
     saying *where the switch is*: the page read "enabled in the project but not
     running yet. Save and reload the project", which is wrong advice when the
     system gate is the one down, and following it costs an hour.
+
+    The system gate's sentence and a start that failed are the ISC service
+    record's own (core/runtime_services.py), so this page and the Dashboard
+    say the same.
     """
     system_enabled, project_enabled = engine.isc_gates()
     if engine.project is None:
@@ -50,26 +55,13 @@ def _why_isc_is_off(engine) -> dict[str, Any]:
             ),
         }
     if not system_enabled:
-        return {
-            "disabled_by": "system",
-            "reason": (
-                "ISC is switched off for this whole system in system.json "
-                "(isc.enabled), so it will not start whatever a project asks for. "
-                "Turn it back on there."
-            ),
-        }
+        return {"disabled_by": "system", "reason": ISC_OFF_FOR_THE_SYSTEM}
     if not project_enabled:
         return {
             "disabled_by": "project",
             "reason": "ISC is switched off in this project.",
         }
-    return {
-        "disabled_by": "error",
-        "reason": (
-            "ISC is switched on everywhere but did not start. The server log "
-            "records why."
-        ),
-    }
+    return {"disabled_by": "error", "reason": DID_NOT_START["isc"]}
 
 
 @router.get("/isc/status")

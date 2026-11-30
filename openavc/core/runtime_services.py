@@ -30,8 +30,10 @@ itself tells it while it runs (the ISC mesh, made from every peer's
 supervisor; the announcement; the cloud agent; its certificate; the update
 checks; panel software updates), and the two only a start knows, which the
 starts and stops here write: off (switched off, nothing to do on this system,
-or stopped) and failed to start, with the sentence ``DID_NOT_START`` gives
-it, the same one the start's record keeps (core/engine_lifecycle.py). The
+or stopped; ISC's says why when the project asks for it and the whole system
+has it switched off, ``ISC_OFF_FOR_THE_SYSTEM``) and failed to start, with the
+sentence ``DID_NOT_START`` gives it, the same one the start's record keeps
+(core/engine_lifecycle.py). The
 cloud agent's and its certificate's are told through the agent they belong
 to (``_cloud_told``), so an agent that has been let go says nothing more.
 
@@ -90,6 +92,15 @@ DID_NOT_START = {
     "panel_software": "Panel software updates did not start. Check the server log for the reason.",
 }
 
+#: Why Inter-System is off when the project asks for it and the whole system
+#: has it switched off: its record's reason, and /api/isc/status's
+#: (api/routes/isc.py).
+ISC_OFF_FOR_THE_SYSTEM = (
+    "Inter-System Communication is switched off for this whole system in "
+    "system.json (isc.enabled), so it will not start whatever a project asks "
+    "for. Turn it back on there."
+)
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -145,6 +156,13 @@ class RuntimeServicesMixin:
     def _mark(self, name: str, state: str, reason: str = "") -> None:
         self.service_records[name].mark(state, reason)
 
+    def _isc_off(self) -> None:
+        """ISC's record reads off, saying why when the project asks for it and
+        the whole system has it switched off (ISC_OFF_FOR_THE_SYSTEM)."""
+        system_enabled, project_enabled = self.isc_gates()
+        asked_for = project_enabled and not system_enabled
+        self._mark("isc", OFF, ISC_OFF_FOR_THE_SYSTEM if asked_for else "")
+
     def _did_not_start(self, name: str) -> bool:
         """``name``'s start failed: its record says so in DID_NOT_START's
         words, and the start is answered False."""
@@ -188,7 +206,7 @@ class RuntimeServicesMixin:
         system_enabled, project_enabled = self.isc_gates()
         # project_enabled is False with no project loaded (isc_gates).
         if not (system_enabled and project_enabled):
-            self._mark("isc", OFF)
+            self._isc_off()
             return True
         try:
             from openavc.core.isc import ISCManager
@@ -229,6 +247,9 @@ class RuntimeServicesMixin:
         elif isc_should_run:
             # ISC was off but project enabled it
             await self._start_isc()
+        else:
+            # Still off; whether the project asks for it may have changed.
+            self._isc_off()
 
     async def _hand_isc_settings(self) -> None:
         """The running mesh, handed the project's edited settings."""
@@ -242,7 +263,7 @@ class RuntimeServicesMixin:
     async def _stop_isc(self) -> None:
         await self.isc.stop()
         self.isc = None
-        self._mark("isc", OFF)
+        self._isc_off()
         # The script API's proxy is unplugged too. Otherwise scripts calling
         # isc.send_to() / isc.broadcast() reach the stopped manager and
         # surface a misleading ConnectionError instead of the intended

@@ -675,6 +675,40 @@ async def test_isc_switched_off_reads_off(tmp_path):
     assert _record(eng.state, "isc") == OFF_RECORD
 
 
+def _isc_switched_off_for_the_system(monkeypatch) -> None:
+    from openavc import system_config
+
+    real = system_config.get_system_config()
+    original = real.get
+    monkeypatch.setattr(real, "get", lambda section, key, default=None: (
+        False if (section, key) == ("isc", "enabled") else original(section, key, default)
+    ))
+
+
+async def test_isc_the_project_asks_for_on_a_system_that_switched_it_off_says_so(tmp_path, monkeypatch):
+    from openavc.core.runtime_services import ISC_OFF_FOR_THE_SYSTEM
+
+    _isc_switched_off_for_the_system(monkeypatch)
+    eng = _engine(tmp_path, isc_on=True)
+    assert await eng._start_isc() is True
+    assert _record(eng.state, "isc") == {"state": "off", "reason": ISC_OFF_FOR_THE_SYSTEM}
+
+
+async def test_isc_asked_for_by_an_edit_on_a_system_that_switched_it_off_says_so(tmp_path, monkeypatch):
+    from openavc.core.runtime_services import ISC_OFF_FOR_THE_SYSTEM
+
+    _isc_switched_off_for_the_system(monkeypatch)
+    eng = _engine(tmp_path)
+    await eng._start_isc()
+    assert _record(eng.state, "isc") == OFF_RECORD
+    eng.project.isc.enabled = True
+    await eng.reconcile_runtime_services()
+    assert _record(eng.state, "isc") == {"state": "off", "reason": ISC_OFF_FOR_THE_SYSTEM}
+    eng.project.isc.enabled = False
+    await eng.reconcile_runtime_services()
+    assert _record(eng.state, "isc") == OFF_RECORD
+
+
 async def test_isc_that_failed_to_start_says_so_in_the_start_records_words(tmp_path, failing):
     failing("openavc.core.isc", "ISCManager")
     eng = _engine(tmp_path, isc_on=True)
