@@ -17,6 +17,7 @@ import { useRestart } from "./settings/restartFlow";
 import { RestartBanner, RestartProgress, RestartQuestion } from "./settings/RestartDialogs";
 import { useSettingsSave } from "./settings/saveFlow";
 import { useSettingsDraft } from "./settings/settingsDraft";
+import { useOpenedSection } from "./settings/openedSection";
 import { CutOffQuestion, RebootQuestion, SaveButton } from "./settings/SaveDialogs";
 import { useProjectStore } from "../store/projectStore";
 
@@ -30,6 +31,8 @@ export function SystemSettingsView() {
   const adapters = useAdapters();
   const certificate = useCertificateStatus();
   const projectLoaded = useProjectStore((s) => s.project !== null);
+  // Opened at a section another screen named (the trusted certificate).
+  useOpenedSection();
 
   const updateTls: UpdateTls = useCallback((key, value) => update("tls", key, value), [update]);
 

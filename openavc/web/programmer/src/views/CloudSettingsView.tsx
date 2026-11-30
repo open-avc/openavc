@@ -325,7 +325,9 @@ export function CloudSettingsView() {
             </p>
             <button
               style={{ ...btnStyle, marginTop: "var(--space-sm)" }}
-              onClick={() => useNavigationStore.getState().navigateTo("settings")}
+              onClick={() => useNavigationStore.getState().navigateTo(
+                "settings", { type: "section", id: "trusted_certificate" },
+              )}
             >
               Open Security settings
             </button>

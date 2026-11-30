@@ -12,6 +12,7 @@ import { btnStyle, cardStyle, subCardDescription, subCardTitle, warningBox } fro
 import { showError, showSuccess } from "../../store/toastStore";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
+import { sectionAnchor } from "./openedSection";
 import type { CloudCertStatus, NetworkAdapter, SystemConfig, TlsStatus } from "../../api/restClient";
 
 /** Friendly text for the typed error codes a failed certificate issuance
@@ -185,7 +186,10 @@ export function TrustedCertificateCard({ page, tlsStatus, tlsPort, adapters, hol
   const cloudCert = tlsStatus?.cloud_cert;
   if (!isOffered(cloudCert)) return null;
   return (
-    <div style={{ ...cardStyle, ...(cloudCert.paired && !cloudCert.enabled ? CALLOUT : {}) }}>
+    <div
+      id={sectionAnchor("trusted_certificate")}
+      style={{ ...cardStyle, ...(cloudCert.paired && !cloudCert.enabled ? CALLOUT : {}) }}
+    >
       <h4 style={subCardTitle}>
         <ShieldCheck
           size={16}

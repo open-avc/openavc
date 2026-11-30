@@ -10,6 +10,7 @@ vi.mock("../api/restClient", () => ({
 
 import * as api from "../api/restClient";
 import type { CloudPairResult, CloudStatus } from "../api/systemClient";
+import { useNavigationStore } from "../store/navigationStore";
 import { CloudSettingsView } from "./CloudSettingsView";
 
 const NOT_PAIRED: CloudStatus = {
@@ -56,6 +57,15 @@ describe("CloudSettingsView next step after pairing", () => {
     vi.mocked(api.cloudPair).mockResolvedValue(STARTED);
     await pair();
     expect(screen.getByText(NEXT_STEP)).toBeInTheDocument();
+  });
+
+  it("opens Settings at the trusted certificate", async () => {
+    vi.mocked(api.cloudPair).mockResolvedValue(STARTED);
+    await pair();
+    await userEvent.click(screen.getByRole("button", { name: "Open Security settings" }));
+    const nav = useNavigationStore.getState();
+    expect(nav.activeView).toBe("settings");
+    expect(nav.pendingFocus).toEqual({ type: "section", id: "trusted_certificate" });
   });
 
   it("says nothing more when the answer names no next step", async () => {
