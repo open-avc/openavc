@@ -93,6 +93,11 @@ def test_api_url_keeps_a_path_prefix_and_reads_nothing_as_nothing():
      "wss://cloud.example.net:8443/agent/v1"),
     ("https://Cloud.Example.net", "ws://cloud.example.net/agent/v1",
      "wss://cloud.example.net/agent/v1"),
+    # An explicit https port is the same place as none.
+    ("https://cloud.example.net:443", "ws://cloud.example.net/agent/v1",
+     "wss://cloud.example.net/agent/v1"),
+    ("https://cloud.example.net", "ws://cloud.example.net:443/agent/v1",
+     "wss://cloud.example.net:443/agent/v1"),
     # Anything else is left for the rule to judge.
     ("https://cloud.example.net", "ws://elsewhere.example.net/agent/v1",
      "ws://elsewhere.example.net/agent/v1"),
@@ -102,6 +107,8 @@ def test_api_url_keeps_a_path_prefix_and_reads_nothing_as_nothing():
      "ws://localhost:8000/agent/v1"),
     ("https://cloud.example.net", "wss://cloud.example.net/agent/v1",
      "wss://cloud.example.net/agent/v1"),
+    ("https://cloud.example.net", "ws://cloud.example.net:notaport/agent/v1",
+     "ws://cloud.example.net:notaport/agent/v1"),
 ])
 def test_the_one_repair(pairing, answered, stored):
     assert repaired_endpoint(pairing, answered) == stored

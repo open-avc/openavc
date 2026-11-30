@@ -88,10 +88,22 @@ def repaired_endpoint(pairing_address: str, endpoint: str) -> str:
     got = _split(endpoint)
     if sent is None or got is None:
         return endpoint
-    same_place = got.netloc.lower() == sent.netloc.lower()
+    place = _place(got)
+    same_place = place is not None and place == _place(sent)
     if sent.scheme == "https" and got.scheme == "ws" and same_place:
         return urlunsplit(got._replace(scheme="wss"))
     return endpoint
+
+
+def _place(parts: SplitResult) -> tuple[str, int | None] | None:
+    """The host and port a URL names, as written: an explicit 443 (https's
+    own port, which a proxy's Host header may or may not carry) reads as none.
+    None for a port that is not a number."""
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    return (parts.hostname or "").lower(), None if port == 443 else port
 
 
 def pairing_refusal(pairing_address: str) -> str:
