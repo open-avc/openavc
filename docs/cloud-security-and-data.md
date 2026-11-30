@@ -82,7 +82,7 @@ The portal states each of these where the data is shown.
 | Current device state values | 24 hours after the system last sends them |
 | Alerts | While open, then 90 days after they are resolved |
 | Uptime history | 25 months |
-| Pushes, updates and commands sent from the portal, with their rollback copies | 90 days after they finish, or after they were due if they never ran |
+| Pushes, updates and commands sent from the portal, what each system answered (for a command, what the device answered), and their rollback copies | 90 days after they finish, or after they were due if they never ran |
 | Templates | While the template exists, with its newest 20 versions and any version a system still runs |
 | AI conversations | Until someone deletes them, or the account is deleted |
 | AI usage records (tokens and cost) | 24 months |
