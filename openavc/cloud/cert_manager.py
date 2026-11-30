@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import asyncio
 import re
-import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -134,10 +133,12 @@ class CertificateManager:
         self._retry_task: asyncio.Task | None = None
         self._self_check_task: asyncio.Task | None = None
 
-        self._next_retry_at = 0.0  # time.monotonic() gate for self-initiated attempts
         # The issuance's tries: every failure is waited out on RETRY (busy on
         # BUSY_RETRY), but a session that does not offer trusted certificates
-        # is a permanent fault, given up on until someone asks again.
+        # is a permanent fault, given up on until someone asks again. It also
+        # holds when the next automatic try is due, the gate on self-initiated
+        # attempts, which outlives a dropped connection (stop cancels only the
+        # timer; start arms it again for the time left).
         self._supervisor = Supervisor(RETRY)
         self._last_error = ""
         self._last_error_detail = ""
@@ -212,7 +213,6 @@ class CertificateManager:
         self._hostname_suffix = ""
         self._last_error = ""
         self._last_error_detail = ""
-        self._next_retry_at = 0.0
         self._supervisor.start_over()
 
     async def request_certificate(self, *, manual: bool = False) -> tuple[bool, str]:
@@ -228,7 +228,6 @@ class CertificateManager:
         if manual:
             # A person asking is a fresh start, whatever came before.
             self._supervisor.start_over()
-            self._next_retry_at = 0.0
             self._cancel_retry()
         if not self._agent.has_capability("trusted_certs"):
             self._fail(
@@ -237,7 +236,7 @@ class CertificateManager:
                 cause=Fault.PERMANENT,
             )
             return False, "not_available"
-        if time.monotonic() < self._next_retry_at:
+        if self._supervisor.left():
             return False, "backoff"
         await self._begin_request()
         return True, ""
@@ -251,7 +250,7 @@ class CertificateManager:
             "last_error": self._last_error,
             "last_error_detail": self._last_error_detail,
             "last_attempt_at": self._last_attempt_at,
-            "retry_pending": bool(self._retry_task and not self._retry_task.done()),
+            "retry_pending": self._phase == "idle" and self._supervisor.left() is not None,
         }
 
     # --- Downstream message handlers (dispatched by the agent) ---
@@ -349,7 +348,6 @@ class CertificateManager:
         self._hostname_suffix = state.hostname_suffix
         self._last_error = ""
         self._last_error_detail = ""
-        self._next_retry_at = 0.0
         self._cancel_retry()
         self._supervisor.succeeded()
         self._set_state("installed", "")
@@ -386,11 +384,11 @@ class CertificateManager:
             if not due:
                 self._set_state("installed", "")
                 return
-            if time.monotonic() < self._next_retry_at:
-                log.info(
-                    "Trusted certificate: %s, but in failure backoff — not retrying yet",
-                    reason,
-                )
+            if self._supervisor.left():
+                # The retry pending when the connection dropped comes back
+                # with it, for the time left.
+                log.info("Trusted certificate: %s, but in failure backoff", reason)
+                self._schedule_retry()
                 return
             if self._phase != "idle":
                 return
@@ -443,13 +441,15 @@ class CertificateManager:
         log.warning("Trusted certificate: issuance failed — %s: %s", code, detail)
         wait = self._supervisor.failed(cause, schedule=schedule)
         if wait is not None and self.enabled():
-            self._schedule_retry(wait)
+            self._schedule_retry()
 
-    def _schedule_retry(self, delay: float) -> None:
-        self._next_retry_at = time.monotonic() + delay
+    def _schedule_retry(self) -> None:
+        """Arm the timer for the supervisor's next try."""
         self._cancel_retry()
-        self._retry_task = asyncio.create_task(self._retry_after(delay))
-        log.info("Trusted certificate: next automatic attempt in %.0f s", delay)
+        self._retry_task = asyncio.create_task(self._retry_when_due())
+        log.info(
+            "Trusted certificate: next automatic attempt in %.0f s", self._supervisor.left() or 0,
+        )
 
     def _cancel_retry(self) -> None:
         task = self._retry_task
@@ -457,13 +457,14 @@ class CertificateManager:
         if task and not task.done():
             task.cancel()
 
-    async def _retry_after(self, delay: float) -> None:
+    async def _retry_when_due(self) -> None:
         try:
-            await asyncio.sleep(delay)
+            # A timer can wake a hair before the time it was set for.
+            while left := self._supervisor.left():
+                await asyncio.sleep(left)
         except asyncio.CancelledError:
             return
         self._retry_task = None
-        self._next_retry_at = 0.0
         try:
             await self.request_certificate()
         except Exception:

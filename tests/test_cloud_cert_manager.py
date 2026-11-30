@@ -9,7 +9,6 @@ signing certs from the captured CSR.
 from __future__ import annotations
 
 import asyncio
-import time
 
 import pytest
 from cryptography import x509
@@ -18,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from openavc import tls
 from openavc.cloud import cert_manager as cm
 from openavc.cloud.cert_manager import CertificateManager, generate_key_and_csr
+from openavc.core.supervision import Fault
 from tests.helpers import make_cloud_cert_pem, sign_csr_like_cloud
 
 LABEL = "ab12cd34ef56ab78"
@@ -242,7 +242,7 @@ async def test_error_result_surfaces_code_and_backs_off_daily(manager, agent):
     assert status["retry_pending"] is True
 
     # Automatic attempts are gated for a day, moved by up to a tenth either way
-    remaining = manager._next_retry_at - time.monotonic()
+    remaining = manager._supervisor.left()
     assert 0.9 * 24 * 3600 - 5 < remaining <= 1.1 * 24 * 3600
     started, reason = await manager.request_certificate()
     assert (started, reason) == (False, "backoff")
@@ -268,7 +268,7 @@ async def test_busy_error_retries_soon_not_daily(manager, agent):
         result_msg({"status": "error", "error": "busy",
                     "detail": "An issuance for this system is already in progress"})
     )
-    remaining = manager._next_retry_at - time.monotonic()
+    remaining = manager._supervisor.left()
     # +1 s tolerance: remaining is (t0 + delay) - t1, which floating-point
     # rounding can nudge a hair past the exact interval. Point is it's a ~5 min
     # retry, not the ~24 h daily backoff.
@@ -419,7 +419,7 @@ async def test_self_check_does_nothing_when_disabled(agent, tmp_path):
 
 @pytest.mark.asyncio
 async def test_self_check_respects_failure_backoff(manager, agent):
-    manager._next_retry_at = time.monotonic() + 3600
+    manager._supervisor.failed(Fault.TRANSIENT)  # a failed try, a day to wait
     await start_and_settle(manager)
     assert agent.sent == []
     await manager.stop()

@@ -280,7 +280,7 @@ async def test_the_certificate_retry_waits_the_supervisor_schedule(monkeypatch, 
             await manager.handle_cert_result(
                 result_msg({"status": "error", "error": error, "detail": "boom"})
             )
-            remaining = manager._next_retry_at - cert_module.time.monotonic()
+            remaining = manager._supervisor.left()
             assert wait - 5 < remaining <= wait
     finally:
         await manager.stop()

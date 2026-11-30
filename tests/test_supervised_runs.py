@@ -392,9 +392,7 @@ def _clean_holder():
 
 
 def _retry_in(manager) -> float:
-    from openavc.cloud import cert_manager as cert_module
-
-    return manager._next_retry_at - cert_module.time.monotonic()
+    return manager._supervisor.left()
 
 
 @pytest.mark.usefixtures("_clean_holder", "widest_jitter")
@@ -433,6 +431,72 @@ async def test_a_session_without_trusted_certificates_is_the_supervisors_give_up
         agent.capabilities.append("trusted_certs")
         assert await manager.request_certificate(manual=True) == (True, "")
         assert manager._supervisor.given_up is False
+    finally:
+        await manager.stop()
+
+
+async def _settle(manager) -> None:
+    """The connect-time self-check a start runs, run to its end."""
+    await manager.start()
+    task = manager._self_check_task
+    if task is not None:
+        await asyncio.wait_for(task, timeout=5)
+
+
+async def _requests(agent, count: int) -> None:
+    for _ in range(400):
+        if sum(kind == "cert_request" for kind, _ in agent.sent) >= count:
+            return
+        await asyncio.sleep(0.005)
+    raise AssertionError("the certificate was not asked for again")
+
+
+@pytest.mark.usefixtures("_clean_holder")
+async def test_a_failed_issuance_still_retries_after_the_connection_drops(monkeypatch, tmp_path):
+    """Every drop of the cloud connection stops the certificate manager; the
+    retry it had pending comes back with the connection, for the time left,
+    instead of firing only if one connection held for the whole wait."""
+    from openavc.cloud import cert_manager as cert_module
+    from openavc.cloud.cert_manager import CertificateManager
+    from openavc.core.supervision import Schedule
+    from tests.test_cloud_cert_manager import FakeAgent, FakeSysCfg, result_msg
+
+    monkeypatch.setattr(cert_module, "RETRY", Schedule(first=0.2))
+    agent = FakeAgent()
+    manager = CertificateManager(agent, FakeSysCfg(tmp_path))
+    try:
+        await manager.request_certificate(manual=True)
+        await manager.handle_cert_result(
+            result_msg({"status": "error", "error": "acme_failed", "detail": "boom"})
+        )
+        await manager.stop()  # the connection dropped
+        assert manager.get_status()["retry_pending"] is True
+        await _settle(manager)  # and came back, inside the wait
+        assert sum(kind == "cert_request" for kind, _ in agent.sent) == 1
+        await _requests(agent, 2)  # the retry fires
+    finally:
+        await manager.stop()
+
+
+@pytest.mark.usefixtures("_clean_holder")
+async def test_a_retry_that_fell_due_while_disconnected_asks_at_the_reconnect(monkeypatch, tmp_path):
+    from openavc.cloud import cert_manager as cert_module
+    from openavc.cloud.cert_manager import CertificateManager
+    from openavc.core.supervision import Schedule
+    from tests.test_cloud_cert_manager import FakeAgent, FakeSysCfg, result_msg
+
+    monkeypatch.setattr(cert_module, "RETRY", Schedule(first=0.05))
+    agent = FakeAgent()
+    manager = CertificateManager(agent, FakeSysCfg(tmp_path))
+    try:
+        await manager.request_certificate(manual=True)
+        await manager.handle_cert_result(
+            result_msg({"status": "error", "error": "acme_failed", "detail": "boom"})
+        )
+        await manager.stop()
+        await asyncio.sleep(0.1)
+        await _settle(manager)
+        assert sum(kind == "cert_request" for kind, _ in agent.sent) == 2
     finally:
         await manager.stop()
 
