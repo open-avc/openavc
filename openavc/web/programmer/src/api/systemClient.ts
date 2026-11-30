@@ -26,6 +26,8 @@ export interface CloudStatus {
   stop_reason?: string;
   /** The stop's sentence (`state_sentence` while stopped), safe to show as-is. */
   stop_detail?: string;
+  /** What the pair form's cloud address starts as (cloud/address.py). */
+  default_cloud_api_url: string;
 }
 
 export interface CloudPairResult {
@@ -44,7 +46,7 @@ export async function getCloudStatus(): Promise<CloudStatus> {
 
 export async function cloudPair(
   token: string,
-  cloudApiUrl: string = "https://cloud.openavc.com"
+  cloudApiUrl: string
 ): Promise<CloudPairResult> {
   return request<CloudPairResult>("/cloud/pair", {
     method: "POST",

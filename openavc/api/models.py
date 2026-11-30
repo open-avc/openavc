@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from openavc.cloud.address import DEFAULT_CLOUD_API_URL
 from openavc.core.project_loader import PanelPin
 from openavc.utils.paths import is_safe_script_filename
 
@@ -421,7 +422,7 @@ class CloudPairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     token: str
-    cloud_api_url: str = "https://cloud.openavc.com"
+    cloud_api_url: str = DEFAULT_CLOUD_API_URL
 
 
 class ChildEntityPatchRequest(BaseModel):

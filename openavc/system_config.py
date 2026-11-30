@@ -18,6 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from openavc.cloud.address import DEFAULT_ENDPOINT
+
 log = logging.getLogger(__name__)
 
 
@@ -305,7 +307,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "cloud": {
         "enabled": False,
-        "endpoint": "wss://cloud.openavc.com/agent/v1",
+        "endpoint": DEFAULT_ENDPOINT,
         "system_key": "",
         "system_id": "",
     },

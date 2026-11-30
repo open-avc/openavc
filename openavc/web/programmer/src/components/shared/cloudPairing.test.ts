@@ -12,6 +12,7 @@ function status(over: Partial<CloudStatus>): CloudStatus {
     state_sentence: "",
     system_id: "",
     endpoint: "",
+    default_cloud_api_url: "https://cloud.example.net",
     ...over,
   };
 }

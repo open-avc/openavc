@@ -18,6 +18,7 @@ from openavc.cloud.agent import (
     MAX_CONSECUTIVE_SIG_FAILURES,
     THROTTLE_MAX_SECONDS,
 )
+from openavc.cloud.address import endpoint_is_encrypted
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.sequencer import Sequencer
 from openavc.cloud.crypto import generate_system_key, derive_signing_key
@@ -85,7 +86,7 @@ def _bare_agent() -> CloudAgent:
 
 
 def test_endpoint_encryption_classification():
-    f = CloudAgent._endpoint_is_encrypted
+    f = endpoint_is_encrypted
     # wss is always allowed
     assert f("wss://cloud.openavc.com/agent/v1")
     # ws is allowed only for loopback (local dev)

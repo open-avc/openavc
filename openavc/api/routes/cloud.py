@@ -16,6 +16,12 @@ from fastapi import APIRouter, HTTPException
 from openavc.api._engine import _get_engine
 from openavc.api.errors import api_error as _api_error
 from openavc.api.models import CloudPairRequest
+from openavc.cloud.address import (
+    DEFAULT_CLOUD_API_URL,
+    endpoint_is_encrypted,
+    pairing_refusal,
+    repaired_endpoint,
+)
 from openavc.cloud.protocol import ROOM_NAME_MAX_CHARS
 from openavc.utils.log_redaction import register_system_secrets
 from openavc.utils.logger import get_logger
@@ -47,6 +53,8 @@ async def cloud_status() -> dict[str, Any]:
         # something retrying can't fix, or never started.
         "stop_reason": pairing.reason,
         "stop_detail": pairing.sentence if pairing.state == STOPPED else "",
+        # What the pair form's cloud address starts as.
+        "default_cloud_api_url": DEFAULT_CLOUD_API_URL,
     }
     if agent is not None:
         status = agent.get_status()
@@ -131,6 +139,12 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     engine = _get_engine()
 
     cloud_api_url = await _validate_cloud_api_url(data.cloud_api_url)
+    # An address this system would never connect to is refused here, before
+    # the token is sent: once the cloud has it, the token is spent and a
+    # system exists in the portal.
+    refusal = pairing_refusal(cloud_api_url)
+    if refusal:
+        raise HTTPException(status_code=400, detail=refusal)
     # Which cloud this went to, in every sentence that comes back. The URL
     # defaults to the vendor's SaaS, so a person pairing to their own cloud can
     # be refused by somebody else's and have no way to tell from the refusal --
@@ -187,6 +201,14 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
             502, "Cloud pairing response is missing required field(s): " + ", ".join(missing)
         )
 
+    # The endpoint is judged by the agent's rule before it is saved, after the
+    # one repair (an https address answered with ws:// on the same host). One
+    # that still fails is handed back, so the portal is not left a system that
+    # never connects.
+    endpoint = repaired_endpoint(cloud_api_url, pair_data["endpoint"])
+    if not endpoint_is_encrypted(endpoint):
+        await _refuse_unencrypted_answer(cloud_api_url, cloud_name, endpoint, pair_data)
+
     # Save cloud config locally. The cloud has already registered this system,
     # so if persistence fails we must not claim success — surface the split
     # brain clearly and leave the runtime/agent untouched instead of a generic
@@ -194,7 +216,7 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     from openavc.cloud.config import save_cloud_config
     cloud_cfg = {
         "enabled": True,
-        "endpoint": pair_data["endpoint"],
+        "endpoint": endpoint,
         "system_key": pair_data["system_key"],
         "system_id": pair_data["system_id"],
     }
@@ -213,7 +235,7 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     # running process keeps serving the pre-pairing values.
     import openavc.config as cfg
     cfg.CLOUD_ENABLED = True
-    cfg.CLOUD_ENDPOINT = pair_data["endpoint"]
+    cfg.CLOUD_ENDPOINT = endpoint
     cfg.CLOUD_SYSTEM_KEY = pair_data["system_key"]
     cfg.CLOUD_SYSTEM_ID = pair_data["system_id"]
     register_system_secrets()
@@ -233,7 +255,7 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     result: dict[str, Any] = {
         "status": "paired",
         "system_id": pair_data["system_id"],
-        "endpoint": pair_data["endpoint"],
+        "endpoint": endpoint,
         "cloud": cloud_name,
         "agent_started": agent_started,
     }
@@ -245,13 +267,35 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     return result
 
 
+async def _refuse_unencrypted_answer(
+    cloud_api_url: str, cloud_name: str, endpoint: str, pair_data: dict[str, Any],
+) -> None:
+    """Refuse a pairing whose cloud answered an endpoint this system would not
+    connect to. Nothing is saved; the new system is handed back to the cloud
+    with the key it was just issued."""
+    from openavc.api.ai_proxy import system_key_bytes
+
+    handed_back = await _remove_from_the_portal(
+        cloud_api_url, pair_data["system_id"], system_key_bytes(pair_data["system_key"]),
+    )
+    detail = (
+        f"{cloud_name} answered with a connection address that is not encrypted "
+        f"({endpoint}), so this system was not paired. Ask the cloud's operator "
+        "to serve it over https, then pair again with a new token."
+    )
+    if not handed_back:
+        detail += " The cloud portal may list this system as offline until it is removed there."
+    raise HTTPException(status_code=502, detail=detail)
+
+
 # How long Unpair waits for the cloud to confirm before unpairing locally anyway.
 UNPAIR_CLOUD_TIMEOUT_SEC = 10.0
 
 
-async def _remove_from_the_portal() -> bool:
-    """Tell the cloud this system is handing itself back, signed with its key
-    while it still has one. True when the cloud confirmed the unpair.
+async def _remove_from_the_portal(api_url: str, system_id: str, key: bytes) -> bool:
+    """Tell the cloud at ``api_url`` this system is handing itself back,
+    signed with its key while it still has one. True when the cloud confirmed
+    the unpair.
 
     Without this the system cleared its keys and stopped its agent while the
     portal kept it paired: listed as offline, raising its offline alerts and
@@ -263,12 +307,8 @@ async def _remove_from_the_portal() -> bool:
     """
     import httpx
 
-    import openavc.config as cfg
-    from openavc.api.ai_proxy import _get_cloud_api_url, _get_system_key_bytes, _sign_request
+    from openavc.api.ai_proxy import _sign_request
 
-    system_id = cfg.CLOUD_SYSTEM_ID
-    key = _get_system_key_bytes()
-    api_url = _get_cloud_api_url()
     if not system_id or not key or not api_url:
         return False
     try:
@@ -279,10 +319,10 @@ async def _remove_from_the_portal() -> bool:
                 content=b"",
             )
     except httpx.HTTPError as e:
-        log.warning(f"Unpair: the cloud could not be reached ({e!r}); unpairing here only")
+        log.warning(f"Unpair: {api_url} could not be reached ({e!r}), so it was not told")
         return False
     if resp.status_code != 204:
-        log.warning(f"Unpair: the cloud answered HTTP {resp.status_code}; unpairing here only")
+        log.warning(f"Unpair: {api_url} answered HTTP {resp.status_code}, not the unpair")
         return False
     return True
 
@@ -294,8 +334,13 @@ async def cloud_unpair() -> dict[str, Any]:
     The cloud is told first (``_remove_from_the_portal``); ``portal_removed``
     says whether it confirmed. The local unpair happens either way.
     """
+    import openavc.config as cfg
+    from openavc.api.ai_proxy import _get_cloud_api_url, _get_system_key_bytes
+
     engine = _get_engine()
-    portal_removed = await _remove_from_the_portal()
+    portal_removed = await _remove_from_the_portal(
+        _get_cloud_api_url(), cfg.CLOUD_SYSTEM_ID, _get_system_key_bytes(),
+    )
 
     # Stop the cloud agent
     if engine.cloud_agent:
@@ -303,7 +348,6 @@ async def cloud_unpair() -> dict[str, Any]:
         engine.cloud_agent = None
 
     # Clear config
-    import openavc.config as cfg
     cfg.CLOUD_ENABLED = False
     cfg.CLOUD_SYSTEM_KEY = ""
     cfg.CLOUD_SYSTEM_ID = ""

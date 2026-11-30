@@ -7,5 +7,5 @@ challenge-response (HMAC-SHA256 + HKDF), and exchanges signed messages
 for monitoring, alerting, remote commands, and fleet management.
 
 The agent is fully optional. If cloud.enabled is false in the system
-config, nothing in this module is loaded or executed.
+config, the agent is never started.
 """

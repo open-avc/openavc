@@ -102,7 +102,10 @@ export function CloudSettingsView() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [pairingToken, setPairingToken] = useState("");
-  const [cloudApiUrl, setCloudApiUrl] = useState("https://cloud.openavc.com");
+  // Null until somebody edits the address; until then the form shows the
+  // server's default cloud.
+  const [typedCloudApiUrl, setCloudApiUrl] = useState<string | null>(null);
+  const cloudApiUrl = typedCloudApiUrl ?? status?.default_cloud_api_url ?? "";
   const [pairing, setPairing] = useState(false);
   const [unpairing, setUnpairing] = useState(false);
   const [error, setError] = useState<string | null>(null);

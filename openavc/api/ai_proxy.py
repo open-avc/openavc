@@ -40,25 +40,20 @@ def set_engine(engine) -> None:
 
 
 def _get_cloud_api_url() -> str:
-    """Derive the cloud HTTP API URL from the WebSocket endpoint.
+    """The cloud's HTTP address, from the endpoint this system is paired with
+    (``cloud/address.api_url``)."""
+    from openavc.cloud.address import api_url
 
-    wss://cloud.openavc.com/agent/v1 -> https://cloud.openavc.com
-    ws://localhost:8000/agent/v1     -> http://localhost:8000
-    """
-    endpoint = cfg.CLOUD_ENDPOINT
-    if not endpoint:
-        return ""
-    url = endpoint.replace("wss://", "https://").replace("ws://", "http://")
-    # Strip the /agent/... path
-    idx = url.find("/agent")
-    if idx > 0:
-        url = url[:idx]
-    return url
+    return api_url(cfg.CLOUD_ENDPOINT)
 
 
 def _get_system_key_bytes() -> bytes:
     """Load system key bytes from config."""
-    key = cfg.CLOUD_SYSTEM_KEY
+    return system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
+
+
+def system_key_bytes(key: str | bytes) -> bytes:
+    """A system key as bytes: stored as hex, else taken as text."""
     if not key:
         return b""
     if isinstance(key, bytes):

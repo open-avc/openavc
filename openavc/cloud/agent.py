@@ -14,11 +14,11 @@ import json
 import time as _time
 from datetime import datetime, timezone
 from typing import Any, TYPE_CHECKING
-from urllib.parse import urlparse
 
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
+from openavc.cloud.address import endpoint_is_encrypted
 from openavc.cloud.config import REFUSAL_STOPS, stop_sentence
 from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.protocol import (
@@ -234,26 +234,6 @@ class CloudAgent:
             return key_input.encode("utf-8")
 
     @staticmethod
-    def _endpoint_is_encrypted(endpoint: str) -> bool:
-        """True if the agent may send confidential payloads over this endpoint.
-
-        Requires ``wss://`` (TLS). Plain ``ws://`` is permitted only for
-        loopback hosts so local development against a dev cloud still works;
-        any other cleartext endpoint is rejected so the system-key-derived auth
-        proof and signed traffic never cross an unencrypted link.
-        """
-        try:
-            parsed = urlparse(endpoint)
-        except (ValueError, TypeError):
-            return False
-        if parsed.scheme == "wss":
-            return True
-        if parsed.scheme == "ws":
-            host = (parsed.hostname or "").lower()
-            return host in ("localhost", "127.0.0.1", "::1")
-        return False
-
-    @staticmethod
     def _normalize_capabilities(value: Any) -> list[str] | None:
         """Validate a capabilities payload into a clean ``list[str]``.
 
@@ -282,7 +262,7 @@ class CloudAgent:
 
         # Fail closed on a cleartext endpoint: never start the loop (and so never
         # send the auth proof) over an unencrypted transport.
-        if not self._endpoint_is_encrypted(self._endpoint):
+        if not endpoint_is_encrypted(self._endpoint):
             log.error(
                 "Cloud agent: refusing to connect to non-encrypted endpoint %r — "
                 "wss:// is required (ws:// is allowed only for loopback dev).",
@@ -487,7 +467,7 @@ class CloudAgent:
         # signed payloads over a cleartext transport. connect() already gates
         # this, but re-assert at the point of connection so a reconfigured
         # endpoint can't downgrade us. Stop the loop rather than reconnecting.
-        if not self._endpoint_is_encrypted(self._endpoint):
+        if not endpoint_is_encrypted(self._endpoint):
             log.error("Cloud agent: refusing insecure endpoint %r — wss:// required.", self._endpoint)
             self._give_up("insecure_endpoint", endpoint=self._endpoint)
             return
