@@ -26,6 +26,7 @@ import httpx
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
+from openavc.cloud.address import endpoint_is_encrypted
 from openavc.cloud.protocol import (
     HTTP_CANCEL, HTTP_REQUEST, TUNNEL_CLOSE, TUNNEL_CLOSED, TUNNEL_CONNECTION_LOST,
     TUNNEL_DATA_MAX_BYTES, TUNNEL_DATA_SOCKET_CLOSED, TUNNEL_OPEN,
@@ -244,8 +245,11 @@ class TunnelHandler:
             log.error("Tunnel open: missing tunnel_id or tunnel_data_url")
             return
 
-        if not tunnel_data_url.startswith(("wss://", "ws://")):
-            log.error("Tunnel open: invalid tunnel_data_url scheme (expected wss:// or ws://)")
+        # The session's token goes in this address, so it is held to the
+        # agent's own rule: wss://, or ws:// to this computer only.
+        if not endpoint_is_encrypted(tunnel_data_url):
+            log.error("Tunnel open: refusing data socket %r, which is not encrypted", tunnel_data_url)
+            await self._tell_failed(tunnel_id, "The tunnel's data address is not encrypted.")
             return
 
         log.info(f"Tunnel open: {tunnel_id} → localhost:{target_port}")
@@ -307,13 +311,18 @@ class TunnelHandler:
                 from openavc.api import cloud_session
                 cloud_session.close_session(tunnel_id)
             # Notify cloud so it doesn't show the tunnel as active
-            try:
-                from openavc.cloud.protocol import TUNNEL_FAILED, build_tunnel_failed_payload
-                await self._agent.send_message(
-                    TUNNEL_FAILED, build_tunnel_failed_payload(tunnel_id, str(e))
-                )
-            except Exception:
-                pass  # Best-effort notification
+            await self._tell_failed(tunnel_id, str(e))
+
+    async def _tell_failed(self, tunnel_id: str, reason: str) -> None:
+        """Tell the cloud a tunnel did not open, so it ends the session rather
+        than waiting for a tunnel_ready that never comes. Best effort."""
+        try:
+            from openavc.cloud.protocol import TUNNEL_FAILED, build_tunnel_failed_payload
+            await self._agent.send_message(
+                TUNNEL_FAILED, build_tunnel_failed_payload(tunnel_id, reason)
+            )
+        except Exception:
+            pass  # Best-effort notification
 
     async def handle_tunnel_close(self, msg: dict[str, Any]) -> None:
         """Handle a tunnel_close message from the cloud."""

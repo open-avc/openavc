@@ -836,3 +836,32 @@ async def test_forward_tasks_self_prune(tunnel_handler, mock_agent):
     assert len(conn._forward_tasks) == 0
 
     await tunnel_handler.stop()
+
+
+@pytest.mark.asyncio
+async def test_an_unencrypted_data_socket_to_another_host_is_refused(tunnel_handler, mock_agent):
+    """The session's token goes in the data socket's address, so it is held to
+    the agent's own rule: wss://, or ws:// to this computer only. A refusal is
+    told to the cloud as tunnel_failed, so the session ends at once."""
+    from openavc.cloud import address, tunnel
+    assert tunnel.endpoint_is_encrypted is address.endpoint_is_encrypted
+
+    msg = {
+        "type": "tunnel_open",
+        "payload": {
+            "tunnel_id": "t-plain",
+            "target_port": 8080,
+            "tunnel_token": "tok-plain",
+            "tunnel_data_url": "ws://cloud.example.net/tunnel-data/t-plain",
+        },
+    }
+    with patch("openavc.cloud.tunnel.websockets.connect", new_callable=AsyncMock) as connect:
+        await tunnel_handler.handle_tunnel_open(msg)
+
+    connect.assert_not_called()
+    assert "t-plain" not in tunnel_handler._tunnels
+    mock_agent.send_message.assert_awaited_once()
+    kind, payload = mock_agent.send_message.call_args[0][:2]
+    assert kind == "tunnel_failed"
+    assert payload["tunnel_id"] == "t-plain"
+    assert "not encrypted" in payload["reason"]

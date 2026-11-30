@@ -257,7 +257,7 @@ async def test_tunnel_open_records_what_the_cloud_offered(tunnel_handler):
         await tunnel_handler.handle_tunnel_open({"type": "tunnel_open", "payload": payload})
         assert tunnel_handler._tunnels["t-cap"].stream_responses is True
 
-        payload = {**payload, "tunnel_id": "t-old", "tunnel_data_url": "ws://x/tunnel-data/t-old"}
+        payload = {**payload, "tunnel_id": "t-old", "tunnel_data_url": "ws://localhost:9999/tunnel-data/t-old"}
         del payload["stream_responses"]
         await tunnel_handler.handle_tunnel_open({"type": "tunnel_open", "payload": payload})
         assert tunnel_handler._tunnels["t-old"].stream_responses is False
