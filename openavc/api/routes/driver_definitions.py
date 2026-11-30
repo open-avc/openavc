@@ -32,6 +32,7 @@ refusal for an invalid definition lives there because its import doors ask it
 too.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
 from openavc.api.errors import StructuredApiError
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, endpoint_policy
-from openavc.api.models import DriverDefinitionRequest
+from openavc.api.models import DriverDefinitionRequest, DriverFileTextRequest
 from openavc.api.routes.drivers import (
     admit_or_answer,
     claim_or_answer,
@@ -224,6 +225,43 @@ async def validate_driver_definition_draft(
         draft, strict=True, keeps_id=keeps_installed_id(_get_driver_dirs(), draft.get("id"))
     )
     return {"issues": issues + _missing_companion_issues(draft)}
+
+
+@router.post("/driver-definitions/parse")
+async def parse_driver_file_text(body: DriverFileTextRequest) -> dict[str, Any]:
+    """The definition a driver file's text holds, read as the platform reads it.
+
+    The Driver Builder's import sends the file it was given here instead of
+    parsing it in the browser, so the editor holds what the driver runs as:
+    YAML is read by the loader's own call (``definition_from_text``: YAML
+    1.1, where a bare on, off, yes or no is a boolean, which the checker then
+    says to quote), and a file that is JSON as JSON, since YAML reads a JSON
+    number such as 1e5 as text. Answers ``{"definition": ...}`` as a read
+    answers one (a number JSON cannot carry goes out as null), or 422 with
+    the sentence the loader records for text that holds no definition.
+    Nothing is checked or saved here: the import validates what it gets.
+    """
+    from openavc.drivers.driver_loader import NotADefinition
+
+    try:
+        return {"definition": _imported_definition(body.text)}
+    except NotADefinition as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+def _imported_definition(text: str) -> dict[str, Any]:
+    """A JSON file's object, a null top-level section read as absent; any
+    other text as the loader reads it (raises ``NotADefinition``)."""
+    from openavc.drivers.driver_loader import definition_from_text
+    from openavc.drivers.spec import without_null_sections
+
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        return without_null_sections(parsed)
+    return definition_from_text(text)
 
 
 def _missing_companion_issues(draft: dict[str, Any]) -> list[dict[str, str]]:

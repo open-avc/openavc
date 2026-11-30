@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import yaml from "js-yaml";
 
-import type { DriverDeviceSettingDef } from "../../api/types";
+import type { DriverDefinition, DriverDeviceSettingDef } from "../../api/types";
 import {
   cloneDraft,
   DRIVER_YAML_DUMP_OPTIONS,
-  parseDriverDefinition,
 } from "../../store/driverBuilderStore.helpers";
 import {
   normalizeSettingMap,
@@ -89,7 +88,7 @@ describe("the map survives a round trip through the editor", () => {
   ].join("\n");
 
   it("keeps every word from YAML to the editor and back", () => {
-    const draft = cloneDraft(parseDriverDefinition(source));
+    const draft = cloneDraft(yaml.load(source) as DriverDefinition);
     const settings = draft.device_settings as Record<string, DriverDeviceSettingDef>;
     const hd = settings.high_density;
     const map = normalizeSettingMap(hd.map, hd.type);
@@ -104,7 +103,7 @@ describe("the map survives a round trip through the editor", () => {
   it("quotes every key and word YAML 1.1 would read as a boolean", () => {
     // The platform and the catalog read a driver file as YAML 1.1, where a
     // bare true, ON or off is a boolean.
-    const draft = cloneDraft(parseDriverDefinition(source));
+    const draft = cloneDraft(yaml.load(source) as DriverDefinition);
     const text = yaml.dump(draft, DRIVER_YAML_DUMP_OPTIONS);
     expect(text).toContain('"true": "ON"');
     expect(text).toContain('"false": "OFF"');

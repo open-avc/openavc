@@ -159,6 +159,8 @@ EXPECTED_CONTROL = {
     # unchanged drafts, and the editor keeps its last issue list rather than
     # blanking if a request ever does fail.
     ("POST", "/api/driver-definitions/validate"),
+    # The Builder's import reads the file it was given: once per import.
+    ("POST", "/api/driver-definitions/parse"),
     ("POST", "/api/driver-definitions/{driver_id}/reload"),
     ("POST", "/api/driver-definitions/{driver_id}/test-command"),
     ("POST", "/api/drivers/install"),

@@ -106,6 +106,20 @@ export async function validateDriverDefinition(
   });
 }
 
+/**
+ * The definition a driver file's text holds, read by the server as the
+ * platform reads it (YAML 1.1, where a bare on or off is a boolean; a JSON
+ * file as JSON). The Builder's import asks this instead of parsing the file
+ * itself, so what it imports is what the driver runs as. A 422 carries the
+ * sentence for text that holds no definition.
+ */
+export async function parseDriverFile(text: string): Promise<{ definition: DriverDefinition }> {
+  return request("/driver-definitions/parse", {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+}
+
 export interface TestCommandResult {
   success: boolean;
   sent: string | null;

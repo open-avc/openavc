@@ -91,7 +91,7 @@ export function DriverPanel() {
       if (!file) return;
       try {
         const text = await file.text();
-        const definition = parseDriverDefinition(text);
+        const definition = await parseDriverDefinition(text);
         await handleDefinition(definition);
       } catch (err) {
         useDriverBuilderStore.setState({
@@ -257,7 +257,7 @@ export function DriverPanel() {
           onFile={() => fileInputRef.current?.click()}
           onPaste={async (text) => {
             try {
-              const definition = parseDriverDefinition(text);
+              const definition = await parseDriverDefinition(text);
               await handleDefinition(definition);
             } catch (err) {
               useDriverBuilderStore.setState({

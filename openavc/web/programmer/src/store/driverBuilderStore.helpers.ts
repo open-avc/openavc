@@ -1,48 +1,19 @@
 import yaml from "js-yaml";
 import type { DriverDefinition } from "../api/types";
 import { validateDriverSafely } from "../components/driver-builder/validateDriver";
-import { validateDriverDefinition } from "../api/driverClient";
+import { parseDriverFile, validateDriverDefinition } from "../api/driverClient";
 import { cleanedDriverId, isDriverId } from "../components/shared/driverId";
 
-/** A driver definition is a mapping. Excludes null, arrays, and scalars —
- *  mirrors the runtime loader's isinstance(dict) gate. */
-function isMapping(value: unknown): boolean {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
- * Parse a driver definition from an imported/pasted file — accepts both JSON
- * and YAML (community drivers are YAML; our own exports are usually JSON).
- *
- * A definition is a mapping. JSON.parse and yaml.load both happily return
- * arrays and scalars for a well-formed but wrong-shaped file (`[...]`, `42`, a
- * bare string), and the old caller cast either straight to DriverDefinition —
- * so a YAML list imported here reached the API and failed with a misleading
- * "missing id" 422. Gate on a mapping up front, mirroring the runtime loader's
- * isinstance(dict) check (openavc/drivers/driver_loader.py), so the thrown error
- * names the real failure (not-a-mapping) instead of the cast laundering a list
- * or scalar through the type system.
+ * The definition an imported or pasted driver file holds, as the platform
+ * reads it: the server reads the text (YAML 1.1, as the loader reads an
+ * installed file, so a bare on or off is a boolean the checker then says to
+ * quote; a JSON file as JSON). Parsing it here with another YAML dialect
+ * made an imported file mean something else than the same file installed.
+ * Rejects with the server's sentence when the text holds no definition.
  */
-export function parseDriverDefinition(text: string): DriverDefinition {
-  // Try JSON first (faster, more common from our own exports), then YAML.
-  // Both failure modes throw a SyntaxError with a message the caller can show
-  // verbatim: unparseable vs. parseable-but-wrong-shape are distinct problems.
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    try {
-      parsed = yaml.load(text);
-    } catch {
-      throw new SyntaxError("File is not valid JSON or YAML");
-    }
-  }
-  if (!isMapping(parsed)) {
-    throw new SyntaxError(
-      "Driver file must contain a set of fields (a mapping), not a list or single value",
-    );
-  }
-  return parsed as DriverDefinition;
+export async function parseDriverDefinition(text: string): Promise<DriverDefinition> {
+  return (await parseDriverFile(text)).definition;
 }
 
 /**
