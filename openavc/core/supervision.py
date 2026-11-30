@@ -64,18 +64,9 @@ class Schedule:
     jitter: float = 0.0
 
     def __post_init__(self) -> None:
-        if not self.first > 0:
-            raise ValueError("a schedule's first wait must be more than 0")
-        if not self.factor >= 1:
-            raise ValueError("a schedule's factor must be 1 or more")
-        if self.factor > 1 and self.cap is None:
-            raise ValueError("a schedule that grows must have a cap")
-        if self.cap is not None and not self.cap >= self.first:
-            raise ValueError("a schedule's cap must be at least its first wait")
-        if any(not wait > 0 for wait in self.ramp):
-            raise ValueError("every wait in a schedule's ramp must be more than 0")
-        if not 0 <= self.jitter < 1:
-            raise ValueError("a schedule's jitter must be from 0 up to 1")
+        for holds, why in _SCHEDULE_RULES:
+            if not holds(self):
+                raise ValueError(why)
 
     def base(self, attempt: int) -> float:
         """The wait before try ``attempt`` again (0 is the first retry),
@@ -112,6 +103,19 @@ class Schedule:
         """This schedule with ``first`` as its wait after the ramp: a loop
         whose steady wait is a setting builds it from the setting's value."""
         return replace(self, first=first)
+
+
+#: What a schedule must be to be kept, each with the words for one that is not.
+_SCHEDULE_RULES: tuple[tuple[Callable[[Schedule], bool], str], ...] = (
+    (lambda s: s.first > 0, "a schedule's first wait must be more than 0"),
+    (lambda s: s.factor >= 1, "a schedule's factor must be 1 or more"),
+    (lambda s: s.factor == 1 or s.cap is not None, "a schedule that grows must have a cap"),
+    (lambda s: s.cap is None or s.cap >= s.first,
+     "a schedule's cap must be at least its first wait"),
+    (lambda s: all(wait > 0 for wait in s.ramp),
+     "every wait in a schedule's ramp must be more than 0"),
+    (lambda s: 0 <= s.jitter < 1, "a schedule's jitter must be from 0 up to 1"),
+)
 
 
 class Fault(Enum):
