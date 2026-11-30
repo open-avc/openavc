@@ -57,6 +57,8 @@
     {"name": "text matching its format", "param": {"pattern": "\\d{3}"}, "typed": "123", "posts": {"p": "123"}},
     {"name": "text not matching its format", "param": {"pattern": "\\d{3}"}, "typed": "12a", "refused": true},
     {"name": "a format is matched whole", "param": {"pattern": "\\d{3}"}, "typed": "1234", "refused": true},
+    {"name": "a label is read as its value before the format", "param": {"values": [{"value": "0f", "label": "Multi"}], "pattern": "[0-9a-f]{2}"}, "typed": "Multi", "posts": {"p": "Multi"}},
+    {"name": "text that names no label is checked as typed", "param": {"values": [{"value": "0f", "label": "Multi"}], "pattern": "[0-9a-f]{2}"}, "typed": "Stereo", "refused": true},
     {"name": "a value off the list that fits the format", "param": {"values": ["01", "02"], "pattern": "\\d{2}"}, "typed": "07", "posts": {"p": "07"}},
     {"name": "a choice's label", "param": {"type": "enum", "values": [{"value": "hdmi1", "label": "HDMI 1"}]}, "typed": "HDMI 1", "posts": {"p": "HDMI 1"}},
     {"name": "a choice off the list", "param": {"type": "enum", "values": ["a", "b"]}, "typed": "c", "posts": {"p": "c"}},
