@@ -640,6 +640,10 @@ CASES: dict[str, Any] = {
     "param_map_word_not_scalar": _param(type="string", map={"a": [1]}),
     "reply_map_value_not_text": _d(responses=[{"match": r"P=(\d)", "mappings": [
         {"group": 1, "state": "power", "map": {"1": True, "0": "off"}}]}]),
+    "enum_choice_not_text": _param(type="enum", values=[True, False]),
+    "text_default_not_text": _param(type="string", default=True),
+    "reply_set_literal_not_text": _d(responses=[{"match": r"P (\w+)", "set": {"power": False}}]),
+    "command_sets_literal_not_text": _d(commands={"power_on": {"send": "PON\r", "sets": {"power": True}}}),
     "param_options_state_empty": _param(type="string", options_state=""),
     "param_options_from_not_mapping": _param(type="string", options_from="other"),
     "param_options_from_bad_source": _param(type="string", options_from={"source": "moon", "param": "level"}),

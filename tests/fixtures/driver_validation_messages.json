@@ -339,6 +339,9 @@
  "command_sets_child_var_neither": [
   "Command 'zl': sets 'ghost' which is not a declared state variable (device-level or of the addressed child type)"
  ],
+ "command_sets_literal_not_text": [
+  "commands.power_on.sets.power: true is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
+ ],
  "command_sets_not_mapping": [
   "Command 'go': 'sets' must be a mapping"
  ],
@@ -505,6 +508,10 @@
  ],
  "each_child_without_instances": [
   "polling.queries[0]: each_child type 'zone' declares no instances: block, so nothing would ever be polled"
+ ],
+ "enum_choice_not_text": [
+  "commands.set_level.params.level.values[0]: true is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes.",
+  "commands.set_level.params.level.values[1]: false is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
  ],
  "enum_value_listed_twice": [
   "state_variables.power.values[2]: \"on\" is the same value as values[0]; list each value once",
@@ -1005,6 +1012,9 @@
  "reply_map_value_not_text": [
   "responses[0].mappings[0].map: value 'True' for '1' is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
  ],
+ "reply_set_literal_not_text": [
+  "responses[0].set.power: false is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
+ ],
  "response_after_json_on_json_rule": [
   "Response 0: after_json applies to regex rules; a json: true rule already reads the body"
  ],
@@ -1163,6 +1173,9 @@
  ],
  "state_variables_not_mapping": [
   "state_variables: must be a mapping"
+ ],
+ "text_default_not_text": [
+  "commands.set_level.params.level.default: true is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
  ],
  "then_query_child_id_two_child_types": [
   "responses[0].then_query[0]: {child_id} names the child this rule writes, and the rule writes children of more than one type (bus, zone). Send the query to every child of one type with each_child"

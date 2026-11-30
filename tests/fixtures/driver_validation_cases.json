@@ -3511,6 +3511,25 @@
   },
   "transport": "tcp"
  },
+ "command_sets_literal_not_text": {
+  "commands": {
+   "power_on": {
+    "send": "PON\r",
+    "sets": {
+     "power": true
+    }
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "command_sets_not_mapping": {
   "commands": {
    "go": {
@@ -4730,6 +4749,31 @@
     }
    ]
   },
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "enum_choice_not_text": {
+  "commands": {
+   "set_level": {
+    "params": {
+     "level": {
+      "type": "enum",
+      "values": [
+       true,
+       false
+      ]
+     }
+    },
+    "send": "LVL {level}\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
   "state_variables": {
    "power": {
     "label": "Power",
@@ -9421,6 +9465,30 @@
   },
   "transport": "tcp"
  },
+ "reply_set_literal_not_text": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "responses": [
+   {
+    "match": "P (\\w+)",
+    "set": {
+     "power": false
+    }
+   }
+  ],
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "response_after_json_on_json_rule": {
   "commands": {
    "noop": {
@@ -10762,6 +10830,28 @@
   "state_variables": [
    "power"
   ],
+  "transport": "tcp"
+ },
+ "text_default_not_text": {
+  "commands": {
+   "set_level": {
+    "params": {
+     "level": {
+      "default": true,
+      "type": "string"
+     }
+    },
+    "send": "LVL {level}\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
   "transport": "tcp"
  },
  "then_query_child_id_two_child_types": {

@@ -197,7 +197,8 @@ def test_yaml_on_and_yes_are_one_true_and_the_sentence_says_why() -> None:
         state_variables={"mode": {"type": "enum", "label": "Mode", "values": [True, True]}},
     )
     errors = validate_driver_definition(definition, strict=True)
-    said = [e for e in errors if "values[1]" in e]
+    # Each bare word is also named where it stands (yaml_text).
+    said = [e for e in errors if "values[1]" in e and "same value" in e]
     assert said and said[0].startswith("state_variables.mode.values[1]: true is the same value as values[0];")
     assert "Put it in quotes." in said[0]
 

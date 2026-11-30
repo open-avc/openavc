@@ -19,6 +19,7 @@ driver contract (openavc-drivers' catalog CI, openavc-sdk).
 from __future__ import annotations
 
 import difflib
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from openavc.drivers.spec import CHILD_RESERVED_PROP_SCHEMA, CONFIG_FIELD_SOURCES
@@ -147,6 +148,58 @@ def child_variables(type_def: Any) -> dict[str, Any]:
     for name, spec in CHILD_RESERVED_PROP_SCHEMA.items():
         variables.setdefault(name, dict(spec))
     return variables
+
+
+def typed_entries(driver_def: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
+    """THE walk over every entry a driver file declares a value for, where it
+    sits: ``(place, entry)`` for each device state variable, each child
+    type's, each command's and each action's parameter, each config field and
+    each table column under it, and each device setting, in the order the
+    sections are checked. ``entry`` is as written, a mapping or not; a name a
+    Python driver built at runtime is passed over. The enum lists'
+    (``enum_options.option_lists``) and the text fields' (``yaml_text``)
+    checks walk these."""
+    yield from _named_entries("state_variables", driver_def.get("state_variables"))
+    for name, type_def in _named(driver_def.get("child_entity_types")):
+        yield from _named_entries(f"child_entity_types.{name}.state_variables", _get(type_def, "state_variables"))
+    for name, command in _named(driver_def.get("commands")):
+        yield from _named_entries(f"commands.{name}.params", _get(command, "params"))
+    actions = driver_def.get("actions")
+    for i, action in enumerate(actions if isinstance(actions, list) else ()):
+        yield from _named_entries(f"actions[{i}].params", _get(action, "params"))
+    config = driver_def.get("config_schema")
+    yield from _named_entries("config_schema", config)
+    for name, field in _named(config):
+        yield from _named_entries(f"config_schema.{name}.columns", _get(field, "columns"))
+    yield from _named_entries("device_settings", driver_def.get("device_settings"))
+
+
+def _named_entries(section: str, block: Any) -> Iterator[tuple[str, Any]]:
+    yield from ((f"{section}.{name}", entry) for name, entry in _named(block))
+
+
+def _named(block: Any) -> Iterator[tuple[Any, Any]]:
+    if isinstance(block, Mapping):
+        yield from ((name, entry) for name, entry in block.items() if name != UNEVALUATED_KEY)
+
+
+def _get(block: Any, key: str) -> Any:
+    return block.get(key) if isinstance(block, Mapping) else None
+
+
+def addressed_child_type(params: Any, child_types: Any) -> Any:
+    """The child type a command is addressed to: the declared type its one
+    ``child_id`` parameter names, or None when it has none, several, or
+    names a type the driver does not declare. Such a command may write that
+    child's own variables (``sets:``, ``query_for:``)."""
+    named = [
+        p.get("child_type")
+        for p in (params.values() if isinstance(params, Mapping) else ())
+        if isinstance(p, Mapping) and p.get("type") == "child_id"
+    ]
+    if len(named) != 1 or not isinstance(child_types, Mapping):
+        return None
+    return named[0] if isinstance(named[0], str) and named[0] in child_types else None
 
 
 def child_writable_props(type_def: Any) -> set[str]:

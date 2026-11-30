@@ -20,7 +20,7 @@ in one list, said as ``(place, words)``. The driver model reads
 Python driver checker reads ``repeated_option_errors`` over the lists it
 could read whole (``python_info``).
 
-Pure: the standard library, ``declared_names``' marker, ``tagged_errors`` and
+Pure: the standard library, ``declared_names``' walk, ``tagged_errors`` and
 ``yaml_text``'s words, vendored with the driver contract.
 """
 
@@ -30,7 +30,7 @@ import json
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from openavc.drivers.declared_names import UNEVALUATED_KEY
+from openavc.drivers.declared_names import typed_entries
 from openavc.drivers.tagged_errors import TaggedErrors
 from openavc.drivers.yaml_text import NOT_TEXT
 
@@ -89,21 +89,12 @@ def _composite_identity(value: object) -> tuple | None:
 
 def option_lists(definition: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
     """``(place, values)`` for each ``values:`` a driver file declares, in
-    the order the sections are checked. ``values`` is as written, a list or
-    not; an entry a Python driver merged in or built in code is passed over."""
-    yield from _entries("state_variables", definition.get("state_variables"))
-    for name, type_def in _named(definition.get("child_entity_types")):
-        yield from _entries(f"child_entity_types.{name}.state_variables", _get(type_def, "state_variables"))
-    for name, command in _named(definition.get("commands")):
-        yield from _entries(f"commands.{name}.params", _get(command, "params"))
-    actions = definition.get("actions")
-    for i, action in enumerate(actions if isinstance(actions, list) else ()):
-        yield from _entries(f"actions[{i}].params", _get(action, "params"))
-    config = definition.get("config_schema")
-    yield from _entries("config_schema", config)
-    for name, field in _named(config):
-        yield from _entries(f"config_schema.{name}.columns", _get(field, "columns"))
-    yield from _entries("device_settings", definition.get("device_settings"))
+    the order the sections are checked (``declared_names.typed_entries``).
+    ``values`` is as written, a list or not; an entry a Python driver merged
+    in or built in code is passed over."""
+    for place, entry in typed_entries(definition):
+        if isinstance(entry, Mapping) and "values" in entry:
+            yield f"{place}.values", entry["values"]
 
 
 def repeated_options(place: str, values: Any, *, yaml: bool = False) -> Iterator[tuple[str, str]]:
@@ -161,18 +152,3 @@ def _shown(entry: Any) -> str:
     """An entry's value as JSON writes it: ``"hdmi1"``, ``1.0``, ``true``."""
     value = entry["value"] if isinstance(entry, dict) else entry
     return json.dumps(value)
-
-
-def _entries(section: str, block: Any) -> Iterator[tuple[str, Any]]:
-    for name, entry in _named(block):
-        if isinstance(entry, Mapping) and "values" in entry:
-            yield f"{section}.{name}.values", entry["values"]
-
-
-def _named(block: Any) -> Iterator[tuple[Any, Any]]:
-    if isinstance(block, Mapping):
-        yield from ((name, entry) for name, entry in block.items() if name != UNEVALUATED_KEY)
-
-
-def _get(block: Any, key: str) -> Any:
-    return block.get(key) if isinstance(block, Mapping) else None

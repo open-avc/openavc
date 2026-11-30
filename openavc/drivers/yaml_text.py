@@ -15,23 +15,33 @@ author meant the word they typed:
   a bare ``on`` there stores ``True``, never the word "on". A value of the
   variable's own kind (a boolean into a boolean variable, a number into an
   integer one) is what the author meant, and null writes no value.
+* a field that holds text or an enum choice, where YAML read a bare word as a
+  boolean (``text_field_problems``): an entry of a text or enum entry's
+  ``values:`` list (a ``{value, label}`` entry's value), its ``default:``, and
+  a literal a reply rule's ``set:`` (a child's ``state:`` too) or a command's
+  ``sets:`` writes into a variable that holds text or an enum. The runtime
+  fills a boolean in as ``True``, so ``values: [on, off]`` sends
+  ``VideoEnable1 True``. Booleans only: a number is an enum choice an author
+  means, and a boolean is what a boolean field holds.
 
 ``NOT_TEXT`` is the words every such place says, the shape walk's for an
 author-chosen name too (a setting's or a parameter's map key among them,
 ``avcdriver_semantic``), and a command parameter's map word YAML read as a
-boolean (``param_aid_checks``). ``reply_map_problems`` is read by the driver
-model (``driver_model``), whose problems the author's doors refuse and a load
-names.
+boolean (``param_aid_checks``). ``reply_map_problems`` and
+``text_field_problems`` are read by the driver model (``driver_model``),
+whose problems the author's doors refuse and a load names.
 
-Pure: the standard library and ``spec``, vendored with the driver contract.
+Pure: the standard library, ``spec`` and ``declared_names``, vendored with the
+driver contract.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from openavc.drivers.declared_names import child_variables
+from openavc.drivers.declared_names import addressed_child_type, child_variables, typed_entries
 
 NOT_TEXT = (
     "YAML reads bare on/off/yes/no/true/false as booleans and bare "
@@ -57,6 +67,74 @@ def reply_map_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str
         if isinstance(rule, Mapping):
             for place, spec, variables, name in _value_specs(f"responses[{i}]", rule, state_vars, child_types):
                 yield from _map_problems(place, spec, _declared_type(variables, name))
+
+
+def text_field_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """``(place, words)`` for each boolean YAML read where the field holds
+    text or an enum choice: an entry's choices and default (in the order the
+    sections are checked), then each reply rule's literals, then each
+    command's ``sets:``. Never raises."""
+    for place, entry in typed_entries(definition):
+        if isinstance(entry, Mapping) and _holds_text(entry, None):
+            yield from _entry_field_problems(place, entry)
+    yield from _reply_literal_problems(definition)
+    yield from _sets_problems(definition)
+
+
+def _entry_field_problems(place: str, entry: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """A text or enum entry's choices, each by its value, then its default."""
+    values = entry.get("values")
+    for i, choice in enumerate(values if isinstance(values, list) else ()):
+        if isinstance(choice, Mapping):
+            yield from _boolean_word(f"{place}.values[{i}].value", choice.get("value"))
+        else:
+            yield from _boolean_word(f"{place}.values[{i}]", choice)
+    yield from _boolean_word(f"{place}.default", entry.get("default"))
+
+
+def _reply_literal_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """A text or OSC rule's ``set:`` literal into a device variable, and a
+    child's ``state:`` literal into the child's, where it holds text. A json
+    rule's values name the field read, not a value."""
+    responses = definition.get("responses")
+    state_vars = _mapping(definition.get("state_variables"))
+    child_types = _mapping(definition.get("child_entity_types"))
+    for i, rule in enumerate(responses if isinstance(responses, list) else ()):
+        if not isinstance(rule, Mapping) or rule.get("json"):
+            continue
+        place = f"responses[{i}]"
+        yield from _literal_problems(f"{place}.set", rule.get("set"), state_vars)
+        for where, entry in _child_entries(place, rule):
+            variables = child_variables(_child_type(child_types, entry.get("type")))
+            yield from _literal_problems(f"{where}.state", entry.get("state"), variables)
+
+
+def _sets_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """A command's ``sets:`` literal into a variable that holds text: the
+    device's, else that of the child type the command is addressed to."""
+    state_vars = _mapping(definition.get("state_variables"))
+    child_types = _mapping(definition.get("child_entity_types"))
+    for name, command in _mapping(definition.get("commands")).items():
+        if not isinstance(command, Mapping):
+            continue
+        child_type = addressed_child_type(command.get("params"), child_types)
+        child_vars = child_variables(child_types.get(child_type)) if child_type is not None else {}
+        for var, value in _mapping(command.get("sets")).items():
+            variables = state_vars if var in state_vars else child_vars
+            yield from _literal_problems(f"commands.{name}.sets", {var: value}, variables)
+
+
+def _literal_problems(place: str, values: Any, variables: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """Each boolean in ``values`` written into a declared variable that holds text."""
+    for name, value in _mapping(values).items():
+        var_def = variables.get(name) if isinstance(name, str) else None
+        if isinstance(var_def, Mapping) and _holds_text(var_def, None):
+            yield from _boolean_word(f"{place}.{name}", value)
+
+
+def _boolean_word(place: str, value: Any) -> Iterator[tuple[str, str]]:
+    if isinstance(value, bool):
+        yield place, f"{json.dumps(value)} is not text. {NOT_TEXT}"
 
 
 def _value_specs(

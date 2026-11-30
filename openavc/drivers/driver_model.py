@@ -93,7 +93,7 @@ from openavc.drivers.query_entry import OSC_MESSAGE, QueryEntry, read_query_entr
 from openavc.drivers.reply_rule import REGEX, ReplyRule, read_reply_rule, rule_form
 from openavc.drivers.restart_window import RESTART_RANGE, restart_problems
 from openavc.drivers.spec import is_placeholder_name
-from openavc.drivers.yaml_text import reply_map_problems
+from openavc.drivers.yaml_text import reply_map_problems, text_field_problems
 
 YAML = "yaml"
 PYTHON = "python"
@@ -118,7 +118,8 @@ _PLACEHOLDER_NAME_WORDS = (
 )
 
 # The code of a reply map's key, or a value it writes where its variable holds
-# text, that YAML did not read as text (yaml_text).
+# text, and of a boolean in a field that holds text or an enum choice, that
+# YAML did not read as text (yaml_text).
 NOT_TEXT = "not_text"
 
 # The code of an enum values: list entry naming an option an earlier entry
@@ -239,6 +240,7 @@ def _problems(definition: Mapping[str, Any], queries: tuple[QueryLine, ...]) -> 
         (FORM_LEFT_EMPTY, left_empty_forms(definition.get("commands"))),
         (PLACEHOLDER_NAME, ((place, _PLACEHOLDER_NAME_WORDS) for place in _unfillable_names(definition))),
         (NOT_TEXT, reply_map_problems(definition)),
+        (NOT_TEXT, text_field_problems(definition)),
         (PATTERN_FILL, _unfillable_patterns(definition)),
         (REPEATED_OPTION, repeated_option_problems(definition)),
         (RESTART_RANGE, restart_problems(definition.get("commands"))),

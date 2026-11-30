@@ -44,6 +44,7 @@ from typing import Any
 from openavc.drivers.declared_names import (
     UNEVALUATED_KEY,
     DeclaredSections,
+    addressed_child_type,
     child_writable_props,
     did_you_mean,
     substitution_names,
@@ -135,17 +136,10 @@ def state_name_errors(where: str, cmd_def: dict[str, Any], declared: DeclaredSec
 
 def _addressed_child_vars(params: dict[str, Any], child_types: dict[Any, Any]) -> set[str]:
     """The writable properties of the one child type a command is addressed
-    to, or none when it is not addressed to exactly one."""
-    child_param_types = [
-        p.get("child_type")
-        for p in params.values()
-        if isinstance(p, dict) and p.get("type") == "child_id"
-    ]
-    if len(child_param_types) != 1:
-        return set()
-    if child_param_types[0] not in child_types:
-        return set()
-    return child_writable_props(child_types.get(child_param_types[0]))
+    to (``declared_names.addressed_child_type``), or none when it is not
+    addressed to exactly one."""
+    child_type = addressed_child_type(params, child_types)
+    return set() if child_type is None else child_writable_props(child_types.get(child_type))
 
 
 class _StateNames:
