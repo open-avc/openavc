@@ -317,6 +317,12 @@ async def _connected_without_reports(tmp_path, acme_widget):
     acme_widget.REPORT = {}
     eng, _ = _engine(tmp_path)
     await _add(eng)
+    # The watch starts on the device.connected event, which is heard after
+    # the connected state is set: a value reported before it is not seen.
+    await wait_for_condition(
+        lambda: "device.w1.model" in eng.learned_config._watched,
+        message="the learned settings were never watched",
+    )
     return eng, eng.devices.get_driver("w1")
 
 
