@@ -578,6 +578,14 @@ function ProbeBlock({
     onChange({ ...probe, then: { ...follow, ...patch } });
   };
 
+  // A step that writes no wait waits as long as its probe does.
+  const setFollowWait = (text: string) => {
+    if (!follow) return;
+    const { timeout_ms: _w, ...rest } = follow;
+    const wait = parseInt(text);
+    onChange({ ...probe, then: wait ? { ...rest, timeout_ms: wait } : rest });
+  };
+
   const setFollowSend = (val: string) => {
     if (!follow) return;
     const { send_ascii: _a, send_hex: _h, ...rest } = follow;
@@ -827,14 +835,12 @@ function ProbeBlock({
                   </span>
                   <input
                     type="number"
+                    aria-label="Second question timeout (ms)"
                     min={1}
                     max={MAX_PROBE_TIMEOUT_MS}
-                    value={follow.timeout_ms ?? 600}
-                    onChange={(e) =>
-                      patchFollow({
-                        timeout_ms: parseInt(e.target.value) || 600,
-                      })
-                    }
+                    placeholder={String(probe.timeout_ms ?? defaultWait)}
+                    value={follow.timeout_ms ?? ""}
+                    onChange={(e) => setFollowWait(e.target.value)}
                     style={{ width: 80 }}
                   />
                   <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
