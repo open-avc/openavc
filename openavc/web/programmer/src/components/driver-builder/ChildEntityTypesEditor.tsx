@@ -19,6 +19,7 @@ import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { keptChoices } from "../shared/keptChoices";
 import { ChoiceOptions } from "./ChoiceOptions";
 import {
   CHILD_ID_TYPE_CHOICES,
@@ -1032,14 +1033,14 @@ function StateVarsSection({
                     <input
                       value={(v.values ?? []).join(", ")}
                       onChange={(e) => {
-                        const values = e.target.value
+                        const words = e.target.value
                           .split(",")
                           .map((s) => s.trim())
                           .filter(Boolean);
                         updateVar(
                           name,
                           "values",
-                          values.length ? values : undefined,
+                          words.length ? keptChoices(v.values, words) : undefined,
                         );
                       }}
                       placeholder="Comma-separated values, e.g.: idle, active, fault"

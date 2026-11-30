@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { EnumOption } from "../../api/types";
+import { choiceValue, keptChoices } from "./keptChoices";
 
 /** Editor for an enum param/setting's option list. Each row is a wire value
  *  plus an optional human label; a labeled row stores `{value, label}`, an
@@ -23,14 +24,19 @@ function toRows(values: EnumOption[] | undefined): Row[] {
   );
 }
 
-function fromRows(rows: Row[]): EnumOption[] | undefined {
-  const out: EnumOption[] = [];
-  for (const r of rows) {
-    const value = r.value.trim();
-    if (!value) continue;
-    const label = r.label.trim();
-    out.push(label && label !== value ? { value, label } : value);
-  }
+/** The list the rows say. A choice the author did not change keeps the
+ *  value `previous` held for it (`keptChoices`), so editing one row never
+ *  turns the others into text. */
+function fromRows(rows: Row[], previous: EnumOption[] | undefined): EnumOption[] | undefined {
+  const filled = rows
+    .map((r) => ({ value: r.value.trim(), label: r.label.trim() }))
+    .filter((r) => r.value);
+  const kept = keptChoices(previous?.map(choiceValue), filled.map((r) => r.value)) as Array<
+    string | number | boolean
+  >;
+  const out: EnumOption[] = filled.map((r, i) =>
+    r.label && r.label !== r.value ? { value: kept[i], label: r.label } : kept[i],
+  );
   return out.length ? out : undefined;
 }
 
@@ -58,7 +64,7 @@ export function EnumValuesEditor({
 
   const apply = (next: Row[]) => {
     setRows(next);
-    onChange(fromRows(next));
+    onChange(fromRows(next, values));
   };
 
   const setRow = (i: number, patch: Partial<Row>) =>

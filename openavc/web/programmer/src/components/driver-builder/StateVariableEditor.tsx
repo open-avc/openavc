@@ -8,6 +8,7 @@ import {
 } from "./stateVariableHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { keptChoices } from "../shared/keptChoices";
 
 const sanitizeVariableName = (raw: string) =>
   raw.replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
@@ -274,11 +275,11 @@ export function StateVariableEditor({
                 <input
                   value={(v.values ?? []).join(", ")}
                   onChange={(e) => {
-                    const values = e.target.value
+                    const words = e.target.value
                       .split(",")
                       .map((s) => s.trim())
                       .filter(Boolean);
-                    updateVariable(name, "values", values);
+                    updateVariable(name, "values", keptChoices(v.values, words));
                   }}
                   placeholder="Comma-separated values, e.g.: off, on, warming, cooling"
                   style={{
