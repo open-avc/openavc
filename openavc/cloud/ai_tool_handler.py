@@ -40,6 +40,8 @@ from openavc.cloud.tools.system_tools import SystemToolsMixin
 from openavc.cloud.tools.ui_tools import UIToolsMixin
 from openavc.cloud.tool_declarations import LOCKED, READ, TOOLS
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import message_as
 
 if TYPE_CHECKING:
     from openavc.cloud.agent import CloudAgent
@@ -331,7 +333,8 @@ class AIToolHandler(
         # The missing backup first: the cloud cuts a long answer off at its
         # end before the model reads it.
         first = {"backup_not_saved": no_backup} if no_backup else {}
-        last = {"not_running": describe_not_running(not_running)} if not_running else {}
+        # Masked as the relay sends a device card's: a part's sentence can quote what it raised.
+        last = {"not_running": message_as(Exit.CLOUD, describe_not_running(not_running))} if not_running else {}
         body = result if isinstance(result, dict) else {"result": result}
         return {**first, **body, **last}
 

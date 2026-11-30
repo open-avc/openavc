@@ -434,6 +434,32 @@ async def test_the_ai_is_told_its_edit_ran_and_which_part_did_not_start(engine, 
     assert [v.id for v in engine.project.variables] == ["room_mode"]
 
 
+async def test_what_the_ai_is_told_of_a_part_leaves_as_the_cloud_may_carry_it(engine, monkeypatch):
+    """A part's sentence can quote what its driver or script raised, and the
+    cloud keeps the chat: every secret this system knows is masked in it."""
+    from openavc.utils.log_redaction import get_secret_registry
+
+    secret = "Hunter2-Acme-Chat"
+
+    async def reconcile(run):
+        run.failed.append(FailedPart(
+            "device", "proj1", "driver_failed",
+            f"The driver 'acme_x' could not set up this device (RuntimeError: login {secret} refused).",
+        ))
+
+    monkeypatch.setattr(engine, "_reconcile", reconcile)
+    registry = get_secret_registry()
+    registry.add_runtime_secret("acme_chat_dev", secret)
+    try:
+        payload = await _ai_edit(engine)
+    finally:
+        registry.forget("acme_chat_dev")
+
+    assert payload["success"] is True
+    assert [part["id"] for part in payload["result"]["not_running"]] == ["proj1"]
+    assert secret not in json.dumps(payload)
+
+
 async def test_an_ai_edit_that_runs_whole_names_nothing(engine):
     payload = await _ai_edit(engine)
     assert payload["success"] is True
