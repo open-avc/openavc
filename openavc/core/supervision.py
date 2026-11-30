@@ -1,0 +1,226 @@
+"""THE rule for how a loop that keeps something going tries again: how long
+it waits before each new try, which faults are worth waiting out, and when
+it gives up.
+
+**The wait** is a :class:`Schedule`: an optional ramp of first waits, then a
+wait that grows by ``factor`` from ``first`` up to ``cap``, each one moved
+by up to ``jitter`` either way and never longer than the cap. A loop
+declares its own numbers as a Schedule beside the reasons for them (a
+device's steady interval, the cloud's longest wait from the wire contract)
+and asks it for every wait (:meth:`Schedule.wait`); no loop works a wait out
+by itself. The ones that ask: a device's reconnect
+(core/device_reconnect.py), the cloud agent's connection (cloud/agent.py),
+an Inter-System peer (core/isc.py), a device's event stream
+(transport/http_client.py), the trusted certificate's retry
+(cloud/cert_manager.py), a filled-in setting's save
+(core/learned_config.py) and the appliance's missing programs
+(system/os_programs.py). The network announcement's start retry
+(discovery/mdns_advertiser.py) still works out its own.
+
+**The fault-class hook** answers, for what made a try fail, whether it is
+:attr:`Fault.TRANSIENT` (waiting can clear it) or :attr:`Fault.PERMANENT`
+(only a person can). **The give-up** is :class:`GiveUp`: a run of
+permanent faults in a row as long as its ``permanent_tries`` ends the
+trying, a transient one starts that count again, and a transient fault never
+ends it by itself. A :class:`Supervisor` puts the three together for one
+loop and tells whoever is listening (a service's record,
+core/runtime_services.py) when it is running, retrying or has given up.
+
+Standard library only: core/, cloud/, transport/, discovery/ and system/ all
+import it.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Callable
+
+#: What a supervised loop tells its listener (core/runtime_services.py
+#: keeps these words on a service's record, beside its own two).
+RUNNING = "running"
+RETRYING = "retrying"
+GIVEN_UP = "given_up"
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """How long a loop waits before each new try.
+
+    ``ramp`` gives the first waits one by one; after it, the wait starts at
+    ``first`` and is multiplied by ``factor`` for each further try, up to
+    ``cap``. ``jitter`` moves each wait by up to that fraction either way
+    (0.2 is plus or minus 20%) so a room full of loops that failed together
+    does not try again together; the cap still bounds the moved wait. A
+    schedule that grows must have a cap.
+    """
+
+    first: float
+    factor: float = 1.0
+    cap: float | None = None
+    ramp: tuple[float, ...] = ()
+    jitter: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not self.first > 0:
+            raise ValueError("a schedule's first wait must be more than 0")
+        if not self.factor >= 1:
+            raise ValueError("a schedule's factor must be 1 or more")
+        if self.factor > 1 and self.cap is None:
+            raise ValueError("a schedule that grows must have a cap")
+        if self.cap is not None and not self.cap >= self.first:
+            raise ValueError("a schedule's cap must be at least its first wait")
+        if any(not wait > 0 for wait in self.ramp):
+            raise ValueError("every wait in a schedule's ramp must be more than 0")
+        if not 0 <= self.jitter < 1:
+            raise ValueError("a schedule's jitter must be from 0 up to 1")
+
+    def base(self, attempt: int) -> float:
+        """The wait before try ``attempt`` again (0 is the first retry),
+        before any jitter."""
+        attempt = max(int(attempt), 0)
+        if attempt < len(self.ramp):
+            return self.ramp[attempt]
+        steps = attempt - len(self.ramp)
+        if self.factor == 1:
+            return self.first
+        # Past the cap there is nothing to multiply (and no float to overflow).
+        if steps >= math.log(self.cap / self.first, self.factor):
+            return self.cap
+        return min(self.first * self.factor ** steps, self.cap)
+
+    def wait(
+        self,
+        attempt: int,
+        *,
+        stretch: float = 1.0,
+        rand: Callable[[float, float], float] = random.uniform,
+    ) -> float:
+        """The wait before try ``attempt`` again, jittered. ``stretch``
+        multiplies it first (a device that keeps dropping just after it
+        connects waits longer); the cap bounds the result."""
+        wait = self.base(attempt) * stretch
+        if self.jitter:
+            wait *= 1.0 + rand(-self.jitter, self.jitter)
+        if self.cap is not None:
+            wait = min(wait, self.cap)
+        return wait
+
+    def steady(self, first: float) -> "Schedule":
+        """This schedule with ``first`` as its wait after the ramp: a loop
+        whose steady wait is a setting builds it from the setting's value."""
+        return replace(self, first=first)
+
+
+class Fault(Enum):
+    """What the fault-class hook answers for what made a try fail."""
+
+    TRANSIENT = "transient"  # waiting can clear it: try again on the schedule
+    PERMANENT = "permanent"  # only a person can clear it: counts toward the give-up
+
+
+#: The fault-class hook: what made a try fail, answered transient or permanent.
+FaultClass = Callable[[object], Fault]
+
+
+def _always_transient(_cause: object) -> Fault:
+    return Fault.TRANSIENT
+
+
+@dataclass
+class GiveUp:
+    """THE give-up rule: ``permanent_tries`` permanent faults in a row end
+    the trying; a transient fault starts the count again and never ends it by
+    itself. ``permanent_tries=None`` never gives up (a permanent fault only
+    changes how long the loop waits, :class:`Supervisor`)."""
+
+    permanent_tries: int | None = 1
+    in_a_row: int = field(default=0, init=False)
+
+    def __post_init__(self) -> None:
+        if self.permanent_tries is not None and self.permanent_tries < 1:
+            raise ValueError("permanent_tries must be 1 or more, or None")
+
+    def after(self, fault: Fault) -> bool:
+        """Count one failed try; True when the trying ends here."""
+        if fault is not Fault.PERMANENT:
+            self.in_a_row = 0
+            return False
+        self.in_a_row += 1
+        return self.permanent_tries is not None and self.in_a_row >= self.permanent_tries
+
+    def reset(self) -> None:
+        self.in_a_row = 0
+
+
+#: Who a supervisor tells: (one of RUNNING, RETRYING, GIVEN_UP, the reason).
+Listener = Callable[[str, str], None]
+
+#: What a failed try hands :meth:`Supervisor.failed`: the cause the hook
+#: classifies (an exception, a fault code), or a Fault a loop has decided.
+Cause = object
+
+
+class Supervisor:
+    """One loop's tries: its schedule, its fault-class hook and its give-up,
+    and who is told how it is.
+
+    A loop calls :meth:`failed` after each failed try, and waits what it
+    answers before the next, or stops when it answers None (given up); it
+    calls :meth:`succeeded` once a try works, which starts the schedule and
+    the give-up count again. ``permanent_schedule`` is how long it waits
+    after a permanent fault when the give-up never comes
+    (``permanent_tries=None``): a peer that refuses our key is asked again
+    slowly, since a person may fix it on the other side.
+    """
+
+    def __init__(
+        self,
+        schedule: Schedule,
+        *,
+        fault_class: FaultClass = _always_transient,
+        permanent_tries: int | None = 1,
+        permanent_schedule: Schedule | None = None,
+        tell: Listener | None = None,
+    ) -> None:
+        self.schedule = schedule
+        self.permanent_schedule = permanent_schedule or schedule
+        self._fault_class = fault_class
+        self._give_up = GiveUp(permanent_tries)
+        self._tell = tell
+        self.attempt = 0  # failed tries since the last one that worked
+        self.given_up = False
+
+    def classify(self, cause: Cause) -> Fault:
+        """What the hook answers for ``cause`` (a Fault answers itself)."""
+        if isinstance(cause, Fault):
+            return cause
+        return self._fault_class(cause)
+
+    def failed(self, cause: Cause, reason: str = "") -> float | None:
+        """A try failed because of ``cause``: the wait before the next, or
+        None when the loop gives up. ``reason`` is the words the listener is
+        told."""
+        fault = self.classify(cause)
+        if self._give_up.after(fault):
+            self.given_up = True
+            self._say(GIVEN_UP, reason)
+            return None
+        schedule = self.permanent_schedule if fault is Fault.PERMANENT else self.schedule
+        wait = schedule.wait(self.attempt)
+        self.attempt += 1
+        self._say(RETRYING, reason)
+        return wait
+
+    def succeeded(self) -> None:
+        """A try worked: the next failure waits the schedule's first wait."""
+        self.attempt = 0
+        self._give_up.reset()
+        self.given_up = False
+        self._say(RUNNING, "")
+
+    def _say(self, state: str, reason: str) -> None:
+        if self._tell is not None:
+            self._tell(state, reason)

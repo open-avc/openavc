@@ -22,17 +22,71 @@ advertiser's ports and TLS, come from the ``openavc.config`` mirror. ISC runs
 behind two switches, the system's and the project's, and ``isc_gates`` is the
 one place both are read (``/api/isc/status`` asks it which one is down).
 
+THE record of how a service is (:class:`ServiceRecord`):
+``system.service.<name>.state``, ``.reason`` and ``.since``, one per name in
+``SERVICES``. Its states are the supervisor's three (core/supervision.py:
+running, retrying, given up), which the service's loop tells it, and the two
+only a start knows (failed to start, off).
+
 Mixed into Engine (core/engine.py). Logs under the engine's name.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from typing import Any
+
 from openavc import config
 from openavc.core.device_logins import saved_isc_key
+from openavc.core.supervision import GIVEN_UP, RETRYING, RUNNING
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
 log = get_logger("openavc.core.engine")
+
+#: The services beside the project, each by the name the start's record
+#: gives it (core/engine_lifecycle.py), and the trusted certificate, which
+#: the cloud agent runs.
+SERVICES = (
+    "isc", "mdns_announcement", "cloud_agent", "cloud_certificate",
+    "update_checks", "panel_software",
+)
+
+#: A service's start did not finish; its reason says why.
+FAILED_TO_START = "failed_to_start"
+#: A service that is switched off, or has nothing to do on this system.
+OFF = "off"
+#: Every state a service's record can hold.
+SERVICE_STATES = (RUNNING, RETRYING, GIVEN_UP, FAILED_TO_START, OFF)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class ServiceRecord:
+    """How one service beside the project is, as state keys:
+    ``system.service.<name>.state`` (one of ``SERVICE_STATES``), ``.reason``
+    (why it is not running, for whoever reads it; empty while it runs) and
+    ``.since`` (when the state last changed, ISO 8601 UTC; a new reason in
+    the same state keeps it). Its ``mark`` fits a supervisor's ``tell``."""
+
+    def __init__(self, state: Any, name: str) -> None:
+        if name not in SERVICES:
+            raise ValueError(f"no service is named {name!r}")
+        self._state = state
+        self.name = name
+        self.prefix = f"system.service.{name}"
+
+    def mark(self, state: str, reason: str = "") -> None:
+        """Write ``state`` and ``reason``; ``since`` moves only when the
+        state does."""
+        if state not in SERVICE_STATES:
+            raise ValueError(f"{state!r} is not a service state")
+        if self._state.get(f"{self.prefix}.state") != state:
+            self._state.set(f"{self.prefix}.since", _now_iso(), source="services")
+        self._state.set(f"{self.prefix}.reason", reason, source="services")
+        self._state.set(f"{self.prefix}.state", state, source="services")
 
 
 def _plug_in_isc(manager) -> None:
