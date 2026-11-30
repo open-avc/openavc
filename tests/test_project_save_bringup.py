@@ -101,6 +101,26 @@ class _HeldCapableDriver(_SlowConnectDriver):
         return None
 
 
+class _ChildrenDriver(_SlowConnectDriver):
+    """Registers two outputs once it is connected."""
+
+    DRIVER_INFO = dict(
+        _SlowConnectDriver.DRIVER_INFO,
+        id="acme_slow_outputs",
+        name="Acme Slow Outputs",
+        child_entity_types={"output": {
+            "label": "Output",
+            "id_format": {"type": "integer", "min": 1},
+            "state_variables": {},
+        }},
+    )
+
+    async def connect(self) -> None:
+        await super().connect()
+        for local_id in (1, 2):
+            self.register_child("output", local_id)
+
+
 @pytest.fixture
 def slow_driver():
     _SlowConnectDriver.gate = None
@@ -108,12 +128,14 @@ def slow_driver():
     register_driver(_SlowConnectDriver)
     register_driver(_BridgeDriver)
     register_driver(_HeldCapableDriver)
+    register_driver(_ChildrenDriver)
     try:
         yield _SlowConnectDriver
     finally:
         unregister_driver("acme_slow_connect")
         unregister_driver("acme_bringup_bridge")
         unregister_driver("acme_slow_probe")
+        unregister_driver("acme_slow_outputs")
         _SlowConnectDriver.gate = None
         _SlowConnectDriver.attempts = []
 
@@ -658,3 +680,34 @@ async def test_the_simulation_redirect_reconnects_devices_concurrently():
     # Every reconnect starts before any of them finishes.
     assert order[:5] == [f"start:d{i}" for i in range(1, 6)]
 
+@pytest.mark.asyncio
+async def test_a_discarded_connect_leaves_the_live_instances_children_in_service(
+    tmp_path, slow_driver
+):
+    """The two instances share the device's keys, children included: the
+    stale disconnect marks every child under it offline as it goes, and the
+    live instance, still connected, puts them back."""
+    eng = _engine(tmp_path, devices=[_dev(1, driver="acme_slow_outputs")])
+    try:
+        await eng._sync_devices()
+        stale = eng.devices.get_driver("d1")
+        await eng.devices.update_device("d1", {
+            **_dev(1, name="Renamed", driver="acme_slow_outputs"),
+            "config": {"host": "10.0.0.1", "port": 5000},
+        })
+        assert eng.devices.get_driver("d1") is not stale
+        assert eng.state.get("device.d1.connected") is True
+        assert eng.state.get("device.d1.output.1.online") is True
+
+        await stale.connect()
+        assert await eng.devices._discard_if_superseded("d1", stale) is False
+        assert eng.state.get("device.d1.connected") is True
+        assert eng.state.get("device.d1.presence") == eng.devices.presence_of("d1")
+        for local_id in (1, 2):
+            prefix = f"device.d1.output.{local_id}"
+            assert (
+                eng.state.get(f"{prefix}.online"),
+                eng.state.get(f"{prefix}.offline_reason"),
+            ) == (True, None), local_id
+    finally:
+        await _teardown(eng)

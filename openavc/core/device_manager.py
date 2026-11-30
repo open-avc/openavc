@@ -354,7 +354,10 @@ class DeviceManager(
         outright (remove_device already cleared it once), and re-stated from
         the live instance when the device was merely replaced: the
         ``connected`` it published (``reachable``), which a held connection
-        has not, though its link is open.
+        has not, though its link is open. It is restated through the live
+        instance's own door, so its children follow it: the two instances
+        share the children's keys too, and the stale disconnect marked every
+        one under it offline.
         """
         current = self._devices.get(device_id)
         if current is driver:
@@ -372,7 +375,7 @@ class DeviceManager(
             for key in self.state.get_namespace(prefix):
                 self.state.delete(f"{prefix}{key}")
         elif current is not None:
-            self._set_device_state(device_id, "connected", current.reachable)
+            current.set_state("connected", current.reachable)
         return False
 
     def is_connect_deferred(self, device_id: str) -> bool:
