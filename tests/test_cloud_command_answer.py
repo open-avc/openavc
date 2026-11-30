@@ -114,17 +114,46 @@ async def test_a_structured_answer_rides_whole_and_the_line_ends_in_a_colon():
 
 @pytest.mark.parametrize("value, carried", [
     (b"PWR=1\r", "PWR=1\r"),
-    (bytearray(b"\xffok"), "�ok"),
-    (math.nan, "nan"),
-    ({"level": math.inf}, "{'level': inf}"),
-    ({(1, 2): "pair"}, "{(1, 2): 'pair'}"),
-    (object, "<class 'object'>"),
+    (bytearray(b"\xffok"), "\ufffdok"),
+    ({"raw": b"OK"}, {"raw": "OK"}),
 ])
-async def test_a_value_json_cannot_hold_is_carried_as_its_text(value, carried):
+async def test_bytes_are_carried_as_their_text(value, carried):
     payload = await _answer(value)
     assert payload["success"] is True
     assert payload["result"] == carried
     json.dumps(payload, allow_nan=False)
+
+
+@pytest.mark.parametrize("value", [
+    math.nan,
+    {"level": math.inf},
+    {(1, 2): "pair"},
+    object(),
+    {"inner": object()},
+])
+async def test_a_value_json_cannot_hold_is_left_out_and_the_command_still_ran(value):
+    payload = await _answer(value)
+    assert payload["success"] is True
+    assert payload["result"] is None
+    assert payload["sentence"] == "Get Level sent."
+    json.dumps(payload, allow_nan=False)
+
+
+async def test_an_http_commands_response_never_reaches_the_cloud():
+    """What an HTTP command hands back is the response itself, headers and
+    all; the device's readings come from its reply rules instead."""
+    from openavc.transport.http_client import HTTPResponse
+
+    response = HTTPResponse(
+        status_code=200, headers={"Set-Cookie": "session=s3cr3t"}, text='{"level": -12.5}',
+        json_data={"level": -12.5},
+    )
+    payload = await _answer(response)
+    assert payload["success"] is True
+    assert payload["result"] is None
+    assert payload["sentence"] == "Get Level sent."
+    assert "s3cr3t" not in json.dumps(payload)
+    assert "HTTPResponse" not in json.dumps(payload)
 
 
 async def test_an_answer_too_large_to_carry_is_left_out_and_the_line_says_so():

@@ -68,25 +68,27 @@ def build_answer_payload(request_id: str, answer: Answer) -> dict[str, Any]:
     return payload
 
 
-def _as_json(value: Any) -> Any:
-    """A value JSON cannot hold, as its text; bytes as UTF-8 text."""
+def _bytes_as_text(value: Any) -> str:
+    """Bytes as UTF-8 text, the one value JSON cannot hold that is carried."""
     if isinstance(value, (bytes, bytearray)):
         return bytes(value).decode("utf-8", errors="replace")
-    return str(value)
+    raise TypeError(type(value).__name__)
 
 
 def answer_value(value: Any) -> tuple[Any, bool]:
     """The value an answer's ``result`` carries, and whether it fits.
 
-    JSON as it is; a value JSON cannot hold (bytes, an object, a number that
-    is not finite, a key that is not text) as its text, so a command that ran
-    is never answered as failed because of what it handed back; and nothing,
-    with ``False``, past ``ANSWER_RESULT_MAX_BYTES``.
+    JSON as it is, bytes as their UTF-8 text; nothing for any other value JSON
+    cannot hold (an object, such as the response an HTTP command hands back,
+    a number that is not finite, a key that is not text), so the line says
+    only that the command was sent and a command that ran is never answered
+    as failed because of what it handed back; and nothing, with ``False``,
+    past ``ANSWER_RESULT_MAX_BYTES``.
     """
     try:
-        text = json.dumps(value, default=_as_json, allow_nan=False)
+        text = json.dumps(value, default=_bytes_as_text, allow_nan=False)
     except (TypeError, ValueError):
-        text = json.dumps(_as_json(value))
+        return None, True
     if len(text.encode("utf-8")) > ANSWER_RESULT_MAX_BYTES:
         return None, False
     return json.loads(text), True

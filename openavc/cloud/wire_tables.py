@@ -160,8 +160,9 @@ _COMMAND_RESULT_FIELDS = (
     _RESULT_FIELDS[0], _RESULT_FIELDS[1],
     Field("result", "any", "OK",
           "What it produced; its shape is the request's. A device command's is what the "
-          "driver handed back: null when it handed back nothing, or something too large to "
-          "send (answer_result_max_bytes), and text for a value JSON cannot hold."),
+          "driver handed back, bytes as their text: null when it handed back nothing, "
+          "something JSON cannot hold, or something too large to send "
+          "(answer_result_max_bytes)."),
     _RESULT_FIELDS[3],
     Field("sentence", "string", "Power On sent.",
           "What the request did, in words for the person who sent it, on success as on "
