@@ -154,6 +154,8 @@ Each service that runs beside the project keeps three state keys a panel, a trig
 
 The state is `running`, `retrying`, `given_up` (it stopped trying until somebody acts), `failed_to_start`, or `off` (switched off, nothing to do on this system, or stopped). While a service is not running, `reason` says why, such as `Cannot reach OpenAVC Cloud.` or `Lobby 2 refused this system's shared auth key. Use the same key on both systems.` It is empty while the service runs. `since` is when the state last changed. Inter-System Communication reads `retrying` while any peer it dials is unreachable or refuses the key, and its reason names each one.
 
+The Dashboard's **Services** section shows a line for each service that is not `off`, with its state and reason, and so does the space's page in the cloud portal.
+
 ## `$` references
 
 A `$`-prefixed value is a live reference that resolves to the current value when it runs, instead of a fixed value you type in:
