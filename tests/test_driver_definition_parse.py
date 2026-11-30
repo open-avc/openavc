@@ -67,6 +67,20 @@ async def test_text_holding_no_definition_is_refused_in_the_loaders_words(text: 
     assert str(refused.value.detail).startswith(said)
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("id: [acme_widget\n", "The file is not valid YAML: expected ',' or ']', but got '<stream end>' (line 2, column 1)."),
+        ("a: b\n c: d\n", "The file is not valid YAML: mapping values are not allowed here (line 2, column 3)."),
+    ],
+)
+async def test_yaml_that_does_not_parse_is_one_line_naming_where(text: str, said: str) -> None:
+    # The import dialog and the Installed entry show it as it is.
+    with pytest.raises(HTTPException) as refused:
+        await _parsed(text)
+    assert refused.value.detail == said
+
+
 def test_the_answer_over_http_is_what_a_read_answers() -> None:
     # A non-finite number goes out as null, as the listing and a read send
     # one, and a map key YAML read as a boolean as its JSON word.

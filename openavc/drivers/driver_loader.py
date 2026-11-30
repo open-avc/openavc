@@ -345,7 +345,7 @@ def definition_from_text(text: str | bytes) -> dict[str, Any]:
     try:
         driver_def = yaml.safe_load(text)
     except yaml.YAMLError as e:
-        raise NotADefinition(f"The file is not valid YAML: {e}") from e
+        raise NotADefinition(f"The file is not valid YAML: {_yaml_problem(e)}") from e
     except ValueError as e:  # a bare 2024-13-45 (no such date), or a number too long to read
         raise NotADefinition(
             f"The file is not valid YAML: a bare value could not be read ({e}). Put it in quotes."
@@ -353,6 +353,18 @@ def definition_from_text(text: str | bytes) -> dict[str, Any]:
     if not isinstance(driver_def, dict):
         raise NotADefinition("The file holds no driver definition: its top level is not a YAML mapping.")
     return without_null_sections(driver_def)
+
+
+def _yaml_problem(error: yaml.YAMLError) -> str:
+    """What the YAML parser could not read, on one line: its problem and
+    where it found it ("mapping values are not allowed here (line 2,
+    column 3)."), the parser's own text when it names no problem."""
+    problem = getattr(error, "problem", None)
+    if not problem:
+        return str(error)
+    mark = getattr(error, "problem_mark", None)
+    where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark is not None else ""
+    return f"{problem}{where}."
 
 
 def read_driver_file(filepath: Path) -> DefinitionRead:
