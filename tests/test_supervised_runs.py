@@ -174,3 +174,138 @@ async def test_a_dropped_connection_is_waited_out_from_the_first_wait(monkeypatc
     await asyncio.wait_for(agent._connection_loop(), timeout=5)
     assert waits == [0.5, 1.0]
     assert agent._reconnect.given_up is False
+
+
+# --- An Inter-System peer ----------------------------------------------------
+
+
+@pytest.fixture
+def isc(state, events):
+    from openavc.core.isc import ISCManager
+
+    class _Devices:
+        async def send_command(self, *a, **k):
+            return None
+
+        def list_devices(self):
+            return []
+
+    state.set_event_bus(events)
+    return ISCManager(
+        state=state, events=events, devices=_Devices(),
+        shared_state_patterns=["var.*"], auth_key="testkey",
+        instance_id="aaaa-1111", instance_name="Test Room A",
+        http_port=8080, manual_peers=[],
+    )
+
+
+async def _peer_waits(isc, monkeypatch, failures: list[Exception]) -> list[float]:
+    """The waits an outbound peer takes while its connects fail with
+    ``failures`` in turn; the loop ends after the last one's wait."""
+    from openavc.core import isc as isc_module
+
+    pending = list(failures)
+
+    async def connect(peer_id, host, port, scheme):
+        raise pending.pop(0)
+
+    isc._outbound_connect = connect
+    waits: list[float] = []
+    real_wait_for = asyncio.wait_for
+
+    async def wait_for(awaitable, timeout=None):
+        waits.append(timeout)
+        if not pending:
+            isc._running = False
+        return await real_wait_for(awaitable, timeout=0)
+
+    monkeypatch.setattr(isc_module, "asyncio", _Asyncio(wait_for=wait_for))
+    isc._running = True
+    await real_wait_for(
+        isc._outbound_loop("manual:192.0.2.9:8080", "192.0.2.9", 8080), timeout=5,
+    )
+    return waits
+
+
+@pytest.mark.usefixtures("widest_jitter")
+async def test_an_isc_peer_spreads_its_reconnects(isc, monkeypatch):
+    """A room of systems that lost power together dials each other again
+    at moved times, not all in the same second."""
+    waits = await _peer_waits(isc, monkeypatch, [ConnectionRefusedError("refused")] * 5)
+    assert waits == pytest.approx([6.0, 12.0, 24.0, 48.0, 60.0])
+
+
+async def test_an_isc_peer_counts_every_failed_try_on_one_schedule(isc, monkeypatch):
+    """The supervisor counts every failed try since the last connection that
+    worked: a key refusal waits the long wait, and the next unreachable try
+    goes on from where the schedule had got to."""
+    from openavc.core import isc as isc_module
+    from openavc.core.supervision import Schedule
+
+    monkeypatch.setattr(isc_module, "RECONNECT", Schedule(first=0.01, factor=3, cap=0.09))
+    monkeypatch.setattr(isc_module, "AUTH_REJECTED", Schedule(first=0.07))
+    waits = await _peer_waits(isc, monkeypatch, [
+        ConnectionRefusedError("refused"),
+        isc_module._ISCAuthRejected("auth_failed"),
+        ConnectionRefusedError("refused"),
+    ])
+    assert waits == [0.01, 0.07, 0.09]
+
+
+async def test_the_isc_beacon_goes_on_after_an_error(isc, monkeypatch):
+    """One beacon that fails for any reason leaves the next one to go out;
+    a beacon loop that died left this system unseen until a restart."""
+    from openavc.core import isc as isc_module
+
+    sent: list[int] = []
+
+    async def send(beacon: bytes) -> None:
+        sent.append(len(sent))
+        if len(sent) == 1:
+            raise RuntimeError("acme adapter went away")
+        if len(sent) == 3:
+            isc._running = False
+
+    async def sleep(delay: float, *args: Any, **kwargs: Any) -> None:
+        await asyncio.sleep(0)
+
+    isc._send_beacon = send
+    isc._discovery_transport = object()
+    isc._running = True
+    monkeypatch.setattr(isc_module, "asyncio", _Asyncio(sleep=sleep))
+    await asyncio.wait_for(isc._beacon_loop(), timeout=5)
+    assert sent == [0, 1, 2]
+
+
+async def test_an_isc_peer_socket_is_kept_alive_on_the_mesh_numbers(isc, monkeypatch):
+    """The dial sets the WebSocket's own ping: a peer that stops answering
+    is dropped after the interval and the timeout, not on a library's
+    defaults."""
+    import websockets
+
+    from openavc.core import isc as isc_module
+
+    asked: dict[str, Any] = {}
+
+    def connect(url, **kwargs):
+        asked.update(kwargs)
+        raise ConnectionRefusedError("refused")
+
+    monkeypatch.setattr(websockets, "connect", connect)
+    with pytest.raises(ConnectionRefusedError):
+        await isc._outbound_connect("peer-1", "192.0.2.9", 8080)
+    assert asked["ping_interval"] == isc_module.PING_INTERVAL
+    assert asked["ping_timeout"] == isc_module.PING_TIMEOUT
+
+
+def test_an_inbound_peer_socket_is_kept_alive_on_the_same_numbers():
+    """An inbound peer's socket is the server's, which pings every WebSocket
+    it holds: on the mesh's numbers, so a dead peer is dropped on the same
+    terms whichever end dialed."""
+    from openavc import main
+    from openavc.core import isc as isc_module
+
+    served = main._main_http_config()
+    assert (served.ws_ping_interval, served.ws_ping_timeout) == (
+        isc_module.PING_INTERVAL, isc_module.PING_TIMEOUT,
+    )

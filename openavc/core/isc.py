@@ -25,6 +25,7 @@ import hmac as hmac_mod
 import ipaddress
 import itertools
 import json
+import logging
 import secrets
 import socket
 import uuid
@@ -35,7 +36,7 @@ from time import time
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.project_unit import INSTANCE_ID_FILE
-from openavc.core.supervision import Schedule
+from openavc.core.supervision import Fault, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import is_local_destination
 from openavc.version import __version__ as _platform_version
@@ -61,8 +62,10 @@ BEACON_INTERVAL = 5.0              # seconds between broadcast beacons
 BEACON_TTL = 15.0                  # consider a peer gone after this many seconds without a beacon
 LIMITED_BROADCAST = "255.255.255.255"
 
-# The wait before each reconnect (core/supervision.py): 5 s, doubling to 60 s.
-RECONNECT = Schedule(first=5, factor=2, cap=60)
+# The wait before each reconnect (core/supervision.py): 5 s, doubling to 60 s,
+# each moved by up to a fifth either way, so a room of systems that lost power
+# together does not dial each other again in the same second.
+RECONNECT = Schedule(first=5, factor=2, cap=60, jitter=0.2)
 # Auth-rejection back-off (seconds). When a peer rejects us with auth_failed or
 # auth_not_configured, retrying every minute forever is wasteful — auth keys
 # only change on a project reload. Stretch the wait to multi-minute intervals
@@ -72,6 +75,14 @@ AUTH_REJECTED = Schedule(first=300)
 
 class _ISCAuthRejected(ConnectionRefusedError):
     """Outbound connect was rejected for an auth reason — backoff is long."""
+
+
+def _peer_fault(cause: object) -> Fault:
+    """An outbound peer's fault class (core/supervision.py): a refused key
+    is permanent, only a person on one side or the other can fix it, and is
+    asked again on AUTH_REJECTED, never given up on; anything else is waited
+    out on RECONNECT."""
+    return Fault.PERMANENT if isinstance(cause, _ISCAuthRejected) else Fault.TRANSIENT
 
 
 class ISCRemoteError(RuntimeError):
@@ -89,9 +100,16 @@ class ISCRemoteError(RuntimeError):
     around ``isc.send_command`` keeps working.
     """
 
-# Keepalive
-PING_INTERVAL = 30.0
-PING_TIMEOUT = 10.0
+# Keepalive: the WebSocket's own ping. A ping goes every PING_INTERVAL and a
+# peer whose answer has not come within PING_TIMEOUT is closed (its state
+# cleared, its loop dialing again), so a peer that lost power or its cable is
+# dropped within PING_INTERVAL + PING_TIMEOUT. The dial passes them; an
+# inbound peer's socket is the server's, which pings every WebSocket it holds
+# on the same two numbers (main.py), so it is dropped on the same terms. The
+# library answers a ping itself, so a peer busy running a remote command still
+# answers. An isc.ping an older peer sends is still answered with isc.pong.
+PING_INTERVAL = 20.0
+PING_TIMEOUT = 20.0
 
 # Cap on the inbound auth-fail dedupe map. It is keyed by the peer's
 # pre-auth (attacker-controlled) instance_id, so an unbounded map is a slow
@@ -408,7 +426,6 @@ class ISCManager:
 
         # Start background tasks
         self._tasks.append(asyncio.create_task(self._state_batch_loop()))
-        self._tasks.append(asyncio.create_task(self._ping_loop()))
 
         # Start UDP discovery
         await self._start_discovery()
@@ -890,7 +907,7 @@ class ISCManager:
             await self._handle_remote_event(peer_id, msg)
 
         elif msg_type == "isc.pong":
-            pass  # Keepalive acknowledged
+            pass  # An older peer's answer to an isc.ping this side once sent
 
         elif msg_type == "isc.ping":
             conn = self._connections.get(peer_id)
@@ -962,20 +979,32 @@ class ISCManager:
         self._discovery_sock = None
 
     async def _beacon_loop(self) -> None:
-        """Broadcast our presence every BEACON_INTERVAL seconds."""
+        """Broadcast our presence every BEACON_INTERVAL seconds. A beacon
+        that fails for any reason is logged (the first with its traceback)
+        and the next goes out on time: a loop that ended here left this
+        system unseen by its peers until a restart."""
         beacon = self._build_beacon()
+        failed_before = False
         try:
             while self._running:
-                # Reap peers that have gone silent past BEACON_TTL so ghosts
-                # don't linger forever and inflate peer_count.
-                self._prune_stale_peers()
-                if self._discovery_transport:
-                    await self._send_beacon(beacon)
+                try:
+                    # Reap peers that have gone silent past BEACON_TTL so
+                    # ghosts don't linger forever and inflate peer_count.
+                    self._prune_stale_peers()
+                    if self._discovery_transport:
+                        await self._send_beacon(beacon)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.log(
+                        logging.DEBUG if failed_before else logging.WARNING,
+                        "ISC: a discovery beacon failed; the next goes out in %.0fs",
+                        BEACON_INTERVAL, exc_info=not failed_before,
+                    )
+                    failed_before = True
                 await asyncio.sleep(BEACON_INTERVAL)
         except asyncio.CancelledError:
             return
-        except Exception:
-            log.debug("ISC: Beacon loop error (non-fatal)")
 
     async def _send_beacon(self, beacon: bytes) -> None:
         """One beacon to each of :func:`_beacon_targets`.
@@ -1188,41 +1217,42 @@ class ISCManager:
         Every attempt dials where the peer was last heard from, so a peer
         that comes back on another address, port or scheme is reached there.
         """
-        attempt = 0
-        auth_fails = 0
-        delay: float | None = None
+        supervisor = Supervisor(
+            RECONNECT, fault_class=_peer_fault,
+            permanent_tries=None, permanent_schedule=AUTH_REJECTED,
+        )
+        warned = False  # the first key refusal since a fresh start is a warning
         while self._running:
             host, port, scheme = self._dial_endpoint(peer_id, host, port, scheme)
             try:
                 await self._outbound_connect(peer_id, host, port, scheme)
-                attempt = 0  # Reset on successful connection
-                auth_fails = 0
-                delay = None
+                supervisor.succeeded()
+                warned = False
+                cause: object = Fault.TRANSIENT  # the connection ended
             except asyncio.CancelledError:
                 return
             except _ISCAuthRejected as e:
                 # Auth keys only change on project reload; retrying every
-                # minute floods both logs and the peer. Stretch the backoff
-                # and log only the first failure at WARNING. (A57)
-                auth_fails += 1
-                if auth_fails == 1:
+                # minute floods both logs and the peer. Log only the first
+                # failure at WARNING. (A57)
+                if not warned:
                     log.warning(
                         f"ISC: Peer {peer_id[:8]} auth rejected ({e}); "
                         f"backing off to {AUTH_REJECTED.first:.0f}s until configuration changes"
                     )
+                    warned = True
                 else:
-                    log.debug(
-                        f"ISC: Peer {peer_id[:8]} auth rejected ({e}); "
-                        f"attempt #{auth_fails}"
-                    )
-                delay = AUTH_REJECTED.wait(auth_fails - 1)
+                    log.debug(f"ISC: Peer {peer_id[:8]} auth rejected ({e}); attempt #{supervisor.attempt + 1}")
+                cause = e
             except ConnectionRefusedError as e:
                 if "duplicate" in str(e):
                     log.debug(f"ISC: Peer {peer_id[:8]} already connected (duplicate), stopping outbound")
                     return
                 log.debug(f"ISC: Outbound to {peer_id[:8]} refused: {e}")
+                cause = e
             except Exception as e:
                 log.debug(f"ISC: Outbound to {peer_id[:8]} failed: {e}")
+                cause = e
 
             if not self._running:
                 return
@@ -1231,16 +1261,13 @@ class ISCManager:
             # endpoint now, on a fresh schedule, rather than after a backoff
             # earned at the old one.
             if self._dial_endpoint(peer_id, host, port, scheme) != (host, port, scheme):
-                attempt = 0
-                auth_fails = 0
-                delay = None
+                supervisor.start_over()
+                warned = False
                 continue
 
-            # Back off — auth rejections use the longer fixed delay; otherwise
-            # walk the standard escalating schedule.
-            if delay is None:
-                delay = RECONNECT.wait(attempt)
-                attempt += 1
+            # A key refusal waits AUTH_REJECTED's long wait, anything else
+            # RECONNECT's; a peer is never given up on (permanent_tries=None).
+            delay = supervisor.failed(cause)
             log.debug(f"ISC: Reconnecting to {peer_id[:8]} in {delay:.0f}s")
             wake.clear()
             try:
@@ -1258,9 +1285,8 @@ class ISCManager:
                         f"ISC: Configuration changed — retrying peer "
                         f"{peer_id[:8]} now"
                     )
-                attempt = 0
-                auth_fails = 0
-            delay = None
+                supervisor.start_over()
+                warned = False
 
     async def _outbound_connect(self, peer_id: str, host: str, port: int, scheme: str = "http") -> None:
         """Connect to a peer, authenticate, and run the message loop.
@@ -1283,7 +1309,10 @@ class ISCManager:
         # A peer on the local network is reached directly, whatever the proxy
         # settings say (utils/outbound.py).
         proxy: bool | None = None if is_local_destination(host) else True
-        async with websockets.connect(url, close_timeout=5, ssl=ssl_ctx, proxy=proxy) as ws:
+        async with websockets.connect(
+            url, close_timeout=5, ssl=ssl_ctx, proxy=proxy,
+            ping_interval=PING_INTERVAL, ping_timeout=PING_TIMEOUT,
+        ) as ws:
             # Send hello with our own nonce so the peer must prove key
             # possession over it before we disclose our HMAC.
             client_nonce = secrets.token_hex(32)
@@ -1642,24 +1671,6 @@ class ISCManager:
         if stale:
             log.debug("ISC: pruned %d stale peer(s)", len(stale))
             self._push_isc_update()
-
-    # ------------------------------------------------------------------
-    # Keepalive
-    # ------------------------------------------------------------------
-
-    async def _ping_loop(self) -> None:
-        """Send periodic pings to all connected peers."""
-        try:
-            while self._running:
-                await asyncio.sleep(PING_INTERVAL)
-                msg = {"type": "isc.ping"}
-                for peer_id, conn in list(self._connections.items()):
-                    try:
-                        await conn.send(msg)
-                    except Exception:
-                        log.debug(f"ISC: Ping failed to {peer_id[:8]}")
-        except asyncio.CancelledError:
-            return
 
     # ------------------------------------------------------------------
     # Event bridge (scripts can emit isc.send_to / isc.broadcast)

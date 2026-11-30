@@ -107,6 +107,11 @@ log = get_logger(__name__)
 # with a 1009 close before buffering it). Applied to every listener that
 # serves openavc.main:app.
 _WS_MAX_SIZE = 1024 * 1024
+# Every WebSocket a listener holds is pinged every interval and closed when its
+# answer has not come within the timeout: a peer system's on core/isc.py's
+# PING_INTERVAL and PING_TIMEOUT, so the mesh drops a dead peer on the same
+# terms whichever end dialed.
+_WS_PING_INTERVAL = _WS_PING_TIMEOUT = 20.0
 
 # The peers uvicorn takes X-Forwarded-For from, applied to every listener that
 # serves openavc.main:app. Passed explicitly because uvicorn otherwise reads
@@ -686,7 +691,7 @@ def _make_aux_redirect_server(app, port: int):
         # WebSocket included, so it needs the main server's frame ceiling —
         # uvicorn's default is smaller and would cut a large frame off on
         # the box's own screen only.
-        ws_max_size=_WS_MAX_SIZE,
+        ws_max_size=_WS_MAX_SIZE, ws_ping_interval=_WS_PING_INTERVAL, ws_ping_timeout=_WS_PING_TIMEOUT,
         forwarded_allow_ips=_FORWARDED_ALLOW_IPS,
     )
     server = listen_sockets.quiet_server(uvicorn.Server(aux_config))
@@ -786,7 +791,7 @@ def _main_https_config(cert_path, key_path) -> "uvicorn.Config":
         ssl_keyfile=str(key_path),
         reload=False,
         log_level="info",
-        ws_max_size=_WS_MAX_SIZE,
+        ws_max_size=_WS_MAX_SIZE, ws_ping_interval=_WS_PING_INTERVAL, ws_ping_timeout=_WS_PING_TIMEOUT,
         forwarded_allow_ips=_FORWARDED_ALLOW_IPS,
     )
     # uvicorn builds the SSLContext from the cert/key when the config loads;
@@ -876,7 +881,7 @@ def _main_http_config() -> "uvicorn.Config":
         port=config.HTTP_PORT,
         reload=False,
         log_level="info",
-        ws_max_size=_WS_MAX_SIZE,
+        ws_max_size=_WS_MAX_SIZE, ws_ping_interval=_WS_PING_INTERVAL, ws_ping_timeout=_WS_PING_TIMEOUT,
         forwarded_allow_ips=_FORWARDED_ALLOW_IPS,
     )
 
