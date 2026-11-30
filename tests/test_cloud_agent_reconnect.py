@@ -790,12 +790,12 @@ class TestHandshakeErrorClassification:
 
         def _stops_the_loop(node: ast.If) -> bool:
             """True if this branch sets self._running = False, or gives up
-            through self._give_up, which does."""
+            through self._give_up or unpairs, both of which stop it."""
             for sub in ast.walk(node):
                 if (
                     isinstance(sub, ast.Call)
                     and isinstance(sub.func, ast.Attribute)
-                    and sub.func.attr == "_give_up"
+                    and sub.func.attr in ("_give_up", "_unpair_refused_key")
                 ):
                     return True
                 if not isinstance(sub, ast.Assign):
@@ -968,29 +968,34 @@ class TestVersionMismatchStopsTheLoop:
         assert agent._stop_detail == detail
 
     @pytest.mark.asyncio
-    async def test_revoked_key_also_surfaces_a_cause(self):
-        """The pre-existing fatal stop gets the same treatment, not a bare status."""
+    async def test_revoked_key_unpairs_once_and_ends_the_loop(self):
+        """The other fatal refusal lets the pairing go (what that takes back:
+        tests/test_cloud_unpair.py) rather than retrying."""
         agent = self._agent_for_loop()
+        unpaired = 0
 
         async def _raise_unknown_system():
             raise HandshakeError("System not found", reason="unknown_system")
 
+        async def _unpair():
+            nonlocal unpaired
+            unpaired += 1
+
         agent._connect_and_run = _raise_unknown_system
+        agent._unpair_refused_key = _unpair
         await asyncio.wait_for(agent._connection_loop(), timeout=5)
 
-        assert agent.state.values["system.cloud.status"] == "auth_failed"
-        assert agent._stop_reason == "auth_failed"
-        assert "pair" in agent.state.values["system.cloud.status_detail"].lower()
+        assert unpaired == 1
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("refusal", [
-        HandshakeError("System not found", reason="unknown_system"),
         HandshakeError("Unsupported protocol version 1", reason="version_mismatch",
                        detail_versions=[7]),
     ])
     async def test_giving_up_clears_the_last_upgrade_notice(self, refusal):
-        """A refused key or protocol leaves no cloud whose upgrade notice still
-        applies, so the Programmer stops showing it beside the stop reason."""
+        """A refused protocol leaves no cloud whose upgrade notice still
+        applies, so the Programmer stops showing it beside the stop reason.
+        (A refused key's unpair clears it too: tests/test_cloud_unpair.py.)"""
         agent = self._agent_for_loop()
         agent._enabled_capabilities = []
         agent._apply_upgrade_notice({"min_version": "0.5.14", "message": ""})

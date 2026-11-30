@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 import openavc.config as cfg
+from openavc.cloud.config import system_key_bytes
 from openavc.api.auth import require_programmer_auth
 from openavc.utils.outbound import internet_client
 from openavc.utils.version_rule import compare_versions, read_version
@@ -52,16 +53,6 @@ def _get_system_key_bytes() -> bytes:
     return system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
 
 
-def system_key_bytes(key: str | bytes) -> bytes:
-    """A system key as bytes: stored as hex, else taken as text."""
-    if not key:
-        return b""
-    if isinstance(key, bytes):
-        return key
-    try:
-        return bytes.fromhex(key)
-    except ValueError:
-        return key.encode("utf-8")
 
 
 def _sign_request(system_id: str, system_key: bytes, body: bytes) -> dict[str, str]:

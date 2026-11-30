@@ -44,13 +44,15 @@ export function certifiedAddresses(pageHost: string, adapters: NetworkAdapter[],
 }
 
 /** Where a requested certificate is, in the order the card says it. */
-export type TrustedCertState = "requesting" | "waiting_for_https" | "serving" | "failed" | "waiting_for_cloud" | "preparing";
+export type TrustedCertState =
+  | "requesting" | "waiting_for_https" | "serving" | "failed" | "waiting_for_pairing" | "waiting_for_cloud" | "preparing";
 
 export function trustedCertState(cloudCert: CloudCertStatus, httpsRunning: boolean): TrustedCertState {
   if (cloudCert.phase !== "idle") return "requesting";
   if (!httpsRunning) return "waiting_for_https";
   if (cloudCert.active) return "serving";
   if (cloudCert.last_error) return "failed";
+  if (!cloudCert.paired) return "waiting_for_pairing";
   if (!cloudCert.available) return "waiting_for_cloud";
   return "preparing";
 }
@@ -257,6 +259,8 @@ const quietLine = { fontSize: "var(--font-size-sm)", color: "var(--text-muted)",
 const WAITING_LINES: Partial<Record<TrustedCertState, string>> = {
   waiting_for_https:
     "Waiting for HTTPS to start (restart pending). The trusted certificate will be served as soon as the HTTPS listener is running.",
+  waiting_for_pairing:
+    "This system is not paired with OpenAVC Cloud. A new certificate installs automatically once it is paired again.",
   waiting_for_cloud:
     "Waiting for the cloud connection. The certificate installs automatically once this system is connected.",
   preparing: "Preparing the certificate...",

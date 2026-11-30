@@ -503,6 +503,7 @@ Notes for network administrators:
 - Like every publicly trusted certificate, issuance is recorded in public Certificate Transparency logs. The logged name contains only the random system label (for example `*.a3f9c2e81b4d0f37.i.openavc.net`). Your internal IP addresses, hostnames, and organization name do not appear in the certificate.
 - If the site loses internet access, devices that have already resolved the name keep working for the DNS TTL (24 hours). Browsers on new devices fall back to the bare-IP URL automatically (standard self-signed warning); control of the AV equipment is never affected.
 - Turning the feature off reverts the redirect immediately and revokes the hostname on the cloud side; clients with cached DNS answers lose resolution as their cache expires.
+- Unpairing the system (in the Programmer, in the cloud portal, or by pairing its space again from another system) stops serving the certificate and deletes it. The feature stays turned on, so the next pairing gets a new certificate on its own.
 
 ### Rate limiting
 

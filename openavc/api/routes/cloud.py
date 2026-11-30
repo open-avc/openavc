@@ -2,7 +2,9 @@
 
 Pair this instance with the OpenAVC Cloud platform, unpair it, and report
 what the agent is doing. The agent itself lives in ``openavc/cloud/``; these
-routes only own the pairing handshake and the local persistence around it.
+routes own the pairing handshake and telling the cloud, and let a pairing go
+only through the one unpair (``cloud/unpair.unpair``), each under
+``pairing_lock()``.
 
 ``/api/cloud/status`` is open (the Programmer's connection badge polls it
 before auth on a dev instance); pair and unpair are protected.
@@ -37,10 +39,11 @@ async def cloud_status() -> dict[str, Any]:
     """Get cloud connection status: cloud/config's pairing state, with the
     label and sentence the Cloud Connection page and the Dashboard show."""
     engine = _get_engine()
-    from openavc.cloud.config import CONNECTED, STOPPED, pairing_state
+    from openavc.cloud.config import CONNECTED, NOT_PAIRED, STOPPED, pairing_state
 
     agent = engine.cloud_agent
     pairing = pairing_state(agent)
+    stopped = pairing.state == STOPPED
     answer: dict[str, Any] = {
         "enabled": pairing.paired,
         "connected": pairing.state == CONNECTED,
@@ -51,8 +54,11 @@ async def cloud_status() -> dict[str, Any]:
         "endpoint": pairing.endpoint,
         # Set only when nothing is trying to connect: the agent gave up on
         # something retrying can't fix, or never started.
-        "stop_reason": pairing.reason,
-        "stop_detail": pairing.sentence if pairing.state == STOPPED else "",
+        "stop_reason": pairing.reason if stopped else "",
+        "stop_detail": pairing.sentence if stopped else "",
+        # Why the last pairing was let go, while not paired (cloud/config's
+        # UNPAIR_REASONS), "" before any.
+        "unpaired_reason": pairing.reason if pairing.state == NOT_PAIRED else "",
         # What the pair form's cloud address starts as.
         "default_cloud_api_url": DEFAULT_CLOUD_API_URL,
     }
@@ -211,9 +217,43 @@ async def _endpoint_to_store(cloud_api_url: str, cloud_name: str, pair_data: dic
     return endpoint
 
 
+def _held_pairing(engine: Any) -> tuple[str, str, bytes]:
+    """The pairing this system holds, as (cloud API address, system id, key
+    bytes): the running agent's own, else the runtime config's."""
+    import openavc.config as cfg
+    from openavc.cloud.address import api_url
+    from openavc.cloud.config import system_key_bytes
+
+    agent = engine.cloud_agent
+    if agent is not None:
+        status = agent.get_status()
+        return api_url(status.get("endpoint") or ""), status.get("system_id") or "", agent._system_key
+    return api_url(cfg.CLOUD_ENDPOINT), cfg.CLOUD_SYSTEM_ID, system_key_bytes(cfg.CLOUD_SYSTEM_KEY)
+
+
+async def _let_go_of_the_held_pairing(engine: Any, new_system_id: str) -> None:
+    """A pairing made over one this system holds: hand the old one back to
+    its cloud, then let it go through the agent's unpair. A reconnect token
+    pairs the same system again with a new key, so its cloud is not told:
+    an unpair of that id would hand back the system just paired."""
+    from openavc.cloud.unpair import unpair
+    from openavc.cloud.config import REPAIRED, pairing_state
+
+    if not pairing_state(engine.cloud_agent).paired:
+        return
+    old_api, old_id, old_key = _held_pairing(engine)
+    if old_id != new_system_id:
+        await _remove_from_the_portal(old_api, old_id, old_key)
+    await unpair(REPAIRED, engine.cloud_agent)
+    engine.cloud_agent = None
+
+
 @router.post("/cloud/pair")
 async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
-    """Pair this instance with the OpenAVC Cloud platform."""
+    """Pair this instance with the OpenAVC Cloud platform, in place of any
+    pairing it holds (handed back to its cloud once the new one is made)."""
+    from openavc.cloud.config import pairing_lock
+
     engine = _get_engine()
 
     cloud_api_url = await _validate_cloud_api_url(data.cloud_api_url)
@@ -232,10 +272,22 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     from urllib.parse import urlparse
     cloud_name = urlparse(cloud_api_url).netloc or cloud_api_url
 
+    async with pairing_lock():
+        return await _pair_with(engine, data.token, cloud_api_url, cloud_name)
+
+
+async def _pair_with(engine: Any, token: str, cloud_api_url: str, cloud_name: str) -> dict[str, Any]:
+    """The pairing itself, under ``pairing_lock()``: the token exchanged, the
+    answer judged, any pairing held let go, the new one saved and started.
+    A refused token or answer leaves the pairing held as it was."""
     pair_data = _checked_answer(
-        await _post_token(cloud_api_url, cloud_name, _pair_body(engine, data.token))
+        await _post_token(cloud_api_url, cloud_name, _pair_body(engine, token))
     )
     endpoint = await _endpoint_to_store(cloud_api_url, cloud_name, pair_data)
+    try:
+        await _let_go_of_the_held_pairing(engine, pair_data["system_id"])
+    except OSError as e:
+        raise _api_error(500, _NOT_SAVED_AFTER_PAIRING, e)
 
     # Save cloud config locally. The cloud has already registered this system,
     # so if persistence fails we must not claim success — surface the split
@@ -251,12 +303,7 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     try:
         save_cloud_config(cloud_cfg)
     except OSError as e:
-        raise _api_error(
-            500,
-            "Paired with the cloud but could not save credentials locally; "
-            "resolve the disk/permission issue and pair again.",
-            e,
-        )
+        raise _api_error(500, _NOT_SAVED_AFTER_PAIRING, e)
 
     # Update runtime config. The config.py constants are import-time snapshots
     # of system config, so a pairing has to write back into them by hand or the
@@ -268,11 +315,6 @@ async def cloud_pair(data: CloudPairRequest) -> dict[str, Any]:
     cfg.CLOUD_SYSTEM_ID = pair_data["system_id"]
     register_system_secrets()
 
-    # Start or restart the cloud agent with new credentials
-    if engine.cloud_agent is not None:
-        # Stop existing agent so it picks up new credentials
-        await engine.cloud_agent.stop()
-        engine.cloud_agent = None
     await engine._start_cloud_agent()
 
     # _start_cloud_agent isolates its own failures and leaves cloud_agent None;
@@ -301,7 +343,7 @@ async def _refuse_unencrypted_answer(
     """Refuse a pairing whose cloud answered an endpoint this system would not
     connect to. Nothing is saved; the new system is handed back to the cloud
     with the key it was just issued."""
-    from openavc.api.ai_proxy import system_key_bytes
+    from openavc.cloud.config import system_key_bytes
 
     handed_back = await _remove_from_the_portal(
         cloud_api_url, pair_data["system_id"], system_key_bytes(pair_data["system_key"]),
@@ -315,6 +357,15 @@ async def _refuse_unencrypted_answer(
         detail += " The cloud portal may list this system as offline until it is removed there."
     raise HTTPException(status_code=502, detail=detail)
 
+
+_NOT_SAVED_AFTER_PAIRING = (
+    "Paired with the cloud but could not save credentials locally; "
+    "resolve the disk/permission issue and pair again."
+)
+_NOT_SAVED_AFTER_UNPAIR = (
+    "The cloud connection is stopped, but this system could not save the "
+    "unpair. Resolve the disk or permission problem, then unpair again."
+)
 
 # How long Unpair waits for the cloud to confirm before unpairing locally anyway.
 UNPAIR_CLOUD_TIMEOUT_SEC = 10.0
@@ -360,32 +411,19 @@ async def cloud_unpair() -> dict[str, Any]:
     """Unpair this instance from the cloud platform.
 
     The cloud is told first (``_remove_from_the_portal``); ``portal_removed``
-    says whether it confirmed. The local unpair happens either way.
+    says whether it confirmed. The local unpair (``cloud/unpair.unpair``)
+    happens either way, with or without an agent running.
     """
-    import openavc.config as cfg
-    from openavc.api.ai_proxy import _get_cloud_api_url, _get_system_key_bytes
+    from openavc.cloud.unpair import unpair
+    from openavc.cloud.config import UNPAIRED_HERE, pairing_lock
 
     engine = _get_engine()
-    portal_removed = await _remove_from_the_portal(
-        _get_cloud_api_url(), cfg.CLOUD_SYSTEM_ID, _get_system_key_bytes(),
-    )
-
-    # Stop the cloud agent
-    if engine.cloud_agent:
-        await engine.cloud_agent.stop()
-        engine.cloud_agent = None
-
-    # Clear config
-    cfg.CLOUD_ENABLED = False
-    cfg.CLOUD_SYSTEM_KEY = ""
-    cfg.CLOUD_SYSTEM_ID = ""
-
-    from openavc.cloud.config import save_cloud_config
-    save_cloud_config({
-        "enabled": False,
-        "system_key": "",
-        "system_id": "",
-        "endpoint": "",
-    })
-
+    async with pairing_lock():
+        portal_removed = await _remove_from_the_portal(*_held_pairing(engine))
+        try:
+            await unpair(UNPAIRED_HERE, engine.cloud_agent)
+        except OSError as e:
+            raise _api_error(500, _NOT_SAVED_AFTER_UNPAIR, e)
+        finally:
+            engine.cloud_agent = None
     return {"status": "unpaired", "portal_removed": portal_removed}

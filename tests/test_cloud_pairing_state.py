@@ -5,11 +5,11 @@ The status route, the listen preview's remote-access check, the trusted
 certificate card and the AI assistant's availability used to decide "paired"
 each their own way (the saved file's ``enabled``, ``enabled`` with a system id,
 an agent existing, the import-time config), and the Cloud page and the
-Dashboard each kept their own words for a stop. Two stops reached no screen at
-all: a cloud address that is not encrypted, and a key the cloud has replaced.
+Dashboard each kept their own words for a stop. A cloud address that is not
+encrypted reached no screen at all. (A key the cloud refuses unpairs the
+system: tests/test_cloud_unpair.py.)
 """
 
-import asyncio
 import json
 
 import pytest
@@ -21,12 +21,10 @@ from openavc.cloud.config import (
     CONNECTED,
     CONNECTING,
     NOT_PAIRED,
-    REFUSAL_STOPS,
     STOP_REASONS,
     STOPPED,
     pairing_state,
 )
-from openavc.cloud.handshake import HandshakeError
 from openavc.cloud.protocol import FATAL_REFUSAL_REASONS
 
 SYSTEM_ID = "11111111-2222-3333-4444-555555555555"
@@ -185,20 +183,13 @@ def test_a_stop_reason_with_no_words_is_refused():
         cloud_config.stop_sentence("no_such_reason")
 
 
-def test_every_refusal_that_stops_the_agent_names_a_stop():
-    """The contract's stops_agent flag and the stop each refusal shows are one set."""
-    assert set(REFUSAL_STOPS) == set(FATAL_REFUSAL_REASONS)
-    assert set(REFUSAL_STOPS.values()) <= set(STOP_REASONS)
-
-
 def test_a_superseded_key_stops_the_agent():
     """A space paired again (a reconnect token) holds a new key, so the old
     system's proof can never verify again."""
     assert "bad_proof" in FATAL_REFUSAL_REASONS
-    assert REFUSAL_STOPS["bad_proof"] == "bad_proof"
 
 
-# --- The agent's two stops that reached no screen -------------------------
+# --- The stop that reached no screen ---------------------------------------
 
 
 def _agent_for_loop() -> CloudAgent:
@@ -214,42 +205,6 @@ def _agent_for_loop() -> CloudAgent:
     agent._enabled_capabilities = []
     agent.state = _State()
     return agent
-
-
-@pytest.mark.asyncio
-async def test_a_superseded_key_stops_the_loop_with_its_reason():
-    agent = _agent_for_loop()
-    attempts = 0
-
-    async def _refuse():
-        nonlocal attempts
-        attempts += 1
-        raise HandshakeError("Authentication proof verification failed", reason="bad_proof")
-
-    agent._connect_and_run = _refuse
-    await asyncio.wait_for(agent._connection_loop(), timeout=5)
-
-    assert attempts == 1, "the loop retried a key the cloud no longer holds"
-    assert agent._running is False
-    assert agent._stop_reason == "bad_proof"
-    assert agent.state.values["system.cloud.status"] == "bad_proof"
-    assert agent._stop_detail == agent.state.values["system.cloud.status_detail"]
-    assert "pair" in agent._stop_detail.lower()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["no_key", "unknown_system", "bad_system_id"])
-async def test_a_key_the_cloud_removed_still_stops_as_auth_failed(reason):
-    agent = _agent_for_loop()
-
-    async def _refuse():
-        raise HandshakeError("refused", reason=reason)
-
-    agent._connect_and_run = _refuse
-    await asyncio.wait_for(agent._connection_loop(), timeout=5)
-
-    assert agent._stop_reason == "auth_failed"
-    assert agent.state.values["system.cloud.status"] == "auth_failed"
 
 
 @pytest.mark.asyncio
@@ -297,7 +252,7 @@ class _Engine:
     (PAIRED_FILE, None, STOPPED, True),
     (None, _Agent(connected=True, system_id="env-system"), CONNECTED, True),
     (PAIRED_FILE, _Agent(connected=False), CONNECTING, True),
-    (PAIRED_FILE, _Agent(stop_reason="bad_proof", stop_detail="d"), STOPPED, True),
+    (PAIRED_FILE, _Agent(stop_reason="version_mismatch", stop_detail="d"), STOPPED, True),
 ])
 async def test_the_status_route_serves_the_one_state(saved, monkeypatch, contents, agent, state, enabled):
     from openavc.api.routes import cloud as cloud_routes
@@ -312,7 +267,7 @@ async def test_the_status_route_serves_the_one_state(saved, monkeypatch, content
     assert answer["connected"] is (state == CONNECTED)
     assert answer["state_label"] == expected.label
     assert answer["state_sentence"] == expected.sentence
-    assert answer["stop_reason"] == expected.reason
+    assert answer["stop_reason"] == (expected.reason if state == STOPPED else "")
     assert answer["system_id"] == expected.system_id
     assert answer["stop_detail"] == (expected.sentence if state == STOPPED else "")
 

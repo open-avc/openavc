@@ -22,10 +22,14 @@ export interface CloudStatus {
   last_heartbeat?: string;
   uptime?: number;
   /** Why nothing is trying to connect, when `state` is "stopped":
-   *  "auth_failed" | "bad_proof" | "version_mismatch" | "insecure_endpoint" | "not_started". */
+   *  "version_mismatch" | "insecure_endpoint" | "not_started". */
   stop_reason?: string;
   /** The stop's sentence (`state_sentence` while stopped), safe to show as-is. */
   stop_detail?: string;
+  /** Why the last pairing was let go, while "not_paired": "unpaired" (here),
+   *  "repaired" (another pairing replaced it) or "key_refused" (the cloud no
+   *  longer accepts the key, said in `state_sentence`); "" before any. */
+  unpaired_reason?: string;
   /** What the pair form's cloud address starts as (cloud/address.py). */
   default_cloud_api_url: string;
 }

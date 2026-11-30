@@ -10,7 +10,9 @@ import type { CloudStatus } from "../../api/systemClient";
 
 export type CloudTone = "connected" | "faulted" | "unset";
 
-/** Not set up is a choice not yet made, never a fault: grey, not red. */
+/** Not set up is a choice not yet made, never a fault: grey, not red. A
+ *  system the cloud stopped accepting is not paired too, and the server says
+ *  why (`state_sentence`): that one is a fault. */
 const NOT_PAIRED_LABEL = "Not set up";
 
 /** Paired: the pair form is hidden and Unpair offered. False until the
@@ -20,7 +22,7 @@ export function cloudPaired(status: CloudStatus | null | undefined): boolean {
 }
 
 export function cloudTone(status: CloudStatus | null | undefined): CloudTone {
-  if (!cloudPaired(status)) return "unset";
+  if (!cloudPaired(status)) return status?.state_sentence ? "faulted" : "unset";
   return status!.state === "connected" ? "connected" : "faulted";
 }
 
@@ -29,8 +31,16 @@ export function cloudLabel(status: CloudStatus | null | undefined): string {
   return status?.state_label || NOT_PAIRED_LABEL;
 }
 
+/** Why nothing is trying to connect, and what fixes it: a stop's sentence,
+ *  or why the cloud left this system unpaired. "" otherwise. */
+export function cloudStopSentence(status: CloudStatus | null | undefined): string {
+  const stoppedOrUnpaired = status?.state === "stopped" || status?.state === "not_paired";
+  return stoppedOrUnpaired ? status!.state_sentence || "" : "";
+}
+
 /** What happened and what to do, when the server has a sentence for it:
- *  a stop's reason and fix, or a connection still being tried. */
+ *  a stop's reason and fix, a connection still being tried, or why a system
+ *  is no longer paired. */
 export function cloudSentence(status: CloudStatus | null | undefined): string {
-  return cloudPaired(status) ? status!.state_sentence || "" : "";
+  return status?.state_sentence || "";
 }

@@ -111,7 +111,8 @@ class CertificateManager:
     session is established and :meth:`stop` on disconnect/shutdown; downstream
     ``cert_result`` / ``cert_renew_due`` messages are dispatched to the
     ``handle_*`` methods. ``enable`` / ``disable`` / ``request_certificate``
-    are the surface the REST layer drives.
+    are the surface the REST layer drives, and ``set_aside`` is the unpair's
+    (``cloud/unpair.unpair``).
 
     Single-flight by design: ``_phase`` walks idle -> enrolling -> issuing ->
     idle, and the pending private key exists only in memory between the CSR
@@ -178,19 +179,34 @@ class CertificateManager:
         The cloud notification is best-effort — disable never blocks on cloud
         reachability. Certs are short-lived; the label simply stops renewing.
         """
+        self._syscfg.set("tls", "cloud_cert", False)
+        self._syscfg.save()
+        await self._put_away()
+        self._set_state("disabled", "")
+        log.info("Trusted certificate disabled — serving self-signed only")
+        await self._send_status("disabled")
+
+    async def set_aside(self) -> None:
+        """The pairing was let go (cloud/unpair.unpair): stop serving the
+        certificate and delete it, its name belonging to that pairing, and
+        leave the trusted-certificate setting as it is, so the next pairing's
+        connect-time self-check asks for a new one without anyone asking.
+        Nothing is sent: the pairing this would tell is gone."""
+        await self._put_away()
+        self._set_state("unpaired", "")
+        log.info("Trusted certificate set aside with the pairing — serving self-signed only")
+
+    async def _put_away(self) -> None:
+        """Drop any request in flight, stop serving the certificate and
+        delete its files, and forget its name, failures and backoff."""
         from openavc import tls
 
         await self.stop()
-        self._syscfg.set("tls", "cloud_cert", False)
-        self._syscfg.save()
         tls.remove_cloud_cert(self._syscfg.data_dir)
         self._hostname_suffix = ""
         self._last_error = ""
         self._last_error_detail = ""
         self._next_retry_at = 0.0
-        self._set_state("disabled", "")
-        log.info("Trusted certificate disabled — serving self-signed only")
-        await self._send_status("disabled")
 
     async def request_certificate(self, *, manual: bool = False) -> tuple[bool, str]:
         """Start an issuance attempt. Returns (started, reason_if_not).
@@ -478,7 +494,7 @@ class CertificateManager:
         if state:
             state.set("system.cloud.cert_status", status, source="cloud")
             state.set("system.cloud.cert_error", error_code, source="cloud")
-            if status == "disabled":
+            if status in ("disabled", "unpaired"):
                 state.set("system.cloud.cert_hostname", "", source="cloud")
 
     async def _send_status(self, state_str: str) -> None:

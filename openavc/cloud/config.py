@@ -1,5 +1,5 @@
 """Cloud config persistence (the pairing saved in cloud.json, so it survives a
-restart) and THE pairing state.
+restart), THE pairing state, and what an unpair leaves on disk.
 
 ``pairing_state(agent)`` is the one answer to whether this system is paired
 with OpenAVC Cloud, connected, or stopped and why, with the words a screen
@@ -10,21 +10,32 @@ deciding "paired" from a field of their own.
 
 A stop is a reason the agent gave up (``CloudAgent._give_up``), or a pairing
 whose agent never started. ``STOP_REASONS`` holds each one's words, which the
-agent fills in when it stops; ``REFUSAL_STOPS`` names the stop each handshake
-refusal that stops the agent shows (the wire contract's ``stops_agent``).
+agent fills in when it stops.
+
+An unpair (``cloud/unpair.unpair``, the only caller of ``forget_pairing``)
+leaves cloud.json holding no pairing and a marker: why the pairing was let go,
+which the not-paired state words when nobody here chose it
+(``UNPAIRED_WORDS``), and a fingerprint of the system config's own pairing
+key, so a pairing given through ``OPENAVC_CLOUD_*`` with that key is not used
+again at a restart (``apply_saved_cloud_config`` logs which variables to
+change). Every change to the pairing takes ``pairing_lock()``.
 """
 
+import asyncio
+import hashlib
 import json
 import logging
 import os
 import stat
 import tempfile
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import openavc.config as cfg
 from openavc.core.project_unit import CLOUD_PAIRING_FILE
+from openavc.system_config import get_system_config
 
 log = logging.getLogger(__name__)
 
@@ -48,19 +59,6 @@ class StopReason:
 
 
 STOP_REASONS: dict[str, StopReason] = {
-    # no_key, unknown_system, bad_system_id: the cloud removed the key.
-    "auth_failed": StopReason(
-        "Needs pairing",
-        "This system's cloud key was revoked or is no longer recognized. "
-        "To reconnect, unpair this system and pair it with the cloud again.",
-    ),
-    # The cloud holds another key for this system's space.
-    "bad_proof": StopReason(
-        "Needs pairing",
-        "The cloud no longer accepts this system's key. This happens when its "
-        "space is paired again from another system. To reconnect this system, "
-        "unpair it and pair it again.",
-    ),
     "version_mismatch": StopReason(
         "Needs update",
         "This system speaks cloud protocol {supported}, but the cloud requires "
@@ -80,13 +78,23 @@ STOP_REASONS: dict[str, StopReason] = {
     ),
 }
 
-# The stop each refusal that stops the agent shows. Its keys are the wire
-# contract's stops_agent refusals (tests/test_cloud_pairing_state.py).
-REFUSAL_STOPS: dict[str, str] = {
-    "bad_system_id": "auth_failed",
-    "unknown_system": "auth_failed",
-    "no_key": "auth_failed",
-    "bad_proof": "bad_proof",
+# Why a pairing was let go (cloud/unpair.unpair).
+UNPAIRED_HERE = "unpaired"  # somebody pressed Unpair on this system
+REPAIRED = "repaired"  # a new pairing took its place
+KEY_REFUSED = "key_refused"  # the cloud refused the key: every stops_agent refusal
+UNPAIR_REASONS = (UNPAIRED_HERE, REPAIRED, KEY_REFUSED)
+
+# What the not-paired state says after an unpair nobody here chose. The
+# cloud's refusal cannot tell a portal unpair from a closed account or a space
+# paired again elsewhere, so the sentence names all three.
+UNPAIRED_WORDS: dict[str, StopReason] = {
+    KEY_REFUSED: StopReason(
+        "Not paired",
+        "The cloud no longer accepts this system's key (it was unpaired in the "
+        "portal, its account was closed, or the space was paired to another "
+        "system). Pair it again to reconnect; to keep its history, use a "
+        "reconnect token for this space.",
+    ),
 }
 
 _CONNECTED_LABEL = "Connected"
@@ -126,13 +134,14 @@ def pairing_state(agent: Any | None) -> PairingState:
 
     A running agent decides it, whatever cloud.json says: a system paired
     through ``OPENAVC_CLOUD_*`` has no file. With no agent, a configured
-    pairing is stopped as ``not_started``.
+    pairing is stopped as ``not_started``, and no pairing is not paired, with
+    the words of the unpair that left it so when nobody here chose it.
     """
     if agent is not None:
         return _agent_pairing(agent.get_status())
     saved = _saved_pairing()
     if saved is None:
-        return PairingState(NOT_PAIRED, _NOT_PAIRED_LABEL)
+        return _not_paired()
     return PairingState(
         STOPPED, STOP_REASONS["not_started"].label, stop_sentence("not_started"),
         "not_started", *saved,
@@ -155,19 +164,133 @@ def _agent_pairing(status: dict[str, Any]) -> PairingState:
     return PairingState(CONNECTING, _CONNECTING_LABEL, _CONNECTING_SENTENCE, **ids)
 
 
+def _not_paired() -> PairingState:
+    """Not paired, said in the words of the unpair that left it so when they
+    are an unpair nobody here chose (``UNPAIRED_WORDS``)."""
+    reason = unpaired_reason()
+    words = UNPAIRED_WORDS.get(reason)
+    if words is None:
+        return PairingState(NOT_PAIRED, _NOT_PAIRED_LABEL, reason=reason)
+    return PairingState(NOT_PAIRED, words.label, words.sentence, reason)
+
+
+def unpaired_reason() -> str:
+    """Why the last pairing was let go (one of ``UNPAIR_REASONS``), from
+    cloud.json's marker, or "" when it holds none or holds a pairing."""
+    saved = load_cloud_config()
+    marker = saved.get("unpaired")
+    if saved.get("enabled") or not isinstance(marker, dict):
+        return ""
+    reason = marker.get("reason")
+    return reason if reason in UNPAIR_REASONS else ""
+
+
+def unpaired_sentence(reason: str) -> str:
+    """What the not-paired state says after an unpair for ``reason``, or ""."""
+    words = UNPAIRED_WORDS.get(reason)
+    return words.sentence if words else ""
+
+
 def _saved_pairing() -> tuple[str, str] | None:
     """The (system id, endpoint) of the pairing this system is configured
     with, or None: cloud.json, else a whole pairing in the system config
     (enabled, a system id and a key), which is where a pairing given through
     ``OPENAVC_CLOUD_*`` (no cloud.json) is read from, and what the engine
     starts an agent from. A cloud section missing its key starts nothing and
-    pairs nothing."""
+    pairs nothing, and one whose key an unpair let go pairs nothing either."""
     saved = load_cloud_config()
     if saved.get("enabled") and saved.get("system_id"):
         return saved["system_id"], saved.get("endpoint", "")
-    if all((cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY)):
+    if _mirror_holds_a_pairing() and not _let_go(saved, cfg.CLOUD_SYSTEM_KEY):
         return cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_ENDPOINT
     return None
+
+
+def _mirror_holds_a_pairing() -> bool:
+    return all((cfg.CLOUD_ENABLED, cfg.CLOUD_SYSTEM_ID, cfg.CLOUD_SYSTEM_KEY))
+
+
+def _key_fingerprint(key: str) -> str:
+    """What the unpair marker keeps of a key: never the key itself."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def _let_go(saved: dict, key: str) -> bool:
+    """Whether cloud.json's unpair marker names the system config's pairing
+    with ``key`` as let go."""
+    marker = saved.get("unpaired")
+    if saved.get("enabled") or not isinstance(marker, dict):
+        return False
+    return bool(key) and marker.get("config_key_sha256") == _key_fingerprint(key)
+
+
+def _configured_pairing_key() -> str:
+    """The key of a whole pairing in the system config (``OPENAVC_CLOUD_*``,
+    or system.json's cloud section), or "". Pairing and unpairing never write
+    the system config, so this is the pairing a restart would read again."""
+    syscfg = get_system_config()
+    if not all(syscfg.get("cloud", key) for key in ("enabled", "system_id", "system_key")):
+        return ""
+    return str(syscfg.get("cloud", "system_key"))
+
+
+def system_key_bytes(key: str | bytes) -> bytes:
+    """A system key as bytes: stored as hex, else taken as text."""
+    if not key:
+        return b""
+    if isinstance(key, bytes):
+        return key
+    try:
+        return bytes.fromhex(key)
+    except ValueError:
+        return key.encode("utf-8")
+
+
+def forget_pairing(reason: str, system_key: bytes) -> bool:
+    """Let go of the pairing that holds ``system_key``: cloud.json keeps no
+    pairing, only the marker (why, and the fingerprint of the system
+    config's own pairing key, if it holds one), and the runtime mirror is
+    cleared. ``cloud/unpair.unpair`` is the only caller.
+
+    False, and nothing changed, when a newer pairing (another key, saved
+    since this one) holds the system: an old agent's late refusal never
+    clears what replaced it. A cloud.json that cannot be written raises
+    OSError before the mirror is touched, so the unpair can be tried again.
+    """
+    saved = load_cloud_config()
+    if saved.get("enabled") and system_key_bytes(saved.get("system_key", "")) != system_key:
+        log.info("Cloud pairing: a newer pairing is saved; leaving it in place")
+        return False
+    marker: dict[str, str] = {"reason": reason}
+    configured = _configured_pairing_key()
+    if configured:
+        marker["config_key_sha256"] = _key_fingerprint(configured)
+    save_cloud_config({
+        "enabled": False, "system_key": "", "system_id": "", "endpoint": "",
+        "unpaired": marker,
+    })
+    if system_key_bytes(cfg.CLOUD_SYSTEM_KEY) in (system_key, b""):
+        cfg.CLOUD_ENABLED = False
+        cfg.CLOUD_SYSTEM_KEY = ""
+        cfg.CLOUD_SYSTEM_ID = ""
+    return True
+
+
+_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def pairing_lock() -> asyncio.Lock:
+    """The lock every change to the pairing holds (a pair, a re-pair, an
+    unpair, the agent's own unpair on a refused key), so two never interleave:
+    a refusal arriving during a re-pair cannot clear the pairing that replaced
+    it. One per event loop; a server runs one."""
+    loop = asyncio.get_running_loop()
+    lock = _locks.get(loop)
+    if lock is None:
+        lock = _locks[loop] = asyncio.Lock()
+    return lock
 
 
 def _config_path() -> Path:
@@ -237,7 +360,11 @@ def save_cloud_config(config: dict) -> None:
 
 
 def apply_saved_cloud_config() -> None:
-    """Apply saved cloud config to runtime config (called at startup)."""
+    """Apply saved cloud config to runtime config (called at startup).
+
+    A pairing in cloud.json outranks the system config's. With none, a whole
+    pairing in the system config whose key an unpair let go is cleared from
+    the runtime, so it starts no agent, and the log names what to change."""
     saved = load_cloud_config()
     if saved.get("enabled"):
         cfg.CLOUD_ENABLED = True
@@ -245,3 +372,34 @@ def apply_saved_cloud_config() -> None:
         cfg.CLOUD_SYSTEM_KEY = saved.get("system_key", "")
         cfg.CLOUD_SYSTEM_ID = saved.get("system_id", "")
         log.info("Applied saved cloud config (system_id=%s)", cfg.CLOUD_SYSTEM_ID)
+        return
+    if _mirror_holds_a_pairing() and _let_go(saved, cfg.CLOUD_SYSTEM_KEY):
+        cfg.CLOUD_ENABLED = False
+        cfg.CLOUD_SYSTEM_KEY = ""
+        cfg.CLOUD_SYSTEM_ID = ""
+        log.warning(_let_go_words())
+
+
+def _let_go_words() -> str:
+    """The log line for a configured pairing an unpair let go: where it is
+    set, and what to change."""
+    syscfg = get_system_config()
+    held = [
+        var for var in (
+            syscfg.env_override("cloud", key) for key in ("enabled", "system_id", "system_key")
+        ) if var
+    ]
+    if not held:
+        return (
+            "OpenAVC Cloud: this system was unpaired, so the pairing in the cloud "
+            "section of system.json is not used. To pair it again, pair it on the "
+            "Programmer's Cloud Connection page, or put a new pairing's system_id "
+            "and system_key in that section."
+        )
+    named = ", ".join(held[:-1]) + f" and {held[-1]}" if len(held) > 1 else held[0]
+    return (
+        f"OpenAVC Cloud: this system was unpaired, so the pairing set in {named} "
+        "is not used. To pair it again, remove those variables and pair it on the "
+        "Programmer's Cloud Connection page, or set them to a new pairing's "
+        "system id and key."
+    )

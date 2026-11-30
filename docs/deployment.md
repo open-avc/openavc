@@ -207,6 +207,8 @@ A few keys deserve a note:
 | `tls.key_file` | `OPENAVC_TLS_KEY_FILE` | `""` |
 | `tls.redirect_http` | `OPENAVC_TLS_REDIRECT_HTTP` | `true` |
 
+A cloud pairing set through `OPENAVC_CLOUD_*` is unpaired like any other: from the Cloud Connection page, or when the cloud stops accepting its key. After that the system ignores those variables while they hold the same key, at every restart, and logs which variables to change. To pair it again, pair it on the Cloud Connection page, or set the variables to a new pairing's system ID and key.
+
 You can also read and modify system configuration through the REST API:
 
 - `GET /api/system/config` returns the current configuration (sensitive fields redacted)

@@ -400,6 +400,8 @@ class RuntimeServicesMixin:
 
             # So an acknowledgement lands on the panel that asked.
             self.cloud_agent.set_help_requests(self.help)
+            # A refused key unpairs from inside the agent (cloud/unpair.unpair).
+            self.cloud_agent.set_unpaired_hook(self._cloud_agent_unpaired)
 
             # Connect (runs in background)
             await self.cloud_agent.connect()
@@ -409,6 +411,12 @@ class RuntimeServicesMixin:
             self.cloud_agent = None
             return False
         return True
+
+    def _cloud_agent_unpaired(self, agent: Any) -> None:
+        """An agent's pairing was let go: nothing is handed it after. A newer
+        agent, one that replaced it, stays."""
+        if self.cloud_agent is agent:
+            self.cloud_agent = None
 
     async def _stop_cloud_agent(self) -> None:
         if self.cloud_agent:

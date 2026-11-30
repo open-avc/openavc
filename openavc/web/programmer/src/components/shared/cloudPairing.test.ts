@@ -61,7 +61,20 @@ describe("cloudPairing", () => {
     expect(cloudSentence(trying)).toBe("This system is trying to reach the cloud.");
   });
 
-  it("shows no sentence for a system that is not paired", () => {
-    expect(cloudSentence(status({ state_sentence: "ignored" }))).toBe("");
+  it("shows no sentence for a system never paired, and draws it as a choice", () => {
+    expect(cloudSentence(status({}))).toBe("");
+    expect(cloudTone(status({}))).toBe("unset");
+  });
+
+  it("says why a system the cloud stopped accepting is not paired, as a fault", () => {
+    const refused = status({
+      state_label: "Not paired",
+      state_sentence: "The cloud no longer accepts this system's key. Pair it again to reconnect.",
+      unpaired_reason: "key_refused",
+    });
+    expect(cloudPaired(refused)).toBe(false);
+    expect(cloudTone(refused)).toBe("faulted");
+    expect(cloudLabel(refused)).toBe("Not paired");
+    expect(cloudSentence(refused)).toBe(refused.state_sentence);
   });
 });

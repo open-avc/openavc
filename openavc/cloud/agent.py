@@ -5,6 +5,9 @@ The CloudAgent is the entry point for cloud connectivity. It manages
 the WebSocket connection, handshake, session, and message pipeline.
 All other cloud submodules (heartbeat, state_relay, command_handler)
 are wired through the agent.
+
+A refusal that means the cloud no longer accepts the key unpairs the system
+through ``cloud/unpair.py``.
 """
 
 from __future__ import annotations
@@ -13,13 +16,13 @@ import asyncio
 import json
 import time as _time
 from datetime import datetime, timezone
-from typing import Any, TYPE_CHECKING
+from typing import Any, Callable, TYPE_CHECKING
 
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
 from openavc.cloud.address import endpoint_is_encrypted
-from openavc.cloud.config import REFUSAL_STOPS, stop_sentence
+from openavc.cloud.config import KEY_REFUSED, pairing_lock, stop_sentence, system_key_bytes
 from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.protocol import (
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
@@ -39,6 +42,7 @@ from openavc.cloud.protocol import (
     _now_iso,
 )
 from openavc.cloud.session import Session, SessionInvalid
+from openavc.cloud.unpair import unpair
 from openavc.cloud.sequencer import Sequencer
 from openavc.core.supervision import Schedule
 from openavc.utils.logger import get_logger
@@ -111,6 +115,17 @@ _CAPABILITY_GATED: dict[str, str] = CAPABILITY_GATED
 _DROP_NACK_TYPES: dict[str, str] = REQUEST_ANSWERS
 
 
+async def _cancel_and_wait(task: asyncio.Task | None) -> None:
+    """Cancel a task still running and wait for it to end."""
+    if task is None or task.done():
+        return
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
 class CloudAgent:
     """
     Main cloud agent — manages the connection to the cloud platform.
@@ -175,6 +190,9 @@ class CloudAgent:
         # HelpRequests. The agent only needs it to deliver an acknowledgement
         # back down; raising goes the other way, straight from the macro step.
         self._help_requests: Any = None
+        # Told when this agent's pairing is let go (unpair), so the engine
+        # stops handing it out: a refused key unpairs from inside the agent.
+        self._unpaired_hook: Callable[[CloudAgent], None] | None = None
 
         # Tasks
         self._recv_task: asyncio.Task | None = None
@@ -225,14 +243,7 @@ class CloudAgent:
     @staticmethod
     def _load_system_key(key_input: str | bytes) -> bytes:
         """Load system key from config (hex string or raw bytes)."""
-        if isinstance(key_input, bytes):
-            return key_input
-        if not key_input:
-            return b""
-        try:
-            return bytes.fromhex(key_input)
-        except ValueError:
-            return key_input.encode("utf-8")
+        return system_key_bytes(key_input)
 
     @staticmethod
     def _normalize_capabilities(value: Any) -> list[str] | None:
@@ -295,33 +306,19 @@ class CloudAgent:
         # shutdown for up to RECONNECT.cap seconds. Without this the detached loop
         # can re-establish the connection and restart subsystems we tear down
         # below.
-        loop_task = self._connection_loop_task
-        self._connection_loop_task = None
-        if loop_task and not loop_task.done():
-            loop_task.cancel()
-            try:
-                await loop_task
-            except asyncio.CancelledError:
-                pass
+        # The loop stops itself when the cloud refuses the key (unpair), and
+        # a task cannot wait on itself.
+        loop_task, self._connection_loop_task = self._connection_loop_task, None
+        if loop_task is not asyncio.current_task():
+            await _cancel_and_wait(loop_task)
 
-        # Cancel tasks
         for task in [self._recv_task, self._heartbeat_task, self._watchdog_task]:
-            if task and not task.done():
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
+            await _cancel_and_wait(task)
 
         # Cancel any pending throttle-release tasks so they don't outlive the
         # agent (a large retry_after can leave one sleeping for an hour).
         for task in list(self._throttle_tasks.values()):
-            if not task.done():
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
+            await _cancel_and_wait(task)
         self._throttle_tasks.clear()
         self._throttle_deadlines.clear()
 
@@ -409,6 +406,18 @@ class CloudAgent:
         self.state.set("system.cloud.status_detail", detail, source="cloud")
         self._apply_upgrade_notice(None)
 
+    async def _unpair_refused_key(self) -> None:
+        """Let this pairing go on the cloud's refusal of its key, in turn with
+        any other change to the pairing. One that went first (an Unpair, a
+        re-pair) has already stopped this agent, and this does nothing."""
+        async with pairing_lock():
+            if self._stopping:
+                return
+            try:
+                await unpair(KEY_REFUSED, self)
+            except OSError:
+                log.exception("Cloud agent: stopped, but the unpair could not be saved")
+
     async def _connection_loop(self) -> None:
         """Main connection loop with exponential backoff reconnection."""
         while self._running and not self._stopping:
@@ -419,9 +428,9 @@ class CloudAgent:
                 if e.reason in FATAL_REFUSAL_REASONS:
                     # Fatal: the cloud no longer accepts this key (removed, or
                     # replaced by a newer pairing of the space), so every retry
-                    # earns the same refusal.
-                    log.error("Cloud agent: system key is invalid or revoked. Stopping.")
-                    self._give_up(REFUSAL_STOPS[e.reason])
+                    # earns the same refusal. The pairing is over: let it go.
+                    log.error("Cloud agent: the cloud no longer accepts this system's key. Unpairing.")
+                    await self._unpair_refused_key()
                     return
                 if e.reason == "version_mismatch":
                     # Also fatal, for a different reason: the two sides share no
@@ -1280,6 +1289,10 @@ class CloudAgent:
         """Wire the help-request subsystem, so an acknowledgement reaches the room."""
         self._help_requests = help_requests
 
+    def set_unpaired_hook(self, hook: Callable[[CloudAgent], None]) -> None:
+        """Called with this agent when its pairing is let go (unpair)."""
+        self._unpaired_hook = hook
+
     @property
     def cert_manager(self) -> Any:
         """The trusted-certificate manager (None when not wired)."""
@@ -1323,3 +1336,4 @@ class CloudAgent:
                 "state_batch_interval": self._config.get("state_batch_interval"),
             },
         }
+

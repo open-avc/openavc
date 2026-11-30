@@ -42,6 +42,7 @@ describe("trustedCertState", () => {
     [{ active: true, last_error: "timeout" }, true, "serving"],
     [{ last_error: "timeout", available: false }, true, "failed"],
     [{ available: false }, true, "waiting_for_cloud"],
+    [{ available: false, paired: false }, true, "waiting_for_pairing"],
     [{}, true, "preparing"],
   ] as const)("reads %o with HTTPS running %s as %s", (over, running, state) => {
     expect(trustedCertState(cc(over as Partial<CloudCertStatus>), running)).toBe(state);

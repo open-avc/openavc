@@ -556,6 +556,30 @@ async def test_the_cloud_agent_is_wired_to_every_part_and_connects(tmp_path, mon
 
 
 @pytest.mark.asyncio
+async def test_an_agent_whose_pairing_is_let_go_is_dropped(tmp_path, monkeypatch):
+    """The cloud refusing the key unpairs from inside the agent: the engine
+    stops handing that agent out, and keeps one that has replaced it."""
+    from openavc.cloud import agent as agent_mod
+
+    agent = MagicMock()
+    agent.connect = AsyncMock()
+    _cloud_on(monkeypatch)
+    monkeypatch.setattr(agent_mod, "CloudAgent", lambda *a, **k: agent)
+    eng = _engine(tmp_path)
+    await eng._start_cloud_agent()
+    (hook,), _ = agent.set_unpaired_hook.call_args
+
+    newer = MagicMock()
+    eng.cloud_agent = newer
+    hook(agent)
+    assert eng.cloud_agent is newer
+
+    eng.cloud_agent = agent
+    hook(agent)
+    assert eng.cloud_agent is None
+
+
+@pytest.mark.asyncio
 async def test_update_checks_that_cannot_start_leave_the_engine_without_them(
     tmp_path, monkeypatch, caplog,
 ):

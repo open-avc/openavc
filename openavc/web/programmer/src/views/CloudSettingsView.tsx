@@ -12,7 +12,7 @@ import {
   type CloudStatus,
 } from "../api/restClient";
 import { parseApiError } from "../api/errors";
-import { cloudLabel, cloudPaired, cloudSentence, cloudTone, type CloudTone } from "../components/shared/cloudPairing";
+import { cloudLabel, cloudPaired, cloudSentence, cloudStopSentence, cloudTone, type CloudTone } from "../components/shared/cloudPairing";
 
 function formatUptime(s: number): string {
   if (s < 60) return `${Math.floor(s)}s`;
@@ -192,6 +192,7 @@ export function CloudSettingsView() {
 
   const isPaired = cloudPaired(status);
   const sentence = cloudSentence(status);
+  const stopSentence = cloudStopSentence(status);
 
   return (
     <ViewContainer title="Cloud Connection">
@@ -204,9 +205,8 @@ export function CloudSettingsView() {
             {cloudLabel(status)}
           </div>
 
-          {/* Stopped: nothing is trying any more. Say what happened and what
-              fixes it, right where someone would come looking. */}
-          {status?.state === "stopped" && !!sentence && (
+          {/* Nothing is trying any more: say what happened and what fixes it. */}
+          {!!stopSentence && (
             <div
               style={{
                 marginTop: "var(--space-sm)",
@@ -218,7 +218,7 @@ export function CloudSettingsView() {
                 color: "var(--text-secondary)",
               }}
             >
-              {sentence}
+              {stopSentence}
             </div>
           )}
           {status?.state === "connecting" && !!sentence && (

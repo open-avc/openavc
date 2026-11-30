@@ -18,9 +18,24 @@ SYSTEM_ID = "11111111-2222-3333-4444-555555555555"
 SYSTEM_KEY = "ab" * 32
 
 
+class _State:
+    def set(self, key, value, source=None):
+        pass
+
+
 class _Agent:
+    """What the one unpair asks of the agent running the pairing."""
+
+    cert_manager = None
+    _unpaired_hook = None
+
     def __init__(self, order):
         self.order = order
+        self.state = _State()
+        self._system_key = bytes.fromhex(SYSTEM_KEY)
+
+    def get_status(self):
+        return {"endpoint": "wss://cloud.example.test/agent/v1", "system_id": SYSTEM_ID}
 
     async def stop(self):
         self.order.append("agent stopped")
@@ -32,9 +47,10 @@ class _Engine:
 
 
 @pytest.fixture
-def paired(monkeypatch):
+def paired(monkeypatch, tmp_path):
     order: list[str] = []
     saved: list[dict] = []
+    monkeypatch.setattr(cfg, "PROJECT_PATH", str(tmp_path / "project.avc"))
     monkeypatch.setattr(cfg, "CLOUD_ENABLED", True)
     monkeypatch.setattr(cfg, "CLOUD_SYSTEM_ID", SYSTEM_ID)
     monkeypatch.setattr(cfg, "CLOUD_SYSTEM_KEY", SYSTEM_KEY)
