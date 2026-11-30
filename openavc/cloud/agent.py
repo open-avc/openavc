@@ -44,7 +44,7 @@ from openavc.cloud.protocol import (
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.unpair import unpair
 from openavc.cloud.sequencer import Sequencer
-from openavc.core.supervision import Schedule
+from openavc.core.supervision import Fault, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_tls_kwargs
 from openavc.version import __version__
@@ -57,8 +57,28 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 # The wait before each reconnect (core/supervision.py): 5 s, doubling, never
-# longer than the wire contract's longest wait between reconnects.
-RECONNECT = Schedule(first=5, factor=2, cap=RECONNECT_BACKOFF_MAX)
+# longer than the wire contract's longest wait between reconnects. Each wait
+# moves by up to a fifth either way: a cloud restart drops every paired system
+# at once, and the jitter keeps them from all knocking again in the same second.
+RECONNECT = Schedule(first=5, factor=2, cap=RECONNECT_BACKOFF_MAX, jitter=0.2)
+
+
+class InsecureEndpoint(Exception):
+    """The address the agent was about to connect to is not encrypted."""
+
+
+def _cloud_fault(cause: object) -> Fault:
+    """The connection's fault class (core/supervision.py): a refusal no
+    retry can win is permanent, and the first one ends the run (the cloud no
+    longer accepts this key, the two sides share no protocol version, an
+    address that is not encrypted); everything else is waited out."""
+    if isinstance(cause, InsecureEndpoint):
+        return Fault.PERMANENT
+    if isinstance(cause, HandshakeError) and (
+        cause.reason in FATAL_REFUSAL_REASONS or cause.reason == "version_mismatch"
+    ):
+        return Fault.PERMANENT
+    return Fault.TRANSIENT
 
 # How long the agent tolerates total downstream silence before declaring the
 # connection dead and reconnecting. Under traffic the cloud acks every ~5s;
@@ -211,9 +231,9 @@ class CloudAgent:
         # reconnects when it goes stale past DOWNSTREAM_SILENCE_TIMEOUT.
         self._last_downstream_at: float = 0.0
 
-        # Reconnection: failed connections since the last one that held, the
-        # place in RECONNECT the next wait is read from.
-        self._failed_tries = 0
+        # Reconnection: the run's supervisor (its schedule, fault class and
+        # give-up); each run of the connection loop starts its own.
+        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault)
         self._disconnect_time: str | None = None
         self._reconnect_count = 0
 
@@ -419,44 +439,22 @@ class CloudAgent:
                 log.exception("Cloud agent: stopped, but the unpair could not be saved")
 
     async def _connection_loop(self) -> None:
-        """Main connection loop with exponential backoff reconnection."""
+        """Connect, and connect again on the run's supervisor
+        (core/supervision.py) until a refusal no retry can win ends it
+        (``_cloud_fault``)."""
+        self._reconnect = Supervisor(RECONNECT, fault_class=_cloud_fault)
         while self._running and not self._stopping:
             try:
-                await self._connect_and_run()
-            except HandshakeError as e:
-                log.error(f"Cloud agent: handshake failed — {e} (reason: {e.reason})")
-                if e.reason in FATAL_REFUSAL_REASONS:
-                    # Fatal: the cloud no longer accepts this key (removed, or
-                    # replaced by a newer pairing of the space), so every retry
-                    # earns the same refusal. The pairing is over: let it go.
-                    log.error("Cloud agent: the cloud no longer accepts this system's key. Unpairing.")
-                    await self._unpair_refused_key()
-                    return
-                if e.reason == "version_mismatch":
-                    # Also fatal, for a different reason: the two sides share no
-                    # wire protocol version, so every retry earns the identical
-                    # rejection. Left retrying, that is a whole fleet knocking on
-                    # the door every five minutes forever with nothing to show
-                    # the operator. Stop, and name the fix — updating this
-                    # instance is a person's action, not something to wait out.
-                    self._give_up(
-                        "version_mismatch",
-                        supported=SUPPORTED_PROTOCOL_VERSIONS,
-                        required=e.detail_versions or "a newer version",
-                    )
-                    log.error(f"Cloud agent: {self._stop_detail} Stopping.")
-                    return
-            except (ConnectionClosed, OSError, InvalidURI, InvalidHandshake) as e:
-                log.warning(f"Cloud agent: connection error — {e}")
-            except SessionInvalid as e:
-                log.warning(f"Cloud agent: session invalidated — {e}")
+                cause = await self._one_connection()
             except asyncio.CancelledError:
                 return
-            except Exception:
-                # Catch-all: prevents unknown errors from killing the reconnect loop
-                log.exception("Cloud agent: unexpected error in connection loop")
 
             if not self._running or self._stopping:
+                return
+
+            wait = self._reconnect.failed(cause)
+            if wait is None:
+                await self._stop_for(cause)
                 return
 
             # Record disconnect time
@@ -465,22 +463,70 @@ class CloudAgent:
                 self._connected = False
                 self.state.set("system.cloud.status", "disconnected", source="cloud")
 
-            wait = RECONNECT.wait(self._failed_tries)
-            self._failed_tries += 1
             log.info(f"Cloud agent: reconnecting in {wait:.0f}s")
             await asyncio.sleep(wait)
             self._reconnect_count += 1
 
-    async def _connect_and_run(self) -> None:
-        """Single connection attempt: connect, handshake, run."""
-        # Defense in depth: never send the system-key-derived auth proof or
-        # signed payloads over a cleartext transport. connect() already gates
-        # this, but re-assert at the point of connection so a reconfigured
-        # endpoint can't downgrade us. Stop the loop rather than reconnecting.
-        if not endpoint_is_encrypted(self._endpoint):
+    async def _one_connection(self) -> object:
+        """One connection, from the dial until it ends: what ended it, for
+        the fault class (``Fault.TRANSIENT`` when it simply closed)."""
+        try:
+            await self._connect_and_run()
+        except HandshakeError as e:
+            log.error(f"Cloud agent: handshake failed — {e} (reason: {e.reason})")
+            return e
+        except InsecureEndpoint as e:
+            return e
+        except (ConnectionClosed, OSError, InvalidURI, InvalidHandshake) as e:
+            log.warning(f"Cloud agent: connection error — {e}")
+            return e
+        except SessionInvalid as e:
+            log.warning(f"Cloud agent: session invalidated — {e}")
+            return e
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            # Catch-all: prevents unknown errors from killing the reconnect loop
+            log.exception("Cloud agent: unexpected error in connection loop")
+            return e
+        return Fault.TRANSIENT
+
+    async def _stop_for(self, cause: object) -> None:
+        """The run gave up on ``cause``, a permanent fault: let the pairing go
+        when the cloud no longer accepts this key, else stop and say why."""
+        if isinstance(cause, InsecureEndpoint):
+            # Defense in depth: never send the system-key-derived auth proof
+            # or signed payloads over a cleartext transport, so a reconfigured
+            # endpoint cannot downgrade us.
             log.error("Cloud agent: refusing insecure endpoint %r — wss:// required.", self._endpoint)
             self._give_up("insecure_endpoint", endpoint=self._endpoint)
-            return
+        elif cause.reason in FATAL_REFUSAL_REASONS:
+            # The cloud no longer accepts this key (removed, or replaced by a
+            # newer pairing of the space), so every retry earns the same
+            # refusal. The pairing is over: let it go.
+            log.error("Cloud agent: the cloud no longer accepts this system's key. Unpairing.")
+            await self._unpair_refused_key()
+        else:
+            # A version mismatch: the two sides share no wire protocol
+            # version, so every retry earns the identical rejection. Left
+            # retrying, that is a whole fleet knocking on the door every five
+            # minutes forever with nothing to show the operator. Stop, and
+            # name the fix: updating this instance is a person's action, not
+            # something to wait out.
+            self._give_up(
+                "version_mismatch",
+                supported=SUPPORTED_PROTOCOL_VERSIONS,
+                required=cause.detail_versions or "a newer version",
+            )
+            log.error(f"Cloud agent: {self._stop_detail} Stopping.")
+
+    async def _connect_and_run(self) -> None:
+        """Single connection attempt: connect, handshake, run."""
+        # connect() already refuses an address that is not encrypted;
+        # re-assert it at the point of connection, which ends the run
+        # (_stop_for) rather than reconnecting.
+        if not endpoint_is_encrypted(self._endpoint):
+            raise InsecureEndpoint(self._endpoint)
 
         self.state.set("system.cloud.status", "connecting", source="cloud")
 
@@ -591,7 +637,7 @@ class CloudAgent:
             # Connected!
             self._connected = True
             self._connected_at = _time.time()
-            self._failed_tries = 0
+            self._reconnect.succeeded()
             self._disconnect_time = None
             self._sig_failure_count = 0
             # Any earlier give-up cause is history now — clear it so a stale

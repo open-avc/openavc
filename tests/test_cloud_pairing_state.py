@@ -10,6 +10,7 @@ encrypted reached no screen at all. (A key the cloud refuses unpairs the
 system: tests/test_cloud_unpair.py.)
 """
 
+import asyncio
 import json
 
 import pytest
@@ -198,7 +199,6 @@ def _agent_for_loop() -> CloudAgent:
     agent._stopping = False
     agent._connected = False
     agent._disconnect_time = None
-    agent._failed_tries = 0
     agent._reconnect_count = 0
     agent._stop_reason = ""
     agent._stop_detail = ""
@@ -231,7 +231,7 @@ async def test_an_address_that_is_not_encrypted_is_a_stop_reason_on_a_reconnect(
     agent = _agent_for_loop()
     agent._endpoint = "ws://cloud.example.test/agent/v1"
 
-    await agent._connect_and_run()
+    await asyncio.wait_for(agent._connection_loop(), timeout=5)
 
     assert agent._running is False
     assert agent._stop_reason == "insecure_endpoint"

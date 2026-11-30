@@ -114,7 +114,6 @@ async def test_the_cloud_agent_reconnect_waits_the_supervisor_schedule(monkeypat
     agent._stopping = False
     agent._connected = False
     agent._disconnect_time = None
-    agent._failed_tries = 0
     agent._reconnect_count = 0
     agent.state = _State()
 

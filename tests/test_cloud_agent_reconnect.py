@@ -83,13 +83,16 @@ class TestBackoffLogic:
     contract's longest wait (the wait itself is core/supervision.py's)."""
 
     def test_backoff_growth_sequence(self):
-        """5 -> 10 -> 20 -> 40 -> 80 -> 160 -> 300 (capped), then 300."""
-        waits = [RECONNECT.wait(attempt) for attempt in range(9)]
+        """5 -> 10 -> 20 -> 40 -> 80 -> 160 -> 300 (capped), then 300, each
+        moved by up to a fifth either way and never past the cap."""
+        waits = [RECONNECT.base(attempt) for attempt in range(9)]
         assert waits == [5, 10, 20, 40, 80, 160, 300, 300, 300]
+        assert RECONNECT.jitter == 0.2
 
     def test_backoff_stays_at_max(self):
         """Once at the cap, the wait stays there indefinitely."""
-        assert RECONNECT.wait(10_000) == RECONNECT.cap == 300
+        assert RECONNECT.base(10_000) == RECONNECT.cap == 300
+        assert 240 <= RECONNECT.wait(10_000) <= 300
 
 
 # ===========================================================================
@@ -770,69 +773,23 @@ class TestHandshakeErrorClassification:
         assert err.reason not in self.FATAL_REASONS
 
     def test_fatal_reasons_match_agent_code(self):
-        """The fatal reasons list matches what the agent actually stops on.
-
-        Read out of agent.py rather than restated here: the previous version of
-        this test compared two hardcoded lists in this file, so it agreed with
-        itself no matter what the agent did. The agent handles the key reasons as
-        one group and version_mismatch on its own branch (different cause,
-        different message), so the reasons are collected from every branch in
-        _connection_loop that ends the loop.
+        """The fatal reasons list matches what the agent actually stops on:
+        its fault class (agent._cloud_fault, core/supervision.py) calls
+        exactly these permanent, and the first permanent fault ends the run
+        (tests/test_supervised_runs.py). Asked of the agent's own hook rather
+        than restated, so it cannot agree with itself whatever the agent does.
         """
-        import ast
-        from pathlib import Path
+        from openavc.cloud.agent import _cloud_fault
+        from openavc.core.supervision import Fault
 
-        tree = ast.parse(Path("openavc/cloud/agent.py").read_text(encoding="utf-8"))
-        loop = next(
-            n for n in ast.walk(tree)
-            if isinstance(n, ast.AsyncFunctionDef) and n.name == "_connection_loop"
-        )
-
-        def _stops_the_loop(node: ast.If) -> bool:
-            """True if this branch sets self._running = False, or gives up
-            through self._give_up or unpairs, both of which stop it."""
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Call)
-                    and isinstance(sub.func, ast.Attribute)
-                    and sub.func.attr in ("_give_up", "_unpair_refused_key")
-                ):
-                    return True
-                if not isinstance(sub, ast.Assign):
-                    continue
-                for target in sub.targets:
-                    if (
-                        isinstance(target, ast.Attribute)
-                        and target.attr == "_running"
-                        and isinstance(sub.value, ast.Constant)
-                        and sub.value.value is False
-                    ):
-                        return True
-            return False
-
-        derived: set[str] = set()
-        for node in ast.walk(loop):
-            if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
-                continue
-            # Only branches keyed off the handshake error's reason.
-            left = node.test.left
-            if not (isinstance(left, ast.Attribute) and left.attr == "reason"):
-                continue
-            if not _stops_the_loop(node):
-                continue
-            for comparator in node.test.comparators:
-                for sub in ast.walk(comparator):
-                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-                        derived.add(sub.value)
-                    # The refusal reasons that mean the key is gone are the
-                    # wire contract's, named rather than spelled here.
-                    if isinstance(sub, ast.Name) and sub.id == "FATAL_REFUSAL_REASONS":
-                        from openavc.cloud.protocol import FATAL_REFUSAL_REASONS
-                        derived |= FATAL_REFUSAL_REASONS
-
-        assert derived == set(self.FATAL_REASONS), (
+        reasons = set(self.FATAL_REASONS) | {"unknown", "server_error", "rate_limited"}
+        permanent = {
+            reason for reason in reasons
+            if _cloud_fault(HandshakeError("refused", reason=reason)) is Fault.PERMANENT
+        }
+        assert permanent == set(self.FATAL_REASONS), (
             "The reasons the agent stops on drifted from this list. "
-            f"agent.py stops on {sorted(derived)}; "
+            f"agent.py stops on {sorted(permanent)}; "
             f"this test expects {sorted(self.FATAL_REASONS)}."
         )
 
@@ -914,7 +871,6 @@ class TestVersionMismatchStopsTheLoop:
         agent._stopping = False
         agent._connected = False
         agent._disconnect_time = None
-        agent._failed_tries = 0
         agent._reconnect_count = 0
         agent._stop_reason = ""
         agent._stop_detail = ""
