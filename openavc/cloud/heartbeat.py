@@ -93,7 +93,7 @@ class HeartbeatCollector:
         Returns:
             Dict matching the heartbeat payload schema.
         """
-        return build_heartbeat_payload(
+        payload = build_heartbeat_payload(
             uptime_seconds=int(time.monotonic() - self._start_time),
             cpu_percent=self._get_cpu_percent(),
             memory_percent=self._get_memory_percent(),
@@ -104,8 +104,11 @@ class HeartbeatCollector:
             active_ws_clients=self._get_ws_client_count(),
             temperature_celsius=self._get_temperature(),
             notify_only=self._get_notify_only(),
-            services=self._get_services(),
         )
+        # Each service's record, which the wire contract's heartbeat declares
+        # beside the metrics (services, since 0.41.1).
+        payload["services"] = self._get_services()
+        return payload
 
     def _get_services(self) -> list[dict[str, str]]:
         """Each service's record (core/runtime_services.py), for one that

@@ -927,14 +927,11 @@ async def test_the_heartbeat_carries_every_record_written(state):
     assert all(s["since"] == state.get(f"system.service.{s['name']}.since") for s in payload["services"])
 
 
-def test_a_heartbeat_nobody_read_the_records_for_leaves_them_out():
-    from openavc.cloud.protocol import build_heartbeat_payload
+async def test_a_heartbeat_before_any_record_is_written_carries_an_empty_list(state):
+    from openavc.cloud.heartbeat import HeartbeatCollector
 
-    payload = build_heartbeat_payload(
-        uptime_seconds=1, cpu_percent=0.0, memory_percent=0.0, disk_percent=0.0,
-        device_count=0, devices_connected=0, devices_error=0, active_ws_clients=0,
-    )
-    assert "services" not in payload
+    payload = await HeartbeatCollector(state, _NoDevices()).collect()
+    assert payload["services"] == []
 
 
 def test_the_records_names_and_states_are_the_wire_contracts():

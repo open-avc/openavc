@@ -1176,15 +1176,19 @@ class UpdateManager:
     def _tell_checks(self, error: str) -> None:
         """A check ended with ``error`` ("" when it worked): the record
         hears it while the automatic checks run."""
-        if self._tell is not None and self.checks_automatically:
-            self._tell(RETRYING if error else RUNNING, error)
+        if self.checks_automatically:
+            self._say(RETRYING if error else RUNNING, error)
+
+    def _say(self, state: str, reason: str = "") -> None:
+        if self._tell is not None:
+            self._tell(state, reason)
 
     async def start_auto_check(self, interval_hours: int = 24) -> None:
         """Start periodic background update checks. The record reads off
         when they do not run: the product firmware carries the updates, or
         the checks are switched off."""
         if self._firmware_host:
-            self._say_off()
+            self._say(OFF)
             return
         if self._auto_check_task and not self._auto_check_task.done():
             return  # Already running
@@ -1193,7 +1197,7 @@ class UpdateManager:
         cfg = get_system_config()
         if not cfg.get("updates", "check_enabled", True):
             log.info("Automatic update checks disabled")
-            self._say_off()
+            self._say(OFF)
             return
 
         # Coerce + bound the configured interval: a string (e.g. "12" from
@@ -1225,13 +1229,8 @@ class UpdateManager:
                     log.warning("Update check failed: %s", e)
 
         self._auto_check_task = asyncio.create_task(_periodic_check())
-        if self._tell is not None:
-            self._tell(RUNNING, "")
+        self._say(RUNNING)
         log.info("Automatic update check every %d hour(s)", interval_hours)
-
-    def _say_off(self) -> None:
-        if self._tell is not None:
-            self._tell(OFF, "")
 
     async def stop_auto_check(self) -> None:
         """Stop periodic background update checks and maintenance window task."""

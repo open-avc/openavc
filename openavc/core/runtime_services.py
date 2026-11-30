@@ -448,13 +448,7 @@ class RuntimeServicesMixin:
             tunnel_handler = TunnelHandler(self.cloud_agent)
             self.cloud_agent.set_tunnel_handler(tunnel_handler)
 
-            from openavc.cloud.cert_manager import CertificateManager
-            from openavc.system_config import get_system_config
-            cert_manager = CertificateManager(
-                agent, get_system_config(), tell=self._cloud_told(agent, "cloud_certificate"),
-            )
-            cert_manager.tell_how_it_is()
-            self.cloud_agent.set_cert_manager(cert_manager)
+            self._hand_certificate_manager(agent)
 
             # So an acknowledgement lands on the panel that asked.
             self.cloud_agent.set_help_requests(self.help)
@@ -470,6 +464,19 @@ class RuntimeServicesMixin:
             self._mark("cloud_certificate", OFF)
             return self._did_not_start("cloud_agent")
         return True
+
+    def _hand_certificate_manager(self, agent: Any) -> None:
+        """Give ``agent`` the trusted certificate's manager, which tells the
+        certificate's record through the agent, starting with how it is
+        before the cloud connects."""
+        from openavc.cloud.cert_manager import CertificateManager
+        from openavc.system_config import get_system_config
+
+        cert_manager = CertificateManager(
+            agent, get_system_config(), tell=self._cloud_told(agent, "cloud_certificate"),
+        )
+        cert_manager.tell_how_it_is()
+        agent.set_cert_manager(cert_manager)
 
     def _cloud_told(self, agent: Any, name: str = "cloud_agent") -> Callable[[str, str], None]:
         """What ``agent`` (or its certificate, ``name``) tells its record
