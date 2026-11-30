@@ -24,6 +24,7 @@ import * as api from "../api/restClient";
 import type { CloudStatus, PanelDevice, TlsStatus } from "../api/restClient";
 import { panelAccess } from "./panelAccessUrls";
 import { ProjectNotices } from "./ProjectNotices";
+import { DashboardServices } from "./DashboardServices";
 import type { MonitorConfig } from "../api/types";
 import {
   ABNORMAL, NORMAL, monitorLabel, monitorReading, monitorStatus,
@@ -883,10 +884,6 @@ export function DashboardView() {
     return `${h}h ${mn}m`;
   };
 
-  const iscEnabled = isc?.enabled === true;
-  const iscPeerCount = (isc?.peers as unknown[])?.length ?? 0;
-  const iscPatternCount = (isc?.shared_state as unknown[])?.length ?? 0;
-
   const activeTriggers = macros.flatMap(m =>
     (m.triggers ?? []).filter(t => t.enabled !== false).map(t => ({
       macroName: String(m.name),
@@ -1269,21 +1266,8 @@ export function DashboardView() {
             </div>
           )}
 
-          {/* ISC Status */}
-          {iscEnabled && (
-            <div style={{ marginBottom: "var(--space-xl)" }}>
-              <h3 style={sectionTitle}>Inter-System</h3>
-              <div style={{ ...cardStyle, fontSize: "var(--font-size-sm)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
-                  <DeviceStatusDot presence="online" size={8} />
-                  <span>ISC Enabled</span>
-                </div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: "var(--space-xs)" }}>
-                  {String(iscPeerCount) + " manual peer" + (iscPeerCount !== 1 ? "s" : "") + " · " + String(iscPatternCount) + " shared pattern" + (iscPatternCount !== 1 ? "s" : "")}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* The services beside the project, Inter-System among them */}
+          <DashboardServices liveState={liveState} isc={isc} />
 
           {/* Recent Activity */}
           <div>
