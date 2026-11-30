@@ -30,6 +30,7 @@ manager's name, which is how the log view files a line as the device's.
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
 
 from openavc.core.connection_fault import (
@@ -95,7 +96,11 @@ class DeviceManualReconnectMixin:
         # Suppress auto-reconnect during intentional disconnect
         self._intentional_disconnect.add(device_id)
         try:
-            await self._disconnect_keeping_silence(driver)
+            # Reconnect is "try again" with nothing changed: a device dropped
+            # for its silence keeps its sentence if this attempt gets no
+            # answer either.
+            with contextlib.suppress(Exception):
+                await driver.disconnect_keeping_silence()
             await self._reconnect_once(device_id, driver)
             # Probed whether or not the control protocol connected, as at
             # bring-up. Stopping simulation hands a device back through here,
@@ -104,20 +109,6 @@ class DeviceManualReconnectMixin:
             self._schedule_web_ui_probe(device_id)
         finally:
             self._intentional_disconnect.discard(device_id)
-
-    @staticmethod
-    async def _disconnect_keeping_silence(driver: BaseDriver) -> None:
-        """Close the driver for Reconnect. Reconnect is "try again" with
-        nothing changed: a device dropped for its silence still stopped
-        answering if this attempt gets no answer either, so its sentence
-        outlives the disconnect, which forgets it."""
-        silence = getattr(driver, "_silence_verdict", None)
-        try:
-            await driver.disconnect()
-        except Exception:
-            pass
-        if silence is not None:
-            driver._silence_verdict = silence
 
     async def _reconnect_once(self, device_id: str, driver: BaseDriver) -> None:
         """Reconnect's one attempt, settled as every door's is: up sends the

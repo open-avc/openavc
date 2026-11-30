@@ -7,8 +7,9 @@ here, and the poll loop's failed polls and silence check
 THE transition for it, ``_drop_stopped_answering``, which records the
 verdict (``_silence_verdict``) and the mark the reconnect reads
 (``_dropped_for_silence``). The automatic reconnect
-(core/device_reconnect.py) then sets ``_hold_next_connect``, and connect()
-brings the next connection up *held*: sends, polls and probes run as usual,
+(core/device_reconnect.py) then asks ``hold_next_connect_if_silent()``, and
+connect() brings the next connection up *held*: sends, polls and probes run
+as usual,
 but ``connected`` and ``device.connected.<id>`` wait for the first poll or
 probe the device answers (``_announce_held``). Without the hold, a device
 that never answers reads connected for most of every reconnect and its card
@@ -22,6 +23,13 @@ The rules worth knowing before changing anything here:
   ends it (``_announce_held``), as do a deliberate disconnect and a
   connection that comes up unheld. A driver's own ``_force_disconnect`` is
   not a start: it is a plain drop, with a reason that lasts one attempt.
+* The hold's marks are the driver's own. Everything else asks the public
+  doors: ``held_offline`` (the connection is up but not yet announced),
+  ``silence_verdict``, ``hold_next_connect_if_silent()``,
+  ``wait_for_answer()`` and ``disconnect_keeping_silence()`` (a Reconnect
+  pressed by hand keeps the sentence, not the hold).
+  tests/test_held_connection_doors.py fails a module that reaches into
+  another object's marks.
 * Overriding ``_liveness_probe`` is the whole opt-in (``_health_enabled``).
   A driver that supplies one turns the poll loop's silence check off, so the
   probe alone decides.
@@ -36,13 +44,12 @@ The rules worth knowing before changing anything here:
 
 ``LivenessWatch`` is a mixin that ``BaseDriver`` inherits, so every name stays
 on the driver object: drivers override ``_liveness_probe``, ``_liveness_held``
-and the ``HEALTH_*`` attributes and call ``_force_disconnect``, and the
-device manager reads ``_hold_next_connect``, ``_wait_for_answer``,
-``_dropped_for_silence`` and ``_silence_verdict``. ``BaseDriver.__init__``
+and the ``HEALTH_*`` attributes, call ``_force_disconnect`` and may read
+``held_offline``, and the device manager uses the doors above. ``BaseDriver.__init__``
 calls ``_init_liveness()``. From its host this needs ``device_id``,
 ``config``, ``events``, ``_last_fault``, ``set_state()``, ``get_state()``,
-``_link_alive()``, ``_stash_fault()`` and ``_handle_transport_disconnect()``
-(BaseDriver), and ``_poll_task``, ``_io_counts()`` and
+``_link_alive()``, ``_stash_fault()``, ``disconnect()`` and
+``_handle_transport_disconnect()`` (BaseDriver), and ``_poll_task``, ``_io_counts()`` and
 ``_unread_replies_explain()`` (drivers/polling.py).
 """
 
@@ -119,8 +126,9 @@ class LivenessWatch:
         self._health_task: asyncio.Task | None = None
         self._health_failures = 0
         # `_dropped_for_silence` is the verdict that the device stopped
-        # answering, kept until an answer; the reconnect loop sets
-        # `_hold_next_connect` from it; `_held` is a connection that is up
+        # answering, kept until an answer; the reconnect loop's
+        # hold_next_connect_if_silent sets `_hold_next_connect` from it, for
+        # connect() to read once; `_held` is a connection that is up
         # but not yet announced, and `_answer_waiter` tells the reconnect
         # loop how it ended (_settle_answer).
         self._dropped_for_silence = False
@@ -440,6 +448,44 @@ class LivenessWatch:
 
     # --- The held connection ---
 
+    @property
+    def held_offline(self) -> bool:
+        """Whether this connection is up but held offline until the device
+        answers a poll or a liveness probe: the automatic reconnect after
+        the device stopped answering. A probe is given HEALTH_INTERVAL_S to
+        answer while it is, so a probe that sets a deadline of its own (an
+        HTTP request's timeout) gives it at least that."""
+        return self._held
+
+    @property
+    def silence_verdict(self) -> ConnectionFault | None:
+        """The fault this device was dropped with for not answering, kept
+        until it answers again; None when it was not."""
+        return self._silence_verdict
+
+    def hold_next_connect_if_silent(self) -> None:
+        """For the automatic reconnect, before it connects: a device dropped
+        because it stopped answering comes up held, offline until it answers
+        (connect(), _announce_held), so a device that never answers does not
+        read connected for most of every retry. Every other door's connect
+        is a fresh one, announced as soon as it is up."""
+        if self._dropped_for_silence:
+            self._hold_next_connect = True
+
+    async def disconnect_keeping_silence(self) -> None:
+        """Disconnect for a Reconnect pressed by hand: try again with nothing
+        changed. A device dropped because it stopped answering still stopped
+        answering if this attempt gets no answer either, so its sentence
+        (silence_verdict) outlives the disconnect, which forgets it, even
+        when the disconnect fails. The hold does not: the attempt is
+        announced as soon as it is up."""
+        verdict = self._silence_verdict
+        try:
+            await self.disconnect()
+        finally:
+            if verdict is not None:
+                self._silence_verdict = verdict
+
     def _settle_answer(self, answered: bool) -> None:
         """Tell a reconnect loop waiting on a held connection how it ended."""
         waiter = self._answer_waiter
@@ -477,7 +523,7 @@ class LivenessWatch:
         probing = self._health_task is not None and not self._health_task.done()
         return not (polling or probing)
 
-    async def _wait_for_answer(self) -> bool:
+    async def wait_for_answer(self) -> bool:
         """For the reconnect loop, after a connect() that was held: True once
         the device answers a poll or a liveness probe (it is announced by
         then), False when the connection closes first (a silent verdict or

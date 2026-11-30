@@ -593,16 +593,16 @@ async def test_announcing_a_held_connection_clears_the_verdict_and_says_so(caplo
 
 async def test_with_no_hold_waiting_reads_whether_the_device_is_connected() -> None:
     drv = _widget()
-    assert await drv._wait_for_answer() is False
+    assert await drv.wait_for_answer() is False
     drv.set_state("connected", True)
-    assert await drv._wait_for_answer() is True
+    assert await drv.wait_for_answer() is True
 
 
 async def test_a_held_connection_nothing_asks_is_announced_at_once() -> None:
     drv = _widget()
     drv._held = True
     drv._answer_waiter = asyncio.get_running_loop().create_future()
-    assert await drv._wait_for_answer() is True
+    assert await drv.wait_for_answer() is True
     assert drv.get_state("connected") is True
     assert drv._answer_waiter is None
 
@@ -614,7 +614,7 @@ async def test_a_held_connection_being_polled_waits_for_the_verdict() -> None:
     drv._answer_waiter = waiter
     drv._poll_task = asyncio.ensure_future(asyncio.sleep(10))
     try:
-        waiting = asyncio.ensure_future(drv._wait_for_answer())
+        waiting = asyncio.ensure_future(drv.wait_for_answer())
         await asyncio.sleep(0.01)
         assert not waiting.done()
         drv._settle_answer(False)

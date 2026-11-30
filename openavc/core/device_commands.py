@@ -255,7 +255,7 @@ class DeviceCommandsMixin:
         True while its presence word takes commands (core/device_presence.py
         ``TAKES_COMMANDS``: connected), and also while its connection is open
         but held offline until it answers a poll or a liveness probe
-        (BaseDriver._held, after the poll loop's silence check or the probe
+        (BaseDriver.held_offline, after the poll loop's silence check or the probe
         dropped it). A device that goes quiet in standby is held like that,
         and the Power On that wakes it has to reach it: refusing it there
         would leave the device off for good. The word stays ``offline`` while
@@ -265,7 +265,7 @@ class DeviceCommandsMixin:
         """
         if self.presence_of(device_id) in TAKES_COMMANDS:
             return True
-        return getattr(self._devices.get(device_id), "_held", False) is True
+        return getattr(self._devices.get(device_id), "held_offline", False) is True
 
     def command_goes_out(self, device_id: str, command: str) -> bool:
         """Whether this command sent to this device now would go out.

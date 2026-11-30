@@ -41,6 +41,11 @@ class Hardware:
         self.disconnects += 1
         self.state.set(f"device.{self.ident}.connected", False)
 
+    async def disconnect_keeping_silence(self):
+        """Reconnect's close (BaseDriver's door); nothing was dropped for
+        silence here, so it is the plain disconnect."""
+        await self.disconnect()
+
     async def send_command(self, *args):
         self.writes += 1
 

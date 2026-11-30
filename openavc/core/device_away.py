@@ -130,7 +130,7 @@ def _kept_silence_verdict(fault: ConnectionFault, driver: Any) -> ConnectionFaul
     which is wrong advice for a device that was working."""
     if fault.code != NO_RESPONSE or driver is None:
         return fault
-    return getattr(driver, "_silence_verdict", None) or fault
+    return getattr(driver, "silence_verdict", None) or fault
 
 
 def connection_descriptor(driver: BaseDriver) -> tuple[str, Any, str]:

@@ -677,12 +677,11 @@ class DeviceReconnectMixin:
         # re-announcing it at every reconnect made its card read connected for
         # most of each retry and fired its Connected/Disconnected triggers
         # every cycle. The link still opens, polls and probes as usual.
-        if getattr(driver, "_dropped_for_silence", False) is True:
-            driver._hold_next_connect = True
+        driver.hold_next_connect_if_silent()
         await self._connect_driver(device_id, driver)
         # Closed again before answering, when held: the driver kept why
         # (another silent verdict, or the link failing).
-        held = getattr(driver, "_held", False) is True
+        held = getattr(driver, "held_offline", False) is True
         closed = held and not await self._held_connection_answered(device_id, driver, run)
         settled = await self._settle_attempt(
             device_id, driver, RETRY, Attempt(closed=closed, run=run),
@@ -705,4 +704,4 @@ class DeviceReconnectMixin:
             self._set_offline_reason(
                 device_id, driver, fault=held_connection_fault(),
             )
-        return await driver._wait_for_answer()
+        return await driver.wait_for_answer()

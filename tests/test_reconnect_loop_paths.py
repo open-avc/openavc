@@ -265,7 +265,7 @@ class _HeldThenClosed(_AcmeDriver):
         self.connect_attempts += 1
         self._held = True
 
-    async def _wait_for_answer(self) -> bool:
+    async def wait_for_answer(self) -> bool:
         self._held = False
         self._last_fault = self.closed_with
         return False
