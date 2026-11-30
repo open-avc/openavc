@@ -21,6 +21,7 @@ import struct
 from collections.abc import Coroutine
 from typing import Any
 
+from openavc.core.supervision import Fault, Schedule, Supervisor
 from openavc.discovery.mdns_scanner import (
     DNS_CLASS_IN,
     DNS_TYPE_A,
@@ -61,10 +62,11 @@ QUERY_ANSWER_INTERVAL = 1.0  # seconds
 # Default TTL for mDNS records (75 minutes)
 DEFAULT_TTL = 4500
 
-# Backoff schedule when the advertiser can't start (no network yet — e.g.
-# WiFi associates after boot). After the last entry, keep retrying at the
-# final interval forever; the network may appear minutes later.
-RETRY_DELAYS = (5.0, 10.0, 20.0, 40.0, 60.0)
+# The wait before the advertiser tries to start again when it could not (no
+# network yet — WiFi often associates after boot), core/supervision.py's: 5 s,
+# doubling to 60 s, then every 60 s forever, since the network may appear
+# minutes later. No jitter: nothing but this computer waits on it.
+RETRY = Schedule(first=5, factor=2, cap=60)
 
 
 # --- Helpers ---
@@ -362,17 +364,23 @@ class MDNSAdvertiser:
         self._retry_task.add_done_callback(self._on_task_done)
 
     async def _try_start(self) -> bool:
-        """One startup attempt. Returns False on environment failure."""
+        """One startup attempt. False when it did not start, whatever the
+        reason, with any socket it opened closed again: the retry goes on."""
         try:
-            self._hostname = _sanitize_hostname(socket.gethostname())
-            self._sock, self._joined_ips = _create_advertiser_socket(self._interface_ips)
+            await self._open_and_announce()
         except OSError as exc:
-            log.warning(
-                "mDNS advertiser: cannot start yet (%s) — will retry", exc,
-            )
-            self._sock = None
-            return False
+            log.warning("mDNS advertiser: cannot start yet (%s) — will retry", exc)
+        except Exception:
+            log.exception("mDNS advertiser: could not start — will retry")
+        else:
+            return True
+        self._close_socket()
+        return False
 
+    async def _open_and_announce(self) -> None:
+        """Open the socket, announce, and start the responder."""
+        self._hostname = _sanitize_hostname(socket.gethostname())
+        self._sock, self._joined_ips = _create_advertiser_socket(self._interface_ips)
         if self._joined_ips and self._joined_ips[0] != ANY_INTERFACE:
             self._local_ip = self._joined_ips[0]
         else:
@@ -396,18 +404,18 @@ class MDNSAdvertiser:
             self._service_port,
             "https" if self._tls_enabled else "http",
         )
-        return True
 
     async def _retry_loop(self) -> None:
-        """Keep retrying startup with backoff until the network appears."""
-        attempt = 0
+        """Try to start again on a supervisor until it does: every failure
+        is waited out (the default fault class), never given up on."""
+        supervisor = Supervisor(RETRY)
         while self._running:
-            delay = RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)]
-            attempt += 1
-            await asyncio.sleep(delay)
+            # The try before this one (start's, or the last here) failed.
+            await asyncio.sleep(supervisor.failed(Fault.TRANSIENT))
             if not self._running:
                 return
             if await self._try_start():
+                supervisor.succeeded()
                 return
 
     async def stop(self) -> None:
@@ -447,15 +455,16 @@ class MDNSAdvertiser:
             await asyncio.gather(*self._announce_tasks, return_exceptions=True)
             self._announce_tasks.clear()
 
-        # Close socket
+        self._close_socket()
+        log.info("mDNS: Stopped advertising")
+
+    def _close_socket(self) -> None:
         if self._sock:
             try:
                 self._sock.close()
             except OSError:
                 pass
             self._sock = None
-
-        log.info("mDNS: Stopped advertising")
 
     def update_name(self, new_name: str) -> None:
         """Update the advertised instance name (e.g., after project rename)."""

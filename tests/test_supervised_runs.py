@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import random
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -434,3 +435,104 @@ async def test_a_session_without_trusted_certificates_is_the_supervisors_give_up
         assert manager._supervisor.given_up is False
     finally:
         await manager.stop()
+
+
+# --- The network announcement's start ----------------------------------------
+
+
+def _tries(monkeypatch, steps: list[Any]) -> list[Any]:
+    """The advertiser's socket opens take ``steps`` in turn: an exception a
+    try raises, or the socket it gets. The list left is returned."""
+    from openavc.discovery import mdns_advertiser
+
+    def create(interface_ips=None):
+        step = steps.pop(0) if steps else OSError("no network yet")
+        if isinstance(step, BaseException):
+            raise step
+        return step, ["10.0.0.5"]
+
+    monkeypatch.setattr(mdns_advertiser, "_create_advertiser_socket", create)
+    return steps
+
+
+def _advertiser(monkeypatch):
+    """An advertiser whose announcing and responder do nothing."""
+    from openavc.discovery import mdns_advertiser
+    from openavc.discovery.mdns_advertiser import MDNSAdvertiser
+
+    monkeypatch.setattr(mdns_advertiser, "ANNOUNCEMENT_INTERVAL", 0)
+    adv = MDNSAdvertiser("Acme Room", "instance-id", 8080, "1.0")
+    adv._send_announcement = AsyncMock()
+    adv._send_goodbye = AsyncMock()
+    adv._responder_loop = AsyncMock()
+    return adv
+
+
+async def _until_started(adv) -> None:
+    for _ in range(200):
+        if adv._sock is not None:
+            return
+        await asyncio.sleep(0.005)
+    raise AssertionError("the advertiser never started")
+
+
+def test_the_announcement_waits_are_todays():
+    """5 s, doubling to 60 s, then every 60 s: no jitter, since nothing but
+    this computer waits on its network coming up."""
+    from openavc.discovery.mdns_advertiser import RETRY
+
+    assert [RETRY.wait(i) for i in range(7)] == [5, 10, 20, 40, 60, 60, 60]
+
+
+async def test_an_unexpected_error_on_the_first_try_leaves_the_retry_running(monkeypatch):
+    """start() never raises: any failure of its first try goes to the retry."""
+    from openavc.core.supervision import Schedule
+    from openavc.discovery import mdns_advertiser
+
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=0.01))
+    adv = _advertiser(monkeypatch)
+    sock = MagicMock()
+    pending = _tries(monkeypatch, [ValueError("a name the encoder refused"), sock])
+    await adv.start()
+    await _until_started(adv)
+    assert adv._sock is sock
+    assert pending == []
+    await adv.stop()
+
+
+async def test_an_unexpected_error_on_a_retry_leaves_the_retry_running(monkeypatch):
+    from openavc.core.supervision import Schedule
+    from openavc.discovery import mdns_advertiser
+
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=0.01))
+    adv = _advertiser(monkeypatch)
+    sock = MagicMock()
+    pending = _tries(monkeypatch, [
+        OSError("no network yet"), RuntimeError("acme adapter vanished"), sock,
+    ])
+    await adv.start()
+    await _until_started(adv)
+    assert adv._sock is sock
+    assert pending == []
+    await adv.stop()
+
+
+async def test_a_try_that_failed_after_opening_its_socket_closes_it(monkeypatch):
+    from openavc.core.supervision import Schedule
+    from openavc.discovery import mdns_advertiser
+
+    monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=30))
+    adv = _advertiser(monkeypatch)
+    sock = MagicMock()
+    _tries(monkeypatch, [sock])
+
+    async def announce() -> None:
+        raise ValueError("a record the encoder refused")
+
+    adv._send_announcement = announce
+    await adv.start()
+    assert adv._sock is None
+    sock.close.assert_called_once()
+    assert adv._retry_task is not None and not adv._retry_task.done()
+    await adv.stop()
+

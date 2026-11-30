@@ -14,6 +14,7 @@ import socket
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
+from openavc.core.supervision import Schedule
 from openavc.discovery import amx_ddp_scanner, mdns_advertiser, mdns_scanner
 from openavc.discovery.mdns_advertiser import MDNSAdvertiser
 from openavc.discovery.mdns_scanner import MDNSScanner
@@ -246,7 +247,7 @@ class TestAdvertiserResilience:
             return mock_sock, ["10.0.0.5"]
 
         monkeypatch.setattr(mdns_advertiser, "_create_advertiser_socket", fake_create)
-        monkeypatch.setattr(mdns_advertiser, "RETRY_DELAYS", (0.01,))
+        monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=0.01))
         monkeypatch.setattr(mdns_advertiser, "ANNOUNCEMENT_INTERVAL", 0)
 
         adv = MDNSAdvertiser("Test", "instance-id", 8080, "1.0")
@@ -273,7 +274,7 @@ class TestAdvertiserResilience:
             raise OSError("still no network")
 
         monkeypatch.setattr(mdns_advertiser, "_create_advertiser_socket", boom)
-        monkeypatch.setattr(mdns_advertiser, "RETRY_DELAYS", (30.0,))
+        monkeypatch.setattr(mdns_advertiser, "RETRY", Schedule(first=30.0))
 
         adv = MDNSAdvertiser("Test", "instance-id", 8080, "1.0")
         await adv.start()

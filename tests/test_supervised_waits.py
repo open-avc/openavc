@@ -286,6 +286,35 @@ async def test_the_certificate_retry_waits_the_supervisor_schedule(monkeypatch, 
         await manager.stop()
 
 
+# --- The network announcement's start retry ----------------------------------
+
+
+async def test_the_announcement_start_retry_waits_the_supervisor_schedule(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from openavc.discovery import mdns_advertiser
+    from openavc.discovery.mdns_advertiser import MDNSAdvertiser
+
+    def no_network(interface_ips=None):
+        raise OSError("no network yet")
+
+    adv = MDNSAdvertiser("Acme Room", "instance-id", 8080, "1.0")
+    adv._send_goodbye = AsyncMock()
+    waits: list[float] = []
+
+    def stop() -> None:
+        adv._running = False
+
+    monkeypatch.setattr(mdns_advertiser, "_create_advertiser_socket", no_network)
+    monkeypatch.setattr(mdns_advertiser, "RETRY", ODD)
+    monkeypatch.setattr(
+        mdns_advertiser, "asyncio", _Asyncio(sleep=_recording_sleep(waits, 4, stop)),
+    )
+    await adv.start()
+    await asyncio.wait_for(adv._retry_task, timeout=5)
+    assert waits == ODD_WAITS
+
+
 # --- A filled-in setting's save ---------------------------------------------
 
 
