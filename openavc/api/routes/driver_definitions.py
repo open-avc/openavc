@@ -201,6 +201,7 @@ async def validate_driver_definition_draft(
     """
     from openavc.drivers.driver_file_name import keeps_installed_id
     from openavc.drivers.driver_loader import validate_driver_issues
+    from openavc.drivers.unjudged_placeholders import unjudged_placeholder_issues
 
     if not isinstance(body, dict):
         return {
@@ -224,7 +225,9 @@ async def validate_driver_definition_draft(
     issues = validate_driver_issues(
         draft, strict=True, keeps_id=keeps_installed_id(_get_driver_dirs(), draft.get("id"))
     )
-    return {"issues": issues + _missing_companion_issues(draft)}
+    return {
+        "issues": issues + unjudged_placeholder_issues(draft) + _missing_companion_issues(draft)
+    }
 
 
 @router.post("/driver-definitions/parse")

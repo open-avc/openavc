@@ -8,13 +8,13 @@ import type { DriverValidationIssue } from "../../api/driverClient";
 // registry (types.gen.ts).
 import {
   CHILD_RESERVED_PROPS,
+  CONNECTION_FIELDS,
   DISALLOWED_OPEN_PORTS,
   SEND_FORM_ORIGINS,
   SEND_FORMS,
 } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { isSecretSetting } from "../shared/secretSetting";
-import { oscArgsAsText } from "./fieldText";
 import { hiddenVisibilityIssues } from "./actionsEditorHelpers";
 
 // Re-exported for the Discovery editor, which shows the rule inline at
@@ -70,24 +70,22 @@ export interface ValidationIssue {
   param?: string;
 }
 
-/** Built-in transport config keys that the runtime injects automatically. */
-const BASELINE_CONFIG_KEYS = new Set([
-  "host",
-  "port",
-  "baudrate",
-  "parity",
-  "bytesize",
-  "stopbits",
-  "poll_interval",
-  "inter_command_delay",
-  "username",
-  "password",
-  "timeout",
-  "token",
-  "api_key",
-]);
-
 const PLACEHOLDER_RE = /\{(\w+)\}/g;
+
+/** The names a device's running config holds besides its driver's computed
+ *  fields: the config fields the driver declares and the connection fields a
+ *  project keeps in its connections table (CONNECTION_FIELDS), which the
+ *  platform layers over them before the computed fields are worked out
+ *  (core/device_config.py). A computed field's template and a link or web
+ *  interface URL are filled from these. A command's placeholders are not:
+ *  the platform judges those (POST /api/driver-definitions/validate). */
+function configuredNames(draft: DriverDefinition): Set<string> {
+  return new Set([
+    ...Object.keys(draft.config_schema ?? {}),
+    ...Object.keys(draft.default_config ?? {}),
+    ...CONNECTION_FIELDS,
+  ]);
+}
 
 // ── Transport ↔ command-shape routing ──────────────────────────────────
 // The runtime routes each command/setting-write by the fields it fills, not
@@ -564,43 +562,9 @@ export function validateDriver(
     }
   }
 
-  // Substitutable config tokens mirror the runtime's config dict: declared
-  // schema fields, default_config-only keys, computed (config_derived)
-  // values, and the baseline transport keys the runtime injects.
-  const configKeys = new Set([
-    ...Object.keys(draft.config_schema ?? {}),
-    ...Object.keys(draft.default_config ?? {}),
-    ...Object.keys(draft.config_derived ?? {}),
-    ...BASELINE_CONFIG_KEYS,
-  ]);
-
+  // A command's placeholders are the platform's to judge, a command with no
+  // params included (its warning comes back from the validate route).
   for (const [cmdName, cmd] of Object.entries(draft.commands ?? {})) {
-    const declaredParams = new Set(Object.keys(cmd.params ?? {}));
-
-    // An undeclared {token} leaves a literal "{token}" on the wire. Once a
-    // command declares params, the server's rule checks every template it
-    // sends (send, path, body, address, headers, query parameters and OSC
-    // arguments) and refuses the save; a command with no params is checked
-    // here, whole.
-    const seen = new Set<string>();
-    const wires = declaredParams.size > 0 ? [] : collectWireStrings(cmd);
-    for (const wire of wires) {
-      let m: RegExpExecArray | null;
-      const re = new RegExp(PLACEHOLDER_RE.source, "g");
-      while ((m = re.exec(wire))) {
-        const token = m[1];
-        if (seen.has(token)) continue;
-        seen.add(token);
-        if (declaredParams.has(token) || configKeys.has(token)) continue;
-        issues.push({
-          severity: "warning",
-          section: "behavior",
-          command: cmdName,
-          message: `Command "${cmdName}" references {${token}} but no parameter or config field of that name is declared.`,
-        });
-      }
-    }
-
     const { route, stray } = strayWireFields(
       cmd as unknown as Record<string, unknown>,
     );
@@ -651,20 +615,14 @@ export function validateDriver(
 
   // Computed config values: an unknown {token} makes the value always empty
   // (derive_config treats a missing field as ""), and a name that collides
-  // with a declared config field silently replaces the configured one.
+  // with a config field or a connection field silently replaces the
+  // configured one.
   const derived = draft.config_derived;
   if (derived && typeof derived === "object" && !Array.isArray(derived)) {
-    const declared = new Set([
-      ...Object.keys(draft.config_schema ?? {}),
-      ...Object.keys(draft.default_config ?? {}),
-    ]);
-    const tokenKeys = new Set([
-      ...declared,
-      ...BASELINE_CONFIG_KEYS,
-      ...Object.keys(derived),
-    ]);
+    const configured = configuredNames(draft);
+    const tokenKeys = new Set([...configured, ...Object.keys(derived)]);
     for (const [name, template] of Object.entries(derived)) {
-      if (declared.has(name) || BASELINE_CONFIG_KEYS.has(name)) {
+      if (configured.has(name)) {
         issues.push({
           severity: "warning",
           section: "connection",
@@ -704,9 +662,13 @@ export function validateDriver(
     });
   }
 
-  // Link URLs and the web_ui template substitute {host}, {port} and declared
-  // config fields; an unknown token is left verbatim in the opened URL.
-  const urlKeys = new Set([...configKeys]);
+  // Link URLs and the web_ui template are filled from the running driver's
+  // config ({host}, {port} and declared config fields among it; actions.py
+  // _substitute_url); an unknown token is left verbatim in the opened URL.
+  const urlKeys = new Set([
+    ...configuredNames(draft),
+    ...Object.keys(draft.config_derived ?? {}),
+  ]);
   const checkUrlTemplate = (
     where: string,
     field: string,
@@ -781,32 +743,6 @@ export function validateDriverSafely(
       },
     ];
   }
-}
-
-/** Concatenate every wire-format field that supports {placeholders}. */
-function collectWireStrings(cmd: DriverCommandDef): string[] {
-  const out: string[] = [];
-  const push = (s: string | undefined | null) => {
-    if (s) out.push(s);
-  };
-  push(cmd.send);
-  push(cmd.path);
-  push(cmd.body);
-  push(cmd.address);
-  if (cmd.headers) {
-    for (const [k, v] of Object.entries(cmd.headers)) {
-      out.push(`${k}: ${v}`);
-    }
-  }
-  if (cmd.query_params) {
-    for (const [k, v] of Object.entries(cmd.query_params)) {
-      out.push(`${k}=${v}`);
-    }
-  }
-  for (const a of oscArgsAsText(cmd.args)) {
-    if (a.value) out.push(a.value);
-  }
-  return out;
 }
 
 /** Filter helpers used by editors and tab badges. */

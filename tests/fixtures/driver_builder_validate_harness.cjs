@@ -494,8 +494,9 @@ const errorsOf = (issues) => issues.filter((i) => i.severity === "error");
   };
 }
 {
-  // Valid templates: config_schema keys, default_config keys, baseline
-  // injected keys, earlier computed names, and {name:format} specs all count.
+  // Valid templates: config_schema keys, default_config keys, connection
+  // fields (CONNECTION_FIELDS), earlier computed names, and {name:format}
+  // specs all count.
   const issues = validate(
     baseDraft("tcp", {}, {
       config_schema: { workspace_id: { type: "string", label: "Workspace" } },
@@ -533,11 +534,10 @@ const errorsOf = (issues) => issues.filter((i) => i.severity === "error");
   };
 }
 {
-  // An undeclared {token} in a command leaves a literal "{token}" on the
-  // wire; a declared param or config field (including a computed one) is
-  // fine. A command that declares params is the server's to refuse (its
-  // send string is checked there), so the Builder adds nothing for it and
-  // warns only for a command with no params.
+  // A command's placeholders are the platform's to judge: the checker
+  // refuses one a command with params cannot fill, and the validate route
+  // warns about one a command with no params names (unjudged_placeholders),
+  // so the Builder adds nothing of its own for either.
   const issues = validate(
     baseDraft(
       "tcp",
@@ -559,11 +559,8 @@ const errorsOf = (issues) => issues.filter((i) => i.severity === "error");
     ),
   );
   const hits = issues.filter((i) => /references \{/.test(i.message));
-  results.command_unknown_placeholder_warning = {
-    pass:
-      hits.length === 1 &&
-      hits[0].severity === "warning" &&
-      /\{typo\}/.test(hits[0].message),
+  results.command_placeholders_are_the_platforms = {
+    pass: hits.length === 0,
     detail: hits,
   };
 }

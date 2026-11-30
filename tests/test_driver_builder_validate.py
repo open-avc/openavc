@@ -122,7 +122,7 @@ SCENARIOS = [
     "config_derived_valid_ok",
     "ir_codes_non_bridge_warning",
     "ir_bridge_driver_ok",
-    "command_unknown_placeholder_warning",
+    "command_placeholders_are_the_platforms",
     "link_url_unknown_placeholder_warning",
     "child_entity_advice_warnings",
     "full_featured_driver_no_issues",
