@@ -65,9 +65,20 @@ _TRIAL_PREFIX = "_openavc_driver_validate_"
 _RETIRED_ROOTS = ("server", "simulator")
 
 
+_MODULE_PREFIX = "openavc_driver_"
+
+
 def module_name(filepath: Path) -> str:
     """The name a driver file is imported under."""
-    return f"openavc_driver_{filepath.stem}"
+    return f"{_MODULE_PREFIX}{filepath.stem}"
+
+
+def forget_class_module(driver_class: type | None) -> None:
+    """Drop the module a Python driver class was imported from, once the
+    class serves nothing. A class built from a definition has none."""
+    name = getattr(driver_class, "__module__", "")
+    if name.startswith(_MODULE_PREFIX):
+        sys.modules.pop(name, None)
 
 
 def imported_from(driver_class: type, filepath: Path) -> bool:

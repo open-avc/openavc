@@ -3,7 +3,8 @@ Driver class registry — the process-wide map of driver id to driver class.
 
 Every driver the server knows about lands here: built-in ``.avcdriver``
 definitions, community drivers installed into ``driver_repo/``, Python
-drivers, and drivers created live in the Programmer IDE. ``driver_loader``
+drivers, drivers created live in the Programmer IDE, and the drivers that
+come with an installed plugin (``plugin_drivers``). ``driver_loader``
 fills it; everything else reads it — device instantiation, config
 resolution, the REST driver list, discovery hints, the cloud AI tools, and
 the project's driver-dependency scan.
@@ -43,9 +44,53 @@ def is_reserved_driver(driver_id):
 
 
 def require_mutable_driver(driver_id):
+    """Refuse a change to a driver no door may replace or remove on its own:
+    one the manufacturer installed, or one that comes with a plugin."""
     if is_reserved_driver(driver_id):
         from openavc.core.installed_equipment import InstalledEquipmentError
         raise InstalledEquipmentError("This integration is installed by the manufacturer and cannot be replaced or uninstalled.")
+    if driver_id in _PLUGIN_DRIVERS:
+        from openavc.core.installed_equipment import InstalledEquipmentError
+        from openavc.drivers.plugin_drivers import part_of_its_plugin
+
+        raise InstalledEquipmentError(part_of_its_plugin(driver_id))
+
+
+# The drivers that come with plugins (drivers/plugin_drivers.py fills it):
+# driver id -> the plugin's id.
+_PLUGIN_DRIVERS: dict[str, str] = {}
+
+
+def register_plugin_driver(driver_class: type[BaseDriver], plugin_id: str) -> None:
+    """Register a driver that comes with a plugin. It serves its id like any
+    other driver, and every door that would replace or remove it on its own
+    is refused (``require_mutable_driver``) until its plugin lets it go
+    (``unregister_plugin_drivers``)."""
+    driver_id = driver_class.DRIVER_INFO["id"]
+    _DRIVER_REGISTRY[driver_id] = driver_class
+    _PLUGIN_DRIVERS[driver_id] = plugin_id
+    log.debug(f"Registered driver: {driver_id} (plugin {plugin_id})")
+
+
+def unregister_plugin_drivers(plugin_id: str) -> list[str]:
+    """Drop every driver that came with ``plugin_id``; their ids, in the
+    order they were registered."""
+    driver_ids = plugin_driver_ids(plugin_id)
+    for driver_id in driver_ids:
+        del _PLUGIN_DRIVERS[driver_id]
+        _DRIVER_REGISTRY.pop(driver_id, None)
+        log.info(f"Unregistered driver: {driver_id}")
+    return driver_ids
+
+
+def plugin_driver_ids(plugin_id: str) -> list[str]:
+    """The ids of the drivers that came with ``plugin_id``."""
+    return [driver_id for driver_id, owner in _PLUGIN_DRIVERS.items() if owner == plugin_id]
+
+
+def plugin_carrying(driver_id: str) -> str | None:
+    """The id of the plugin ``driver_id`` came with, or None."""
+    return _PLUGIN_DRIVERS.get(driver_id)
 
 
 def register_driver(driver_class: type[BaseDriver]) -> None:
@@ -266,6 +311,17 @@ def list_registered_drivers() -> list[dict[str, Any]]:
             "quick_actions": driver_class.DRIVER_INFO.get("quick_actions", []),
             "child_entity_types": driver_class.DRIVER_INFO.get("child_entity_types", {}),
             "manufacturer_installed": is_reserved_driver(driver_class.DRIVER_INFO.get("id", "")),
+            # The plugin the driver came with (``id`` and ``name``), else None.
+            "plugin": _carrying_plugin(driver_class.DRIVER_INFO.get("id", "")),
         }
         for driver_class in _DRIVER_REGISTRY.values()
     ]
+
+
+def _carrying_plugin(driver_id: str) -> dict[str, str] | None:
+    """The plugin ``driver_id`` came with, as a listing names it, or None."""
+    if driver_id not in _PLUGIN_DRIVERS:
+        return None
+    from openavc.drivers.plugin_drivers import plugin_of
+
+    return plugin_of(driver_id)

@@ -106,6 +106,7 @@ from openavc.core.project_update import MigrationNotes
 from openavc.core.saved_values import refuse_new_words
 from openavc.core.typed_fields import trim_device_settings
 from openavc.ui.page_edits import refuse_issues_an_edit_makes
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.core.engine")
@@ -320,6 +321,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin):
         # the changes waiting for the lock and the task that flushes them.
         self._bookkeeping_queue: list[_Queued] = []
         self._bookkeeping_task: asyncio.Task | None = None
+        # The edits made inside another change, each waiting in a task of
+        # its own to be applied after it (apply_or_defer_project_edit).
+        self._deferred_edits: set[asyncio.Task] = set()
 
     @contextmanager
     def _running_hooks(self):
@@ -476,6 +480,31 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin):
         """
         async with self._lock_for_a_change():
             return await self._change_locked(mutate, reconcile=True, files=files)
+
+    async def apply_or_defer_project_edit(self, mutate, *, failed: str) -> None:
+        """:meth:`apply_project_edit` from code that may be running inside a
+        change that holds the reload lock (a plugin hook or an event handler
+        that change awaits, where waiting for the lock would wait for
+        itself).
+
+        Inside one (:meth:`_running_hooks`), the edit is applied right after
+        it, in a task of its own, against the project current then: a
+        refusal or a failure is logged as ``failed``, and an edit still
+        waiting once the engine is stopping is dropped. Otherwise it is
+        applied before this returns, raising what the door raises.
+        """
+        if not self._hook_runs:
+            await self.apply_project_edit(mutate)
+            return
+        task = in_background(self._apply_deferred_edit(mutate), log, failed)
+        self._deferred_edits.add(task)
+        task.add_done_callback(self._deferred_edits.discard)
+
+    async def _apply_deferred_edit(self, mutate) -> None:
+        """An edit made inside another change, applied once that one is done."""
+        async with self._lock_for_a_change():
+            if not self.stopping:
+                await self._change_locked(mutate, reconcile=True)
 
     async def _change_locked(
         self, mutate, *, reconcile: bool, files: ChangeFiles | None = None,

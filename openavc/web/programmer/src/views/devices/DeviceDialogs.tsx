@@ -11,6 +11,7 @@ import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION
 import { parseApiError } from "../../api/errors";
 import { booleanWord } from "../../components/shared/booleanWords";
 import { matchesSearch } from "../../components/shared/searchWords";
+import { PluginTag } from "../../components/shared/PartOfPlugin";
 import { dialsAnAddress } from "../../components/shared/transportTraits";
 import { LineSettingSelect } from "../../components/shared/LineSettingSelect";
 import { SERIAL_LINE_SETTINGS, type SerialLineKey } from "../../api/types.gen";
@@ -958,9 +959,12 @@ function DriverSearchSelect({
                   onMouseLeave={(e) => (e.currentTarget.style.background = d.id === value ? "var(--accent-dim)" : "transparent")}
                 >
                   <span>{d.name || d.id}</span>
-                  {d.manufacturer && (
-                    <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{d.manufacturer}</span>
-                  )}
+                  <span style={{ display: "flex", gap: "var(--space-sm)" }}>
+                    {d.manufacturer && (
+                      <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{d.manufacturer}</span>
+                    )}
+                    {d.plugin && <PluginTag plugin={d.plugin} />}
+                  </span>
                 </div>
               ))}
             </div>

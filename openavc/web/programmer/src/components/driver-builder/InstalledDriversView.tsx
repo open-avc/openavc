@@ -7,6 +7,7 @@ import { useConnectionStore } from "../../store/connectionStore";
 import { parseApiError } from "../../api/errors";
 import { InlineError } from "../shared/InlineError";
 import { DriverInUseNotice } from "../shared/DriverInUseNotice";
+import { PartOfPlugin } from "../shared/PartOfPlugin";
 import { devicesOnDriver, openDevice, type DeviceOnDriver } from "../shared/driverInUse";
 import {
   driverUpdates,
@@ -518,6 +519,7 @@ export function DriverDetailPanel({
               </button>
             )
           )}
+          {driver.plugin && <PartOfPlugin plugin={driver.plugin} />}
         </div>
         <div
           style={{

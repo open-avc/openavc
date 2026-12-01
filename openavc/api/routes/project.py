@@ -32,6 +32,7 @@ from openavc.core.device_config import resolve_device_config
 from openavc.core.engine import ProjectRevisionConflictError
 from openavc.core.project_loader import ProjectConfig
 from openavc.drivers.child_ids import child_display_name
+from openavc.drivers import plugin_drivers
 from openavc.drivers.driver_change import announce, changed, holding
 from openavc.ui.matrix_inference import propose_matrices
 from openavc.ui.matrix_model import resolve_matrix_config
@@ -812,6 +813,7 @@ async def import_library_project(request: Request) -> dict[str, Any]:
         result = _import_into_library(content, filename, override_id)
         if result.get("installed_drivers"):
             await changed(*result["installed_drivers"])
+        await plugin_drivers.follow_plugins(result.get("installed_plugins", []))
 
     return {
         "status": "imported",
@@ -929,6 +931,7 @@ async def _follow_bundled_drivers(opened: Any) -> None:
     installed = opened.installs.installed_drivers
     if installed:
         await changed(*installed)
+    await plugin_drivers.follow_plugins(opened.installs.installed_plugins)
 
 
 @router.post("/project/create-blank")

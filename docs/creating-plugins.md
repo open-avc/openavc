@@ -302,6 +302,39 @@ All interaction with the panel goes through the postMessage API. This prevents a
 
 ---
 
+## Including a Driver in a Plugin
+
+A plugin whose controls belong on a device can include the driver for that device. Put the driver file in a `drivers` folder inside the plugin:
+
+```
+my_plugin/
+├── my_plugin_plugin.py
+└── drivers/
+    └── my_plugin_gateway.avcdriver
+```
+
+Every `.avcdriver` file and Python driver in that folder is installed with the plugin. Each is written as any other driver is (see [Creating Drivers](creating-drivers.md)), and shows in Add Device and in Driver Library > Installed as **Part of the My Plugin plugin**. It is updated and uninstalled with the plugin, never on its own, and the plugin can't be uninstalled while a device in the project uses it.
+
+To add a device of one of those drivers to the project, call `api.add_device()` with the driver's ID, the new device's ID, its name and its settings:
+
+```python
+await self.api.add_device(
+    "my_plugin_gateway", "lighting_gateway", "Lighting Gateway", {"host": "127.0.0.1", "port": 9000},
+)
+```
+
+The settings are the ones Add Device would save. From then on it is an ordinary device: the integrator binds controls to it, renames it, edits it and can delete it. Three rules:
+
+- A plugin adds a device only of a driver in its own `drivers` folder. Any other driver ID raises `PluginPermissionError`.
+- A device ID already in the project raises `ValueError`. Called from `start()`, the device is added as soon as the plugin has started, and a refusal goes to the Log.
+- Give each driver an ID no other driver has. A driver whose ID is already on the system is not loaded, and the Log says so.
+
+A driver file can't import the plugin's own modules. It reaches the plugin the way it would reach any equipment, for example a TCP port the plugin listens on at `127.0.0.1`.
+
+Both are new in releases after OpenAVC 0.41.0. An earlier release ignores the `drivers` folder and has no `api.add_device()`.
+
+---
+
 ## Connecting to Devices on the Network
 
 On a computer connected to more than one network, Settings > Network > **Reach devices through** can send all device traffic out through one adapter. A connection your plugin opens to AV equipment follows it by asking `api.local_address(host)` and binding to the answer:

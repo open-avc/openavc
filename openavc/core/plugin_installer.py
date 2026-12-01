@@ -60,6 +60,7 @@ from openavc.core.system_plugins import (
     part_of_system,
     refuse_from_catalog,
 )
+from openavc.drivers import plugin_drivers
 from openavc.system_config import PLUGIN_DATA_DIR, PLUGIN_REPO_DIR
 from openavc.utils.community_integrity import (
     PLUGINS_OWNER_REPO,
@@ -292,7 +293,9 @@ async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     _validate_plugin_id(plugin_id)
     refuse_from_catalog(plugin_id)
     async with _get_plugin_lock(plugin_id):
-        return await _do_install(plugin_id, file_url)
+        result = await _do_install(plugin_id, file_url)
+        await plugin_drivers.follow(*plugin_drivers.drivers_of(plugin_id))
+        return result
 
 
 async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
@@ -393,6 +396,7 @@ async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
     except Exception:  # Catch-all: ensures cleanup of partial install before re-raising
         if plugin_dir.exists():
             shutil.rmtree(plugin_dir, ignore_errors=True)
+        plugin_drivers.release(plugin_id)
         raise
 
 
@@ -601,6 +605,11 @@ def _register_installed_plugin(plugin_id: str, plugin_dir: Path) -> str | None:
     (core/plugin_import.py, shared with the startup scan), so a multi-file
     plugin's helper modules import via relative imports and can't collide with
     another plugin's same-named helpers in sys.modules.
+
+    The drivers in its ``drivers`` folder are registered with it
+    (drivers/plugin_drivers.py), whether or not its class loads, as a start
+    registers them; the door that called says so afterwards
+    (``plugin_drivers.follow``).
     """
     try:
         _clear_installed_bytecode(plugin_dir)
@@ -609,6 +618,7 @@ def _register_installed_plugin(plugin_id: str, plugin_dir: Path) -> str | None:
     # Refresh the whole package before loading the new entry and its helpers.
     purge_plugin_modules(f"plugin_{plugin_dir.name}")
     add_deps_to_import_path(PLUGIN_REPO_DIR / ".deps")
+    plugin_drivers.load(plugin_id, plugin_dir)
 
     # The files the loader tries at start, in its order, each once.
     candidates = candidate_files(plugin_dir)
@@ -661,15 +671,15 @@ def uninstall_refusal(plugin_id: str, project_plugins: dict | None = None) -> st
     if is_part_of_system(plugin_id):
         return CANNOT_UNINSTALL
     entry = (project_plugins or {}).get(plugin_id)
-    if entry is None:
-        return None
-    enabled = entry.enabled if hasattr(entry, "enabled") else entry.get("enabled", False)
-    if enabled:
-        return (
-            f"Plugin '{plugin_id}' is currently enabled in the project. "
-            f"Disable it before uninstalling."
-        )
-    return None
+    if entry is not None:
+        enabled = entry.enabled if hasattr(entry, "enabled") else entry.get("enabled", False)
+        if enabled:
+            return (
+                f"Plugin '{plugin_id}' is currently enabled in the project. "
+                f"Disable it before uninstalling."
+            )
+    # Its drivers go with it, so not while a project device is on one.
+    return plugin_drivers.in_use(plugin_id)
 
 
 async def uninstall_plugin(
@@ -680,8 +690,9 @@ async def uninstall_plugin(
 ) -> dict[str, Any]:
     """
     Uninstall a plugin. Refused (``ValueError``) when ``uninstall_refusal``
-    says it may not go: it is not installed, or the current project has it
-    enabled.
+    says it may not go: it is not installed, it is part of the system, the
+    current project has it enabled, or a project device is on one of its
+    drivers. Its drivers go with it (drivers/plugin_drivers.py).
 
     Args:
         plugin_id: Plugin to uninstall.
@@ -700,9 +711,10 @@ async def uninstall_plugin(
         if refusal:
             raise ValueError(refusal)
 
-        # Remove code
+        # Remove code, and the drivers that came with it
         shutil.rmtree(plugin_dir, ignore_errors=True)
         unregister_plugin_class(plugin_id)
+        await plugin_drivers.follow(*plugin_drivers.release(plugin_id))
 
         # Optionally remove data
         data_removed = False
@@ -785,44 +797,60 @@ async def update_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
             shutil.rmtree(backup_dir, ignore_errors=True)
         os.replace(plugin_dir, backup_dir)
         unregister_plugin_class(plugin_id)
-
-        def _rollback() -> None:
-            if plugin_dir.exists():
-                shutil.rmtree(plugin_dir, ignore_errors=True)
-            os.replace(backup_dir, plugin_dir)
-            _register_installed_plugin(plugin_id, plugin_dir)
-
+        # Its drivers go with the old version and come back with whichever
+        # version is installed at the end; the devices on them follow once.
+        before = plugin_drivers.release(plugin_id)
         try:
-            result = await _do_install(plugin_id, file_url)
-        except Exception as e:
-            _rollback()
-            log.warning(f"Plugin '{plugin_id}' update failed, rolled back: {e}")
-            return {
-                "status": "update_failed",
-                "plugin_id": plugin_id,
-                "error": str(e),
-                "rolled_back": True,
-            }
+            return await _install_over(plugin_id, file_url, plugin_dir, backup_dir)
+        finally:
+            await plugin_drivers.follow(*before, *plugin_drivers.drivers_of(plugin_id))
 
-        if result.get("status") != "installed":
-            # New files are on disk but the class won't load — keep the working
-            # version rather than swapping in a broken one.
-            new_error = result.get("error")
-            _rollback()
-            log.warning(
-                f"Plugin '{plugin_id}' new version failed to load, "
-                f"rolled back: {new_error}"
-            )
-            return {
-                "status": "update_failed",
-                "plugin_id": plugin_id,
-                "error": new_error,
-                "rolled_back": True,
-            }
 
-        # Success — drop the staged backup.
-        shutil.rmtree(backup_dir, ignore_errors=True)
-        return result
+async def _install_over(
+    plugin_id: str, file_url: str, plugin_dir: Path, backup_dir: Path,
+) -> dict[str, Any]:
+    """The new version installed where the old one was, which waits in
+    ``backup_dir``: what ``update_plugin`` answers. The old version is put
+    back and registered again when the new one cannot be installed or does
+    not load."""
+
+    def _rollback() -> None:
+        if plugin_dir.exists():
+            shutil.rmtree(plugin_dir, ignore_errors=True)
+        os.replace(backup_dir, plugin_dir)
+        _register_installed_plugin(plugin_id, plugin_dir)
+
+    try:
+        result = await _do_install(plugin_id, file_url)
+    except Exception as e:
+        _rollback()
+        log.warning(f"Plugin '{plugin_id}' update failed, rolled back: {e}")
+        return {
+            "status": "update_failed",
+            "plugin_id": plugin_id,
+            "error": str(e),
+            "rolled_back": True,
+        }
+
+    if result.get("status") != "installed":
+        # New files are on disk but the class won't load — keep the working
+        # version rather than swapping in a broken one.
+        new_error = result.get("error")
+        _rollback()
+        log.warning(
+            f"Plugin '{plugin_id}' new version failed to load, "
+            f"rolled back: {new_error}"
+        )
+        return {
+            "status": "update_failed",
+            "plugin_id": plugin_id,
+            "error": new_error,
+            "rolled_back": True,
+        }
+
+    # Success — drop the staged backup.
+    shutil.rmtree(backup_dir, ignore_errors=True)
+    return result
 
 
 # ──── List Installed ────

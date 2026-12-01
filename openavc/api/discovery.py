@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal
 
 from openavc.api.host_policy import ProgrammerRoute
@@ -88,6 +89,16 @@ def _get_engine() -> DiscoveryEngine:
     return _engine
 
 
+def companion_folders() -> list[Path]:
+    """The folders a driver's ``_discovery.py`` file is read from: each
+    installed plugin's own drivers, the built-in definitions, then
+    driver_repo, whose copy of a file is the one used."""
+    from openavc.drivers import plugin_drivers
+    from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
+
+    return [*plugin_drivers.folders(), DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR]
+
+
 async def refresh_all_device_matches() -> None:
     """Reload driver hints and discovery companions, and re-match all
     discovered devices.
@@ -104,8 +115,7 @@ async def refresh_all_device_matches() -> None:
         return
 
     _engine.load_driver_hints_from_registry(list_registered_drivers())
-    from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
-    _engine.load_discovery_companions_from_dirs([DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR])
+    _engine.load_discovery_companions_from_dirs(companion_folders())
     # Re-fold the community catalog so un-installed drivers stay matchable
     # — discovery's whole job is suggesting what to install next.
     _engine.refold_cached_catalog()

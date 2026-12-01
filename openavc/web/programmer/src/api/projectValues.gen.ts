@@ -58,6 +58,7 @@ export const PROJECT_VALUES = {
       "words": [
         "builtin",
         "community",
+        "plugin",
         "unknown",
         ""
       ],

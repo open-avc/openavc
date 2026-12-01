@@ -241,13 +241,7 @@ def _load_discovery_hints() -> None:
     driver's hints, and the _discovery.py companions that ship beside
     built-in or community drivers."""
     discovery_engine.load_driver_hints_from_registry(list_registered_drivers())
-    from openavc.system_config import (
-        DRIVER_DEFINITIONS_DIR,
-        DRIVER_REPO_DIR,
-    )
-    discovery_engine.load_discovery_companions_from_dirs(
-        [DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR],
-    )
+    discovery_engine.load_discovery_companions_from_dirs(discovery_api.companion_folders())
 
 
 def _watch_listen_choice() -> asyncio.Task:

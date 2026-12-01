@@ -331,6 +331,9 @@ class PluginLoader:
         self._log_tasks: set[asyncio.Task] = set()
         # Config save callback
         self._save_config_fn = None
+        # What PluginAPI.add_device asks (core/plugin_devices.add, bound to
+        # the engine). None in a loader with no engine (tests).
+        self._add_device_fn = None
         # What a plugin is handed: its config with the logins saved on this
         # system filled in (core/device_logins.filled_plugin_config). None
         # hands the config as it is (tests, the plugin test harness).
@@ -385,6 +388,10 @@ class PluginLoader:
     def set_save_config_fn(self, fn):
         """Set the callback for saving plugin config to the project file."""
         self._save_config_fn = fn
+
+    def set_add_device_fn(self, fn):
+        """Set the callback that adds a plugin's own device to the project."""
+        self._add_device_fn = fn
 
     def set_config_filler(self, fn):
         """Set ``fn(plugin_id, config) -> config``, which turns a config as the
@@ -687,6 +694,7 @@ class PluginLoader:
             device_manager=self._devices,
             platform_id=self._platform_id,
             save_config_fn=self._save_config_fn,
+            add_device_fn=self._add_device_fn,
             log_fn=self._plugin_log,
             failure_reporter=functools.partial(self._count_callback_failure, plugin_id, epoch),
             # A later instance of the plugin started: a save this one made

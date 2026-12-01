@@ -24,6 +24,7 @@ device manager is ``device_sync``.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hmac
 import socket
 import time
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc import config, runtime_flags
+from openavc.core import plugin_devices
 from openavc.core.device_config import resolve_device_config
 from openavc.core.device_logins import (
     fill_saved_logins,
@@ -159,6 +161,8 @@ class Engine(
                 plugin_id, plugin_config, self.device_logins,
             )
         )
+        # A plugin's own device is a project change (core/plugin_devices.py).
+        self.plugin_loader.set_add_device_fn(functools.partial(plugin_devices.add, self))
         self.persister: StatePersister | None = None
         # ISC, the cloud agent, mDNS and the two updaters, all made in a start.
         self._init_runtime_services()

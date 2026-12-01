@@ -51,7 +51,7 @@ class _ForwardCompatModel(BaseModel):
 from openavc.utils.logger import get_logger
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
-from openavc.drivers.registry import get_driver_class
+from openavc.drivers.registry import get_driver_class, plugin_carrying
 from openavc.ui.page_rules import PAGE_TYPES, UNKNOWN_TYPE_READS_AS
 
 log = get_logger(__name__)
@@ -882,7 +882,7 @@ class DriverDependency(_ForwardCompatModel):
     driver_id: str
     driver_name: str = ""
     version: str = ""
-    source: Annotated[str, OneOf(("builtin", "community", "unknown", ""), otherwise="unknown")] = ""
+    source: Annotated[str, OneOf(("builtin", "community", "plugin", "unknown", ""), otherwise="unknown")] = ""
 
 
 class PluginDependency(_ForwardCompatModel):
@@ -1209,11 +1209,12 @@ def _builtin_driver_ids() -> frozenset[str]:
 
 
 def _get_driver_source(driver_id: str) -> str:
-    """Classify an already-registered driver as builtin or community.
+    """Classify an already-registered driver as builtin, community, or a
+    plugin's own.
 
     Callers reach here only for ids found in the driver registry, so a driver
-    that the built-in definitions tree does not serve was necessarily loaded
-    from driver_repo.
+    that neither came with a plugin nor is served by the built-in definitions
+    tree was necessarily loaded from driver_repo.
 
     This must stay cheap. It runs once per unique driver on every save; the
     per-call disk cost is a directory listing plus a stat per built-in
@@ -1222,19 +1223,30 @@ def _get_driver_source(driver_id: str) -> str:
     call — O(unique_drivers x library_files), which cost 6.4s to save a
     30-driver project against a 151-driver library.
     """
+    if plugin_carrying(driver_id) is not None:
+        return "plugin"
     if driver_id in _builtin_driver_ids():
         return "builtin"
     return "community"
 
 
+def _plugins_needed(project: ProjectConfig) -> list[str]:
+    """The plugins ``project`` depends on: each it has an entry for, then
+    each whose own driver one of its devices uses."""
+    with_a_driver = (plugin_carrying(device.driver) for device in project.devices)
+    return list(dict.fromkeys([*project.plugins, *(p for p in with_a_driver if p is not None)]))
+
+
 def build_plugin_dependencies(project: ProjectConfig) -> list[PluginDependency]:
-    """Scan project plugins and build the plugin dependency list."""
+    """Scan project plugins and build the plugin dependency list: the
+    plugins the project has an entry for, and those a device's driver came
+    with."""
     from openavc.core.plugin_loader import get_plugin_registry
 
     deps: list[PluginDependency] = []
     registry = get_plugin_registry()
 
-    for plugin_id in project.plugins:
+    for plugin_id in _plugins_needed(project):
         plugin_class = registry.get(plugin_id)
         if plugin_class:
             info = plugin_class.PLUGIN_INFO

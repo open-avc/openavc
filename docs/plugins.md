@@ -191,6 +191,8 @@ For a few minutes after a plugin is updated in the repository, GitHub can serve 
 
 Disable the plugin first: a plugin that is enabled in the project is not uninstalled, and stays running. The plugin files are removed from `plugin_repo/` and its configuration is removed from the project.
 
+A plugin that includes drivers takes them with it. It is not uninstalled while a device in the project uses one of them: open each device and choose another driver, or delete the device, first.
+
 A plugin that came with the system shows **Part of this system** in place of Uninstall. It stays installed, is not updated from the community catalog, and keeps its settings when you load a project that does not include it. Disable it to stop it. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
 
 ---
@@ -199,7 +201,7 @@ A plugin that came with the system shows **Part of this system** in place of Uni
 
 Plugins are tracked in the project file just like drivers. When you export a project, installed plugins are bundled in the export. When you import a project on another machine:
 
-- Bundled plugins are installed automatically
+- Bundled plugins are installed automatically, with the drivers they include. A project with a device on a plugin's driver bundles that plugin
 - Plugins not bundled show as "Missing" with an option to install from the community repository
 - Platform-incompatible plugins show a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64")
 - A plugin's logins stay on the system they were entered on. An export carries them only when **Include logins** is ticked, sealed with a passphrase; imported without them, each plugin shows "Not saved on this system" in its settings until the login is entered again

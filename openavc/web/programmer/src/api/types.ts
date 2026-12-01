@@ -611,6 +611,9 @@ export interface DriverInfo {
   manufacturer: string;
   category: string;
   manufacturer_installed?: boolean;
+  /** The plugin the driver came with, when it is one's own: it is updated
+   *  and uninstalled with that plugin, never on its own. */
+  plugin?: { id: string; name: string } | null;
   /** The models the driver lists, per manufacturer. */
   compatible_models?: CommunityDriver["compatible_models"];
   description?: string;

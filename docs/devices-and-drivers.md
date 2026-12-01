@@ -300,6 +300,8 @@ The left panel lists all registered drivers. Click a driver to see its details. 
 - **Open in Code Editor** — open a Python driver in the script editor.
 - **Uninstall** — remove the driver from the system. The button is disabled while a device in the current project uses it; the detail panel lists those devices, each with **Open Device**, so you can move them to another driver first.
 
+A driver that came with a plugin shows **Part of the &lt;name&gt; plugin** in place of those actions, and the Add Device driver list names the plugin beside it. It is updated and uninstalled with the plugin, in the [Plugins](plugins.md) view.
+
 A driver with a newer version in the community library shows **Update to v&lt;version&gt;** on its row, and the top of the list counts the updates available. See [Updating Drivers](#updating-drivers).
 
 An installed driver that did not load (one written for an older OpenAVC, or a file with a mistake in it) is listed too, marked **Did not load**, and its page says why: the problems the driver check found, the Python error, or the file it names that is missing. Devices can't use it until it loads: update it, or uninstall it and install it again from Browse Community. A file changed on disk since OpenAVC last read it has no reason on the page; the Log has it.

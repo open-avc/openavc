@@ -79,6 +79,7 @@ from openavc.core.connection_fault import (
 )
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, simulator_stand_in
 from openavc.drivers.transport_choice import effective_transport
+from openavc.drivers import plugin_drivers
 from openavc.system_config import APP_DIR, DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
@@ -874,8 +875,10 @@ class SimulationManager:
         # Build driver paths. The simulator scans these in order with
         # last-write-wins on duplicate ids, so list them lowest-precedence
         # first: the user's driver_repo goes last to mirror the runtime
-        # loader, where a user copy overrides a same-id built-in.
-        driver_paths = []
+        # loader, where a user copy overrides a same-id built-in. The
+        # plugins' own driver folders go first: a plugin's driver never
+        # takes an id the library serves (drivers/plugin_drivers.py).
+        driver_paths = [str(folder) for folder in plugin_drivers.folders()]
         if _DRIVERS_DIR.exists():
             driver_paths.append(str(_DRIVERS_DIR))
         if DRIVER_DEFINITIONS_DIR.exists():

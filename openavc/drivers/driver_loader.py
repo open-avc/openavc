@@ -10,6 +10,9 @@ Directories scanned:
     - openavc/drivers/definitions/  (built-in .avcdriver definitions)
     - driver_repo/                 (community/user drivers — .avcdriver and .py)
 
+The drivers in an installed plugin's own ``drivers`` folder are registered by
+``plugin_drivers``, which reads each file as this module reads a library file.
+
 Each valid driver is registered in the global driver registry. Which file
 serves a driver id is THE rule ``serving_file`` keeps (``_rank``), and the
 id a file declares THE one ``driver_id_from_file`` reads (a ``.py`` file's
@@ -836,10 +839,11 @@ def load_builtin_drivers() -> int:
 
     The startup pass: the built-in ``.avcdriver`` definitions that ship with
     the server (the generic tcp / serial / http devices among them) plus
-    whatever the user has installed into ``driver_repo/``. Called once from
-    ``Engine.start()``, after the legacy-repo migration has moved anything
-    still sitting in the pre-data_dir layout, and before the project loads
-    and starts asking which drivers exist.
+    whatever the user has installed into ``driver_repo/``, then the drivers
+    that come with each installed plugin (``plugin_drivers``). Called once
+    from ``Engine.start()``, after the legacy-repo migration has moved
+    anything still sitting in the pre-data_dir layout, and before the project
+    loads and starts asking which drivers exist.
 
     Returns the number of drivers loaded.
     """
@@ -849,10 +853,11 @@ def load_builtin_drivers() -> int:
         DRIVER_DEFINITIONS_DIR,
         DRIVER_REPO_DIR,
     ]
+    from openavc.drivers import plugin_drivers
     from openavc.drivers.equipment import EquipmentDriver
 
     register_driver(EquipmentDriver)
-    loaded = 1 + load_all_drivers(driver_dirs)
+    loaded = 1 + load_all_drivers(driver_dirs) + plugin_drivers.load_installed()
     if loaded:
         log.info(f"Loaded {loaded} driver(s) from definition/driver files")
     return loaded

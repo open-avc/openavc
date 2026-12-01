@@ -97,6 +97,12 @@ class PluginTestHarness:
         # api.local_address answers for a host at a 169.254 address.
         self.reach_devices_link_local_address: str = ""
 
+        # What api.add_device added, in order: each a dict of driver_id,
+        # device_id, name and config. The harness has no project and no
+        # driver folder, so it takes any driver id and refuses only a
+        # device id it already holds.
+        self.added_devices: list[dict[str, Any]] = []
+
         # Active plugins
         self._registries: dict[str, PluginRegistry] = {}
         self._apis: dict[str, PluginAPI] = {}
@@ -157,6 +163,21 @@ class PluginTestHarness:
             )
 
         api.local_address = _stub_local_address
+
+        # Record add_device instead of changing a project.
+        async def _stub_add_device(
+            driver_id: str, device_id: str, name: str = "", config: dict | None = None,
+        ) -> None:
+            if any(device["device_id"] == device_id for device in self.added_devices):
+                raise ValueError(f"A device with the ID '{device_id}' is already in the project.")
+            self.added_devices.append({
+                "driver_id": driver_id,
+                "device_id": device_id,
+                "name": name or device_id,
+                "config": dict(config or {}),
+            })
+
+        api.add_device = _stub_add_device
 
         self._registries[plugin_id] = registry
         self._apis[plugin_id] = api

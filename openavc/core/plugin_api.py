@@ -98,6 +98,7 @@ class PluginAPI:
         platform_id: str,
         save_config_fn: Callable | None = None,
         log_fn: Callable | None = None,
+        add_device_fn: Callable | None = None,
         failure_reporter: Callable | None = None,
         success_reporter: Callable | None = None,
         cloud_agent_provider: Callable[[], Any] | None = None,
@@ -121,6 +122,7 @@ class PluginAPI:
         self._devices = device_manager
         self._platform_id = platform_id
         self._save_config_fn = save_config_fn
+        self._add_device_fn = add_device_fn
         self._log_fn = log_fn
         self._failure_reporter = failure_reporter
         self._success_reporter = success_reporter
@@ -302,6 +304,36 @@ class PluginAPI:
         """Send a command to a device. Requires: device_command."""
         self._require("device_command")
         return await self._devices.send_command(device_id, command, params)
+
+    async def add_device(
+        self, driver_id: str, device_id: str, name: str = "", config: dict | None = None,
+    ) -> None:
+        """Add a device of one of this plugin's own drivers to the project.
+
+        ``driver_id`` is a driver in the plugin's ``drivers`` folder; any
+        other raises ``PluginPermissionError``. ``name`` is what the device
+        is called in the Programmer (its id when left out) and ``config`` its
+        settings, as Add Device would save them. The device is a project
+        change like one made in the Programmer: from then on the integrator
+        can rename it, edit it and delete it.
+
+        Added before this returns, unless the call is made while the
+        platform is applying a project change or stopping (from ``start()``,
+        ``on_config_changed()``, ``stop()`` or an event handler it runs
+        then): that device is added right after the change, and a refusal
+        shows only in the log. A device with that id already in the project
+        is a ``ValueError``.
+        """
+        from openavc.drivers.registry import plugin_carrying
+
+        if plugin_carrying(driver_id) != self._plugin_id:
+            raise PluginPermissionError(
+                f"Plugin '{self._plugin_id}' can add a device only of a driver in its own "
+                f"drivers folder, and '{driver_id}' is not one"
+            )
+        if not self._add_device_fn:
+            raise PluginPermissionError("No project is running to add a device to")
+        await self._add_device_fn(self._plugin_id, driver_id, device_id, name, dict(config or {}))
 
     # ──── Network Discovery ────
 

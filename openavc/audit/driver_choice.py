@@ -46,6 +46,7 @@ def driver_main_file(driver_id: str) -> Path | None:
     (``driver_loader.serving_file``, either kind). A Python class with no
     library file behind it is its own source file; a class built from a
     definition whose file is gone has none."""
+    from openavc.drivers import plugin_drivers
     from openavc.drivers.driver_loader import serving_file
     from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
 
@@ -53,7 +54,11 @@ def driver_main_file(driver_id: str) -> Path | None:
     cls = reading.driver
     if cls is None:
         return None
-    found = serving_file([DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR], driver_id)
+    # A plugin's own folder first: the library's copy of an id is the one
+    # that serves it.
+    found = serving_file(
+        [*plugin_drivers.folders(), DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR], driver_id,
+    )
     if found is not None:
         return found
     if reading.model.kind != PYTHON:
