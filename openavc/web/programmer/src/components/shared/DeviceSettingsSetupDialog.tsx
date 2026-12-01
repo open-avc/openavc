@@ -2,94 +2,20 @@ import { useState } from "react";
 import { syncDeviceFromServer } from "../../store/projectStore";
 import type { DriverInfo } from "../../api/types";
 import { Modal } from "./Modal";
-import { normalizeOptionList } from "./paramOptions";
-import { BooleanOptions } from "./BooleanOptions";
 import { isSecretSetting } from "./secretSetting";
-import { readSettingValue, settingStartText } from "./settingValue";
 import { QUEUED_FOR_RECONNECT, writeSetting } from "./settingWrite";
-import { isNumericType } from "./valueTypeTraits";
+import { SettingBox } from "./SettingBox";
+import {
+  finishAfter,
+  initialSetupValues,
+  readSetupValues,
+  setupResult,
+  type SettingResult,
+} from "./setupDialogValues";
 
 /** A login is never queued for a device that is not connected: the server
  *  refuses one, so the queue (saved with the project) never holds it. */
 const LOGIN_NOT_QUEUED = "Not queued: enter it on the device's page once the device is online.";
-
-type SettingResult = { success: boolean; error?: string; pending?: boolean; notQueued?: boolean };
-
-/** Write one setting through the setting door and say what it did: sent,
- *  queued for a device that is not connected, a login it would not queue,
- *  else the error. */
-async function writeSetupSetting(deviceId: string, key: string, value: unknown): Promise<SettingResult> {
-  const written = await writeSetting(deviceId, key, value);
-  switch (written.outcome) {
-    case "sent": return { success: true };
-    case "queued": return { success: true, pending: true };
-    case "login_not_queued": return { success: false, notQueued: true };
-    default: return { success: false, error: written.error };
-  }
-}
-
-/** How the dialog ends once every setting has a result: a banner for a
- *  failure, open while a login waits to be entered on the device's page, a
- *  short pause to show what was queued, else closed at once. */
-function finishAfter(results: Record<string, SettingResult>): "failed" | "stay" | "linger" | "close" {
-  const all = Object.values(results);
-  if (all.some((r) => !r.success && !r.pending && !r.notQueued)) return "failed";
-  if (all.some((r) => r.notQueued)) return "stay";
-  return all.some((r) => r.pending) ? "linger" : "close";
-}
-
-/** Each setup setting's value as the server reads it (readSettingValue), or,
- *  when any is refused, what to enter instead for each one refused. */
-function readSetupValues(
-  setupKeys: string[],
-  deviceSettings: NonNullable<DriverInfo["device_settings"]>,
-  values: Record<string, string>,
-): { ok: true; toWrite: Record<string, unknown> } | { ok: false; refused: Record<string, SettingResult> } {
-  const toWrite: Record<string, unknown> = {};
-  const refused: Record<string, SettingResult> = {};
-  for (const key of setupKeys) {
-    const reading = readSettingValue(deviceSettings[key], values[key] ?? "");
-    if (reading.ok) toWrite[key] = reading.value;
-    else refused[key] = { success: false, error: reading.error };
-  }
-  return Object.keys(refused).length > 0 ? { ok: false, refused } : { ok: true, toWrite };
-}
-
-/** Generate a non-clashing default value for a unique device setting. */
-function generateUniqueDefault(
-  baseDefault: string,
-  _key: string,
-  _existingDeviceIds: string[],
-  deviceId: string,
-): string {
-  // For unique settings like NDI names, append the device ID suffix
-  // to avoid clashes when multiple devices of the same type are added.
-  if (!baseDefault) return deviceId;
-  return `${baseDefault}-${deviceId}`;
-}
-
-/** What each setup setting's box starts with: blank for a login (never
- *  pre-filled), else its default as its box shows it (a list starts on the
- *  option it shows, so that is what is written), made unique per device
- *  where the setting must be. */
-function initialSetupValues(
-  setupKeys: string[],
-  deviceSettings: NonNullable<DriverInfo["device_settings"]>,
-  existingDeviceIds: string[],
-  deviceId: string,
-): Record<string, string> {
-  const initial: Record<string, string> = {};
-  for (const key of setupKeys) {
-    const def = deviceSettings[key];
-    if (isSecretSetting(key, def)) {
-      initial[key] = "";
-      continue;
-    }
-    const start = settingStartText(def, def?.default);
-    initial[key] = def?.unique ? generateUniqueDefault(start, key, existingDeviceIds, deviceId) : start;
-  }
-  return initial;
-}
 
 type SettingDef = NonNullable<DriverInfo["device_settings"]>[string];
 
@@ -121,58 +47,18 @@ function SetupField({
       >
         {String(def?.label ?? settingKey)}
       </label>
-      <SetupBox settingKey={settingKey} def={def} value={value} onChange={onChange} />
+      <SettingBox
+        def={def}
+        secret={isSecretSetting(settingKey, def)}
+        value={value}
+        onChange={onChange}
+        style={{ width: "100%" }}
+      />
       {help && (
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{help}</div>
       )}
       {result && <SetupResultLine result={result} />}
     </div>
-  );
-}
-
-/** Yes / No for a switch, the declared choices for a choice, else a text,
- *  number or password box. */
-function SetupBox({
-  settingKey,
-  def,
-  value,
-  onChange,
-}: {
-  settingKey: string;
-  def: SettingDef | undefined;
-  value: string;
-  onChange: (text: string) => void;
-}) {
-  const fieldType = String(def?.type ?? "string");
-  const enumValues = def?.values as unknown[] | undefined;
-  if (fieldType === "boolean") {
-    return (
-      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
-        <BooleanOptions />
-      </select>
-    );
-  }
-  if (fieldType === "enum" && enumValues) {
-    return (
-      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
-        {normalizeOptionList(enumValues).map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    );
-  }
-  const numeric = isNumericType(fieldType);
-  return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      type={isSecretSetting(settingKey, def) ? "password" : numeric ? "number" : "text"}
-      min={numeric ? def?.min : undefined}
-      max={numeric ? def?.max : undefined}
-      pattern={fieldType === "string" && def?.regex ? def.regex : undefined}
-      autoComplete="new-password"
-      style={{ width: "100%" }}
-    />
   );
 }
 
@@ -188,12 +74,10 @@ function SetupResultLine({ result }: { result: SettingResult }) {
 export function DeviceSettingsSetupDialog({
   deviceId,
   driverInfo,
-  existingDeviceIds,
   onClose,
 }: {
   deviceId: string;
   driverInfo: DriverInfo;
-  existingDeviceIds: string[];
   onClose: () => void;
 }) {
   const deviceSettings = driverInfo.device_settings ?? {};
@@ -202,7 +86,7 @@ export function DeviceSettingsSetupDialog({
   );
 
   const [values, setValues] = useState<Record<string, string>>(
-    () => initialSetupValues(setupKeys, deviceSettings, existingDeviceIds, deviceId),
+    () => initialSetupValues(setupKeys, deviceSettings, deviceId),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -229,7 +113,7 @@ export function DeviceSettingsSetupDialog({
     // Each is sent to the device, or queued by the server when the device is
     // not connected yet; the server's answer says which.
     for (const key of setupKeys) {
-      newResults[key] = await writeSetupSetting(deviceId, key, toWrite[key]);
+      newResults[key] = setupResult(await writeSetting(deviceId, key, toWrite[key]));
     }
 
     if (Object.values(newResults).some((r) => r.pending)) {

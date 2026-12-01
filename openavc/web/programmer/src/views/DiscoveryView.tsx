@@ -1371,7 +1371,6 @@ function DriverAddRow({
   // The device the add made, as the server named it, while its settings
   // dialog is open.
   const [added, setAdded] = useState<{ id: string; name: string } | null>(null);
-  const devices = useProjectStore((s) => s.project?.devices);
 
   // What the scan cannot supply: a required setting the driver has no default
   // for (a product's username and password, a model). The card asks for it
@@ -1580,7 +1579,6 @@ function DriverAddRow({
         <DeviceSettingsSetupDialog
           deviceId={added.id}
           driverInfo={driverInfoForSetup}
-          existingDeviceIds={(devices ?? []).map((d) => d.id)}
           onClose={() => {
             setDriverInfoForSetup(null);
             onDeviceAdded({ name: added.name, deviceId: added.id });

@@ -22,12 +22,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Settings, X } from "lucide-react";
 import * as api from "../../api/restClient";
 import type { DeviceSettingValue } from "../../api/types";
-import { BooleanOptions } from "../../components/shared/BooleanOptions";
-import { normalizeOptionList, settingValueText } from "../../components/shared/paramOptions";
+import { settingValueText } from "../../components/shared/paramOptions";
 import { isSecretSetting } from "../../components/shared/secretSetting";
+import { SettingBox } from "../../components/shared/SettingBox";
 import { readSettingValue, settingStartText } from "../../components/shared/settingValue";
 import { QUEUED_FOR_RECONNECT, writeSetting } from "../../components/shared/settingWrite";
-import { isNumericType } from "../../components/shared/valueTypeTraits";
 import { useConnectionStore } from "../../store/connectionStore";
 import { syncDeviceFromServer } from "../../store/projectStore";
 import { sectionTitleStyle, surfaceStyle } from "./deviceSectionStyles";
@@ -333,7 +332,7 @@ const editorButtonStyle = {
 function settingEditor(def: DeviceSettingValue | undefined, secret: boolean, { value, onChange, saving, onSave, onCancel }: EditorProps) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
-      <SettingInput def={def} secret={secret} value={value} onChange={onChange} onSave={onSave} onCancel={onCancel} />
+      <SettingBox def={def} secret={secret} value={value} onChange={onChange} style={boxStyle} textWidth={180} inPlace={{ onSave, onCancel }} />
       <button
         onClick={onSave}
         disabled={saving}
@@ -349,72 +348,5 @@ function settingEditor(def: DeviceSettingValue | undefined, secret: boolean, { v
   );
 }
 
-const selectStyle = { fontSize: "var(--font-size-sm)", padding: "2px 6px" } as const;
-
-type InputProps = {
-  def: DeviceSettingValue | undefined;
-  /** A login: a password box the browser does not fill. */
-  secret: boolean;
-  value: string;
-  onChange: (value: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-};
-
-/** The box for one setting's type: Yes / No for a switch, the declared
- *  choices for a choice, else a text or number box. */
-function SettingInput(props: InputProps) {
-  const fieldType = String(props.def?.type ?? "string");
-  const values = props.def?.values as unknown[] | undefined;
-  if (fieldType === "boolean") {
-    return (
-      <select value={props.value} onChange={(e) => props.onChange(e.target.value)} style={selectStyle}>
-        <BooleanOptions />
-      </select>
-    );
-  }
-  if (fieldType === "enum" && values) {
-    return (
-      <select value={props.value} onChange={(e) => props.onChange(e.target.value)} style={selectStyle}>
-        {normalizeOptionList(values).map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    );
-  }
-  return <SettingTextBox {...props} fieldType={fieldType} />;
-}
-
-/** A number box carries the setting's range (its placeholder says it) and
- *  whole steps for an integer; a secret is a password box the browser does
- *  not fill; anything else is a text box. */
-function boxAttributes(def: DeviceSettingValue | undefined, fieldType: string, secret: boolean) {
-  const min = def?.min;
-  const max = def?.max;
-  const ranged = min !== undefined && max !== undefined;
-  return {
-    type: secret ? "password" : isNumericType(fieldType) ? "number" : "text",
-    autoComplete: secret ? "new-password" : undefined,
-    min,
-    max,
-    step: fieldType === "integer" ? 1 : undefined,
-    placeholder: ranged ? `${min}-${max}` : undefined,
-  };
-}
-
-/** Enter saves, Escape cancels. */
-function SettingTextBox({ def, secret, value, onChange, onSave, onCancel, fieldType }: InputProps & { fieldType: string }) {
-  return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      {...boxAttributes(def, fieldType, secret)}
-      style={{ ...selectStyle, width: 180 }}
-      autoFocus
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onSave();
-        if (e.key === "Escape") onCancel();
-      }}
-    />
-  );
-}
+/** A box edited in place on the row. */
+const boxStyle = { fontSize: "var(--font-size-sm)", padding: "2px 6px" } as const;

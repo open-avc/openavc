@@ -1367,7 +1367,6 @@ export function AddDeviceDialog({
         <DeviceSettingsSetupDialog
           deviceId={setupDeviceId}
           driverInfo={driverInfo}
-          existingDeviceIds={(devices ?? []).map((d) => d.id)}
           onClose={onClose}
         />
       )}

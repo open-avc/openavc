@@ -26,7 +26,6 @@ function showDialog(settings: Record<string, unknown>, onClose = vi.fn()) {
     <DeviceSettingsSetupDialog
       deviceId={DEVICE_ID}
       driverInfo={driverInfo}
-      existingDeviceIds={[DEVICE_ID]}
       onClose={onClose}
     />,
   );

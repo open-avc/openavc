@@ -66,7 +66,6 @@ async function applyHighDensityYes() {
     <DeviceSettingsSetupDialog
       deviceId={DEVICE_ID}
       driverInfo={driverInfo}
-      existingDeviceIds={[DEVICE_ID]}
       onClose={vi.fn()}
     />,
   );
@@ -153,7 +152,6 @@ async function applyToLock(onClose = vi.fn()) {
     <DeviceSettingsSetupDialog
       deviceId={DEVICE_ID}
       driverInfo={lockInfo}
-      existingDeviceIds={[DEVICE_ID]}
       onClose={onClose}
     />,
   );
