@@ -16,6 +16,15 @@ everything that needs it asks. The Programmer IDE's mirror is
 ``page_review`` and ``reviewPage`` together, and for the same reason: a person
 reading a tile and an alert arriving on a phone must not disagree.
 
+Every alert rule is judged here too, a monitor's compiled one and one written
+in the cloud portal alike (``alert_answer``): the operators a rule may hold
+(``ALERT_OPERATORS``), how a reading compares with its value, and what opens
+and closes the alert. A reading the rule cannot judge -- none, or no number
+under a limit -- raises nothing and closes what is open, so an alert compiled
+from a monitor is open exactly while its tile reads ABNORMAL. Equality is the
+comparison rule's (``core/condition_eval``), which imports this module, so
+the caller hands its ``eval_operator`` in.
+
 Two things this module deliberately does NOT do:
 
 * **It never invents a judgement.** A monitor with no limits declared is
@@ -34,7 +43,9 @@ from __future__ import annotations
 
 import decimal
 import math
+import operator
 import re
+from collections.abc import Callable
 from typing import Any
 
 #: Nothing was declared about this reading, so nothing is claimed about it.
@@ -501,3 +512,162 @@ def _duration_seconds(monitor: dict[str, Any]) -> float:
         return max(0.0, float(monitor.get("duration_seconds") or 0))
     except (TypeError, ValueError):
         return 0.0
+
+
+# --- Judging an alert rule ----------------------------------------------------
+#
+# THE rule for what an alert rule's condition says of one reading: which
+# operators a rule may hold, how a reading compares with its value, and what
+# opens and closes the alert. The agent's alert monitor
+# (``cloud/alert_monitor.py``) asks it for every threshold and pattern rule, a
+# portal rule and a compiled monitor alike, so a monitor's alert is open
+# exactly while its tile reads ABNORMAL.
+
+#: An alert rule's equality operators, each named as the comparison rule
+#: (``core/condition_eval``) names it. That module imports this one, so the
+#: caller hands its ``eval_operator`` in (``Equality``).
+_EQUALITY = {"=": "eq", "==": "eq", "!=": "ne"}
+
+#: The orderings, which compare two numbers as ``as_number`` reads them, as
+#: the tile's range does: "inf" and "1_000" are no number to either.
+_ORDERINGS: dict[str, Callable[[float, float], bool]] = {
+    ">": operator.gt, "<": operator.lt, ">=": operator.ge, "<=": operator.le,
+}
+
+#: The searches of a reading's text.
+_TEXT: dict[str, Callable[[str, str], bool]] = {
+    "contains": lambda text, part: part in text,
+    "not_contains": lambda text, part: part not in text,
+    "matches": lambda text, pattern: re.search(pattern, text) is not None,
+}
+
+#: The two operators whose value is a list: a compiled monitor's normal set,
+#: read as its tile reads it (``value_among``). True for ``in``.
+_SETS = {"in": True, "not_in": False}
+
+#: THE operators an alert rule may hold. Any other is no operator: a rule
+#: holding one judges nothing, and the alert monitor sets it aside.
+ALERT_OPERATORS: tuple[str, ...] = (*_EQUALITY, *_ORDERINGS, *_TEXT, *_SETS)
+
+#: What a rule that names no operator compares with, by its type.
+_DEFAULT_OPERATOR = {"threshold": ">", "pattern": "="}
+
+#: Where a threshold's alert closes when it carries a ``resolve_value``: back
+#: at that value or past it, the other way from where it fired.
+_RESOLVED_AT = {">": "<=", ">=": "<=", "<": ">=", "<=": ">="}
+
+#: ``condition_eval.eval_operator``: ``(name, reading, value)``, the name one
+#: of ``_EQUALITY``'s.
+Equality = Callable[[str, Any, Any], bool]
+
+#: The reading holds the rule's condition: the alert is raised, after its
+#: hold when it has one, and an open one stays open.
+RAISE = "raise"
+#: The reading is back, or the rule cannot judge it: an open alert closes and
+#: an armed hold starts again.
+CLEAR = "clear"
+#: Inside a threshold's resolve band: nothing is raised, an armed hold starts
+#: again, and an open alert stays open.
+KEEP = "keep"
+
+
+def alert_operator(rule: dict[str, Any]) -> Any:
+    """The operator a threshold or pattern rule compares with: its own, or
+    its type's when it names none. One outside ``ALERT_OPERATORS`` is
+    returned as written, for the caller to name."""
+    written = _condition_of(rule).get("operator")
+    return written if written is not None else _DEFAULT_OPERATOR.get(str(rule.get("rule_type")))
+
+
+def condition_holds(value: Any, operator_: Any, threshold: Any, equal: Equality) -> bool | None:
+    """Whether ``value operator_ threshold`` holds: True, False, or None when
+    the rule cannot judge the reading.
+
+    It cannot judge a reading that has not arrived, a rule that holds no
+    value, a boolean under an ordering or a search (a boolean is no number
+    and no text), a reading or a value that is no number under an ordering,
+    a pattern that is no regex, or an operator outside ``ALERT_OPERATORS``.
+    """
+    if value is None or threshold is None:
+        return None
+    family = _FAMILIES[operator_] if operator_ in ALERT_OPERATORS else None
+    return None if family is None else family(value, operator_, threshold, equal)
+
+
+def _equality(value: Any, operator_: str, threshold: Any, equal: Equality) -> bool | None:
+    """``=``, ``==`` and ``!=``: the comparison rule's equality."""
+    return equal(_EQUALITY[operator_], value, threshold)
+
+
+def _membership(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+    """``in`` and ``not_in``: one of the set, as the tile reads it."""
+    return value_among(value, threshold) == _SETS[operator_]
+
+
+def _ordering(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+    """An ordering of two numbers; a boolean is none (``as_number``)."""
+    number, limit = as_number(value), as_number(threshold)
+    if number is None or limit is None:
+        return None
+    return _ORDERINGS[operator_](number, limit)
+
+
+def _search(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+    """A search of the reading's text, which a boolean is not."""
+    if isinstance(value, bool) or isinstance(threshold, bool):
+        return None
+    try:
+        return _TEXT[operator_](str(value), str(threshold))
+    except re.error:
+        return None
+
+
+#: How each operator in ``ALERT_OPERATORS`` judges a reading.
+_FAMILIES: dict[str, Callable[[Any, str, Any, Equality], bool | None]] = {
+    **dict.fromkeys(_EQUALITY, _equality),
+    **dict.fromkeys(_SETS, _membership),
+    **dict.fromkeys(_ORDERINGS, _ordering),
+    **dict.fromkeys(_TEXT, _search),
+}
+
+
+def alert_answer(rule: dict[str, Any], value: Any, equal: Equality) -> str:
+    """What one reading does to a threshold or pattern rule's alert: RAISE,
+    CLEAR or KEEP.
+
+    **A reading the rule cannot judge closes the alert:** an alert is open
+    exactly while its reading is wrong, as a monitor's tile is red exactly
+    while it reads ABNORMAL. An
+    empty reading is common and is not wrong: a device's ``offline_reason``
+    empties when it reconnects, and every reading of a device empties while
+    it is deleted or set up again, so an alert that waited for a reading
+    there would stay open with nothing left that could close it.
+
+    A threshold rule's ``resolve_value`` holds its alert open until the
+    reading is back at it or past it (fire above 90, close at 85 or below);
+    without one an alert closes where the rule stops holding, which for a
+    range is inclusive at the bound, where the tile turns green.
+    """
+    holds = condition_holds(value, alert_operator(rule), _condition_of(rule).get("value"), equal)
+    if holds:
+        return RAISE
+    if holds is None:
+        return CLEAR
+    return _short_of_resolve(rule, value, equal)
+
+
+def _condition_of(rule: dict[str, Any]) -> dict[str, Any]:
+    """A rule's condition, or nothing for one that holds none."""
+    condition = rule.get("condition")
+    return condition if isinstance(condition, dict) else {}
+
+
+def _short_of_resolve(rule: dict[str, Any], value: Any, equal: Equality) -> str:
+    """KEEP while a threshold's reading, which no longer holds its condition,
+    is not yet back at its ``resolve_value``; CLEAR otherwise, a rule with
+    none, or with one that is no number, included."""
+    operator_ = alert_operator(rule)
+    if rule.get("rule_type") != "threshold" or operator_ not in _RESOLVED_AT:
+        return CLEAR
+    back = condition_holds(value, _RESOLVED_AT[operator_], _condition_of(rule).get("resolve_value"), equal)
+    return KEEP if back is False else CLEAR

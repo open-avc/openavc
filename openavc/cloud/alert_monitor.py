@@ -5,12 +5,16 @@ Subscribes to the StateStore for state changes, evaluates alert rules
 (pushed from the cloud), and sends alert/alert_resolved messages when
 conditions are met or cleared. System resource alerts (disk, memory, CPU)
 are managed as cloud-configurable rules, not hardcoded thresholds.
+
+What a reading does to a threshold or pattern rule's alert is the monitor
+rule's answer (``core/monitors.alert_answer``), asked with the comparison
+rule's equality (``core/condition_eval.eval_operator``); this module owns
+when a rule is judged, its hold, and what is sent.
 """
 
 from __future__ import annotations
 
 import asyncio
-import re
 import time
 import uuid
 from collections.abc import Callable
@@ -26,7 +30,8 @@ from openavc.cloud.protocol import (
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.core.condition_eval import eval_operator
 from openavc.core.monitors import (
-    as_number, compile_alert_rules, monitor_reading, value_among, value_words,
+    ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules,
+    monitor_reading, value_words,
 )
 from openavc.utils.logger import get_logger
 from openavc.utils.regex_safety import regex_safety_error
@@ -268,12 +273,43 @@ class AlertMonitor:
             self._evaluate_rule(rule, key, value)
 
     def _evaluate_rule(self, rule: dict[str, Any], key: str, value: Any) -> None:
-        """One threshold or pattern rule against one key."""
-        rule_type = rule.get("rule_type", "")
-        if rule_type == "threshold":
-            self._evaluate_threshold(rule, key, value)
-        elif rule_type == "pattern":
-            self._evaluate_pattern(rule, key, value)
+        """One threshold or pattern rule against one key, as the monitor rule
+        answers (``core/monitors.alert_answer``): a reading that holds the
+        condition raises the alert, or arms its hold; one that is back, or
+        that the rule cannot judge, closes an open alert; one inside a
+        threshold's resolve band keeps it open. Anything but a raise starts
+        an armed hold again."""
+        if rule.get("rule_type", "") not in _CONDITION_RULES:
+            return
+        if not fnmatch(key, rule.get("condition", {}).get("key", "")):
+            return
+        alert_key = f"rule:{rule['id']}:{key}"
+        answer = alert_answer(rule, value, eval_operator)
+        if answer == RAISE:
+            self._raise(rule, key, value, alert_key)
+            return
+        self._pattern_timers.pop(alert_key, None)
+        if answer == CLEAR and alert_key in self._active_alerts:
+            resolved_id = self._active_alerts.pop(alert_key)
+            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
+
+    def _raise(self, rule: dict[str, Any], key: str, value: Any, alert_key: str) -> None:
+        """Raise a rule's alert on ``key``, or arm its hold.
+
+        An optional ``duration_seconds`` means the reading has to stay wrong
+        that long before anybody is told: a projector that is off is correct
+        at 3am and a problem ten minutes into a lecture, and the difference is
+        time, not the value. The periodic loop fires a hold once it has held.
+        No duration means immediately, and immediately must not mean "within
+        the next 30 seconds, when the loop next ticks".
+        """
+        if alert_key in self._active_alerts:
+            return
+        if _duration_of(rule) > 0:
+            self._pattern_timers.setdefault(alert_key, time.time())
+            return
+        self._pattern_timers.pop(alert_key, None)
+        self._queue_send(ALERT, self._condition_alert(rule, key, value, 0))
 
     # --- Quiet devices ---
 
@@ -337,56 +373,19 @@ class AlertMonitor:
         """Every rule this instance evaluates, from both sources."""
         return self._rules + self._project_rules
 
-    def _evaluate_threshold(self, rule: dict, key: str, value: Any) -> None:
-        """Check if a threshold rule triggers or resolves.
-
-        Supports hysteresis via an optional ``resolve_value`` in the condition.
-        When present, the alert fires when ``value <op> threshold`` but only
-        resolves when the value is back at ``resolve_value`` or beyond it in
-        the opposite direction.  For example, fire at disk > 90% but resolve
-        at disk <= 85%.
-
-        An optional ``duration_seconds`` means the same thing it means on a
-        pattern rule: the reading has to stay wrong that long before anybody is
-        told. A projector that is off is correct at 3am and a problem ten
-        minutes into a lecture, and the difference is time, not the value.
-        """
-        condition = rule.get("condition", {})
-        pattern = condition.get("key", "")
-        if not fnmatch(key, pattern):
-            return
-
-        operator = condition.get("operator", ">")
-        threshold = condition.get("value")
-        if threshold is None:
-            return
-
-        triggered = _compare(value, operator, threshold)
-        alert_key = f"rule:{rule['id']}:{key}"
-
-        if triggered:
-            if alert_key in self._active_alerts:
-                return
-            if _duration_of(rule) > 0:
-                # Arm it; the periodic loop fires once it has held.
-                self._pattern_timers.setdefault(alert_key, time.time())
-                return
-            self._queue_send(ALERT, self._threshold_alert(rule, key, value))
-        else:
-            self._pattern_timers.pop(alert_key, None)
-            if alert_key not in self._active_alerts:
-                return
-            # Hysteresis: use resolve_value if set, otherwise same as threshold
-            resolve_value = condition.get("resolve_value", threshold)
-            if _check_resolved(value, operator, resolve_value):
-                resolved_id = self._active_alerts.pop(alert_key)
-                self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
+    def _condition_alert(
+        self, rule: dict, key: str, value: Any, duration: float,
+    ) -> dict[str, Any]:
+        """Register a threshold or pattern rule's alert as active and build
+        its payload."""
+        if rule.get("rule_type") == "threshold":
+            return self._threshold_alert(rule, key, value)
+        return self._pattern_alert(rule, key, value, duration)
 
     def _threshold_alert(self, rule: dict, key: str, value: Any) -> dict[str, Any]:
         """Register a threshold alert as active and build its payload."""
-        condition = rule.get("condition", {})
-        operator = condition.get("operator", ">")
-        threshold = condition.get("value")
+        operator = alert_operator(rule)
+        threshold = rule.get("condition", {}).get("value")
         alert_key = f"rule:{rule['id']}:{key}"
         alert_id = str(uuid.uuid4())
         self._active_alerts[alert_key] = alert_id
@@ -406,44 +405,6 @@ class AlertMonitor:
             message=_clip_message(message),
             detail=detail,
         )
-
-    def _evaluate_pattern(self, rule: dict, key: str, value: Any) -> None:
-        """Check pattern rules (value matches, held for N seconds).
-
-        ``condition.operator`` defaults to ``=`` — the original spelling, and
-        what every cloud-authored pattern rule uses. A project monitor compiles
-        to ``not_in`` against the set of values its author called normal, which
-        is the same question asked the way a room asks it: not "did it become
-        this bad value" but "did it leave the good ones".
-        """
-        condition = rule.get("condition", {})
-        pattern = condition.get("key", "")
-        if not fnmatch(key, pattern):
-            return
-
-        expected = condition.get("value")
-        operator = condition.get("operator", "=")
-        alert_key = f"rule:{rule['id']}:{key}"
-
-        if _compare(value, operator, expected):
-            if alert_key in self._active_alerts:
-                return
-            duration = _duration_of(rule)
-            if duration > 0:
-                # Value matches — start or continue the timer. The trigger
-                # check happens in _periodic_check_loop.
-                self._pattern_timers.setdefault(alert_key, time.time())
-                return
-            # No duration means immediately, and immediately must not mean
-            # "within the next 30 seconds, when the loop next ticks".
-            self._pattern_timers.pop(alert_key, None)
-            self._queue_send(ALERT, self._pattern_alert(rule, key, value, 0))
-        else:
-            # Value no longer matches — clear timer and resolve if active
-            self._pattern_timers.pop(alert_key, None)
-            if alert_key in self._active_alerts:
-                resolved_id = self._active_alerts.pop(alert_key)
-                self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
 
     def _pattern_alert(
         self, rule: dict, key: str, value: Any, duration: float
@@ -516,11 +477,9 @@ class AlertMonitor:
                 self._pattern_timers.pop(alert_key, None)
                 continue
             value = self._state.get(key)
-            if rule.get("rule_type") == "threshold":
-                payload = self._threshold_alert(rule, key, value)
-            else:
-                payload = self._pattern_alert(rule, key, value, duration)
-            await self._agent.send_message(ALERT, payload)
+            await self._agent.send_message(
+                ALERT, self._condition_alert(rule, key, value, duration),
+            )
 
         # Prune stale device entries. The horizon must outlast the largest
         # absence threshold, or a device would be evicted before its absence
@@ -723,8 +682,11 @@ class AlertMonitor:
         a ``matches`` rule whose regex is invalid or prone to catastrophic
         backtracking — that regex runs synchronously on the event loop on every
         state change, so a ReDoS pattern pushed as a rule value would stall
-        device control, the receive loop, and heartbeats. A missing ``name``
-        falls back to the id. Dropped rules are logged, not silently ignored.
+        device control, the receive loop, and heartbeats; and a threshold or
+        pattern rule holding an operator the monitor rule does not know
+        (``core/monitors.ALERT_OPERATORS``), which could never fire. A missing
+        ``name`` falls back to the id. Dropped rules are logged, not silently
+        ignored.
         """
         valid: list[dict[str, Any]] = []
         for rule in rules if isinstance(rules, list) else []:
@@ -737,15 +699,10 @@ class AlertMonitor:
                     "Alert monitor: dropping rule with missing/invalid id: %r", rule
                 )
                 continue
-            condition = rule.get("condition")
-            if isinstance(condition, dict) and condition.get("operator") == "matches":
-                # _compare runs re.search(str(threshold), ...); validate that.
-                err = regex_safety_error(
-                    f"alert rule {rule_id}", str(condition.get("value", ""))
-                )
-                if err:
-                    log.warning("Alert monitor: dropping rule %s — %s", rule_id, err)
-                    continue
+            err = _condition_problem(rule_id, rule)
+            if err:
+                log.warning("Alert monitor: dropping rule %s — %s", rule_id, err)
+                continue
             if not rule.get("name"):
                 rule = {**rule, "name": rule_id}
             valid.append(rule)
@@ -838,97 +795,25 @@ def _duration_of(rule: dict[str, Any]) -> float:
         return 0.0
 
 
-#: An alert rule's equality operators, each the condition rule's own
-#: (``core/condition_eval``): the comparison a macro condition makes.
-_EQUALITY = {"=": "eq", "==": "eq", "!=": "ne"}
-
-#: An alert rule's orderings, which compare two numbers.
-_ORDERINGS: dict[str, Callable[[float, float], bool]] = {
-    ">": lambda v, t: v > t,
-    "<": lambda v, t: v < t,
-    ">=": lambda v, t: v >= t,
-    "<=": lambda v, t: v <= t,
-}
+#: The rule types judged by their condition against one reading
+#: (``core/monitors.alert_answer``); an absence rule is judged by time.
+_CONDITION_RULES = ("threshold", "pattern")
 
 
-def _compare(value: Any, operator: str, threshold: Any) -> bool:
-    """Compare a value against a threshold using the given operator.
-
-    ``=`` and ``!=`` read as a macro condition reads them (``condition_eval``):
-    words apart from case, one number however it is spelled, a boolean against
-    the words that mean true, and no decision on a reading that has not arrived
-    or on a rule that holds no value. ``in`` and ``not_in`` read a project
-    monitor's normal set as its tile does (``monitors.value_among``).
-    """
-    try:
-        if operator in ("in", "not_in"):
-            return _in_set(value, operator, threshold)
-        if operator in _EQUALITY:
-            return eval_operator(_EQUALITY[operator], value, threshold)
-        if value is None or threshold is None:
-            return False
-        # A boolean is no number and no text to search.
-        if isinstance(value, bool) or isinstance(threshold, bool):
-            return False
-        return _ordered_or_text(value, operator, threshold)
-    except (TypeError, ValueError, re.error):
-        return False
-
-
-def _in_set(value: Any, operator: str, options: Any) -> bool:
-    """``in`` or ``not_in``: the one pair of operators whose threshold is a
-    list, the set a project monitor's author called normal.
-
-    A key that has never reported is neither in the set nor out of it.
-    ``not_in`` would otherwise fire on every monitored reading the moment the
-    agent connects, before the device has said anything, while the tile beside
-    it reads "no reading yet". Absence is what the absence rule type is for.
-    """
-    if value is None:
-        return False
-    present = value_among(value, options)
-    return present if operator == "in" else not present
-
-
-def _ordered_or_text(value: Any, operator: str, threshold: Any) -> bool:
-    """An ordering, or a search of the reading's text."""
-    if operator in _ORDERINGS:
-        # What counts as a number is the monitor rule's answer, not float()'s:
-        # float() takes "inf" and "1_000", which the tile beside this alert
-        # reads as no number at all.
-        v, t = as_number(value), as_number(threshold)
-        return v is not None and t is not None and _ORDERINGS[operator](v, t)
-    if operator == "contains":
-        return str(threshold) in str(value)
-    if operator == "not_contains":
-        return str(threshold) not in str(value)
-    if operator == "matches":
-        return bool(re.search(str(threshold), str(value)))
-    return False
-
-
-def _check_resolved(value: Any, fire_operator: str, resolve_value: Any) -> bool:
-    """Check if a value has crossed the resolve threshold (opposite of fire).
-
-    For ``>``, resolved means ``value <= resolve_value``.
-    For ``<``, resolved means ``value >= resolve_value``.
-    For equality operators, resolved means the value no longer matches.
-
-    The inverse is inclusive. A project range is inclusive at its bounds
-    (``core.monitors.monitor_status``), so a strict inverse left the reading
-    exactly on ``normal_min`` with a green tile and an open ``.below`` alert.
-    """
-    _INVERSE = {
-        ">": "<=",
-        ">=": "<=",
-        "<": ">=",
-        "<=": ">=",
-    }
-    inverse_op = _INVERSE.get(fire_operator)
-    if inverse_op:
-        return _compare(value, inverse_op, resolve_value)
-    # For non-numeric operators (=, !=, contains, etc.) resolve when no longer triggered
-    return not _compare(value, fire_operator, resolve_value)
+def _condition_problem(rule_id: str, rule: dict[str, Any]) -> str | None:
+    """Why a threshold or pattern rule cannot be evaluated, or None: an
+    operator outside the monitor rule's table, which could never fire, or a
+    ``matches`` pattern that is no regex or is prone to catastrophic
+    backtracking, which the monitor rule would run with ``re.search`` on
+    every state change."""
+    if rule.get("rule_type") not in _CONDITION_RULES:
+        return None
+    operator_ = alert_operator(rule)
+    if operator_ not in ALERT_OPERATORS:
+        return f"{operator_!r} is no operator an alert rule may hold ({', '.join(ALERT_OPERATORS)})"
+    if operator_ != "matches":
+        return None
+    return regex_safety_error(f"alert rule {rule_id}", str(rule["condition"].get("value", "")))
 
 
 # The keys a device's (or a child's) reachability is published under. A rule
@@ -941,7 +826,7 @@ PRESENCE_PROPS = frozenset({
 def _swept_key(rule: dict[str, Any]) -> str | None:
     """The key pattern an enabled threshold or pattern rule watches, swept
     against the state as it stands; None for any other rule."""
-    if not rule.get("enabled", True) or rule.get("rule_type", "") not in ("threshold", "pattern"):
+    if not rule.get("enabled", True) or rule.get("rule_type", "") not in _CONDITION_RULES:
         return None
     pattern = rule.get("condition", {}).get("key", "")
     return pattern if isinstance(pattern, str) and pattern else None

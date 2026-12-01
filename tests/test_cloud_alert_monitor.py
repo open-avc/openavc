@@ -2,14 +2,19 @@
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from pathlib import Path
 
 import pytest
 
-from openavc.cloud.alert_monitor import AlertMonitor, _compare, _extract_device_id
-from openavc.core.monitors import ABNORMAL, compile_alert_rules, monitor_status
+from openavc.cloud.alert_monitor import AlertMonitor, _extract_device_id
+from openavc.core.condition_eval import eval_operator
+from openavc.core.monitors import (
+    ABNORMAL, ALERT_OPERATORS, CLEAR, KEEP, RAISE, alert_answer, compile_alert_rules,
+    condition_holds, monitor_status,
+)
 
 MONITOR_CORPUS = Path(__file__).parent / "fixtures" / "monitor_parity_cases.json"
 CORPUS_CASES = json.loads(MONITOR_CORPUS.read_text(encoding="utf-8"))["cases"]
@@ -122,6 +127,12 @@ def _make_rule(
 # --- Unit Tests for helpers ---
 
 
+def _compare(value, operator, threshold):
+    """What an alert rule's condition says of one reading, as the alert
+    monitor asks it: True, False, or None when it cannot judge the reading."""
+    return condition_holds(value, operator, threshold, eval_operator)
+
+
 def test_compare_gt():
     assert _compare(10, ">", 5) is True
     assert _compare(3, ">", 5) is False
@@ -190,11 +201,11 @@ def test_equality_reads_a_boolean_against_the_words_that_mean_true():
 def test_equality_makes_no_decision_without_a_reading_or_a_value():
     """A reading that has not arrived neither matches nor fails to match, and
     a rule holding no value compares with nothing: neither raises an alert."""
-    assert _compare(None, "=", "on") is False
-    assert _compare(None, "!=", "on") is False
-    assert _compare("on", "=", None) is False
-    assert _compare("on", "!=", None) is False
-    assert _compare(None, "==", None) is False
+    assert _compare(None, "=", "on") is None
+    assert _compare(None, "!=", "on") is None
+    assert _compare("on", "=", None) is None
+    assert _compare("on", "!=", None) is None
+    assert _compare(None, "==", None) is None
 
 
 def _pattern_rule(operator: str, value):
@@ -259,13 +270,38 @@ def test_compare_matches():
 
 
 def test_compare_matches_invalid_regex():
-    """Invalid regex pattern returns False, doesn't crash."""
-    assert _compare("test", "matches", r"[invalid") is False
+    """A pattern that is no regex judges nothing, and doesn't crash."""
+    assert _compare("test", "matches", r"[invalid") is None
 
 
 def test_compare_invalid_values():
-    assert _compare("abc", ">", 5) is False
-    assert _compare(None, ">", 5) is False
+    assert _compare("abc", ">", 5) is None
+    assert _compare(None, ">", 5) is None
+    assert _compare(None, "contains", "x") is None
+    assert _compare(True, "contains", "rue") is None
+
+
+def test_an_operator_outside_the_table_judges_nothing():
+    assert _compare(5, "gt", 3) is None
+    assert _compare("on", "equals", "on") is None
+
+
+@pytest.mark.parametrize("operator", ALERT_OPERATORS)
+def test_a_rule_value_of_any_shape_judges_without_raising(operator):
+    """A portal rule's value arrives as JSON nobody shaped for this operator;
+    a raise here would end the sweep for every rule after it."""
+    for threshold in ([1, 2], {"a": 1}, [], {}, float("nan"), "", 0, True):
+        for value in ("on", 5, True, 1.0):
+            assert _compare(value, operator, threshold) in (True, False, None)
+
+
+def test_every_operator_in_the_table_judges_a_reading():
+    """Each operator an alert rule may hold answers for a reading it can
+    read, so none of them sits in the table judging nothing."""
+    thresholds = {"in": ["a"], "not_in": ["a"], "matches": "a"}
+    for operator in ALERT_OPERATORS:
+        threshold = thresholds.get(operator, 1)
+        assert _compare(1, operator, threshold) in (True, False), operator
 
 
 def test_extract_device_id():
@@ -1055,8 +1091,8 @@ def test_compare_set_membership():
     # ...and everything else stays case-sensitive, as the monitor's tile reads it.
     assert _compare("mic", "in", ["Mic"]) is False
     # Absence is neither in the set nor out of it.
-    assert _compare(None, "not_in", ["true"]) is False
-    assert _compare(None, "in", ["true"]) is False
+    assert _compare(None, "not_in", ["true"]) is None
+    assert _compare(None, "in", ["true"]) is None
 
 
 @pytest.mark.asyncio
@@ -1141,15 +1177,15 @@ async def test_the_alert_reads_every_corpus_reading_as_its_tile_does(case):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ALERT_ALREADY_OPEN, ids=[c["name"] for c in ALERT_ALREADY_OPEN])
 async def test_what_a_reading_does_to_an_alert_already_open(case):
-    """A corpus case that follows an alert its earlier reading raised: whether
-    that alert is still open once the case's reading arrives. A range's alert
-    and a named set's answer a missing reading differently, and the corpus
-    holds both answers."""
+    """A corpus case that follows an alert its earlier reading raised: it is
+    still open once the case's reading arrives exactly when the tile reads
+    that reading abnormal. A reading the tile cannot judge (none, N/A under a
+    range) closes it, a range's alert and a named set's alike."""
     [raised, still_open], _ = await _alert_open_after(
         case["monitor"], [case["alert_raised_by"], case["value"]],
     )
     assert raised, "the earlier reading raised no alert"
-    assert still_open == case["alert_stays_open"]
+    assert still_open == (case["status"] == ABNORMAL)
 
 
 def test_the_corpus_follows_an_open_alert_into_a_missing_reading():
@@ -1754,15 +1790,135 @@ async def test_a_reading_the_tile_cannot_judge_does_not_fire():
 
 
 def test_compare_numbers_by_the_monitor_rule():
-    assert _compare("inf", ">", 5) is False
-    assert _compare("-inf", "<", 5) is False
-    assert _compare("nan", ">", 5) is False
-    assert _compare("1_000", ">", 5) is False
-    assert _compare(True, ">", 0) is False
+    assert _compare("inf", ">", 5) is None
+    assert _compare("-inf", "<", 5) is None
+    assert _compare("nan", ">", 5) is None
+    assert _compare("1_000", ">", 5) is None
+    assert _compare(True, ">", 0) is None
     assert _compare(" 5 ", "<", 10) is True
     assert _compare("1e3", ">", 5) is True
     # The threshold is read by the same rule: a word is not a limit.
-    assert _compare(10, "<", "inf") is False
+    assert _compare(10, "<", "inf") is None
+
+
+# --- A reading the rule cannot judge ---
+#
+# An alert is open exactly while its reading is wrong. A reading that goes
+# empty (a device's offline reason once it reconnects, every reading of a
+# device deleted or being set up again) or one that is no number under a limit
+# is not wrong: it raises nothing and closes what is open, whichever
+# comparison the rule makes.
+
+
+async def _open_after(rule, readings):
+    """Run one portal rule over ``(key, value)`` readings in turn: whether an
+    alert is open after each."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(agent, state, MockEventBus())
+    await monitor.start()
+    monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [rule]})
+    open_after = []
+    for key, value in readings:
+        state.set(key, value)
+        await _drain(monitor, agent)
+        open_after.append(bool(monitor._active_alerts))
+    await monitor.stop()
+    return open_after
+
+
+@pytest.mark.asyncio
+async def test_an_offline_reason_alert_closes_when_the_device_reconnects():
+    """A device's offline reason empties when it comes back."""
+    rule = _make_rule(rule_type="pattern", condition={
+        "key": "device.*.offline_reason", "operator": "=", "value": "auth_failed"})
+    key = "device.proj.offline_reason"
+    assert await _open_after(rule, [(key, "auth_failed"), (key, None)]) == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_a_limit_alert_closes_when_its_device_is_deleted():
+    """Deleting a device empties every one of its readings, and an alert on
+    one had nothing left that could ever close it."""
+    rule = _make_rule(condition={"key": "device.*.temp", "operator": ">", "value": 50})
+    key = "device.amp.temp"
+    assert await _open_after(rule, [(key, 72), (key, None)]) == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_an_empty_reading_closes_an_alert_inside_its_resolve_band():
+    """Fire above 90, clear at 85 or below: 88 keeps the alert open, and a
+    reading that goes empty there closes it."""
+    rule = _make_rule(condition={
+        "key": "system.disk", "operator": ">", "value": 90, "resolve_value": 85})
+    readings = [("system.disk", v) for v in (95, 88, None, 88)]
+    assert await _open_after(rule, readings) == [True, True, False, False]
+
+
+@pytest.mark.asyncio
+async def test_a_resolve_value_that_is_no_number_closes_where_the_rule_stops_holding():
+    """"inf" is no number to the monitor rule, so a band ending there could
+    never be reached, and the alert never closed."""
+    rule = _make_rule(condition={
+        "key": "system.disk", "operator": ">", "value": 90, "resolve_value": "inf"})
+    readings = [("system.disk", v) for v in (95, 50)]
+    assert await _open_after(rule, readings) == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_an_empty_reading_disarms_an_armed_hold():
+    """A rule that waits ten minutes fires on a reading seen wrong for ten
+    minutes: a reading that goes empty partway starts the wait again."""
+    agent = MockAgent()
+    state = MockStateStore()
+    monitor = AlertMonitor(agent, state, MockEventBus())
+    await monitor.start()
+    monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [_make_rule(
+        rule_type="pattern",
+        condition={"key": "device.proj.power", "operator": "=", "value": "off",
+                   "duration_seconds": 600},
+    )]})
+    state.set("device.proj.power", "off")
+    assert len(monitor._pattern_timers) == 1
+    state.set("device.proj.power", None)
+    await monitor._run_periodic_checks(time.time() + 700)
+    assert alerts(agent) == []
+
+    state.set("device.proj.power", "off")
+    await monitor._run_periodic_checks(time.time() + 60)
+    assert alerts(agent) == []
+    await monitor._run_periodic_checks(time.time() + 700)
+    assert [t for t, _ in alerts(agent)] == ["alert"]
+    await monitor.stop()
+
+
+def test_what_a_reading_does_to_a_threshold_with_a_resolve_band():
+    rule = _make_rule(condition={"key": "k", "operator": ">", "value": 90, "resolve_value": 85})
+    answers = [alert_answer(rule, v, eval_operator) for v in (95, 88, 85, None, "N/A")]
+    assert answers == [RAISE, KEEP, CLEAR, CLEAR, CLEAR]
+
+
+def test_a_rule_that_names_no_operator_reads_as_its_type_does():
+    """A threshold rule compares with ``>`` and a pattern rule with ``=``."""
+    threshold = _make_rule(condition={"key": "k", "value": 5})
+    pattern = _make_rule(rule_type="pattern", condition={"key": "k", "value": "off"})
+    assert alert_answer(threshold, 6, eval_operator) == RAISE
+    assert alert_answer(pattern, "OFF", eval_operator) == RAISE
+    assert alert_answer(pattern, "on", eval_operator) == CLEAR
+
+
+def test_a_rule_whose_operator_is_unknown_is_set_aside_and_said(caplog):
+    """``gt`` is a macro condition's spelling, not an alert rule's: a rule
+    holding it could never fire, so it is set aside and the log says why."""
+    monitor = AlertMonitor(MockAgent(), MockStateStore(), MockEventBus())
+    with caplog.at_level(logging.WARNING, logger="openavc.cloud.alert_monitor"):
+        monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [
+            _make_rule(rule_id="gt", condition={"key": "device.a.x", "operator": "gt", "value": 1}),
+            _make_rule(rule_id="ok", condition={"key": "device.a.x", "operator": ">", "value": 1}),
+            _make_rule(rule_id="quiet", rule_type="absence", condition={"key_prefix": "device."}),
+        ]})
+    assert [r["id"] for r in monitor._rules] == ["ok", "quiet"]
+    assert any("gt" in m for m in caplog.messages)
 
 
 # --- An address that carries a login ---

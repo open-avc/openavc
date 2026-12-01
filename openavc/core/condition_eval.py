@@ -4,10 +4,11 @@ THE comparison of a reading with what an author wrote.
 Asked by every reader of a condition on the server: a macro's ``skip_if`` and
 conditional steps, a trigger's guards, a panel press the server resolves
 (``ui_events.resolve_press``), a select's value map, both page reviews, and
-an alert rule's ``=`` and ``!=`` (``cloud/alert_monitor._compare``, in the
-deciding mode). A value's words (``value_words``) are the monitor rule's
-(``core/monitors.py``), imported from there so the copy of that module the
-cloud keeps spells a number as this one does.
+an alert rule's ``=`` and ``!=`` (``core/monitors.condition_holds``, which
+``cloud/alert_monitor`` hands ``eval_operator``, in the deciding mode). A
+value's words (``value_words``) are the monitor rule's (``core/monitors.py``),
+imported from there so the copy of that module the cloud keeps spells a
+number as this one does.
 ``match_key`` is also every driver value map's lookup (a reply's, a device
 setting's and a command parameter's), asked by the driver runtime and the
 simulator through ``drivers/compiled_protocol.map_entry``; this module stays

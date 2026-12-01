@@ -61,7 +61,8 @@ until the device sends one. A projector that has never been reached shows a blan
 lamp-hour count rather than `0`, because zero would be a reading nobody took.
 
 That absence carries through everywhere: a Dashboard tile draws `--`, a monitor
-with limits set stays quiet rather than alerting, a panel control draws no value,
+with limits set stays quiet rather than alerting (and an alert already open for
+it closes), a panel control draws no value,
 and a macro condition on the key makes no decision (it is neither equal nor not
 equal to anything). Once the device reports, everything reads normally.
 
@@ -118,6 +119,8 @@ If you want to be told when it goes wrong, open the monitor and fill in two thin
 - **Tell me if it stays wrong for.** How many minutes it has to be wrong before an alert is raised. Leave it blank to be told straight away.
 
 The delay matters more than it looks. A projector that is off is perfectly normal at 3am and a problem ten minutes into a lecture, and a mute that has been on for four seconds is somebody pressing a button.
+
+An alert stays open while the reading is outside normal and closes once it is back. A reading that goes blank closes it too, as does one that stops being a number when you set a range: the tile no longer calls either one wrong. A reading goes blank when its device is deleted, and for a moment while the device is set up again after you edit it, so an alert can close and open again once the device reports the same reading.
 
 The label, unit, type and range are filled in from what the driver or the variable already declares, so most readings need nothing typed. All of it stays editable: a driver's 0–10000 hour lamp range is the lamp's range, not the point at which you want telling.
 
