@@ -189,7 +189,9 @@ For a few minutes after a plugin is updated in the repository, GitHub can serve 
 1. Go to the **Installed** tab
 2. Click **Uninstall** on the plugin
 
-Disable the plugin first: a plugin that is enabled in the project is not uninstalled, and stays running. The plugin files are removed from `plugin_repo/` and its configuration is removed from the project. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
+Disable the plugin first: a plugin that is enabled in the project is not uninstalled, and stays running. The plugin files are removed from `plugin_repo/` and its configuration is removed from the project.
+
+A plugin that came with the system shows **Part of this system** in place of Uninstall. It stays installed, is not updated from the community catalog, and keeps its settings when you load a project that does not include it. Disable it to stop it. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
 
 ---
 

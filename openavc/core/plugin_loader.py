@@ -67,6 +67,7 @@ from openavc.core.plugin_stop import (
     bounded_tell_switched_off,
     reap_named_tasks,
 )
+from openavc.core.system_plugins import is_part_of_system
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
@@ -1110,6 +1111,8 @@ class PluginLoader:
         }
         if status == "error":
             entry["error"] = self._listed_error(plugin_id, for_cloud)
+        if is_part_of_system(plugin_id):
+            entry["part_of_system"] = True
         return entry
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:
@@ -1150,6 +1153,8 @@ class PluginLoader:
         }
         if status == "error":
             result["error"] = self._errors.get(plugin_id, "")
+        if is_part_of_system(plugin_id):
+            result["part_of_system"] = True
         result.update(_described_declarations(plugin_class))
         return result
 

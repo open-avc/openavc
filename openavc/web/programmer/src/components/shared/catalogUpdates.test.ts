@@ -115,6 +115,10 @@ describe("pluginUpdate", () => {
     });
     expect(pluginUpdate(installed, plugin, "0.38.0")?.blockedBy).toBe("");
   });
+
+  it("offers no update for a plugin that is part of this system", () => {
+    expect(pluginUpdate({ ...installed, part_of_system: true }, plugin, "0.38.0")).toBeNull();
+  });
 });
 
 describe("the words", () => {

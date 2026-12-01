@@ -33,6 +33,7 @@ from openavc.core.plugin_config import (
     validate_config_for_plugin,
 )
 from openavc.core.plugin_stop import REMOVED, UPDATE, not_a_switch_off
+from openavc.core.system_plugins import PartOfSystemError
 from openavc.core.project_loader import (
     PluginConfig,
     build_default_plugin_config,
@@ -557,7 +558,7 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
         # Validation failures (bad id, non-catalog URL, unsafe dependency) and
         # the already-installed conflict all raise ValueError; surface the
         # actual reason rather than a blanket "already installed".
-        if "already installed" in str(e):
+        if "already installed" in str(e) or isinstance(e, PartOfSystemError):
             raise _api_error(409, str(e), e)
         raise _api_error(400, str(e), e)
     except httpx.RequestError as e:
@@ -602,6 +603,8 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
 
         result["restarted"] = restarted
         return result
+    except PartOfSystemError as e:
+        raise _api_error(409, str(e), e)
     except ValueError as e:
         raise _api_error(404, str(e), e)
     except Exception as e:
@@ -696,6 +699,19 @@ async def get_plugin_ext_token(
     return {"token": "", "expires_at": 0, "auth_required": True, "scope": ""}
 
 
+def _refuse_uninstall(plugin_id: str, project_plugins) -> None:
+    """Refuse (422) an uninstall the installer's rule does not allow, with
+    its own sentence, which says what to do instead."""
+    from openavc.core.plugin_installer import uninstall_refusal
+
+    try:
+        refusal = uninstall_refusal(plugin_id, project_plugins)
+    except ValueError as e:  # an id that could not be a plugin's
+        raise _api_error(422, f"Failed to uninstall plugin '{plugin_id}'", e)
+    if refusal:
+        raise HTTPException(status_code=422, detail=refusal)
+
+
 @router.delete("/plugins/{plugin_id}")
 async def uninstall_plugin_endpoint(
     plugin_id: str,
@@ -707,16 +723,14 @@ async def uninstall_plugin_endpoint(
     data directory (sidecar binaries, cached state, etc.). Default is to
     keep it so a future reinstall doesn't need to re-download large assets.
     """
-    from openavc.core.plugin_installer import uninstall_plugin, uninstall_refusal
+    from openavc.core.plugin_installer import uninstall_plugin
 
     engine = _get_engine()
     project_plugins = engine.project.plugins if engine.project else None
 
+    # Asked before anything stops: a plugin that may not go keeps running.
+    _refuse_uninstall(plugin_id, project_plugins)
     try:
-        # Asked before anything stops: a plugin that may not go keeps running.
-        refusal = uninstall_refusal(plugin_id, project_plugins)
-        if refusal:
-            raise ValueError(refusal)
         # Stopped if running, and forgotten: its files go next, whether or
         # not the project has an entry for it.
         await engine.plugin_loader.stop_plugin(plugin_id, REMOVED)

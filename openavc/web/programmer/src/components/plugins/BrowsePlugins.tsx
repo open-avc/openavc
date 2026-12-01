@@ -246,7 +246,11 @@ export function BrowsePlugins() {
                 error={installError[plugin.id]}
                 onInstall={() => handleInstall(plugin)}
                 onUpdate={() => update && handleUpdate(update)}
-                onUninstall={() => handleUninstall(plugin.id)}
+                onUninstall={
+                  installedById.get(plugin.id)?.part_of_system
+                    ? undefined
+                    : () => handleUninstall(plugin.id)
+                }
               />
             );
           })}
@@ -297,7 +301,8 @@ function PluginCard({
   error?: string;
   onInstall: () => void;
   onUpdate: () => void;
-  onUninstall: () => void;
+  /** Absent for a plugin that is part of this system, which has no Uninstall. */
+  onUninstall?: () => void;
 }) {
   return (
     <div
@@ -464,24 +469,26 @@ function PluginCard({
                 Installed
               </span>
             )}
-            <button
-              onClick={onUninstall}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "var(--space-xs)",
-                padding: "var(--space-xs) var(--space-sm)",
-                borderRadius: "var(--border-radius)",
-                background: "transparent",
-                border: "1px solid var(--border-color)",
-                color: "var(--text-muted)",
-                fontSize: 11,
-                cursor: "pointer",
-              }}
-              title="Uninstall"
-            >
-              <Trash2 size={12} />
-            </button>
+            {onUninstall && (
+              <button
+                onClick={onUninstall}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "var(--space-xs)",
+                  padding: "var(--space-xs) var(--space-sm)",
+                  borderRadius: "var(--border-radius)",
+                  background: "transparent",
+                  border: "1px solid var(--border-color)",
+                  color: "var(--text-muted)",
+                  fontSize: 11,
+                  cursor: "pointer",
+                }}
+                title="Uninstall"
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
           </div>
         ) : (
           <>

@@ -97,6 +97,9 @@ export function pluginUpdate(
   runningVersion: string,
 ): CatalogUpdate | null {
   if (!installed || !entry) return null;
+  // A plugin that is part of this system is not updated from this catalog:
+  // the server refuses it, so it is never offered.
+  if (installed.part_of_system) return null;
   const installedVersion = installed.version ?? "";
   if (!hasUpdate(installedVersion, entry.version)) return null;
   return {

@@ -218,6 +218,9 @@ export interface InstalledPlugin {
   // Captured error message when status === "load_failed". Surface to the
   // user as the diagnostic path for A60.
   error?: string;
+  // Named by this system's installer as part of the system: it cannot be
+  // uninstalled, and is not updated from the community catalog.
+  part_of_system?: boolean;
 }
 
 /** The community catalog. `refresh` fetches it now instead of answering from

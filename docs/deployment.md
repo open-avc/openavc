@@ -157,6 +157,9 @@ System-level configuration controls the server itself: networking, authenticatio
     "panels": {
         "access": "approved"
     },
+    "plugins": {
+        "part_of_system": []
+    },
     "tls": {
         "enabled": false,
         "port": 8443,
@@ -177,6 +180,7 @@ A few keys deserve a note:
 - `panels.access` decides who can open the room panel. `approved`, the default, makes a new tablet or browser wait until it is approved once in the Programmer (or with the admin password typed on the panel); `open` admits anyone who can reach the port. The screen on the device itself, a panel opened through OpenAVC Cloud and the Programmer's own preview never need approval. The same setting is **Panel access** under Settings > Access, and a change applies at once.
 - `network.trust_forwarded_for` should be `true` only when OpenAVC runs behind a reverse proxy that sets `X-Forwarded-For`, so per-client rate limiting sees the real client address. A proxy that does not reach OpenAVC over loopback (one on another machine, or any proxy in front of Docker with published ports) also goes in `network.trusted_proxies` (addresses or ranges); OpenAVC reads the header from no other address. The proxy has to set the header and be the only way to reach OpenAVC: see [Behind a reverse proxy](hardened-deployment.md#behind-a-reverse-proxy).
 - `network.backend_module` is reserved for specialized deployments that supply their own host-network configuration backend. Leave it empty.
+- `plugins.part_of_system` lists, by id, the plugins a system is built around. Whoever installs such a system writes the list, for example `["acme_widget"]`. A listed plugin cannot be uninstalled from the Programmer, the REST API or the AI assistant, is not installed or updated from the community catalog, and keeps its switch and settings when a project that does not include it is loaded. It is enabled and disabled as usual. Only this file sets the list: Settings and `PATCH /api/system/config` do not change it.
 
 **Configuration priority:** Environment variables override system.json values. This lets Docker and CI environments inject config without modifying the file. Settings shows a field set this way locked, with the variable's name, and `PATCH /api/system/config` refuses a change to it.
 

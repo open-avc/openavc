@@ -482,6 +482,9 @@ export interface PluginInfo {
   guest_alias?: string;
   installed: boolean;
   compatible: boolean;
+  /** Named by this system's installer as part of the system: it cannot be
+   *  uninstalled, and is not updated from the community catalog. */
+  part_of_system?: boolean;
   error?: string;
   missing_reason?: string;
   config_schema?: Record<string, SchemaField>;

@@ -54,6 +54,12 @@ from openavc.core.plugin_artifacts import (
 from openavc.core.plugin_native_deps import install_native_deps
 from openavc.core.plugin_source import candidate_files, read_folder
 from openavc.core.plugin_wheels import install_requirements
+from openavc.core.system_plugins import (
+    CANNOT_UNINSTALL,
+    is_part_of_system,
+    part_of_system,
+    refuse_from_catalog,
+)
 from openavc.system_config import PLUGIN_DATA_DIR, PLUGIN_REPO_DIR
 from openavc.utils.community_integrity import (
     PLUGINS_OWNER_REPO,
@@ -279,8 +285,12 @@ async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
 
     Returns:
         {"status": "installed", "plugin_id": plugin_id}
+
+    A plugin that is part of the system is not installed from the catalog
+    (``PartOfSystemError``, core/system_plugins.py).
     """
     _validate_plugin_id(plugin_id)
+    refuse_from_catalog(plugin_id)
     async with _get_plugin_lock(plugin_id):
         return await _do_install(plugin_id, file_url)
 
@@ -648,6 +658,8 @@ def uninstall_refusal(plugin_id: str, project_plugins: dict | None = None) -> st
     _validate_plugin_id(plugin_id)
     if not (PLUGIN_REPO_DIR / plugin_id).exists():
         return f"Plugin '{plugin_id}' is not installed"
+    if is_part_of_system(plugin_id):
+        return CANNOT_UNINSTALL
     entry = (project_plugins or {}).get(plugin_id)
     if entry is None:
         return None
@@ -746,8 +758,12 @@ async def update_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     with no plugin at all. Returns ``{"status": "update_failed",
     "rolled_back": True, "error": ...}`` on a rolled-back update; the caller
     (REST endpoint) restarts the restored plugin if it was running.
+
+    A plugin that is part of the system is not updated from the catalog
+    (``PartOfSystemError``), refused before anything is moved.
     """
     _validate_plugin_id(plugin_id)
+    refuse_from_catalog(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
         if not plugin_dir.exists():
@@ -824,6 +840,7 @@ def list_installed_plugins() -> list[dict[str, Any]]:
         return []
 
     installed = []
+    system = part_of_system()
     for entry in sorted(PLUGIN_REPO_DIR.iterdir()):
         if not entry.is_dir() or entry.name.startswith((".", "_")):
             continue
@@ -859,6 +876,8 @@ def list_installed_plugins() -> list[dict[str, Any]]:
             item["error"] = load_error
         else:
             item["status"] = "loaded"
+        if entry.name in system:
+            item["part_of_system"] = True
 
         installed.append(item)
 

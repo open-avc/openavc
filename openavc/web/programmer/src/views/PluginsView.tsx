@@ -527,7 +527,18 @@ function PluginDetail({
                 Enable
               </button>
             )}
-            {confirmUninstall ? (
+            {info.part_of_system ? (
+              <span
+                title="This plugin is part of this system and cannot be uninstalled. Disable it to stop it."
+                style={{
+                  alignSelf: "center",
+                  fontSize: "var(--font-size-sm)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                Part of this system
+              </span>
+            ) : confirmUninstall ? (
               <div
                 style={{
                   display: "flex",

@@ -85,7 +85,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from openavc.core import backup_manager, project_identity, project_update
+from openavc.core import backup_manager, project_identity, project_update, system_plugins
 from openavc.core.change_files import ChangeFiles
 from openavc.core.client_origin import reload_origin
 from openavc.core.device_logins import LoginChange
@@ -605,6 +605,11 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin):
             # An edit is still the project it edits, whatever stamp it names.
             project_identity.keep_running(self.project, new_project)
         as_given = self.installed_equipment.compose(new_project, for_load=origin is ProjectOrigin.LOAD)
+        if origin is ProjectOrigin.LOAD:
+            # A whole project coming in over the running one: the plugins that
+            # are part of this system keep the entry the running project has
+            # for them when it lists none (core/system_plugins.py).
+            as_given = system_plugins.keep_entries(self.project, as_given)
         # Every project that comes in ends here, so this is where a login it
         # holds in the clear moves into this system's login file and the
         # marker takes its place (core/device_logins). A login somebody typed

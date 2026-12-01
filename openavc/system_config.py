@@ -332,6 +332,12 @@ DEFAULTS: dict[str, Any] = {
         "access": "approved",
         "upgrade_notice": False,
     },
+    # The plugins this system is built around, by id: written by whoever
+    # installs the system, and by nothing else (the settings route refuses a
+    # change). What follows from being on it is openavc/core/system_plugins.py.
+    "plugins": {
+        "part_of_system": [],
+    },
     "devices": {
         # Seconds between reconnect attempts for a device that has gone
         # offline for a network reason. OpenAVC retries for as long as the
