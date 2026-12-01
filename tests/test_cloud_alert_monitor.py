@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from openavc.cloud.alert_monitor import AlertMonitor, _extract_device_id
-from openavc.core.condition_eval import eval_operator
 from openavc.core.monitors import (
     ABNORMAL, ALERT_OPERATORS, CLEAR, KEEP, RAISE, alert_answer, compile_alert_rules,
     condition_holds, monitor_status,
@@ -130,7 +129,7 @@ def _make_rule(
 def _compare(value, operator, threshold):
     """What an alert rule's condition says of one reading, as the alert
     monitor asks it: True, False, or None when it cannot judge the reading."""
-    return condition_holds(value, operator, threshold, eval_operator)
+    return condition_holds(value, operator, threshold)
 
 
 def test_compare_gt():
@@ -1898,7 +1897,7 @@ async def test_an_empty_reading_disarms_an_armed_hold():
 
 def test_what_a_reading_does_to_a_threshold_with_a_resolve_band():
     rule = _make_rule(condition={"key": "k", "operator": ">", "value": 90, "resolve_value": 85})
-    answers = [alert_answer(rule, v, eval_operator) for v in (95, 88, 85, None, "N/A")]
+    answers = [alert_answer(rule, v) for v in (95, 88, 85, None, "N/A")]
     assert answers == [RAISE, KEEP, CLEAR, CLEAR, CLEAR]
 
 
@@ -1906,9 +1905,9 @@ def test_a_rule_that_names_no_operator_reads_as_its_type_does():
     """A threshold rule compares with ``>`` and a pattern rule with ``=``."""
     threshold = _make_rule(condition={"key": "k", "value": 5})
     pattern = _make_rule(rule_type="pattern", condition={"key": "k", "value": "off"})
-    assert alert_answer(threshold, 6, eval_operator) == RAISE
-    assert alert_answer(pattern, "OFF", eval_operator) == RAISE
-    assert alert_answer(pattern, "on", eval_operator) == CLEAR
+    assert alert_answer(threshold, 6) == RAISE
+    assert alert_answer(pattern, "OFF") == RAISE
+    assert alert_answer(pattern, "on") == CLEAR
 
 
 def test_a_rule_whose_operator_is_unknown_is_set_aside_and_said(caplog):

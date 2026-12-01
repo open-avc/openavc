@@ -7,9 +7,9 @@ conditions are met or cleared. System resource alerts (disk, memory, CPU)
 are managed as cloud-configurable rules, not hardcoded thresholds.
 
 What a reading does to a threshold or pattern rule's alert is the monitor
-rule's answer (``core/monitors.alert_answer``), asked with the comparison
-rule's equality (``core/condition_eval.eval_operator``); this module owns
-when a rule is judged, its hold, and what is sent.
+rule's answer (``core/monitors.alert_answer``), which asks the comparison
+rule's equality itself (``core/condition_eval``); this module owns when a
+rule is judged, its hold, and what is sent.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ from openavc.cloud.protocol import (
     build_alert_resolved_payload, build_monitors_payload,
 )
 from openavc.cloud.state_relay import cloud_state_value
-from openavc.core.condition_eval import eval_operator
 from openavc.core.monitors import (
     ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules,
     monitor_reading, value_words,
@@ -287,7 +286,7 @@ class AlertMonitor:
         if not fnmatch(key, rule.get("condition", {}).get("key", "")):
             return
         alert_key = f"rule:{rule['id']}:{key}"
-        answer = alert_answer(rule, value, eval_operator)
+        answer = alert_answer(rule, value)
         if answer == RAISE:
             self._raise(rule, key, value, alert_key)
             return

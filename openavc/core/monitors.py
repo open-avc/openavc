@@ -514,11 +514,6 @@ _DEFAULT_OPERATOR = {"threshold": ">", "pattern": "="}
 #: at that value or past it, the other way from where it fired.
 _RESOLVED_AT = {">": "<=", ">=": "<=", "<": ">=", "<=": ">="}
 
-#: An equality as ``condition_eval.eval_operator`` reads one: ``(name,
-#: reading, value)``, the name one of ``_EQUALITY``'s. The judgement asks
-#: ``eval_operator`` itself; a caller handing one in is handing it the same.
-Equality = Callable[[str, Any, Any], bool]
-
 #: The reading holds the rule's condition: the alert is raised, after its
 #: hold when it has one, and an open one stays open.
 RAISE = "raise"
@@ -538,9 +533,7 @@ def alert_operator(rule: dict[str, Any]) -> Any:
     return written if written is not None else _DEFAULT_OPERATOR.get(str(rule.get("rule_type")))
 
 
-def condition_holds(
-    value: Any, operator_: Any, threshold: Any, equal: Equality = eval_operator,
-) -> bool | None:
+def condition_holds(value: Any, operator_: Any, threshold: Any) -> bool | None:
     """Whether ``value operator_ threshold`` holds: True, False, or None when
     the rule cannot judge the reading.
 
@@ -552,21 +545,22 @@ def condition_holds(
     if value is None or threshold is None:
         return None
     family = _FAMILIES[operator_] if operator_ in ALERT_OPERATORS else None
-    return None if family is None else family(value, operator_, threshold, equal)
+    return None if family is None else family(value, operator_, threshold)
 
 
-def _equality(value: Any, operator_: str, threshold: Any, equal: Equality) -> bool | None:
-    """``=``, ``==`` and ``!=``: the comparison rule's equality."""
-    return equal(_EQUALITY[operator_], value, threshold)
+def _equality(value: Any, operator_: str, threshold: Any) -> bool | None:
+    """``=``, ``==`` and ``!=``: the comparison rule's equality, in the
+    deciding mode (``condition_eval.eval_operator``)."""
+    return eval_operator(_EQUALITY[operator_], value, threshold)
 
 
-def _membership(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+def _membership(value: Any, operator_: str, threshold: Any) -> bool | None:
     """``in`` and ``not_in``: one of the set, as the tile reads it
     (``value_among``)."""
     return value_among(value, threshold) == _SETS[operator_]
 
 
-def _ordering(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+def _ordering(value: Any, operator_: str, threshold: Any) -> bool | None:
     """An ordering of two numbers; a boolean is none (``as_number``)."""
     number, limit = as_number(value), as_number(threshold)
     if number is None or limit is None:
@@ -574,7 +568,7 @@ def _ordering(value: Any, operator_: str, threshold: Any, _equal: Equality) -> b
     return _ORDERINGS[operator_](number, limit)
 
 
-def _search(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
+def _search(value: Any, operator_: str, threshold: Any) -> bool | None:
     """A search of the reading's text, which a boolean is not."""
     if isinstance(value, bool) or isinstance(threshold, bool):
         return None
@@ -585,7 +579,7 @@ def _search(value: Any, operator_: str, threshold: Any, _equal: Equality) -> boo
 
 
 #: How each operator in ``ALERT_OPERATORS`` judges a reading.
-_FAMILIES: dict[str, Callable[[Any, str, Any, Equality], bool | None]] = {
+_FAMILIES: dict[str, Callable[[Any, str, Any], bool | None]] = {
     **dict.fromkeys(_EQUALITY, _equality),
     **dict.fromkeys(_SETS, _membership),
     **dict.fromkeys(_ORDERINGS, _ordering),
@@ -593,7 +587,7 @@ _FAMILIES: dict[str, Callable[[Any, str, Any, Equality], bool | None]] = {
 }
 
 
-def alert_answer(rule: dict[str, Any], value: Any, equal: Equality = eval_operator) -> str:
+def alert_answer(rule: dict[str, Any], value: Any) -> str:
     """What one reading does to a threshold or pattern rule's alert: RAISE,
     CLEAR or KEEP.
 
@@ -610,12 +604,12 @@ def alert_answer(rule: dict[str, Any], value: Any, equal: Equality = eval_operat
     without one an alert closes where the rule stops holding, which for a
     range is inclusive at the bound, where the tile turns green.
     """
-    holds = condition_holds(value, alert_operator(rule), _condition_of(rule).get("value"), equal)
+    holds = condition_holds(value, alert_operator(rule), _condition_of(rule).get("value"))
     if holds:
         return RAISE
     if holds is None:
         return CLEAR
-    return _short_of_resolve(rule, value, equal)
+    return _short_of_resolve(rule, value)
 
 
 def _condition_of(rule: dict[str, Any]) -> dict[str, Any]:
@@ -624,12 +618,12 @@ def _condition_of(rule: dict[str, Any]) -> dict[str, Any]:
     return condition if isinstance(condition, dict) else {}
 
 
-def _short_of_resolve(rule: dict[str, Any], value: Any, equal: Equality) -> str:
+def _short_of_resolve(rule: dict[str, Any], value: Any) -> str:
     """KEEP while a threshold's reading, which no longer holds its condition,
     is not yet back at its ``resolve_value``; CLEAR otherwise, a rule with
     none, or with one that is no number, included."""
     operator_ = alert_operator(rule)
     if rule.get("rule_type") != "threshold" or operator_ not in _RESOLVED_AT:
         return CLEAR
-    back = condition_holds(value, _RESOLVED_AT[operator_], _condition_of(rule).get("resolve_value"), equal)
+    back = condition_holds(value, _RESOLVED_AT[operator_], _condition_of(rule).get("resolve_value"))
     return KEEP if back is False else CLEAR
