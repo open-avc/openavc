@@ -49,8 +49,19 @@ state_variables:
   volume:
     type: integer
     label: Volume
+  room_name:
+    type: string
+    label: Room Name
 commands: {}
 device_settings:
+  room_name:
+    type: string
+    label: Room Name
+    help: The name the widget shows.
+    state_key: room_name
+    setup: true
+    write:
+      send: "NAME {value}\\r"
   volume:
     type: integer
     label: Volume
@@ -144,10 +155,15 @@ def test_a_setting_edited_while_the_device_is_offline_is_queued_and_sent_on_reco
     box.fill("55")
     box.press("Enter")
 
-    expect(page.get_by_text("Queued: sent when the device reconnects")).to_be_visible(timeout=EXPECT_TIMEOUT)
+    queued_line = page.get_by_text("Queued: sent when the device reconnects")
+    expect(queued_line).to_be_visible(timeout=EXPECT_TIMEOUT)
     pending = page.get_by_text("pending", exact=True)
     expect(pending).to_be_visible(timeout=EXPECT_TIMEOUT)
     expect(pending).to_have_attribute("title", "Queued: 55, sent when the device reconnects")
+    # Still said once the tab has taken the project the queue was saved in
+    # and the settings were read again.
+    page.wait_for_timeout(2500)
+    expect(queued_line).to_be_visible()
     queued = page.request.get(f"{handle.base_url}/api/devices/widget/settings").json()["pending"]
     assert queued == {"volume": 55}
 
@@ -165,3 +181,38 @@ def test_a_setting_edited_while_the_device_is_offline_is_queued_and_sent_on_reco
     finally:
         widget.shutdown()
         widget.server_close()
+
+
+def test_the_device_setup_dialog_queues_a_setting_for_a_device_that_is_offline(
+    server_factory, widget_port, page: Page,
+):
+    """Adding the widget opens Device Setup for its setup setting; the
+    widget is offline, so Apply Settings queues the value and says so."""
+    handle = server_factory(drivers={DRIVER_FILE: DRIVER_SOURCE})
+
+    page.goto(f"{handle.base_url}/programmer/", wait_until="domcontentloaded")
+    page.locator('button[aria-label="Devices"]').click(timeout=EXPECT_TIMEOUT)
+    page.get_by_role("button", name="Add Device").first.click(timeout=EXPECT_TIMEOUT)
+    adding = page.locator('h3:has-text("Add Device")').locator("xpath=..")
+    adding.get_by_placeholder("Search drivers...").fill("Acme Level Widget")
+    adding.locator('text="Acme Level Widget"').first.click(timeout=EXPECT_TIMEOUT)
+    _type(adding.get_by_label("Device ID"), "rack_widget")
+    _type(adding.get_by_placeholder("192.168.1.100"), "127.0.0.1")
+    _type(adding.get_by_label("Port"), str(widget_port))
+    adding.get_by_role("button", name="Add Device").click()
+
+    setup = page.get_by_role("dialog", name="Device Setup")
+    expect(setup).to_be_visible(timeout=EXPECT_TIMEOUT)
+    _type(setup.get_by_role("textbox"), "Lecture Hall")
+    setup.get_by_role("button", name="Apply Settings").click()
+
+    expect(setup.get_by_text("Queued: sent when the device reconnects")).to_be_visible(timeout=EXPECT_TIMEOUT)
+    expect(setup).to_have_count(0, timeout=EXPECT_TIMEOUT)
+    queued = page.request.get(f"{handle.base_url}/api/devices/rack_widget/settings").json()["pending"]
+    assert queued == {"room_name": "Lecture Hall"}
+
+
+def _type(field, text: str) -> None:
+    """React's controlled inputs take keystrokes; fill() can skip onChange."""
+    field.click(click_count=3)
+    field.press_sequentially(text, delay=20)
