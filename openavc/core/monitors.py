@@ -22,8 +22,9 @@ in the cloud portal alike (``alert_answer``): the operators a rule may hold
 and closes the alert. A reading the rule cannot judge -- none, or no number
 under a limit -- raises nothing and closes what is open, so an alert compiled
 from a monitor is open exactly while its tile reads ABNORMAL. Equality is the
-comparison rule's (``core/condition_eval``), which imports this module, so
-the caller hands its ``eval_operator`` in.
+comparison rule's (``core/condition_eval``), asked here. How a value is
+spelled and read as a number (``value_words``, ``as_number``) live below both
+in ``core/value_words`` and are still named here.
 
 Two things this module deliberately does NOT do:
 
@@ -35,18 +36,22 @@ Two things this module deliberately does NOT do:
   "Vacant", or failing that "Yes" / "No". The raw value is a fact about the
   wire, not a word for a person.
 
-Pure stdlib, so the agent, the API and a test can all import it without pulling
-in the engine.
+Pure stdlib with ``core/condition_eval`` and what it imports
+(``core/value_words``, ``core/value_resolver``, ``drivers/truth_words``), so
+the agent, the API and a test can all import it without pulling in the engine,
+and the cloud keeps a copy of the five.
 """
 
 from __future__ import annotations
 
 import decimal
-import math
 import operator
 import re
 from collections.abc import Callable
 from typing import Any
+
+from openavc.core.condition_eval import eval_operator
+from openavc.core.value_words import as_number, value_words
 
 #: Nothing was declared about this reading, so nothing is claimed about it.
 UNSET = "unset"
@@ -60,48 +65,6 @@ ABNORMAL = "abnormal"
 #: What a bare boolean reads as when the author wrote no words for it. Never
 #: "true"/"false" -- see the module docstring.
 _BOOLEAN_WORDS = {"true": "Yes", "false": "No"}
-
-
-def value_words(value: Any) -> str:
-    """A value as JavaScript spells it, so a map key reads the same on the
-    panel and in the Programmer: a boolean is "true", and a float is written
-    as ``String()`` writes a number (``_number_words``: 1.0 is "1", 0.00001 is
-    "0.00001", 1e21 is "1e+21"). A number variable holds 1.0, which the
-    Programmer's tile reads as the number 1, so this module's tile and alert
-    read a value through it (``_norm``, ``monitor_reading``); so does
-    ``core/condition_eval``, which reads every authored map's key through it
-    and imports it from here, below them both."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, float):
-        return _number_words(value)
-    return str(value)
-
-
-def _number_words(number: float) -> str:
-    """``String(number)`` in JavaScript: the shortest digits that read back
-    as the number (``repr`` finds the same ones), written with a point from
-    1e-7 up to 1e21 and with an exponent outside that. A float that is no
-    finite number keeps Python's "inf", "-inf" and "nan": no JSON carries one
-    to the panel, and a driver's value map names one that way."""
-    if not math.isfinite(number):
-        return str(number)
-    if number == 0:
-        return "0"
-    _sign, digit_tuple, exponent = decimal.Decimal(repr(abs(number))).as_tuple()
-    whole = "".join(map(str, digit_tuple))
-    digits = whole.rstrip("0")
-    point = len(whole) + int(exponent)  # the number is 0.<digits> x 10**point
-    sign = "-" if number < 0 else ""
-    if len(digits) <= point <= 21:
-        return sign + digits + "0" * (point - len(digits))
-    if 0 < point <= 21:
-        return sign + digits[:point] + "." + digits[point:]
-    if -6 < point <= 0:
-        return sign + "0." + "0" * -point + digits
-    power = point - 1
-    mantissa = digits if len(digits) == 1 else digits[0] + "." + digits[1:]
-    return f"{sign}{mantissa}e{'+' if power >= 0 else '-'}{abs(power)}"
 
 
 def _norm(value: Any) -> str:
@@ -127,33 +90,6 @@ def value_among(value: Any, values: Any) -> bool:
     A single value stands for a set of one."""
     options = values if isinstance(values, (list, tuple, set)) else [values]
     return _norm(value) in {_norm(option) for option in options}
-
-
-#: What counts as a number when a range is compared against a reading.
-#: Deliberately narrower than ``float()``: a state value is a flat primitive off
-#: a wire, and ``float()`` also accepts ``"inf"``, ``"nan"`` and (unlike the
-#: IDE's mirror) rejects things JavaScript's ``Number()`` takes. Pinning both
-#: sides to one spelling of "is this a number" is what keeps the two from
-#: disagreeing about a reading neither of them should be judging. Each digit
-#: has one place it can match, so text a device sent that is no number fails
-#: in time in proportion to its length (tests/test_number_reader_is_linear.py).
-_NUMERIC_RE = re.compile(r"^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
-
-
-def as_number(value: Any) -> float | None:
-    """The reading as a number, or ``None`` when a range cannot address it.
-
-    A boolean is not a number here. ``float(True)`` is ``1.0`` in Python, so
-    without this a range declared on a numeric key would quietly start judging
-    an unrelated boolean as "0, which is below your minimum".
-    """
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str) and _NUMERIC_RE.match(value.strip()):
-        return float(value.strip())
-    return None
 
 
 def normal_bounds(monitor: dict[str, Any]) -> tuple[float | None, float | None]:
@@ -524,8 +460,7 @@ def _duration_seconds(monitor: dict[str, Any]) -> float:
 # exactly while its tile reads ABNORMAL.
 
 #: An alert rule's equality operators, each named as the comparison rule
-#: (``core/condition_eval``) names it. That module imports this one, so the
-#: caller hands its ``eval_operator`` in (``Equality``).
+#: (``core/condition_eval``) names it.
 _EQUALITY = {"=": "eq", "==": "eq", "!=": "ne"}
 
 #: The orderings, which compare two numbers as ``as_number`` reads them, as
@@ -556,8 +491,9 @@ _DEFAULT_OPERATOR = {"threshold": ">", "pattern": "="}
 #: at that value or past it, the other way from where it fired.
 _RESOLVED_AT = {">": "<=", ">=": "<=", "<": ">=", "<=": ">="}
 
-#: ``condition_eval.eval_operator``: ``(name, reading, value)``, the name one
-#: of ``_EQUALITY``'s.
+#: An equality as ``condition_eval.eval_operator`` reads one: ``(name,
+#: reading, value)``, the name one of ``_EQUALITY``'s. The judgement asks
+#: ``eval_operator`` itself; a caller handing one in is handing it the same.
 Equality = Callable[[str, Any, Any], bool]
 
 #: The reading holds the rule's condition: the alert is raised, after its
@@ -579,7 +515,9 @@ def alert_operator(rule: dict[str, Any]) -> Any:
     return written if written is not None else _DEFAULT_OPERATOR.get(str(rule.get("rule_type")))
 
 
-def condition_holds(value: Any, operator_: Any, threshold: Any, equal: Equality) -> bool | None:
+def condition_holds(
+    value: Any, operator_: Any, threshold: Any, equal: Equality = eval_operator,
+) -> bool | None:
     """Whether ``value operator_ threshold`` holds: True, False, or None when
     the rule cannot judge the reading.
 
@@ -631,7 +569,7 @@ _FAMILIES: dict[str, Callable[[Any, str, Any, Equality], bool | None]] = {
 }
 
 
-def alert_answer(rule: dict[str, Any], value: Any, equal: Equality) -> str:
+def alert_answer(rule: dict[str, Any], value: Any, equal: Equality = eval_operator) -> str:
     """What one reading does to a threshold or pattern rule's alert: RAISE,
     CLEAR or KEEP.
 

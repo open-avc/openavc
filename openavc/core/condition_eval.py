@@ -4,15 +4,16 @@ THE comparison of a reading with what an author wrote.
 Asked by every reader of a condition on the server: a macro's ``skip_if`` and
 conditional steps, a trigger's guards, a panel press the server resolves
 (``ui_events.resolve_press``), a select's value map, both page reviews, and
-an alert rule's ``=`` and ``!=`` (``core/monitors.condition_holds``, which
-``cloud/alert_monitor`` hands ``eval_operator``, in the deciding mode). A
-value's words (``value_words``) are the monitor rule's (``core/monitors.py``),
-imported from there so the copy of that module the cloud keeps spells a
-number as this one does.
+an alert rule's ``=`` and ``!=`` and a monitor's named states
+(``core/monitors``, which asks ``eval_operator`` in the deciding mode and
+``match_key``). A value's words (``value_words``) and the number it reads as
+(``as_number``) are ``core/value_words``'s, below this module and the monitor
+rule both, and the cloud keeps a copy of this module beside its copy of the
+monitor rule.
 ``match_key`` is also every driver value map's lookup (a reply's, a device
 setting's and a command parameter's), asked by the driver runtime and the
 simulator through ``drivers/compiled_protocol.map_entry``; this module stays
-standard-library-only (and ``core.monitors``, ``drivers.truth_words`` and
+standard-library-only (and ``core.value_words``, ``drivers.truth_words`` and
 ``core.value_resolver``) for them, since the simulator and the driver
 validator import it.
 The rule, in the order it is applied:
@@ -23,7 +24,7 @@ The rule, in the order it is applied:
   (``drivers/truth_words``: the words that mean true and false, trimmed and
   apart from case, and a number by value, non-zero true);
 - values of different types compare as numbers when both read as one
-  (``core/monitors.py``'s ``as_number``: trimmed digits, a sign, a point, an
+  (``core/value_words``'s ``as_number``: trimmed digits, a sign, a point, an
   exponent; never "1_000", "inf" or "nan", which compare as text);
 - two words compare apart from case;
 - an authored map is read in one order (``match_key``): the exact key, then
@@ -90,7 +91,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from openavc.core.monitors import as_number, value_words
+from openavc.core.value_words import as_number, value_words
 from openavc.core.value_resolver import referenced_key
 from openavc.drivers.truth_words import read_truth
 

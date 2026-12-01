@@ -14,7 +14,7 @@ The rule:
 - a word, trimmed and apart from case: ``on``, ``true``, ``yes``,
   ``enabled`` are true, ``off``, ``false``, ``no``, ``disabled`` false;
 - a number by value, non-zero true (``1``, ``01`` and ``2`` are true; ``0``,
-  ``00`` and ``0.0`` false), read the way ``core/monitors.as_number`` reads
+  ``00`` and ``0.0`` false), read the way ``core/value_words.as_number`` reads
   one, so ``1_000``, ``inf`` and ``nan`` are not numbers here;
 - anything else, an empty value included, is no reading: ``read_truth``
   answers None, and each caller says what that means at its door (a reply
@@ -26,7 +26,7 @@ Generated twice, and written nowhere else: ``TRUE_WORDS`` and
 panel's ``modules/truth_words.gen.js`` (``drivers/contract_gen``), which the
 IDE's and the panel's copies of the condition rule read.
 
-Pure: the standard library and ``core/monitors``, no logger, so the
+Pure: the standard library and ``core/value_words``, no logger, so the
 simulator and the condition rule can import it.
 """
 
@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from openavc.core.monitors import as_number
+from openavc.core.value_words import as_number
 
 #: The words that mean true, trimmed and apart from case.
 TRUE_WORDS: tuple[str, ...] = ("on", "true", "yes", "enabled")

@@ -32,7 +32,7 @@
  * here, which changes no answer.
  */
 
-import { asNumber } from "./monitorHelpers";
+import { asNumber, valueWords } from "./valueWords";
 import { FALSE_WORDS, TRUE_WORDS } from "./types.gen";
 import {
   ANY_CHANGE, OPERATORS, OPERATOR_ALIASES, PLACES, VALUELESS_OPERATORS,
@@ -299,11 +299,6 @@ export function readValue(value: unknown, read: (key: string) => unknown): unkno
 function againstNotArrived(canonical: Operator, actual: unknown, mode: ConditionMode): boolean {
   if ((VALUELESS_OPERATORS as readonly string[]).includes(canonical)) return pythonTruthy(actual) === (canonical === "truthy");
   return canonical === "ne" && MODES[mode];
-}
-
-/** A value's words, as `value_words` in condition_eval.py spells them. */
-function valueWords(value: unknown): string {
-  return String(value);
 }
 
 const byWords = (a: unknown, b: unknown): number => {

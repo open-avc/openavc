@@ -14,7 +14,7 @@
 
 /**
  * What reads as a number: the spelling the platform's monitors accept
- * (core/monitors.py `as_number`, monitorHelpers.ts `asNumber`), narrower
+ * (core/value_words.py `as_number`, valueWords.ts `asNumber`), narrower
  * than Number(), which reads "0x10" as 16, a blank as 0 and true as 1.
  */
 const NUMERIC = /^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;

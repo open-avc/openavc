@@ -19,6 +19,7 @@
 import { PROJECT_VALUES } from "./projectValues.gen";
 import type { MonitorConfig, MonitorStateEntry } from "./types";
 import { NO, YES } from "../components/shared/booleanWords";
+import { asNumber } from "./valueWords";
 
 export const UNSET = "unset";
 export const NO_VALUE = "no_value";
@@ -44,24 +45,6 @@ function norm(value: unknown): string {
   const text = String(value);
   const lowered = text.toLowerCase();
   return lowered === "true" || lowered === "false" ? lowered : text;
-}
-
-/** What counts as a number when a range is compared against a reading.
- *  Deliberately narrower than `Number()`, and pinned to the same spelling
- *  Python's `as_number` uses — otherwise "0x10" is 16 on one side and not a
- *  number on the other. */
-const NUMERIC_RE = /^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-
-/** The reading as a number, or null when a range cannot address it.
- *  A boolean is not a number here: `Number(true)` is 1, and without this a
- *  range would quietly start judging an unrelated boolean. */
-export function asNumber(value: unknown): number | null {
-  if (typeof value === "boolean") return null;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string" && NUMERIC_RE.test(value.trim())) {
-    return Number(value.trim());
-  }
-  return null;
 }
 
 /** The values this monitor calls normal, normalised, in declared order.

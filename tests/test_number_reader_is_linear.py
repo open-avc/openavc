@@ -1,11 +1,11 @@
 """The platform's number reader takes time in proportion to its input.
 
-``core/monitors.as_number`` reads every value a condition, a monitor and a
+``core/value_words.as_number`` reads every value a condition, a monitor and a
 boolean reply compare as a number, so it reads text a device sent. Its
 pattern must not backtrack: a long run of digits that fails at its last
 character (``000...0x``) is answered at once, not in time that grows with
 the square of its length. The IDE's and the panel's copies carry the same
-pattern (``monitorHelpers.ts``, ``modules/readings.js``).
+pattern (``valueWords.ts``, ``modules/readings.js``).
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from openavc.core.monitors import as_number
+from openavc.core.value_words import as_number
 
 OPENAVC_ROOT = Path(__file__).resolve().parents[1]
 COPIES = (
-    OPENAVC_ROOT / "openavc" / "web" / "programmer" / "src" / "api" / "monitorHelpers.ts",
+    OPENAVC_ROOT / "openavc" / "web" / "programmer" / "src" / "api" / "valueWords.ts",
     OPENAVC_ROOT / "openavc" / "web" / "panel" / "modules" / "readings.js",
 )
 
@@ -42,8 +42,8 @@ def test_a_long_number_still_reads():
 
 @pytest.mark.parametrize("copy", COPIES, ids=lambda p: p.name)
 def test_the_ide_and_the_panel_carry_the_same_pattern(copy):
-    from openavc.core import monitors
+    from openavc.core import value_words
 
-    pattern = monitors._NUMERIC_RE.pattern
+    pattern = value_words._NUMERIC_RE.pattern
     found = re.search(r"/(\^\[\+-\]\?\(.*\)\?\$)/", copy.read_text(encoding="utf-8"))
     assert found is not None and found.group(1) == pattern

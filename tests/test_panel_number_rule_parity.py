@@ -3,7 +3,7 @@
 A gauge, slider, fader or level meter draws its placeholder for a reading that
 is not a number, and decides that with `asNumber` in
 `web/panel/modules/readings.js`. The platform's own rule is
-`core/monitors.as_number` (mirrored by `monitorHelpers.ts` in the IDE): a
+`core/value_words.as_number` (mirrored by `valueWords.ts` in the IDE): a
 finite number, or text that spells one with spaces around it, never a boolean.
 The panel's copy is run in Node over the same values as the server's, and the
 two must answer alike, so a reading a monitor calls a number is never one a
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from openavc.core.monitors import as_number
+from openavc.core.value_words import as_number
 from tests import gates
 
 READINGS_JS = (
