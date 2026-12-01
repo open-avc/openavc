@@ -99,6 +99,13 @@ async def _device(dm: DeviceManager, device_id: str = "dev") -> _ReadBackDriver:
     return driver
 
 
+def _queue(dm: DeviceManager, device_id: str, settings: dict) -> None:
+    """Hold ``settings`` in the device's running queue as a queue keeper
+    hands it over, unsent: the queue's own intake sends a connected device
+    its queue at once, and these tests send it themselves."""
+    dm.take_pending(device_id, settings)
+
+
 def _errors(dm: DeviceManager, device_id: str = "dev") -> list[dict]:
     received: list[dict] = []
     dm.events.on(f"device.error.{device_id}", lambda n, p: received.append(p))
@@ -119,7 +126,7 @@ def _applied(dm: DeviceManager) -> list[dict]:
 async def test_readback_agreeing_clears_the_queue(dm):
     driver = await _device(dm)
     applied = _applied(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     # Still queued at this point — the send alone proves nothing.
@@ -142,7 +149,7 @@ async def test_a_write_that_vanished_stays_queued_and_says_so(dm):
     driver.set_state("brightness", 55)
     errors = _errors(dm)
     applied = _applied(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     await dm._pending_confirm_tasks["dev"]
@@ -164,7 +171,7 @@ async def test_a_setting_a_talking_device_never_reports_clears(dm):
     driver.set_state("mode", "1")            # the device is answering
     assert driver.get_state("brightness") is None
     errors = _errors(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     await dm._pending_confirm_tasks["dev"]
@@ -181,7 +188,7 @@ async def test_a_setting_a_silent_device_never_reports_stays_queued(dm):
     driver.echo = False
     assert not dm._device_is_reporting(driver)
     errors = _errors(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     await dm._pending_confirm_tasks["dev"]
@@ -194,7 +201,7 @@ async def test_a_setting_with_no_read_back_clears_on_send(dm):
     """``label`` names no declared state variable, so no watcher is started
     and the clear happens inline exactly as it always did."""
     await _device(dm)
-    await dm.store_pending_settings("dev", {"label": "Rack A"})
+    _queue(dm, "dev", {"label": "Rack A"})
 
     await dm._apply_pending_settings("dev")
 
@@ -212,11 +219,11 @@ async def test_a_newer_queued_value_survives_an_older_confirmation(dm):
     driver = await _device(dm)
     driver.echo = False
     driver.set_state("mode", "1")
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     # A newer value is queued while the watcher waits...
-    await dm.store_pending_settings("dev", {"brightness": 40})
+    _queue(dm, "dev", {"brightness": 40})
     # ...and only then does the device confirm the FIRST write.
     driver.set_state("brightness", 70)
     await dm._pending_confirm_tasks["dev"]
@@ -230,7 +237,7 @@ async def test_a_live_write_drops_a_stale_queued_value(dm):
     one on the next connect, days later, for no visible reason."""
     driver = await _device(dm)
     applied = _applied(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm.set_device_setting("dev", "brightness", 40)
 
@@ -247,7 +254,7 @@ async def test_a_drop_mid_window_leaves_the_queue_for_the_reconnect(dm):
     driver.echo = False
     driver.set_state("brightness", 55)
     errors = _errors(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     await driver.disconnect()
@@ -263,7 +270,7 @@ async def test_removing_the_device_cancels_the_watcher(dm):
     driver = await _device(dm)
     driver.echo = False
     driver.set_state("brightness", 55)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
 
     await dm._apply_pending_settings("dev")
     task = dm._pending_confirm_tasks["dev"]
@@ -406,7 +413,7 @@ async def test_a_watcher_whose_device_went_judges_nothing_at_its_deadline(dm, he
     driver.echo = False
     driver.set_state("brightness", 55)
     errors, applied = _errors(dm), _applied(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70})
+    _queue(dm, "dev", {"brightness": 70})
     await dm._apply_pending_settings("dev")
     watcher = dm._pending_confirm_tasks["dev"]
     await asyncio.sleep(0)
@@ -586,7 +593,7 @@ async def test_an_unconfirmed_write_that_cannot_be_reported_still_settles_the_re
     driver.set_state("brightness", 55)
     tried = _failing_error_reports(dm)
     applied = _applied(dm)
-    await dm.store_pending_settings("dev", {"brightness": 70, "mode": "1"})
+    _queue(dm, "dev", {"brightness": 70, "mode": "1"})
     original = driver.set_device_setting
 
     async def echo_mode_only(key, value):  # mode reads back, brightness does not

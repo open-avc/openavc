@@ -455,7 +455,9 @@ class PendingSettingsMixin:
         self, device_id: str, settings: dict[str, Any]
     ) -> dict[str, Any]:
         """Store pending settings for a device (will be applied on next
-        connect), and answer them as stored.
+        connect), and answer them as stored. A device that takes commands
+        now is sent its queue at once, as a project that comes in with a
+        queue is (``_send_handed_queues``).
 
         Validated against the driver's schema when it is installed; an
         orphaned device stores them as given (``_checked_intake``). A setting
@@ -469,6 +471,8 @@ class PendingSettingsMixin:
             raise DeviceNotFoundError(f"Device '{device_id}' not found")
         checked = self._checked_intake(device_id, settings)
         await self._queue_keeper.add(device_id, checked)
+        if self.accepts_commands(device_id):
+            await self._apply_pending_settings(device_id)
         return checked
 
     def take_pending(self, device_id: str, settings: dict[str, Any]) -> None:

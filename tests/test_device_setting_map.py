@@ -353,10 +353,10 @@ async def test_a_queued_mapped_write_is_confirmed_by_the_device_report(dm):
     errors: list[dict] = []
     dm.events.on("device.error.dev", lambda n, p: errors.append(p))
 
+    # Queued for a connected device: the intake sends it at once.
     await dm.store_pending_settings(
         "dev", {"high_density": True, "encryption": "Automatic"}
     )
-    await dm._apply_pending_settings("dev")
     await dm._pending_confirm_tasks["dev"]
 
     assert device.sent == [b"SET HIGH_DENSITY ON\r", b"SET ENCRYPTION AUTO\r"]

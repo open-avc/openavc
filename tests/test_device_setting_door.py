@@ -254,3 +254,17 @@ async def test_a_driver_that_learns_its_settings_queues_them_as_given(manager, i
     assert await dm.write_setting("learn1", "level", 500) == SettingWrite(queued=True, value=500)
     assert dm.queued_settings("learn1") == {"level": 500}
 
+
+async def test_the_queue_intake_sends_a_connected_device_its_queue_at_once(manager):
+    """Queued for a device that is connected (the REST queue route): sent
+    now, as a project that comes in with a queue is, never left waiting for
+    a reconnect that may be days away."""
+    dm, _state, _events = manager
+    driver = _running(manager)
+    await driver.connect()
+
+    stored = await dm.store_pending_settings("panel1", {"gain": "40"})
+
+    assert stored == {"gain": 40}
+    assert driver.writes == [("gain", 40)]
+    assert dm.queued_settings("panel1") == {}

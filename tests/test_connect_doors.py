@@ -174,7 +174,9 @@ async def _through_door(dm: DeviceManager, door: str, outcome: str, lines: _Line
         return dm._devices["dev"]
     if door == "drop":
         driver = await _added(dm, UP)
-        await dm.store_pending_settings("dev", dict(QUEUED))
+        # Held as a keeper hands it over: the intake would send a connected
+        # device its queue at once.
+        dm.take_pending("dev", dict(QUEUED))
         driver.plan = [outcome]
         lines.said.clear()
         driver._force_disconnect(_DROPPED_FOR[outcome], "Dropped")
