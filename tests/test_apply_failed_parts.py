@@ -322,6 +322,6 @@ async def test_an_installed_plugin_the_entry_turns_off_is_not_started(tmp_path):
         await loader.start_plugins({"acme_quiet_plugin": {"enabled": True, "config": {}}})
         assert started == ["acme_quiet_plugin"]
         assert loader.why_not_running("acme_quiet_plugin") is None
-        await loader.stop_plugin("acme_quiet_plugin")
+        await loader.stop_plugin("acme_quiet_plugin", "switched_off")
     finally:
         await _done(eng)

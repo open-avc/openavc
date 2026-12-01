@@ -1143,13 +1143,44 @@ async def test_a_failed_start_in_order(loader, caplog, rec):
         ("unregister_actions", "acme_widget"),
         ("stop", None),
         ("registry_cleanup", "acme_widget"),
+        ("cancel_api_tasks", "acme_widget"),
         ("event", "plugin.error"),
     ]
     assert loader._errors["acme_widget"] == "acme said no"
+    assert "acme_widget" not in loader._instance_epoch
     assert _msgs(caplog, logging.ERROR) == [
         "Plugin 'acme_widget' failed to start: ValueError: acme said no",
     ]
     assert _recs(caplog, logging.ERROR)[0].exc_info[0] is ValueError
+
+
+async def test_a_failed_start_leaves_no_task_of_the_plugins_running(loader, rec):
+    """A start() that began work and then raised: the periodic task its API
+    made, and one it started itself under its own name, both end with it."""
+    began = []
+
+    async def tick():
+        began.append("periodic")
+
+    async def forever():
+        began.append("own")
+        await asyncio.sleep(3600)
+
+    async def start(self, api):
+        api.create_periodic_task(tick, 0.01, name="poll")
+        asyncio.create_task(forever(), name="plugin.acme_widget.own")
+        await asyncio.sleep(0.05)
+        raise ValueError("acme said no")
+
+    cls = _lifecycle_plugin(rec)
+    cls.start = start
+    register_plugin_class(cls)
+    assert await loader.start_plugin("acme_widget") is False
+    await _settle()
+    assert sorted(set(began)) == ["own", "periodic"]
+    left = [t.get_name() for t in asyncio.all_tasks()
+            if t.get_name().startswith("plugin.acme_widget.") and not t.done()]
+    assert left == []
 
 
 @pytest.mark.parametrize("stop, message", [
@@ -1175,7 +1206,7 @@ async def test_a_stop_in_order(loader, rec):
     await loader.start_plugin("acme_widget")
     await _settle()
     rec.calls.clear()
-    await loader.stop_plugin("acme_widget")
+    await loader.stop_plugin("acme_widget", "switched_off")
     await _settle()
     assert rec.calls == [
         ("unregister_actions", "acme_widget"),
@@ -1201,7 +1232,7 @@ async def test_a_stops_stop_is_bounded_and_worded(loader, caplog, monkeypatch, s
     await loader.start_plugin("acme_widget")
     caplog.clear()
     with caplog.at_level(logging.ERROR, logger=LOGGER):
-        await loader.stop_plugin("acme_widget")
+        await loader.stop_plugin("acme_widget", "switched_off")
     records = _recs(caplog, logging.ERROR)
     assert [r.getMessage() for r in records] == [message]
     assert (records[0].exc_info is not None) is traced
@@ -1214,7 +1245,7 @@ async def test_a_failed_unmount_is_logged_and_the_stop_finishes(loader, caplog, 
     register_plugin_class(_lifecycle_plugin(rec))
     await loader.start_plugin("acme_widget")
     with caplog.at_level(logging.ERROR, logger=LOGGER):
-        await loader.stop_plugin("acme_widget")
+        await loader.stop_plugin("acme_widget", "switched_off")
     await _settle()
     assert _msgs(caplog, logging.ERROR) == [
         "Failed to unmount HTTP router for plugin 'acme_widget'",
@@ -1223,18 +1254,19 @@ async def test_a_failed_unmount_is_logged_and_the_stop_finishes(loader, caplog, 
     assert rec.calls[-2:] == [("event", "plugin.stopped"), ("sync_ports", None)]
 
 
-async def test_stopping_a_plugin_that_never_ran_still_reports_stopped(loader, rec):
+async def test_a_plugin_that_is_not_running_has_nothing_to_stop(loader, rec):
     rec.hooks()
-    await loader.stop_plugin("acme_ghost")
+    assert await loader.stop_plugin("acme_ghost", "switched_off") is False
     await _settle()
-    assert rec.calls == [
-        ("unregister_actions", "acme_ghost"),
-        ("unmount", ("acme_ghost",)),
-        ("unmount_guest", ("acme_ghost",)),
-        ("event", "plugin.stopped"),
-        ("sync_ports", None),
-    ]
-    assert loader.get_plugin_status("acme_ghost") == "stopped"
+    assert rec.calls == []
+    assert loader.get_plugin_status("acme_ghost") == "unknown"
+
+
+async def test_a_stop_answers_that_the_plugin_was_running(loader, rec):
+    register_plugin_class(_lifecycle_plugin(rec))
+    await loader.start_plugin("acme_widget")
+    assert await loader.stop_plugin("acme_widget", "switched_off") is True
+    assert await loader.stop_plugin("acme_widget", "switched_off") is False
 
 
 async def test_a_start_for_an_unregistered_class_is_refused_quietly(loader, caplog):
@@ -1292,21 +1324,57 @@ async def test_a_stop_clears_what_the_run_left(loader, rec):
     loader._set_error("acme_widget", "Broke.", unmarked=True)
     assert loader._callback_failures == {"acme_widget": 1}
     assert "acme_widget" in loader._instance_epoch
-    await loader.stop_plugin("acme_widget")
+    await loader.stop_plugin("acme_widget", "switched_off")
     assert "acme_widget" not in loader._callback_failures
     assert "acme_widget" not in loader._instance_epoch
     assert "acme_widget" not in loader._errors
     assert "acme_widget" not in loader._unmarked_errors
 
 
-async def test_stopping_a_plugin_in_error_clears_the_error(loader, rec):
+async def test_a_plugin_in_error_switched_off_keeps_its_error(loader, rec):
+    """Its failed start already took everything back, so there is nothing to
+    stop, and its card goes on saying why it did not start."""
     register_plugin_class(_lifecycle_plugin(rec, start_raises=ValueError("acme said no")))
     await loader.start_plugin("acme_widget")
     assert loader.get_plugin_status("acme_widget") == "error"
-    await loader.stop_plugin("acme_widget")
-    assert loader.get_plugin_status("acme_widget") == "stopped"
+    assert await loader.stop_plugin("acme_widget", "switched_off") is False
+    assert loader.get_plugin_status("acme_widget") == "error"
+    assert loader._errors["acme_widget"] == "acme said no"
+
+
+@pytest.mark.parametrize("reason", ["not_in_project", "removed"])
+async def test_a_plugin_that_leaves_is_forgotten_running_or_not(loader, rec, reason):
+    """Its status, error and flags go with it, and so do the keys that say
+    it is missing."""
+    register_plugin_class(_lifecycle_plugin(rec, start_raises=ValueError("acme said no")))
+    await loader.start_plugin("acme_widget")
+    loader._state.set("plugin.acme_widget.auto_disabled", True, source="system")
+    loader._missing_plugins["acme_widget"] = {"plugin_id": "acme_widget"}
+    assert await loader.stop_plugin("acme_widget", reason) is False
+    assert loader.get_plugin_status("acme_widget") == "unknown"
     assert "acme_widget" not in loader._errors
+    assert "acme_widget" not in loader._missing_plugins
+    assert loader._state.get("plugin.acme_widget.auto_disabled") is None
+    assert loader.get_known_plugin_ids() == set()
+
+
+async def test_an_update_forgets_what_the_version_before_left(loader, rec):
+    """The card of the version that replaces it shows none of its error."""
+    register_plugin_class(_lifecycle_plugin(rec, start_raises=ValueError("acme said no")))
+    await loader.start_plugin("acme_widget")
+    assert loader.list_plugins()[0]["error"] == "acme said no"
+    assert await loader.stop_plugin("acme_widget", "update") is False
+    listed = loader.list_plugins()[0]
+    assert listed["status"] == "stopped" and "error" not in listed
     assert loader.error_for_cloud("acme_widget") is None
+
+
+async def test_an_update_of_a_plugin_that_is_not_installed_forgets_nothing(loader, rec):
+    """The project names it and it is not here: it stays marked missing."""
+    await loader.start_plugins({"acme_gone": {"enabled": True, "config": {}}})
+    assert await loader.stop_plugin("acme_gone", "update") is False
+    assert loader.get_plugin_status("acme_gone") == "missing"
+    assert loader._state.get("plugin.acme_gone.missing") is True
 
 
 async def test_a_start_ends_a_pending_auto_disable_mark(loader, rec):
@@ -1339,7 +1407,7 @@ async def test_a_stop_without_router_hooks_logs_nothing(loader, rec, caplog):
     register_plugin_class(_lifecycle_plugin(rec, router=True))
     await loader.start_plugin("acme_widget")
     with caplog.at_level(logging.WARNING, logger=LOGGER):
-        await loader.stop_plugin("acme_widget")
+        await loader.stop_plugin("acme_widget", "switched_off")
     assert _msgs(caplog, logging.WARNING) == []
     assert loader.get_plugin_status("acme_widget") == "stopped"
 
@@ -1348,7 +1416,7 @@ async def test_a_stop_ends_a_pending_auto_disable_mark(loader, rec):
     register_plugin_class(_lifecycle_plugin(rec))
     await loader.start_plugin("acme_widget")
     loader._auto_disabling.add("acme_widget")
-    await loader.stop_plugin("acme_widget")
+    await loader.stop_plugin("acme_widget", "switched_off")
     assert "acme_widget" not in loader._auto_disabling
 
 

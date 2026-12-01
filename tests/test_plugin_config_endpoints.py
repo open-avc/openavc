@@ -226,7 +226,7 @@ async def test_restart_or_apply_reports_start_failure(monkeypatch):
     async def _no_hot(pid, cfg):
         return False
 
-    async def _stop(pid):
+    async def _stop(pid, reason):
         return None
 
     async def _start_fails(pid, config=None):

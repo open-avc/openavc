@@ -804,7 +804,7 @@ class TestPluginLoader:
         assert loader.get_plugin_status("sample") == "running"
         assert "sample" in loader._instances
 
-        await loader.stop_plugin("sample")
+        await loader.stop_plugin("sample", "switched_off")
         assert loader.get_plugin_status("sample") == "stopped"
         assert "sample" not in loader._instances
 
@@ -1330,7 +1330,7 @@ class TestIntegration:
         assert health["status"] == "ok"
 
         # Stop and restart with new config
-        await loader.stop_plugin("sample")
+        await loader.stop_plugin("sample", "switched_off")
         assert loader.get_plugin_status("sample") == "stopped"
         assert state.get("plugin.sample.status") is None  # Cleaned up
 

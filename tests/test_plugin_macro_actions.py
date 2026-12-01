@@ -451,7 +451,7 @@ class TestLoaderIntegration:
     async def test_stop_unregisters_actions(self, loader, macro_engine):
         register_plugin_class(AudioPluginGood)
         await loader.start_plugin("audio_player")
-        await loader.stop_plugin("audio_player")
+        await loader.stop_plugin("audio_player", "switched_off")
         assert "audio_player.play" not in macro_engine.plugin_action_types()
         assert "audio_player.stop" not in macro_engine.plugin_action_types()
 

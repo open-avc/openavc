@@ -102,11 +102,8 @@ class _Plugins:
     def why_not_running(self, plugin_id):
         return None
 
-    async def stop_plugin(self, plugin_id):
-        self.running.pop(plugin_id, None)
-
-    def remove_plugin_tracking(self, plugin_id):
-        self.running.pop(plugin_id, None)
+    async def stop_plugin(self, plugin_id, reason):
+        return self.running.pop(plugin_id, None) is not None
 
     async def restart_or_apply(self, plugin_id, config):
         self.running[plugin_id] = dict(config)

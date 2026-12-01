@@ -22,6 +22,7 @@ from typing import Any
 
 from openavc.cloud.tools import ToolEditError, apply_tool_change, apply_tool_edit
 from openavc.core.plugin_extension_rules import plugin_namespace
+from openavc.core.plugin_stop import REMOVED
 from openavc.core.project_loader import UIElement
 from openavc.utils.log_redaction import keep_masked_secrets, typed_secrets
 from openavc.utils.secret_audience import Exit
@@ -168,7 +169,7 @@ class PluginToolsMixin:
         return result
 
     async def _uninstall_plugin(self, input: dict) -> Any:
-        from openavc.core.plugin_installer import uninstall_plugin
+        from openavc.core.plugin_installer import uninstall_plugin, uninstall_refusal
 
         engine = self._get_engine()
         if not engine:
@@ -178,20 +179,22 @@ class PluginToolsMixin:
         if not plugin_id:
             return {"error": "plugin_id is required"}
 
-        # Stop plugin if running
-        if engine.plugin_loader.is_running(plugin_id):
-            await engine.plugin_loader.stop_plugin(plugin_id)
-
         project_plugins = engine.project.plugins if engine.project else None
         try:
+            # Asked before anything stops: a plugin that may not go keeps
+            # running (mirrors the REST uninstall endpoint).
+            refusal = uninstall_refusal(plugin_id, project_plugins)
+            if refusal:
+                return {"error": refusal}
+            # Stopped if running, and forgotten: its files go next, whether
+            # or not the project has an entry for it.
+            await engine.plugin_loader.stop_plugin(plugin_id, REMOVED)
             result = await uninstall_plugin(plugin_id, project_plugins)
         except ValueError as e:
             return {"error": str(e)}
 
         # Remove from project file. apply_project bumps the revision (a stale
-        # editor PUT would otherwise silently restore the entry) and its
-        # plugin reconcile clears the loader tracking for ids the project no
-        # longer references (mirrors the REST uninstall endpoint).
+        # editor PUT would otherwise silently restore the entry).
         if engine.project and plugin_id in engine.project.plugins:
             def mutate(project):
                 project.plugins.pop(plugin_id, None)
@@ -201,13 +204,6 @@ class PluginToolsMixin:
                 ]
 
             await apply_tool_edit(engine, mutate)
-
-        # Clear tracking directly too: the files are gone even when the
-        # plugin was never referenced by the project (no entry to diff).
-        engine.plugin_loader.remove_plugin_tracking(plugin_id)
-
-        # Clear missing plugin state if tracked
-        engine.plugin_loader.clear_missing(plugin_id)
 
         return result
 

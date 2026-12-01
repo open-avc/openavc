@@ -58,6 +58,7 @@ from openavc.core.device_sync import (
     update_changed_devices,
     work_out_each,
 )
+from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
 from openavc.utils.logger import get_logger
 
@@ -512,10 +513,7 @@ class ProjectReconcileMixin:
 
     async def _drop_plugin(self, plugin_id: str) -> str | None:
         """A plugin the project no longer has: stopped, and forgotten."""
-        stopped = self.plugin_loader.is_running(plugin_id)
-        if stopped:
-            await self.plugin_loader.stop_plugin(plugin_id)
-        self.plugin_loader.remove_plugin_tracking(plugin_id)
+        stopped = await self.plugin_loader.stop_plugin(plugin_id, NOT_IN_PROJECT)
         return STOPPED if stopped else None
 
     async def _add_plugin(self, plugin_id: str, entry) -> str | None:
@@ -538,7 +536,7 @@ class ProjectReconcileMixin:
         new config, as its entry now says."""
         was_running = self.plugin_loader.is_running(plugin_id)
         if was_running and not entry.enabled:
-            await self.plugin_loader.stop_plugin(plugin_id)
+            await self.plugin_loader.stop_plugin(plugin_id, SWITCHED_OFF)
             return STOPPED
         if not was_running and entry.enabled:
             return await self._start_plugin_entry(plugin_id, entry)

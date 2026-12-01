@@ -305,7 +305,7 @@ class TestLoaderGuestRouterHooks:
         assert isinstance(guest_mount_calls[0][1], APIRouter)
         assert guest_mount_calls[0][2] is None  # no guest_alias declared
 
-        await loader.stop_plugin("acme_guest")
+        await loader.stop_plugin("acme_guest", "switched_off")
         assert guest_unmount_calls == ["acme_guest"]
 
     @pytest.mark.asyncio
@@ -341,7 +341,7 @@ class TestLoaderGuestRouterHooks:
         )
 
         assert await loader.start_plugin("acme_guest", {}) is True
-        await loader.stop_plugin("acme_guest")
+        await loader.stop_plugin("acme_guest", "switched_off")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -584,4 +584,4 @@ class TestGuestAliasManifestValidation:
 
         assert await loader.start_plugin("acme_alias", {}) is True
         assert guest_mount_calls == [("acme_alias", "shortcut")]
-        await loader.stop_plugin("acme_alias")
+        await loader.stop_plugin("acme_alias", "switched_off")

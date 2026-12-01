@@ -893,7 +893,7 @@ async def test_a_save_a_plugin_makes_as_it_stops_is_written(engine, data):
         await api.save_config(config)
 
     instance.stop = stop
-    await engine.plugin_loader.stop_plugin(PLUGIN_ID)
+    await engine.plugin_loader.stop_plugin(PLUGIN_ID, "switched_off")
 
     assert _plugin_on_disk(engine)["host"] == "192.0.2.83"
     assert engine.project.plugins[PLUGIN_ID].config["host"] == "192.0.2.83"

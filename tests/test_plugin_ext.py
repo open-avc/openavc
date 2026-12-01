@@ -626,7 +626,7 @@ class TestLoaderRouterHooks:
         assert mount_calls[0][0] == "router_plugin"
         assert isinstance(mount_calls[0][1], APIRouter)
 
-        await loader.stop_plugin("router_plugin")
+        await loader.stop_plugin("router_plugin", "switched_off")
         assert unmount_calls == ["router_plugin"]
 
     @pytest.mark.asyncio
@@ -1113,7 +1113,7 @@ class TestLoaderPanelPaths:
 
         assert await loader.start_plugin("panel_paths_plugin", {}) is True
         assert mount_calls == [("panel_paths_plugin", ["GET /ping"], None)]
-        await loader.stop_plugin("panel_paths_plugin")
+        await loader.stop_plugin("panel_paths_plugin", "switched_off")
 
 
 class TestMediaPathsReachTheRateLimiter:

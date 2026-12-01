@@ -89,14 +89,8 @@ class _StubLoader:
     def is_running(self, plugin_id):
         return False
 
-    async def stop_plugin(self, plugin_id):
-        pass
-
-    def clear_missing(self, plugin_id):
-        pass
-
-    def remove_plugin_tracking(self, plugin_id):
-        pass
+    async def stop_plugin(self, plugin_id, reason):
+        return False
 
     def get_known_plugin_ids(self):
         return set()
@@ -121,6 +115,8 @@ async def test_uninstall_endpoint_removes_plugin_and_bumps_revision(tmp_path, mo
         return {"status": "uninstalled", "plugin_id": plugin_id, "data_removed": remove_data}
 
     monkeypatch.setattr(plugin_installer, "uninstall_plugin", _fake_uninstall)
+    # The door asks the installer's rule before it stops the plugin.
+    monkeypatch.setattr(plugin_installer, "uninstall_refusal", lambda plugin_id, project_plugins: None)
 
     engine = _engine(tmp_path, monkeypatch)
     engine.plugin_loader = _StubLoader()

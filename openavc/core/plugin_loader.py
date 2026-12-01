@@ -20,6 +20,10 @@ check, config hook) runs under a timeout and its failure is contained: a
 plugin that raises or hangs is marked in error and torn down, and never stops
 the server starting, stopping or answering. The timeouts are read from this
 module when each call is made, so a test can shorten them here.
+
+A plugin ends through one teardown (``_teardown``), whatever ended it: its
+reason (core/plugin_stop.py) comes with every end, and ``stop_plugin`` is the
+door every end outside this module comes through.
 """
 
 import asyncio
@@ -27,7 +31,7 @@ import functools
 import platform
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from openavc.core import plugin_manifest
 from openavc.core.plugin_api import PluginAPI, PluginRefusal
@@ -49,6 +53,15 @@ from openavc.core.plugin_manifest import (
     validate_script_api as validate_script_api,
 )
 from openavc.core.plugin_registry import PluginRegistry
+from openavc.core.plugin_stop import (
+    FAILURES,
+    NOT_IN_PROJECT,
+    REMOVED,
+    SERVER_STOPPING,
+    SETTINGS,
+    START_FAILED,
+    UPDATE,
+)
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
@@ -126,18 +139,28 @@ def unregister_plugin_class(plugin_id: str) -> bool:
     return removed
 
 
-# What a bounded stop() logs, by when it runs: (after the timeout, when it raised).
-_STOP_WORDING = {
-    "stop": (" — continuing teardown", "raised an exception"),
-    "failed_start": (" while cleaning up a failed start", "raised while cleaning up a failed start"),
-}
+class _Run(NamedTuple):
+    """One run of a plugin: its instance (None when its constructor never
+    returned) and what the platform built for it."""
+
+    instance: Any
+    registry: PluginRegistry | None
+    api: PluginAPI | None
 
 
-async def _bounded_stop(plugin_id: str, instance: Any, *, during: str) -> None:
+# What a bounded stop() logs: (after the timeout, when it raised), for a stop
+# and for the one that cleans up after the plugin's own failed start.
+_STOP_WORDING = (" — continuing teardown", "raised an exception")
+_FAILED_START_WORDING = (
+    " while cleaning up a failed start", "raised while cleaning up a failed start",
+)
+
+
+async def _bounded_stop(plugin_id: str, instance: Any, reason: str) -> None:
     """Call a plugin's stop() under PLUGIN_STOP_TIMEOUT, every exception logged
     and swallowed: a stop() that hangs or raises never stops the platform's own
-    teardown. ``during`` is a ``_STOP_WORDING`` key."""
-    timed_out, raised = _STOP_WORDING[during]
+    teardown. ``reason`` is why the plugin ends (core/plugin_stop.py)."""
+    timed_out, raised = _FAILED_START_WORDING if reason == START_FAILED else _STOP_WORDING
     try:
         await asyncio.wait_for(instance.stop(), timeout=PLUGIN_STOP_TIMEOUT)
     except asyncio.TimeoutError:
@@ -620,7 +643,7 @@ class PluginLoader:
                 f"Plugin '{plugin_id}' already running with a different config "
                 f"— restarting to apply it"
             )
-            await self._stop_plugin_locked(plugin_id)
+            await self._stop_plugin_locked(plugin_id, SETTINGS)
 
         plugin_class = self._startable_class(plugin_id)
         if plugin_class is None:
@@ -652,7 +675,7 @@ class PluginLoader:
             self.sync_declared_ports()
             return True
         except Exception as e:  # Catch-all: plugin start() runs arbitrary code
-            await self._record_start_failure(plugin_id, e, instance, registry)
+            await self._record_start_failure(plugin_id, e, _Run(instance, registry, api))
             return False
 
     def _startable_class(self, plugin_id: str) -> type | None:
@@ -741,55 +764,71 @@ class PluginLoader:
         self._clear_missing_state(plugin_id)
         self._clear_plugin_flags(plugin_id)
 
-    async def _record_start_failure(
-        self, plugin_id: str, error: Exception, instance: Any, registry: PluginRegistry
-    ) -> None:
+    async def _record_start_failure(self, plugin_id: str, error: Exception, run: _Run) -> None:
         """A start() that raised or timed out: the error the card shows, then
-        the platform's half of the teardown and the plugin's own."""
+        the teardown. A child process, a socket, a serial port or a hardware
+        handle start() opened is the plugin's to close, and its own teardown
+        is what was interrupted; without its stop() the handle stays open
+        with nothing referencing it until the server restarts. A stop() that
+        trips over an attribute start() never assigned is an ordinary outcome
+        here."""
         msg = _start_failure_text(plugin_id, error)
         self._status[plugin_id] = "error"
         self._set_error(
             plugin_id, msg,
             unmarked=not isinstance(error, (asyncio.TimeoutError, PluginRefusal)),
         )
-        # The same order as a stop: unregister first, so nothing dispatches
-        # into a half-built plugin, then the plugin's own teardown. A child
-        # process, a socket, a serial port or a hardware handle start() opened
-        # is the plugin's to close, and its teardown is what was interrupted;
-        # without it the handle stays open with nothing referencing it until
-        # the server restarts. A stop() that trips over an attribute start()
-        # never assigned is an ordinary outcome here.
-        self._unregister_dispatch(plugin_id)
-        if instance is not None:
-            await _bounded_stop(plugin_id, instance, during="failed_start")
-        await registry.cleanup(self._state, self._events)
+        await self._teardown(plugin_id, START_FAILED, run)
         await self._events.emit(
             "plugin.error", {"plugin_id": plugin_id, "error": msg}
         )
 
-    async def stop_plugin(self, plugin_id: str) -> None:
-        """Stop a running plugin and clean up all registrations."""
-        async with self._get_lock(plugin_id):
-            await self._stop_plugin_locked(plugin_id)
-
-    async def _stop_plugin_locked(self, plugin_id: str) -> None:
-        instance = self._instances.pop(plugin_id, None)
-        registry = self._registries.pop(plugin_id, None)
-        api = self._apis.pop(plugin_id, None)
-        # Forget the instance epoch so a stale queued auto-disable no-ops.
+    async def _teardown(self, plugin_id: str, reason: str, run: _Run) -> None:
+        """THE list of what is taken back when a plugin ends, in this order,
+        whatever ended it (``reason``, core/plugin_stop.py): its dispatch
+        first, so no macro or script in flight reaches a plugin that is
+        half-way down; then the plugin's own stop(); then everything it
+        registered, the tasks its API made, and any task still running under
+        its name. Its routes come down last, and a plugin whose own start
+        failed never had any mounted."""
+        # A queued auto-disable for this run finds no epoch and does nothing.
         self._instance_epoch.pop(plugin_id, None)
-
-        # Unregister macro actions and script API methods before stop() so
-        # in-flight macros and scripts can't dispatch to a half-shutdown plugin
         self._unregister_dispatch(plugin_id)
-        if instance is not None:
-            await _bounded_stop(plugin_id, instance, during="stop")
-        if registry is not None:
-            await registry.cleanup(self._state, self._events)
-        if api is not None:
-            api._cancel_all_tasks()
+        if run.instance is not None:
+            await _bounded_stop(plugin_id, run.instance, reason)
+        if run.registry is not None:
+            await run.registry.cleanup(self._state, self._events)
+        if run.api is not None:
+            run.api._cancel_all_tasks()
         _reap_named_tasks(plugin_id)
-        self._unmount_routers(plugin_id)
+        if reason != START_FAILED:
+            self._unmount_routers(plugin_id)
+
+    async def stop_plugin(self, plugin_id: str, reason: str) -> bool:
+        """End a plugin for ``reason`` (core/plugin_stop.py): THE door every
+        end outside this module comes through. A running plugin is stopped
+        and everything it registered taken back; one that is not running has
+        nothing to stop. Then what the reason adds: a plugin that is leaving
+        the project or the system is forgotten (``remove_plugin_tracking``),
+        and so is what was kept about the version an update replaces. Returns
+        whether it was running."""
+        async with self._get_lock(plugin_id):
+            was_running = plugin_id in self._instances
+            if was_running:
+                await self._stop_plugin_locked(plugin_id, reason)
+        if reason in (NOT_IN_PROJECT, REMOVED):
+            self.remove_plugin_tracking(plugin_id)
+        elif reason == UPDATE and plugin_id in _PLUGIN_CLASS_REGISTRY:
+            self._forget_run(plugin_id)
+        return was_running
+
+    async def _stop_plugin_locked(self, plugin_id: str, reason: str) -> None:
+        run = _Run(
+            self._instances.pop(plugin_id, None),
+            self._registries.pop(plugin_id, None),
+            self._apis.pop(plugin_id, None),
+        )
+        await self._teardown(plugin_id, reason, run)
         self._mark_stopped(plugin_id)
         await self._events.emit("plugin.stopped", {"plugin_id": plugin_id})
         log.info(f"Plugin '{plugin_id}' stopped")
@@ -855,7 +894,7 @@ class PluginLoader:
         self._shutting_down = True
         plugin_ids = list(self._instances.keys())
         for plugin_id in plugin_ids:
-            await self.stop_plugin(plugin_id)
+            await self.stop_plugin(plugin_id, SERVER_STOPPING)
         # Cancel any in-flight plugin-log → event tasks.
         for task in list(self._log_tasks):
             task.cancel()
@@ -970,14 +1009,10 @@ class PluginLoader:
                 return "not_running"
             if await self.apply_config(plugin_id, new_config):
                 return "hot_applied"
-            await self._stop_plugin_locked(plugin_id)
+            await self._stop_plugin_locked(plugin_id, SETTINGS)
             if await self._start_plugin_locked(plugin_id, new_config):
                 return "restarted"
             return "start_failed"
-
-    def clear_missing(self, plugin_id: str) -> None:
-        """Remove a plugin from the missing-plugins tracker."""
-        self._missing_plugins.pop(plugin_id, None)
 
     def get_known_plugin_ids(self) -> set[str]:
         """Return IDs of all plugins that have been loaded, are missing, or have a status."""
@@ -990,17 +1025,25 @@ class PluginLoader:
     def remove_plugin_tracking(self, plugin_id: str) -> None:
         """Remove all internal tracking for a plugin and its broadcast state.
 
-        Called when a plugin is removed from the project or uninstalled. Drops
-        the in-memory trackers and deletes the ``plugin.<id>.*`` status keys so
-        a stale incompatible/auto-disabled/missing flag isn't broadcast to every
-        connecting panel forever.
+        What an end adds when the plugin leaves the project or is uninstalled
+        (``stop_plugin``). Drops the in-memory trackers and deletes the
+        ``plugin.<id>.*`` status keys so a stale incompatible/auto-disabled/
+        missing flag isn't broadcast to every connecting panel forever.
         """
+        self._forget_run(plugin_id)
+        self._locks.pop(plugin_id, None)
+        self._clear_missing_state(plugin_id)
+
+    def _forget_run(self, plugin_id: str) -> None:
+        """Forget what was kept about a plugin's last run: its status and
+        error, its failure streak, and the incompatible and auto-disabled
+        flags. All of it is about the version that ran, so an update forgets
+        it too, and the next version is listed with none of it."""
         self._status.pop(plugin_id, None)
+        self._clear_error(plugin_id)
         self._callback_failures.pop(plugin_id, None)
         self._auto_disabling.discard(plugin_id)
         self._instance_epoch.pop(plugin_id, None)
-        self._locks.pop(plugin_id, None)
-        self._clear_missing_state(plugin_id)
         self._clear_plugin_flags(plugin_id)
 
     def get_running_config(self, plugin_id: str) -> dict[str, Any]:
@@ -1242,7 +1285,7 @@ class PluginLoader:
                 or self._instance_epoch.get(plugin_id) != epoch
             ):
                 return
-            await self._stop_plugin_locked(plugin_id)
+            await self._stop_plugin_locked(plugin_id, FAILURES)
             self._status[plugin_id] = "error"
             self._set_error(
                 plugin_id,

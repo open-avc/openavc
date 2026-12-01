@@ -363,7 +363,7 @@ class TestLifecycle:
         # Confirm it works
         await plugins_proxy.audio_player.play("a")
         # Now stop
-        await loader.stop_plugin("audio_player")
+        await loader.stop_plugin("audio_player", "switched_off")
         # Plugin id is no longer "running" — proxy raises clearly
         with pytest.raises(AttributeError, match="not currently running"):
             plugins_proxy.audio_player  # noqa: B018

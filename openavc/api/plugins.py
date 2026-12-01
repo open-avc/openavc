@@ -32,6 +32,7 @@ from openavc.core.plugin_config import (
     missing_required_for_plugin,
     validate_config_for_plugin,
 )
+from openavc.core.plugin_stop import REMOVED, UPDATE
 from openavc.core.project_loader import (
     PluginConfig,
     build_default_plugin_config,
@@ -580,10 +581,9 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
     engine = _get_engine()
 
     try:
-        # Stop plugin if running (must happen before files are deleted)
-        was_running = engine.plugin_loader.is_running(plugin_id)
-        if was_running:
-            await engine.plugin_loader.stop_plugin(plugin_id)
+        # Stopped if running (must happen before files are deleted), and what
+        # was kept about the version being replaced is forgotten.
+        was_running = await engine.plugin_loader.stop_plugin(plugin_id, UPDATE)
 
         # Update files (rmtree + reinstall) — project config is untouched
         result = await update_plugin(plugin_id, file_url)
@@ -704,15 +704,19 @@ async def uninstall_plugin_endpoint(
     data directory (sidecar binaries, cached state, etc.). Default is to
     keep it so a future reinstall doesn't need to re-download large assets.
     """
-    from openavc.core.plugin_installer import uninstall_plugin
+    from openavc.core.plugin_installer import uninstall_plugin, uninstall_refusal
 
     engine = _get_engine()
     project_plugins = engine.project.plugins if engine.project else None
 
     try:
-        # Stop plugin if running
-        if engine.plugin_loader.is_running(plugin_id):
-            await engine.plugin_loader.stop_plugin(plugin_id)
+        # Asked before anything stops: a plugin that may not go keeps running.
+        refusal = uninstall_refusal(plugin_id, project_plugins)
+        if refusal:
+            raise ValueError(refusal)
+        # Stopped if running, and forgotten: its files go next, whether or
+        # not the project has an entry for it.
+        await engine.plugin_loader.stop_plugin(plugin_id, REMOVED)
 
         result = await uninstall_plugin(
             plugin_id, project_plugins, remove_data=remove_data
@@ -724,9 +728,8 @@ async def uninstall_plugin_endpoint(
 
     # Remove from project file so it doesn't show as "missing" on restart.
     # The apply bumps the revision (a stale editor PUT would otherwise
-    # silently restore the entry) and its plugin reconcile clears the
-    # loader tracking for ids the project no longer references. A change
-    # that was not applied is answered by the server's own handler (main.py).
+    # silently restore the entry). A change that was not applied is answered
+    # by the server's own handler (main.py).
     if engine.project and plugin_id in engine.project.plugins:
         def mutate(project):
             project.plugins.pop(plugin_id, None)
@@ -736,9 +739,5 @@ async def uninstall_plugin_endpoint(
             ]
 
         await engine.apply_project_edit(mutate)
-
-    # Clear tracking directly too: the files are gone even when the
-    # plugin was never referenced by the project (no entry to diff).
-    engine.plugin_loader.remove_plugin_tracking(plugin_id)
 
     return result

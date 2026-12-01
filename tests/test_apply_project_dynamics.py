@@ -556,9 +556,8 @@ async def test_plugins_reconcile_failure_rolls_back_then_next_apply_succeeds(tmp
         side_effect=[RuntimeError("injected reconcile failure"), {"acme_plugin": True}]
     )
     loader.why_not_running.return_value = None
-    loader.stop_plugin = AsyncMock()
+    loader.stop_plugin = AsyncMock(return_value=False)
     loader.restart_or_apply = AsyncMock(return_value="restarted")
-    loader.remove_plugin_tracking = MagicMock()
     eng.plugin_loader = loader
     prev_project = eng.project
     prev_revision = eng._project_revision

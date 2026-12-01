@@ -639,6 +639,27 @@ def _register_installed_plugin(plugin_id: str, plugin_dir: Path) -> str | None:
 # ──── Uninstall ────
 
 
+def uninstall_refusal(plugin_id: str, project_plugins: dict | None = None) -> str | None:
+    """Why ``plugin_id`` may not be uninstalled now, or None when it may:
+    THE rule a door asks before it stops the plugin, so one that stays is
+    never stopped for a removal that does not happen, and that
+    ``uninstall_plugin`` holds to under its lock. An id that could not be a
+    plugin's raises ``ValueError``, as every installer entry point does."""
+    _validate_plugin_id(plugin_id)
+    if not (PLUGIN_REPO_DIR / plugin_id).exists():
+        return f"Plugin '{plugin_id}' is not installed"
+    entry = (project_plugins or {}).get(plugin_id)
+    if entry is None:
+        return None
+    enabled = entry.enabled if hasattr(entry, "enabled") else entry.get("enabled", False)
+    if enabled:
+        return (
+            f"Plugin '{plugin_id}' is currently enabled in the project. "
+            f"Disable it before uninstalling."
+        )
+    return None
+
+
 async def uninstall_plugin(
     plugin_id: str,
     project_plugins: dict | None = None,
@@ -646,7 +667,9 @@ async def uninstall_plugin(
     remove_data: bool = False,
 ) -> dict[str, Any]:
     """
-    Uninstall a plugin. Checks that it's not in use by the current project.
+    Uninstall a plugin. Refused (``ValueError``) when ``uninstall_refusal``
+    says it may not go: it is not installed, or the current project has it
+    enabled.
 
     Args:
         plugin_id: Plugin to uninstall.
@@ -661,19 +684,9 @@ async def uninstall_plugin(
     _validate_plugin_id(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
-
-        if not plugin_dir.exists():
-            raise ValueError(f"Plugin '{plugin_id}' is not installed")
-
-        # Safety check: is the plugin enabled in the current project?
-        if project_plugins and plugin_id in project_plugins:
-            entry = project_plugins[plugin_id]
-            enabled = entry.enabled if hasattr(entry, "enabled") else entry.get("enabled", False)
-            if enabled:
-                raise ValueError(
-                    f"Plugin '{plugin_id}' is currently enabled in the project. "
-                    f"Disable it before uninstalling."
-                )
+        refusal = uninstall_refusal(plugin_id, project_plugins)
+        if refusal:
+            raise ValueError(refusal)
 
         # Remove code
         shutil.rmtree(plugin_dir, ignore_errors=True)

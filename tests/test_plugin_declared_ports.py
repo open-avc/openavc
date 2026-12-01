@@ -581,6 +581,6 @@ async def test_disabling_the_only_plugin_still_closes_its_port(
     loader.sync_declared_ports()
     assert [e["port"] for e in read(tmp_path)] == [8189]
 
-    await loader.stop_plugin("video")
+    await loader.stop_plugin("video", "switched_off")
 
     assert read(tmp_path) == []

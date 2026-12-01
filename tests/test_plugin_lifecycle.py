@@ -1485,7 +1485,7 @@ class TestLifecycleTimeouts:
         assert loader.is_running("hang_stop")
 
         # Must return (not hang) and complete teardown despite the stuck stop().
-        await asyncio.wait_for(loader.stop_plugin("hang_stop"), timeout=2.0)
+        await asyncio.wait_for(loader.stop_plugin("hang_stop", "switched_off"), timeout=2.0)
         assert not loader.is_running("hang_stop")
         assert loader.get_plugin_status("hang_stop") == "stopped"
 
@@ -1561,7 +1561,7 @@ class TestLifecycleConcurrency:
         stale_epoch = loader._instance_epoch["valid_plugin"]
 
         # Restart: the running instance is now a different epoch.
-        await loader.stop_plugin("valid_plugin")
+        await loader.stop_plugin("valid_plugin", "switched_off")
         await loader.start_plugin("valid_plugin")
         assert loader.is_running("valid_plugin")
 
@@ -1690,7 +1690,7 @@ class TestStateKeyHygiene:
         await loader.start_plugin("valid_plugin")
         loader._state.set("plugin.valid_plugin.auto_disabled", True)
 
-        await loader.stop_plugin("valid_plugin")
+        await loader.stop_plugin("valid_plugin", "switched_off")
         assert "plugin.valid_plugin.auto_disabled" not in loader._state.snapshot()
 
     def test_remove_tracking_clears_all_state_keys(self, loader):
@@ -1773,7 +1773,7 @@ async def test_stop_reaps_orphaned_plugin_named_tasks(loader):
     await asyncio.sleep(0.03)
     assert fired, "the rogue task should be running before the stop"
 
-    await loader.stop_plugin("valid_plugin")
+    await loader.stop_plugin("valid_plugin", "switched_off")
     await asyncio.sleep(0.05)
     assert rogue.done(), "stop_plugin must reap plugin-named orphan tasks"
     count = len(fired)
@@ -1801,7 +1801,7 @@ async def test_stop_cancels_api_periodic_tasks_even_if_untracked(loader):
     await asyncio.sleep(0.03)
     assert ticks
 
-    await loader.stop_plugin("valid_plugin")
+    await loader.stop_plugin("valid_plugin", "switched_off")
     await asyncio.sleep(0.05)
     count = len(ticks)
     await asyncio.sleep(0.05)

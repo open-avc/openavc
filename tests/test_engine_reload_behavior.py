@@ -347,9 +347,9 @@ def _mock_plugin_loader(known=(), running=(), configs=None) -> MagicMock:
     loader.config_differs.side_effect = lambda pid, config: config != configs.get(pid, {})
     loader.start_plugin = AsyncMock()
     loader.start_plugins = AsyncMock()
-    loader.stop_plugin = AsyncMock()
+    # As the loader answers it: whether the plugin was running.
+    loader.stop_plugin = AsyncMock(side_effect=lambda pid, reason: pid in running_set)
     loader.restart_or_apply = AsyncMock(return_value="restarted")
-    loader.remove_plugin_tracking = MagicMock()
     return loader
 
 
@@ -382,25 +382,26 @@ async def test_sync_plugins_hands_a_new_disabled_plugin_over_turned_off(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_sync_plugins_stops_and_untracks_removed_plugin(tmp_path):
+async def test_sync_plugins_ends_a_removed_plugin_as_not_in_the_project(tmp_path):
+    """The loader stops it and forgets it (tests/test_plugin_stop_reasons.py)."""
     eng = _engine(tmp_path)  # plugin no longer in the project
     eng.plugin_loader = _mock_plugin_loader(known=["p1"], running=["p1"])
 
-    await eng._sync_plugins()
+    assert await eng._sync_plugins() == {"p1": "stopped"}
 
-    eng.plugin_loader.stop_plugin.assert_awaited_once_with("p1")
-    eng.plugin_loader.remove_plugin_tracking.assert_called_once_with("p1")
+    eng.plugin_loader.stop_plugin.assert_awaited_once_with("p1", "not_in_project")
 
 
 @pytest.mark.asyncio
-async def test_sync_plugins_untracks_removed_stopped_plugin_without_stop(tmp_path):
+async def test_sync_plugins_ends_a_removed_stopped_plugin_without_a_move(tmp_path):
+    """Not running, so nothing stopped and no move to name; the loader still
+    hears it, since it forgets a plugin the project no longer has."""
     eng = _engine(tmp_path)
     eng.plugin_loader = _mock_plugin_loader(known=["p1"], running=[])
 
-    await eng._sync_plugins()
+    assert await eng._sync_plugins() == {}
 
-    eng.plugin_loader.stop_plugin.assert_not_awaited()
-    eng.plugin_loader.remove_plugin_tracking.assert_called_once_with("p1")
+    eng.plugin_loader.stop_plugin.assert_awaited_once_with("p1", "not_in_project")
 
 
 @pytest.mark.asyncio
@@ -412,7 +413,7 @@ async def test_sync_plugins_stops_disabled_plugin(tmp_path):
 
     await eng._sync_plugins()
 
-    eng.plugin_loader.stop_plugin.assert_awaited_once_with("p1")
+    eng.plugin_loader.stop_plugin.assert_awaited_once_with("p1", "switched_off")
     eng.plugin_loader.start_plugin.assert_not_awaited()
 
 

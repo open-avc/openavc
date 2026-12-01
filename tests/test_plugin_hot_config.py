@@ -111,8 +111,8 @@ async def test_restart_or_apply_hot_path_skips_restart(monkeypatch):
     loader, _api = _make_loader_with(plugin, "hot")
     calls = []
 
-    async def _record_stop(pid):
-        calls.append(("stop", pid))
+    async def _record_stop(pid, reason):
+        calls.append(("stop", pid, reason))
 
     async def _record_start(pid, config=None):
         calls.append(("start", pid))
@@ -133,8 +133,8 @@ async def test_restart_or_apply_falls_back_to_restart(monkeypatch):
     loader, _api = _make_loader_with(plugin, "hot")
     calls = []
 
-    async def _record_stop(pid):
-        calls.append(("stop", pid))
+    async def _record_stop(pid, reason):
+        calls.append(("stop", pid, reason))
 
     async def _record_start(pid, config=None):
         calls.append(("start", pid))
@@ -144,7 +144,7 @@ async def test_restart_or_apply_falls_back_to_restart(monkeypatch):
     monkeypatch.setattr(loader, "_start_plugin_locked", _record_start)
 
     assert await loader.restart_or_apply("hot", {"x": 1}) == "restarted"
-    assert calls == [("stop", "hot"), ("start", "hot")]
+    assert calls == [("stop", "hot", "settings"), ("start", "hot")]
 
 
 @pytest.mark.asyncio
