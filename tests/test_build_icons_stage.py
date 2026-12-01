@@ -21,6 +21,7 @@ PROGRAMMER = WEB / "programmer"
 NODE_MODULES = PROGRAMMER / "node_modules"
 
 
+@gates.skipif_missing(gates.SYMLINKS, gates.symlink_reason())
 def test_build_icons_finishes_with_only_the_web_folders(tmp_path) -> None:
     if shutil.which("node") is None or not (NODE_MODULES / "lucide-static").is_dir():
         gates.skip_or_fail(gates.NODE, "node or lucide-static not installed (run `npm ci` in openavc/web/programmer)")
