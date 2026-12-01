@@ -21,7 +21,7 @@ import pytest
 
 from openavc.core import device_manager, pending_settings
 from openavc.core.device_manager import DeviceManager
-from openavc.core.pending_settings import readback_confirms
+from openavc.core.setting_readback import readback_confirms
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver

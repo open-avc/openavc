@@ -4,7 +4,7 @@ confirms a written one.
 A device may report a setting's value in its own form: an option's label
 ("HDMI 1") for its value ("1"), "on" for true, "40" for 40. The platform
 confirms a write by reading the report through the setting's declaration
-(``core/pending_settings.readback_confirms``). Every place the audit asks
+(``core/setting_readback.readback_confirms``). Every place the audit asks
 whether a variable a device setting reads back through holds a value asks
 the same rule: the settings step (the value it already has, a write the
 device never reported, the fresh read before a write), a command's declared

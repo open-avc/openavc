@@ -57,7 +57,7 @@ from openavc.audit.commands import QUERY_WINDOW_SECONDS
 from openavc.audit.driver_reading import model_for, reading_of
 from openavc.audit.observe import command_sent_nothing, recorded
 from openavc.audit.session import AuditError, error_sentence
-from openavc.core.pending_settings import readback_confirms
+from openavc.core.setting_readback import readback_confirms
 from openavc.drivers.base import validate_device_setting_value
 from openavc.drivers.secret_params import is_secret_device_setting
 from openavc.drivers.setting_model import read_setting

@@ -240,14 +240,8 @@ async def test_the_platforms_setting_refusals_keep_their_sentence(engine, monkey
     assert answer.status_code == 409
     assert answer.detail == REFUSAL
     assert (await _ai_setting(engine))["error"] == REFUSAL
-
-    # The device manager's own "not connected".
-    await engine.devices._devices["acme1"].disconnect()
-    engine.state.set("device.acme1.connected", False)
-    answer = await _put_setting(engine, monkeypatch)
-    assert answer.status_code == 503
-    assert answer.detail == "Device 'acme1' is not connected"
-    assert (await _ai_setting(engine))["error"] == "Device 'acme1' is not connected"
+    # A device that is away is not refused: its setting is queued
+    # (tests/test_device_setting_route_queues.py).
 
 
 # --- The cloud AI's catch-all --------------------------------------------------

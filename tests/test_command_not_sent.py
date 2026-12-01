@@ -264,7 +264,7 @@ async def test_a_partly_done_setting_write_keeps_its_answer(monkeypatch):
     engine = SimpleNamespace(
         state=StateStore(), project=None,
         devices=SimpleNamespace(
-            set_device_setting=AsyncMock(side_effect=failure),
+            write_setting=AsyncMock(side_effect=failure),
             get_driver=lambda _: None,
         ),
     )

@@ -68,6 +68,123 @@ function generateUniqueDefault(
   return `${baseDefault}-${deviceId}`;
 }
 
+/** What each setup setting's box starts with: blank for a login (never
+ *  pre-filled), else its default as its box shows it (a list starts on the
+ *  option it shows, so that is what is written), made unique per device
+ *  where the setting must be. */
+function initialSetupValues(
+  setupKeys: string[],
+  deviceSettings: NonNullable<DriverInfo["device_settings"]>,
+  existingDeviceIds: string[],
+  deviceId: string,
+): Record<string, string> {
+  const initial: Record<string, string> = {};
+  for (const key of setupKeys) {
+    const def = deviceSettings[key];
+    if (isSecretSetting(key, def)) {
+      initial[key] = "";
+      continue;
+    }
+    const start = settingStartText(def, def?.default);
+    initial[key] = def?.unique ? generateUniqueDefault(start, key, existingDeviceIds, deviceId) : start;
+  }
+  return initial;
+}
+
+type SettingDef = NonNullable<DriverInfo["device_settings"]>[string];
+
+/** One setup setting: its label, the box for its type, its help, and what
+ *  writing it did. */
+function SetupField({
+  settingKey,
+  def,
+  value,
+  onChange,
+  result,
+}: {
+  settingKey: string;
+  def: SettingDef | undefined;
+  value: string;
+  onChange: (text: string) => void;
+  result: SettingResult | undefined;
+}) {
+  const help = String(def?.help ?? "");
+  return (
+    <div style={{ marginBottom: "var(--space-md)" }}>
+      <label
+        style={{
+          display: "block",
+          fontSize: "var(--font-size-sm)",
+          color: "var(--text-secondary)",
+          marginBottom: "var(--space-xs)",
+        }}
+      >
+        {String(def?.label ?? settingKey)}
+      </label>
+      <SetupBox settingKey={settingKey} def={def} value={value} onChange={onChange} />
+      {help && (
+        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{help}</div>
+      )}
+      {result && <SetupResultLine result={result} />}
+    </div>
+  );
+}
+
+/** Yes / No for a switch, the declared choices for a choice, else a text,
+ *  number or password box. */
+function SetupBox({
+  settingKey,
+  def,
+  value,
+  onChange,
+}: {
+  settingKey: string;
+  def: SettingDef | undefined;
+  value: string;
+  onChange: (text: string) => void;
+}) {
+  const fieldType = String(def?.type ?? "string");
+  const enumValues = def?.values as unknown[] | undefined;
+  if (fieldType === "boolean") {
+    return (
+      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
+        <BooleanOptions />
+      </select>
+    );
+  }
+  if (fieldType === "enum" && enumValues) {
+    return (
+      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
+        {normalizeOptionList(enumValues).map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    );
+  }
+  const numeric = isNumericType(fieldType);
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      type={isSecretSetting(settingKey, def) ? "password" : numeric ? "number" : "text"}
+      min={numeric ? def?.min : undefined}
+      max={numeric ? def?.max : undefined}
+      pattern={fieldType === "string" && def?.regex ? def.regex : undefined}
+      autoComplete="new-password"
+      style={{ width: "100%" }}
+    />
+  );
+}
+
+/** What writing one setting did: saved, queued, a login left for the
+ *  device's page, or the error. */
+function SetupResultLine({ result }: { result: SettingResult }) {
+  const [color, text] = result.success
+    ? result.pending ? ["var(--accent)", QUEUED_FOR_RECONNECT] : ["var(--color-success)", "Saved"]
+    : result.notQueued ? ["var(--color-warning)", LOGIN_NOT_QUEUED] : ["var(--color-error)", result.error];
+  return <div style={{ fontSize: 11, marginTop: 2, color }}>{text}</div>;
+}
+
 export function DeviceSettingsSetupDialog({
   deviceId,
   driverInfo,
@@ -84,27 +201,9 @@ export function DeviceSettingsSetupDialog({
     (k) => deviceSettings[k]?.setup === true
   );
 
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    for (const key of setupKeys) {
-      const def = deviceSettings[key];
-      // Never pre-fill a password/secret setting — it must start blank.
-      if (isSecretSetting(key, def)) {
-        initial[key] = "";
-        continue;
-      }
-      // A list starts on the option it shows, so that is what is written.
-      let defaultVal = settingStartText(def, def?.default);
-
-      // Generate unique value if needed
-      if (def?.unique) {
-        defaultVal = generateUniqueDefault(defaultVal, key, existingDeviceIds, deviceId);
-      }
-
-      initial[key] = defaultVal;
-    }
-    return initial;
-  });
+  const [values, setValues] = useState<Record<string, string>>(
+    () => initialSetupValues(setupKeys, deviceSettings, existingDeviceIds, deviceId),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<Record<string, SettingResult>>({});
@@ -184,80 +283,16 @@ export function DeviceSettingsSetupDialog({
           </div>
         )}
 
-        {setupKeys.map((key) => {
-          const def = deviceSettings[key];
-          const label = String(def?.label ?? key);
-          const help = String(def?.help ?? "");
-          const fieldType = String(def?.type ?? "string");
-          const enumValues = def?.values as unknown[] | undefined;
-          const enumOptions = normalizeOptionList(enumValues ?? []);
-          const result = results[key];
-
-          return (
-            <div key={key} style={{ marginBottom: "var(--space-md)" }}>
-              <label
-                style={{
-                  display: "block",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--text-secondary)",
-                  marginBottom: "var(--space-xs)",
-                }}
-              >
-                {label}
-              </label>
-              {fieldType === "boolean" ? (
-                <select
-                  value={values[key] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                  style={{ width: "100%" }}
-                >
-                  <BooleanOptions />
-                </select>
-              ) : fieldType === "enum" && enumValues ? (
-                <select
-                  value={values[key] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                  style={{ width: "100%" }}
-                >
-                  {enumOptions.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  value={values[key] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                  type={isSecretSetting(key, def) ? "password" : isNumericType(fieldType) ? "number" : "text"}
-                  min={isNumericType(fieldType) ? def?.min : undefined}
-                  max={isNumericType(fieldType) ? def?.max : undefined}
-                  pattern={fieldType === "string" && def?.regex ? def.regex : undefined}
-                  autoComplete="new-password"
-                  style={{ width: "100%" }}
-                />
-              )}
-              {help && (
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{help}</div>
-              )}
-              {result && (
-                <div
-                  style={{
-                    fontSize: 11,
-                    marginTop: 2,
-                    color: result.success
-                      ? (result.pending ? "var(--accent)" : "var(--color-success)")
-                      : result.notQueued ? "var(--color-warning)" : "var(--color-error)",
-                  }}
-                >
-                  {result.success
-                    ? result.pending
-                      ? QUEUED_FOR_RECONNECT
-                      : "Saved"
-                    : result.notQueued ? LOGIN_NOT_QUEUED : result.error}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {setupKeys.map((key) => (
+          <SetupField
+            key={key}
+            settingKey={key}
+            def={deviceSettings[key]}
+            value={values[key] ?? ""}
+            onChange={(text) => setValues((v) => ({ ...v, [key]: text }))}
+            result={results[key]}
+          />
+        ))}
 
         <div
           style={{

@@ -633,44 +633,56 @@ class DeviceToolsMixin:
         device_id = input.get("device_id", "")
         setting_key = input.get("setting_key", "")
         value = input.get("value")
-
-        if not device_id or not setting_key:
-            return {"error": "device_id and setting_key are required"}
-
-        # State holds flat primitives only — reject a list/dict/other before it
-        # reaches the driver (which str()-ifies it into the protocol) or the
-        # state store. Shared definition, see state_store.
-        if not is_flat_primitive(value):
-            return {"error": "Setting value must be a string, number, boolean, or null"}
-
-        driver = engine.devices.get_driver(device_id)
-        if is_secret_device_setting(driver, setting_key):
-            declared = (driver.DRIVER_INFO.get("device_settings") or {}) if driver is not None else {}
-            definition = declared.get(setting_key)
-            return {
-                "error": _login_refusal([param_label(setting_key, definition)], under_edit=False),
-                "login_settings": [setting_key],
-            }
+        refused = _setting_input_refusal(engine, device_id, setting_key, value)
+        if refused is not None:
+            return refused
 
         # The setting door: sent when the device takes commands, queued for
         # its next connect when it is away, as the device page does.
-        from openavc.api.error_messages import describe_change_failure, describe_setting_failure
-
         try:
             written = await engine.devices.write_setting(device_id, setting_key, value)
         except Exception as e:
-            if describe_change_failure(e) is not None:
-                raise  # a queue whose save failed: the handler's own words for it
-            # Worded as the device page words it: a refused value or an unknown
-            # key names what was wrong, which the generator's next attempt
-            # depends on, and a driver's own text is not for the cloud chat
-            # history.
-            return {"error": describe_setting_failure(
-                e, device_id, setting_key, state=engine.state,
-                project=getattr(engine, "project", None),
-                driver=engine.devices.get_driver(device_id),
-            )}
+            return _setting_write_failure(engine, device_id, setting_key, e)
         answer = {"success": True, "device_id": device_id, "key": setting_key, "value": written.value}
         if written.queued:
             answer.update(queued=True, message=QUEUED_FOR_RECONNECT)
         return answer
+
+
+def _setting_input_refusal(engine: Any, device_id: str, setting_key: str, value: Any) -> dict | None:
+    """The setting tool's refusal of what it was sent, before anything is
+    written, or None: a missing id or key, a value that is not a flat
+    primitive, or a setting the driver marks secret (a login)."""
+    if not device_id or not setting_key:
+        return {"error": "device_id and setting_key are required"}
+    # State holds flat primitives only — reject a list/dict/other before it
+    # reaches the driver (which str()-ifies it into the protocol) or the
+    # state store. Shared definition, see state_store.
+    if not is_flat_primitive(value):
+        return {"error": "Setting value must be a string, number, boolean, or null"}
+    driver = engine.devices.get_driver(device_id)
+    if not is_secret_device_setting(driver, setting_key):
+        return None
+    declared = (driver.DRIVER_INFO.get("device_settings") or {}) if driver is not None else {}
+    return {
+        "error": _login_refusal([param_label(setting_key, declared.get(setting_key))], under_edit=False),
+        "login_settings": [setting_key],
+    }
+
+
+def _setting_write_failure(engine: Any, device_id: str, setting_key: str, exc: Exception) -> dict:
+    """The setting tool's answer to a write that failed. A queue whose
+    project save failed is raised, for the handler's words for a project
+    change that did not run; anything else is worded as the device page
+    words it: a refused value or an unknown key names what was wrong, which
+    the generator's next attempt depends on, and a driver's own text is not
+    for the cloud chat history."""
+    from openavc.api.error_messages import describe_change_failure, describe_setting_failure
+
+    if describe_change_failure(exc) is not None:
+        raise exc
+    return {"error": describe_setting_failure(
+        exc, device_id, setting_key, state=engine.state,
+        project=getattr(engine, "project", None),
+        driver=engine.devices.get_driver(device_id),
+    )}

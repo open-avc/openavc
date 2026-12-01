@@ -31,7 +31,7 @@ async def test_known_outcome_survives(door, outcome, status, phrase, monkeypatch
         project=None,
         devices=SimpleNamespace(
             send_command=AsyncMock(side_effect=failure),
-            set_device_setting=AsyncMock(side_effect=failure),
+            write_setting=AsyncMock(side_effect=failure),
             get_driver=lambda _: SimpleNamespace(
                 DRIVER_INFO={
                     "actions": [

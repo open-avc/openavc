@@ -3,7 +3,7 @@ value, for every comparison the Device Audit makes on one.
 
 A device may report a setting's value in its own form: an option's label for
 its value ("HDMI 1" for "1"), "on" for true, "40" for 40. The platform
-confirms a written setting by one rule, ``core/pending_settings.
+confirms a written setting by one rule, ``core/setting_readback.
 readback_confirms``, which reads the report through the setting's
 declaration. The audit asks the same rule wherever it judges whether the
 device shows a value on such a variable: the settings step (``settings``: the
@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, NamedTuple
 
-from openavc.core.pending_settings import readback_confirms, readback_state_key
+from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
 from openavc.drivers.secret_params import secret_setting_state_keys
 from openavc.utils.log_redaction import REDACTED

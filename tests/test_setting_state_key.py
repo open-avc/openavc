@@ -28,7 +28,7 @@ from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
 from openavc.audit.settings import settings_for
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
-from openavc.core.pending_settings import readback_state_key
+from openavc.core.setting_readback import readback_state_key
 from openavc.core.state_store import StateStore
 from openavc.drivers.avcdriver_semantic import validate_driver_definition
 from openavc.drivers.base import BaseDriver

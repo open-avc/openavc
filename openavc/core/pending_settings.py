@@ -70,8 +70,8 @@ from openavc.drivers.base import (
 )
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.registry import get_driver_class
+from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.secret_params import is_secret_device_setting
-from openavc.drivers.setting_model import read_setting
 from openavc.utils.log_redaction import REDACTED, get_secret_registry, secret_text
 from openavc.utils.logger import get_logger
 
@@ -85,8 +85,6 @@ log = get_logger("openavc.core.device_manager")
 
 # A key a queue does not hold, told apart from one it holds as None.
 _NOT_HELD = object()
-# A report the setting's declaration refuses.
-_NOT_READ = object()
 
 
 # A queued write used to be cleared the moment ``set_device_setting`` returned
@@ -109,57 +107,6 @@ _CONFIRM_MAX_WINDOW = 600.0
 # How often the watcher re-reads state. Short, so a device that echoes the
 # write confirms in a blink rather than sitting "pending" on the device card.
 _CONFIRM_POLL_STEP = 0.25
-
-
-def readback_confirms(key: str, sdef: Any, expected: Any, actual: Any) -> bool:
-    """Does a device's reported value agree with the setting we wrote?
-
-    THE rule for it: a queued write's confirmation, a live write's
-    (``await_setting_readback``), and every comparison the Device Audit makes
-    on a variable a setting reads back through (``audit/setting_reading``).
-    ``expected`` is the value as written, after
-    ``validate_device_setting_value``; ``actual`` the device's report.
-
-    ``None`` is the platform's "declared, never reported" (see
-    ``BaseDriver._init_state_variables``) and is never a confirmation.
-
-    Otherwise the device is allowed to report the same value in its own form —
-    ``"70"`` for ``70``, ``"on"`` for ``True``, an enum's label for its wire
-    value — so the read-back is put through the setting's own declared schema,
-    the same coercion the write went through. A report the schema reads as
-    another of the setting's declared ``values`` is that option, never the
-    one written, even one that differs only in case. Anything else (a
-    report the schema refuses, free text) is compared as text, apart from
-    case and surrounding spaces, rather than counting as a mismatch on a
-    technicality.
-    """
-    if actual is None:
-        return False
-    if actual == expected:
-        return True
-    try:
-        read = validate_device_setting_value(key, sdef, actual)
-    except Exception:
-        read = _NOT_READ
-    if read == expected:
-        return True
-    if read is not _NOT_READ and _names_options(sdef):
-        return False  # another of the setting's own options
-    return str(actual).strip().lower() == str(expected).strip().lower()
-
-
-def _names_options(sdef: Any) -> bool:
-    """A declaration that lists the values a setting takes."""
-    return isinstance(sdef, dict) and isinstance(sdef.get("values"), list) and bool(sdef["values"])
-
-
-def readback_state_key(key: str, sdef: Any, state_vars: Any) -> Any:
-    """The state variable a device setting reads back through, or None when
-    the driver declares no such variable and there is nothing to confirm the
-    setting against. The setting's ``state_key``, as ``setting_model``
-    reads it."""
-    state_key = read_setting(key, sdef).state_key
-    return state_key if state_key in state_vars else None
 
 
 def _unconfirmed_detail(key: str, expected: Any, actual: Any) -> str:
@@ -434,10 +381,9 @@ class PendingSettingsMixin:
         queued (``SecretSettingNotQueued``). A queued value is saved to the project
         by the queue keeper first, which waits for the change lock: never
         await this from code that can run while a project change holds it.
-        :class:`DeviceNotFoundError` for a device the manager does not hold.
+        :class:`DeviceNotFoundError` for a device the manager does not hold
+        (the queue's intake says so).
         """
-        if device_id not in self._device_configs:
-            raise DeviceNotFoundError(f"Device '{device_id}' not found")
         driver = self._devices.get(device_id)
         if driver is not None and self.accepts_commands(device_id):
             try:

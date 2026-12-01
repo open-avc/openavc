@@ -567,17 +567,11 @@ def setting_failure(device_id: str, key: str, exc: Exception) -> HTTPException:
         exc, device_id, key, state=engine.state, project=engine.project,
         driver=engine.devices.get_driver(device_id),
     )
-    if isinstance(exc, UnknownDeviceSettingError):
-        # The setting key is a path segment here, so a key the driver does not
-        # declare is a 404, but about the setting, which is what is missing.
-        # (It subclasses DeviceSettingValueError, so this branch sits above.)
-        return _api_error(404, detail, exc)
-    if isinstance(exc, SecretSettingNotQueued):
-        # A login for a device that is away: its code beside the sentence.
-        return _login_not_queued(exc)
-    if isinstance(exc, DeviceSettingValueError):
-        # A bad value (out of range / wrong type / not a declared option).
-        return _api_error(400, detail, exc)
+    # The setting key is a path segment here, so a key the driver does not
+    # declare is a 404, but about the setting, which is what is missing.
+    refused = setting_refusal(exc, detail, undeclared_status=404)
+    if refused is not None:
+        return refused
     if isinstance(exc, DeviceNotFoundError):
         return _api_error(404, detail, exc)
     if isinstance(exc, ConnectionError):
@@ -599,10 +593,19 @@ def setting_failure(device_id: str, key: str, exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail=detail)
 
 
-def _login_not_queued(exc: SecretSettingNotQueued) -> StructuredApiError:
-    """A login refused for a device that is away, nothing written: 400 with
-    the refusal's sentence and its ``code``, which the Programmer reads."""
-    return StructuredApiError(400, str(exc), code=exc.code)
+def setting_refusal(exc: Exception, detail: str, *, undeclared_status: int) -> HTTPException | None:
+    """A setting write its declaration refused, nothing written, or None for
+    any other failure: a login for a device that is away (400, with the
+    refusal's ``code`` the Programmer reads), a key the driver does not
+    declare (``undeclared_status``), a value the setting does not accept
+    (400: out of range, the wrong type, not a declared option)."""
+    if isinstance(exc, SecretSettingNotQueued):
+        return StructuredApiError(400, detail, code=exc.code)
+    if isinstance(exc, UnknownDeviceSettingError):
+        return _api_error(undeclared_status, detail, exc)
+    if isinstance(exc, DeviceSettingValueError):
+        return _api_error(400, detail, exc)
+    return None
 
 
 def command_failure(device_id: str, command: str, exc: Exception) -> HTTPException:
@@ -937,12 +940,10 @@ async def store_pending_settings(
     # (core/pending_queue.py); a refused or failed save queues nothing.
     try:
         stored = await engine.devices.store_pending_settings(device_id, body.settings)
-    except SecretSettingNotQueued as e:
-        raise _login_not_queued(e) from e
     except DeviceSettingValueError as e:
         # Both halves of a refused write — an undeclared key and a bad value —
         # arrive in the body here, so both are a 400 naming what was wrong.
-        raise _api_error(400, str(e), e)
+        raise setting_refusal(e, str(e), undeclared_status=400) from e
     except DeviceNotFoundError as e:
         raise _api_error(404, f"Device '{device_id}' not found", e)
     shown = shown_settings(engine.devices.declaring_driver(device_id), stored)
