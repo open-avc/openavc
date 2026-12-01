@@ -61,7 +61,7 @@ On Windows, an update runs the new version's installer, which sets up the OpenAV
 
 ### If updates did not start
 
-If OpenAVC could not start its updates, for example because it could not read a file in its data folder, the Updates view says "Updates did not start on this system" in place of its settings, and the Dashboard's Services section shows **Check for updates** as **Did not start**. The server log says what stopped it. In releases after OpenAVC 0.41.0, OpenAVC keeps trying on its own, after a minute and then up to once an hour, and the Updates view works again once it starts. An update sent from OpenAVC Cloud meanwhile is refused, and the portal shows it as failed.
+In releases after OpenAVC 0.41.0, if OpenAVC could not start its updates, for example because it could not read a file in its data folder, the Updates view says "Updates did not start on this system" in place of its settings, and the Dashboard's Services section shows **Check for updates** as **Did not start**. The server log says what stopped it. OpenAVC keeps trying on its own, after a minute and then up to once an hour, and the Updates view shows its settings again as soon as it starts. An update sent from OpenAVC Cloud meanwhile is refused, and the portal shows it as failed.
 
 ### Update History
 

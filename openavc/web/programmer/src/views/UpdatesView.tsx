@@ -93,11 +93,17 @@ export function UpdatesView() {
   // no-op rather than a second toast.
   const resolvedRef = useRef(false);
 
-  // Load initial data
+  // How the update checks are (their service record). The server tries a
+  // failed start again, so the page reads its data again whenever this moves.
+  const updateChecks = String(liveState["system.service.update_checks.state"] ?? "");
+
+  // Load the data, and again when the update checks' record moves
   useEffect(() => {
-    api.getUpdateStatus().then(setStatus).catch((e) => setStatusLoadFailed(statusLoadFailure(e)));
+    api.getUpdateStatus()
+      .then((s) => { setStatus(s); setStatusLoadFailed(""); })
+      .catch((e) => setStatusLoadFailed(statusLoadFailure(e)));
     api.getUpdateHistory().then(setHistory).catch(console.error);
-  }, []);
+  }, [updateChecks]);
 
   // Track live update state
   const {

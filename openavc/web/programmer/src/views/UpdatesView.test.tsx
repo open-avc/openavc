@@ -591,6 +591,19 @@ describe("UpdatesView firmware ownership", () => {
     expect(screen.queryByRole("button", { name: /Check for Updates/ })).not.toBeInTheDocument();
   });
 
+  it("reads its status again once the update checks start after all", async () => {
+    const sentence = "Fixture: updates did not start on this system. Check the server log.";
+    liveState["system.service.update_checks.state"] = "failed_to_start";
+    vi.mocked(api.getUpdateStatus).mockRejectedValueOnce(new ApiError(503, JSON.stringify({ detail: sentence })));
+    const { rerender } = render(<UpdatesView />);
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    liveState["system.service.update_checks.state"] = "running";
+    rerender(<UpdatesView />);
+    expect(await screen.findByRole("button", { name: /Check for Updates/ })).toBeInTheDocument();
+    expect(screen.queryByText(sentence)).not.toBeInTheDocument();
+    delete liveState["system.service.update_checks.state"];
+  });
+
   it("says the server's own sentence when updates did not start there", async () => {
     const sentence = "Fixture: updates did not start on this system. Check the server log.";
     vi.mocked(api.getUpdateStatus).mockRejectedValueOnce(new ApiError(503, JSON.stringify({ detail: sentence })));
