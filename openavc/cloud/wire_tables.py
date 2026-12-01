@@ -819,6 +819,10 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "This release's panel and Programmer, opened through Remote Access, say when somebody "
               "touches or types on them (tunnel_page_messages' person.here), so the session's idle "
               "limit can count only that.", since="0.41.1"),
+        Entry("alert_comparison",
+              "This release's alert rules compare a reading as a macro's condition does: words "
+              "apart from case, and 1 and 1.0 as one number (= and !=, and a project monitor's "
+              "named states).", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

@@ -184,7 +184,8 @@
                 "saved_logins",
                 "saved_command_params",
                 "panel_software_update",
-                "person_here"
+                "person_here",
+                "alert_comparison"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -509,7 +510,8 @@
                 "saved_logins",
                 "saved_command_params",
                 "panel_software_update",
-                "person_here"
+                "person_here",
+                "alert_comparison"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -554,7 +556,8 @@
                     "saved_logins",
                     "saved_command_params",
                     "panel_software_update",
-                    "person_here"
+                    "person_here",
+                    "alert_comparison"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -2083,7 +2086,8 @@
                 "saved_logins",
                 "saved_command_params",
                 "panel_software_update",
-                "person_here"
+                "person_here",
+                "alert_comparison"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -3722,6 +3726,11 @@
         "value": "person_here",
         "since": "0.41.1",
         "description": "This release's panel and Programmer, opened through Remote Access, say when somebody touches or types on them (tunnel_page_messages' person.here), so the session's idle limit can count only that."
+      },
+      {
+        "value": "alert_comparison",
+        "since": "0.41.1",
+        "description": "This release's alert rules compare a reading as a macro's condition does: words apart from case, and 1 and 1.0 as one number (= and !=, and a project monitor's named states)."
       }
     ],
     "deployment_modes": [
