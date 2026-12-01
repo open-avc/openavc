@@ -36,6 +36,7 @@ from openavc.cloud.protocol import (
 )
 from openavc.core.runtime_services import OFF
 from openavc.core.supervision import RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -184,7 +185,9 @@ class CertificateManager:
 
     async def start(self) -> None:
         """Session established — run the connect-time self-check."""
-        self._self_check_task = asyncio.create_task(self._connect_self_check())
+        self._self_check_task = in_background(
+            self._connect_self_check(), log, "Trusted certificate: the connect-time self-check failed",
+        )
 
     async def stop(self) -> None:
         """Disconnect/shutdown — drop any in-flight request.
@@ -503,7 +506,9 @@ class CertificateManager:
     def _schedule_retry(self) -> None:
         """Arm the timer for the supervisor's next try."""
         self._cancel_retry()
-        self._retry_task = asyncio.create_task(self._retry_when_due())
+        self._retry_task = in_background(
+            self._retry_when_due(), log, "Trusted certificate: the retry timer failed",
+        )
         log.info(
             "Trusted certificate: next automatic attempt in %.0f s", self._supervisor.left() or 0,
         )
@@ -533,7 +538,9 @@ class CertificateManager:
         task = self._watchdog_task
         if task and not task.done():
             task.cancel()
-        self._watchdog_task = asyncio.create_task(self._watchdog())
+        self._watchdog_task = in_background(
+            self._watchdog(), log, "Trusted certificate: the answer watchdog failed",
+        )
 
     async def _watchdog(self) -> None:
         try:

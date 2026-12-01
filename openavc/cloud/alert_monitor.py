@@ -33,6 +33,7 @@ from openavc.core.monitors import (
     ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules,
     monitor_reading, value_words,
 )
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.utils.regex_safety import regex_safety_error
 
@@ -130,8 +131,10 @@ class AlertMonitor:
         self._project_handler_id = self._events.on(
             "system.project.reloaded", self._on_project_applied_sync
         )
-        self._check_task = asyncio.create_task(self._periodic_check_loop())
-        self._send_task = asyncio.create_task(self._send_loop())
+        self._check_task = in_background(
+            self._periodic_check_loop(), log, "Alert monitor: the periodic check stopped",
+        )
+        self._send_task = in_background(self._send_loop(), log, "Alert monitor: sending stopped")
         self._reload_project_rules()
         self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
         # _reload_project_rules has already swept the project's; these are the

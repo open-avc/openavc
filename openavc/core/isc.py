@@ -37,7 +37,10 @@ from time import time
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.project_unit import INSTANCE_ID_FILE
-from openavc.core.supervision import RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor
+from openavc.core.supervision import (
+    GIVEN_UP, NEEDS_A_RESTART, RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor,
+)
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import is_local_destination
 from openavc.version import __version__ as _platform_version
@@ -391,6 +394,9 @@ class ISCManager:
         self._tell = tell
         self._peer_trouble: dict[str, str] = {}
         self._peer_names: dict[str, str] = {}  # the name each peer gave, by loop key
+        # A task the mesh runs on ended on an error (_mesh_stopped): nothing
+        # starts it again until the next start, so the record says so.
+        self._stopped_on_error = False
 
         self._running = False
 
@@ -426,6 +432,7 @@ class ISCManager:
         if self._running:
             return
         self._running = True
+        self._stopped_on_error = False
         log.info(
             f"ISC starting (id={self.instance_id[:8]}…, "
             f"name={self.instance_name}, "
@@ -445,7 +452,7 @@ class ISCManager:
         self._event_handler_ids.append(hid)
 
         # Start background tasks
-        self._tasks.append(asyncio.create_task(self._state_batch_loop()))
+        self._tasks.append(self._mesh_task(self._state_batch_loop(), "ISC: sharing state stopped"))
 
         # Start UDP discovery
         await self._start_discovery()
@@ -976,7 +983,7 @@ class ISCManager:
             self._discovery_transport = transport
 
             # Start beacon broadcast loop
-            self._tasks.append(asyncio.create_task(self._beacon_loop()))
+            self._tasks.append(self._mesh_task(self._beacon_loop(), "ISC: the discovery beacon stopped"))
 
             ip = _get_local_ip()
             log.info(f"ISC: UDP discovery started on port {DISCOVERY_PORT} (local IP: {ip})")
@@ -1173,7 +1180,10 @@ class ISCManager:
         """
         if peer_id in self._connect_tasks:
             return
-        task = asyncio.create_task(self._outbound_loop(peer_id, host, port, scheme))
+        task = self._mesh_task(
+            self._outbound_loop(peer_id, host, port, scheme),
+            f"ISC: the connection to peer {peer_id[:8]} stopped",
+        )
         self._connect_tasks[peer_id] = task
         # Self-remove once the loop ends (e.g. it returned after losing a
         # bidirectional tie-break). Otherwise the completed task lingers and a
@@ -1251,10 +1261,23 @@ class ISCManager:
             self._peer_trouble[dial_key] = reason
         self._tell_mesh()
 
+    def _mesh_task(self, coro, says: str) -> asyncio.Task:
+        """A task the mesh runs on: one that ends on an error is logged in
+        ``says`` and stops the mesh until the next start (_mesh_stopped)."""
+        return in_background(coro, log, says, then=self._mesh_stopped)
+
+    def _mesh_stopped(self, _exc: BaseException) -> None:
+        self._stopped_on_error = True
+        self._tell_mesh()
+
     def _tell_mesh(self) -> None:
-        """Tell the mesh's listener how it is: retrying, with every peer it
-        is retrying and why, or running. Nothing once it has stopped."""
+        """Tell the mesh's listener how it is: given up once a task it runs
+        on ended on an error, else retrying, with every peer it is retrying
+        and why, or running. Nothing once it has stopped."""
         if self._tell is None or not self._running:
+            return
+        if self._stopped_on_error:
+            self._tell(GIVEN_UP, NEEDS_A_RESTART)
             return
         reasons = " ".join(self._peer_trouble.values())
         self._tell(RETRYING if reasons else RUNNING, reasons)

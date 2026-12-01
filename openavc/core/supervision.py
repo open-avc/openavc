@@ -31,6 +31,12 @@ certificate, the network announcement and the update manager's start each
 run on one, with their own fault class; the device's reconnect asks the
 give-up rule (GiveUp) alone.
 
+**A task that ends on an error** stops its service as surely as a give-up,
+with nobody to try again: the task is set off by utils/background.py, which
+logs the end, and :func:`stopped_until_restart` tells the service's
+listener given up with ``NEEDS_A_RESTART``. A task the service starts again
+by itself (a timer the next connection arms) is logged and nothing more.
+
 Standard library only: core/, cloud/, transport/, discovery/ and system/ all
 import it.
 """
@@ -169,6 +175,25 @@ class GiveUp:
 
 #: Who a supervisor tells: (one of RUNNING, RETRYING, GIVEN_UP, the reason).
 Listener = Callable[[str, str], None]
+
+#: Why a service reads given up when a task that keeps it going ended on an
+#: error: nothing starts that task again until the server restarts.
+NEEDS_A_RESTART = (
+    "Stopped on an error. Restart the server to start it again; the server "
+    "log has the details."
+)
+
+
+def stopped_until_restart(tell: Listener | None) -> Callable[[BaseException], None]:
+    """What a service hands utils/background.py as ``then`` for a task whose
+    end stops the service until the server restarts: ``tell`` hears given
+    up, with NEEDS_A_RESTART. A service nobody listens to says nothing."""
+
+    def told(_exc: BaseException) -> None:
+        if tell is not None:
+            tell(GIVEN_UP, NEEDS_A_RESTART)
+
+    return told
 
 #: What a failed try hands :meth:`Supervisor.failed`: the cause the hook
 #: classifies (an exception, a fault code), or a Fault a loop has decided.

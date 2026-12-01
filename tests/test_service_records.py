@@ -1009,3 +1009,200 @@ async def test_a_renewal_under_way_keeps_a_good_certificate_running(certificates
         assert _record(state, "cloud_certificate") == {"state": RUNNING, "reason": ""}
     finally:
         await certificates.stop()
+
+
+# --- A service whose own task ends on an error --------------------------------
+#
+# A task that keeps a service going and is never awaited (utils/background.py):
+# its end is logged with the traceback on the service's own logger, and when
+# nothing starts it again but a restart, the record reads given up with
+# supervision's NEEDS_A_RESTART. A task whose end the service recovers from by
+# itself (a timer the next connection arms again) is logged and nothing more.
+
+
+def _logged(caplog, logger: str, exc: BaseException) -> bool:
+    return any(
+        r.name == logger and r.levelname == "ERROR" and r.exc_info and r.exc_info[1] is exc
+        for r in caplog.records
+    )
+
+
+def _stopped() -> dict[str, str]:
+    from openavc.core.supervision import GIVEN_UP, NEEDS_A_RESTART
+
+    return {"state": GIVEN_UP, "reason": NEEDS_A_RESTART}
+
+
+def _raises(exc: BaseException):
+    async def broken(*_args, **_kwargs):
+        raise exc
+
+    return broken
+
+
+async def test_a_cloud_connection_whose_loop_ends_on_an_error_reads_stopped(state, caplog):
+    agent = _agent(state)
+    agent._system_key = "acme-key"
+    boom = RuntimeError("acme loop broke")
+    agent._connection_loop = _raises(boom)
+    await agent.connect()
+    await _until(lambda: _record(state, "cloud_agent") == _stopped())
+    assert _logged(caplog, "openavc.cloud.agent", boom)
+
+
+def _mesh(state, events, monkeypatch, **patched):
+    from openavc.core.isc import ISCManager
+
+    async def nothing(self):
+        return None
+
+    monkeypatch.setattr(ISCManager, "_start_discovery", nothing)
+    for name, value in {"_state_batch_loop": nothing, **patched}.items():
+        monkeypatch.setattr(ISCManager, name, value)
+    state.set_event_bus(events)
+    return ISCManager(
+        state=state, events=events, devices=_Devices(),
+        shared_state_patterns=[], auth_key="testkey",
+        instance_id="aaaa-1111", instance_name="Test Room A",
+        http_port=8080, manual_peers=[],
+        tell=ServiceRecord(state, "isc").mark,
+    )
+
+
+async def test_a_mesh_whose_state_sharing_ends_on_an_error_reads_stopped(
+        state, events, monkeypatch, caplog):
+    boom = RuntimeError("acme batch broke")
+    manager = _mesh(state, events, monkeypatch, _state_batch_loop=_raises(boom))
+    await manager.start()
+    try:
+        await _until(lambda: _record(state, "isc") == _stopped())
+        assert _logged(caplog, "openavc.core.isc", boom)
+        # A peer that connects afterwards does not make it read running:
+        # nothing shares this system's state with it.
+        manager._peer_told("192.0.2.9:8080", RUNNING, "")
+        assert _record(state, "isc") == _stopped()
+    finally:
+        await manager.stop()
+
+
+async def test_a_mesh_whose_peer_loop_ends_on_an_error_reads_stopped(
+        state, events, monkeypatch, caplog):
+    boom = RuntimeError("acme dial broke")
+    manager = _mesh(state, events, monkeypatch, _outbound_loop_body=_raises(boom))
+    await manager.start()
+    try:
+        manager._schedule_connect("192.0.2.9:8080", "192.0.2.9", 8080)
+        await _until(lambda: _record(state, "isc") == _stopped())
+        assert _logged(caplog, "openavc.core.isc", boom)
+    finally:
+        await manager.stop()
+
+
+class _Asyncio:
+    """The asyncio a module sees, with its sleep raising ``exc``."""
+
+    def __init__(self, exc: BaseException) -> None:
+        self.sleep = _raises(exc)
+
+    def __getattr__(self, name):
+        return getattr(asyncio, name)
+
+
+async def test_update_checks_whose_loop_ends_on_an_error_read_stopped(
+        state, tmp_path, monkeypatch, caplog):
+    from openavc.updater import manager as manager_module
+    from openavc.updater.manager import UpdateManager
+
+    monkeypatch.setattr(UpdateManager, "_firmware_host", None)
+    boom = RuntimeError("acme interval broke")
+    monkeypatch.setattr(manager_module, "asyncio", _Asyncio(boom))
+    manager = UpdateManager(
+        state_store=state, data_dir=tmp_path, tell=ServiceRecord(state, "update_checks").mark,
+    )
+    await manager.start_auto_check()
+    await _until(lambda: _record(state, "update_checks") == _stopped())
+    assert _logged(caplog, "openavc.updater.manager", boom)
+    # A check by hand does not start the automatic ones again.
+    manager._tell_checks("")
+    assert _record(state, "update_checks") == _stopped()
+
+
+async def test_the_maintenance_window_loop_that_ends_on_an_error_is_logged(
+        state, tmp_path, monkeypatch, caplog):
+    """Its end is the automatic install's, not the checks': the record is
+    the checks', and stays as it was."""
+    from openavc.updater import manager as manager_module
+    from openavc.updater.manager import UpdateManager
+
+    monkeypatch.setattr(UpdateManager, "_firmware_host", None)
+    monkeypatch.setattr(manager_module, "updates_itself", lambda _kind: True)
+    boom = RuntimeError("acme check broke")
+    monkeypatch.setattr(UpdateManager, "_maintenance_window_loop", _raises(boom))
+    manager = UpdateManager(
+        state_store=state, data_dir=tmp_path, tell=ServiceRecord(state, "update_checks").mark,
+    )
+    await manager.apply_update_policy({
+        "policy": "auto",
+        "maintenance_window_start": "02:00", "maintenance_window_end": "04:00",
+    })
+    await _until(lambda: _logged(caplog, "openavc.updater.manager", boom))
+    assert _record(state, "update_checks") == {"state": None, "reason": None}
+
+
+async def test_an_update_manager_start_whose_retry_ends_on_an_error_reads_stopped(
+        tmp_path, monkeypatch, caplog):
+    from openavc.core.runtime_services import RuntimeServicesMixin
+
+    async def fails() -> bool:
+        return False
+
+    boom = RuntimeError("acme retry broke")
+    monkeypatch.setattr(RuntimeServicesMixin, "_retry_update_manager", _raises(boom))
+    eng = _engine(tmp_path)
+    eng._try_update_manager = fails
+    assert await eng._start_update_manager() is False
+    await _until(lambda: _record(eng.state, "update_checks") == _stopped())
+    assert _logged(caplog, "openavc.core.engine", boom)
+
+
+async def test_panel_software_whose_loop_ends_on_an_error_reads_stopped(
+        state, tmp_path, monkeypatch, caplog):
+    from openavc.updater import panel_software as panel_module
+    from openavc.updater.panel_software import PanelSoftwareUpdates
+
+    monkeypatch.setattr(panel_module, "_firmware_host", lambda: None)
+    boom = RuntimeError("acme poll broke")
+    monkeypatch.setattr(PanelSoftwareUpdates, "_poll_loop", _raises(boom))
+    panel = PanelSoftwareUpdates(
+        state, object(), data_dir=tmp_path, poll_seconds=3600,
+        tell=ServiceRecord(state, "panel_software").mark,
+    )
+    await panel.start()
+    await _until(lambda: _record(state, "panel_software") == _stopped())
+    assert _logged(caplog, "openavc.updater.panel_software", boom)
+
+
+async def test_a_certificate_self_check_that_ends_on_an_error_is_logged(
+        certificates, state, monkeypatch, caplog):
+    """The next connection runs it again: logged, and the record left as it was."""
+    boom = RuntimeError("acme self-check broke")
+    certificates.tell_how_it_is()
+    before = _record(state, "cloud_certificate")
+    monkeypatch.setattr(certificates, "_connect_self_check", _raises(boom))
+    await certificates.start()
+    await _until(lambda: _logged(caplog, "openavc.cloud.cert_manager", boom))
+    assert _record(state, "cloud_certificate") == before
+    await certificates.stop()
+
+
+async def test_an_alert_check_loop_that_ends_on_an_error_is_logged(state, events, monkeypatch, caplog):
+    from openavc.cloud.alert_monitor import AlertMonitor
+
+    boom = RuntimeError("acme alert check broke")
+    monkeypatch.setattr(AlertMonitor, "_periodic_check_loop", _raises(boom))
+    monitor = AlertMonitor(_CertAgent(state), state, events)
+    await monitor.start()
+    try:
+        await _until(lambda: _logged(caplog, "openavc.cloud.alert_monitor", boom))
+    finally:
+        await monitor.stop()

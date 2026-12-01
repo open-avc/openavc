@@ -58,7 +58,10 @@ from openavc.cloud.protocol import (
 from openavc.cloud.session import Session, SessionInvalid
 from openavc.cloud.unpair import unpair
 from openavc.cloud.sequencer import Sequencer
-from openavc.core.supervision import GIVEN_UP, RETRYING, Fault, Listener, Schedule, Supervisor
+from openavc.core.supervision import (
+    GIVEN_UP, RETRYING, Fault, Listener, Schedule, Supervisor, stopped_until_restart,
+)
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_tls_kwargs
 from openavc.version import __version__
@@ -358,7 +361,10 @@ class CloudAgent:
         # stop() can cancel a loop that's mid-reconnect or sleeping in backoff,
         # otherwise the detached task can resurrect the connection/subsystems
         # after a graceful shutdown.
-        self._connection_loop_task = asyncio.create_task(self._connection_loop())
+        self._connection_loop_task = in_background(
+            self._connection_loop(), log, "Cloud agent: the connection loop failed",
+            then=stopped_until_restart(self._say),
+        )
 
     async def stop(self) -> None:
         """Gracefully stop the cloud agent."""
@@ -1243,7 +1249,10 @@ class CloudAgent:
         old = self._throttle_tasks.pop(limit_type, None)
         if old and not old.done():
             old.cancel()
-        task = asyncio.create_task(self._unthrottle(limit_type, deadline - loop.time()))
+        task = in_background(
+            self._unthrottle(limit_type, deadline - loop.time()), log,
+            "Cloud agent: a throttle timer failed",
+        )
         self._throttle_tasks[limit_type] = task
 
     async def _unthrottle(self, limit_type: str, delay: float) -> None:

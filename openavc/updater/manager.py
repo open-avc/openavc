@@ -26,7 +26,7 @@ from typing import Any, Callable
 
 from openavc import restart
 from openavc.core.runtime_services import OFF
-from openavc.core.supervision import RETRYING, RUNNING, Listener
+from openavc.core.supervision import RETRYING, RUNNING, Listener, stopped_until_restart
 from openavc.updater.checker import (
     ReleaseInfo,
     UpdateChecker,
@@ -54,6 +54,7 @@ from openavc.updater.release_files import (
     signature_name,
 )
 from openavc.version import __version__
+from openavc.utils.background import in_background
 from openavc.utils.outbound import internet_client, internet_failure
 
 log = logging.getLogger(__name__)
@@ -1228,7 +1229,10 @@ class UpdateManager:
                 except Exception as e:
                     log.warning("Update check failed: %s", e)
 
-        self._auto_check_task = asyncio.create_task(_periodic_check())
+        self._auto_check_task = in_background(
+            _periodic_check(), log, "Automatic update checks stopped",
+            then=stopped_until_restart(self._say),
+        )
         self._say(RUNNING)
         log.info("Automatic update check every %d hour(s)", interval_hours)
 
@@ -1350,8 +1354,9 @@ class UpdateManager:
             return
         tz = self._resolve_tz(policy_config.get("maintenance_window_tz"))
 
-        self._maintenance_task = asyncio.create_task(
-            self._maintenance_window_loop(start_time, end_time, tz)
+        self._maintenance_task = in_background(
+            self._maintenance_window_loop(start_time, end_time, tz), log,
+            "Automatic updates in the maintenance window stopped",
         )
         log.info(
             "Auto-update scheduled during %02d:%02d-%02d:%02d %s",

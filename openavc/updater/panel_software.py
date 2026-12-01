@@ -53,9 +53,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from openavc.core.runtime_services import OFF as _OFF
-from openavc.core.supervision import RETRYING, RUNNING, Listener
+from openavc.core.supervision import RETRYING, RUNNING, Listener, stopped_until_restart
 from urllib.parse import urlparse
 
+from openavc.utils.background import in_background
 from openavc.utils.paths import is_link, plain_file_in
 
 log = logging.getLogger(__name__)
@@ -523,7 +524,10 @@ class PanelSoftwareUpdates:
         self._remove_leftover_partial()
         self._safe_refresh()
         if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._poll_loop())
+            self._task = in_background(
+                self._poll_loop(), log, "Panel software: the poll stopped",
+                then=stopped_until_restart(self._say),
+            )
 
     async def stop(self) -> None:
         task, self._task = self._task, None

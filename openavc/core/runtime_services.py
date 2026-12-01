@@ -61,7 +61,9 @@ from typing import Any, Callable
 
 from openavc import config
 from openavc.core.device_logins import saved_isc_key
-from openavc.core.supervision import GIVEN_UP, RETRYING, RUNNING, Fault, Schedule, Supervisor
+from openavc.core.supervision import (
+    GIVEN_UP, RETRYING, RUNNING, Fault, Schedule, Supervisor, stopped_until_restart,
+)
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
@@ -405,7 +407,10 @@ class RuntimeServicesMixin:
         (``_retry_update_manager``)."""
         if await self._try_update_manager():
             return True
-        self._updates_retry = in_background(self._retry_update_manager(), log)
+        self._updates_retry = in_background(
+            self._retry_update_manager(), log, "Trying the update manager's start again failed",
+            then=stopped_until_restart(self.service_records["update_checks"].mark),
+        )
         return self._did_not_start("update_checks")
 
     async def _try_update_manager(self) -> bool:

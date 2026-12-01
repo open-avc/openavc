@@ -16,9 +16,9 @@ failures off its own log page.
 
 A task whose end stops a service hands ``then`` as well: it is called with
 the exception once the line is written, and tells the service's record that
-it has stopped (core/supervision.py ``stopped_on_an_error``).
+it has stopped (core/supervision.py ``stopped_until_restart``).
 
-Standard library only, like the rest of utils/.
+Standard library only.
 """
 
 from __future__ import annotations
