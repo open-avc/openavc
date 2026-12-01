@@ -549,18 +549,28 @@ class PendingSettingsMixin:
         the send checks them (:meth:`_send_pending`). A setting the driver
         marks secret is refused either way.
         """
-        declaring = self.declaring_driver(device_id)
         for key in settings:
-            refusal = _secret_refusal(declaring, key)
+            refusal = _secret_refusal(self.declaring_driver(device_id), key)
             if refusal is not None:
                 raise refusal
-        running = device_id in self._devices
-        if declaring is None or not (running or declaring.DRIVER_INFO.get("device_settings")):
+        checker = self._intake_checker(device_id)
+        if checker is None:
             return dict(settings)
         return {
-            key: _checked_value(declaring, device_id, key, value)
+            key: _checked_value(checker, device_id, key, value)
             for key, value in settings.items()
         }
+
+    def _intake_checker(self, device_id: str) -> Any:
+        """What the queue's intake checks a device's settings against: its
+        running driver, else its installed driver when that declares
+        settings, else None."""
+        if device_id in self._devices:
+            return self._devices[device_id]
+        installed = self.declaring_driver(device_id)
+        if getattr(installed, "DRIVER_INFO", {}).get("device_settings"):
+            return installed
+        return None
 
     async def _apply_pending_settings(self, device_id: str) -> None:
         """Apply any pending device settings after a successful connect.
