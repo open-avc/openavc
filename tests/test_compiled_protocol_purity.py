@@ -56,17 +56,17 @@ ALLOWED = {
     # readers ask it. Standard library only.
     "openavc.drivers.usable_number",
     # THE map lookup every authored map follows (match_key): a reply's,
-    # a setting's and a parameter's map ask it. It reads numbers through
-    # core.monitors; both are standard library only.
+    # a setting's and a parameter's map ask it. It reads numbers and a
+    # value's words through core.value_words; both are standard library only.
     "openavc.core",
     "openavc.core.condition_eval",
-    "openavc.core.monitors",
+    "openavc.core.value_words",
     # THE rule for what a whole value's ``$`` names, which a condition's
     # value follows. Standard library only.
     "openavc.core.value_resolver",
     # THE words that mean true and false: every wire form reads a boolean
     # through it, and the condition rule does too. Standard library and
-    # core.monitors only.
+    # core.value_words only.
     "openavc.drivers.truth_words",
     "openavc.transport",
     "openavc.transport.binary_helpers",
