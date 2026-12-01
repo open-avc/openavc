@@ -360,7 +360,7 @@ async def test_auto_check_interval_coerced(tmp_path):
     mgr = _bare_manager(tmp_path)
     captured = {}
 
-    def _capture(coro):
+    def _capture(coro, *_args, **_kwargs):
         # Don't actually run the periodic loop; just confirm scheduling happened.
         coro.close()
         captured["scheduled"] = True
@@ -373,7 +373,7 @@ async def test_auto_check_interval_coerced(tmp_path):
     }.get((section, key), default)
 
     with patch("openavc.system_config.get_system_config", return_value=cfg), \
-         patch("openavc.updater.manager.asyncio.create_task", _capture):
+         patch("openavc.updater.manager.in_background", _capture):
         await mgr.start_auto_check()
     assert captured.get("scheduled") is True  # didn't raise on the bad interval
 
