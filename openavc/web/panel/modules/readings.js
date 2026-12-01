@@ -29,9 +29,10 @@ export function nothingToShow(value, offline) {
  * that spells one, spaces around it allowed. Never a boolean.
  */
 export function asNumber(value) {
-    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-    if (typeof value === 'string' && NUMERIC.test(value.trim())) return Number(value.trim());
-    return null;
+    const number = typeof value === 'number' ? value
+        : typeof value === 'string' && NUMERIC.test(value.trim()) ? Number(value.trim())
+        : null;
+    return number !== null && Number.isFinite(number) ? number : null;
 }
 
 /**

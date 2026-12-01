@@ -17,6 +17,7 @@ from typing import Any, Callable
 import pytest
 
 from openavc.core.learned_config import accepted_value
+from openavc.core.value_words import as_number
 from openavc.drivers import auth_block, serial_line
 from openavc.drivers.compiled_protocol import (
     build_throttle,
@@ -86,6 +87,7 @@ _READERS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "a config field the warnings read": (warning_number, None),
     "a learned integer field": (lambda v: accepted_value({"type": "integer"}, v), (False, None)),
     "a learned number field": (lambda v: accepted_value({"type": "number"}, v), (False, None)),
+    "the monitor and condition number reader": (as_number, None),
 }
 
 
@@ -110,6 +112,7 @@ def test_every_reader_still_reads_an_ordinary_number(value: Any) -> None:
     assert warning_number(value) == 5.0
     assert accepted_value({"type": "integer"}, value) == (True, 5)
     assert accepted_value({"type": "number"}, value) == (True, 5.0)
+    assert as_number(value) == 5.0
 
 
 @pytest.mark.parametrize("bound", [math.inf, math.nan, HUGE, True], ids=["inf", "nan", "huge", "true"])

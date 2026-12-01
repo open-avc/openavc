@@ -9,9 +9,10 @@ here, and the monitor rule asks the comparison, so neither could hold them
 without importing the other. ``core/monitors.py`` still names both, so a
 reader that took them from there reads the same two functions.
 
-Pure stdlib, with no import from this package: the cloud keeps a copy of the
-monitor rule and the comparison, and the simulator and the driver validator
-import the comparison, so what they stand on stays this small.
+Pure stdlib apart from the usable-number rule (``drivers/usable_number``, a
+stdlib leaf), which says whether a number is one at all: the cloud keeps a
+copy of the monitor rule and the comparison, and the simulator and the driver
+validator import the comparison, so what they stand on stays this small.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ import decimal
 import math
 import re
 from typing import Any
+
+from openavc.drivers.usable_number import number_value
 
 
 def value_words(value: Any) -> str:
@@ -79,13 +82,14 @@ def as_number(value: Any) -> float | None:
 
     A boolean is not a number here. ``float(True)`` is ``1.0`` in Python, so
     without this a range declared on a numeric key would quietly start judging
-    an unrelated boolean as "0, which is below your minimum". The IDE's copy
-    is ``asNumber`` in ``valueWords.ts``.
+    an unrelated boolean as "0, which is below your minimum". Nor is an
+    infinity, NaN or an integer too large for a float, written as a number or
+    spelled (``"1e400"``): the usable-number rule's ``number_value`` decides
+    that, so a reading of NaN is never inside every range and an alert rule's
+    value of ``"1e400"`` is refused at the save. The IDE's copy is
+    ``asNumber`` in ``valueWords.ts``.
     """
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str) and _NUMERIC_RE.match(value.strip()):
-        return float(value.strip())
-    return None
+    if isinstance(value, str):
+        text = value.strip()
+        return number_value(float(text)) if _NUMERIC_RE.match(text) else None
+    return number_value(value)

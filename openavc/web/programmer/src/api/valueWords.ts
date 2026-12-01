@@ -19,12 +19,12 @@ const NUMERIC_RE = /^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 
 /** The reading as a number, or null when a range cannot address it.
  *  A boolean is not a number here: `Number(true)` is 1, and without this a
- *  range would quietly start judging an unrelated boolean. */
+ *  range would quietly start judging an unrelated boolean. Nor is an infinity
+ *  or NaN, written as a number or spelled ("1e400"). */
 export function asNumber(value: unknown): number | null {
   if (typeof value === "boolean") return null;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string" && NUMERIC_RE.test(value.trim())) {
-    return Number(value.trim());
-  }
-  return null;
+  const number = typeof value === "number" ? value
+    : typeof value === "string" && NUMERIC_RE.test(value.trim()) ? Number(value.trim())
+    : null;
+  return number !== null && Number.isFinite(number) ? number : null;
 }
