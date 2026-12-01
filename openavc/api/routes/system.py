@@ -15,6 +15,7 @@ from fastapi.security import HTTPBasicCredentials
 
 from openavc import restart, start_retry
 from openavc.api._engine import _get_engine
+from openavc.api.system_plugins import refuse_list_change
 from openavc.core.device_records import DISABLED, ORPHANED
 from openavc.core.host_policy import HostCategory
 from openavc.middleware import startup_splash
@@ -569,20 +570,7 @@ def _env_held_conflicts(cfg: Any, body: dict[str, Any]) -> list[str]:
     return conflicts
 
 
-def _refuse_system_plugins_change(cfg, body: dict) -> None:
-    """The list of plugins that are part of the system is the installer's
-    (core/system_plugins.py). A client echoing what it read is dropped; a
-    change is refused."""
-    from openavc.core import system_plugins
-
-    section = body.get(system_plugins.SECTION)
-    if not isinstance(section, dict) or system_plugins.KEY not in section:
-        return
-    if section.pop(system_plugins.KEY) != cfg.get(system_plugins.SECTION, system_plugins.KEY):
-        raise HTTPException(status_code=409, detail=system_plugins.LIST_IS_THE_INSTALLERS)
-
-
-@router.patch("/system/config")
+@router.patch("/system/config", dependencies=[Depends(refuse_list_change)])
 async def update_system_config(request: Request) -> dict[str, Any]:
     """Update system configuration sections. Body is a partial system.json structure.
 
@@ -602,7 +590,6 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     firmware_host = get_firmware_host()
     if firmware_host and "updates" in body:
         raise HTTPException(status_code=409, detail=firmware_host.guidance)
-    _refuse_system_plugins_change(cfg, body)
 
     # Validate TLS section against the proposed post-patch state.
     if "tls" in body and isinstance(body["tls"], dict):

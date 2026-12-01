@@ -1,11 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Search, Plug, AlertTriangle, RefreshCw, Power, PowerOff, Trash2, ArrowRight } from "lucide-react";
+import { Search, Plug, AlertTriangle, RefreshCw, Power, PowerOff, ArrowRight } from "lucide-react";
 import { CopyButton } from "../components/shared/CopyButton";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { usePluginStore } from "../store/pluginStore";
 import { useNavigationStore } from "../store/navigationStore";
 import * as api from "../api/restClient";
-import type { PluginDataInfo } from "../api/pluginClient";
 import { parseApiError } from "../api/errors";
 import { InlineError } from "../components/shared/InlineError";
 import type { PluginInfo } from "../api/types";
@@ -15,6 +14,7 @@ import { PresentManagementPanel } from "../components/present/PresentManagementP
 import { CollapsibleSection } from "../components/driver-builder/CollapsibleSection";
 import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { PluginAbout } from "../components/plugins/PluginAbout";
+import { PluginUninstall } from "../components/plugins/PluginUninstall";
 import { isPluginIncompatible } from "./pluginsView.helpers";
 import { useConnectionStore } from "../store/connectionStore";
 import {
@@ -29,13 +29,6 @@ import {
 } from "../components/shared/CatalogUpdateControls";
 
 // ──── Helpers ────
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
 
 // ──── Status Dot ────
 
@@ -329,34 +322,8 @@ function PluginDetail({
   const [needsLogin, setNeedsLogin] = useState<string[]>([]);
   const [detailInfo, setDetailInfo] = useState<PluginInfo | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
-  const [dataInfo, setDataInfo] = useState<PluginDataInfo | null>(null);
-  const [discardData, setDiscardData] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  // When the uninstall confirm opens, fetch plugin-data size so we can
-  // show "Also discard X MB" — only if there's actually data to discard.
-  useEffect(() => {
-    if (!confirmUninstall) {
-      setDataInfo(null);
-      setDiscardData(false);
-      return;
-    }
-    let cancelled = false;
-    api
-      .getPluginDataInfo(plugin.plugin_id)
-      .then((info) => {
-        if (!cancelled) setDataInfo(info);
-      })
-      .catch(() => {
-        // Best-effort: if the size lookup fails we just hide the checkbox.
-        if (!cancelled) setDataInfo(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [confirmUninstall, plugin.plugin_id]);
 
   // Fetch full detail (including config_schema) on mount, and again after an
   // update changes the version.
@@ -527,117 +494,16 @@ function PluginDetail({
                 Enable
               </button>
             )}
-            {info.part_of_system ? (
-              <span
-                title="This plugin is part of this system and cannot be uninstalled. Disable it to stop it."
-                style={{
-                  alignSelf: "center",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                Part of this system
-              </span>
-            ) : confirmUninstall ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "var(--space-xs)",
-                  alignItems: "flex-end",
-                }}
-              >
-                <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-error)" }}>
-                  Uninstall this plugin?
-                </span>
-                {dataInfo?.exists && dataInfo.size_bytes > 0 && (
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "var(--space-xs)",
-                      fontSize: "var(--font-size-sm)",
-                      color: "var(--text-muted)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={discardData}
-                      onChange={(e) => setDiscardData(e.target.checked)}
-                    />
-                    Also discard {formatBytes(dataInfo.size_bytes)} of plugin data
-                  </label>
-                )}
-                <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-                  <button
-                    onClick={async () => {
-                      try {
-                        await api.uninstallPlugin(plugin.plugin_id, {
-                          removeData: discardData,
-                        });
-                        setConfirmUninstall(false);
-                        setSelectedId(null);
-                        load();
-                      } catch (e) {
-                        setUninstallError(parseApiError(e));
-                        setConfirmUninstall(false);
-                      }
-                    }}
-                    style={{
-                      padding: "var(--space-xs) var(--space-md)",
-                      borderRadius: "var(--border-radius)",
-                      background: "var(--color-error, #dc2626)",
-                      color: "#fff",
-                      fontSize: "var(--font-size-sm)",
-                    }}
-                  >
-                    Yes, Uninstall
-                  </button>
-                  <button
-                    onClick={() => setConfirmUninstall(false)}
-                    style={{
-                      padding: "var(--space-xs) var(--space-md)",
-                      borderRadius: "var(--border-radius)",
-                      background: "var(--bg-hover)",
-                      fontSize: "var(--font-size-sm)",
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                onClick={() => {
-                  if (isRunning) {
-                    setUninstallError("Disable the plugin before uninstalling.");
-                    return;
-                  }
-                  setUninstallError(null);
-                  setConfirmUninstall(true);
-                }}
-                title={
-                  isRunning
-                    ? "Disable the plugin before uninstalling."
-                    : "Removes the plugin files. You can reinstall from Browse."
-                }
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  padding: "var(--space-xs) var(--space-md)",
-                  borderRadius: "var(--border-radius)",
-                  background: "var(--bg-hover)",
-                  color: isRunning ? "var(--text-muted)" : "var(--color-error, #dc2626)",
-                  fontSize: "var(--font-size-sm)",
-                  cursor: "pointer",
-                  opacity: isRunning ? 0.6 : 1,
-                }}
-              >
-                <Trash2 size={14} /> Uninstall
-              </button>
-            )}
+            <PluginUninstall
+              pluginId={plugin.plugin_id}
+              partOfSystem={!!info.part_of_system}
+              isRunning={isRunning}
+              onError={setUninstallError}
+              onUninstalled={() => {
+                setSelectedId(null);
+                load();
+              }}
+            />
           </div>
         )}
         {isMissing && (

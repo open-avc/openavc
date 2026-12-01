@@ -3,12 +3,13 @@
  * install/uninstall. Mirrors CommunityBrowser for drivers.
  */
 import { useState, useEffect } from "react";
-import { Search, Download, Trash2, CheckCircle, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
+import { Search, Download, CheckCircle, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import type { CommunityPlugin } from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { PLUGIN_CATALOG_BASE_URL, blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
+import { UninstallIcon, uninstallFor } from "./BrowseUninstall";
 
 const CATEGORIES = [
   "All",
@@ -246,11 +247,7 @@ export function BrowsePlugins() {
                 error={installError[plugin.id]}
                 onInstall={() => handleInstall(plugin)}
                 onUpdate={() => update && handleUpdate(update)}
-                onUninstall={
-                  installedById.get(plugin.id)?.part_of_system
-                    ? undefined
-                    : () => handleUninstall(plugin.id)
-                }
+                onUninstall={uninstallFor(installedById.get(plugin.id), handleUninstall)}
               />
             );
           })}
@@ -469,26 +466,7 @@ function PluginCard({
                 Installed
               </span>
             )}
-            {onUninstall && (
-              <button
-                onClick={onUninstall}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  padding: "var(--space-xs) var(--space-sm)",
-                  borderRadius: "var(--border-radius)",
-                  background: "transparent",
-                  border: "1px solid var(--border-color)",
-                  color: "var(--text-muted)",
-                  fontSize: 11,
-                  cursor: "pointer",
-                }}
-                title="Uninstall"
-              >
-                <Trash2 size={12} />
-              </button>
-            )}
+            <UninstallIcon onUninstall={onUninstall} />
           </div>
         ) : (
           <>

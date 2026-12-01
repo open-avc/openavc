@@ -14,7 +14,6 @@ An invented plugin throughout.
 from __future__ import annotations
 
 import json
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -22,7 +21,7 @@ import pytest
 
 from openavc.api import plugins as plugin_routes
 from openavc.api import rest
-from openavc.api.routes.system import _refuse_system_plugins_change
+from openavc.api.system_plugins import refuse_list_change
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core import plugin_installer, project_replace, system_plugins
 from openavc.core.plugin_loader import register_plugin_class
@@ -248,13 +247,16 @@ async def test_the_settings_route_refuses_a_change_to_the_list(engine, client):
     assert system_plugins.part_of_system() == frozenset({PLUGIN_ID})
 
 
-def test_the_list_read_and_sent_back_is_dropped_not_refused():
+async def test_the_list_sent_back_as_it_was_read_is_not_refused():
     """A client that sends the settings back as it read them changes nothing."""
-    body: dict[str, Any] = {"plugins": {"part_of_system": [PLUGIN_ID]}, "logging": {"level": "debug"}}
-
-    _refuse_system_plugins_change(get_system_config(), body)
-
-    assert body == {"plugins": {}, "logging": {"level": "debug"}}
+    for body in (
+        {"plugins": {"part_of_system": [PLUGIN_ID]}, "logging": {"level": "debug"}},
+        {"logging": {"level": "debug"}},
+        {"plugins": "not a section"},
+        ["not", "an", "object"],
+    ):
+        await refuse_list_change(MagicMock(json=AsyncMock(return_value=body)))
+    await refuse_list_change(MagicMock(json=AsyncMock(side_effect=ValueError("not JSON"))))
 
 
 # --- what the Programmer and the assistant are told -------------------------------------------

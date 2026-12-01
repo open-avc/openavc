@@ -840,7 +840,6 @@ def list_installed_plugins() -> list[dict[str, Any]]:
         return []
 
     installed = []
-    system = part_of_system()
     for entry in sorted(PLUGIN_REPO_DIR.iterdir()):
         if not entry.is_dir() or entry.name.startswith((".", "_")):
             continue
@@ -876,9 +875,17 @@ def list_installed_plugins() -> list[dict[str, Any]]:
             item["error"] = load_error
         else:
             item["status"] = "loaded"
-        if entry.name in system:
-            item["part_of_system"] = True
 
         installed.append(item)
 
-    return installed
+    return _marked_part_of_system(installed)
+
+
+def _marked_part_of_system(installed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each installed plugin, with ``part_of_system`` on the ones the
+    system's installer named (core/system_plugins.py)."""
+    system = part_of_system()
+    return [
+        {**item, "part_of_system": True} if item["id"] in system else item
+        for item in installed
+    ]
