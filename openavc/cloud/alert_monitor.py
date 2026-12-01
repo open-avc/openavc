@@ -499,38 +499,40 @@ class AlertMonitor:
 
         # Check absence rules
         for rule in self._all_rules():
-            if rule.get("rule_type") != "absence" or not rule.get("enabled", True):
+            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
+                await self._check_absence(rule, now)
+
+    async def _check_absence(self, rule: dict[str, Any], now: float) -> None:
+        """Raise or resolve one absence rule's alert for each device it watches."""
+        threshold_secs = _timeout_of(rule)
+        if threshold_secs is None:
+            return
+        key_prefix = rule.get("condition", {}).get("key_prefix") or "device."
+        if not isinstance(key_prefix, str):
+            key_prefix = "device."
+
+        for device_id, last_time in list(self._last_state_times.items()):
+            # Only check devices matching the key_prefix. The field is a
+            # prefix by name and by the portal default ("device."); treat a
+            # bare prefix as startswith and a glob (containing * ? [) as
+            # fnmatch — a literal fnmatch of "device." matched nothing.
+            full_key = f"device.{device_id}"
+            if not _matches_key_prefix(full_key, key_prefix):
+                continue
+            # Away on purpose (asleep, restarting, paused): silent, and
+            # not wrong.
+            if self._quiet_device(device_id):
                 continue
 
-            threshold_secs = _timeout_of(rule)
-            if threshold_secs is None:
-                continue
-            key_prefix = rule.get("condition", {}).get("key_prefix") or "device."
-            if not isinstance(key_prefix, str):
-                key_prefix = "device."
+            alert_key = f"rule:{rule['id']}:{device_id}"
 
-            for device_id, last_time in list(self._last_state_times.items()):
-                # Only check devices matching the key_prefix. The field is a
-                # prefix by name and by the portal default ("device."); treat a
-                # bare prefix as startswith and a glob (containing * ? [) as
-                # fnmatch — a literal fnmatch of "device." matched nothing.
-                full_key = f"device.{device_id}"
-                if not _matches_key_prefix(full_key, key_prefix):
-                    continue
-                # Away on purpose (asleep, restarting, paused): silent, and
-                # not wrong.
-                if self._quiet_device(device_id):
-                    continue
-
-                alert_key = f"rule:{rule['id']}:{device_id}"
-
-                if now - last_time > threshold_secs and alert_key not in self._active_alerts:
-                    await self._agent.send_message(ALERT, self._absence_alert(
-                        rule, device_id, int(now - last_time), threshold_secs,
-                    ))
-                elif now - last_time <= threshold_secs and alert_key in self._active_alerts:
-                    resolved_id = self._active_alerts.pop(alert_key)
-                    await self._agent.send_message(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
+            if now - last_time > threshold_secs and alert_key not in self._active_alerts:
+                await self._agent.send_message(ALERT, self._absence_alert(
+                    rule, device_id, int(now - last_time), threshold_secs,
+                ))
+            elif now - last_time <= threshold_secs and alert_key in self._active_alerts:
+                resolved_id = self._active_alerts.pop(alert_key)
+                await self._agent.send_message(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
 
     def _absence_alert(
         self, rule: dict, device_id: str, elapsed: int, threshold_secs: Any,
