@@ -34,7 +34,9 @@ from openavc.audit.outage import (
     CABLE_PULL,
     DONE,
     POWER_CYCLE,
+    RUNNING,
     STOPPED,
+    OutageTest,
     outage_sentence,
     span_text,
     start_outage,
@@ -76,11 +78,11 @@ QUICK = {"ping_seconds": 0.05, "flush_seconds": 0.05, "repopulate_seconds": 0.6}
 
 # A liveness probe that notices only after the device is back has to beat the
 # "back, never noticed" end: notice_within from when the device went, plus a
-# third of this. A shared runner can stall the loop a quarter of a second
-# between a probe's last miss and its drop, so this leaves half a second; and
-# back plus this alone still ends before the probe notices, so the late-probe
-# test fails if the notice_within term is lost.
-BACK_UNNOTICED_FOR_A_LATE_PROBE = 1.5
+# third of this. A shared Windows runner has stalled the loop past half a
+# second between a probe's last miss and its drop, so this leaves a whole one.
+# The end's rule itself is held without a clock by
+# test_the_back_unnoticed_end_waits_out_a_late_probe.
+BACK_UNNOTICED_FOR_A_LATE_PROBE = 3.0
 
 
 @pytest.fixture
@@ -578,6 +580,37 @@ async def test_a_driver_with_a_liveness_probe_notices_a_pulled_cable(driver):
         # Plugged back in before the next ping, so the ping clock follows the mark.
         assert "answered again" in record["summary"]
         assert "after the cable was plugged back in" in record["summary"]
+    finally:
+        await run.stop()
+        await unit.close()
+        _DRIVER_REGISTRY.pop("acme_watched", None)
+
+
+async def test_the_back_unnoticed_end_waits_out_a_late_probe(driver):
+    """Back before the liveness probe noticed: the test ends no sooner than
+    the probe's whole time from when the device went, plus a third of the
+    back-unnoticed span, even when the device came back early."""
+    watched = dict(DRIVER, id="acme_watched", liveness={
+        "send": "PWR?\\r", "interval": 1, "timeout": 0.3, "max_failures": 2,
+    })
+    _DRIVER_REGISTRY["acme_watched"] = create_configurable_driver_class(watched)
+    unit = Unit()
+    await unit.start()
+    session, run = await _connected(unit, driver_id="acme_watched")
+    try:
+        test = OutageTest(session, run, POWER_CYCLE, back_unnoticed_seconds=1.5, **QUICK)
+        assert test.watch["notice_within"] == pytest.approx(2.6)
+        test.unreachable_at, test.reachable_at = 100.0, 100.2
+        test._step(100.3)
+        # Not back + 1.5 (101.7): the probe may still notice until 102.6.
+        assert test.ends_at == pytest.approx(100.0 + 2.6 + 0.5)
+        test._step(103.0)
+        assert test.status == RUNNING
+        # Back late enough, the span from the return is the longer one.
+        late = OutageTest(session, run, POWER_CYCLE, back_unnoticed_seconds=1.5, **QUICK)
+        late.unreachable_at, late.reachable_at = 100.0, 102.5
+        late._step(102.6)
+        assert late.ends_at == pytest.approx(104.0)
     finally:
         await run.stop()
         await unit.close()
