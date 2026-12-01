@@ -48,6 +48,14 @@ describe("DeviceSettingsSection: a secret setting", () => {
     expect(box.getAttribute("autocomplete")).toBe("new-password");
   });
 
+  it("waits for the device to be online, as the queue never holds a login", async () => {
+    render(<DeviceSettingsSection deviceId="lock1" connected={false} />);
+    await screen.findByText("Admin PIN");
+    const pin = screen.getByTitle("Device must be connected to enter a login") as HTMLButtonElement;
+    expect(pin.disabled).toBe(true);
+    expect((screen.getByTitle("Edit setting") as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("leaves a plain setting's box as text", async () => {
     const user = userEvent.setup();
     const { container } = render(<DeviceSettingsSection deviceId="lock1" connected />);

@@ -411,7 +411,7 @@ def test_an_undeclared_setting_key_reads_as_the_setting_missing(client):
     device — it used to answer "Device 'dev1' or setting 'brightnes' not
     found", which blames the device for the author's typo."""
     c, engine = client
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=UnknownDeviceSettingError(
             "Unknown device setting 'brightnes' for device 'dev1'"
         )
@@ -426,7 +426,7 @@ def test_an_undeclared_setting_key_reads_as_the_setting_missing(client):
 def test_a_bad_setting_value_is_still_a_400(client):
     """The branch above it must not have swallowed this one."""
     c, engine = client
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=DeviceSettingValueError("'brightness' must be at most 100, got 999")
     )
     resp = c.put("/api/devices/dev1/settings/brightness", json={"value": 999})
@@ -436,7 +436,7 @@ def test_a_bad_setting_value_is_still_a_400(client):
 
 def test_writing_a_setting_on_a_missing_device_says_so(client):
     c, engine = client
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=DeviceNotFoundError("Device 'dev1' not found")
     )
     resp = c.put("/api/devices/dev1/settings/brightness", json={"value": 50})
@@ -536,13 +536,13 @@ async def test_the_ai_setting_tool_says_what_was_actually_wrong():
     handler = _Handler(engine)
     base = {"device_id": "dev1", "setting_key": "brightness"}
 
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=DeviceSettingValueError("'brightness' must be at most 100, got 999")
     )
     result = await handler._set_device_setting({**base, "value": 999})
     assert result["error"] == "'brightness' must be at most 100, got 999"
 
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=UnknownDeviceSettingError(
             "Unknown device setting 'brightnes' for device 'dev1'"
         )
@@ -550,7 +550,7 @@ async def test_the_ai_setting_tool_says_what_was_actually_wrong():
     result = await handler._set_device_setting({**base, "setting_key": "brightnes", "value": 50})
     assert result["error"] == "Unknown device setting 'brightnes' for device 'dev1'"
 
-    engine.devices.set_device_setting = AsyncMock(
+    engine.devices.write_setting = AsyncMock(
         side_effect=DeviceNotFoundError("Device 'dev1' not found")
     )
     result = await handler._set_device_setting({**base, "value": 50})

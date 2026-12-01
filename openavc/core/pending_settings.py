@@ -1,12 +1,20 @@
 """Writing a device's settings: live, or queued while the device is away, and
 proof that they landed.
 
-The doors are ``set_device_setting`` (a live write), ``await_setting_readback``
-(the wait for a live write to read back) and ``store_pending_settings`` (the
-queue). A setting written while a device is offline is queued in the device's
-config (``pending_settings``, saved with the project) and sent on its next
-connect. A live write, the queue's intake and every queued value before it is
-sent are checked against the driver's declaration whoever the caller
+THE door a device setting is written through is ``write_setting``: the device
+page, the Device Setup dialog, the REST route and the AI assistant's setting
+tool all call it. It checks the value, sends it when the device takes
+commands (``accepts_commands``), queues it when the device is away (offline,
+disabled, no driver running it, or dropped during the send), and answers which
+(``SettingWrite``); a queued value is "Queued: sent when the device
+reconnects" (``QUEUED_FOR_RECONNECT``) wherever it is shown. Beneath it are
+``set_device_setting`` (a live write only, for the Device Audit, which must
+never queue), ``await_setting_readback`` (the wait for a live write to read
+back) and ``store_pending_settings`` (the queue's intake, also the REST queue
+route's). A queued setting is kept in the device's config
+(``pending_settings``, saved with the project) and sent on its next connect.
+A live write, the queue's intake and every queued value before it is sent are
+checked against the driver's declaration whoever the caller
 (``_checked_value``): a queue stored with no driver to check it against, or
 carried to a driver that declares other settings, meets the one that sends it,
 and a value it refuses leaves the queue unsent and says so. A live write
@@ -262,10 +270,29 @@ def _cleared_payload(clear: PendingClear, pending: dict[str, Any]) -> dict[str, 
     }
 
 
+#: What a setting written while the device is away says, at every door.
+QUEUED_FOR_RECONNECT = "Queued: sent when the device reconnects"
+
+
+@dataclass(frozen=True)
+class SettingWrite:
+    """What the setting door did: sent the value to the device (``queued``
+    False) or queued it for the device's next connect (True). ``value`` is
+    the value as the driver's declaration reads it, sent or queued (as
+    given, for a device no driver runs yet)."""
+
+    queued: bool
+    value: Any
+
+
 class SecretSettingNotQueued(DeviceSettingValueError):
     """A setting its driver marks secret, sent to the queue: a login is
     entered on the device's page while the device is online, never queued.
-    Names the setting by its label, never its value."""
+    Names the setting by its label, never its value. ``code`` is what a
+    door's answer carries beside the sentence, so a client tells this
+    refusal apart without matching its words."""
+
+    code = "login_not_queued"
 
     def __init__(self, key: str, definition: Any) -> None:
         super().__init__(
@@ -301,17 +328,24 @@ def _learn_secret(driver: Any, device_id: str, key: str, value: Any) -> None:
         get_secret_registry().add_runtime_secret(device_id, text)
 
 
-def _checked_value(driver: BaseDriver, device_id: str, key: str, value: Any) -> Any:
-    """``value`` for setting ``key`` checked against the driver's declaration
-    and coerced to its declared type, for a live write and for the queue's
-    intake, whoever the caller. A key the driver does not declare is refused,
-    naming the setting and the device."""
-    defs = driver.DRIVER_INFO.get("device_settings", {})
-    if key not in defs:
+def checked_setting_value(declared: dict[str, Any], device_id: str, key: str, value: Any) -> Any:
+    """``value`` for setting ``key`` checked against ``declared`` (a driver's
+    ``device_settings``) and coerced to its declared type: THE check of a
+    setting's value, for a live write, the queue's intake, a queued value
+    before it is sent, and a queue moved onto other equipment
+    (core/installed_equipment.py). A key ``declared`` lacks is refused
+    (``UnknownDeviceSettingError``), naming the setting and the device."""
+    if key not in declared:
         raise UnknownDeviceSettingError(
             f"Unknown device setting '{key}' for device '{device_id}'"
         )
-    return validate_device_setting_value(key, defs[key], value)
+    return validate_device_setting_value(key, declared[key], value)
+
+
+def _checked_value(driver: BaseDriver, device_id: str, key: str, value: Any) -> Any:
+    """``value`` for setting ``key`` checked against the driver's declaration
+    (``checked_setting_value``)."""
+    return checked_setting_value(driver.DRIVER_INFO.get("device_settings", {}), device_id, key, value)
 
 
 class InMemoryQueue:
@@ -385,15 +419,54 @@ class PendingSettingsMixin:
         driver_id = record.get("driver")
         return get_driver_class(driver_id) if isinstance(driver_id, str) else None
 
+    async def write_setting(self, device_id: str, key: str, value: Any) -> SettingWrite:
+        """Write device setting ``key``: THE door every writer calls.
+
+        Sent at once when the device takes commands, and queued for its next
+        connect when it is away: offline, disabled, no driver running it, or
+        dropped while the value was being sent (a send that raised
+        ``ConnectionError`` with the device no longer taking commands). The
+        value is checked either way, and a refused one is neither sent nor
+        queued; a setting the driver marks secret is never queued
+        (``SecretSettingNotQueued``). A queued value is saved to the project
+        by the queue keeper first, which waits for the change lock: never
+        await this from code that can run while a project change holds it.
+        :class:`DeviceNotFoundError` for a device the manager does not hold.
+        """
+        if device_id not in self._device_configs:
+            raise DeviceNotFoundError(f"Device '{device_id}' not found")
+        driver = self._devices.get(device_id)
+        if driver is not None and self.accepts_commands(device_id):
+            try:
+                self._require_control_target(device_id)
+                sent, _result = await self._send_live(driver, device_id, key, value)
+                return SettingWrite(queued=False, value=sent)
+            except ConnectionError:
+                if self.accepts_commands(device_id):
+                    raise
+                log.info(f"[{device_id}] Dropped while setting '{key}' was sent; queuing it")
+        queued = await self.store_pending_settings(device_id, {key: value})
+        return SettingWrite(queued=True, value=queued[key])
+
     async def set_device_setting(
         self, device_id: str, key: str, value: Any
     ) -> Any:
-        """Set a device setting value on a device by ID."""
+        """Send a device setting to a connected device, never queuing it:
+        the Device Audit's write, which must reach the device or fail. Every
+        other writer asks ``write_setting``. Answers what the driver
+        answered."""
         driver = self._live_driver(device_id)
         self._require_control_target(device_id)
         if not self.accepts_commands(device_id):
             raise not_connected(device_id)
+        _sent, result = await self._send_live(driver, device_id, key, value)
+        return result
 
+    async def _send_live(
+        self, driver: BaseDriver, device_id: str, key: str, value: Any,
+    ) -> tuple[Any, Any]:
+        """Check ``value`` and send it to ``driver``: the value sent and what
+        the driver answered."""
         # Runtime value gate — the IDE editor's min/max/values/regex checks
         # are an authoring aid; scripts, macros, cloud, and raw REST bypass
         # them, so the write is validated (and coerced to the declared type)
@@ -410,7 +483,7 @@ class PendingSettingsMixin:
         # and is re-sent on the next connect — overwriting what was just set
         # here, days later, for no reason anyone could see.
         await self._clear_applied_pending(device_id, [key], {})
-        return result
+        return value, result
 
     async def await_setting_readback(
         self, device_id: str, key: str, expected: Any, *, timeout: float | None = None,
@@ -433,8 +506,9 @@ class PendingSettingsMixin:
 
     async def store_pending_settings(
         self, device_id: str, settings: dict[str, Any]
-    ) -> None:
-        """Store pending settings for a device (will be applied on next connect).
+    ) -> dict[str, Any]:
+        """Store pending settings for a device (will be applied on next
+        connect), and answer them as stored.
 
         Validated against the driver's schema when it is installed; an
         orphaned device stores them as given (``_checked_intake``). A setting
@@ -446,7 +520,9 @@ class PendingSettingsMixin:
         """
         if device_id not in self._device_configs:
             raise DeviceNotFoundError(f"Device '{device_id}' not found")
-        await self._queue_keeper.add(device_id, self._checked_intake(device_id, settings))
+        checked = self._checked_intake(device_id, settings)
+        await self._queue_keeper.add(device_id, checked)
+        return checked
 
     def take_pending(self, device_id: str, settings: dict[str, Any]) -> None:
         """Add checked ``settings`` to the running queue (a keeper's intake,

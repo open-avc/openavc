@@ -6,7 +6,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, HTTPException, Request
 
 from openavc.api._engine import _get_engine, _rate_limit_test
-from openavc.api.errors import StructuredApiError, api_error as _api_error
+from openavc.api.errors import StructuredApiError, api_error as _api_error, change_failure_error
 from openavc.api.error_messages import describe_command_failure, describe_setting_failure
 from openavc.drivers.command_files import FileCommandError
 from openavc.drivers.command_outcome import INCOMPLETE, CommandOutcomeError
@@ -24,7 +24,7 @@ from openavc.api.models import (
 )
 from openavc.core.device_errors import DeviceNotOrphanedError
 from openavc.core.device_manager import DeviceNotFoundError
-from openavc.core.pending_settings import shown_settings
+from openavc.core.pending_settings import SecretSettingNotQueued, shown_settings
 from openavc.reach_devices import AdapterUnavailable
 from openavc.core.project_loader import ChildEntityConfig, DeviceConfig
 from openavc.core.device_config import split_connection_fields
@@ -572,6 +572,9 @@ def setting_failure(device_id: str, key: str, exc: Exception) -> HTTPException:
         # declare is a 404, but about the setting, which is what is missing.
         # (It subclasses DeviceSettingValueError, so this branch sits above.)
         return _api_error(404, detail, exc)
+    if isinstance(exc, SecretSettingNotQueued):
+        # A login for a device that is away: its code beside the sentence.
+        return _login_not_queued(exc)
     if isinstance(exc, DeviceSettingValueError):
         # A bad value (out of range / wrong type / not a declared option).
         return _api_error(400, detail, exc)
@@ -594,6 +597,12 @@ def setting_failure(device_id: str, key: str, exc: Exception) -> HTTPException:
     if isinstance(exc, CommandRefusedError) and str(exc).strip():
         return HTTPException(status_code=409, detail=detail)
     return HTTPException(status_code=500, detail=detail)
+
+
+def _login_not_queued(exc: SecretSettingNotQueued) -> StructuredApiError:
+    """A login refused for a device that is away, nothing written: 400 with
+    the refusal's sentence and its ``code``, which the Programmer reads."""
+    return StructuredApiError(400, str(exc), code=exc.code)
 
 
 def command_failure(device_id: str, command: str, exc: Exception) -> HTTPException:
@@ -894,22 +903,32 @@ async def get_device_settings(device_id: str) -> dict[str, Any]:
 async def set_device_setting(
     device_id: str, setting_key: str, body: DeviceSettingRequest
 ) -> dict[str, Any]:
-    """Write a device setting value to the device. The answer gives the
-    value written, a secret one as ``***``."""
+    """Write a device setting through the setting door: sent to the device
+    when it takes commands, queued for its next connect when it is away
+    (``queued``), and the project saved with the queue. The answer gives the
+    value as the setting reads it, a secret one as ``***``."""
     engine = _get_engine()
     try:
-        await engine.devices.set_device_setting(device_id, setting_key, body.value)
+        written = await engine.devices.write_setting(device_id, setting_key, body.value)
     except Exception as e:
-        raise setting_failure(device_id, setting_key, e) from e
-    shown = shown_settings(engine.devices.declaring_driver(device_id), {setting_key: body.value})
-    return {"success": True, "device_id": device_id, "key": setting_key, "value": shown[setting_key]}
+        # A queue whose project save failed is answered as every project
+        # change that did not run is.
+        raise (change_failure_error(e) or setting_failure(device_id, setting_key, e)) from e
+    shown = shown_settings(engine.devices.declaring_driver(device_id), {setting_key: written.value})
+    return {
+        "success": True, "device_id": device_id, "key": setting_key,
+        "value": shown[setting_key], "queued": written.queued,
+    }
 
 
 @router.post("/devices/{device_id}/settings/pending")
 async def store_pending_settings(
     device_id: str, body: PendingSettingsRequest
 ) -> dict[str, Any]:
-    """Store device settings to be applied when the device connects."""
+    """Store device settings to be applied when the device connects, and
+    answer them as queued. Change Setting (the setting door) queues a
+    setting for a device that is away by itself; this queues whatever the
+    device's state."""
     engine = _get_engine()
     if not engine.project:
         raise HTTPException(status_code=503, detail="No project loaded")
@@ -917,14 +936,17 @@ async def store_pending_settings(
     # Checked, saved to the project and then taken by the running queue
     # (core/pending_queue.py); a refused or failed save queues nothing.
     try:
-        await engine.devices.store_pending_settings(device_id, body.settings)
+        stored = await engine.devices.store_pending_settings(device_id, body.settings)
+    except SecretSettingNotQueued as e:
+        raise _login_not_queued(e) from e
     except DeviceSettingValueError as e:
         # Both halves of a refused write — an undeclared key and a bad value —
         # arrive in the body here, so both are a 400 naming what was wrong.
         raise _api_error(400, str(e), e)
     except DeviceNotFoundError as e:
         raise _api_error(404, f"Device '{device_id}' not found", e)
-    return {"status": "pending", "device_id": device_id, "settings": body.settings}
+    shown = shown_settings(engine.devices.declaring_driver(device_id), stored)
+    return {"status": "pending", "device_id": device_id, "settings": shown}
 
 
 # --- Child Entities ---

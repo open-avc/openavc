@@ -78,6 +78,13 @@ async def test_use_builtin_keeps_programming_and_protects_reassigned_id(equipmen
         await routes.delete_device("local")
 
 
+# What a queued setting the product hardware cannot take says.
+_SAYS = {
+    "setting": "^The product hardware does not provide saved setting 'output_level'. Review the saved settings before assigning it.$",
+    "setting_value": "^'output_level' must be at least 0, got -12$",
+}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["command", "required", "parameter", "setting", "setting_value", "channel", "offline", "target_used"])
 async def test_incompatible_or_used_equipment_preserves_everything(equipment, failure):
@@ -100,7 +107,7 @@ async def test_incompatible_or_used_equipment_preserves_everything(equipment, fa
         engine.project.macros[0].steps[0].device = "local_2"
     before = engine.project.model_dump()
     disk, host = engine.project_path.read_bytes(), manifest.read_bytes()
-    with pytest.raises(InstalledEquipmentError):
+    with pytest.raises(InstalledEquipmentError, match=_SAYS.get(failure, "")):
         await routes.update_device("local", DeviceUpdateRequest(driver=engine.installed_equipment.driver_id))
     assert engine.project.model_dump() == before
     assert engine.project_path.read_bytes() == disk

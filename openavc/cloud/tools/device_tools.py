@@ -26,7 +26,7 @@ from openavc.cloud.tools import ToolEditError, apply_tool_edit, note_applied
 from openavc.core.device_logins import SAVED_LOGIN, login_fields, login_settings_in, marked_fields
 from openavc.core.device_config import split_connection_fields
 from openavc.core.device_manager import DeviceNotFoundError
-from openavc.core.pending_settings import shown_settings
+from openavc.core.pending_settings import QUEUED_FOR_RECONNECT, shown_settings
 from openavc.core.required_config import (
     gaps_an_edit_makes,
     merged_device_config,
@@ -652,18 +652,25 @@ class DeviceToolsMixin:
                 "login_settings": [setting_key],
             }
 
+        # The setting door: sent when the device takes commands, queued for
+        # its next connect when it is away, as the device page does.
+        from openavc.api.error_messages import describe_change_failure, describe_setting_failure
+
         try:
-            await engine.devices.set_device_setting(device_id, setting_key, value)
+            written = await engine.devices.write_setting(device_id, setting_key, value)
         except Exception as e:
+            if describe_change_failure(e) is not None:
+                raise  # a queue whose save failed: the handler's own words for it
             # Worded as the device page words it: a refused value or an unknown
             # key names what was wrong, which the generator's next attempt
             # depends on, and a driver's own text is not for the cloud chat
             # history.
-            from openavc.api.error_messages import describe_setting_failure
-
             return {"error": describe_setting_failure(
                 e, device_id, setting_key, state=engine.state,
                 project=getattr(engine, "project", None),
                 driver=engine.devices.get_driver(device_id),
             )}
-        return {"success": True, "device_id": device_id, "key": setting_key, "value": value}
+        answer = {"success": True, "device_id": device_id, "key": setting_key, "value": written.value}
+        if written.queued:
+            answer.update(queued=True, message=QUEUED_FOR_RECONNECT)
+        return answer

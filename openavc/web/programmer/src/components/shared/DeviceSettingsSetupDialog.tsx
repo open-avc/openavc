@@ -1,6 +1,4 @@
 import { useState } from "react";
-import * as api from "../../api/restClient";
-import { ApiError, parseApiError } from "../../api/errors";
 import { syncDeviceFromServer } from "../../store/projectStore";
 import type { DriverInfo } from "../../api/types";
 import { Modal } from "./Modal";
@@ -8,6 +6,7 @@ import { normalizeOptionList } from "./paramOptions";
 import { BooleanOptions } from "./BooleanOptions";
 import { isSecretSetting } from "./secretSetting";
 import { readSettingValue, settingStartText } from "./settingValue";
+import { QUEUED_FOR_RECONNECT, writeSetting } from "./settingWrite";
 import { isNumericType } from "./valueTypeTraits";
 
 /** A login is never queued for a device that is not connected: the server
@@ -16,11 +15,17 @@ const LOGIN_NOT_QUEUED = "Not queued: enter it on the device's page once the dev
 
 type SettingResult = { success: boolean; error?: string; pending?: boolean; notQueued?: boolean };
 
-/** What a live write that failed leaves for one setting: queued for a device
- *  that is not connected (503), a login excepted, else the error. */
-function failedWriteResult(e: unknown, key: string, def: unknown): SettingResult {
-  if (!(e instanceof ApiError && e.status === 503)) return { success: false, error: parseApiError(e) };
-  return isSecretSetting(key, def) ? { success: false, notQueued: true } : { success: true, pending: true };
+/** Write one setting through the setting door and say what it did: sent,
+ *  queued for a device that is not connected, a login it would not queue,
+ *  else the error. */
+async function writeSetupSetting(deviceId: string, key: string, value: unknown): Promise<SettingResult> {
+  const written = await writeSetting(deviceId, key, value);
+  switch (written.outcome) {
+    case "sent": return { success: true };
+    case "queued": return { success: true, pending: true };
+    case "login_not_queued": return { success: false, notQueued: true };
+    default: return { success: false, error: written.error };
+  }
 }
 
 /** How the dialog ends once every setting has a result: a banner for a
@@ -122,34 +127,13 @@ export function DeviceSettingsSetupDialog({
     setSaving(true);
     setError("");
     const newResults: Record<string, SettingResult> = {};
-
-    // Try to push each setting immediately
-    const failedSettings: Record<string, unknown> = {};
+    // Each is sent to the device, or queued by the server when the device is
+    // not connected yet; the server's answer says which.
     for (const key of setupKeys) {
-      try {
-        await api.setDeviceSetting(deviceId, key, toWrite[key]);
-        newResults[key] = { success: true };
-      } catch (e) {
-        // 503 = "device not connected": stash the value to push once it's back
-        // online (see storePendingSettings below), rather than reporting a fail.
-        newResults[key] = failedWriteResult(e, key, deviceSettings[key]);
-        if (newResults[key].pending) failedSettings[key] = toWrite[key];
-      }
+      newResults[key] = await writeSetupSetting(deviceId, key, toWrite[key]);
     }
 
-    // Store any connection-failed settings as pending
-    if (Object.keys(failedSettings).length > 0) {
-      try {
-        await api.storePendingSettings(deviceId, failedSettings);
-      } catch (e) {
-        // Surface the per-field results before bailing — some keys may have
-        // applied online, so the dialog should still show their Saved/Queued
-        // state instead of only the generic queue-failure banner.
-        setResults(newResults);
-        setError(`Failed to queue settings: ${parseApiError(e)}`);
-        setSaving(false);
-        return;
-      }
+    if (Object.values(newResults).some((r) => r.pending)) {
       // The server owns the queue and the device page reads it from there.
       // Queuing saved the project, so bring a clean tab to the new revision
       // or its next save is refused as another session's; a tab with unsaved
@@ -266,7 +250,7 @@ export function DeviceSettingsSetupDialog({
                 >
                   {result.success
                     ? result.pending
-                      ? "Queued: will be applied when device connects"
+                      ? QUEUED_FOR_RECONNECT
                       : "Saved"
                     : result.notQueued ? LOGIN_NOT_QUEUED : result.error}
                 </div>

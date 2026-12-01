@@ -35,6 +35,7 @@ from openavc.api import rest, ws
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core.device_logins import SAVED_LOGIN
 from openavc.core.engine import Engine
+from openavc.core.pending_settings import SettingWrite
 from openavc.core.project_loader import (
     DeviceConfig,
     DeviceGroup,
@@ -686,7 +687,7 @@ async def test_set_device_setting_refusals(setup):
 
 async def test_set_device_setting_refuses_a_secret_setting(setup):
     handler, engine = setup
-    engine.devices.set_device_setting = AsyncMock()
+    engine.devices.write_setting = AsyncMock()
 
     answer = await handler._set_device_setting({"device_id": "dev1", "setting_key": "admin_pin", "value": "1234"})
 
@@ -694,17 +695,35 @@ async def test_set_device_setting_refuses_a_secret_setting(setup):
         "error": "Admin PIN is a login. Enter it on the device's page in the Programmer. Nothing was changed.",
         "login_settings": ["admin_pin"],
     }
-    engine.devices.set_device_setting.assert_not_awaited()
+    engine.devices.write_setting.assert_not_awaited()
 
 
 async def test_set_device_setting_answers_what_it_wrote(setup):
     handler, engine = setup
-    engine.devices.set_device_setting = AsyncMock()
+    engine.devices.write_setting = AsyncMock(return_value=SettingWrite(queued=False, value=40))
 
     answer = await handler._set_device_setting({"device_id": "dev1", "setting_key": "brightness", "value": 40})
 
     assert answer == {"success": True, "device_id": "dev1", "key": "brightness", "value": 40}
-    engine.devices.set_device_setting.assert_awaited_once_with("dev1", "brightness", 40)
+    engine.devices.write_setting.assert_awaited_once_with("dev1", "brightness", 40)
+
+
+async def test_set_device_setting_queues_it_for_a_device_that_is_away(setup):
+    """dev1 never connects. Run as the cloud runs it, under the handler's
+    lock, the value is queued and saved to the project, and the answer says
+    so in the device page's words."""
+    handler, engine = setup
+
+    answer = await handler._run_tool(
+        "set_device_setting", handler._set_device_setting,
+        {"device_id": "dev1", "setting_key": "brightness", "value": "40"},
+    )
+
+    assert {key: answer[key] for key in ("success", "device_id", "key", "value", "queued", "message")} == {
+        "success": True, "device_id": "dev1", "key": "brightness", "value": 40, "queued": True,
+        "message": "Queued: sent when the device reconnects",
+    }
+    assert _device(_on_disk(engine), "dev1").pending_settings == {"brightness": 40}
 
 
 async def test_test_device_connection_refusals(setup):

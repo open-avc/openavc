@@ -6,28 +6,36 @@
  * A value is read the way the server reads it before it is sent
  * (readSettingValue, which the Device Setup dialog asks too): a blank or
  * mistyped number is refused rather than written to the hardware as 0, and a
- * Yes / No or a choice starts on the option its list shows. A value queued for
+ * Yes / No or a choice starts on the option its list shows. A setting is
+ * edited whether or not the device is connected: the server's setting door
+ * (settingWrite.ts) sends it, or queues it for the next connection when the
+ * device is away and says "Queued: sent when the device reconnects", and the
+ * tab is brought to the project the queue was saved in. A value queued for
  * the device that has not landed is marked pending, as the server's queue
  * holds it; the server sends it again on the next connection. The list and the
  * queue are read again every five seconds and a second after a save, and the
  * value shown is the live one when the device reports it. A setting the driver
  * marks secret (a login) reads masked and is edited in a password box; it is
- * never queued.
+ * never queued, so it waits for the device to be connected.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Settings, X } from "lucide-react";
 import * as api from "../../api/restClient";
-import { parseApiError } from "../../api/errors";
 import type { DeviceSettingValue } from "../../api/types";
 import { BooleanOptions } from "../../components/shared/BooleanOptions";
 import { normalizeOptionList, settingValueText } from "../../components/shared/paramOptions";
 import { isSecretSetting } from "../../components/shared/secretSetting";
 import { readSettingValue, settingStartText } from "../../components/shared/settingValue";
+import { QUEUED_FOR_RECONNECT, writeSetting } from "../../components/shared/settingWrite";
 import { isNumericType } from "../../components/shared/valueTypeTraits";
 import { useConnectionStore } from "../../store/connectionStore";
+import { syncDeviceFromServer } from "../../store/projectStore";
 import { sectionTitleStyle, surfaceStyle } from "./deviceSectionStyles";
 
-type SaveResult = { key: string; success: boolean; error?: string };
+type SaveResult = { key: string; success: boolean; queued?: boolean; error?: string };
+
+/** What a login's edit button says while the device is away. */
+const LOGIN_WAITS = "Device must be connected to enter a login";
 
 const NOTHING_QUEUED: Record<string, unknown> = {};
 
@@ -107,24 +115,30 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
   };
 
   const handleSave = async (key: string) => {
+    const reading = readSettingValue(settings[key], editValue);
+    if (!reading.ok) {
+      setSaveResult({ key, success: false, error: reading.error });
+      return;
+    }
     setSaving(key);
     setSaveResult(null);
-    try {
-      const reading = readSettingValue(settings[key], editValue);
-      if (!reading.ok) {
-        setSaveResult({ key, success: false, error: reading.error });
-        setSaving(null);
-        return;
-      }
-      await api.setDeviceSetting(deviceId, key, reading.value);
-      setSaveResult({ key, success: true });
-      setEditingKey(null);
-      reloadSoon();
-    } catch (e) {
-      setSaveResult({ key, success: false, error: parseApiError(e) });
-    } finally {
-      setSaving(null);
+    const written = await writeSetting(deviceId, key, reading.value);
+    setSaving(null);
+    if (written.outcome === "failed") {
+      setSaveResult({ key, success: false, error: written.error });
+      return;
     }
+    if (written.outcome === "login_not_queued") {
+      setSaveResult({ key, success: false, error: LOGIN_WAITS });
+      return;
+    }
+    const queued = written.outcome === "queued";
+    setSaveResult({ key, success: true, queued });
+    setEditingKey(null);
+    reloadSoon();
+    // Queuing saved the project: bring the tab to it, or its next save is
+    // refused as another session's.
+    if (queued) await syncDeviceFromServer(deviceId);
   };
 
   const handleCancel = () => {
@@ -220,8 +234,8 @@ function SettingRow({
   );
 }
 
-/** The value on the device, a pending mark, and the edit button, which waits
- *  for the device to be connected. */
+/** The value on the device, a pending mark, and the edit button, which for
+ *  a login waits for the device to be connected. */
 function settingReading({
   def,
   secret,
@@ -240,6 +254,7 @@ function settingReading({
   onStartEdit: () => void;
 }) {
   const known = currentValue != null;
+  const editable = connected || !secret;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
       <span
@@ -254,14 +269,14 @@ function settingReading({
       {pending && <PendingMark def={def} value={pendingValue} connected={connected} />}
       <button
         onClick={onStartEdit}
-        disabled={!connected}
-        title={connected ? "Edit setting" : "Device must be connected to change settings"}
+        disabled={!editable}
+        title={editable ? "Edit setting" : LOGIN_WAITS}
         style={{
           padding: "2px 8px",
           borderRadius: "var(--border-radius)",
           background: "var(--bg-hover)",
           fontSize: "var(--font-size-sm)",
-          opacity: connected ? 1 : 0.4,
+          opacity: editable ? 1 : 0.4,
         }}
       >
         <Pencil size={12} />
@@ -279,7 +294,7 @@ function SaveResultLine({ result }: { result: SaveResult }) {
         color: result.success ? "var(--color-success)" : "var(--color-error)",
       }}
     >
-      {result.success ? "Setting saved successfully" : `Error: ${result.error}`}
+      {result.success ? (result.queued ? QUEUED_FOR_RECONNECT : "Setting saved successfully") : `Error: ${result.error}`}
     </div>
   );
 }
@@ -299,7 +314,7 @@ function PendingMark({ def, value, connected }: { def: DeviceSettingValue | unde
       title={
         connected
           ? `Pending: ${text}. Sent, but the device has not reported it back yet. It will be sent again on the next connection.`
-          : `Pending: ${text}, will be applied when device connects`
+          : `Queued: ${text}, sent when the device reconnects`
       }
     >
       pending

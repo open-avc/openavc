@@ -7,13 +7,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   setDeviceSetting: vi.fn(),
-  storePendingSettings: vi.fn(),
   getProject: vi.fn(),
 }));
 
 vi.mock("../../api/restClient", () => ({
   setDeviceSetting: mocks.setDeviceSetting,
-  storePendingSettings: mocks.storePendingSettings,
   getProject: mocks.getProject,
 }));
 
@@ -40,8 +38,7 @@ function apply() {
 }
 
 beforeEach(() => {
-  mocks.setDeviceSetting.mockReset().mockResolvedValue({ success: true });
-  mocks.storePendingSettings.mockReset();
+  mocks.setDeviceSetting.mockReset().mockResolvedValue({ success: true, queued: false });
   mocks.getProject.mockReset();
 });
 

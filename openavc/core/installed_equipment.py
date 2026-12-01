@@ -159,7 +159,8 @@ class InstalledEquipment:
         reassignment operation while the engine holds its project lock.
         """
         from openavc.core.device_references import find_device_references, find_script_references
-        from openavc.drivers.base import normalize_and_validate_command_params, validate_device_setting_value
+        from openavc.core.pending_settings import checked_setting_value
+        from openavc.drivers.base import UnknownDeviceSettingError, normalize_and_validate_command_params
 
         source = next((device for device in project.devices if device.id == source_id), None)
         target = next((device for device in project.devices if self.matches(device)), None)
@@ -211,11 +212,12 @@ class InstalledEquipment:
         except ValueError as error:
             raise InstalledEquipmentError(str(error)) from error
         for key, value in source.pending_settings.items():
-            definition = info.get("device_settings", {}).get(key)
-            if definition is None:
-                raise InstalledEquipmentError(f"The product hardware does not provide saved setting '{key}'. Review the saved settings before assigning it.")
+            # Each queued value meets the setting door's check against the
+            # product hardware's declaration.
             try:
-                validate_device_setting_value(key, definition, value)
+                checked_setting_value(info.get("device_settings", {}), source.id, key, value)
+            except UnknownDeviceSettingError as error:
+                raise InstalledEquipmentError(f"The product hardware does not provide saved setting '{key}'. Review the saved settings before assigning it.") from error
             except ValueError as error:
                 raise InstalledEquipmentError(str(error)) from error
         for kind in source.child_entities:

@@ -198,24 +198,18 @@ export async function getDeviceSettings(
   return request(`/devices/${deviceId}/settings`);
 }
 
+/** Write one setting through the server's setting door: sent to the device
+ *  when it takes commands, else queued for its next connect (`queued`), the
+ *  project saved with the queue. A login for a device that is away is
+ *  refused with the code `login_not_queued`. */
 export async function setDeviceSetting(
   deviceId: string,
   settingKey: string,
   value: unknown
-): Promise<{ success: boolean; device_id: string; key: string; value: unknown }> {
+): Promise<{ success: boolean; device_id: string; key: string; value: unknown; queued: boolean }> {
   return request(`/devices/${deviceId}/settings/${settingKey}`, {
     method: "PUT",
     body: JSON.stringify({ value }),
-  });
-}
-
-export async function storePendingSettings(
-  deviceId: string,
-  settings: Record<string, unknown>
-): Promise<{ status: string; device_id: string; settings: Record<string, unknown> }> {
-  return request(`/devices/${deviceId}/settings/pending`, {
-    method: "POST",
-    body: JSON.stringify({ settings }),
   });
 }
 

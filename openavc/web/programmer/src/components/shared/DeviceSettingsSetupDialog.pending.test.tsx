@@ -2,21 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-// Settings queued for a device that is not connected yet are saved into the
-// project on the server, which owns the queue: the device page reads what is
-// waiting from the server. The dialog brings a clean tab to the server's
-// project and revision, or its next save is refused as another session's, and
-// copies no queue into a tab with unsaved edits, which keeps them.
+// A setting written for a device that is not connected yet is queued by the
+// server's setting door, which answers that it queued it and saves the queue
+// into the project: the device page reads what is waiting from the server.
+// The dialog shows the answer, brings a clean tab to the server's project and
+// revision, or its next save is refused as another session's, and copies no
+// queue into a tab with unsaved edits, which keeps them.
 
 const mocks = vi.hoisted(() => ({
   setDeviceSetting: vi.fn(),
-  storePendingSettings: vi.fn(),
   getProject: vi.fn(),
 }));
 
 vi.mock("../../api/restClient", () => ({
   setDeviceSetting: mocks.setDeviceSetting,
-  storePendingSettings: mocks.storePendingSettings,
   getProject: mocks.getProject,
 }));
 
@@ -73,16 +72,22 @@ async function applyHighDensityYes() {
   );
   await user.selectOptions(screen.getByRole("combobox"), "true");
   await user.click(screen.getByRole("button", { name: "Apply Settings" }));
-  await waitFor(() => expect(mocks.storePendingSettings).toHaveBeenCalled());
+  await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalled());
+}
+
+/** The setting door's answer for a device that is away: queued. */
+async function queuedAnswer(_device: string, key: string, value: unknown) {
+  if (key === "admin_pin") {
+    throw new ApiError(400, JSON.stringify({
+      detail: "Admin PIN is a login. Enter it on the device's page while the device is online",
+      code: "login_not_queued",
+    }));
+  }
+  return { success: true, device_id: DEVICE_ID, key, value, queued: true };
 }
 
 beforeEach(() => {
-  mocks.setDeviceSetting.mockReset().mockRejectedValue(
-    new ApiError(503, JSON.stringify({ detail: "Device 'acme_matrix_1' is not connected" })),
-  );
-  mocks.storePendingSettings.mockReset().mockResolvedValue({
-    status: "pending", device_id: DEVICE_ID, settings: { high_density: true },
-  });
+  mocks.setDeviceSetting.mockReset().mockImplementation(queuedAnswer);
   mocks.getProject.mockReset().mockResolvedValue({
     ...project({ high_density: true }),
     _etag: '"r2"',
@@ -90,12 +95,31 @@ beforeEach(() => {
 });
 
 describe("DeviceSettingsSetupDialog: settings queued for a device not connected yet", () => {
-  it("queues them on the server and brings a clean tab to the server's revision", async () => {
+  it("writes them through the setting door, says they are queued, and brings a clean tab to the server's revision", async () => {
     seedStore();
     await applyHighDensityYes();
-    expect(mocks.storePendingSettings).toHaveBeenCalledWith(DEVICE_ID, { high_density: true });
+    expect(mocks.setDeviceSetting).toHaveBeenCalledWith(DEVICE_ID, "high_density", true);
+    expect(await screen.findByText("Queued: sent when the device reconnects")).toBeTruthy();
     await waitFor(() => expect(useProjectStore.getState().revision).toBe("r2"));
     expect(useProjectStore.getState().dirty).toBe(false);
+  });
+
+  it("says Saved for a setting the device took, and leaves the tab alone", async () => {
+    seedStore();
+    mocks.setDeviceSetting.mockResolvedValue({ success: true, device_id: DEVICE_ID, key: "high_density", value: true, queued: false });
+    await applyHighDensityYes();
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(mocks.getProject).not.toHaveBeenCalled();
+  });
+
+  it("names the failure of a setting that was neither sent nor queued", async () => {
+    seedStore();
+    mocks.setDeviceSetting.mockRejectedValue(
+      new ApiError(500, JSON.stringify({ detail: "The project could not be saved." })),
+    );
+    await applyHighDensityYes();
+    expect(await screen.findByText("The project could not be saved.")).toBeTruthy();
+    expect(screen.getByText("Some settings failed to save. You can retry or skip.")).toBeTruthy();
   });
 
   it("copies no queue into a tab with unsaved edits, which keeps them", async () => {
@@ -143,26 +167,21 @@ describe("DeviceSettingsSetupDialog: a login for a device not connected yet", ()
   it("queues the other settings and not the login, and says where to enter it", async () => {
     seedStore();
     const onClose = await applyToLock();
-    await waitFor(() => expect(mocks.storePendingSettings).toHaveBeenCalled());
-    expect(mocks.storePendingSettings).toHaveBeenCalledWith(DEVICE_ID, { high_density: true });
     expect(
       await screen.findByText("Not queued: enter it on the device's page once the device is online."),
     ).toBeTruthy();
+    expect(screen.getByText("Queued: sent when the device reconnects")).toBeTruthy();
     expect(screen.queryByText(/Some settings failed/)).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("queues nothing when the login is the only setting left", async () => {
+  it("says Saved beside the login when the device took the other setting", async () => {
     seedStore();
-    mocks.setDeviceSetting.mockImplementation(async (_device: string, key: string) => {
-      if (key === "admin_pin") {
-        throw new ApiError(503, JSON.stringify({ detail: "Device 'acme_matrix_1' is not connected" }));
-      }
-      return { success: true };
-    });
+    mocks.setDeviceSetting.mockImplementation(async (device: string, key: string, value: unknown) =>
+      key === "admin_pin" ? queuedAnswer(device, key, value) : { success: true, queued: false });
     await applyToLock();
     await screen.findByText("Not queued: enter it on the device's page once the device is online.");
-    expect(mocks.storePendingSettings).not.toHaveBeenCalled();
     expect(screen.getByText("Saved")).toBeTruthy();
+    expect(mocks.getProject).not.toHaveBeenCalled();
   });
 });

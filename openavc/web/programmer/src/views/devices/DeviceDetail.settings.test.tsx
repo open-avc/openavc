@@ -13,10 +13,12 @@ const mocks = vi.hoisted(() => ({
   getDevice: vi.fn(),
   getDeviceSettings: vi.fn(),
   setDeviceSetting: vi.fn(),
+  getProject: vi.fn(),
 }));
 
 vi.mock("../../api/restClient", () => ({
   getDevice: mocks.getDevice,
+  getProject: mocks.getProject,
   getDeviceSettings: mocks.getDeviceSettings,
   setDeviceSetting: mocks.setDeviceSetting,
   deleteDevice: vi.fn(),
@@ -118,6 +120,7 @@ beforeEach(() => {
   setLive({});
   mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS });
   mocks.setDeviceSetting.mockResolvedValue({});
+  mocks.getProject.mockResolvedValue({ devices: [], connections: {} });
 });
 
 afterEach(() => vi.useRealTimers());
@@ -191,7 +194,7 @@ describe("a setting's row", () => {
     setLive({ "device.amp.connected": false });
     await showPage();
     await screen.findByText("Device Settings");
-    expect(screen.getByText("pending").title).toBe("Pending: 40, will be applied when device connects");
+    expect(screen.getByText("pending").title).toBe("Queued: 40, sent when the device reconnects");
   });
 
   it("reads what is waiting from the server, not from this tab's copy of the project", async () => {
@@ -203,14 +206,14 @@ describe("a setting's row", () => {
     expect(screen.queryByText("pending")).toBeNull();
   });
 
-  it("can be edited only while the device is connected", async () => {
+  it("can be edited while the device is away", async () => {
     setLive({ "device.amp.connected": false });
     await showPage();
     await screen.findByText("Device Settings");
     const edit = editButton("Volume");
-    expect(edit.disabled).toBe(true);
-    expect(edit.title).toBe("Device must be connected to change settings");
-    expect(edit.style.opacity).toBe("0.4");
+    expect(edit.disabled).toBe(false);
+    expect(edit.title).toBe("Edit setting");
+    expect(edit.style.opacity).toBe("1");
   });
 });
 
@@ -229,6 +232,20 @@ describe("changing a setting", () => {
     await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "volume", 55));
     expect(await screen.findByText("Setting saved successfully")).toBeTruthy();
     expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+
+  it("says a value written while the device is away is queued, and brings the tab to the saved project", async () => {
+    mocks.setDeviceSetting.mockResolvedValue({ success: true, device_id: "amp", key: "volume", value: 55, queued: true });
+    setLive({ "device.amp.connected": false });
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(editButton("Volume"));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "55" } });
+    fireEvent.click(screen.getByTitle("Save"));
+    await waitFor(() => expect(mocks.setDeviceSetting).toHaveBeenCalledWith("amp", "volume", 55));
+    expect(await screen.findByText("Queued: sent when the device reconnects")).toBeTruthy();
+    expect(screen.queryByText("Setting saved successfully")).toBeNull();
+    await waitFor(() => expect(mocks.getProject).toHaveBeenCalled());
   });
 
   it("reads the settings again a second after a save", async () => {
