@@ -48,11 +48,11 @@ class _Session:
 
 class _Socket:
     """A connection whose downstream frames a test feeds and whose upstream
-    frames it reads, each with the time it was sent."""
+    frames it reads, in the order they were sent."""
 
     def __init__(self):
         self.inbox: asyncio.Queue = asyncio.Queue()
-        self.sent: list[tuple[float, dict]] = []
+        self.sent: list[dict] = []
         self.closed = False
 
     async def recv(self) -> str:
@@ -65,7 +65,7 @@ class _Socket:
         return frame
 
     async def send(self, raw: str) -> None:
-        self.sent.append((asyncio.get_running_loop().time(), json.loads(raw)))
+        self.sent.append(json.loads(raw))
 
     async def close(self) -> None:
         if not self.closed:
@@ -76,10 +76,14 @@ class _Socket:
         self.inbox.put_nowait(json.dumps({"type": msg_type, "payload": payload}))
 
     def of_type(self, msg_type: str) -> list[dict]:
-        return [msg for _, msg in self.sent if msg["type"] == msg_type]
+        return [msg for msg in self.sent if msg["type"] == msg_type]
 
-    def time_of(self, msg_type: str) -> float:
-        return next(at for at, msg in self.sent if msg["type"] == msg_type)
+    def sent_before(self, first: str, then: str) -> bool:
+        """Whether the first ``first`` frame went out ahead of the first
+        ``then``. Order, not the loop's clock: two sends inside one tick of a
+        coarse clock read the same time."""
+        types = [msg["type"] for msg in self.sent]
+        return types.index(first) < types.index(then)
 
 
 class _Devices:
@@ -152,7 +156,7 @@ async def test_a_ping_is_answered_while_a_device_command_runs():
         await _until(lambda: socket.of_type("command_result"))
         assert socket.of_type("pong")[0]["payload"]["nonce"] == "n1"
         # The pong went out while the command still ran, not after it.
-        assert socket.time_of("pong") < socket.time_of("command_result")
+        assert socket.sent_before("pong", "command_result")
         assert socket.of_type("command_result")[0]["payload"]["success"] is True
     finally:
         await socket.close()
@@ -378,7 +382,7 @@ async def test_a_ping_is_answered_while_a_tunnel_opens(monkeypatch):
 
         release.set()
         await _until(lambda: socket.of_type("tunnel_ready"))
-        assert socket.time_of("pong") < socket.time_of("tunnel_ready")
+        assert socket.sent_before("pong", "tunnel_ready")
     finally:
         await handler.stop()
         await socket.close()
