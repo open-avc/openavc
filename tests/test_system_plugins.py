@@ -305,6 +305,16 @@ async def test_a_pushed_project_keeps_its_entry(engine):
     assert OTHER_ID not in engine.project.plugins
 
 
+async def test_the_project_file_reloaded_without_it_keeps_its_entry(engine):
+    await _load(engine, _both(True))
+
+    await _load(engine, {})
+
+    assert engine.project.plugins[PLUGIN_ID] == PluginConfig(enabled=True, config=CONFIG)
+    assert OTHER_ID not in engine.project.plugins
+    assert AcmeWidget.stops == 0
+
+
 async def test_a_project_that_lists_it_uses_its_own_entry(engine):
     await _load(engine, _both(True))
 
