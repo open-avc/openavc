@@ -513,18 +513,14 @@ class AlertMonitor:
                 await self._judge_absence(rule, device_id, now - last_time, threshold_secs)
 
     def _watches(self, key_prefix: str, device_id: str) -> bool:
-        """Whether an absence rule watching ``key_prefix`` watches this device.
-        The field is a prefix by name and by the portal default ("device."):
-        a bare prefix is startswith and a glob (containing * ? [) fnmatch, since
-        a literal fnmatch of "device." matched nothing. A device away on purpose
-        (asleep, restarting, paused) is silent, and not wrong."""
+        """Whether an absence rule on ``key_prefix`` watches this device: one it
+        matches (``_matches_key_prefix``) that is not away on purpose."""
         return _matches_key_prefix(f"device.{device_id}", key_prefix) and not self._quiet_device(device_id)
 
     async def _judge_absence(
         self, rule: dict[str, Any], device_id: str, quiet_for: float, threshold_secs: float,
     ) -> None:
-        """Raise the alert for a device quiet past the timeout, or resolve the
-        open one of a device that reported again in time."""
+        """Raise a device's alert past the timeout, or resolve it once back in time."""
         alert_key = f"rule:{rule['id']}:{device_id}"
         is_open = alert_key in self._active_alerts
         if quiet_for > threshold_secs and not is_open:
@@ -801,10 +797,8 @@ def _absence_condition(rule: dict[str, Any]) -> dict[str, Any]:
 
 
 def _timeout_of(rule: dict[str, Any]) -> float | None:
-    """How long an absence rule waits for a device to report, in seconds: its
-    ``threshold_seconds`` read as the monitor rule reads a number
-    (``as_number``, so "60" is 60), 120 when it names none, and None for one
-    that is no number ("1_000", "inf"), which the rule is set aside for."""
+    """An absence rule's ``threshold_seconds`` through ``as_number`` ("60" is
+    60), 120 when it names none, None when it is no number ("1_000", "inf")."""
     return as_number(_absence_condition(rule).get("threshold_seconds", 120))
 
 
