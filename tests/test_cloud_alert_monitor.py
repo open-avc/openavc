@@ -1968,3 +1968,35 @@ async def test_an_alert_on_an_address_hides_its_password(rule_type):
     assert "rtsp://admin:***@192.0.2.40:554/stream1" in payload["message"]
     assert "Acme" not in repr(payload)
     await monitor.stop()
+
+
+async def test_an_absence_rule_whose_timeout_is_no_number_is_set_aside():
+    """A timeout of text that is no number ("1_000", "inf") is set aside when
+    the rules arrive, so the absence rules after it still fire; one spelled as
+    a number ("60") reads as that number."""
+    agent = MockAgent()
+    state = MockStateStore()
+    events = MockEventBus()
+    monitor = AlertMonitor(agent, state, events)
+    await monitor.start()
+
+    monitor._on_rules_update_sync("cloud.alert_rules_update", {
+        "rules": [
+            _make_rule(rule_id="words", rule_type="absence",
+                       condition={"key_prefix": "device.", "threshold_seconds": "1_000"}),
+            _make_rule(rule_id="inf", rule_type="absence",
+                       condition={"key_prefix": "device.", "threshold_seconds": "inf"}),
+            _make_rule(rule_id="spelled", rule_type="absence",
+                       condition={"key_prefix": "device.", "threshold_seconds": "60"}),
+        ]
+    })
+    assert [r["id"] for r in monitor._all_rules() if r.get("rule_type") == "absence"] == ["spelled"]
+
+    import time as _t
+    now = _t.time()
+    monitor._last_state_times["projector1"] = now - 120
+
+    await monitor._run_periodic_checks(now=now)
+
+    fired = [m[1]["rule_id"] for m in agent.sent_messages if m[0] == "alert"]
+    assert fired == ["spelled"]

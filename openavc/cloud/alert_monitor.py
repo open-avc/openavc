@@ -29,8 +29,8 @@ from openavc.cloud.protocol import (
 )
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.core.monitors import (
-    ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules,
-    monitor_reading, value_words,
+    ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, as_number,
+    compile_alert_rules, monitor_reading, value_words,
 )
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
@@ -487,16 +487,10 @@ class AlertMonitor:
         # absence threshold, or a device would be evicted before its absence
         # rule can fire (the absence check below iterates _last_state_times).
         # A hardcoded 24h floor made any threshold above 86400s unreachable.
-        max_absence = 0
+        max_absence = 0.0
         for rule in self._all_rules():
             if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                try:
-                    max_absence = max(
-                        max_absence,
-                        int(rule.get("condition", {}).get("threshold_seconds", 120)),
-                    )
-                except (TypeError, ValueError):
-                    pass
+                max_absence = max(max_absence, _timeout_of(rule) or 0.0)
         # +60s slack so at least one 30s tick runs after the threshold elapses
         # but before the entry is pruned.
         stale_cutoff = now - max(86400, max_absence + 60)
@@ -508,7 +502,9 @@ class AlertMonitor:
             if rule.get("rule_type") != "absence" or not rule.get("enabled", True):
                 continue
 
-            threshold_secs = rule.get("condition", {}).get("threshold_seconds", 120)
+            threshold_secs = _timeout_of(rule)
+            if threshold_secs is None:
+                continue
             key_prefix = rule.get("condition", {}).get("key_prefix") or "device."
             if not isinstance(key_prefix, str):
                 key_prefix = "device."
@@ -789,6 +785,20 @@ def _matches_key_prefix(key: str, key_prefix: str) -> bool:
     return key.startswith(key_prefix)
 
 
+def _absence_condition(rule: dict[str, Any]) -> dict[str, Any]:
+    """An absence rule's condition, or nothing for one that holds none."""
+    condition = rule.get("condition")
+    return condition if isinstance(condition, dict) else {}
+
+
+def _timeout_of(rule: dict[str, Any]) -> float | None:
+    """How long an absence rule waits for a device to report, in seconds: its
+    ``threshold_seconds`` read as the monitor rule reads a number
+    (``as_number``, so "60" is 60), 120 when it names none, and None for one
+    that is no number ("1_000", "inf"), which the rule is set aside for."""
+    return as_number(_absence_condition(rule).get("threshold_seconds", 120))
+
+
 def _duration_of(rule: dict[str, Any]) -> float:
     """How long a rule's condition must hold before it fires. 0 = at once."""
     try:
@@ -803,11 +813,15 @@ _CONDITION_RULES = ("threshold", "pattern")
 
 
 def _condition_problem(rule_id: str, rule: dict[str, Any]) -> str | None:
-    """Why a threshold or pattern rule cannot be evaluated, or None: an
-    operator outside the monitor rule's table, which could never fire, or a
-    ``matches`` pattern that is no regex or is prone to catastrophic
-    backtracking, which the monitor rule would run with ``re.search`` on
-    every state change."""
+    """Why a rule cannot be evaluated, or None: an absence rule's timeout that
+    is no number; a threshold or pattern rule's operator outside the monitor
+    rule's table, which could never fire, or a ``matches`` pattern that is no
+    regex or is prone to catastrophic backtracking, which the monitor rule
+    would run with ``re.search`` on every state change."""
+    if rule.get("rule_type") == "absence":
+        if _timeout_of(rule) is None:
+            return f"its timeout {_absence_condition(rule).get('threshold_seconds')!r} is no number of seconds"
+        return None
     if rule.get("rule_type") not in _CONDITION_RULES:
         return None
     operator_ = alert_operator(rule)
