@@ -32,7 +32,7 @@ from openavc.core.plugin_config import (
     missing_required_for_plugin,
     validate_config_for_plugin,
 )
-from openavc.core.plugin_stop import REMOVED, UPDATE
+from openavc.core.plugin_stop import REMOVED, UPDATE, not_a_switch_off
 from openavc.core.project_loader import (
     PluginConfig,
     build_default_plugin_config,
@@ -250,7 +250,10 @@ async def enable_plugin(plugin_id: str) -> dict[str, Any]:
         else:
             project.plugins[plugin_id].enabled = success
 
-    await engine.apply_project_edit(mutate)
+    # An entry this saves turned off records the failed start; nobody
+    # switched the plugin off.
+    with not_a_switch_off(plugin_id):
+        await engine.apply_project_edit(mutate)
 
     return {
         "status": "enabled" if success else "error",

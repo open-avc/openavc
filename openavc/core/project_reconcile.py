@@ -58,7 +58,7 @@ from openavc.core.device_sync import (
     update_changed_devices,
     work_out_each,
 )
-from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF
+from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF, is_switch_off
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
 from openavc.utils.logger import get_logger
 
@@ -114,6 +114,16 @@ class ReconcileRun:
     # What the plugins stage did to each plugin it moved, by id
     # (``_sync_plugins``), for the change's outcome.
     plugin_moves: dict[str, str] = field(default_factory=dict)
+    # The plugins the project turned on before the change
+    # (``plugins_turned_on``): one of them it turns off was switched off.
+    plugins_on_before: frozenset[str] = frozenset()
+
+
+def plugins_turned_on(project) -> frozenset[str]:
+    """The ids of the plugins ``project`` turns on; none for no project."""
+    if project is None:
+        return frozenset()
+    return frozenset(plugin_id for plugin_id, entry in project.plugins.items() if entry.enabled)
 
 
 class Stage(NamedTuple):
@@ -318,7 +328,26 @@ class ProjectReconcileMixin:
         ]
 
     async def _follow_plugins(self, run: ReconcileRun) -> None:
+        # Read before the sync, which stops the running ones: those hear it
+        # from their own stop(), and none is told twice.
+        switched_off = self._switched_off_while_stopped(run.plugins_on_before)
         run.plugin_moves = await self._sync_plugins()
+        for plugin_id in switched_off:
+            await self.plugin_loader.switched_off_while_stopped(
+                plugin_id, self.project.plugins[plugin_id].config,
+            )
+
+    def _switched_off_while_stopped(self, on_before: frozenset[str]) -> list[str]:
+        """The plugins this change switches off that are not running to be
+        stopped (a start that failed, a plugin stopped after its callbacks
+        kept failing): turned on in the project before, turned off now, and
+        not by a door recording a failed start (``plugin_stop.is_switch_off``).
+        An undo tells none: it puts entries back."""
+        return [
+            plugin_id for plugin_id, entry in self.project.plugins.items()
+            if plugin_id in on_before and not entry.enabled
+            and is_switch_off(plugin_id) and not self.plugin_loader.is_running(plugin_id)
+        ]
 
     async def _resync_plugins(self, run: ReconcileRun) -> None:
         """The plugins back on the previous project's entries: a config the

@@ -22,7 +22,7 @@ from typing import Any
 
 from openavc.cloud.tools import ToolEditError, apply_tool_change, apply_tool_edit
 from openavc.core.plugin_extension_rules import plugin_namespace
-from openavc.core.plugin_stop import REMOVED
+from openavc.core.plugin_stop import REMOVED, not_a_switch_off
 from openavc.core.project_loader import UIElement
 from openavc.utils.log_redaction import keep_masked_secrets, typed_secrets
 from openavc.utils.secret_audience import Exit
@@ -246,7 +246,10 @@ class PluginToolsMixin:
             else:
                 project.plugins[plugin_id].enabled = success
 
-        await apply_tool_edit(engine, mutate)
+        # An entry this saves turned off records the failed start; nobody
+        # switched the plugin off.
+        with not_a_switch_off(plugin_id):
+            await apply_tool_edit(engine, mutate)
 
         if not success:
             reason = engine.plugin_loader.error_for_cloud(plugin_id)

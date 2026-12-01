@@ -12,6 +12,7 @@ from typing import Any
 from openavc.core.event_bus import EventBus
 from openavc.core.plugin_api import PluginAPI
 from openavc.core.plugin_registry import PluginRegistry
+from openavc.core.plugin_stop import STOP_REASONS, call_stop, tell_switched_off
 from openavc.core.state_store import StateStore
 from openavc.transport.endpoint import local_address_for
 
@@ -163,16 +164,36 @@ class PluginTestHarness:
         await plugin.start(api)
         return api
 
-    async def stop_plugin(self, plugin) -> None:
-        """Stop a plugin and run cleanup."""
-        plugin_id = plugin.PLUGIN_INFO["id"]
+    async def stop_plugin(self, plugin, reason: str | None = None) -> None:
+        """Stop a plugin and run cleanup.
 
-        await plugin.stop()
+        Args:
+            plugin: The started plugin instance.
+            reason: Why the platform is stopping it, one of
+                ``openavc.core.plugin_stop.STOP_REASONS`` (``"switched_off"``,
+                ``"server_stopping"``, ...). Handed to a ``stop()`` that
+                declares a ``reason`` parameter, as the platform hands it.
+                With none, ``stop()`` is called with nothing.
+        """
+        plugin_id = plugin.PLUGIN_INFO["id"]
+        if reason is not None and reason not in STOP_REASONS:
+            raise ValueError(f"Unknown stop reason {reason!r}; one of {list(STOP_REASONS)}")
+
+        await call_stop(plugin, reason)
 
         registry = self._registries.pop(plugin_id, None)
         if registry:
             await registry.cleanup(self.state, self.events)
         self._apis.pop(plugin_id, None)
+
+    async def switch_off_while_stopped(self, plugin_class, config: dict | None = None) -> bool:
+        """Tell a plugin class that its project entry was switched off while
+        no instance of it was running, the way the platform does.
+
+        Awaits the class's ``on_switched_off_while_stopped`` hook with a copy
+        of ``config``. Returns False when the class does not define it.
+        """
+        return await tell_switched_off(plugin_class, config)
 
     async def apply_config(self, plugin, new_config: dict) -> bool:
         """Hot-apply new config the way the platform loader does.

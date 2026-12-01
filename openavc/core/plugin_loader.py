@@ -22,8 +22,10 @@ the server starting, stopping or answering. The timeouts are read from this
 module when each call is made, so a test can shorten them here.
 
 A plugin ends through one teardown (``_teardown``), whatever ended it: its
-reason (core/plugin_stop.py) comes with every end, and ``stop_plugin`` is the
-door every end outside this module comes through.
+reason (core/plugin_stop.py) comes with every end and is handed to the
+plugin's own stop(), and ``stop_plugin`` is the door every end outside this
+module comes through. A plugin that is not running when its project entry is
+switched off is told on its class (``switched_off_while_stopped``).
 """
 
 import asyncio
@@ -60,7 +62,10 @@ from openavc.core.plugin_stop import (
     SERVER_STOPPING,
     SETTINGS,
     START_FAILED,
+    SWITCHED_OFF_HOOK,
     UPDATE,
+    call_stop,
+    tell_switched_off,
 )
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -159,10 +164,11 @@ _FAILED_START_WORDING = (
 async def _bounded_stop(plugin_id: str, instance: Any, reason: str) -> None:
     """Call a plugin's stop() under PLUGIN_STOP_TIMEOUT, every exception logged
     and swallowed: a stop() that hangs or raises never stops the platform's own
-    teardown. ``reason`` is why the plugin ends (core/plugin_stop.py)."""
+    teardown. ``reason`` is why the plugin ends, handed to a stop() that
+    takes one (core/plugin_stop.py)."""
     timed_out, raised = _FAILED_START_WORDING if reason == START_FAILED else _STOP_WORDING
     try:
-        await asyncio.wait_for(instance.stop(), timeout=PLUGIN_STOP_TIMEOUT)
+        await asyncio.wait_for(call_stop(instance, reason), timeout=PLUGIN_STOP_TIMEOUT)
     except asyncio.TimeoutError:
         log.error(f"Plugin '{plugin_id}' stop() timed out after {PLUGIN_STOP_TIMEOUT}s{timed_out}")
     except Exception:  # Catch-all: plugin stop() runs arbitrary code
@@ -821,6 +827,30 @@ class PluginLoader:
         elif reason == UPDATE and plugin_id in _PLUGIN_CLASS_REGISTRY:
             self._forget_run(plugin_id)
         return was_running
+
+    async def switched_off_while_stopped(self, plugin_id: str, config: dict | None) -> None:
+        """A plugin that is not running had its project entry switched off:
+        its class is told, through the optional hook core/plugin_stop.py
+        names, handed the entry's config as a start would hand it. Bounded
+        and isolated like every call into a plugin, and under the plugin's
+        lock, so it never runs beside a start. A running plugin is told by
+        its stop() instead, and is not told twice."""
+        async with self._get_lock(plugin_id):
+            if plugin_id in self._instances:
+                return
+            plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
+            try:
+                await asyncio.wait_for(
+                    tell_switched_off(plugin_class, self.filled_config(plugin_id, config)),
+                    timeout=PLUGIN_STOP_TIMEOUT,
+                )
+            except asyncio.TimeoutError:
+                log.error(
+                    f"Plugin '{plugin_id}' {SWITCHED_OFF_HOOK}() timed out after "
+                    f"{PLUGIN_STOP_TIMEOUT}s"
+                )
+            except Exception:  # Catch-all: the hook runs arbitrary plugin code
+                log.exception(f"Plugin '{plugin_id}' {SWITCHED_OFF_HOOK}() raised an exception")
 
     async def _stop_plugin_locked(self, plugin_id: str, reason: str) -> None:
         run = _Run(

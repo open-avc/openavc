@@ -359,6 +359,39 @@ The plugin's card in the Programmer shows the sentence, and the AI assistant ans
 
 `PluginRefusal` is new in OpenAVC 0.38.0. With the import above, the plugin still installs and runs on earlier releases, where the card shows the sentence as before, so it needs no `min_openavc_version`.
 
+## Knowing Why a Plugin Is Stopped
+
+In releases after OpenAVC 0.41.0, OpenAVC tells a plugin why it is stopping it. Give `stop()` a `reason` parameter and it is handed one of these words:
+
+| Reason | When |
+|--------|------|
+| `switched_off` | The plugin was switched off: in the Programmer, by the AI assistant, or by loading a project that has it switched off. |
+| `not_in_project` | The project no longer lists the plugin: its settings were removed from the project, or a project was loaded that does not have it. |
+| `removed` | The plugin is being uninstalled while it runs. A plugin the project has switched on must be switched off before it can be uninstalled, so most plugins hear `switched_off` first and are not running when they are removed. |
+| `settings` | The plugin is being restarted to take new settings. `start()` follows. |
+| `update` | A new version of the plugin is being installed. |
+| `server_stopping` | The server is stopping or restarting. |
+| `failures` | OpenAVC stopped the plugin after its callbacks failed 10 times in a row. |
+| `start_failed` | The plugin's own `start()` raised or timed out. |
+
+A plugin that keeps something running outside the server, such as a helper process, can leave it running through a restart or an update and end it only when someone switches the plugin off:
+
+```python
+class RelayPlugin:
+    async def stop(self, reason=None):
+        await self.connection.close()
+        if reason == "switched_off":
+            await end_helper(self.api.config)
+
+    @classmethod
+    async def on_switched_off_while_stopped(cls, config):
+        await end_helper(config)
+```
+
+`on_switched_off_while_stopped` covers the plugin that is not running when it is switched off, because its `start()` failed or OpenAVC stopped it after repeated failures. There is no instance to call `stop()` on, so OpenAVC calls this method on the class. It is handed a copy of the plugin's saved settings, with saved logins filled in, and no `api`. It must be `async`, and OpenAVC gives it 10 seconds. A running plugin is told through `stop()` only.
+
+Write the parameter as `reason=None`. An earlier release calls `stop()` with nothing and never calls the class method, so the plugin runs there as it did and needs no `min_openavc_version`. A `stop()` with no `reason` parameter is called as before.
+
 ---
 
 ## Contributing Plugins
