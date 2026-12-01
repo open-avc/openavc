@@ -125,3 +125,46 @@ async def test_the_queue_route_refuses_a_login_with_its_code(away):
     assert resp.status_code == 400
     assert resp.json()["code"] == "login_not_queued"
     assert engine.devices.queued_settings("dim1") == {}
+
+
+async def test_a_queue_whose_save_fails_is_answered_as_not_applied(away, monkeypatch):
+    """A full disk while queuing: the answer says the change was not
+    applied, as every project change that did not run says it, and nothing
+    is queued."""
+    from openavc.core import project_changes
+    from openavc.core.project_loader import ProjectSaveError
+
+    client, engine = away
+
+    async def full_disk(*_args, **_kwargs):
+        raise ProjectSaveError(OSError("No space left on device"))
+
+    monkeypatch.setattr(project_changes, "save_project_async", full_disk)
+    resp = client.put("/api/devices/dim1/settings/level", json={"value": 60})
+
+    assert resp.status_code == 500
+    assert resp.json()["code"] == "not_applied"
+    assert resp.json()["detail"].startswith("Not applied: the project file could not be written.")
+    assert engine.devices.queued_settings("dim1") == {}
+
+
+async def test_the_saved_queue_names_the_tab_that_wrote_it(away):
+    """So that tab takes the new revision as its own echo, and every other
+    tab learns its copy is stale."""
+    from openavc.core.client_origin import CLIENT_HEADER
+
+    client, engine = away
+    sent: list[dict] = []
+
+    async def record(msg, namespaces=None):
+        sent.append(msg)
+
+    engine.broadcast_ws = record
+    resp = client.put(
+        "/api/devices/dim1/settings/level", json={"value": 60}, headers={CLIENT_HEADER: "tab-7"},
+    )
+
+    assert resp.status_code == 200
+    reloads = [msg for msg in sent if msg.get("type") == "project.reloaded"]
+    assert [msg.get("origin_client") for msg in reloads] == ["tab-7"]
+    assert reloads[0]["revision"] == engine._project_revision

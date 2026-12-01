@@ -178,3 +178,24 @@ async def test_an_unknown_device_is_not_found(manager):
     dm, _state, _events = manager
     with pytest.raises(DeviceNotFoundError):
         await dm.write_setting("ghost", "gain", 40)
+
+
+class _HeldPanel(_AcmePanel):
+    """A connection that is up but held offline until the device answers."""
+
+    held_offline = True
+
+
+async def test_a_device_held_offline_is_sent_it(manager):
+    """Its connection is open but held until it answers a poll, so a write
+    goes out to it (accepts_commands), as a command does: the Power On that
+    wakes a device quiet in standby must reach it."""
+    dm, state, events = manager
+    driver = _HeldPanel("panel1", {}, state, events)
+    dm._devices["panel1"] = driver
+    dm._device_configs["panel1"] = {"id": "panel1", "driver": "acme_panel"}
+
+    written = await dm.write_setting("panel1", "gain", 40)
+
+    assert written == SettingWrite(queued=False, value=40)
+    assert driver.writes == [("gain", 40)]

@@ -726,6 +726,27 @@ async def test_set_device_setting_queues_it_for_a_device_that_is_away(setup):
     assert _device(_on_disk(engine), "dev1").pending_settings == {"brightness": 40}
 
 
+async def test_set_device_setting_whose_queue_could_not_be_saved_says_not_applied(setup, monkeypatch):
+    """The words every door uses for a project change that did not run,
+    never the device's own failure sentence; nothing is queued."""
+    from openavc.core import project_changes
+    from openavc.core.project_loader import ProjectSaveError
+
+    handler, engine = setup
+
+    async def full_disk(*_args, **_kwargs):
+        raise ProjectSaveError(OSError("No space left on device"))
+
+    monkeypatch.setattr(project_changes, "save_project_async", full_disk)
+    with pytest.raises(Exception) as raised:
+        await handler._set_device_setting({"device_id": "dev1", "setting_key": "brightness", "value": 40})
+
+    from openavc.cloud.ai_tool_handler import describe_tool_failure
+
+    assert describe_tool_failure(raised.value).startswith("Not applied: the project file could not be written.")
+    assert engine.devices.queued_settings("dev1") == {}
+
+
 async def test_test_device_connection_refusals(setup):
     handler, _engine = setup
     assert await _no_engine(None)._test_device_connection({"device_id": "dev1"}) == {

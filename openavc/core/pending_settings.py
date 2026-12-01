@@ -426,9 +426,12 @@ class PendingSettingsMixin:
         connect when it is away: offline, disabled, no driver running it, or
         dropped while the value was being sent (a send that raised
         ``ConnectionError`` with the device no longer taking commands). The
-        value is checked either way, and a refused one is neither sent nor
-        queued; a setting the driver marks secret is never queued
-        (``SecretSettingNotQueued``). A queued value is saved to the project
+        value is checked against the running driver's declaration either
+        way, and a refused one is neither sent nor queued; a device no driver
+        runs has none yet (the product hardware learns its settings when it
+        connects), so its value is queued as given and checked when it is
+        sent (``_send_pending``). A setting the driver marks secret is never
+        queued (``SecretSettingNotQueued``). A queued value is saved to the project
         by the queue keeper first, which waits for the change lock: never
         await this from code that can run while a project change holds it.
         :class:`DeviceNotFoundError` for a device the manager does not hold.
