@@ -18,7 +18,8 @@ from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.pending_settings import SecretSettingNotQueued, SettingWrite
 from openavc.core.state_store import StateStore
-from openavc.drivers.base import BaseDriver, DeviceSettingValueError
+from openavc.drivers.base import BaseDriver, DeviceSettingValueError, UnknownDeviceSettingError
+from openavc.drivers.registry import register_driver, unregister_driver
 
 
 class _AcmePanel(BaseDriver):
@@ -199,3 +200,57 @@ async def test_a_device_held_offline_is_sent_it(manager):
 
     assert written == SettingWrite(queued=False, value=40)
     assert driver.writes == [("gain", 40)]
+
+
+class _AcmeLearner(BaseDriver):
+    """Declares no settings until it connects: it learns them from the device."""
+
+    DRIVER_INFO = {
+        "id": "acme_learner", "name": "Acme Learner", "transport": "tcp",
+        "state_variables": {}, "commands": {},
+    }
+
+    async def connect(self):
+        return None
+
+    async def disconnect(self):
+        return None
+
+    async def send_command(self, command, params=None):
+        return True
+
+
+@pytest.fixture
+def installed():
+    register_driver(_AcmePanel)
+    register_driver(_AcmeLearner)
+    yield
+    unregister_driver("acme_panel")
+    unregister_driver("acme_learner")
+
+
+async def test_a_device_no_driver_runs_is_checked_against_its_installed_driver(manager, installed):
+    """Disabled, or its driver failed: the installed driver's declaration
+    refuses a bad value or a key it lacks, as the running driver's would."""
+    dm, _state, _events = manager
+    dm._device_configs["panel4"] = {"id": "panel4", "driver": "acme_panel"}
+
+    with pytest.raises(DeviceSettingValueError, match="at most 100"):
+        await dm.write_setting("panel4", "gain", 500)
+    with pytest.raises(UnknownDeviceSettingError):
+        await dm.write_setting("panel4", "gian", 40)
+    assert dm.queued_settings("panel4") == {}
+
+    assert await dm.write_setting("panel4", "gain", "40") == SettingWrite(queued=True, value=40)
+    assert dm.queued_settings("panel4") == {"gain": 40}
+
+
+async def test_a_driver_that_learns_its_settings_queues_them_as_given(manager, installed):
+    """Its installed driver declares none until it connects, so the value
+    is checked when it is sent."""
+    dm, _state, _events = manager
+    dm._device_configs["learn1"] = {"id": "learn1", "driver": "acme_learner"}
+
+    assert await dm.write_setting("learn1", "level", 500) == SettingWrite(queued=True, value=500)
+    assert dm.queued_settings("learn1") == {"level": 500}
+

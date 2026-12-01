@@ -373,12 +373,10 @@ class PendingSettingsMixin:
         connect when it is away: offline, disabled, no driver running it, or
         dropped while the value was being sent (a send that raised
         ``ConnectionError`` with the device no longer taking commands). The
-        value is checked against the running driver's declaration either
-        way, and a refused one is neither sent nor queued; a device no driver
-        runs has none yet (the product hardware learns its settings when it
-        connects), so its value is queued as given and checked when it is
-        sent (``_send_pending``). A setting the driver marks secret is never
-        queued (``SecretSettingNotQueued``). A queued value is saved to the project
+        value is checked against the driver's declaration either way
+        (``_checked_intake`` for a queued one), and a refused one is neither
+        sent nor queued. A setting the driver marks secret is never queued
+        (``SecretSettingNotQueued``). A queued value is saved to the project
         by the queue keeper first, which waits for the change lock: never
         await this from code that can run while a project change holds it.
         :class:`DeviceNotFoundError` for a device the manager does not hold
@@ -538,24 +536,25 @@ class PendingSettingsMixin:
     def _checked_intake(self, device_id: str, settings: dict[str, Any]) -> dict[str, Any]:
         """``settings`` as the queue's intake stores them.
 
-        Validated at intake when the driver is available: a typo'd key or an
-        out-of-range value used to sit in the queue and fail on every
-        reconnect with only a warn log. A device no driver runs (waiting for
-        its driver, disabled, its driver failed) stores as given, there being
-        no schema to check against yet; the send checks it
-        (:meth:`_send_pending`). A setting the driver marks secret is refused
-        either way, by the running driver's declaration or the installed
-        class's.
+        Checked against the running driver's declaration, else the installed
+        driver's (a disabled device, one whose driver failed), so a typo'd
+        key or an out-of-range value is refused here rather than failing on
+        every reconnect. A device whose installed driver declares no settings
+        (one that learns them from the device when it connects, as a product
+        with OpenAVC built in does) or is not installed stores them as given;
+        the send checks them (:meth:`_send_pending`). A setting the driver
+        marks secret is refused either way.
         """
+        declaring = self.declaring_driver(device_id)
         for key in settings:
-            refusal = _secret_refusal(self.declaring_driver(device_id), key)
+            refusal = _secret_refusal(declaring, key)
             if refusal is not None:
                 raise refusal
-        driver = self._devices.get(device_id)
-        if driver is None:
+        running = device_id in self._devices
+        if declaring is None or not (running or declaring.DRIVER_INFO.get("device_settings")):
             return dict(settings)
         return {
-            key: _checked_value(driver, device_id, key, value)
+            key: _checked_value(declaring, device_id, key, value)
             for key, value in settings.items()
         }
 
