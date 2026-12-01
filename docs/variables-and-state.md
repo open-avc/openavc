@@ -115,7 +115,7 @@ Tagging alone is enough. The reading shows up with its value and label, and noth
 
 If you want to be told when it goes wrong, open the monitor and fill in two things:
 
-- **Normal is.** For a number, the range it should stay inside, its limits included. For anything else, the values that mean everything is fine. Anything you tick is normal; anything else is not.
+- **Normal is.** For a number, the range it should stay inside, its limits included. For anything else, the values that mean everything is fine. Anything you tick is normal; anything else is not. A reading matches a value whatever its capitals (a device reporting `ON` is the value `on`), and 1 and 1.0 are one value. When a device has two values that differ only in capitals, such as `Mic` and `mic`, each reading is matched to its own.
 - **Tell me if it stays wrong for.** How many minutes it has to be wrong before an alert is raised. Leave it blank to be told straight away.
 
 The delay matters more than it looks. A projector that is off is perfectly normal at 3am and a problem ten minutes into a lecture, and a mute that has been on for four seconds is somebody pressing a button.

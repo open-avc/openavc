@@ -214,16 +214,70 @@
       "reading": "hdmi3"
     },
     {
-      "name": "enum comparison stays case-sensitive (Mic and mic are different inputs)",
+      "name": "a word picks its state apart from case (mic is Mic)",
       "monitor": {
         "key": "device.mx.out.1.input",
         "type": "enum",
         "states": { "Mic": { "normal": true } }
       },
       "value": "mic",
-      "status": "abnormal",
+      "status": "normal",
       "word": null,
       "reading": "mic"
+    },
+    {
+      "name": "an exact state wins over one apart from case (a device whose Mic and mic differ)",
+      "monitor": {
+        "key": "device.mx.out.1.input",
+        "type": "enum",
+        "states": {
+          "Mic": { "label": "Microphone", "normal": true },
+          "mic": { "label": "Line" }
+        }
+      },
+      "value": "mic",
+      "status": "abnormal",
+      "word": "Line",
+      "reading": "Line"
+    },
+    {
+      "name": "a reading in capitals picks its state and its word",
+      "monitor": {
+        "key": "device.proj.power",
+        "type": "enum",
+        "states": { "on": { "label": "Powered", "normal": true } }
+      },
+      "value": "ON",
+      "status": "normal",
+      "word": "Powered",
+      "reading": "Powered"
+    },
+    {
+      "name": "a live boolean picks the state its word names",
+      "monitor": {
+        "key": "device.amp.running",
+        "type": "boolean",
+        "states": {
+          "on": { "label": "Running", "normal": true },
+          "off": { "label": "Stopped" }
+        }
+      },
+      "value": false,
+      "status": "abnormal",
+      "word": "Stopped",
+      "reading": "Stopped"
+    },
+    {
+      "name": "a number picks the state written with a point",
+      "monitor": {
+        "key": "var.stage",
+        "type": "number",
+        "states": { "1.0": { "label": "Warming", "normal": true } }
+      },
+      "value": 1,
+      "status": "normal",
+      "word": "Warming",
+      "reading": "Warming"
     },
     {
       "name": "a states map with limits and no reading",

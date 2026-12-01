@@ -47,10 +47,10 @@ from __future__ import annotations
 import decimal
 import operator
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from openavc.core.condition_eval import eval_operator
+from openavc.core.condition_eval import eval_operator, match_key
 from openavc.core.value_words import as_number, value_words
 
 #: Nothing was declared about this reading, so nothing is claimed about it.
@@ -68,28 +68,49 @@ _BOOLEAN_WORDS = {"true": "Yes", "false": "No"}
 
 
 def _norm(value: Any) -> str:
-    """A value as the string both sides of a comparison agree on.
-
-    Booleans are the whole reason this exists. The live value off a driver is a
-    Python ``True``; the project spells the same thing ``"true"`` because a
-    ``states`` map is keyed by JSON strings. Lowercasing anything that spells a
-    boolean makes those the same value from either direction, and leaves every
-    other enum comparison case-sensitive -- which it must be, since ``"Mic"``
-    and ``"mic"`` are different inputs on plenty of frames. A number is spelled
-    as the Programmer spells it (``value_words``), so 1.0 is the state "1".
-    """
+    """A state's key as a summary of the normal set names it
+    (``normal_values``): a key spelling a boolean lowercased, so the words
+    for true and false find it, and a number spelled as the Programmer spells
+    it (``value_words``). Only a name: which state a reading is, is
+    ``match_key``'s (``value_among``)."""
     text = value_words(value)
     lowered = text.lower()
     return lowered if lowered in ("true", "false") else text
 
 
 def value_among(value: Any, values: Any) -> bool:
-    """Whether a reading is one of ``values``: a monitor's normal set, as its
-    tile reads it (``monitor_status``) and as the alert compiled from it does
-    (``not_in``, ``cloud/alert_monitor.py``), so the two cannot disagree.
-    A single value stands for a set of one."""
+    """Whether a reading is one of ``values``, read as every authored map is
+    read (``condition_eval.match_key``: the exact key, then one apart from
+    case, then one the reading equals as a boolean or number), so ``"mic"``
+    is the state ``"Mic"``, ``True`` the state ``"on"`` and 1 the state
+    ``"1.0"``.
+
+    ``values`` is a monitor's states, each with whether it is in
+    (``state_flags``): the reading picks one state of them all and answers
+    whether that one is in, so a device whose ``"Mic"`` and ``"mic"`` are
+    different inputs reads ``"mic"`` as its own state. A list stands for
+    states that are all in, and a single value for a list of one. A monitor's
+    tile reads its normal states through it (``monitor_status``), and so does
+    the alert compiled from it (``not_in``, ``cloud/alert_monitor.py``), so
+    the two cannot disagree."""
+    if isinstance(values, Mapping):
+        picked = match_key(values.keys(), value)
+        return picked is not None and values[picked] is True
     options = values if isinstance(values, (list, tuple, set)) else [values]
-    return _norm(value) in {_norm(option) for option in options}
+    return match_key(options, value) is not None
+
+
+def state_flags(monitor: dict[str, Any]) -> dict[Any, bool]:
+    """Every state a monitor names, as written, each with whether it is
+    normal: the map a reading picks its state from (``value_among``). A
+    ``states`` entry carrying only a ``label`` is a state that is not normal."""
+    states = monitor.get("states")
+    if not isinstance(states, dict):
+        return {}
+    return {
+        value: isinstance(entry, dict) and entry.get("normal") is True
+        for value, entry in states.items()
+    }
 
 
 def normal_bounds(monitor: dict[str, Any]) -> tuple[float | None, float | None]:
@@ -160,9 +181,8 @@ def monitor_status(monitor: dict[str, Any], value: Any) -> str:
     if value is None:
         return NO_VALUE
 
-    allowed = normal_values(monitor)
-    if allowed:
-        return NORMAL if value_among(value, allowed) else ABNORMAL
+    if normal_values(monitor):
+        return NORMAL if value_among(value, state_flags(monitor)) else ABNORMAL
 
     low, high = normal_bounds(monitor)
     number = as_number(value)
@@ -181,20 +201,22 @@ def monitor_status(monitor: dict[str, Any], value: Any) -> str:
 def monitor_word(monitor: dict[str, Any], value: Any) -> str | None:
     """The word for this value, or ``None`` when the value speaks for itself.
 
-    Returns the author's word first, then the built-in Yes/No for a bare
-    boolean. A number returns ``None`` -- 412 is already the right thing to
-    show, and the unit rides beside it rather than inside it.
+    Returns the author's word for the state the reading picks (the one
+    ``value_among`` picks, so a tile's word and its verdict are one state's),
+    then the built-in Yes/No for a bare boolean. A number returns ``None`` --
+    412 is already the right thing to show, and the unit rides beside it
+    rather than inside it.
     """
     if value is None:
         return None
-    key = _norm(value)
     states = monitor.get("states")
     if isinstance(states, dict):
-        for candidate, entry in states.items():
-            if _norm(candidate) == key and isinstance(entry, dict) and entry.get("label"):
-                return str(entry["label"])
+        picked = match_key(states.keys(), value)
+        entry = states.get(picked) if picked is not None else None
+        if isinstance(entry, dict) and entry.get("label"):
+            return str(entry["label"])
     if isinstance(value, bool):
-        return _BOOLEAN_WORDS[key]
+        return _BOOLEAN_WORDS[value_words(value)]
     return None
 
 
@@ -367,8 +389,9 @@ def compile_alert_rules(monitors: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ``Alert.alert_rule_id`` is nullable on the cloud and "Ask for help" already
     fires with ``rule_id="help"``, so there is no cloud row behind any of these.
 
-    A value-level limit compiles to a ``pattern`` rule (``not_in`` the normal
-    set), which is what carries the duration. A range compiles to up to two
+    A value-level limit compiles to a ``pattern`` rule (``not_in`` the
+    monitor's states, each with whether it is normal: ``state_flags``), which
+    is what carries the duration. A range compiles to up to two
     ``threshold`` rules, one per end, because a threshold rule holds one
     operator and one value.
     """
@@ -396,15 +419,14 @@ def compile_alert_rules(monitors: list[dict[str, Any]]) -> list[dict[str, Any]]:
             # rendered exactly as it always was.
             "display": display_fields(monitor),
         }
-        allowed = normal_values(monitor)
-        if allowed:
+        if normal_values(monitor):
             rules.append({
                 **base,
                 "rule_type": "pattern",
                 "condition": {
                     "key": key,
                     "operator": "not_in",
-                    "value": allowed,
+                    "value": state_flags(monitor),
                     "duration_seconds": duration,
                 },
             })
@@ -476,8 +498,9 @@ _TEXT: dict[str, Callable[[str, str], bool]] = {
     "matches": lambda text, pattern: re.search(pattern, text) is not None,
 }
 
-#: The two operators whose value is a list: a compiled monitor's normal set,
-#: read as its tile reads it (``value_among``). True for ``in``.
+#: The two operators whose value is a set: a compiled monitor's states, each
+#: with whether it is normal, or a list of values, read as its tile reads them
+#: (``value_among``). True for ``in``.
 _SETS = {"in": True, "not_in": False}
 
 #: THE operators an alert rule may hold. Any other is no operator: a rule
@@ -538,7 +561,8 @@ def _equality(value: Any, operator_: str, threshold: Any, equal: Equality) -> bo
 
 
 def _membership(value: Any, operator_: str, threshold: Any, _equal: Equality) -> bool | None:
-    """``in`` and ``not_in``: one of the set, as the tile reads it."""
+    """``in`` and ``not_in``: one of the set, as the tile reads it
+    (``value_among``)."""
     return value_among(value, threshold) == _SETS[operator_]
 
 

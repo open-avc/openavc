@@ -99,7 +99,10 @@ def test_a_one_sided_range_compiles_to_one_rule():
     assert rules[0]["id"] == "monitor.device.proj.lamp_hours.above"
 
 
-def test_a_value_limit_compiles_to_a_pattern_rule_holding_the_normal_set():
+def test_a_value_limit_compiles_to_a_pattern_rule_holding_every_state():
+    """Each state the monitor names, with whether it is normal: a reading
+    picks one of them all, as the tile's does, so a state the author did not
+    call normal is never matched to one they did."""
     rules = compile_alert_rules([{
         "key": "var.occupied", "label": "Occupancy",
         "states": {"true": {"label": "Occupied", "normal": True},
@@ -112,7 +115,7 @@ def test_a_value_limit_compiles_to_a_pattern_rule_holding_the_normal_set():
     assert rule["rule_type"] == "pattern"
     assert rule["condition"] == {
         "key": "var.occupied", "operator": "not_in",
-        "value": ["true"], "duration_seconds": 600,
+        "value": {"true": True, "false": False}, "duration_seconds": 600,
     }
     # var.* is not a device, and an alert attributed to a device that does not
     # exist is worse than one attributed to the system.

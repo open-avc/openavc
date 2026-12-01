@@ -1088,8 +1088,12 @@ def test_compare_set_membership():
     # A live boolean and a project's JSON-string spelling are one value.
     assert _compare(True, "in", ["true"]) is True
     assert _compare(False, "not_in", ["true"]) is True
-    # ...and everything else stays case-sensitive, as the monitor's tile reads it.
-    assert _compare("mic", "in", ["Mic"]) is False
+    # A word is its state apart from case, as the monitor's tile reads it...
+    assert _compare("mic", "in", ["Mic"]) is True
+    assert _compare("ON", "not_in", ["on"]) is False
+    # ...unless the states name it exactly, as a device whose Mic and mic differ does.
+    assert _compare("mic", "in", {"Mic": True, "mic": False}) is False
+    assert _compare("MIC", "in", {"Mic": True, "mic": False}) is True
     # Absence is neither in the set nor out of it.
     assert _compare(None, "not_in", ["true"]) is None
     assert _compare(None, "in", ["true"]) is None

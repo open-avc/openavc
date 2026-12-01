@@ -19,6 +19,7 @@
 import { PROJECT_VALUES } from "./projectValues.gen";
 import type { MonitorConfig, MonitorStateEntry } from "./types";
 import { NO, YES } from "../components/shared/booleanWords";
+import { matchKey } from "./conditionEval";
 import { asNumber } from "./valueWords";
 
 export const UNSET = "unset";
@@ -35,11 +36,9 @@ export type MonitorStatus =
 /** What a bare boolean reads as when the author wrote no words for it. */
 const BOOLEAN_WORDS: Record<string, string> = { true: YES, false: NO };
 
-/** A value as the string both sides of a comparison agree on.
- *  Booleans are the reason: the live value is `true`, the project spells it
- *  `"true"`, and those must be the same value from either direction. Every
- *  other enum comparison stays case-sensitive — "Mic" and "mic" are different
- *  inputs on plenty of frames. */
+/** A state's key as a summary of the normal set names it (`normal_values`):
+ *  a key spelling a boolean lowercased, so the words for true and false find
+ *  it. Only a name: which state a reading is, is `matchKey`'s (`pickedState`). */
 function norm(value: unknown): string {
   if (typeof value === "boolean") return value ? "true" : "false";
   const text = String(value);
@@ -83,6 +82,19 @@ export function hasLimits(monitor: MonitorConfig): boolean {
   return normalValues(monitor).length > 0;
 }
 
+/** The state of `monitor.states` a reading picks, read as every authored map
+ *  is read (`match_key`: the exact key, then one apart from case, then one
+ *  the reading equals as a boolean or number), or null. `value_among` and
+ *  `monitor_word` in monitors.py pick the same one, so a device whose "Mic"
+ *  and "mic" are different inputs reads "mic" as its own state. */
+function pickedState(monitor: MonitorConfig, value: unknown): MonitorStateEntry | null {
+  const states = monitor.states;
+  if (!states || typeof states !== "object") return null;
+  const picked = matchKey(Object.keys(states), value);
+  const entry = picked === null ? null : states[picked];
+  return entry && typeof entry === "object" ? (entry as MonitorStateEntry) : null;
+}
+
 /** Is this reading all right. `value` is undefined/null for a key that has
  *  never reported — which is NO_VALUE even under limits, because "it has not
  *  told us" is a different sentence from "it is wrong". */
@@ -90,9 +102,8 @@ export function monitorStatus(monitor: MonitorConfig, value: unknown): MonitorSt
   if (!hasLimits(monitor)) return UNSET;
   if (value === undefined || value === null) return NO_VALUE;
 
-  const allowed = normalValues(monitor);
-  if (allowed.length > 0) {
-    return allowed.includes(norm(value)) ? NORMAL : ABNORMAL;
+  if (normalValues(monitor).length > 0) {
+    return pickedState(monitor, value)?.normal === true ? NORMAL : ABNORMAL;
   }
 
   const [low, high] = normalBounds(monitor);
@@ -105,19 +116,14 @@ export function monitorStatus(monitor: MonitorConfig, value: unknown): MonitorSt
   return NORMAL;
 }
 
-/** The word for this value, or null when the value speaks for itself. */
+/** The word for this value, or null when the value speaks for itself: the
+ *  author's word for the state the reading picks, then Yes/No for a bare
+ *  boolean. */
 export function monitorWord(monitor: MonitorConfig, value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  const key = norm(value);
-  const states = monitor.states;
-  if (states && typeof states === "object") {
-    for (const [candidate, entry] of Object.entries(states)) {
-      if (norm(candidate) === key && entry && (entry as MonitorStateEntry).label) {
-        return String((entry as MonitorStateEntry).label);
-      }
-    }
-  }
-  if (typeof value === "boolean") return BOOLEAN_WORDS[key];
+  const label = pickedState(monitor, value)?.label;
+  if (label) return String(label);
+  if (typeof value === "boolean") return BOOLEAN_WORDS[norm(value)];
   return null;
 }
 
