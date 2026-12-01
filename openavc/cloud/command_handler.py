@@ -528,9 +528,11 @@ class CommandHandler:
             else:
                 await self._install_software_update(request_id, payload)
 
-        except Exception as e:
+        except Exception:
+            # Catch-all: what it raised can hold a path or a value on this
+            # system, so it stays in the log (``NOT_FINISHED``).
             log.exception("Cloud software update failed")
-            await self._send_answer(request_id, Answer(False, f"Update failed: {e}"))
+            await self._send_answer(request_id, Answer(False, NOT_FINISHED))
 
     async def _stage_software_update(self, request_id: str, payload: dict[str, Any]) -> None:
         """A63: persist the cloud-provided URL + checksum (and a rollback's

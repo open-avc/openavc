@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from openavc.cloud.answer import Answer, updater_answer
+from openavc.cloud.answer import NOT_FINISHED, Answer, updater_answer
 from openavc.cloud.command_handler import CommandHandler
 from openavc.updater.host import get_firmware_host
 from openavc.updater.panel_software import StageOutcome
@@ -136,6 +136,14 @@ async def test_a_system_already_up_to_date_says_so():
     manager = _manager(check_for_updates=AsyncMock(return_value={"update_available": False}))
     payload = await _answer_to(_update(url=""), update_manager=manager)
     _done_with(payload, "System is already up to date.")
+
+
+async def test_an_update_that_raised_answers_in_words_never_the_exceptions_text():
+    """What it raised can hold a path or a value on this system; the cause is in the log."""
+    manager = _manager(apply_cloud_update=AsyncMock(
+        side_effect=PermissionError(13, "Permission denied", "/var/lib/openavc/updates/acme"),
+    ))
+    _refused_with(await _answer_to(_update(), update_manager=manager), NOT_FINISHED)
 
 
 @pytest.mark.parametrize(("auto_restart", "url"), [(True, URL), (True, ""), (False, URL)],
