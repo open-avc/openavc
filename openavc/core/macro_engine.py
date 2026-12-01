@@ -36,6 +36,7 @@ from openavc.core.project_loader import MacroConfig, reads_as
 from openavc.core.run_cancels import RunCancels
 from openavc.core.run_starts import RunStarts, call_start_hook
 from openavc.core.state_store import StateStore
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -90,19 +91,10 @@ def active_call_chain() -> frozenset[str]:
     return _active_call_chain.get()
 
 
-def _log_detached_failure(task: asyncio.Task) -> None:
-    """Retrieve a detached macro task's exception so it is logged, not lost.
-
-    ``execute`` handles a step failure itself, so this fires only for
-    something raised around it. Nobody is awaiting the task by the time it
-    can happen, and an unretrieved exception reaches the log as a bare
-    "Task exception was never retrieved" with no macro id in it.
-    """
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc is not None:
-        log.error(f"Macro task failed with nobody waiting on it: {exc}")
+# A detached macro task's failure, logged, not lost. ``execute`` handles a
+# step failure itself, so this fires only for something raised around it,
+# when nobody is awaiting the task any more.
+_log_detached_failure = failure_logger(log, "Macro task failed with nobody waiting on it")
 
 
 class _StartGuards(NamedTuple):

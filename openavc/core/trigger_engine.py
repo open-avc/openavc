@@ -47,6 +47,7 @@ from openavc.core.trigger_context import (
     state_change_context,
 )
 from openavc.core.value_resolver import read_operand
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -82,13 +83,7 @@ _CANCEL_DRAIN_SECONDS = 2.0
 # goes on by itself; at a shutdown it finds the macro engine closed.
 _FIRE_HANDOVER_SECONDS = 2.0
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback to log unhandled exceptions from fire-and-forget tasks."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error(f"Background task {task.get_name()!r} failed: {exc}", exc_info=exc)
+_log_task_exception = failure_logger(log)
 
 try:
     from croniter import croniter

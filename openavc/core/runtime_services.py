@@ -62,6 +62,7 @@ from typing import Any, Callable
 from openavc import config
 from openavc.core.device_logins import saved_isc_key
 from openavc.core.supervision import GIVEN_UP, RETRYING, RUNNING, Fault, Schedule, Supervisor
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
@@ -404,9 +405,7 @@ class RuntimeServicesMixin:
         (``_retry_update_manager``)."""
         if await self._try_update_manager():
             return True
-        from openavc.core.engine_lifecycle import _in_background
-
-        self._updates_retry = _in_background(self._retry_update_manager())
+        self._updates_retry = in_background(self._retry_update_manager(), log)
         return self._did_not_start("update_checks")
 
     async def _try_update_manager(self) -> bool:

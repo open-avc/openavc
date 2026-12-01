@@ -40,20 +40,13 @@ from typing import Any, Callable
 from openavc.core.device_traffic import RX, record_traffic
 from openavc.drivers.spec import is_multicast_group as is_multicast_group
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Surface failures from fire-and-forget callback tasks (mirrors udp.py)."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error(
-            "Unhandled exception in multicast push callback: %s", exc, exc_info=exc
-        )
+_log_task_exception = failure_logger(log, "Unhandled exception in multicast push callback")
 
 
 class MulticastSubscription:

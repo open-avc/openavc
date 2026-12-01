@@ -29,6 +29,7 @@ from openavc.core.value_resolver import resolve_ref
 from openavc.drivers.command_outcome import outcome_fields
 from openavc.ui.matrix_model import destination_for
 from openavc.ui.reading_offline import reading_offline, reporting_device
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -75,13 +76,7 @@ def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Log an exception from a fire-and-forget task instead of swallowing it."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc is not None:
-        log.error(f"Background task failed: {exc}", exc_info=exc)
+_log_task_exception = failure_logger(log, "Background task failed")
 
 
 def find_element(project: Any, element_id: str) -> Any | None:

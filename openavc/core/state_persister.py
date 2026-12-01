@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.core.state_store import is_flat_primitive
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -176,19 +177,11 @@ class StatePersister:
             except RuntimeError:
                 pass  # No event loop (sync context)
 
-    @staticmethod
-    def _on_flush_done(task: asyncio.Task) -> None:
-        """Surface a failure in the fire-and-forget debounced flush task.
-
-        Without this, an exception raised inside ``_debounced_flush`` (other
-        than the OSError ``_write`` already swallows) would be silently lost
-        and persistence would quietly stop.
-        """
-        if task.cancelled():
-            return
-        exc = task.exception()
-        if exc is not None:
-            log.error("State persister flush task failed: %s", exc, exc_info=exc)
+    # A failure in the fire-and-forget debounced flush task, logged: an
+    # exception raised inside ``_debounced_flush`` (other than the OSError
+    # ``_write`` already swallows) would otherwise be lost, and persistence
+    # would stop with nothing said.
+    _on_flush_done = staticmethod(failure_logger(log, "State persister flush task failed"))
 
     async def _debounced_flush(self) -> None:
         """Wait 1 second then flush if still dirty."""

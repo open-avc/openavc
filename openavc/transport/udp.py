@@ -23,6 +23,7 @@ from typing import Callable
 from openavc.core.device_traffic import RX, TX, record_traffic
 from openavc.transport.wire_log import format_wire_data, wire_held
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.transport.pacing import SendLock, sleep_at_least
 from .types import Callback
@@ -71,14 +72,7 @@ _THROUGH_EVERY = "every connected adapter"
 _THROUGH_CHOSEN = "the adapter chosen in Reach devices through"
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback for fire-and-forget on_data tasks: surface failures that
-    would otherwise vanish as a 'Task exception was never retrieved' GC warning."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error("Unhandled exception in UDP on_data task: %s", exc, exc_info=exc)
+_log_task_exception = failure_logger(log, "Unhandled exception in UDP on_data task")
 
 
 class UDPTransport:

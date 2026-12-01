@@ -51,6 +51,7 @@ from typing import Any, Callable
 
 from openavc.core.macro_text import MACRO_STOPPED
 from openavc.core.state_store import StateStore
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.utils.secret_audience import Exit, may_carry_secret
 from openavc.utils.secret_exits import message_as
@@ -431,13 +432,7 @@ class _Outgoing:
         return self._text(False, client_type)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Log an exception from a fire-and-forget task instead of swallowing it."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc is not None:
-        log.error(f"Background task failed: {exc}", exc_info=exc)
+_log_task_exception = failure_logger(log, "Background task failed")
 
 
 class WSHub:

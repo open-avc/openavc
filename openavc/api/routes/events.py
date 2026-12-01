@@ -22,6 +22,7 @@ from fastapi import APIRouter, Body
 from openavc.api._engine import _get_engine
 from openavc.api.errors import api_error as _api_error
 from openavc.core.event_bus import check_event_emit
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 router = APIRouter(route_class=ProgrammerRoute)
@@ -32,12 +33,7 @@ log = get_logger(__name__)
 _bg_tasks: set[asyncio.Task] = set()
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc is not None:
-        log.error(f"Event emit failed: {exc}", exc_info=exc)
+_log_task_exception = failure_logger(log, "Event emit failed")
 
 
 @router.post("/events", status_code=202)

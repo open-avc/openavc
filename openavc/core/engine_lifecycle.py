@@ -79,26 +79,11 @@ from openavc.core.runtime_services import DID_NOT_START
 from openavc.core.script_engine import ScriptEngine
 from openavc.core.start_stages import GoOn, StartRun
 from openavc.core.stop_stages import StopRun
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
 log = get_logger("openavc.core.engine")
-
-
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback to log unhandled exceptions from fire-and-forget tasks."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error(f"Background task {task.get_name()!r} failed: {exc}", exc_info=exc)
-
-
-def _in_background(coro) -> asyncio.Task:
-    """Run ``coro`` as a task whose failure is logged rather than lost."""
-    task = asyncio.create_task(coro)
-    task.add_done_callback(_log_task_exception)
-    return task
 
 
 async def _cancel_and_wait(task: asyncio.Task | None) -> bool:
@@ -432,7 +417,7 @@ class EngineLifecycleMixin:
         self._running = True
         # Pre-warm the network-info cache off the event loop so the first
         # status/health poll never blocks on socket / gethostname syscalls.
-        _in_background(asyncio.to_thread(self._detect_network_info))
+        in_background(asyncio.to_thread(self._detect_network_info), log)
         await run.run("marking the system started", self._announce_started)
         # Start trigger engine after system.started (so startup triggers work)
         await run.run("starting the triggers", self.triggers.start)
@@ -585,16 +570,16 @@ class EngineLifecycleMixin:
 
     def _start_background_tasks(self) -> None:
         # Periodic backup (every 30 min if project has changed)
-        self._periodic_backup_task = _in_background(self._periodic_backup_loop())
+        self._periodic_backup_task = in_background(self._periodic_backup_loop(), log)
         # Forget panel requests nobody answered (every minute), so a tablet
         # that walked away leaves the Programmer's list on its own.
-        self._panel_sweep_task = _in_background(self._panel_devices_sweep_loop())
+        self._panel_sweep_task = in_background(self._panel_devices_sweep_loop(), log)
         # Appliance hardware installs the programs a transport runs (the SSH
         # client) when its system lacks them, then retries the devices that
         # were waiting. Returns at once on every other install type.
         from openavc.system.os_programs import ensure_programs_loop
-        self._os_programs_task = _in_background(
-            ensure_programs_loop(self._retry_client_missing_devices)
+        self._os_programs_task = in_background(
+            ensure_programs_loop(self._retry_client_missing_devices), log,
         )
 
     def attach_server(

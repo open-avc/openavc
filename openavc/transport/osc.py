@@ -29,20 +29,14 @@ from openavc.core.device_traffic import RX, record_traffic
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.transport.osc_codec import osc_encode_message
 from openavc.transport.udp import UDPTransport, _expected_source_ip
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from .types import Callback
 
 log = get_logger(__name__)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback for fire-and-forget on_data tasks: surface failures that
-    would otherwise vanish as a 'Task exception was never retrieved' GC warning."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error("Unhandled exception in OSC on_data task: %s", exc, exc_info=exc)
+_log_task_exception = failure_logger(log, "Unhandled exception in OSC on_data task")
 
 
 class OSCTransport:

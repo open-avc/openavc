@@ -34,6 +34,7 @@ from openavc.transport.frame_parsers import DelimiterFrameParser, FrameParser
 from openavc.transport.wire_log import format_wire_data, wire_held
 from openavc.transport.write_drain import close_or_abandon, drain_or_stalled
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.transport.pacing import SendLock, sleep_at_least
 from .types import Callback
@@ -335,14 +336,7 @@ def _require_openable(port: object, simulate: bool) -> None:
         raise refused
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback for fire-and-forget on_data tasks: surface failures that
-    would otherwise vanish as a 'Task exception was never retrieved' GC warning."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error("Unhandled exception in serial on_data task: %s", exc, exc_info=exc)
+_log_task_exception = failure_logger(log, "Unhandled exception in serial on_data task")
 
 
 class SerialTransport:

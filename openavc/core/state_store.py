@@ -52,12 +52,15 @@ from typing import TYPE_CHECKING, Any, Callable
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import named_secret_state, state_value_as
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
     from openavc.core.event_bus import EventBus
 
 log = get_logger(__name__)
+
+_log_callback_failure = failure_logger(log, "State callback error")
 
 
 def _loggable(key: str, value: Any) -> str:
@@ -580,12 +583,8 @@ class StateStore:
             return
         task = loop.create_task(coro, name=name)
         self._pending_tasks.add(task)
-        task.add_done_callback(self._task_ended)
-
-    def _task_ended(self, task: asyncio.Task) -> None:
-        self._pending_tasks.discard(task)
-        if not task.cancelled() and task.exception() is not None:
-            log.error(f"State callback error: {task.exception()}")
+        task.add_done_callback(self._pending_tasks.discard)
+        task.add_done_callback(_log_callback_failure)
 
     async def flush_pending_events(self) -> None:
         """Wait until every task the store has set off has ended: each

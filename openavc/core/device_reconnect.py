@@ -52,6 +52,7 @@ from openavc.core.event_bus import detach_emit_chain
 from openavc.core.supervision import Fault, GiveUp, Schedule
 from openavc.drivers.base import ConnectEndedError
 from openavc.drivers.spec import transport_has
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -167,13 +168,7 @@ def _probe_fault(
     return ConnectionFaultError(fault.message, code=fault.code)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Log unhandled exceptions from fire-and-forget tasks."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error("Unhandled exception in background task: %s", exc, exc_info=exc)
+_log_task_exception = failure_logger(log, "Unhandled exception in background task")
 
 
 class DeviceReconnectMixin:

@@ -49,21 +49,13 @@ from openavc.core.plugin_manifest import (
     validate_script_api as validate_script_api,
 )
 from openavc.core.plugin_registry import PluginRegistry
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback for fire-and-forget tasks: surface failures that would
-    otherwise vanish as a 'Task exception was never retrieved' GC warning."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error(
-            f"Background task {task.get_name()!r} failed: {exc}", exc_info=exc
-        )
+_log_task_exception = failure_logger(log)
 
 
 # Global plugin class registry: plugin_id -> plugin_class

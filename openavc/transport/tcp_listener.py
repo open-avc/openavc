@@ -40,6 +40,7 @@ from openavc.core.device_traffic import RX, record_traffic
 from openavc.transport.frame_parsers import FrameParser
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.transport.multicast_listener import resolve_source_ips
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -49,15 +50,7 @@ log = get_logger(__name__)
 _READ_CHUNK = 4096
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Surface failures from fire-and-forget callback tasks (mirrors udp.py)."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error(
-            "Unhandled exception in TCP push callback: %s", exc, exc_info=exc
-        )
+_log_task_exception = failure_logger(log, "Unhandled exception in TCP push callback")
 
 
 class TcpListenerSubscription:

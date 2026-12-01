@@ -75,6 +75,7 @@ from openavc.core.device_traffic import RX, TX, record_traffic
 from openavc.transport.pacing import sleep_at_least
 from openavc.transport.write_drain import drain_or_stalled
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -83,14 +84,7 @@ from .types import Callback
 log = get_logger(__name__)
 
 
-def _log_task_exception(task: asyncio.Task) -> None:
-    """Done-callback for fire-and-forget on_data tasks: surface failures that
-    would otherwise vanish as a 'Task exception was never retrieved' GC warning."""
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc:
-        log.error("Unhandled exception in SSH on_data task: %s", exc, exc_info=exc)
+_log_task_exception = failure_logger(log, "Unhandled exception in SSH on_data task")
 
 
 # Algorithms modern OpenSSH has dropped from its defaults but AV gear still
