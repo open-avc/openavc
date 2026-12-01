@@ -285,8 +285,8 @@ def test_a_setup_wizard_still_names_the_tab_that_started_it():
 
 def test_a_cloud_agent_started_by_a_pairing_request_can_take_updates(tmp_path, monkeypatch):
     """Paired while running, the system already has its updaters: the new
-    agent's command handler gets them, or a cloud update reports "noted"
-    and nothing happens until the next restart."""
+    agent's command handler gets them, or a cloud update is refused, updates
+    not running, until the next restart."""
     eng, _sent = _engine(tmp_path)
     updates, panel = object(), object()
     eng.update_manager, eng.panel_software = updates, panel

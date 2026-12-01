@@ -16,11 +16,16 @@ from openavc.cloud.answer import Answer, updater_answer
 from openavc.cloud.command_handler import CommandHandler
 from openavc.updater.host import get_firmware_host
 from openavc.updater.panel_software import StageOutcome
+from tests.test_update_check_failure import _fails_to_connect, _fails_with_status, _GitHub, _start
 
 pytestmark = pytest.mark.usefixtures("under_its_service")
 
 URL = "https://github.com/open-avc/openavc/releases/download/v9.9.9/openavc-9.9.9.tar.gz"
 ALREADY = "Already on v0.40.0; a fleet update installs only a newer version"
+UPDATES_NOT_RUNNING = (
+    "Updates are not running on this system, so the update did not start. If it has just "
+    "started, send the update again in a minute; if not, its Check for updates service says why."
+)
 
 
 class _Agent:
@@ -131,6 +136,37 @@ async def test_a_system_already_up_to_date_says_so():
     manager = _manager(check_for_updates=AsyncMock(return_value={"update_available": False}))
     payload = await _answer_to(_update(url=""), update_manager=manager)
     _done_with(payload, "System is already up to date.")
+
+
+@pytest.mark.parametrize(("auto_restart", "url"), [(True, URL), (True, ""), (False, URL)],
+                         ids=["install from the cloud's file", "install from GitHub", "stage"])
+async def test_a_system_whose_updates_are_not_running_says_the_update_did_not_start(auto_restart, url):
+    """Before the updates start, after they failed to, or with only the
+    Programmer's Updates page having made an updater: nothing installs it."""
+    payload = await _answer_to(_update(auto_restart=auto_restart, url=url), update_manager=None)
+    _refused_with(payload, UPDATES_NOT_RUNNING)
+
+
+async def test_a_deployment_that_cannot_update_itself_says_so_whether_or_not_updates_run():
+    payload = await _answer_to(_update(), update_manager=None, self_updates=False)
+    assert payload["success"] is False
+    assert payload["sentence"].startswith("Update to 9.9.9 cannot be applied")
+
+
+async def test_a_target_that_is_not_newer_says_so_whether_or_not_updates_run():
+    _refused_with(await _answer_to(_update("0.39.0"), update_manager=None), ALREADY)
+
+
+@pytest.mark.parametrize("fails", [_fails_with_status, _fails_to_connect],
+                         ids=["error status", "unreachable"])
+async def test_a_check_that_failed_says_the_update_did_not_start_and_why(fails, tmp_path):
+    manager = _start(tmp_path)
+    with _GitHub() as github:
+        github.answer = fails
+        payload = await _answer_to(_update(url=""), update_manager=manager)
+    why = manager._checker.last_error
+    assert why
+    _refused_with(payload, f"The check for updates failed, so the update did not start. {why}.")
 
 
 @pytest.fixture

@@ -17,8 +17,8 @@ from pydantic import ValidationError
 
 from openavc import restart
 from openavc.cloud.answer import (
-    NOT_FINISHED, PUSH_ANSWER_ROOM, Answer, answer_value, applied_push_answer,
-    build_answer_payload, updater_answer,
+    NOT_FINISHED, PUSH_ANSWER_ROOM, UPDATES_NOT_RUNNING, Answer, answer_value,
+    applied_push_answer, build_answer_payload, check_failed_answer, updater_answer,
 )
 from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC, SOFTWARE_UPDATE,
@@ -501,12 +501,6 @@ class CommandHandler:
 
             deployment_type = detect_deployment_type()
 
-            if self._update_manager is None:
-                await self._send_answer(request_id, Answer(
-                    True, f"Update to {target_version} noted. Check the Programmer IDE for update status.",
-                ))
-                return
-
             if not can_self_update(deployment_type):
                 # A failure, so a system that has not moved never counts as
                 # updated (Docker, a git checkout).
@@ -521,6 +515,12 @@ class CommandHandler:
             refusal = not_newer_refusal(target_version, __version__, payload["rollback"])
             if refusal:
                 await self._send_apply_result(request_id, refusal)
+                return
+
+            # Still starting, failed to start, or made only by the Updates
+            # page's REST routes: nothing here would install it.
+            if self._update_manager is None:
+                await self._send_answer(request_id, Answer(False, UPDATES_NOT_RUNNING))
                 return
 
             if not auto_restart:
@@ -568,6 +568,9 @@ class CommandHandler:
                 await self._send_apply_result(request_id, busy)
                 return
             check_result = await self._update_manager.check_for_updates()
+            if check_result.get("error"):
+                await self._send_answer(request_id, check_failed_answer(check_result["error"]))
+                return
             if not check_result.get("update_available"):
                 await self._send_answer(request_id, Answer(True, "System is already up to date."))
                 return

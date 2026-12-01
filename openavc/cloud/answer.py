@@ -72,10 +72,16 @@ PARTS_NAMED = 3
 _PART_KINDS = {"device": "Device", "plugin": "Plugin", "script": "Script"}
 
 
+def _full_stop(text: str) -> str:
+    """``text`` ending as a sentence ends."""
+    text = text.strip()
+    if text and text[-1] not in ".!?":
+        text += "."
+    return text
+
+
 def _named_part(part: dict[str, str]) -> str:
-    detail = part["detail"].strip()
-    if detail and detail[-1] not in ".!?":
-        detail += "."
+    detail = _full_stop(part["detail"])
     return f"{_PART_KINDS.get(part['kind'], part['kind'].capitalize())} '{part['id']}': {detail}"
 
 
@@ -204,6 +210,24 @@ def applied_push_answer(
 #: What an update answers when the updater's result says nothing in words.
 UPDATE_STARTED = "The update started."
 UPDATE_NOT_STARTED = "The update did not start."
+
+#: What an update answers when this system's updates are not running: still
+#: starting, failed to start, or made only by the Programmer's Updates page.
+UPDATES_NOT_RUNNING = (
+    "Updates are not running on this system, so the update did not start. If it has just "
+    "started, send the update again in a minute; if not, its Check for updates service says why."
+)
+
+#: What an update sent with no file of the cloud's answers when the check for
+#: updates it ran instead failed, before the checker's own words.
+CHECK_FAILED = "The check for updates failed, so the update did not start."
+
+
+def check_failed_answer(error: str) -> Answer:
+    """What a ``software_update`` answers when the check for updates it ran
+    failed (the checker's ``error``): never "already up to date", which the
+    system cannot know."""
+    return updater_answer({"success": False, "error": f"{CHECK_FAILED} {_full_stop(error)}".strip()})
 
 
 def updater_answer(result: dict[str, Any]) -> Answer:
