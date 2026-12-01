@@ -10,7 +10,8 @@ wait out by itself (the way each one did before) fails here.
 The loops: a device's reconnect, the cloud agent's connection, an
 Inter-System peer's reconnect, a device's event stream, the trusted
 certificate's retry, the network announcement's start, a filled-in setting's
-save and the appliance's missing programs. (What ends each service loop's
+save, the appliance's missing programs and the update manager's start. (What
+ends each service loop's
 run, and its jitter, is tests/test_supervised_runs.py's.) No network: every
 connection is a fake that fails on cue.
 """
@@ -363,3 +364,29 @@ async def test_the_missing_programs_retry_waits_the_supervisor_schedule(monkeypa
     await asyncio.wait_for(os_programs.ensure_programs_loop(installed), timeout=5)
     # The first wait is the start-up's, before any try; then one per failure.
     assert waits == [os_programs.FIRST_ATTEMPT_DELAY, 0.5, 1.0, 1.5, 1.5]
+
+
+# --- The update manager's start ---------------------------------------------
+
+
+async def test_the_update_manager_start_retry_waits_the_supervisor_schedule(monkeypatch, tmp_path):
+    from openavc.core import runtime_services
+    from tests.test_service_records import _engine
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("acme data folder could not be read")
+
+    eng = _engine(tmp_path)
+    waits: list[float] = []
+
+    def stop() -> None:
+        eng._updates_retry.cancel()
+
+    monkeypatch.setattr("openavc.updater.manager.UpdateManager", broken)
+    monkeypatch.setattr(runtime_services, "UPDATES_RETRY", ODD)
+    monkeypatch.setattr(
+        runtime_services, "asyncio", _Asyncio(sleep=_recording_sleep(waits, 4, stop)),
+    )
+    assert await eng._start_update_manager() is False
+    await asyncio.wait([eng._updates_retry], timeout=5)
+    assert waits == ODD_WAITS

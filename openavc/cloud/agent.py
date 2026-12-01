@@ -194,6 +194,10 @@ class CloudAgent:
 
     # Who hears how the connection is (set_service_record); none until set.
     _tell: Listener | None = None
+    # The update policy the cloud last sent (session_start, config_update),
+    # applied to an update manager handed over after it came; None before
+    # the first session.
+    _update_policy: dict[str, Any] | None = None
 
     def __init__(
         self,
@@ -1152,9 +1156,7 @@ class CloudAgent:
         # would be ignored until the next reconnect, with the auto loop still
         # firing updates against the just-revoked intent.
         if isinstance(payload, dict) and "update_policy" in payload:
-            mgr = getattr(self._command_handler, "_update_manager", None)
-            if mgr:
-                await mgr.apply_update_policy(payload.get("update_policy") or {})
+            await self._take_update_policy(payload.get("update_policy"))
 
         # Same immediacy rule for the feature switchboard: when the update
         # carries a `features` block, reconcile the push subsystems now —
@@ -1305,10 +1307,33 @@ class CloudAgent:
         ``manual`` default (``apply_update_policy({})`` tears down any auto loop)
         rather than leaving a previously-started auto loop running.
         """
-        mgr = getattr(self._command_handler, "_update_manager", None)
+        policy = config.get("update_policy") if isinstance(config, dict) else None
+        await self._take_update_policy(policy)
+
+    async def _take_update_policy(self, policy: Any) -> None:
+        """Keep ``policy`` as the one the cloud last sent (none is manual)
+        and apply it to the update manager, when there is one yet."""
+        self._update_policy = policy or {}
+        mgr = getattr(self._command_handler, "update_manager", None)
         if mgr:
-            policy = config.get("update_policy") if isinstance(config, dict) else None
-            await mgr.apply_update_policy(policy or {})
+            await mgr.apply_update_policy(self._update_policy)
+
+    async def hand_update_manager(self, manager: Any) -> None:
+        """Take the engine's update manager, built after this agent started
+        (core/runtime_services.py): the command handler runs the cloud's
+        software updates through it, and the update policy the cloud last
+        sent applies to it now, since a session that began before it was
+        built had nothing to apply it to."""
+        self._command_handler.set_update_manager(manager)
+        if self._update_policy is not None:
+            try:
+                await manager.apply_update_policy(self._update_policy)
+            except Exception:
+                log.exception("Cloud agent: the update policy could not be applied")
+
+    def hand_panel_software(self, panel_software: Any) -> None:
+        """Take panel software updates, started after this agent."""
+        self._command_handler.set_panel_software(panel_software)
 
     # --- Heartbeat ---
 

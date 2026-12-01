@@ -14,7 +14,7 @@ import { PanelSoftwareSection } from "./PanelSoftwareSection";
 import { UpdateWarnings, hasUpdateWarning } from "./UpdateWarnings";
 import { useInstallRestartWait } from "./useInstallRestartWait";
 import { InstallWaitFooter } from "./InstallWaitFooter";
-import { parseApiError } from "../api/errors";
+import { ApiError, parseApiError } from "../api/errors";
 import { useRequestedInstall } from "./requestedInstall";
 
 type UpdateStep = "backup" | "download" | "verify" | "apply" | "restart";
@@ -26,6 +26,15 @@ const STEPS: { id: UpdateStep; label: string }[] = [
   { id: "apply", label: "Applying update" },
   { id: "restart", label: "Restarting server" },
 ];
+
+const STATUS_NOT_LOADED = "Update settings could not be loaded. Reload this page to try again.";
+
+/** What the page says when its status could not be read: the server's own
+ *  sentence when it answered that updates are not available (503: they did
+ *  not start, or the server is still starting), else STATUS_NOT_LOADED. */
+function statusLoadFailure(e: unknown): string {
+  return e instanceof ApiError && e.status === 503 && e.detail ? e.detail : STATUS_NOT_LOADED;
+}
 
 function statusToStep(status: string): UpdateStep | null {
   const map: Record<string, UpdateStep> = {
@@ -59,7 +68,7 @@ function readUpdater(liveState: Record<string, unknown>, status: UpdateStatus | 
 export function UpdatesView() {
   const liveState = useConnectionStore((s) => s.liveState);
   const [status, setStatus] = useState<UpdateStatus | null>(null);
-  const [statusLoadFailed, setStatusLoadFailed] = useState(false);
+  const [statusLoadFailed, setStatusLoadFailed] = useState("");
   const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
   const [history, setHistory] = useState<UpdateHistoryEntry[]>([]);
   const [checking, setChecking] = useState(false);
@@ -86,7 +95,7 @@ export function UpdatesView() {
 
   // Load initial data
   useEffect(() => {
-    api.getUpdateStatus().then(setStatus).catch(() => setStatusLoadFailed(true));
+    api.getUpdateStatus().then(setStatus).catch((e) => setStatusLoadFailed(statusLoadFailure(e)));
     api.getUpdateHistory().then(setHistory).catch(console.error);
   }, []);
 
@@ -300,7 +309,7 @@ export function UpdatesView() {
 
         {statusLoadFailed && !status && (
           <div style={{ ...cardStyle, marginBottom: "var(--space-xl)" }}>
-            Update settings could not be loaded. Reload this page to try again.
+            {statusLoadFailed}
           </div>
         )}
         {firmwareManaged && (

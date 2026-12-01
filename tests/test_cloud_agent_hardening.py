@@ -54,7 +54,7 @@ class _RecordingMgr:
 
 class _CmdHandler:
     def __init__(self, mgr=None):
-        self._update_manager = mgr
+        self.update_manager = mgr
 
 
 def _bare_agent() -> CloudAgent:
@@ -268,7 +268,7 @@ async def test_sync_update_policy_no_manager_is_noop():
     agent = CloudAgent.__new__(CloudAgent)
     agent._command_handler = _CmdHandler(mgr=None)
     await agent._sync_update_policy({"update_policy": {"policy": "auto"}})  # no raise
-    # also tolerate a handler with no _update_manager attribute at all
+    # also tolerate a handler with no update_manager attribute at all
     agent._command_handler = object()
     await agent._sync_update_policy({})
 

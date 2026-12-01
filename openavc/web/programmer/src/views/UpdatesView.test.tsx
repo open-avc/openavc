@@ -45,6 +45,7 @@ vi.mock("../api/restClient", () => ({
 
 import { UpdatesView } from "./UpdatesView";
 import * as api from "../api/restClient";
+import { ApiError } from "../api/errors";
 import { useNavigationStore } from "../store/navigationStore";
 
 /** The server's answers: its startup status (`status`; a release too old
@@ -587,6 +588,15 @@ describe("UpdatesView firmware ownership", () => {
     vi.mocked(api.getUpdateStatus).mockRejectedValueOnce(new Error("fixture failure"));
     render(<UpdatesView />);
     expect(await screen.findByText("Update settings could not be loaded. Reload this page to try again.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Check for Updates/ })).not.toBeInTheDocument();
+  });
+
+  it("says the server's own sentence when updates did not start there", async () => {
+    const sentence = "Fixture: updates did not start on this system. Check the server log.";
+    vi.mocked(api.getUpdateStatus).mockRejectedValueOnce(new ApiError(503, JSON.stringify({ detail: sentence })));
+    render(<UpdatesView />);
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText("Update settings could not be loaded. Reload this page to try again.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Check for Updates/ })).not.toBeInTheDocument();
   });
 });

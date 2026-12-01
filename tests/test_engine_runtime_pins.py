@@ -482,12 +482,13 @@ async def test_panel_software_is_handed_to_a_running_cloud_agent(tmp_path, monke
     _fake_panel_software(monkeypatch)
     eng = _engine(tmp_path)
     eng.update_manager = MagicMock()
-    eng.cloud_agent = SimpleNamespace(_command_handler=SimpleNamespace(_panel_software=None))
+    handed = []
+    eng.cloud_agent = SimpleNamespace(hand_panel_software=handed.append)
 
     await eng._start_panel_software()
 
     assert eng.panel_software is not None
-    assert eng.cloud_agent._command_handler._panel_software is eng.panel_software
+    assert handed == [eng.panel_software]
 
 
 @pytest.mark.asyncio

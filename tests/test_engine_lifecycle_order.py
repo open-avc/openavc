@@ -328,22 +328,30 @@ async def test_start_without_project_plugins_starts_none(tmp_path, no_update_che
 async def test_start_hands_the_update_manager_to_the_cloud_agent(tmp_path, no_update_checks):
     eng = Engine(_project(tmp_path))
     _quiet_services(eng, [])
-    handler = SimpleNamespace(_update_manager=None)
+    handed = []
+
+    async def hand_update_manager(manager):
+        handed.append(manager)
 
     async def start_cloud():
-        eng.cloud_agent = SimpleNamespace(_command_handler=handler, stop=_nothing, _connected=False)
+        eng.cloud_agent = SimpleNamespace(
+            hand_update_manager=hand_update_manager, hand_panel_software=lambda _p: None,
+            stop=_nothing, _connected=False,
+        )
 
     eng._start_cloud_agent = start_cloud
     try:
         await eng.start()
         assert eng.update_manager is not None
-        assert handler._update_manager is eng.update_manager
+        assert handed == [eng.update_manager]
     finally:
         await eng.stop()
 
 
 @pytest.mark.asyncio
-async def test_an_update_manager_that_cannot_start_is_left_out(tmp_path, monkeypatch, caplog):
+async def test_update_checks_that_cannot_start_keep_their_manager_and_try_again(
+    tmp_path, monkeypatch, caplog,
+):
     from openavc.updater.manager import UpdateManager
 
     async def boom(self):
@@ -355,9 +363,9 @@ async def test_an_update_manager_that_cannot_start_is_left_out(tmp_path, monkeyp
     try:
         with caplog.at_level(logging.ERROR, logger=ENGINE_LOG):
             await eng.start()
-        assert eng.update_manager is None
-        assert eng.panel_software is None
-        assert "Update manager failed to start — continuing without updates" in [
+        assert eng.update_manager is not None
+        assert eng._updates_retry is not None and not eng._updates_retry.done()
+        assert "Update manager failed to start — will try again" in [
             r.getMessage() for r in caplog.records if r.name == ENGINE_LOG
         ]
         assert eng.state.get("system.started") is True

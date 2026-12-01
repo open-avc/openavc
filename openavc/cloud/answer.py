@@ -212,7 +212,8 @@ UPDATE_STARTED = "The update started."
 UPDATE_NOT_STARTED = "The update did not start."
 
 #: What an update answers when this system's updates are not running: still
-#: starting, failed to start, or made only by the Programmer's Updates page.
+#: starting, or their start failed and the engine is trying it again
+#: (core/runtime_services.py).
 UPDATES_NOT_RUNNING = (
     "Updates are not running on this system, so the update did not start. If it has just "
     "started, send the update again in a minute; if not, its Check for updates service says why."

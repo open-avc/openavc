@@ -1,27 +1,30 @@
 """Update system REST endpoints: check, apply, rollback, status, history.
 
 Thin HTTP surface over ``openavc/updater/manager.py`` — the state machine,
-backup, download, apply and rollback logic all live there. The manager is
-created lazily on first use and cached on the engine, so a deployment that
-never checks for updates never builds one.
+backup, download, apply and rollback logic all live there. Every route asks
+the engine's one update manager (core/runtime_services.py builds it, and
+tries again while its build fails); none builds one of its own, so the
+cloud agent and this page always share it. While there is none, each answers
+503 with ``UPDATES_DID_NOT_START``.
 """
 
 from typing import Any
 
 from openavc.api.host_policy import ProgrammerRoute
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from openavc.api._engine import _get_engine
+from openavc.core.runtime_services import UPDATES_DID_NOT_START
 
 router = APIRouter(route_class=ProgrammerRoute)
 
 
 def _get_update_manager():
-    engine = _get_engine()
-    if engine.update_manager is None:
-        from openavc.updater.manager import UpdateManager
-        engine.update_manager = UpdateManager(state_store=engine.state)
-    return engine.update_manager
+    """The engine's update manager; 503 while it has none."""
+    manager = _get_engine().update_manager
+    if manager is None:
+        raise HTTPException(status_code=503, detail=UPDATES_DID_NOT_START)
+    return manager
 
 
 @router.get("/system/updates/check")

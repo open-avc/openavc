@@ -59,6 +59,10 @@ After the third attempt nothing tries again on its own. The Updates view keeps s
 
 On Windows, an update runs the new version's installer, which sets up the OpenAVC service at its end. If Windows is still removing the previous service, which an open Services window can cause, the installer waits up to 30 seconds for it. If the service still cannot be set up, OpenAVC is not running: an installer run by hand says so and what to do, and one run silently, by an update or a deployment tool, ends with exit code 9. Run the installer again; after an update it is in `C:\ProgramData\OpenAVC\update-cache`. If an earlier version is started instead, the Updates view says which version has not been installed and why. This holds for an installer later than v0.41.0.
 
+### If updates did not start
+
+If OpenAVC could not start its updates, for example because it could not read a file in its data folder, the Updates view says "Updates did not start on this system" in place of its settings, and the Dashboard's Services section shows **Check for updates** as **Did not start**. The server log says what stopped it. In releases after OpenAVC 0.41.0, OpenAVC keeps trying on its own, after a minute and then up to once an hour, and the Updates view works again once it starts. An update sent from OpenAVC Cloud meanwhile is refused, and the portal shows it as failed.
+
 ### Update History
 
 Every update and rollback has an entry in **Update History** on the Updates view, from the moment it starts. The entry reads **pending** until the update or rollback ends, and is settled when the server next starts, by the version it is running:

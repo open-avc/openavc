@@ -209,6 +209,27 @@ class CommandHandler:
         self._project_path = project_path
         self._panel_software = panel_software
 
+    @property
+    def update_manager(self):
+        """The engine's update manager, which a software update runs
+        through; None until the engine hands it over (core/runtime_services.py
+        builds it once, and tries again while that fails)."""
+        return self._update_manager
+
+    def set_update_manager(self, update_manager) -> None:
+        """Take the engine's update manager, built after this handler."""
+        self._update_manager = update_manager
+
+    @property
+    def panel_software(self):
+        """Panel software updates on appliance hardware; None where they do
+        not run."""
+        return self._panel_software
+
+    def set_panel_software(self, panel_software) -> None:
+        """Take panel software updates, started after this handler."""
+        self._panel_software = panel_software
+
     async def handle(self, msg: dict[str, Any]) -> None:
         """
         Route an incoming command message to the appropriate handler.
@@ -517,8 +538,8 @@ class CommandHandler:
                 await self._send_apply_result(request_id, refusal)
                 return
 
-            # Still starting, failed to start, or made only by the Updates
-            # page's REST routes: nothing here would install it.
+            # Still starting, or its start failed and the engine is trying it
+            # again (core/runtime_services.py): nothing here would install it.
             if self._update_manager is None:
                 await self._send_answer(request_id, Answer(False, UPDATES_NOT_RUNNING))
                 return

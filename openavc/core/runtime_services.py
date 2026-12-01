@@ -13,9 +13,9 @@ when it failed, so the start can keep it on the run-state record
 only the slot. A stop here may raise: the
 engine's stop runs each as a stage of its own (core/stop_stages.py), and a
 reconcile that stops one wants to know. The two updaters start
-after the cloud agent, so a running agent's command handler is handed each as
-it starts (``_cloud_command_handler``); a system paired while running hands
-them over when the agent is built. The ISC and advertise
+after the cloud agent, so a running agent is handed each as it starts, through
+its doors (``hand_update_manager``, ``hand_panel_software``); a system paired
+while running hands them over when the agent is built. The ISC and advertise
 switches are read from the system config live, never an import-time copy, so a
 toggle is honored on the next reconcile; the cloud agent's pairing, and the
 advertiser's ports and TLS, come from the ``openavc.config`` mirror. ISC runs
@@ -37,18 +37,31 @@ sentence ``DID_NOT_START`` gives it, the same one the start's record keeps
 cloud agent's and its certificate's are told through the agent they belong
 to (``_cloud_told``), so an agent that has been let go says nothing more.
 
+THE one update manager (``update_manager``): built here once, at the start,
+and the IDE's Updates page (api/routes/updates.py) and the cloud agent both
+use that one; neither builds its own. A build that failed is tried again on
+a supervisor (``UPDATES_RETRY``) until it works, its record reading failed to
+start meanwhile; a manager built before its automatic checks failed to start
+is kept and handed on, and only the checks are tried again. Panel software
+updates, which download through the manager, start once a retry built it.
+The other build is the automatic rollback's (updater/rollback.py
+``settle_before_rollback``), before an engine runs, for what the build
+settles. How a start judged the last update (updater/rollback.py, once the
+start has run) is that start's own: a later retry does not change it.
+
 Mixed into Engine (core/engine.py). Logs under the engine's name.
 """
 
 from __future__ import annotations
 
+import asyncio
 import functools
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 from openavc import config
 from openavc.core.device_logins import saved_isc_key
-from openavc.core.supervision import GIVEN_UP, RETRYING, RUNNING
+from openavc.core.supervision import GIVEN_UP, RETRYING, RUNNING, Fault, Schedule, Supervisor
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
@@ -91,6 +104,21 @@ DID_NOT_START = {
     ),
     "panel_software": "Panel software updates did not start. Check the server log for the reason.",
 }
+
+#: What the Updates page is answered while there is no update manager: its
+#: build failed, and is being tried again.
+UPDATES_DID_NOT_START = (
+    "Updates did not start on this system, so it cannot check for, install or "
+    "roll back an update. It keeps trying to start them; check the server log "
+    "for the reason."
+)
+
+#: The wait before the engine tries again to start the update manager when
+#: it could not: a minute, doubling to an hour, then hourly for as long as it
+#: fails, since what fails it (a file in the data folder it cannot read, a
+#: setting it cannot use) waits on a person. No jitter: nothing but this
+#: computer waits on it.
+UPDATES_RETRY = Schedule(first=60, factor=2, cap=3600)
 
 #: Why Inter-System is off when the project asks for it and the whole system
 #: has it switched off: its record's reason, and /api/isc/status's
@@ -150,6 +178,8 @@ class RuntimeServicesMixin:
         self.mdns_advertiser = None  # MDNSAdvertiser, when advertise is on
         # UpdateManager and PanelSoftwareUpdates, both made in a start.
         self.update_manager = self.panel_software = None
+        # The update manager's start tried again, while it has not worked.
+        self._updates_retry: asyncio.Task | None = None
         # THE record of how each service is, by its name (ServiceRecord).
         self.service_records = {name: ServiceRecord(self.state, name) for name in SERVICES}
 
@@ -354,9 +384,8 @@ class RuntimeServicesMixin:
                 tell=self.service_records["panel_software"].mark,
             )
             await self.panel_software.start()
-            handler = self._cloud_command_handler()
-            if handler:
-                handler._panel_software = self.panel_software
+            if self.cloud_agent is not None:
+                self.cloud_agent.hand_panel_software(self.panel_software)
         except Exception:
             log.exception("Panel software updates failed to start — continuing without them")
             self.panel_software = None
@@ -369,33 +398,62 @@ class RuntimeServicesMixin:
         self._mark("panel_software", OFF)
 
     async def _start_update_manager(self) -> bool:
-        """Check for updates and schedule the auto-check; a cloud agent
-        already running is handed the manager for cloud-triggered updates.
-        False when it failed to start."""
+        """Build THE update manager, hand it to a running cloud agent and
+        start its automatic checks. False when that failed: its record says
+        failed to start, and the supervisor tries again until it works
+        (``_retry_update_manager``)."""
+        if await self._try_update_manager():
+            return True
+        from openavc.core.engine_lifecycle import _in_background
+
+        self._updates_retry = _in_background(self._retry_update_manager())
+        return self._did_not_start("update_checks")
+
+    async def _try_update_manager(self) -> bool:
+        """One try: build the manager when there is none yet and hand it to
+        a running cloud agent, then start its automatic checks. False when
+        either raised; a manager built before its checks failed is kept."""
         try:
-            from openavc.updater.manager import UpdateManager
-            self.update_manager = UpdateManager(
-                state_store=self.state, tell=self.service_records["update_checks"].mark,
-            )
+            if self.update_manager is None:
+                from openavc.updater.manager import UpdateManager
+                self.update_manager = UpdateManager(
+                    state_store=self.state, tell=self.service_records["update_checks"].mark,
+                )
+                if self.cloud_agent is not None:
+                    await self.cloud_agent.hand_update_manager(self.update_manager)
             await self.update_manager.start_auto_check()
-            handler = self._cloud_command_handler()
-            if handler:
-                handler._update_manager = self.update_manager
         except Exception:
-            log.exception("Update manager failed to start — continuing without updates")
-            self.update_manager = None
-            return self._did_not_start("update_checks")
+            log.exception("Update manager failed to start — will try again")
+            return False
         return True
 
+    async def _retry_update_manager(self) -> None:
+        """Try the update manager's start again on a supervisor until it
+        works: every failure is waited out, never given up on. Nobody is told
+        while it waits, so the record keeps saying failed to start; once the
+        manager is built, panel software updates start, which waited on it."""
+        supervisor = Supervisor(UPDATES_RETRY)
+        while True:
+            # The try before this one (the start's, or the last here) failed.
+            await asyncio.sleep(supervisor.failed(Fault.TRANSIENT))
+            had_one = self.update_manager is not None
+            if await self._try_update_manager():
+                supervisor.succeeded()
+                if not had_one:
+                    await self._start_panel_software()
+                return
+
     async def _stop_update_manager(self) -> None:
+        retry, self._updates_retry = self._updates_retry, None
+        if retry is not None and not retry.done():
+            retry.cancel()
+            try:
+                await retry
+            except asyncio.CancelledError:
+                pass
         if self.update_manager:
             await self.update_manager.stop_auto_check()
         self._mark("update_checks", OFF)
-
-    def _cloud_command_handler(self):
-        """The running cloud agent's command handler, the one that runs
-        cloud-triggered updates; None with no agent."""
-        return getattr(self.cloud_agent, "_command_handler", None)
 
     async def _start_cloud_agent(self) -> bool:
         """Start the cloud agent from the pairing this system holds
