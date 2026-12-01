@@ -61,6 +61,7 @@ from openavc.core.device_traffic import (
     record_traffic,
 )
 from openavc.core.supervision import Fault, Schedule, Supervisor
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport, env_proxy_for, environment_has_proxy
 from openavc.transport.http_line import HttpLine, body_parts, read_http_line, rooted
@@ -555,8 +556,8 @@ class SSEEventStream:
         # the log at the retry cadence.
         self._warned = False
         self._retry = Supervisor(STREAM_RECONNECT)
-        self._task: asyncio.Task | None = asyncio.get_running_loop().create_task(
-            self._run()
+        self._task: asyncio.Task | None = in_background(
+            self._run(), log, "Event stream: its loop stopped",
         )
 
     async def close(self) -> None:

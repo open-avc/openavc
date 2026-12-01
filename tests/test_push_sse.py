@@ -1153,3 +1153,24 @@ async def test_e2e_session_driver_registers_and_syncs_from_auto_sim():
     finally:
         await drv.disconnect()
         await sim.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_stream_whose_loop_ends_on_an_error_is_logged(http_transport, monkeypatch, caplog):
+    """Nothing awaits the stream's loop: an end nobody expected is logged
+    with its traceback rather than lost."""
+    from openavc.transport.http_client import SSEEventStream
+
+    boom = RuntimeError("acme stream broke")
+
+    async def broken(self):
+        raise boom
+
+    monkeypatch.setattr(SSEEventStream, "_run", broken)
+    stream = http_transport.open_event_stream("/api/events", lambda d: None)
+    await _wait_for(lambda: any(
+        r.name == "openavc.transport.http_client" and r.levelname == "ERROR"
+        and r.exc_info and r.exc_info[1] is boom
+        for r in caplog.records
+    ))
+    await stream.close()

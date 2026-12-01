@@ -569,3 +569,30 @@ async def test_a_launch_file_an_earlier_version_left_is_removed_at_start(
         assert [path.exists() for path in neighbours] == [True, True]
     finally:
         await eng.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_watcher_that_ends_on_an_error_is_logged(rig, monkeypatch, caplog):
+    """Nothing awaits the simulator's watcher: an end nobody expected is
+    logged with its traceback rather than lost."""
+    boom = RuntimeError("acme watcher broke")
+
+    async def broken(self):
+        raise boom
+
+    monkeypatch.setattr(simulation.SimulationManager, "_monitor_process", broken)
+    eng = await _boot(rig)
+    try:
+        await eng.simulation.start()
+        await asyncio.wait_for(_logged(caplog, boom), timeout=5)
+    finally:
+        await eng.stop()
+
+
+async def _logged(caplog, exc: BaseException) -> None:
+    while not any(
+        r.name == "openavc.core.simulation" and r.levelname == "ERROR"
+        and r.exc_info and r.exc_info[1] is exc
+        for r in caplog.records
+    ):
+        await asyncio.sleep(0.01)

@@ -80,6 +80,7 @@ from openavc.core.connection_fault import (
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, simulator_stand_in
 from openavc.drivers.transport_choice import effective_transport
 from openavc.system_config import APP_DIR, DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -770,7 +771,9 @@ class SimulationManager:
         self.engine.state.set("system.simulation_active", True, source="simulation")
         self.engine.state.set("system.simulation_ui_url", _browser_ui_path(), source="simulation")
         # Start monitoring the subprocess: if it dies externally, the run ends.
-        self._monitor_task = asyncio.ensure_future(self._monitor_process())
+        self._monitor_task = in_background(
+            self._monitor_process(), log, "Simulator: watching its process stopped",
+        )
         return result
 
     def _failed_start_reason(self, exc: BaseException) -> EndReason:
@@ -957,8 +960,9 @@ class SimulationManager:
         # pipe buffer and blocks the simulator until this loop times out (~4s).
         # stderr is drained after readiness (the loop owns it until then).
         self._drain_tasks = [
-            asyncio.ensure_future(
-                self._drain_stream(self._process.stdout, "simulator.stdout"),
+            in_background(
+                self._drain_stream(self._process.stdout, "simulator.stdout"), log,
+                "Simulator: reading its output stopped",
             ),
         ]
         await _hand_over_settings(self._process, sim_config)
@@ -977,8 +981,9 @@ class SimulationManager:
         # reads stderr, so uvicorn would eventually block when its pipe buffer
         # fills, freezing the simulator and dropping client connections.
         self._drain_tasks.append(
-            asyncio.ensure_future(
-                self._drain_stream(self._process.stderr, "simulator.stderr"),
+            in_background(
+                self._drain_stream(self._process.stderr, "simulator.stderr"), log,
+                "Simulator: reading its output stopped",
             ),
         )
 
