@@ -40,6 +40,7 @@ import {
   ACTION_SLOTS,
   REFERENCE_NOUNS,
   actionsCommandDevice,
+  bindingRefIds,
   brokenReference,
   nestedActions,
   pageExists,
@@ -49,6 +50,7 @@ import {
   type BindingRefIds,
   type BrokenReference,
 } from "./bindingActions";
+import { SUBPAGE_CONTAINER } from "../shared/pageType";
 import { isPlainObject } from "./authoredValues";
 import { BINDING_CAPABILITIES } from "./bindingCapabilities";
 import type { ElementDefaults } from "./controlMinimums";
@@ -69,9 +71,19 @@ export interface ValidationIssue {
   elementId?: string;
 }
 
+/** What to do with a sub-page a page move was pointed at. */
+const SHOW_IT_INSTEAD = "Show it in a Sub-page Container with a Show Sub-page action";
+
 /** Validate's words for a reference that is not there. Where the badge says
- *  `Page "x" not found`, this says the navigate goes to a deleted page. */
-function validateSays({ kind, id }: BrokenReference): string {
+ *  `Page "x" not found`, this says the navigate goes to a deleted page; a page
+ *  of the wrong type (a sub-page moved to, another page switched to) is said
+ *  as that. */
+function validateSays({ kind, id, wrongPageType }: BrokenReference): string {
+  if (wrongPageType) {
+    return kind === "page"
+      ? `Navigate to "${id}", which is a sub-page. ${SHOW_IT_INSTEAD}`
+      : `Show Sub-page names "${id}", which is not a sub-page`;
+  }
   return kind === "page" ? `Navigate to deleted page "${id}"` : `${REFERENCE_NOUNS[kind]} "${id}" not found`;
 }
 
@@ -111,11 +123,27 @@ function shownBinding(el: UIElement, slot: string): Record<string, unknown> | un
   return showOf(el)?.[slot] as Record<string, unknown> | undefined;
 }
 
-/** A page nav aimed at a page that is not there. */
+/** A page nav aimed at a page that is not there, or at a sub-page, which no
+ *  page move lands on. */
 function targetPageIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   const target = el.type === "page_nav" ? el.target_page : undefined;
-  if (!target || pageExists(target, refs.pageIds)) return [];
+  if (!target) return [];
+  if (refs.subpageIds.has(target)) {
+    return [{ severity: "error", message: `Target page "${target}" is a sub-page. ${SHOW_IT_INSTEAD}` }];
+  }
+  if (pageExists(target, refs.pageIds)) return [];
   return [{ severity: "error", message: `Target page "${target}" does not exist` }];
+}
+
+/** A Sub-page Container whose default is not one of the project's sub-pages:
+ *  it opens empty. */
+function defaultSubpageIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
+  const named = el.type === SUBPAGE_CONTAINER ? el.default_page : undefined;
+  if (!named || refs.subpageIds.has(named)) return [];
+  const message = refs.pageIds.has(named)
+    ? `Default sub-page "${named}" is not a sub-page`
+    : `Default sub-page "${named}" does not exist`;
+  return [{ severity: "error", message }];
 }
 
 /** A grant naming a device that is gone matches nothing at runtime, and a
@@ -290,6 +318,7 @@ function noActionIssues(el: UIElement): ControlIssue[] {
  *  function and one entry here; pages and master elements both run the list. */
 const CONTROL_CHECKS: readonly ControlCheck[] = [
   targetPageIssues,
+  defaultSubpageIssues,
   grantIssues,
   actionIssues,
   shownDeviceIssues,
@@ -403,15 +432,13 @@ function masterIssues(mel: MasterElement, refs: ProjectRefs, theme: ElementDefau
 }
 
 /** What a finding calls a step with no description, by the kind of thing the
- *  step names. A step's page move is the platform's to judge (`MissingByPlace`),
- *  so a page has no entry. */
-const UNNAMED_STEP: Record<Exclude<BrokenReference["kind"], "page">, string> = {
+ *  step names. A step's page move and its sub-page switch are the platform's
+ *  to judge (`MissingByPlace`), so a page, a sub-page and a container have no
+ *  entry; such a step is called by its action. */
+const UNNAMED_STEP: Partial<Record<BrokenReference["kind"], string>> = {
   device: "device.command",
   macro: "call macro",
 };
-
-/** What Validate calls a step that moves to a page, with no description. */
-const UNNAMED_NAVIGATE = "ui.navigate";
 
 /** The platform's missing pages (`api/pageIssues.ts`), by where each is
  *  named: a master's under its id, a macro step's under its macro's id and
@@ -455,14 +482,16 @@ function missingGroup(step: MacroStep, refs: ProjectRefs): string | null {
 /** The device or macro a step names that is not in the project: the field an
  *  action names, read as a control's action is (`brokenReference`), in the
  *  same words; and a group command's device group, which no control action
- *  names. A page is the platform's (`stepIssues`). `at` places a finding, given
- *  what to call a step with no description. */
+ *  names. A page, a sub-page and a container are the platform's
+ *  (`stepIssues`). `at` places a finding, given what to call a step with no
+ *  description. */
 function stepReferenceIssues(step: MacroStep, at: (unnamed: string) => string, refs: ProjectRefs): ValidationIssue[] {
   const group = missingGroup(step, refs);
   if (group) return [{ severity: "error", message: `Device group "${group}" not found`, location: at("group.command") }];
   const broken = brokenReference(step as unknown as Record<string, unknown>, refs);
-  if (!broken || broken.kind === "page") return [];
-  return [{ severity: "error", message: validateSays(broken), location: at(UNNAMED_STEP[broken.kind]) }];
+  const unnamed = broken ? UNNAMED_STEP[broken.kind] : undefined;
+  if (!broken || !unnamed) return [];
+  return [{ severity: "error", message: validateSays(broken), location: at(unnamed) }];
 }
 
 /** Where a step is in the project: its macro's label and id, and its path. */
@@ -472,8 +501,8 @@ interface StepPlace {
   path: string;
 }
 
-/** One macro step: what it names that is not there, the page it moves to
- *  that the platform says is not there, then what the platform said about its
+/** One macro step: what it names that is not there, the page it moves to or
+ *  the sub-page switch the platform says cannot work, then what the platform said about its
  *  command, then what its Skip If, or a Conditional's or Wait Until's
  *  condition, compares with that the project does not define. */
 function stepIssues(step: MacroStep, place: StepPlace, refs: ProjectRefs, missing: MissingByPlace): ValidationIssue[] {
@@ -482,7 +511,7 @@ function stepIssues(step: MacroStep, place: StepPlace, refs: ProjectRefs, missin
   const conditions = [step.skip_if, step.condition].filter(isPlainObject) as ConditionRead[];
   return [
     ...stepReferenceIssues(step, at, refs),
-    ...said(missing.steps, stepKey(place.macro, place.path), at(UNNAMED_NAVIGATE)),
+    ...said(missing.steps, stepKey(place.macro, place.path), at(step.action)),
     ...commandSaid.map((message): ValidationIssue => ({ severity: "error", message, location: at(step.action) })),
     ...conditionValueIssues(conditions, at(step.action), refs),
   ];
@@ -545,9 +574,7 @@ export function validateProject(
   missing: readonly MissingPage[] = [],
 ): ValidationIssue[] {
   const refs: ProjectRefs = {
-    pageIds: new Set(project.ui.pages.map((p) => p.id)),
-    deviceIds: new Set(project.devices.map((d) => d.id)),
-    macroIds: new Set(project.macros.map((m) => m.id)),
+    ...bindingRefIds(project),
     groupIds: new Set((project.device_groups ?? []).map((g) => g.id)),
     variableIds: new Set((project.variables ?? []).map((v) => v.id)),
     commandIssues,

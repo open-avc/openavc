@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
   MousePointerClick, SlidersHorizontal, ChevronDown, TextCursorInput,
   Type, Circle, Image, Square, ArrowRight, Camera, Gauge, BarChart3,
-  SlidersVertical, Group, Clock, Grid3X3, LayoutGrid, List, Puzzle,
+  SlidersVertical, Group, Clock, Grid3X3, LayoutGrid, List, Puzzle, PictureInPicture2,
   Search, Lock, Unlock, Eye, EyeOff, ChevronUp, ChevronDown as ChDown, ChevronRight,
   Star, Layers, Code,
 } from "lucide-react";
@@ -20,6 +20,7 @@ const ICONS: Record<string, React.ReactNode> = {
   status_led: <Circle size={12} />,
   image: <Image size={12} />,
   page_nav: <ArrowRight size={12} />,
+  subpage_container: <PictureInPicture2 size={12} />,
   camera_preset: <Camera size={12} />,
   gauge: <Gauge size={12} />,
   level_meter: <BarChart3 size={12} />,

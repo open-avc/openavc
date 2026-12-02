@@ -105,7 +105,8 @@ export interface MacroStep {
   macro?: string;
   event?: string;
   payload?: Record<string, unknown>;
-  page?: string; // ui.navigate: target page id, or "$back" / "$dismiss"
+  page?: string; // ui.navigate: target page id, or "$back" / "$dismiss"; ui.subpage: the sub-page to show
+  container?: string; // ui.subpage: the Sub-page Container that shows it
 
   // help.request ("Ask for help") — every field optional. `message` resolves
   // $var. / $trigger. references INSIDE the sentence, unlike other step
@@ -313,6 +314,11 @@ export interface UIElement {
   grant?: ElementGrant;
   parent?: string | null;
   aspect_lock?: number | null;
+  /** Sub-page Container: the sub-page it opens on (none: an empty box until
+   *  it is switched), and how that sub-page takes the box, one of
+   *  `PROJECT_VALUES.UIElement.subpage_fit`'s words. */
+  default_page?: string | null;
+  subpage_fit?: string | null;
   css_class?: string | null;
   /** A word this control passes to whatever it runs, read in a macro as
    *  $trigger.tag, so one macro can serve a whole array of controls. */

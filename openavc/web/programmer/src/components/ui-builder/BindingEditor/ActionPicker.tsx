@@ -10,6 +10,8 @@ import {
   deviceOptions,
   macroOptions,
   pageGroups,
+  subpageContainerGroups,
+  subpageOptions,
   NAVIGATE_SPECIAL_GROUP,
 } from "../../shared/pickerOptions";
 import { connectedDot } from "../../shared/ConnectedDot";
@@ -48,12 +50,14 @@ interface ActionPickerProps {
 // A control surface writes "navigate", because it moves its own deck's pages by
 // index rather than a panel page, and its plugin is what interprets it.
 // navigateOptions is what tells the two apart here: a surface always supplies
-// its own target list, a panel never does.
+// its own target list, a panel never does. Show Sub-page is a panel's only: it
+// names a Sub-page Container, which a control surface has none of.
 const ACTION_TYPES = (navigateAction: string, variablesOnly?: boolean) => [
   { value: "macro", label: "Run Macro" },
   { value: "device.command", label: "Device Command" },
   { value: "state.set", label: variablesOnly ? "Set Variable" : "Set Variable or Control" },
   { value: navigateAction, label: "Navigate Page" },
+  ...(navigateAction === "ui.navigate" ? [{ value: "ui.subpage", label: "Show Sub-page" }] : []),
   { value: "script.call", label: "Script Function" },
   { value: "event.emit", label: "Emit Event" },
 ];
@@ -124,6 +128,9 @@ export function ActionPicker({ value, project, onChange, forChangeBinding, allow
           navigateOptions={navigateOptions}
           navigateAction={navigateAction}
         />
+      )}
+      {actionType === "ui.subpage" && (
+        <SubpageConfig value={value} project={project} onChange={onChange} />
       )}
       {actionType === "script.call" && (
         <ScriptCallConfig value={value} onChange={onChange} eventTokens={eventTokens} />
@@ -566,6 +573,45 @@ function NavigateConfig({
         searchPlaceholder="Search pages..."
       />
     </div>
+  );
+}
+
+/** Which Sub-page Container to switch, and the sub-page it shows. Picking one
+ *  keeps the other, since the action runs only with both. */
+function SubpageConfig({
+  value,
+  project,
+  onChange,
+}: {
+  value: Record<string, unknown> | null;
+  project: ProjectConfig;
+  onChange: (v: Record<string, unknown>) => void;
+}) {
+  const chosen = { container: value?.container, page: value?.page };
+  const pick = (field: "container" | "page") => (id: string) => onChange({ action: "ui.subpage", ...chosen, [field]: id });
+  return (
+    <>
+      <div>
+        <label style={labelStyle}>Container</label>
+        <SearchableSelect
+          value={String(chosen.container || "")}
+          onChange={pick("container")}
+          groups={subpageContainerGroups(project.ui.pages, project.ui.master_elements)}
+          placeholder="Select container..."
+          searchPlaceholder="Search containers..."
+        />
+      </div>
+      <div>
+        <label style={labelStyle}>Sub-page</label>
+        <SearchableSelect
+          value={String(chosen.page || "")}
+          onChange={pick("page")}
+          options={subpageOptions(project.ui.pages)}
+          placeholder="Select sub-page..."
+          searchPlaceholder="Search sub-pages..."
+        />
+      </div>
+    </>
   );
 }
 

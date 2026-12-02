@@ -8,6 +8,7 @@ import {
   slotActions,
   type BindingRefIds,
 } from "./uiBuilderHelpers";
+import { bindingRefIds } from "./bindingActions";
 import type { ProjectConfig, UIElement } from "../../api/types";
 
 // The binding card's Broken and Incomplete badges, the "does this control reach
@@ -19,7 +20,9 @@ import type { ProjectConfig, UIElement } from "../../api/types";
 const IDS: BindingRefIds = {
   deviceIds: new Set(["amp"]),
   macroIds: new Set(["all_on"]),
-  pageIds: new Set(["main"]),
+  pageIds: new Set(["main", "media_sub"]),
+  subpageIds: new Set(["media_sub"]),
+  containerIds: new Set(["source_box"]),
 };
 
 describe("slotActions", () => {
@@ -241,5 +244,65 @@ describe("elementCommandActions and projectCommandActions: what the platform is 
   it("asks nothing of a project with no pages, masters or macros", () => {
     expect(projectCommandActions({} as ProjectConfig)).toEqual([]);
     expect(projectCommandActions({ ui: {}, macros: [{ id: "m", name: "M" }] } as unknown as ProjectConfig)).toEqual([]);
+  });
+});
+
+describe("a sub-page, in a page move and in a switch", () => {
+  const show = (container?: string, page?: string) => actionDanglingRef({ action: "ui.subpage", container, page }, IDS);
+
+  it("is no page a move lands on, and the badge says so", () => {
+    expect(actionDanglingRef({ action: "ui.navigate", page: "media_sub" }, IDS)).toBe('Page "media_sub" is a sub-page');
+    const map = { action: "value_map", map: { a: { action: "ui.navigate", page: "media_sub" } } };
+    expect(actionDanglingRef(map, IDS)).toBe('Page "media_sub" is a sub-page');
+  });
+
+  it("is what a switch shows, in a Sub-page Container: the container is checked first", () => {
+    expect(show("source_box", "media_sub")).toBeNull();
+    expect(show("ghost_box", "media_sub")).toBe('Sub-page Container "ghost_box" not found');
+    expect(show("ghost_box", "ghost")).toBe('Sub-page Container "ghost_box" not found');
+    expect(show("source_box", "ghost")).toBe('Sub-page "ghost" not found');
+    expect(show("source_box", "main")).toBe('Page "main" is not a sub-page');
+  });
+
+  it("is not asked of a switch's field that is not filled in, nor of the panel's own moves", () => {
+    expect(show()).toBeNull();
+    expect(show("source_box")).toBeNull();
+    expect(show(undefined, "media_sub")).toBeNull();
+    expect(show("source_box", "$back")).toBe('Sub-page "$back" not found');
+  });
+
+  it("leaves a switch Incomplete until it has both its container and its sub-page", () => {
+    expect(actionIncompleteCheck({ action: "ui.subpage", container: "source_box", page: "media_sub" })).toBe(false);
+    expect(actionIncompleteCheck({ action: "ui.subpage", container: "source_box" })).toBe(true);
+    expect(actionIncompleteCheck({ action: "ui.subpage", page: "media_sub" })).toBe(true);
+    expect(actionIncompleteCheck({ action: "ui.subpage", container: "", page: "media_sub" })).toBe(true);
+  });
+});
+
+describe("bindingRefIds", () => {
+  it("lists the sub-pages among the pages, and the containers on the pages and among the masters", () => {
+    const project = {
+      devices: [{ id: "amp" }],
+      macros: [{ id: "all_on" }],
+      ui: {
+        pages: [
+          { id: "main", elements: [{ id: "source_box", type: "subpage_container" }, { id: "b", type: "button" }] },
+          { id: "media_sub", page_type: "subpage", elements: [{ id: "inner_box", type: "subpage_container" }] },
+          { id: "bare" },
+        ],
+        master_elements: [{ id: "status_box", type: "subpage_container" }, { id: "logo", type: "image" }],
+      },
+    } as unknown as ProjectConfig;
+    const ids = bindingRefIds(project);
+    expect([...ids.deviceIds]).toEqual(["amp"]);
+    expect([...ids.macroIds]).toEqual(["all_on"]);
+    expect([...ids.pageIds]).toEqual(["main", "media_sub", "bare"]);
+    expect([...ids.subpageIds]).toEqual(["media_sub"]);
+    expect([...ids.containerIds]).toEqual(["source_box", "inner_box", "status_box"]);
+  });
+
+  it("reads a project with no master elements", () => {
+    const project = { devices: [], macros: [], ui: { pages: [{ id: "main", elements: [] }] } } as unknown as ProjectConfig;
+    expect([...bindingRefIds(project).containerIds]).toEqual([]);
   });
 });

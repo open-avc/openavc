@@ -168,6 +168,7 @@ const NON_PARAM_MACRO_ACTIONS = new Set([
   "conditional",
   "wait_until",
   "ui.navigate",
+  "ui.subpage",
 ]);
 
 /**

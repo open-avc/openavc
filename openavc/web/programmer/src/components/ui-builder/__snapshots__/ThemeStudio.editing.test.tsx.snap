@@ -533,6 +533,31 @@ exports[`the Elements section > lists the element types in order, each with its 
     "controls": [
       [
         "Background",
+        "Shows where the sub-page has no background of its own",
+      ],
+      [
+        "",
+        "Inherits the theme default: pick or type a color to set one",
+      ],
+      [
+        "Border Color",
+        "",
+      ],
+      [
+        "",
+        "Inherits the theme default: pick or type a color to set one",
+      ],
+      [
+        "Border Width (px)",
+        "",
+      ],
+    ],
+    "name": "Sub-page Container",
+  },
+  {
+    "controls": [
+      [
+        "Background",
         "",
       ],
       [

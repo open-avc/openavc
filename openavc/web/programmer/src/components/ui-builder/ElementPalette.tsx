@@ -19,6 +19,7 @@ import {
   Grid3X3,
   LayoutGrid,
   List,
+  PictureInPicture2,
   Puzzle,
   Code,
 } from "lucide-react";
@@ -44,6 +45,7 @@ const ICONS: Record<string, React.ReactNode> = {
   matrix: <LayoutGrid size={16} />,
   list: <List size={16} />,
   page_nav: <ArrowRight size={16} />,
+  subpage_container: <PictureInPicture2 size={16} />,
   camera_preset: <Camera size={16} />,
   custom: <Code size={16} />,
 };

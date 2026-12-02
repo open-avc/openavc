@@ -97,6 +97,7 @@ export const MISSING_FIELD_LABELS: Record<string, Record<string, string>> = {
   conditional: { condition: "If" },
   wait_until: { condition: "Wait until", timeout: "Timeout" },
   "ui.navigate": { page: "Page" },
+  "ui.subpage": { container: "Container", page: "Sub-page" },
   schedule: { cron: "Schedule" },
   state_change: { state_key: "When" },
   event: { event_pattern: "Event" },

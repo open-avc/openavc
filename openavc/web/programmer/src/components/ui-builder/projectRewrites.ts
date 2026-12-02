@@ -10,7 +10,10 @@
  * `$ui.<id>.` value reference by any other text field in bindings and a step's
  * params, by a step's value, and by a condition's value in a step or a
  * trigger and a trigger's own value; and its panel events (`ui.<event>.<id>`) by a
- * trigger's event pattern. Each holder's list is one function here
+ * trigger's event pattern. A Sub-page Container's id is held, besides, by the
+ * `container` of each Show Sub-page action and macro step that switches it
+ * (`renamedSwitch`), in a control's bindings and a matrix row's own route.
+ * Each holder's list is one function here
  * (`renamedElement`, `renamedStep`, `renamedTrigger`, `renamedVariable`,
  * `renamedInLayout`), so a new place a key can sit is one line in its holder's
  * function.
@@ -21,11 +24,15 @@
  * matrix row's own route: the places the page review walks), takes it out of
  * each master's page list, drops the macro steps that move to it, and drops
  * the trigger conditions that matched on it being the current page
- * (`removePageAndScrubRefs`); `removePageFromGroups` takes it out of each page
- * group, and `settingsWithoutPage` gives the idle page it was to the page that
- * stands in for it, the first regular page left. The AI's page delete is
- * `scrub_page_references` in openavc/cloud/tools/ui_rewrites.py, and leaves
- * the same project.
+ * (`removePageAndScrubRefs`). A sub-page deleted empties the default of each
+ * Sub-page Container that opened on it and takes the Show Sub-page actions
+ * and steps that show it; and any page takes the Sub-page Containers it held
+ * with it, so a Show Sub-page that switched one of them goes too (`Gone` is
+ * the page and those containers together). `removePageFromGroups` takes the
+ * page out of each page group, and `settingsWithoutPage` gives the idle page
+ * it was to the page that stands in for it, the first regular page left. The
+ * AI's page delete is `scrub_page_references` in
+ * openavc/cloud/tools/ui_rewrites.py, and leaves the same project.
  *
  * Every array and object nothing in it changed comes back as it was
  * (`mapPreserve`, `filterPreserve`, `withField`): the IDE's undo history
@@ -48,7 +55,7 @@ import type {
   VariableConfig,
 } from "../../api/types";
 import { ELEMENT_ID_RULE } from "../../api/projectValues.gen";
-import { isRegularPage } from "../shared/pageType";
+import { SUBPAGE_CONTAINER, isDestination, isRegularPage } from "../shared/pageType";
 import { isPlainObject, own } from "./authoredValues";
 import { NESTED_ACTION_FIELDS } from "./bindingActions";
 import { isElementId } from "./elementId";
@@ -102,13 +109,21 @@ function renamedStateKey<V>(value: V, { oldId, newId }: IdRename): V {
  *  step's params. */
 const STATE_KEY_FIELDS = new Set(["key", "state_key", "source_key"]);
 
-/** Any JSON-shaped value with its state-key fields renamed, walked to the
- *  bottom: a key field holding something other than text is walked into. */
+/** A Show Sub-page action or step that switches the renamed control, under
+ *  its new id; anything else as it was. A switch names its container by id,
+ *  where everything else here names a control by its state keys. */
+function renamedSwitch<T extends { action?: unknown; container?: unknown }>(holder: T, { oldId, newId }: IdRename): T {
+  return holder.action === "ui.subpage" && holder.container === oldId ? { ...holder, container: newId } : holder;
+}
+
+/** Any JSON-shaped value with its state-key fields renamed, and the container
+ *  of each Show Sub-page action in it, walked to the bottom: a key field
+ *  holding something other than text is walked into. */
 function renamedRefsDeep(value: unknown, rename: IdRename): unknown {
   if (Array.isArray(value)) return mapPreserve(value, (v) => renamedRefsDeep(v, rename));
   if (!value || typeof value !== "object") return value;
-  const fields = value as Record<string, unknown>;
-  let changed = false;
+  const fields = renamedSwitch(value as Record<string, unknown>, rename);
+  let changed = fields !== value;
   const next: Record<string, unknown> = {};
   for (const [field, before] of Object.entries(fields)) {
     const after = renamedField(field, before, rename);
@@ -138,14 +153,16 @@ export function rewriteElement(el: UIElement, oldId: string, newId: string): UIE
 }
 
 /** The element under its new id, wherever it holds the old one: its own id,
- *  its `parent` (a child of a renamed container), its bindings' keys and the
- *  untyped `visibility` field. */
+ *  its `parent` (a child of a renamed container), its bindings' keys, a
+ *  matrix's rows (each may keep a route of its own actions) and the untyped
+ *  `visibility` field. */
 function renamedElement(el: UIElement, rename: IdRename): UIElement {
   const { oldId, newId } = rename;
   let next = el.id === oldId ? { ...el, id: newId } : el;
   if (next.parent === oldId) next = { ...next, parent: newId };
   next = withField(next, "bindings", (b) => renamedRefsDeep(b, rename) as UIElement["bindings"]);
-  const record = next as unknown as Record<string, unknown>;
+  let record = next as unknown as Record<string, unknown>;
+  record = withField(record, "matrix_config", (config) => renamedRefsDeep(config, rename));
   return withField(record, "visibility", (v) => renamedRefsDeep(v, rename)) as unknown as UIElement;
 }
 
@@ -156,12 +173,13 @@ function renamedCondition<C extends { key?: string; value?: unknown }>(c: C, ren
 }
 
 /** A macro step with its keys renamed: its own key, its params, its condition
- *  and skip guard, and every step in its branches. */
+ *  and skip guard, and every step in its branches; and the container a Show
+ *  Sub-page step switches. */
 function renamedStep(step: MacroStep, rename: IdRename): MacroStep {
   const key = (k: string) => renamedStateKey(k, rename);
   const guard = (c: StepCondition) => renamedCondition(c, rename);
   const branch = (steps: MacroStep[]) => mapPreserve(steps, (s) => renamedStep(s, rename));
-  let next = withField(step, "key", key);
+  let next = withField(renamedSwitch(step, rename), "key", key);
   next = withField(next, "value", (v) => renamedValueRef(v, rename));
   next = withField(next, "params", (p) => renamedRefsDeep(p, rename) as Record<string, unknown>);
   next = withField(next, "condition", guard);
@@ -266,7 +284,8 @@ export function validateElementId(
 /**
  * Rename an element across the entire project, rewriting every reference
  * in element bindings, visibility conditions, master elements, macro steps,
- * trigger conditions, and variable source_keys. Scripts are NOT
+ * trigger conditions, and variable source_keys, and the container of every
+ * Show Sub-page action and step that switches it. Scripts are NOT
  * auto-rewritten: their source is not read here, so every script with a file
  * is returned in `scriptsToReview` for the caller to warn about.
  */
@@ -291,51 +310,68 @@ export function renameElement(
 
 // --- Deleting a page ---
 
-/** Whether an action is a move to the page being deleted. */
-function isMoveTo(action: unknown, pageId: string): boolean {
+/** What a page delete took: the page, and the Sub-page Containers it held. */
+interface Gone {
+  pageId: string;
+  containers: ReadonlySet<string>;
+}
+
+/** The page being deleted and the Sub-page Containers on it, read while it is
+ *  still among `pages`: a switch that names a container the project never had
+ *  is not this delete's to take. */
+function goneWith(pages: UIPage[], pageId: string): Gone {
+  const held = pages.filter((p) => p.id === pageId).flatMap((p) => p.elements);
+  return { pageId, containers: new Set(held.filter((el) => el.type === SUBPAGE_CONTAINER).map((el) => el.id)) };
+}
+
+/** Whether an action or a step is dead once the page is gone: a move to it,
+ *  or a sub-page switch that shows it or switches a container it held. */
+function isMoveTo(action: unknown, gone: Gone): boolean {
   if (!action || typeof action !== "object") return false;
   const a = action as Record<string, unknown>;
-  return a.action === "ui.navigate" && a.page === pageId;
+  if (a.action === "ui.navigate") return a.page === gone.pageId;
+  if (a.action !== "ui.subpage") return false;
+  return a.page === gone.pageId || (typeof a.container === "string" && gone.containers.has(a.container));
 }
 
 /** A list of actions without its moves to the deleted page, and what each one
  *  left carries cleaned the same way: the same list when nothing changed.
  *  Whatever is not an action is kept. */
-function actionsWithoutMoves(actions: unknown[], pageId: string): unknown[] {
-  const kept = filterPreserve(actions, (a) => !isMoveTo(a, pageId));
-  return mapPreserve(kept, (a) => actionWithoutMoves(a, pageId));
+function actionsWithoutMoves(actions: unknown[], gone: Gone): unknown[] {
+  const kept = filterPreserve(actions, (a) => !isMoveTo(a, gone));
+  return mapPreserve(kept, (a) => actionWithoutMoves(a, gone));
 }
 
 /** An action that is not itself a move to the deleted page, with the moves
  *  dropped from what it carries: its off and long press actions (each removed
  *  when it was one) and a value_map's options (an option that was one is
  *  removed). The same action when it carried none. */
-function actionWithoutMoves(action: unknown, pageId: string): unknown {
+function actionWithoutMoves(action: unknown, gone: Gone): unknown {
   if (!isPlainObject(action)) return action;
   let next = action;
   for (const field of NESTED_ACTION_FIELDS) {
     const carried = own(next, field);
     if (carried === undefined) continue;
-    if (isMoveTo(carried, pageId)) {
+    if (isMoveTo(carried, gone)) {
       next = { ...next };
       delete next[field];
     } else {
-      next = withField(next, field, (c) => actionWithoutMoves(c, pageId));
+      next = withField(next, field, (c) => actionWithoutMoves(c, gone));
     }
   }
   if (next.action === "value_map" && isPlainObject(next.map)) {
-    next = withField(next, "map", (m) => mapWithoutMoves(m as Record<string, unknown>, pageId));
+    next = withField(next, "map", (m) => mapWithoutMoves(m as Record<string, unknown>, gone));
   }
   return next;
 }
 
 /** A value_map's options without those that move to the deleted page. */
-function mapWithoutMoves(map: Record<string, unknown>, pageId: string): Record<string, unknown> {
+function mapWithoutMoves(map: Record<string, unknown>, gone: Gone): Record<string, unknown> {
   let changed = false;
   const next: Record<string, unknown> = {};
   for (const [option, action] of Object.entries(map)) {
-    if (isMoveTo(action, pageId)) { changed = true; continue; }
-    const kept = actionWithoutMoves(action, pageId);
+    if (isMoveTo(action, gone)) { changed = true; continue; }
+    const kept = actionWithoutMoves(action, gone);
     if (kept !== action) changed = true;
     next[option] = kept;
   }
@@ -345,9 +381,9 @@ function mapWithoutMoves(map: Record<string, unknown>, pageId: string): Record<s
 /** One action slot without its moves to the deleted page: the same value when
  *  it held none, undefined when it held nothing else. A slot holds a list or,
  *  in an older project, one action; a list keeps whatever else it holds. */
-function slotWithoutMoves(raw: unknown, pageId: string): unknown {
-  if (!Array.isArray(raw)) return isMoveTo(raw, pageId) ? undefined : actionWithoutMoves(raw, pageId);
-  const kept = actionsWithoutMoves(raw, pageId);
+function slotWithoutMoves(raw: unknown, gone: Gone): unknown {
+  if (!Array.isArray(raw)) return isMoveTo(raw, gone) ? undefined : actionWithoutMoves(raw, gone);
+  const kept = actionsWithoutMoves(raw, gone);
   if (kept === raw) return raw;
   return kept.length > 0 ? kept : undefined;
 }
@@ -355,14 +391,14 @@ function slotWithoutMoves(raw: unknown, pageId: string): unknown {
 /** An element's `do` slots without their moves to the deleted page, every
  *  slot the map holds (the panel runs whichever interaction it is sent), a
  *  slot left empty removed. */
-function withoutMovesTo<T extends UIElement | MasterElement>(el: T, pageId: string): T {
+function withoutMovesTo<T extends UIElement | MasterElement>(el: T, gone: Gone): T {
   const bindings = el.bindings as Record<string, unknown> | undefined;
   const doMap = bindings?.do as Record<string, unknown> | undefined;
   if (!doMap || typeof doMap !== "object") return el;
   const nextDo: Record<string, unknown> = { ...doMap };
   let changed = false;
   for (const slot of Object.keys(doMap)) {
-    const kept = slotWithoutMoves(nextDo[slot], pageId);
+    const kept = slotWithoutMoves(nextDo[slot], gone);
     if (Object.is(kept, nextDo[slot])) continue;
     changed = true;
     if (kept === undefined) delete nextDo[slot];
@@ -378,48 +414,52 @@ function withoutMovesTo<T extends UIElement | MasterElement>(el: T, pageId: stri
  *  a row made to do nothing; taking the route away would hand the row to the
  *  matrix's own route instead. Only a list of rows is written; a generated
  *  axis has no route of its own. */
-function rowsWithoutMoves<T extends UIElement | MasterElement>(el: T, pageId: string): T {
+function rowsWithoutMoves<T extends UIElement | MasterElement>(el: T, gone: Gone): T {
   if (el.type !== "matrix") return el;
   const record = el as unknown as Record<string, unknown>;
   return withField(record, "matrix_config", (config) => {
     if (!isPlainObject(config) || !Array.isArray(config.destinations)) return config;
     return withField(config, "destinations", (rows) => mapPreserve(rows as unknown[], (row) => (
       isPlainObject(row) && Array.isArray(row.route)
-        ? withField(row, "route", (route) => actionsWithoutMoves(route as unknown[], pageId))
+        ? withField(row, "route", (route) => actionsWithoutMoves(route as unknown[], gone))
         : row
     )));
   }) as unknown as T;
 }
 
-/** A control with what pointed at the deleted page cleared. */
-function controlWithoutPage<T extends UIElement | MasterElement>(el: T, pageId: string): T {
-  const untargeted = el.type === "page_nav" && el.target_page === pageId
-    ? { ...el, target_page: "" }
-    : el;
-  return rowsWithoutMoves(withoutMovesTo(untargeted, pageId), pageId);
+/** A control with what pointed at the deleted page cleared: a page nav's
+ *  target, the default of a Sub-page Container that opened on it (the
+ *  container then opens empty, as one never given a default does), and its
+ *  actions. */
+function controlWithoutPage<T extends UIElement | MasterElement>(el: T, gone: Gone): T {
+  let next = el;
+  if (el.type === "page_nav" && el.target_page === gone.pageId) next = { ...next, target_page: "" };
+  if (el.type === SUBPAGE_CONTAINER && el.default_page === gone.pageId) next = { ...next, default_page: "" };
+  return rowsWithoutMoves(withoutMovesTo(next, gone), gone);
 }
 
 /** The pages without the deleted one, each control's links to it cleared.
  *  Every page and element list comes back new. */
 export function removePage(pages: UIPage[], pageId: string): UIPage[] {
+  const gone = goneWith(pages, pageId);
   return pages
     .filter((p) => p.id !== pageId)
     .map((p) => ({
       ...p,
-      elements: p.elements.map((el) => controlWithoutPage(el, pageId)),
+      elements: p.elements.map((el) => controlWithoutPage(el, gone)),
     }));
 }
 
 /** A master without the deleted page in its page list (one left with no page
  *  shows on every page, "*"), and its links to the page cleared as a
  *  control's are. */
-function masterWithoutPage(m: MasterElement, pageId: string): MasterElement {
+function masterWithoutPage(m: MasterElement, gone: Gone): MasterElement {
   let next = m;
   if (Array.isArray(m.pages)) {
-    const kept = filterPreserve(m.pages, (pid) => pid !== pageId);
+    const kept = filterPreserve(m.pages, (pid) => pid !== gone.pageId);
     if (kept !== m.pages) next = { ...m, pages: kept.length > 0 ? kept : "*" };
   }
-  return controlWithoutPage(next, pageId);
+  return controlWithoutPage(next, gone);
 }
 
 /** A trigger's conditions without those that matched on the deleted page
@@ -428,19 +468,19 @@ function conditionsWithoutPage(conditions: TriggerCondition[], pageId: string): 
   return filterPreserve(conditions, (c) => !(c.key === "system.current_page" && c.value === pageId));
 }
 
-/** Macro steps without those that move to the deleted page, their branches
- *  included. */
-function stepsWithoutPage(steps: MacroStep[], pageId: string): MacroStep[] {
-  const kept = filterPreserve(steps, (step) => !isMoveTo(step, pageId));
-  const branch = (s: MacroStep[]) => stepsWithoutPage(s, pageId);
+/** Macro steps without those that move to the deleted page, or show it or
+ *  switch a container it held, their branches included. */
+function stepsWithoutPage(steps: MacroStep[], gone: Gone): MacroStep[] {
+  const kept = filterPreserve(steps, (step) => !isMoveTo(step, gone));
+  const branch = (s: MacroStep[]) => stepsWithoutPage(s, gone);
   return mapPreserve(kept, (step) => withField(withField(step, "then_steps", branch), "else_steps", branch));
 }
 
-function macroWithoutPage(macro: MacroConfig, pageId: string): MacroConfig {
-  const next = withField(macro, "steps", (steps) => stepsWithoutPage(steps, pageId));
+function macroWithoutPage(macro: MacroConfig, gone: Gone): MacroConfig {
+  const next = withField(macro, "steps", (steps) => stepsWithoutPage(steps, gone));
   return withField(next, "triggers", (triggers) => mapPreserve(
     triggers,
-    (t) => withField(t, "conditions", (cs) => conditionsWithoutPage(cs, pageId)),
+    (t) => withField(t, "conditions", (cs) => conditionsWithoutPage(cs, gone.pageId)),
   ));
 }
 
@@ -451,9 +491,11 @@ export function removePageFromGroups(groups: PageGroup[], pageId: string): PageG
 }
 
 /** The page that stands in for one that is missing: the first regular page,
- *  else the first page (the page rules' `fallback_page`, openavc/ui/page_rules.py). */
+ *  else the first page a move can land on, so never a sub-page (the page
+ *  rules' `fallback_page`, openavc/ui/page_rules.py). */
 export function fallbackPage(pages: UIPage[]): UIPage | undefined {
-  return pages.find(isRegularPage) ?? pages[0];
+  const landable = pages.filter(isDestination);
+  return landable.find(isRegularPage) ?? landable[0];
 }
 
 /** The panel settings once the page is gone: an idle page that was the deleted
@@ -474,9 +516,10 @@ export function removePageAndScrubRefs(
   masterElements: MasterElement[];
   macros: MacroConfig[];
 } {
+  const gone = goneWith(pages, pageId);
   return {
     pages: removePage(pages, pageId),
-    masterElements: mapPreserve(masterElements, (m) => masterWithoutPage(m, pageId)),
-    macros: mapPreserve(macros, (m) => macroWithoutPage(m, pageId)),
+    masterElements: mapPreserve(masterElements, (m) => masterWithoutPage(m, gone)),
+    macros: mapPreserve(macros, (m) => macroWithoutPage(m, gone)),
   };
 }

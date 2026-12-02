@@ -559,7 +559,7 @@ export const THEME_STUDIO_NAMES = {
     button: 'Button', label: 'Label', slider: 'Slider', fader: 'Fader',
     select: 'Select', text_input: 'Text Input', status_led: 'Status LED',
     gauge: 'Gauge', level_meter: 'Level Meter', list: 'List', matrix: 'Matrix',
-    group: 'Container', image: 'Image', clock: 'Clock',
+    group: 'Container', subpage_container: 'Sub-page Container', image: 'Image', clock: 'Clock',
     page_nav: 'Page Nav', camera_preset: 'Camera Preset', keypad: 'Keypad',
 };
 

@@ -160,6 +160,14 @@ export const STEP_TYPES: StepTypeInfo[] = [
     defaults: () => ({ action: "ui.navigate", page: "" }),
   },
   {
+    action: "ui.subpage",
+    label: "Show Sub-page",
+    description: "Show a sub-page in a Sub-page Container, on every panel showing it",
+    color: "#0891b2",
+    summary: (step) => `Show ${step.page || "?"} in ${step.container || "?"}`,
+    defaults: () => ({ action: "ui.subpage", container: "", page: "" }),
+  },
+  {
     action: "help.request",
     label: "Ask for Help",
     description: "Raise a help request to whoever supports this space",
@@ -683,6 +691,14 @@ function _generateStepLines(
         );
         lines.push(
           `${indent}# (no script API for ui.navigate yet, call from a macro step instead)`
+        );
+        break;
+      case "ui.subpage":
+        lines.push(
+          `${indent}# Show sub-page '${_pyComment(step.page ?? "")}' in container '${_pyComment(step.container ?? "")}'`
+        );
+        lines.push(
+          `${indent}# (no script API for Show Sub-page, call from a macro step instead)`
         );
         break;
       case "help.request":

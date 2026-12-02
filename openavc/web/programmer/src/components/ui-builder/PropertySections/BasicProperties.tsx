@@ -20,7 +20,8 @@ import { KEYPAD_DIGITS_DEFAULT, KEYPAD_SEND_DELAY_DEFAULT_MS } from "../reviewPr
 import { HONORED_PROPERTIES } from "../../../api/uiBindingReach.gen";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
 import { SearchableSelect } from "../../shared/SearchableSelect";
-import { NAVIGATE_SPECIAL_GROUP, pageGroups } from "../../shared/pickerOptions";
+import { NAVIGATE_SPECIAL_GROUP, pageGroups, subpageOptions } from "../../shared/pickerOptions";
+import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import { CustomControlConfig } from "./CustomControlConfig";
 import { CheckboxRow, FieldHint, FieldRow, type FieldProps } from "./FieldRow";
 import { ButtonImageFields } from "./ButtonImageFields";
@@ -160,6 +161,7 @@ const TYPE_FIELDS: Record<string, (props: SectionProps) => React.JSX.Element> = 
   level_meter: LevelMeterFields,
   fader: FaderFields,
   group: GroupFields,
+  subpage_container: SubpageContainerFields,
   clock: ClockFields,
   list: ListFields,
   matrix: MatrixFields,
@@ -311,6 +313,43 @@ function PageNavFields({ element, pages, onChange }: SectionProps) {
       >
         Light up while its page is showing
       </CheckboxRow>
+    </>
+  );
+}
+
+/** How a sub-page takes its container's box, by the schema's words. */
+const SUBPAGE_FIT = PROJECT_VALUES.UIElement.subpage_fit;
+
+/** What the Fit list calls each of those words. */
+const SUBPAGE_FIT_LABELS: Record<(typeof SUBPAGE_FIT.words)[number], string> = {
+  fill: "Fill the container",
+  contain: "Keep the screen's shape",
+};
+
+/** A Sub-page Container: the sub-page it opens on, and how that sub-page
+ *  takes the box. Sub-pages only are offered; with none picked it is empty
+ *  until a Show Sub-page action shows one. */
+function SubpageContainerFields({ element, pages, onChange }: SectionProps) {
+  const fit = SUBPAGE_FIT.words.find((word) => word === element.subpage_fit) ?? SUBPAGE_FIT.otherwise;
+  return (
+    <>
+      <FieldRow label="Default Sub-page">
+        <SearchableSelect
+          value={element.default_page || ""}
+          onChange={(default_page) => onChange({ default_page })}
+          options={subpageOptions(pages)}
+          placeholder="None (starts empty)"
+          searchPlaceholder="Search sub-pages..."
+          style={{ flex: 1 }}
+        />
+      </FieldRow>
+      <FieldRow label="Fit">
+        <select value={fit} onChange={(e) => onChange({ subpage_fit: e.target.value })} style={{ flex: 1 }}>
+          {SUBPAGE_FIT.words.map((word) => (
+            <option key={word} value={word}>{SUBPAGE_FIT_LABELS[word]}</option>
+          ))}
+        </select>
+      </FieldRow>
     </>
   );
 }

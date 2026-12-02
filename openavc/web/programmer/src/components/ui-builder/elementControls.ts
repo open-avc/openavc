@@ -187,6 +187,13 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
     ],
   },
   {
+    type: "subpage_container",
+    controls: [
+      { label: "Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "Shows where the sub-page has no background of its own" },
+      ...STANDARD_BORDER_CONTROLS,
+    ],
+  },
+  {
     type: "image",
     controls: [
       { label: "Background", type: "color", source: { kind: "default", key: "bg_color" } },

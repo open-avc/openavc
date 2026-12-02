@@ -1227,6 +1227,16 @@ CASES["master_buried"] = _project(
             "custom_file": "room/index.html",
         },
         _page("quiet_page", [], [_landscape({})]),
+        # A sub-page is drawn in a Sub-page Container, which draws no master,
+        # so a control laid where the bar sits on a page buries nothing.
+        {
+            **_page(
+                "media_sub",
+                [{"id": "sub_ctl", "type": "button", "label": "S"}],
+                [_landscape({"sub_ctl": _pct_box(0, 0, 20, 12)})],
+            ),
+            "page_type": "subpage",
+        },
         # Under a master of a type the panel draws nothing for: nothing is buried.
         _page(
             "under_undrawn",
@@ -1963,6 +1973,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "nav_kid", "off_kid",                  # inside a container that answers for them
         "mode_b_lbl",                          # never on screen with the master it covers
         "hidden_ctl",                          # a custom page paints its masters on top
+        "sub_ctl",                             # on a sub-page, where no master draws
         "over_undrawn",                        # over a master the panel draws nothing for
         "p_btn_ok", "p_wall_ok",               # sized for the shape they are drawn in
         "p_led",                               # 44px of height a portrait screen has

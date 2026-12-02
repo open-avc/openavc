@@ -218,6 +218,7 @@ const project = {
 const pages = [
   { id: "main", name: "Main", elements: [] },
   { id: "settings", name: "Settings", page_type: "overlay", elements: [] },
+  { id: "media_sub", name: "Media", page_type: "subpage", elements: [] },
 ] as unknown as UIPage[];
 const macros = [{ id: "macro_1", name: "All On" }, { id: "macro_2", name: "" }];
 const placement: Placement = { x: 10, y: 20, w: 30, h: 12.5 };
@@ -420,6 +421,9 @@ const SCENARIOS: Scenario[] = [
   },
   { name: "group, bare", element: { type: "group" } },
   { name: "group, set", element: { type: "group", label: "Zone", label_position: "bottom-right" } },
+  { name: "sub-page container, bare", element: { type: "subpage_container" } },
+  { name: "sub-page container, set", element: { type: "subpage_container", default_page: "media_sub", subpage_fit: "contain" } },
+  { name: "sub-page container, a fit this version does not know", element: { type: "subpage_container", subpage_fit: "stretch" } },
   { name: "clock, bare", element: { type: "clock" } },
   { name: "clock, date", element: { type: "clock", clock_mode: "date", format: "D MMM" } },
   { name: "clock, date and time", element: { type: "clock", clock_mode: "datetime", timezone: "Europe/London" } },

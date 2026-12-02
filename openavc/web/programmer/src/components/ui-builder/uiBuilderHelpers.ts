@@ -34,6 +34,7 @@ import { CASCADE_STEP, autoPlace } from "./gestureBoxes";
 // design decision.
 import { REM_BASE_PX } from "../../api/uiMinimums.gen";
 import { PAGE_RULES } from "../../api/projectValues.gen";
+import { PAGE_TYPE_LABELS, opensOver, type PageType } from "../shared/pageType";
 
 // --- Element type palette definitions ---
 
@@ -61,6 +62,7 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = [
   { type: "matrix", label: "Matrix", category: "data", description: "Audio/video routing crosspoint grid or dropdown list" },
   { type: "list", label: "List", category: "controls", description: "Scrollable list of items (sources, presets, zones)" },
   { type: "page_nav", label: "Page Nav", category: "navigation", description: "Button that navigates to another page or overlay" },
+  { type: "subpage_container", label: "Sub-page Container", category: "navigation", description: "Shows a sub-page in its box; a Show Sub-page action switches which one" },
   { type: "camera_preset", label: "Camera Preset", category: "navigation", description: "Button to recall a PTZ camera preset position" },
   { type: "custom", label: "Custom Control", category: "display", description: "Your own HTML/CSS/JS, running in its own box on the page" },
 ];
@@ -230,12 +232,12 @@ export {
 
 export function addPage(
   pages: UIPage[],
-  pageType: "page" | "overlay" | "sidebar" = "page",
+  pageType: PageType = "page",
 ): UIPage[] {
   const ids = new Set(pages.map((p) => p.id));
   const names = new Set(pages.map((p) => p.name));
-  const prefix = pageType === "page" ? "page" : pageType;
-  const label = pageType === "page" ? "Page" : pageType === "overlay" ? "Overlay" : "Sidebar";
+  const prefix = pageType;
+  const label = PAGE_TYPE_LABELS[pageType];
   const [id, counter] = firstFree(ids, (n) => `${prefix}_${n}`);
   const [name] = firstFree(names, (n) => `${label} ${n}`, counter);
 
@@ -243,10 +245,11 @@ export function addPage(
     id,
     name,
     // An overlay is a smaller canvas, so it gets a coarser ruler -- the old
-    // 4x4 overlay grid's spacing, the same way a page gets the old 12x8's.
-    snap: pageType === "page"
-      ? { enabled: true, ...{ x: 100 / 12, y: 100 / 8 } }
-      : { enabled: true, x: 25, y: 25 },
+    // 4x4 overlay grid's spacing, the same way a page gets the old 12x8's. A
+    // sub-page is laid out on the whole canvas, as a page is.
+    snap: opensOver({ page_type: pageType })
+      ? { enabled: true, x: 25, y: 25 }
+      : { enabled: true, ...{ x: 100 / 12, y: 100 / 8 } },
     elements: [],
     layouts: [
       { id: "landscape", orientation: "landscape", primary: true, placements: {}, hidden: [] },
@@ -272,6 +275,9 @@ export function addPage(
       dismiss_on_backdrop: true,
       animation: "slide-left",
     };
+  } else if (pageType === "subpage") {
+    // Its box is the container that shows it, so it has none of its own.
+    newPage.page_type = "subpage";
   }
 
   return [...pages, newPage];

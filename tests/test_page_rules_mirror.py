@@ -32,6 +32,7 @@ import pytest
 from openavc.ui import page_rules
 from openavc.ui.page_review import RENDERED_TYPES
 from openavc.ui.page_rules import (
+    any_master_draws,
     destination_ids,
     fallback_page,
     is_navigation_word,
@@ -95,8 +96,15 @@ MASTER_TYPES = [ABSENT, None, "", "button", "custom", "hologram", "constructor",
 MASTER_PAGES = [ABSENT, None, "*", "", "home", ["home"], ["other"], [], ["other", "home"], ["*"], 5]
 MASTER_HIDDEN = [ABSENT, None, False, True, 0, 1, "", "yes"]
 
-#: The pages a master is asked about.
-MASTER_PAGE_IDS = ["home", "other"]
+#: The pages a master is asked about: two it may name, and the first again as
+#: each type a page is written with.
+MASTER_PAGES_ASKED = [
+    {"id": "home"},
+    {"id": "other"},
+    {"id": "home", "page_type": "subpage"},
+    {"id": "home", "page_type": "overlay"},
+    {"id": "home", "page_type": "sidebar"},
+]
 
 #: What a navigation target can say: the two words, other words with and
 #: without the prefix, a page id, blanks, and values that are no text.
@@ -151,12 +159,12 @@ for (const list of corpus.lists) {
 for (const page of corpus.boxed) out.boxes.push(pages.overlayBox(page));
 for (const target of corpus.targets) out.names_no_page.push(pages.namesNoPage(target));
 for (const master of corpus.masters) {
-    for (const pageId of corpus.master_page_ids) {
-        const empty = { id: pageId, elements: [] };
+    for (const asked of corpus.master_pages_asked) {
+        const empty = { ...asked, elements: [] };
         out.draws_on.push(pages.masterDrawsOn(master, empty));
         out.draws_nothing.push(pages.pageDrawsNothing(empty, [master]));
-        const plain = { id: pageId, elements: [{ id: 'l', type: 'label' }] };
-        out.runs_markup.push(pages.pageRunsAuthorMarkup({ pages: [plain], master_elements: [master] }, pageId));
+        const plain = { ...asked, elements: [{ id: 'l', type: 'label' }] };
+        out.runs_markup.push(pages.pageRunsAuthorMarkup({ pages: [plain], master_elements: [master] }, asked.id));
     }
 }
 console.log(JSON.stringify(out));
@@ -172,7 +180,7 @@ def _corpus() -> dict:
         "masters": [
             _master(t, pages, hidden) for t in MASTER_TYPES for pages in MASTER_PAGES for hidden in MASTER_HIDDEN
         ],
-        "master_page_ids": MASTER_PAGE_IDS,
+        "master_pages_asked": MASTER_PAGES_ASKED,
         "targets": TARGETS,
     }
 
@@ -255,28 +263,28 @@ def test_an_overlay_draws_in_the_box_the_rules_give_it(panel_answers: dict) -> N
         assert got == overlay_box(page), page
 
 
-def _masters_asked() -> list[tuple[dict, str]]:
-    return [(master, page_id) for master in _corpus()["masters"] for page_id in MASTER_PAGE_IDS]
+def _masters_asked() -> list[tuple[dict, dict]]:
+    return [(master, page) for master in _corpus()["masters"] for page in MASTER_PAGES_ASKED]
 
 
 def test_a_master_draws_on_the_pages_the_rules_say(panel_answers: dict) -> None:
-    for (master, page_id), got in zip(_masters_asked(), panel_answers["draws_on"], strict=True):
-        assert got is master_draws_on(master, page_id, RENDERED_TYPES), (master, page_id)
+    for (master, page), got in zip(_masters_asked(), panel_answers["draws_on"], strict=True):
+        assert got is master_draws_on(master, page, RENDERED_TYPES), (master, page)
 
 
 def test_a_page_with_nothing_of_its_own_draws_nothing_unless_a_master_draws_on_it(panel_answers: dict) -> None:
     """The empty-page notice: a page with no elements of its own says it has no
     controls yet unless a master draws on it."""
-    for (master, page_id), got in zip(_masters_asked(), panel_answers["draws_nothing"], strict=True):
-        assert got is not master_draws_on(master, page_id, RENDERED_TYPES), (master, page_id)
+    for (master, page), got in zip(_masters_asked(), panel_answers["draws_nothing"], strict=True):
+        assert got is not master_draws_on(master, page, RENDERED_TYPES), (master, page)
 
 
 def test_a_plain_page_runs_author_markup_only_under_a_custom_master_that_draws_on_it(panel_answers: dict) -> None:
     """A ui/ file changing redraws a plain page only when a custom-control
     master draws on it."""
-    for (master, page_id), got in zip(_masters_asked(), panel_answers["runs_markup"], strict=True):
-        expected = master.get("type") == "custom" and master_draws_on(master, page_id, RENDERED_TYPES)
-        assert got is expected, (master, page_id)
+    for (master, page), got in zip(_masters_asked(), panel_answers["runs_markup"], strict=True):
+        expected = master.get("type") == "custom" and master_draws_on(master, page, RENDERED_TYPES)
+        assert got is expected, (master, page)
 
 
 def test_the_corpus_reaches_every_answer(panel_answers: dict) -> None:
@@ -311,7 +319,20 @@ def test_the_corpus_reaches_every_answer(panel_answers: dict) -> None:
     ],
 )
 def test_a_master_draws_on_a_page_it_names_unhidden_and_of_a_drawn_type(master, page_id, draws) -> None:
-    assert master_draws_on(master, page_id, RENDERED_TYPES) is draws
+    assert master_draws_on(master, {"id": page_id}, RENDERED_TYPES) is draws
+
+
+@pytest.mark.parametrize("pages", ["*", ABSENT, ["home"]], ids=["every page", "blank pages", "listed"])
+def test_no_master_draws_on_a_sub_page_whatever_names_it(pages) -> None:
+    """A Sub-page Container draws a sub-page's controls and no master, so a
+    project whose only pages are sub-pages has no master on screen either."""
+    master = _master("button", pages, ABSENT)
+    sub = {"id": "home", "page_type": "subpage"}
+    assert master_draws_on(master, {"id": "home"}, RENDERED_TYPES) is True
+    assert master_draws_on(master, {"id": "home", "page_type": "overlay"}, RENDERED_TYPES) is True
+    assert master_draws_on(master, sub, RENDERED_TYPES) is False
+    assert any_master_draws([master], [sub], RENDERED_TYPES) is False
+    assert any_master_draws([master], [sub, {"id": "home"}], RENDERED_TYPES) is True
 
 
 # What the panel does not ask through pages.js yet: the rules alone.

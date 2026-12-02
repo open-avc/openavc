@@ -369,6 +369,7 @@ function buriedMastersIn(arr: Arrangement, scope: ReviewScope): ReviewFinding[] 
   }
   const drawn: DrawnPage = {
     pageId: arr.page.id,
+    pageType: arr.page.page_type,
     orientation: arr.orientation,
     boxes,
     elements: arr.byId,

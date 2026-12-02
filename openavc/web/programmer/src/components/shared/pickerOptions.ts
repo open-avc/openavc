@@ -10,7 +10,7 @@
  */
 import type { SelectOption, SelectGroup } from "./SearchableSelect";
 import { isFileCommand } from "./commandFiles";
-import { BACK, DISMISS, isRegularPage, opensOver } from "./pageType";
+import { BACK, DISMISS, SUBPAGE_CONTAINER, isRegularPage, isSubpage, opensOver } from "./pageType";
 
 /** One entry in a driver's declared command map, as `GET /api/devices/{id}`
  *  returns it. Everything is optional: a command may declare nothing but its
@@ -91,7 +91,8 @@ export function macroOptions(
 
 /**
  * A project's panel pages, split the way every page dropdown already split
- * them: ordinary pages first, then overlays and sidebars.
+ * them: ordinary pages first, then overlays and sidebars. A sub-page is in
+ * neither: no page move lands on one (`subpageOptions` lists them).
  *
  * Returns groups rather than a flat list, and omits an empty one — a heading
  * over nothing reads as a page that failed to load.
@@ -112,6 +113,41 @@ export function pageGroups(
     groups.push({ label: "Overlays / Sidebars", options: overlay.map(option) });
   }
   return groups;
+}
+
+/** A project's sub-pages, the only pages a Sub-page Container shows: what a
+ *  container's default and a Show Sub-page offer. */
+export function subpageOptions(
+  pages: { id: string; name?: string; page_type?: string }[],
+): SelectOption[] {
+  return pages.filter(isSubpage).map((p) => ({ value: p.id, label: p.name || p.id, hint: p.id }));
+}
+
+/** An element as the container picker reads it. */
+interface PickedElement {
+  id: string;
+  type: string;
+}
+
+/**
+ * A project's Sub-page Containers, under the page each is on, then the master
+ * elements'. Grouped because a container shows only where it is drawn, so
+ * where it sits is part of choosing it; a page with none has no group.
+ */
+export function subpageContainerGroups(
+  pages: { id: string; name?: string; elements?: PickedElement[] }[],
+  masters: PickedElement[] = [],
+): SelectGroup[] {
+  const held = (label: string, elements: PickedElement[] = []): SelectGroup[] => {
+    const options = elements
+      .filter((el) => el.type === SUBPAGE_CONTAINER)
+      .map((el) => ({ value: el.id, label: el.id }));
+    return options.length > 0 ? [{ label, options }] : [];
+  };
+  return [
+    ...pages.flatMap((page) => held(page.name || page.id, page.elements)),
+    ...held("Master Elements", masters),
+  ];
 }
 
 /**

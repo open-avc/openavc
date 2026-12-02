@@ -175,6 +175,9 @@ export function ButtonBindingEditor({
       if (/^\d+$/.test(p)) return `Go to page ${Number(p) + 1}`;
       return p ? `Go to ${p}` : "Incomplete";
     }
+    if (action.action === "ui.subpage") {
+      return action.container && action.page ? `Show ${action.page} in ${action.container}` : "Incomplete";
+    }
     if (action.action === "script.call") {
       if (!action.function) return "Incomplete";
       const params = action.params as Record<string, unknown> | undefined;

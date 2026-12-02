@@ -39,6 +39,7 @@ const SHAPES: Record<string, string> = {
     `"style":{"show_value":true,"show_scale":true},"bindings":{},"label":"Fader","min":0,"max":100,"step":1,` +
     `"unit":"%","scale_to_full":true,"response":"linear","orientation":"vertical"}`,
   group: BASE("group_1", "group") + `,"label":"Container","label_position":"top-left"}`,
+  subpage_container: BASE("subpage_container_1", "subpage_container") + `,"default_page":""}`,
   clock: BASE("clock_1", "clock") + `,"clock_mode":"time"}`,
   keypad: BASE("keypad_1", "keypad") +
     `,"label":"Keypad","digits":4,"auto_send":false,"keypad_style":"numeric","show_display":true}`,

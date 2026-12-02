@@ -10,6 +10,8 @@ import {
   deviceOptions,
   macroOptions,
   pageGroups,
+  subpageContainerGroups,
+  subpageOptions,
   NAVIGATE_SPECIAL_GROUP,
 } from "../shared/pickerOptions";
 import { connectedDot } from "../shared/ConnectedDot";
@@ -149,6 +151,9 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
       break;
     case "ui.navigate":
       editor = <UINavigateEditor step={step} onChange={update} />;
+      break;
+    case "ui.subpage":
+      editor = <UISubpageEditor step={step} onChange={update} />;
       break;
     case "help.request":
       editor = <AskForHelpEditor step={step} onChange={update} />;
@@ -1042,6 +1047,53 @@ function UINavigateEditor({
       </div>
       {pages.length === 0 && (
         <div style={hintStyle}>This project has no pages yet. Add pages in the UI Builder first.</div>
+      )}
+    </div>
+  );
+}
+
+/** Which Sub-page Container to switch, and the sub-page it shows. */
+function UISubpageEditor({
+  step,
+  onChange,
+}: {
+  step: MacroStep;
+  onChange: (patch: Partial<MacroStep>) => void;
+}) {
+  const pages = useProjectStore((s) => s.project?.ui?.pages) ?? [];
+  const masters = useProjectStore((s) => s.project?.ui?.master_elements) ?? [];
+  const subpages = subpageOptions(pages);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
+      <HelpText>
+        Show a sub-page in a <strong>Sub-page Container</strong>, on every panel showing that container.
+        The rest of the page stays as it is, and no panel moves to another page.
+      </HelpText>
+      <div style={rowStyle}>
+        <label style={labelStyle}>Container</label>
+        <SearchableSelect
+          value={step.container ?? ""}
+          onChange={(container) => onChange({ container })}
+          groups={subpageContainerGroups(pages, masters)}
+          placeholder="Select container..."
+          searchPlaceholder="Search containers..."
+          style={pickerStyle}
+        />
+      </div>
+      <div style={rowStyle}>
+        <label style={labelStyle}>Sub-page</label>
+        <SearchableSelect
+          value={step.page ?? ""}
+          onChange={(page) => onChange({ page })}
+          options={subpages}
+          placeholder="Select sub-page..."
+          searchPlaceholder="Search sub-pages..."
+          style={pickerStyle}
+        />
+      </div>
+      {subpages.length === 0 && (
+        <div style={hintStyle}>This project has no sub-pages yet. In the UI Builder, choose Add, then Sub-page.</div>
       )}
     </div>
   );

@@ -849,3 +849,82 @@ describe("validateProject: what the platform says the pages hold", () => {
     expect(checked(project({ pages }))).toEqual([]);
   });
 });
+
+describe("validateProject: sub-pages and the containers that show them", () => {
+  const SHOW_IT = "Show it in a Sub-page Container with a Show Sub-page action";
+  const sub = { id: "media_sub", name: "Media", page_type: "subpage", elements: [], layouts: [] };
+  const withSub = (elements: El[], masters: El[] = []) => project({
+    masters,
+    pages: [
+      {
+        id: "main", name: "Main", elements,
+        layouts: [{ id: "landscape", orientation: "landscape", primary: true, placements: placed(elements), hidden: [] }],
+      },
+      sub,
+    ],
+  });
+  const box = (id: string, default_page?: string) => ({ id, type: "subpage_container", default_page, bindings: {} });
+  const button = (press: unknown[]) => ({ id: "b1", type: "button", label: "B", bindings: { do: { press } } });
+  const show = (container: string, page: string) => ({ action: "ui.subpage", container, page });
+
+  it("says a page nav or a page move aimed at a sub-page cannot land there, and what to do instead", () => {
+    const nav = { id: "nav1", type: "page_nav", label: "Go", target_page: "media_sub", bindings: {} };
+    const b = button([{ action: "ui.navigate", page: "media_sub" }]);
+    expect(checked(withSub([nav, b]))).toEqual([
+      { severity: "error", message: `Target page "media_sub" is a sub-page. ${SHOW_IT}`, ...at("nav1") },
+      { severity: "error", message: `Navigate to "media_sub", which is a sub-page. ${SHOW_IT}`, ...at("b1", " > press") },
+    ]);
+  });
+
+  it("names a switch's container that is not one, then a page that is no sub-page", () => {
+    const b = button([
+      show("source_box", "media_sub"),
+      show("status_box", "media_sub"),
+      show("ghost_box", "media_sub"),
+      show("b1", "media_sub"),
+      show("source_box", "ghost"),
+      show("source_box", "main"),
+    ]);
+    const masters = [{ ...box("status_box"), pages: "*" }];
+    expect(checked(withSub([box("source_box", "media_sub"), b], masters))).toEqual([
+      { severity: "error", message: 'Sub-page Container "ghost_box" not found', ...at("b1", " > press") },
+      { severity: "error", message: 'Sub-page Container "b1" not found', ...at("b1", " > press") },
+      { severity: "error", message: 'Sub-page "ghost" not found', ...at("b1", " > press") },
+      { severity: "error", message: 'Show Sub-page names "main", which is not a sub-page', ...at("b1", " > press") },
+    ]);
+  });
+
+  it("names a container's default that is not a sub-page, or is not there, on a page and among the masters", () => {
+    const elements = [box("a_box", "media_sub"), box("b_box", "main"), box("c_box", "ghost"), box("d_box", ""), box("e_box")];
+    const masters = [{ ...box("m_box", "ghost"), pages: "*" }];
+    expect(checked(withSub(elements, masters))).toEqual([
+      { severity: "error", message: 'Default sub-page "main" is not a sub-page', ...at("b_box") },
+      { severity: "error", message: 'Default sub-page "ghost" does not exist', ...at("c_box") },
+      { severity: "error", message: 'Default sub-page "ghost" does not exist', location: "Master Elements > m_box", pageId: "", elementId: "m_box" },
+    ]);
+  });
+
+  it("asks a default only of a Sub-page Container", () => {
+    const b = {
+      id: "b1", type: "button", label: "B", default_page: "ghost",
+      bindings: { do: { press: [{ action: "macro", macro: "all_on" }] } },
+    };
+    expect(checked(withSub([b]))).toEqual([]);
+  });
+
+  it("judges no step's sub-page switch itself, and places what the platform says of one at its step", () => {
+    const macros = [{
+      id: "m", name: "M",
+      steps: [show("ghost_box", "ghost"), { ...show("ghost_box", "ghost"), description: "Show media" }],
+    }];
+    expect(checked(project({ macros }))).toEqual([]);
+    const missing = [
+      missingPage("the platform's sentence about the container", { macro: "m", step: "steps[0]" }),
+      missingPage("the platform's sentence about the sub-page", { macro: "m", step: "steps[1]" }),
+    ];
+    expect(checked(project({ macros }), undefined, [], missing)).toEqual([
+      { severity: "error", message: "the platform's sentence about the container", location: 'Macro "M" > ui.subpage' },
+      { severity: "error", message: "the platform's sentence about the sub-page", location: 'Macro "M" > Show media' },
+    ]);
+  });
+});

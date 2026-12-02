@@ -76,6 +76,8 @@ export const DEFAULT_ELEMENT_SIZES: Record<string, { w: number; h: number }> = {
   // other two styles (a crosspoint 4x4 needs 275x266, a list 148x168).
   matrix: { w: 33.3333, h: 37.5 },
   custom: { w: 33.3333, h: 37.5 },
+  // A part of the page given over to a sub-page: as big as a Container starts.
+  subpage_container: { w: 50, h: 50 },
 };
 
 /** Fallback size for an element type with no entry above (incl. plugins). */
@@ -202,6 +204,9 @@ const NEW_ELEMENT_FIELDS = new Map<string, () => Partial<UIElement>>([
     style: { show_value: true, show_scale: true },
   })],
   ["group", () => ({ label: "Container", label_position: "top-left" })],
+  // No label: the panel draws none on it. No default yet, so the box is empty
+  // until a sub-page is picked.
+  ["subpage_container", () => ({ default_page: "" })],
   ["clock", () => ({ clock_mode: "time" })],
   ["keypad", () => ({
     label: "Keypad",

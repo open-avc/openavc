@@ -34,6 +34,7 @@ import {
   RectangleHorizontal,
   RectangleVertical,
   Code2,
+  PictureInPicture2,
 } from "lucide-react";
 import type { MacroConfig, UIConfig, UIPage, PageGroup, SnapConfig } from "../../api/types";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -47,7 +48,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PromptDialog } from "../shared/PromptDialog";
 import { NumericInput } from "../shared/NumericInput";
 import { LAYER } from "../shared/layers";
-import { isRegularPage, pageTypeOf } from "../shared/pageType";
+import { PAGE_TYPE_LABELS, isRegularPage, pageTypeOf, type PageType } from "../shared/pageType";
 import {
   SCREEN_PRESETS,
   addPage,
@@ -268,11 +269,11 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
     setRenamingGroupName(null);
   };
 
-  const handleAddPage = (pageType: "page" | "overlay" | "sidebar" = "page") => {
+  const handleAddPage = (pageType: PageType = "page") => {
     if (!ui) return;
     const newPages = addPage(ui.pages, pageType);
     const newPageId = newPages[newPages.length - 1].id;
-    applyPageMutation(() => newPages, `Add ${pageType}`);
+    applyPageMutation(() => newPages, `Add ${PAGE_TYPE_LABELS[pageType].toLowerCase()}`);
     selectPage(newPageId);
     setShowAddMenu(false);
   };
@@ -458,7 +459,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
           // all mutations, so it stays shut there.
           if (!previewMode) setTabMenu({ x: e.clientX, y: e.clientY, pageId: page.id });
         }}
-        title={`${page.name}${isRegularPage(page) ? "" : ` (${pageTypeOf(page)})`}: ${
+        title={`${page.name}${isRegularPage(page) ? "" : ` (${PAGE_TYPE_LABELS[pageTypeOf(page)].toLowerCase()})`}: ${
           isCustomPage(page)
             ? "shows a page you wrote"
             : `${page.elements.length} element${page.elements.length !== 1 ? "s" : ""}`
@@ -476,6 +477,9 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
         )}
         {!isCustomPage(page) && pageTypeOf(page) === "sidebar" && (
           <PanelRight size={11} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+        )}
+        {!isCustomPage(page) && pageTypeOf(page) === "subpage" && (
+          <PictureInPicture2 size={11} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
         )}
         {renamingPageId === page.id ? (
           <input
@@ -697,7 +701,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
                 background: "var(--bg-hover)",
                 cursor: "pointer",
               }}
-              title="Add page, overlay, or sidebar"
+              title="Add page, overlay, sidebar, or sub-page"
             >
               <Plus size={14} />
               <span style={{ fontSize: 11 }}>Add</span>
@@ -721,9 +725,10 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
               >
                 {(
                   [
-                    { type: "page" as const, label: "Page", icon: null },
-                    { type: "overlay" as const, label: "Overlay", icon: <Layers size={12} /> },
-                    { type: "sidebar" as const, label: "Sidebar", icon: <PanelRight size={12} /> },
+                    { type: "page" as const, label: PAGE_TYPE_LABELS.page, icon: null },
+                    { type: "overlay" as const, label: PAGE_TYPE_LABELS.overlay, icon: <Layers size={12} /> },
+                    { type: "sidebar" as const, label: PAGE_TYPE_LABELS.sidebar, icon: <PanelRight size={12} /> },
+                    { type: "subpage" as const, label: PAGE_TYPE_LABELS.subpage, icon: <PictureInPicture2 size={12} /> },
                   ] as const
                 ).map((item) => (
                   <button

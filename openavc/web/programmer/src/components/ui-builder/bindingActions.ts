@@ -2,8 +2,9 @@
  * What a control's binding actions name and need, as the IDE checks them.
  *
  * The slots an element's `do` map holds actions in; what a value_map runs, as
- * the binding card reads it; the device, macro or page an action names and
- * whether it is there; the fields an action cannot run without; and the device
+ * the binding card reads it; the device, macro or page an action names (a
+ * sub-page switch's container and sub-page too) and whether it is there; the
+ * fields an action cannot run without; and the device
  * commands the platform is asked about, on controls and in macro steps. The
  * binding card's badges, the Builder's Validate, page delete and the command
  * check all read these, so a new action, or a new spelling of one, is a row
@@ -11,11 +12,12 @@
  * matrix row's own route, `rowRoutes`), which the page review walks too.
  *
  * Nothing here knows about geometry, the page review or the canvas: it reads
- * the project's types, the matrix model and the panel's navigation sentinels
- * only.
+ * the project's types, the matrix model, the page rules' page types and the
+ * panel's navigation sentinels only.
  */
 import type { MacroStep, ProjectConfig, UIElement } from "../../api/types";
 import { NAVIGATION_SENTINELS } from "../../api/uiBindingReach.gen";
+import { SUBPAGE_CONTAINER, isSubpage } from "../shared/pageType";
 import { resolveMatrixAxis, type MatrixEntry } from "./matrixModel";
 
 /** The `do.<interaction>` keys that hold action lists. Authored as arrays of
@@ -109,25 +111,58 @@ export interface BindingRefIds {
   deviceIds: ReadonlySet<string>;
   macroIds: ReadonlySet<string>;
   pageIds: ReadonlySet<string>;
+  /** The sub-pages among the pages: no page move lands on one, and a
+   *  sub-page switch shows nothing else. */
+  subpageIds: ReadonlySet<string>;
+  /** The Sub-page Containers, on the pages and among the master elements. */
+  containerIds: ReadonlySet<string>;
 }
 
-/** What an action names by id, which is also the field it is named in. */
-type ReferenceKind = "device" | "macro" | "page";
+/** What a project's actions may name, read off the project as it stands. The
+ *  binding card's badges and Validate both check against this. */
+export function bindingRefIds(project: ProjectConfig): BindingRefIds {
+  const pages = project.ui.pages;
+  const controls: UIElement[] = [...pages.flatMap((p) => p.elements ?? []), ...(project.ui.master_elements ?? [])];
+  return {
+    deviceIds: new Set(project.devices.map((d) => d.id)),
+    macroIds: new Set(project.macros.map((m) => m.id)),
+    pageIds: new Set(pages.map((p) => p.id)),
+    subpageIds: new Set(pages.filter(isSubpage).map((p) => p.id)),
+    containerIds: new Set(controls.filter((el) => el.type === SUBPAGE_CONTAINER).map((el) => el.id)),
+  };
+}
 
-/** The one id each action names: a command's device, a macro call's macro, a
- *  page move's page. A field another action carries means nothing to the
- *  runtime, so it is not read. */
-const NAMED_BY_ACTION = new Map<unknown, ReferenceKind>([
-  ["device.command", "device"],
-  ["macro", "macro"],
-  ["ui.navigate", "page"],
+/** What an action names by id. */
+type ReferenceKind = "device" | "macro" | "page" | "subpage" | "container";
+
+/** The ids each action names, in the order they are checked: a command's
+ *  device, a macro call's macro, a page move's page, a sub-page switch's
+ *  container and then its sub-page. A field another action carries means
+ *  nothing to the runtime, so it is not read. */
+const NAMED_BY_ACTION = new Map<unknown, readonly ReferenceKind[]>([
+  ["device.command", ["device"]],
+  ["macro", ["macro"]],
+  ["ui.navigate", ["page"]],
+  ["ui.subpage", ["container", "subpage"]],
 ]);
+
+/** The field each kind is named in: its own word, except a sub-page, which a
+ *  switch names in `page` as a move names its page. */
+const FIELD_OF_KIND: Record<ReferenceKind, string> = {
+  device: "device",
+  macro: "macro",
+  page: "page",
+  subpage: "page",
+  container: "container",
+};
 
 /** How the binding card names each kind in its Broken badge. */
 export const REFERENCE_NOUNS: Record<ReferenceKind, string> = {
   device: "Device",
   macro: "Macro",
   page: "Page",
+  subpage: "Sub-page",
+  container: "Sub-page Container",
 };
 
 /** Whether a page move can land: a page in the project, or a target the panel
@@ -141,31 +176,52 @@ const IDS_OF_KIND: Record<ReferenceKind, keyof BindingRefIds> = {
   device: "deviceIds",
   macro: "macroIds",
   page: "pageIds",
+  subpage: "subpageIds",
+  container: "containerIds",
 };
 
+/** Whether what an action names is there to take it. A page move lands on any
+ *  page but a sub-page; a switch shows a sub-page and nothing else. */
 function resolves(kind: ReferenceKind, id: unknown, ids: BindingRefIds): boolean {
-  if (kind === "page") return pageExists(id, ids.pageIds);
+  if (kind === "page") return pageExists(id, ids.pageIds) && !ids.subpageIds.has(id as string);
   return ids[IDS_OF_KIND[kind]].has(id as string);
 }
 
 export interface BrokenReference {
   kind: ReferenceKind;
   id: string;
+  /** The id is a page the project has, of a type the action cannot take: a
+   *  sub-page a move names, or any other page a switch names. */
+  wrongPageType?: true;
+}
+
+/** A reference that does not resolve, marked when it is a page of the wrong
+ *  type rather than one that is not there. */
+function broken(kind: ReferenceKind, id: string, ids: BindingRefIds): BrokenReference {
+  const namesPage = kind === "page" || kind === "subpage";
+  return namesPage && ids.pageIds.has(id) ? { kind, id, wrongPageType: true } : { kind, id };
+}
+
+/** The Broken badge's words for a reference. */
+function badgeSays({ kind, id, wrongPageType }: BrokenReference): string {
+  if (!wrongPageType) return `${REFERENCE_NOUNS[kind]} "${id}" not found`;
+  return kind === "page" ? `Page "${id}" is a sub-page` : `Page "${id}" is not a sub-page`;
 }
 
 /**
- * The id an action names that is not in the project, or null when its field is
- * empty or resolves. One action only: a value_map's options are each caller's to
+ * The first id an action names that is not in the project, or null when each
+ * field is empty or resolves. One action only: a value_map's options are each caller's to
  * walk, because the binding card's badge and Validate read them differently
  * (`valueMapActions`). Each caller words what it finds in its own place.
  * Validate reads a macro step through this too, since a step names its device
  * or macro in the same field an action does.
  */
 export function brokenReference(a: Record<string, unknown>, ids: BindingRefIds): BrokenReference | null {
-  const kind = NAMED_BY_ACTION.get(a.action);
-  if (!kind) return null;
-  const id = a[kind];
-  return id && !resolves(kind, id, ids) ? { kind, id: String(id) } : null;
+  for (const kind of NAMED_BY_ACTION.get(a.action) ?? []) {
+    const id = a[FIELD_OF_KIND[kind]];
+    if (id && !resolves(kind, id, ids)) return broken(kind, String(id), ids);
+  }
+  return null;
 }
 
 /** First broken reference in an action — a device/macro/page id that no
@@ -176,8 +232,8 @@ export function actionDanglingRef(
   a: Record<string, unknown>,
   ids: BindingRefIds,
 ): string | null {
-  const broken = brokenReference(a, ids);
-  if (broken) return `${REFERENCE_NOUNS[broken.kind]} "${broken.id}" not found`;
+  const found = brokenReference(a, ids);
+  if (found) return badgeSays(found);
   for (const sub of valueMapActions(a)) {
     const found = actionDanglingRef(sub, ids);
     if (found) return found;
@@ -191,6 +247,7 @@ const RUNS_ONLY_WITH = new Map<unknown, readonly string[]>([
   ["macro", ["macro"]],
   ["state.set", ["key"]],
   ["ui.navigate", ["page"]],
+  ["ui.subpage", ["container", "page"]],
   ["script.call", ["function"]],
   ["event.emit", ["event"]],
 ]);

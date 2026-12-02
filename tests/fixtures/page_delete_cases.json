@@ -1,5 +1,5 @@
 {
-  "_about": "Deleting page 'gone' from this project, and what is left. Every place a control, a master or a macro can name the page holds a move to it: each do slot, a toggle's off action, a long press action, a value_map option, a matrix row's own route, a page nav's target, a master's page list, a macro step and its branches, a trigger condition on the current page, a page group. The AI's page delete (scrub_page_references in openavc/cloud/tools/ui_rewrites.py, tests/test_ui_tools_doors_pinned.py) and the UI Builder's (removePageAndScrubRefs in projectRewrites.ts, projectRewrites.test.ts) each leave 'after'. The idle page was the page deleted, and the dialog listed first is not what takes its place: the first regular page left does, as fallback_page in openavc/ui/page_rules.py says (the AI's _idle_page_without, the Builder's settingsWithoutPage).",
+  "_about": "Deleting page 'gone' from this project, and what is left. Every place a control, a master or a macro can name the page holds a move to it: each do slot, a toggle's off action, a long press action, a value_map option, a matrix row's own route, a page nav's target, a master's page list, a macro step and its branches, a trigger condition on the current page, a page group. The AI's page delete (scrub_page_references in openavc/cloud/tools/ui_rewrites.py, tests/test_ui_tools_doors_pinned.py) and the UI Builder's (removePageAndScrubRefs in projectRewrites.ts, projectRewrites.test.ts) each leave 'after'. The idle page was the page deleted, and the dialog listed first is not what takes its place: the first regular page left does, as fallback_page in openavc/ui/page_rules.py says (the AI's _idle_page_without, the Builder's settingsWithoutPage). The page held a Sub-page Container, and a Show Sub-page that switched it goes with it, as one that shows the page does, in an action or a macro step; a Sub-page Container that opened on the page keeps an empty default, on a page and among the masters. A Show Sub-page that switches a container no page ever held stays: that one is not this delete's.",
   "page_id": "gone",
   "before": {
     "settings": {"idle_page": "gone"},
@@ -39,27 +39,50 @@
               ]
             },
             "bindings": {"do": {"route": [{"action": "ui.navigate", "page": "gone"}, {"action": "macro", "macro": "keep"}]}}
-          }
+          },
+          {
+            "id": "tabs", "type": "button",
+            "bindings": {"do": {
+              "press": [
+                {
+                  "action": "macro", "macro": "keep", "mode": "toggle",
+                  "off_action": {"action": "ui.subpage", "container": "gone_box", "page": "media_sub"},
+                  "hold_action": {"action": "ui.subpage", "container": "p1_box", "page": "gone"}
+                },
+                {"action": "ui.subpage", "container": "gone_box", "page": "media_sub"},
+                {"action": "ui.subpage", "container": "p1_box", "page": "gone"},
+                {"action": "ui.subpage", "container": "p1_box", "page": "media_sub"},
+                {"action": "ui.subpage", "container": "ghost_box", "page": "media_sub"}
+              ]
+            }}
+          },
+          {"id": "p1_box", "type": "subpage_container", "default_page": "gone"},
+          {"id": "kept_box", "type": "subpage_container", "default_page": "media_sub"}
         ]
       },
-      {"id": "gone", "name": "Gone", "elements": []}
+      {"id": "gone", "name": "Gone", "elements": [{"id": "gone_box", "type": "subpage_container", "default_page": "media_sub"}]},
+      {"id": "media_sub", "name": "Media", "page_type": "subpage", "elements": []}
     ],
     "master_elements": [
       {
         "id": "mb", "type": "button", "pages": ["p1", "gone"],
         "bindings": {"do": {"press": [{"action": "ui.navigate", "page": "gone"}, {"action": "macro", "macro": "keep"}]}}
       },
-      {"id": "mn", "type": "page_nav", "target_page": "gone", "pages": ["gone"]}
+      {"id": "mn", "type": "page_nav", "target_page": "gone", "pages": ["gone"]},
+      {"id": "mbox", "type": "subpage_container", "default_page": "gone", "pages": "*"}
     ],
     "macros": [
       {
         "id": "keep", "name": "Keep",
         "steps": [
           {"action": "ui.navigate", "page": "gone"},
+          {"action": "ui.subpage", "container": "gone_box", "page": "media_sub"},
+          {"action": "ui.subpage", "container": "p1_box", "page": "gone"},
+          {"action": "ui.subpage", "container": "p1_box", "page": "media_sub"},
           {
             "action": "conditional",
             "condition": {"key": "var.x", "operator": "eq", "value": 1},
-            "then_steps": [{"action": "ui.navigate", "page": "gone"}, {"action": "delay", "seconds": 1}],
+            "then_steps": [{"action": "ui.navigate", "page": "gone"}, {"action": "ui.subpage", "container": "gone_box", "page": "media_sub"}, {"action": "delay", "seconds": 1}],
             "else_steps": [{"action": "ui.navigate", "page": "p1"}]
           },
           {"action": "delay", "seconds": 1}
@@ -109,21 +132,36 @@
               ]
             },
             "bindings": {"do": {"route": [{"action": "macro", "macro": "keep"}]}}
-          }
+          },
+          {
+            "id": "tabs", "type": "button",
+            "bindings": {"do": {
+              "press": [
+                {"action": "macro", "macro": "keep", "mode": "toggle"},
+                {"action": "ui.subpage", "container": "p1_box", "page": "media_sub"},
+                {"action": "ui.subpage", "container": "ghost_box", "page": "media_sub"}
+              ]
+            }}
+          },
+          {"id": "p1_box", "type": "subpage_container", "default_page": ""},
+          {"id": "kept_box", "type": "subpage_container", "default_page": "media_sub"}
         ]
-      }
+      },
+      {"id": "media_sub", "name": "Media", "page_type": "subpage", "elements": []}
     ],
     "master_elements": [
       {
         "id": "mb", "type": "button", "pages": ["p1"],
         "bindings": {"do": {"press": [{"action": "macro", "macro": "keep"}]}}
       },
-      {"id": "mn", "type": "page_nav", "target_page": "", "pages": "*"}
+      {"id": "mn", "type": "page_nav", "target_page": "", "pages": "*"},
+      {"id": "mbox", "type": "subpage_container", "default_page": "", "pages": "*"}
     ],
     "macros": [
       {
         "id": "keep", "name": "Keep",
         "steps": [
+          {"action": "ui.subpage", "container": "p1_box", "page": "media_sub"},
           {
             "action": "conditional",
             "condition": {"key": "var.x", "operator": "eq", "value": 1},

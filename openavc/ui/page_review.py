@@ -1390,7 +1390,9 @@ class DrawnPage:
     nested control's is a percentage of its container, so the two are not
     comparable until one of them has been folded down. They hold only the
     controls drawn in this arrangement; ``elements`` and ``parents`` hold every
-    element on the page, by id. The Builder's twin is ``DrawnPage``.
+    element on the page, by id. ``page_type`` is the page's type as written,
+    which the page rules read: left out, a regular page. The Builder's twin is
+    ``DrawnPage``.
     """
 
     page_id: str
@@ -1398,6 +1400,7 @@ class DrawnPage:
     boxes: Mapping[str, Mapping[str, float]]
     elements: Mapping[str, Mapping[str, Any]]
     parents: Mapping[str, str | None]
+    page_type: Any = None
 
 
 @dataclass(frozen=True)
@@ -1415,11 +1418,13 @@ def _master_here(master: Any, drawn: DrawnPage) -> _MasterHere | None:
     """A master as it draws on this page, or None when it draws nothing here.
 
     Not drawing on this page (``master_draws_on``: hidden, listed for other
-    pages only, or a type the panel does not draw), with no box, or with no
-    size: each is a master the page's controls cannot be drawn over.
+    pages only, a type the panel does not draw, or the page is a sub-page),
+    with no box, or with no size: each is a master the page's controls cannot
+    be drawn over.
     """
     m = _mapping(master)
-    if not master_draws_on(m, drawn.page_id, RENDERED_TYPES):
+    page = {"id": drawn.page_id, "page_type": drawn.page_type}
+    if not master_draws_on(m, page, RENDERED_TYPES):
         return None
     box = master_box(m, drawn.orientation)
     if box is None:
@@ -3038,6 +3043,7 @@ def _buried_masters_in(
     """...and the masters under all of them, which are nobody's sibling."""
     drawn = DrawnPage(
         page_id=str(getattr(arrangement.page, "id", "?")),
+        page_type=getattr(arrangement.page, "page_type", None),
         orientation=arrangement.orientation,
         boxes={
             el_id: arrangement.absolute[el_id] for el_id in dumps if arrangement.is_drawn(el_id)

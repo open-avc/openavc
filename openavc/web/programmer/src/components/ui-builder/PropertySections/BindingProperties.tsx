@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { UIElement, ProjectConfig } from "../../../api/types";
-import { slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, elementCommandActions } from "../bindingActions";
+import { slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, bindingRefIds, elementCommandActions } from "../bindingActions";
 import { BINDING_CAPABILITIES, type BindingCapability } from "../bindingCapabilities";
 import { stateKeyDevice } from "../validateProject";
 import { commandIssues, type CommandIssues } from "../../../api/commandIssues";
@@ -69,9 +69,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   const doMap = (bindings.do || {}) as Record<string, unknown>;
   const cap: BindingCapability = BINDING_CAPABILITIES[element.type] || {};
 
-  const deviceIds = new Set(project.devices.map((d) => d.id));
-  const macroIds = new Set(project.macros.map((m) => m.id));
-  const pageIds = new Set(project.ui.pages.map((p) => p.id));
+  const refIds = bindingRefIds(project);
 
   const commit = (nextShow: Record<string, unknown>, nextDo: Record<string, unknown>) => {
     const next: Record<string, unknown> = { ...bindings };
@@ -128,7 +126,6 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   }, [commandSignature]);
 
   // --- status helpers (inline broken/incomplete badges, matching the old panel) ---
-  const refIds = { deviceIds, macroIds, pageIds };
   const actionsStatus = (raw: unknown): CardStatus | null => {
     const actions = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
     for (const a of actions as Record<string, unknown>[]) {
@@ -147,7 +144,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   const keyStatus = (binding: Record<string, unknown> | undefined): CardStatus | null => {
     const key = binding?.key as string | undefined;
     const deviceId = stateKeyDevice(key);
-    if (deviceId !== null && !deviceIds.has(deviceId)) return { kind: "broken", text: `Device "${deviceId}" not found` };
+    if (deviceId !== null && !refIds.deviceIds.has(deviceId)) return { kind: "broken", text: `Device "${deviceId}" not found` };
     // Bound to nothing. Worth saying here rather than only in Validate,
     // because this is the half-second a binding spends between "state" being
     // chosen and a key being picked -- and a control left in it goes blank on

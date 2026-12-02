@@ -9,7 +9,9 @@
  * Every Builder check of a page's type asks these: the page tabs and their
  * home marks, the page pickers, the canvas, the page's properties and the
  * page delete's stand-in. `tests/fixtures/page_type_cases.json` holds them and
- * the Python rules to the same answers.
+ * the Python rules to the same answers. What the Builder calls each type is
+ * here too (`PAGE_TYPE_LABELS`), for the Add menu, the Page Type list and a
+ * new page's name.
  *
  * The panel's own moves, `BACK` and `DISMISS`, are the page rules' too: every
  * picker that offers them and every summary that names them reads them here.
@@ -64,3 +66,11 @@ export function isDestination(page: { page_type?: unknown }): boolean {
 
 /** The element type that shows a sub-page. */
 export const SUBPAGE_CONTAINER = PAGE_RULES.subpage_container;
+
+/** What the Builder calls each page type, in the page rules' order. */
+export const PAGE_TYPE_LABELS: Record<PageType, string> = {
+  page: "Page",
+  overlay: "Overlay",
+  sidebar: "Sidebar",
+  subpage: "Sub-page",
+};

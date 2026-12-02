@@ -10369,6 +10369,192 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
 #19 input type="number" placeholder="100" min="0" step="10" value="20" :: change "7", change "" -> patch {send_throttle_ms: 7} ; patch {send_throttle_ms: undefined}"
 `;
 
+exports[`the Basic section, every element type > sub-page container, a fit this version does not know (page) 1`] = `
+"div style="display: flex; flex-direction: column; gap: var(--space-sm);"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "ID"
+    input title="Rename element (Enter to commit, Esc to cancel)" style="flex: 1 1 0%; background: var(--bg-primary); cursor: text;" value="el"
+    div data-stub="CopyButton" data-props="{\\"value\\":\\"el\\",\\"title\\":\\"Copy element ID\\"}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Type"
+    input readonly="" style="flex: 1 1 0%; opacity: 0.6; cursor: default; background: var(--bg-surface);" value="subpage_container"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Tag"
+    input placeholder="optional" style="flex: 1 1 0%;" value=""
+  div style="font-size: var(--font-size-xs, 11px); color: var(--text-muted); margin: -4px 0px 4px 0px;"
+    "A macro this control runs reads it as"
+    code
+      "$trigger.tag"
+    ", so a row of buttons can share one macro instead of needing one each."
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Default Sub-page"
+    div data-stub="SearchableSelect" data-props="{\\"value\\":\\"\\",\\"options\\":[{\\"value\\":\\"media_sub\\",\\"label\\":\\"Media\\",\\"hint\\":\\"media_sub\\"}],\\"placeholder\\":\\"None (starts empty)\\",\\"searchPlaceholder\\":\\"Search sub-pages...\\",\\"style\\":{\\"flex\\":1}}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Fit"
+    select style="flex: 1 1 0%;" value="fill"
+      option value="fill"
+        "Fill the container"
+      option value="contain"
+        "Keep the screen's shape"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "{\\"a\\":1}" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc", change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, blur -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change " new_id ", blur -> rename "new_id"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Enter -> rename "abc"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Escape -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc" -> nothing
+#1 input readonly="" value="subpage_container" :: change "" -> nothing
+#1 input readonly="" value="subpage_container" :: change "{\\"a\\":1}" -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc", change "" -> nothing
+#1 input readonly="" value="subpage_container" :: focus, blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change " new_id ", blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Enter -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Escape -> nothing
+#2 input placeholder="optional" value="" :: change "abc" -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: change "" -> nothing
+#2 input placeholder="optional" value="" :: change "{\\"a\\":1}" -> patch {tag: "{\\"a\\":1}"}
+#2 input placeholder="optional" value="" :: change "abc", change "" -> patch {tag: "abc"} ; patch {tag: undefined}
+#2 input placeholder="optional" value="" :: focus, blur -> nothing
+#2 input placeholder="optional" value="" :: focus, change " new_id ", blur -> patch {tag: " new_id "}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Enter -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Escape -> patch {tag: "abc"}
+#3 button data-emit="onChange \\"settings\\"" :: click -> patch {default_page: "settings"}
+#4 button data-emit="onChange \\"$back\\"" :: click -> patch {default_page: "$back"}
+#5 select value="fill" :: change "fill" -> patch {subpage_fit: "fill"}
+#5 select value="fill" :: change "contain" -> patch {subpage_fit: "contain"}"
+`;
+
+exports[`the Basic section, every element type > sub-page container, bare (page) 1`] = `
+"div style="display: flex; flex-direction: column; gap: var(--space-sm);"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "ID"
+    input title="Rename element (Enter to commit, Esc to cancel)" style="flex: 1 1 0%; background: var(--bg-primary); cursor: text;" value="el"
+    div data-stub="CopyButton" data-props="{\\"value\\":\\"el\\",\\"title\\":\\"Copy element ID\\"}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Type"
+    input readonly="" style="flex: 1 1 0%; opacity: 0.6; cursor: default; background: var(--bg-surface);" value="subpage_container"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Tag"
+    input placeholder="optional" style="flex: 1 1 0%;" value=""
+  div style="font-size: var(--font-size-xs, 11px); color: var(--text-muted); margin: -4px 0px 4px 0px;"
+    "A macro this control runs reads it as"
+    code
+      "$trigger.tag"
+    ", so a row of buttons can share one macro instead of needing one each."
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Default Sub-page"
+    div data-stub="SearchableSelect" data-props="{\\"value\\":\\"\\",\\"options\\":[{\\"value\\":\\"media_sub\\",\\"label\\":\\"Media\\",\\"hint\\":\\"media_sub\\"}],\\"placeholder\\":\\"None (starts empty)\\",\\"searchPlaceholder\\":\\"Search sub-pages...\\",\\"style\\":{\\"flex\\":1}}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Fit"
+    select style="flex: 1 1 0%;" value="fill"
+      option value="fill"
+        "Fill the container"
+      option value="contain"
+        "Keep the screen's shape"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "{\\"a\\":1}" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc", change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, blur -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change " new_id ", blur -> rename "new_id"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Enter -> rename "abc"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Escape -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc" -> nothing
+#1 input readonly="" value="subpage_container" :: change "" -> nothing
+#1 input readonly="" value="subpage_container" :: change "{\\"a\\":1}" -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc", change "" -> nothing
+#1 input readonly="" value="subpage_container" :: focus, blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change " new_id ", blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Enter -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Escape -> nothing
+#2 input placeholder="optional" value="" :: change "abc" -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: change "" -> nothing
+#2 input placeholder="optional" value="" :: change "{\\"a\\":1}" -> patch {tag: "{\\"a\\":1}"}
+#2 input placeholder="optional" value="" :: change "abc", change "" -> patch {tag: "abc"} ; patch {tag: undefined}
+#2 input placeholder="optional" value="" :: focus, blur -> nothing
+#2 input placeholder="optional" value="" :: focus, change " new_id ", blur -> patch {tag: " new_id "}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Enter -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Escape -> patch {tag: "abc"}
+#3 button data-emit="onChange \\"settings\\"" :: click -> patch {default_page: "settings"}
+#4 button data-emit="onChange \\"$back\\"" :: click -> patch {default_page: "$back"}
+#5 select value="fill" :: change "fill" -> patch {subpage_fit: "fill"}
+#5 select value="fill" :: change "contain" -> patch {subpage_fit: "contain"}"
+`;
+
+exports[`the Basic section, every element type > sub-page container, set (page) 1`] = `
+"div style="display: flex; flex-direction: column; gap: var(--space-sm);"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "ID"
+    input title="Rename element (Enter to commit, Esc to cancel)" style="flex: 1 1 0%; background: var(--bg-primary); cursor: text;" value="el"
+    div data-stub="CopyButton" data-props="{\\"value\\":\\"el\\",\\"title\\":\\"Copy element ID\\"}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Type"
+    input readonly="" style="flex: 1 1 0%; opacity: 0.6; cursor: default; background: var(--bg-surface);" value="subpage_container"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Tag"
+    input placeholder="optional" style="flex: 1 1 0%;" value=""
+  div style="font-size: var(--font-size-xs, 11px); color: var(--text-muted); margin: -4px 0px 4px 0px;"
+    "A macro this control runs reads it as"
+    code
+      "$trigger.tag"
+    ", so a row of buttons can share one macro instead of needing one each."
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Default Sub-page"
+    div data-stub="SearchableSelect" data-props="{\\"value\\":\\"media_sub\\",\\"options\\":[{\\"value\\":\\"media_sub\\",\\"label\\":\\"Media\\",\\"hint\\":\\"media_sub\\"}],\\"placeholder\\":\\"None (starts empty)\\",\\"searchPlaceholder\\":\\"Search sub-pages...\\",\\"style\\":{\\"flex\\":1}}"
+  div style="display: flex; align-items: center; gap: var(--space-sm);"
+    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
+      "Fit"
+    select style="flex: 1 1 0%;" value="contain"
+      option value="fill"
+        "Fill the container"
+      option value="contain"
+        "Keep the screen's shape"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "{\\"a\\":1}" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc", change "" -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, blur -> nothing
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change " new_id ", blur -> rename "new_id"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Enter -> rename "abc"
+#0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: focus, change "abc", key Escape -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc" -> nothing
+#1 input readonly="" value="subpage_container" :: change "" -> nothing
+#1 input readonly="" value="subpage_container" :: change "{\\"a\\":1}" -> nothing
+#1 input readonly="" value="subpage_container" :: change "abc", change "" -> nothing
+#1 input readonly="" value="subpage_container" :: focus, blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change " new_id ", blur -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Enter -> nothing
+#1 input readonly="" value="subpage_container" :: focus, change "abc", key Escape -> nothing
+#2 input placeholder="optional" value="" :: change "abc" -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: change "" -> nothing
+#2 input placeholder="optional" value="" :: change "{\\"a\\":1}" -> patch {tag: "{\\"a\\":1}"}
+#2 input placeholder="optional" value="" :: change "abc", change "" -> patch {tag: "abc"} ; patch {tag: undefined}
+#2 input placeholder="optional" value="" :: focus, blur -> nothing
+#2 input placeholder="optional" value="" :: focus, change " new_id ", blur -> patch {tag: " new_id "}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Enter -> patch {tag: "abc"}
+#2 input placeholder="optional" value="" :: focus, change "abc", key Escape -> patch {tag: "abc"}
+#3 button data-emit="onChange \\"settings\\"" :: click -> patch {default_page: "settings"}
+#4 button data-emit="onChange \\"$back\\"" :: click -> patch {default_page: "$back"}
+#5 select value="contain" :: change "fill" -> patch {subpage_fit: "fill"}
+#5 select value="contain" :: change "contain" -> patch {subpage_fit: "contain"}"
+`;
+
 exports[`the Basic section, every element type > text input, bare (page) 1`] = `
 "div style="display: flex; flex-direction: column; gap: var(--space-sm);"
   div style="display: flex; align-items: center; gap: var(--space-sm);"

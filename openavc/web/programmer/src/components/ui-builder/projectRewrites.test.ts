@@ -577,3 +577,126 @@ describe("removePageAndScrubRefs", () => {
     expect(left).toEqual([]);
   });
 });
+
+describe("renaming a Sub-page Container", () => {
+  const show = (container: string, pg = "media_sub") => ({ action: "ui.subpage", container, page: pg });
+  const box = el("source_box", { type: "subpage_container", default_page: "media_sub" });
+  const rename = (pages: UIPage[], masters: MasterElement[] = [], macros: MacroConfig[] = []) =>
+    renameElement(pages, masters, macros, [], [], "source_box", "main_box");
+  const switches = (controls: unknown[]) =>
+    controls.flatMap((c) => elementActions(c as UIElement)).filter(([, a]) => a.action === "ui.subpage");
+
+  it("renames it in every place a control or a master keeps a Show Sub-page", () => {
+    // elementActions is the list of places an action lives; a place added
+    // there and not to the rename fails this.
+    const keep = { action: "macro", macro: "m" };
+    const old = show("source_box");
+    const bindings = { do: {
+      press: [{ ...keep, off_action: old, hold_action: { ...keep, off_action: old } }, old],
+      change: [{ action: "value_map", map: { a: old, b: { ...keep, hold_action: old } } }],
+      anything: old,
+      route: [old, keep],
+    } };
+    const matrix_config = { sources: [{ value: 1 }], destinations: [{ value: 1, route: [old, { ...keep, off_action: old }] }, { value: 2 }] };
+    const controls = [el("tabs", { bindings }), el("mx", { type: "matrix", bindings, matrix_config })];
+    const masters = controls.map((c) => ({ ...c, id: `m_${c.id}`, pages: "*" }) as unknown as MasterElement);
+    const before = switches([...controls, ...masters]);
+    expect(before.length).toBeGreaterThan(10);
+    expect(before.every(([, a]) => a.container === "source_box")).toBe(true);
+
+    const r = rename([page("p1", [box, ...controls])], masters);
+    const after = switches([...r.pages[0].elements, ...r.master_elements]);
+    expect(after.length).toBe(before.length);
+    expect(after.map(([, a]) => a.container)).toEqual(before.map(() => "main_box"));
+    expect(r.pages[0].elements[0]).toEqual({ ...box, id: "main_box" });
+  });
+
+  it("renames it in a macro's Show Sub-page steps, branches included, and in no other step", () => {
+    const condition = { key: "var.x", operator: "truthy" };
+    const steps = [
+      show("source_box"),
+      { action: "conditional", condition, then_steps: [show("source_box"), show("other_box")], else_steps: [show("source_box")] },
+      { action: "ui.navigate", page: "source_box", container: "source_box" },
+      { action: "event.emit", event: "x", payload: { container: "source_box" } },
+    ];
+    const r = rename([page("p1", [box])], [], [macro("m", { steps })]);
+    expect(r.macros[0].steps).toEqual([
+      show("main_box"),
+      { action: "conditional", condition, then_steps: [show("main_box"), show("other_box")], else_steps: [show("main_box")] },
+      { action: "ui.navigate", page: "source_box", container: "source_box" },
+      { action: "event.emit", event: "x", payload: { container: "source_box" } },
+    ]);
+  });
+
+  it("leaves a switch of another container, and hands back what it did not change", () => {
+    const other = el("tabs", { bindings: { do: { press: [show("other_box"), { action: "macro", macro: "source_box", container: "source_box" }] } } });
+    const pages = [page("p1", [box]), page("p2", [other])];
+    const macros = [macro("m", { steps: [show("other_box")] })];
+    const r = rename(pages, [], macros);
+    expect(r.pages[1]).toBe(pages[1]);
+    expect(r.macros).toBe(macros);
+  });
+
+  it("renames a state key in a matrix row's own route, as in any other action", () => {
+    const matrix_config = { sources: [{ value: 1 }], destinations: [{ value: 1, route: [{ action: "state.set", key: "ui.btn.value", value: "$ui.btn.value" }] }] };
+    const mx = el("mx", { type: "matrix", matrix_config });
+    const r = renameElement([page("p1", [el("btn"), mx])], [], [], [], [], "btn", "go");
+    expect((r.pages[0].elements[1] as unknown as { matrix_config: unknown }).matrix_config).toEqual({
+      sources: [{ value: 1 }],
+      destinations: [{ value: 1, route: [{ action: "state.set", key: "ui.go.value", value: "$ui.go.value" }] }],
+    });
+  });
+});
+
+describe("deleting a page: sub-pages and the containers that show them", () => {
+  const show = (container: string, pg: string) => ({ action: "ui.subpage", container, page: pg });
+  const box = (id: string, default_page = "") => el(id, { type: "subpage_container", default_page });
+  const pressOf = (control: UIElement) => (control.bindings as unknown as { do: { press: unknown[] } }).do.press;
+
+  it("empties the default of a container that opened on the page, on a page and among the masters", () => {
+    const pages = [
+      page("p1", [box("a_box", "gone_sub"), box("b_box", "kept_sub"), el("b", { default_page: "gone_sub" })]),
+      page("gone_sub", [], { page_type: "subpage" }),
+    ];
+    const masters = [{ ...box("m_box", "gone_sub"), pages: "*" }] as unknown as MasterElement[];
+    const r = removePageAndScrubRefs(pages, "gone_sub", masters, []);
+    expect(r.pages[0].elements.map((e) => e.default_page)).toEqual(["", "kept_sub", "gone_sub"]);
+    expect(r.masterElements[0].default_page).toBe("");
+  });
+
+  it("drops a Show Sub-page that shows the page or switches a container the page held, and no other", () => {
+    const tabs = el("tabs", { bindings: { do: { press: [
+      show("a_box", "gone"), show("gone_box", "kept_sub"), show("a_box", "kept_sub"), show("ghost_box", "kept_sub"),
+    ] } } });
+    const pages = [page("p1", [box("a_box"), tabs]), page("gone", [box("gone_box")]), page("kept_sub", [], { page_type: "subpage" })];
+    const steps = [
+      show("gone_box", "kept_sub"),
+      show("a_box", "gone"),
+      show("ghost_box", "kept_sub"),
+      { action: "conditional", then_steps: [show("gone_box", "kept_sub")], else_steps: [show("a_box", "kept_sub")] },
+    ];
+    const r = removePageAndScrubRefs(pages, "gone", [], [macro("m", { steps })]);
+    expect(pressOf(r.pages[0].elements[1])).toEqual([show("a_box", "kept_sub"), show("ghost_box", "kept_sub")]);
+    expect(r.macros[0].steps).toEqual([
+      show("ghost_box", "kept_sub"),
+      { action: "conditional", then_steps: [], else_steps: [show("a_box", "kept_sub")] },
+    ]);
+  });
+
+  it("takes a master's container for one that stays, whatever page was deleted", () => {
+    const masters = [{ ...box("m_box"), pages: ["gone", "p1"] }] as unknown as MasterElement[];
+    const tabs = el("tabs", { bindings: { do: { press: [show("m_box", "kept_sub")] } } });
+    const pages = [page("p1", [tabs]), page("gone", [])];
+    const r = removePageAndScrubRefs(pages, "gone", masters, []);
+    expect(pressOf(r.pages[0].elements[0])).toEqual([show("m_box", "kept_sub")]);
+  });
+
+  it("never gives the idle page the deleted page was to a sub-page", () => {
+    const sub = page("media_sub", [], { page_type: "subpage" });
+    const dialog = page("dlg", [], { page_type: "overlay" });
+    const idle = (idle_page: string) => ({ idle_page }) as UISettings;
+    expect(settingsWithoutPage(idle("gone"), "gone", [sub, dialog, page("p1", [])])).toEqual(idle("p1"));
+    expect(settingsWithoutPage(idle("gone"), "gone", [sub, dialog])).toEqual(idle("dlg"));
+    expect(settingsWithoutPage(idle("gone"), "gone", [sub])).toEqual(idle(""));
+  });
+});

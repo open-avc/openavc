@@ -8,6 +8,7 @@
 
 import { PAGE_RULES } from "../../api/projectValues.gen";
 import type { MasterElement, Placement, UIElement } from "../../api/types";
+import { isSubpage } from "../shared/pageType";
 import { RENDERED_TYPES } from "./reviewBindings";
 import type { ReviewFinding } from "./reviewFinding";
 import { overlapExtent } from "./reviewGeometry";
@@ -81,14 +82,15 @@ export function masterBox(
 }
 
 /** Whether a master draws on this page: its `pages` names the page (left out,
- *  "*", the project schema's default), it is not hidden, and the panel has a
- *  renderer for its type. The page rules' `master_draws_on` (ui/page_rules.py),
- *  which the panel's own `masterDrawsOn` is held to; the review and the
- *  canvas's master hit boxes ask it. */
-export function masterDrawsOn(master: MasterElement, pageId: string): boolean {
-  if (master.hidden || !RENDERED_TYPES.has(master.type)) return false;
+ *  "*", the project schema's default), it is not hidden, the panel has a
+ *  renderer for its type, and the page is not a sub-page, which a Sub-page
+ *  Container draws with no master. The page rules' `master_draws_on`
+ *  (ui/page_rules.py), which the panel's own `masterDrawsOn` is held to; the
+ *  review and the canvas's master hit boxes ask it. */
+export function masterDrawsOn(master: MasterElement, page: { id: string; page_type?: unknown }): boolean {
+  if (master.hidden || !RENDERED_TYPES.has(master.type) || isSubpage(page)) return false;
   const pages: unknown = master.pages;
-  return pages === undefined || pages === PAGE_RULES.every_page || (Array.isArray(pages) && pages.includes(pageId));
+  return pages === undefined || pages === PAGE_RULES.every_page || (Array.isArray(pages) && pages.includes(page.id));
 }
 
 /** How widely a master draws, said the way it matters to the reader.
@@ -113,6 +115,8 @@ function masterScope(pages: string | string[]): string {
  */
 export interface DrawnPage {
   pageId: string;
+  /** The page's type as written; left out, a regular page. */
+  pageType?: unknown;
   orientation: string;
   boxes: Map<string, Placement>;
   elements: Map<string, UIElement>;
@@ -131,10 +135,11 @@ interface MasterHere {
 
 /** A master as it draws on this page, or null when it draws nothing here:
  *  not drawing on it (`masterDrawsOn`: hidden, listed for other pages only,
- *  or a type the panel does not draw), with no box, or with no size. */
+ *  a type the panel does not draw, or the page is a sub-page), with no box,
+ *  or with no size. */
 function masterHere(master: MasterElement, drawn: DrawnPage): MasterHere | null {
   const { pageId, orientation } = drawn;
-  if (!masterDrawsOn(master, pageId)) return null;
+  if (!masterDrawsOn(master, { id: pageId, page_type: drawn.pageType })) return null;
   const box = masterBox(master, orientation);
   if (!box) return null;
   const reference = referenceBox(orientation);

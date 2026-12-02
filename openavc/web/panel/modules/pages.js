@@ -24,8 +24,10 @@
  *
  * A master element draws on a page when its `pages` names the page, '*' or
  * a list of ids (left out, '*', the project schema's default), it is not
- * hidden, and its type is one the panel draws (a row in `RENDERERS`,
- * `dispatch.js`). Every reader asks `masterDrawsOn`: the page draw, the
+ * hidden, its type is one the panel draws (a row in `RENDERERS`,
+ * `dispatch.js`), and the page is not a sub-page: a Sub-page Container draws
+ * a sub-page's controls and no master, so the design canvas draws none on
+ * one either. Every reader asks `masterDrawsOn`: the page draw, the
  * empty-page notice and the ui/ file redraw, so none of them counts a master
  * nothing draws. The setup screen, the page reviews and the Builder's canvas
  * ask the page rules' `master_draws_on` and its Builder twin.
@@ -156,12 +158,13 @@ export function namesPage(master, page) {
 
 /**
  * Does this master element draw on this page: its `pages` names the page
- * (left out, '*'), it is not hidden, and the panel has a renderer for its
- * type? A type with no renderer is left out, so it is not drawn and no
- * warning is logged for it.
+ * (left out, '*'), it is not hidden, the panel has a renderer for its type,
+ * and the page is not a sub-page? A type with no renderer is left out, so it
+ * is not drawn and no warning is logged for it.
  */
 export function masterDrawsOn(master, page) {
     return !!master && !master.hidden && RENDERERS.has(master.type)
+        && !(page && isSubpage(page))
         && (master.pages === undefined || namesPage(master, page));
 }
 

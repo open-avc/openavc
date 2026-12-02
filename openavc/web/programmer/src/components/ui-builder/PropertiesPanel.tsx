@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2, Undo2, Link } from "lucide-react";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { NumericInput } from "../shared/NumericInput";
-import { isRegularPage, pageTypeOf } from "../shared/pageType";
+import { PAGE_TYPE_LABELS, isRegularPage, isSubpage, pageTypeOf } from "../shared/pageType";
 import { PAGE_RULES, PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { UIElement, UIPage, ProjectConfig, OverlayConfig, PageBackground, MasterElement } from "../../api/types";
 import { BasicProperties } from "./PropertySections/BasicProperties";
@@ -505,7 +505,9 @@ function MasterElementProperties({
     if (mode === "all") {
       onChange(masterElement.id, { pages: "*" });
     } else {
-      onChange(masterElement.id, { pages: [page.id] });
+      // The page on the canvas, unless it is a sub-page, which no master draws on.
+      const first = isSubpage(page) ? project.ui.pages.find((p) => !isSubpage(p)) ?? page : page;
+      onChange(masterElement.id, { pages: [first.id] });
     }
   };
 
@@ -644,7 +646,7 @@ function MasterElementProperties({
 
           {!isAllPages && (
             <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 4 }}>
-              {project.ui.pages.map((p) => (
+              {project.ui.pages.filter((p) => !isSubpage(p)).map((p) => (
                 <label
                   key={p.id}
                   style={{
@@ -666,7 +668,7 @@ function MasterElementProperties({
                   {p.name}
                   {!isRegularPage(p) && (
                     <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                      ({pageTypeOf(p)})
+                      ({PAGE_TYPE_LABELS[pageTypeOf(p)].toLowerCase()})
                     </span>
                   )}
                 </label>
@@ -811,6 +813,9 @@ function PageProperties({
           animation: overlay.animation ?? "slide-left",
         },
       });
+    } else if (newType === "subpage") {
+      // Its box is the container that shows it, so it keeps none of its own.
+      onChange({ page_type: "subpage", overlay: undefined });
     }
   };
 
@@ -845,7 +850,7 @@ function PageProperties({
         gap: "var(--space-sm)",
       }}
     >
-      {sectionHeader(isSidebar ? "Sidebar Properties" : isOverlay ? "Overlay Properties" : "Page Properties")}
+      {sectionHeader(`${PAGE_TYPE_LABELS[pageType]} Properties`)}
 
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
         <FieldRow label="Page Type">
@@ -854,9 +859,9 @@ function PageProperties({
             onChange={(e) => handleTypeChange(e.target.value)}
             style={{ flex: 1, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
           >
-            <option value="page">Page</option>
-            <option value="overlay">Overlay</option>
-            <option value="sidebar">Sidebar</option>
+            {PAGE_RULES.page_types.map((type) => (
+              <option key={type} value={type}>{PAGE_TYPE_LABELS[type]}</option>
+            ))}
           </select>
         </FieldRow>
 
@@ -1192,7 +1197,9 @@ function PageProperties({
       >
         {isOverlayOrSidebar
           ? `Navigate to this ${isSidebar ? "sidebar" : "overlay"} using a page_nav element with target "${page.id}", or use $back to dismiss.`
-          : "Page background is visible behind all elements. Use a gradient overlay on top of an image to keep text readable."}
+          : isSubpage(page)
+            ? "A sub-page is shown in a Sub-page Container. Pick it as a container's Default Sub-page, or show it with a Show Sub-page action. A background set here is drawn in the container."
+            : "Page background is visible behind all elements. Use a gradient overlay on top of an image to keep text readable."}
       </div>
     </div>
   );

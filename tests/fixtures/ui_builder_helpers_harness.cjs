@@ -991,6 +991,8 @@ const REF_IDS = {
   deviceIds: new Set(["proj"]),
   macroIds: new Set(["all_on"]),
   pageIds: new Set(["main"]),
+  subpageIds: new Set(),
+  containerIds: new Set(),
 };
 const statusScenario = (name, fnBody) => {
   try {

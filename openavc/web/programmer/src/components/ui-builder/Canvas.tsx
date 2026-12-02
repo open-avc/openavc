@@ -354,10 +354,10 @@ export function Canvas({
   const visibleMasters = useMemo(
     () =>
       (masterElements ?? [])
-        .filter((m) => masterDrawsOn(m, page.id))
+        .filter((m) => masterDrawsOn(m, { id: page.id, page_type: page.page_type }))
         .map((m) => ({ master: m, box: masterPlacement(m, canvasOrientation) }))
         .filter((entry): entry is { master: MasterElement; box: Placement } => !!entry.box),
-    [masterElements, page.id, canvasOrientation],
+    [masterElements, page.id, page.page_type, canvasOrientation],
   );
 
   // Elements this arrangement hides. They still get a hit-box so they can be

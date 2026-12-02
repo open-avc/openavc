@@ -1195,6 +1195,11 @@ async def test_delete_page_leaves_what_the_builder_delete_leaves():
     controls = [el for page in ui.pages for el in page.elements] + list(ui.master_elements)
     left = [
         action for el in controls for action in do_action_dicts(el.model_dump())
-        if action.get("action") == "ui.navigate" and action.get("page") == gone
+        if action.get("page") == gone or action.get("container") == "gone_box"
     ]
     assert left == []
+    switches = [
+        action for el in controls for action in do_action_dicts(el.model_dump())
+        if action.get("action") == "ui.subpage"
+    ]
+    assert [s["container"] for s in switches] == ["p1_box", "ghost_box"]

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { reviewWarningsByElement } from "./pageReview";
+import { masterDrawsOn } from "./reviewMasters";
 import type { MasterElement, UIPage } from "../../api/types";
 
 // The canvas badge is the surface this had to reach. A master is not in
@@ -55,5 +56,24 @@ describe("a control dragged onto a master element", () => {
   it("says nothing about a control beside the master rather than on it", () => {
     const warnings = reviewWarningsByElement(PAGE, "landscape", undefined, [NAV_BAR]);
     expect(warnings.has("nav_clear")).toBe(false);
+  });
+});
+
+describe("a master element and a sub-page", () => {
+  const SUB = { ...PAGE, id: "media_sub", page_type: "subpage" } as unknown as UIPage;
+
+  it("does not draw on one, whatever its pages name", () => {
+    const listed = { ...NAV_BAR, pages: ["media_sub", "main"] } as unknown as MasterElement;
+    const blank = { ...NAV_BAR, pages: undefined } as unknown as MasterElement;
+    for (const master of [NAV_BAR, listed, blank]) {
+      expect(masterDrawsOn(master, PAGE)).toBe(true);
+      expect(masterDrawsOn(master, { id: "main", page_type: "overlay" })).toBe(true);
+      expect(masterDrawsOn(master, SUB)).toBe(false);
+    }
+  });
+
+  it("so a sub-page's control laid where the master sits on a page is not badged", () => {
+    expect(reviewWarningsByElement(PAGE, "landscape", undefined, [NAV_BAR]).has("vid_wide")).toBe(true);
+    expect(reviewWarningsByElement(SUB, "landscape", undefined, [NAV_BAR]).has("vid_wide")).toBe(false);
   });
 });

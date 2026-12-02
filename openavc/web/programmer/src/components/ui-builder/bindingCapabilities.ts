@@ -83,6 +83,9 @@ export const BINDING_CAPABILITIES: Record<string, BindingCapability> = {
   page_nav: { look: "feedback" },
   // A Container's frame takes a colour or a background picture per state.
   group: { look: "feedback", lookWithoutText: true },
+  // A Sub-page Container's box takes a colour or a background picture per
+  // state, behind the sub-page it shows.
+  subpage_container: { look: "feedback", lookWithoutText: true },
   slider: {
     value: { editor: "slider", link: true },
     does: [{ interaction: "change", label: "On change", editor: "actions" }],
