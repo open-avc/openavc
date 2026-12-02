@@ -94,7 +94,7 @@ for (const { type, action, state } of corpus.toggles) {
 // The panel's press host: the light's judgment, for this control.
 for (const { action, state, wakes } of corpus.away) {
     const element = { type: 'button', wake_devices: wakes, bindings: { do: { press: [action] } } };
-    const room = new Availability({ state: () => state, editMode: () => false, elementMap: () => ({}) });
+    const room = new Availability({ state: () => state, editMode: () => false, controls: () => [], controlOf: () => undefined });
     const offline = (key) => room.readingOffline({ elementDef: element, binding: { key } });
     out.away.push(press.frameAtPress(press.pressOf(element), (key) => state[key], offline));
 }

@@ -163,6 +163,7 @@ const copies = (app, id) => app._subpages._copies(id);
 const showing = (app, id) => copies(app, id).map((copy) => copy.surface.pageId);
 const switchTo = (app, container_id, page_id) => app.handleMessage({ type: "ui.subpage", container_id, page_id });
 const boundIds = (app) => app._surfaces.everyBinding().map((b) => b.elementDef.id);
+const onScreen = (app) => app._surfaces.everyControl().map(([id]) => id);
 
 // --- What a container draws ---------------------------------------------------
 
@@ -173,7 +174,7 @@ check("initial_draw_shows_default", () => {
   assert(box.querySelector('.subpage-host [data-element-id="lbl_a"]'), "the default sub-page is not in the box");
   assert(!drawn("lbl_b"), "a sub-page nobody asked for was drawn");
   assert(showing(app, "box").join() === "sub_a", `the container shows ${showing(app, "box")}`);
-  assert("lbl_a" in app._surfaces.everyControl(), "the sub-page's control is not among the controls on screen");
+  assert(onScreen(app).includes("lbl_a"), "the sub-page's control is not among the controls on screen");
 });
 
 check("switch_frame_swaps_content", () => {
@@ -182,8 +183,8 @@ check("switch_frame_swaps_content", () => {
   assert(drawn("box").querySelector('[data-element-id="lbl_b"]'), "the sub-page switched to was not drawn");
   assert(!drawn("lbl_a"), "the sub-page switched from is still on screen");
   assert(showing(app, "box").join() === "sub_b", `the container shows ${showing(app, "box")}`);
-  const controls = app._surfaces.everyControl();
-  assert("lbl_b" in controls && !("lbl_a" in controls), "the controls on screen are not the new sub-page's");
+  const controls = onScreen(app);
+  assert(controls.includes("lbl_b") && !controls.includes("lbl_a"), "the controls on screen are not the new sub-page's");
   assert(app._surfaces.inside.length === 1, `${app._surfaces.inside.length} container surfaces after one switch`);
 });
 
@@ -389,6 +390,128 @@ check("twin_instances_live_and_switch_together", () => {
   assert(drawn("twin_b").querySelector('[data-element-id="inner"]'), "the twin lost its own container");
   app._surfaces.page.end();
   assert(copies(app, "inner").length === 0 && app._surfaces.inside.length === 0, "copies outlived the page");
+});
+
+// --- One sub-page on screen twice ----------------------------------------------
+//
+// The same sub-page in two containers is drawn twice under the same element
+// ids. What is told to a control by its id is told to each copy, and taken
+// back from each.
+
+/** A page showing one sub-page of `elements` in two containers. */
+function twins(elements) {
+  return ui([
+    page("main", [container("twin_a", "sub_twin"), container("twin_b", "sub_twin")]),
+    subpage("sub_twin", elements),
+  ]);
+}
+
+/** The two copies of a control, and a sentence saying which of them fail `holds`. */
+function bothCopies(id) {
+  const nodes = allDrawn(id);
+  assert(nodes.length === 2, `${nodes.length} copies of ${id} on screen, not 2`);
+  return {
+    nodes,
+    all: (holds, what) => {
+      const failed = nodes.map((node, i) => (holds(node) ? null : `copy ${i + 1}`)).filter(Boolean);
+      assert(failed.length === 0, `${what}: not on ${failed.join(" and ")}`);
+    },
+  };
+}
+
+check("an_override_shows_on_both_copies_and_clears_on_both", () => {
+  const look = { key: "var.zone", states: { alarm: { bg_color: "#ff0000" } } };
+  const app = panel(twins([{ id: "btn", type: "button", label: "Go", bindings: { show: { look } } }]));
+  const btn = bothCopies("btn");
+  const words = (node) => node.textContent.trim();
+  const red = (node) => /255, 0, 0|ff0000/i.test(node.style.backgroundColor);
+  app.state = { "var.zone": "alarm" };
+  app.evaluateAllBindings();
+  btn.all(red, "the look's colour");
+
+  app.state["ui.btn.bg_color"] = "blue";
+  app.state["ui.btn.label"] = "Stop";
+  app.evaluateAllBindings(["ui.btn.bg_color", "ui.btn.label"]);
+  btn.all((node) => node.style.backgroundColor === "blue", "the colour override");
+  btn.all((node) => words(node) === "Stop", "the label override");
+
+  // One override cleared: each copy gets its own words back, and its own
+  // bindings drawn again under the colour still set.
+  delete app.state["ui.btn.label"];
+  app.evaluateAllBindings(["ui.btn.label"]);
+  btn.all((node) => words(node) === "Go", "the control's own words, after the label override cleared");
+  btn.all((node) => node.style.backgroundColor === "blue", "the colour override still set, after the label override cleared");
+
+  delete app.state["ui.btn.bg_color"];
+  app.evaluateAllBindings(["ui.btn.bg_color"]);
+  btn.all(red, "the look's colour again, after the colour override cleared");
+});
+
+check("the_unavailable_marks_show_on_both_copies_and_clear_on_both", () => {
+  const look = { key: "device.amp.power", states: { on: { bg_color: "#00ff00" } } };
+  const send = { action: "device.command", device: "amp", command: "on" };
+  const app = panel(twins([
+    // Reads the device: marked while its reading cannot be trusted.
+    { id: "reads", type: "button", label: "Power", bindings: { show: { look } } },
+    // Only commands it: marked while its press cannot land.
+    { id: "sends", type: "button", label: "On", action_devices: ["amp"], bindings: { do: { press: [send] } } },
+  ]));
+  const reads = bothCopies("reads");
+  const sends = bothCopies("sends");
+  app.state = { "device.amp.presence": "offline", "device.amp.power": "on" };
+  app.evaluateAllBindings();
+  reads.all((node) => node.classList.contains("device-offline"), "the reading's mark while the device is away");
+  sends.all((node) => node.classList.contains("action-offline"), "the action's mark while the device is away");
+
+  app.state["device.amp.presence"] = "online";
+  app.evaluateAllBindings(["device.amp.presence"]);
+  reads.all((node) => !node.classList.contains("device-offline"), "no reading mark once the device is back");
+  sends.all((node) => !node.classList.contains("action-offline"), "no action mark once the device is back");
+});
+
+check("a_running_macro_marks_both_copies_busy_and_clears_both", () => {
+  const run = { action: "macro", macro: "all_on" };
+  const app = panel(twins([{ id: "btn", type: "button", label: "All On", bindings: { do: { press: [run] } } }]));
+  const btn = bothCopies("btn");
+  app.handleMessage({ type: "macro.started", macro_id: "all_on", total_steps: 2 });
+  btn.all((node) => node.classList.contains("macro-busy"), "busy while the macro runs");
+  btn.all((node) => node.getAttribute("data-macro-busy") === "all_on", "which macro it is busy with");
+  app.handleMessage({ type: "macro.completed", macro_id: "all_on" });
+  btn.all((node) => !node.classList.contains("macro-busy") && !node.hasAttribute("data-macro-busy"), "not busy once the macro ended");
+});
+
+check("a_frame_in_each_copy_is_told_what_changed", () => {
+  const app = panel(twins([{ id: "map", type: "custom", custom_file: "room_map/index.html" }]));
+  const map = bothCopies("map");
+  // jsdom opens no page in a frame: each copy's window is stood in for, and
+  // each is let see every key.
+  const told = map.nodes.map((node) => {
+    const heard = [];
+    node._pluginIframe = { contentWindow: { postMessage: (msg) => heard.push(msg) } };
+    node._stateFilter = () => true;
+    return heard;
+  });
+  app._notifyPluginIframes("var.zone", "alarm");
+  const want = JSON.stringify([{ type: "openavc:state", key: "var.zone", value: "alarm" }]);
+  told.forEach((heard, i) => {
+    assert(JSON.stringify(heard) === want, `copy ${i + 1} was told ${JSON.stringify(heard)}`);
+  });
+});
+
+check("a_copy_that_went_is_told_nothing_more", () => {
+  const app = panel(ui([
+    page("main", [container("twin_a", "sub_twin"), container("twin_b", "sub_twin")]),
+    subpage("sub_twin", [{ id: "btn", type: "button", label: "All On" }]),
+    subpage("sub_other", [label("lbl_other")]),
+  ]));
+  const [first] = bothCopies("btn").nodes;
+  switchTo(app, "twin_a", "sub_other");
+  assert(allDrawn("btn").length === 1, `${allDrawn("btn").length} copies left after one container switched away`);
+  assert(onScreen(app).filter((id) => id === "btn").length === 1, "the copy that went is still among the controls on screen");
+  app.state = { "ui.btn.bg_color": "blue" };
+  app.evaluateAllBindings(["ui.btn.bg_color"]);
+  assert(drawn("btn").style.backgroundColor === "blue", "the copy left did not take the override");
+  assert(first.style.backgroundColor !== "blue", "the copy that went was drawn on");
 });
 
 // --- What a switch draws that a page draw draws --------------------------------

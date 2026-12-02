@@ -235,7 +235,8 @@ class PanelApp {
     set bindings(list) { this._surfaces.drawing.bindings = list; }
 
     /** The controls of the surface being drawn, by element id.
-     *  Every control on screen is `_surfaces.everyControl()`. */
+     *  Every control on screen, each copy of one drawn twice, is
+     *  `_surfaces.everyControl()`. */
     get elementMap() { return this._surfaces.drawing.elementMap; }
 
     set elementMap(map) { this._surfaces.drawing.elementMap = map; }
@@ -248,14 +249,16 @@ class PanelApp {
         return {
             state: () => this.state,
             editMode: () => this.editMode,
-            elementMap: () => this._surfaces.everyControl(),
+            controls: () => this._surfaces.everyControl(),
+            controlOf: (binding) => this._surfaces.controlOf(binding),
         };
     }
 
     /** What the macro runs read from the panel and ask of it, each at call time. */
     _macroRunsHost() {
         return {
-            elementMap: () => this._surfaces.everyControl(),
+            controls: () => this._surfaces.everyControl(),
+            controlsOf: (elementId) => this._surfaces.controlsOf(elementId),
             bindings: () => this._surfaces.everyBinding(),
             recordSource: (node, path) => this._textEditor.recordSource(node, path),
             showFailure: (text) => this._failureBand.show(text),
@@ -267,10 +270,13 @@ class PanelApp {
     _failureBandHost() {
         return {
             settings: () => this.uiSettings,
+            // Of two copies of the control on screen, the one opened last:
+            // a press says which control, not which copy.
             touchedNode: () => {
-                const entry = this._lastTouchedElementId
-                    ? this._surfaces.everyControl()[this._lastTouchedElementId]
-                    : null;
+                const copies = this._lastTouchedElementId
+                    ? this._surfaces.controlsOf(this._lastTouchedElementId)
+                    : [];
+                const entry = copies[copies.length - 1];
                 return entry && entry.el;
             },
         };
@@ -305,7 +311,7 @@ class PanelApp {
             state: () => this.state,
             holds: (el) => this._textEditor.holds(el),
             setLabelText: (node, text, path) => this._setLabelText(node, text, path),
-            redraw: (elementId) => this._redrawElement(elementId),
+            redraw: (elementId, control) => this._redrawControl(elementId, control),
         };
     }
 
@@ -910,13 +916,26 @@ class PanelApp {
     /**
      * Draw every binding of one element again from current state, forgetting
      * what each last drew (a renderer that remembers its last value would
-     * otherwise skip the write). Asked by the refusal revert and by a cleared
-     * `ui.<id>.*` override, both of which need the element as current state
-     * says it should look, whatever is on screen.
+     * otherwise skip the write). Asked by the refusal revert, which needs the
+     * element as current state says it should look, whatever is on screen:
+     * every copy of it, when a sub-page shows in two containers.
      */
     _redrawElement(id) {
         for (const b of this._surfaces.everyBinding()) {
             if (b.elementDef?.id !== id) continue;
+            forgetDrawn(b);
+            this._drawBinding(b);
+        }
+    }
+
+    /**
+     * The same for one copy of a control, asked by a cleared `ui.<id>.*`
+     * override. Each copy puts back and draws its own overrides in its turn,
+     * and its bindings drawn again then would cover the ones another copy
+     * still shows.
+     */
+    _redrawControl(id, control) {
+        for (const b of this._surfaces.bindingsOf(id, control)) {
             forgetDrawn(b);
             this._drawBinding(b);
         }

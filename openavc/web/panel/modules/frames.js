@@ -512,9 +512,10 @@ class PanelFrame {
 
 // --- The panel's side -------------------------------------------------------
 
-/** The node of every frame in an element map that still has a window to post to. */
-function* framesIn(elementMap) {
-    for (const entry of Object.values(elementMap)) {
+/** The node of every frame among the controls on screen (`[element id, control]`,
+ *  each copy of one drawn twice) that still has a window to post to. */
+function* framesIn(controls) {
+    for (const [, entry] of controls) {
         const el = entry?.el;
         if (el?._pluginIframe?.contentWindow) yield el;
     }
@@ -522,8 +523,8 @@ function* framesIn(elementMap) {
 
 /** State pushed to every frame on the page, each told only what its grant lets
  *  it see: the same filter its opening snapshot used. */
-export function pushToFrames(elementMap, key, value) {
-    for (const el of framesIn(elementMap)) {
+export function pushToFrames(controls, key, value) {
+    for (const el of framesIn(controls)) {
         if (!el._stateFilter || !el._stateFilter(String(key))) continue;
         el._pluginIframe.contentWindow.postMessage({
             type: 'openavc:state',
@@ -540,9 +541,9 @@ export function pushToFrames(elementMap, key, value) {
  * only colours draws no page again, so without this a control keeps the
  * colours it opened on. A frame not yet open reads the theme when it opens.
  */
-export function retellTheme(elementMap) {
+export function retellTheme(controls) {
     let theme = null;
-    for (const el of framesIn(elementMap)) {
+    for (const el of framesIn(controls)) {
         if (el._toldTheme === undefined) continue;
         theme = theme || themeOnPage();
         const told = JSON.stringify(theme);

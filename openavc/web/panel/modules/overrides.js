@@ -19,9 +19,13 @@
  * the overrides still set go on top. The snapshot lives as long as the control
  * the page drew: a redraw draws new controls and takes new snapshots.
  *
+ * A control can be on screen twice, when its sub-page shows in two Sub-page
+ * Containers at once. An override is the control's by id, so each copy has a
+ * snapshot of its own and is drawn and put back on its own.
+ *
  * The panel lends what this reads (state, the in-place editor's hold on a
  * control's words, its label writer and rich-text formatter, and the redraw of
- * one control's bindings), each at call time.
+ * one copy of a control's bindings), each at call time.
  */
 
 import { labelSpan, nameAfterWords } from './words.js';
@@ -152,10 +156,14 @@ export class UiOverrides {
         this._drawn = new WeakMap();
     }
 
-    /** Draw every control's overrides from current state, putting back what a cleared one covered. */
-    apply(elementMap) {
+    /**
+     * Draw every control's overrides from current state, putting back what a
+     * cleared one covered. `controls` is every control on screen as
+     * `[element id, control]`, each copy of one drawn twice.
+     */
+    apply(controls) {
         const state = this._host.state();
-        for (const [elementId, entry] of Object.entries(elementMap)) {
+        for (const [elementId, entry] of controls) {
             const el = entry.el;
             if (!el || !el.style) continue;
             const prefix = `ui.${elementId}.`;
@@ -193,7 +201,7 @@ export class UiOverrides {
         // snapshot, and what shows is what it would show had the override
         // never been set. The snapshot stays the answer only for what no
         // binding draws.
-        if (cleared) this._host.redraw(elementId);
+        if (cleared) this._host.redraw(elementId, entry);
 
         // Then every override still set, over whatever was drawn.
         OVERRIDES.forEach((o, i) => {

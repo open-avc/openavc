@@ -251,6 +251,7 @@ What is different about a sub-page:
 
 - No page move lands on one. The page lists leave sub-pages out, and **Validate** lists a Page Nav or a Navigate Page action that names one.
 - It is not drawn inside itself. A container never shows the sub-page it sits on, or a sub-page drawn around it: a Default Sub-page that asks for one opens empty, and a Show Sub-page that asks for one does nothing. **Validate** lists both, in your controls and in macro steps.
+- It can show in two containers at once. Both copies show the same state.
 - Master elements are not drawn on it. They are drawn on the page that holds the container.
 - Its own background, when it has one, is drawn in the container. Without one, the container's background shows.
 - Each switch raises the event `ui.subpage.<element_id>`, named for the container, with the sub-page now shown as `page_id`. A trigger or a script can act on it.

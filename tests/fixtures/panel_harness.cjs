@@ -11947,7 +11947,7 @@ async function driveCase(spec) {
         if (c.recordDefs) changed('def', (app.uiDef?.pages || []).map((p) => p.elements), step);
         // The element map, and which of its nodes are no longer on the document.
         if (c.elementMap) {
-            changed('em', Object.entries(app._surfaces.everyControl() || {})
+            changed('em', app._surfaces.everyControl()
                 .map(([id, entry]) => (entry && entry.el && entry.el.isConnected ? id : `${id} (detached)`)).join(' '), step);
         }
         if (m.audio.length) step.au = m.audio.splice(0);
@@ -12611,7 +12611,7 @@ const PANEL_CHECKS = {
     },
     // The controls on screen, by element id.
     controls: (m, want) => {
-        const have = Object.keys(m.app._surfaces.everyControl()).sort();
+        const have = m.app._surfaces.everyControl().map(([id]) => id).sort();
         assert(JSON.stringify(have) === JSON.stringify(want), `the controls on screen are ${JSON.stringify(have)}, not ${JSON.stringify(want)}`);
     },
     // The control `id` on screen, on the page or the overlay showing, is
@@ -13008,7 +13008,7 @@ Object.assign(tests, {
             assert(pages.length === 1, `${pages.length} pages in the root, not 1`);
             const bound = app._surfaces.everyBinding().map((b) => b.elementDef?.id);
             assert(JSON.stringify(bound) === '["a"]', `bound ${JSON.stringify(bound)}, not a once`);
-            const drawn = Object.keys(app._surfaces.everyControl()).sort();
+            const drawn = app._surfaces.everyControl().map(([id]) => id).sort();
             assert(JSON.stringify(drawn) === '["a","b"]', `controls ${JSON.stringify(drawn)}`);
             assert(pages[0].querySelectorAll('[data-element-id]').length === 2, 'the page holds both controls');
         } finally {

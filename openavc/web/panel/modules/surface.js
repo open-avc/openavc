@@ -149,14 +149,47 @@ export class Surfaces {
     }
 
     /**
-     * Every control on screen, by element id; an overlay's over the page's,
-     * and a container's over both. A sub-page showing in two containers at
-     * once is drawn twice under the same ids, and the one opened last is the
-     * one found here.
+     * Every control on screen as `[element id, control]`, each copy of it:
+     * the page's, then each overlay's, oldest first, then each container's.
+     * A sub-page showing in two containers at once is drawn twice under the
+     * same ids, and both copies are here, so what is told to a control by
+     * its id (a `ui.<id>.*` override, the unavailable mark, a running macro's
+     * busy state, a frame's state) is told to each.
      */
     everyControl() {
-        const all = this._all();
-        return all.length === 1 ? this.page.elementMap : Object.assign({}, ...all.map((surface) => surface.elementMap));
+        return this._all().flatMap((surface) => Object.entries(surface.elementMap));
+    }
+
+    /** The surfaces that hold a copy of control `id`, in the order of `_all`. */
+    _holders(id) {
+        return this._all().filter((surface) => Object.prototype.hasOwnProperty.call(surface.elementMap, id));
+    }
+
+    /** Every copy on screen of the control with this id; the one opened last is last. */
+    controlsOf(id) {
+        return this._holders(id).map((surface) => surface.elementMap[id]);
+    }
+
+    /**
+     * The copy of its control a binding draws: the one registered on the
+     * surface the binding is on. With one copy on screen that is the control;
+     * a binding found on no surface that holds one is given the copy opened
+     * last.
+     */
+    controlOf(binding) {
+        const id = binding?.elementDef?.id;
+        const holders = this._holders(id);
+        const last = holders[holders.length - 1];
+        const home = holders.length > 1
+            ? holders.find((surface) => surface.bindings.includes(binding)) || last
+            : last;
+        return home?.elementMap[id];
+    }
+
+    /** The bindings of one copy of control `id`: those on the surface that holds that copy. */
+    bindingsOf(id, control) {
+        const home = this._holders(id).find((surface) => surface.elementMap[id] === control);
+        return home ? home.bindings.filter((b) => b.elementDef?.id === id) : [];
     }
 }
 

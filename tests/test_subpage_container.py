@@ -93,6 +93,12 @@ SCENARIOS = [
     "cycle_draws_empty_instead_of_overflowing",
     "a_refused_switch_keeps_what_the_container_was_switched_to",
     "twin_instances_live_and_switch_together",
+    # One sub-page on screen twice: what is told to a control reaches both copies.
+    "an_override_shows_on_both_copies_and_clears_on_both",
+    "the_unavailable_marks_show_on_both_copies_and_clear_on_both",
+    "a_running_macro_marks_both_copies_busy_and_clears_both",
+    "a_frame_in_each_copy_is_told_what_changed",
+    "a_copy_that_went_is_told_nothing_more",
     # What a switch draws that a page draw draws.
     "a_switched_in_sub_page_is_drawn_as_a_page_draw_draws_it",
     "a_sub_page_paints_its_own_background_and_only_its_own",

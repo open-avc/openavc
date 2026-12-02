@@ -26,8 +26,10 @@
  * A dropped connection forgets every run (`forgetRuns`): the ends it cannot
  * hear would otherwise leave buttons busy for good.
  *
- * The panel lends `host`: `elementMap()` and `bindings()`, read at call time
- * (both are rebuilt with the page); `recordSource(node, path)`, where a
+ * The panel lends `host`: `controls()` (every control on screen as
+ * `[element id, control]`, each copy of one drawn twice), `controlsOf(id)`
+ * (every copy of one control) and `bindings()`, read at call time (all are
+ * rebuilt with the page); `recordSource(node, path)`, where a
  * progress label's words came from for the in-place editor; `showFailure(text)`
  * and `revert()`, which say a failure and put the control last touched back.
  */
@@ -129,7 +131,8 @@ export class MacroRuns {
      * WATCHING it, which is not the same as having started it.
      */
     _controlMacros(elementId) {
-        const def = elementId ? this._host.elementMap()[elementId]?.elementDef : null;
+        // Any copy on screen: each is drawn from the one definition.
+        const def = elementId ? this._host.controlsOf(elementId)[0]?.elementDef : null;
         return def ? macrosReachableFrom([def.bindings?.do, def.matrix_config]) : [];
     }
 
@@ -284,7 +287,7 @@ export class MacroRuns {
 
     /** Busy on the buttons whose PRESS runs this macro, while any run of it is in flight. */
     showBusy(macroId) {
-        for (const entry of Object.values(this._host.elementMap())) {
+        for (const [, entry] of this._host.controls()) {
             if (!pressRuns(entry.elementDef, macroId)) continue;
             if (macroId in this.running) {
                 entry.el.classList.add('macro-busy');

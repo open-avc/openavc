@@ -220,7 +220,10 @@ function devicesById(ui, key) {
 /**
  * The room as the panel's controls draw it (held as `app.availability`).
  *
- * `host`: `state()`, `editMode()` and `elementMap()`, each read at call time.
+ * `host`: `state()`, `editMode()`, `controls()` (every control on screen as
+ * `[element id, control]`, each copy of one drawn twice) and
+ * `controlOf(binding)` (the copy of its control a binding draws), each read at
+ * call time.
  */
 export class Availability {
     constructor(host) {
@@ -303,7 +306,7 @@ export class Availability {
      * different devices -- the control is unavailable while ANY of them is.
      */
     markReading(b, offline = this.readingOffline(b)) {
-        const host = this._host.elementMap()[b.elementDef?.id]?.el || b.element;
+        const host = this._host.controlOf(b)?.el || b.element;
         if (!host || !host.classList) return offline;
         const tally = host._offlineBindings || (host._offlineBindings = new Set());
         if (offline) tally.add(b); else tally.delete(b);
@@ -316,7 +319,7 @@ export class Availability {
      * button has none, which is exactly why it used to carry no mark at all.
      */
     markActions() {
-        for (const [id, entry] of Object.entries(this._host.elementMap())) {
+        for (const [id, entry] of this._host.controls()) {
             const el = entry?.el;
             if (el && el.classList) {
                 this._markAction(el, this._actionDevices(id, entry), this.wakeDevices(entry?.elementDef));
