@@ -21,6 +21,8 @@ Three walks:
 
 from __future__ import annotations
 
+import re
+import time
 from typing import Any, Callable
 
 import pytest
@@ -94,8 +96,18 @@ def _open_ide(page: Page, base_url: str, view: str) -> None:
 
 
 def _panel_frame(page: Page) -> Frame:
-    """The panel the Builder embeds: its design canvas, or its Preview."""
-    return next(frame for frame in page.frames if "/panel/" in frame.url)
+    """The panel the Builder embeds: its design canvas, or its Preview.
+
+    Waited for. Preview puts a new frame in the canvas's place, and a new frame
+    has no address until its document arrives.
+    """
+    deadline = time.monotonic() + EXPECT_TIMEOUT / 1000
+    while time.monotonic() < deadline:
+        frame = page.frame(url=re.compile(r"/panel/"))
+        if frame is not None:
+            return frame
+        page.wait_for_timeout(50)
+    raise AssertionError("The Builder never showed a panel.")
 
 
 def _inside(container: str, element: str) -> str:
