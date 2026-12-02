@@ -1,0 +1,728 @@
+{
+  "ui": {
+    "settings": {},
+    "pages": [
+      {
+        "id": "main",
+        "name": "Main",
+        "elements": [
+          {
+            "id": "half",
+            "type": "subpage_container",
+            "default_page": "sub_half"
+          },
+          {
+            "id": "fit",
+            "type": "subpage_container",
+            "default_page": "sub_fit",
+            "subpage_fit": "contain"
+          },
+          {
+            "id": "tall_fit",
+            "type": "subpage_container",
+            "default_page": "sub_tall_fit",
+            "subpage_fit": "contain"
+          },
+          {
+            "id": "hidden_box",
+            "type": "subpage_container",
+            "default_page": "sub_hidden"
+          },
+          {
+            "id": "no_box",
+            "type": "subpage_container",
+            "default_page": "sub_no_box"
+          },
+          {
+            "id": "zero",
+            "type": "subpage_container",
+            "default_page": "sub_zero"
+          },
+          {
+            "id": "tie_b",
+            "type": "subpage_container",
+            "default_page": "sub_tie"
+          },
+          {
+            "id": "tie_a",
+            "type": "subpage_container",
+            "default_page": "sub_tie"
+          },
+          {
+            "id": "big",
+            "type": "subpage_container",
+            "default_page": "sub_two"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "half": {
+                "x": 0,
+                "y": 0,
+                "w": 50,
+                "h": 50
+              },
+              "fit": {
+                "x": 50,
+                "y": 0,
+                "w": 25,
+                "h": 100
+              },
+              "tall_fit": {
+                "x": 0,
+                "y": 50,
+                "w": 50,
+                "h": 10
+              },
+              "hidden_box": {
+                "x": 75,
+                "y": 0,
+                "w": 25,
+                "h": 25
+              },
+              "zero": {
+                "x": 0,
+                "y": 0,
+                "w": 0,
+                "h": 50
+              },
+              "tie_b": {
+                "x": 0,
+                "y": 60,
+                "w": 20,
+                "h": 10
+              },
+              "tie_a": {
+                "x": 20,
+                "y": 60,
+                "w": 10,
+                "h": 20
+              },
+              "big": {
+                "x": 0,
+                "y": 0,
+                "w": 100,
+                "h": 100
+              }
+            },
+            "hidden": [
+              "hidden_box"
+            ]
+          },
+          {
+            "id": "portrait",
+            "orientation": "portrait",
+            "primary": false,
+            "placements": {
+              "half": {
+                "x": 0,
+                "y": 0,
+                "w": 100,
+                "h": 25
+              },
+              "fit": {
+                "x": 0,
+                "y": 25,
+                "w": 100,
+                "h": 25
+              },
+              "tall_fit": {
+                "x": 0,
+                "y": 50,
+                "w": 10,
+                "h": 50
+              },
+              "hidden_box": {
+                "x": 0,
+                "y": 75,
+                "w": 50,
+                "h": 25
+              },
+              "tie_b": {
+                "x": 0,
+                "y": 60,
+                "w": 20,
+                "h": 10
+              },
+              "tie_a": {
+                "x": 20,
+                "y": 60,
+                "w": 10,
+                "h": 20
+              },
+              "big": {
+                "x": 0,
+                "y": 0,
+                "w": 100,
+                "h": 100
+              }
+            },
+            "hidden": [
+              "big"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dlg",
+        "name": "Dialog",
+        "page_type": "overlay",
+        "overlay": {
+          "width": 50,
+          "height": 60
+        },
+        "elements": [
+          {
+            "id": "in_dlg",
+            "type": "subpage_container",
+            "default_page": "sub_two"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "in_dlg": {
+                "x": 0,
+                "y": 0,
+                "w": 50,
+                "h": 50
+              }
+            },
+            "hidden": []
+          }
+        ]
+      },
+      {
+        "id": "dlg_plain",
+        "name": "Plain Dialog",
+        "page_type": "overlay",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "side",
+        "name": "Side",
+        "page_type": "sidebar",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "side_wide",
+        "name": "Wide Side",
+        "page_type": "sidebar",
+        "overlay": {
+          "width": 40
+        },
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_half",
+        "name": "sub_half",
+        "page_type": "subpage",
+        "elements": [
+          {
+            "id": "inner",
+            "type": "subpage_container",
+            "default_page": "sub_nested"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "inner": {
+                "x": 50,
+                "y": 50,
+                "w": 50,
+                "h": 50
+              }
+            },
+            "hidden": []
+          }
+        ]
+      },
+      {
+        "id": "sub_nested",
+        "name": "sub_nested",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_fit",
+        "name": "sub_fit",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_tall_fit",
+        "name": "sub_tall_fit",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_hidden",
+        "name": "sub_hidden",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_no_box",
+        "name": "sub_no_box",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_zero",
+        "name": "sub_zero",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_tie",
+        "name": "sub_tie",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_two",
+        "name": "sub_two",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_master",
+        "name": "sub_master",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_master_hidden",
+        "name": "sub_master_hidden",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_unshown",
+        "name": "sub_unshown",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "loop_a",
+        "name": "loop_a",
+        "page_type": "subpage",
+        "elements": [
+          {
+            "id": "to_b",
+            "type": "subpage_container",
+            "default_page": "loop_b"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "to_b": {
+                "x": 0,
+                "y": 0,
+                "w": 50,
+                "h": 50
+              }
+            },
+            "hidden": []
+          }
+        ]
+      },
+      {
+        "id": "loop_b",
+        "name": "loop_b",
+        "page_type": "subpage",
+        "elements": [
+          {
+            "id": "to_a",
+            "type": "subpage_container",
+            "default_page": "loop_a"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "to_a": {
+                "x": 0,
+                "y": 0,
+                "w": 50,
+                "h": 50
+              }
+            },
+            "hidden": []
+          }
+        ]
+      },
+      {
+        "id": "sub_self",
+        "name": "sub_self",
+        "page_type": "subpage",
+        "elements": [
+          {
+            "id": "self_box",
+            "type": "subpage_container",
+            "default_page": "sub_self"
+          }
+        ],
+        "layouts": [
+          {
+            "id": "landscape",
+            "orientation": "landscape",
+            "primary": true,
+            "placements": {
+              "self_box": {
+                "x": 0,
+                "y": 0,
+                "w": 50,
+                "h": 50
+              }
+            },
+            "hidden": []
+          }
+        ]
+      },
+      {
+        "id": "sub_macro",
+        "name": "sub_macro",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      }
+    ],
+    "master_elements": [
+      {
+        "id": "m_box",
+        "type": "subpage_container",
+        "default_page": "sub_master",
+        "pages": "*",
+        "placements": {
+          "landscape": {
+            "x": 75,
+            "y": 75,
+            "w": 25,
+            "h": 25
+          },
+          "portrait": {
+            "x": 0,
+            "y": 90,
+            "w": 100,
+            "h": 10
+          }
+        }
+      },
+      {
+        "id": "m_hidden",
+        "type": "subpage_container",
+        "default_page": "sub_master_hidden",
+        "pages": "*",
+        "hidden": true,
+        "placements": {
+          "landscape": {
+            "x": 0,
+            "y": 0,
+            "w": 10,
+            "h": 10
+          }
+        }
+      }
+    ]
+  },
+  "macros": [
+    {
+      "id": "m",
+      "name": "M",
+      "steps": [
+        {
+          "action": "ui.subpage",
+          "container": "half",
+          "page": "sub_macro"
+        }
+      ]
+    }
+  ],
+  "frames": {
+    "main": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "dlg": {
+      "landscape": {
+        "width": 640.0,
+        "height": 480.0,
+        "said": " Measured at 640x480px, the box this dialog draws in."
+      },
+      "portrait": {
+        "width": 400.0,
+        "height": 768.0,
+        "said": " Measured at 400x768px, the box this dialog draws in."
+      }
+    },
+    "dlg_plain": {
+      "landscape": {
+        "width": 400.0,
+        "height": 300.0,
+        "said": " Measured at 400x300px, the box this dialog draws in."
+      },
+      "portrait": {
+        "width": 250.0,
+        "height": 480.0,
+        "said": " Measured at 250x480px, the box this dialog draws in."
+      }
+    },
+    "side": {
+      "landscape": {
+        "width": 320.0,
+        "height": 800.0,
+        "said": " Measured at 320x800px, the box this sidebar draws in."
+      },
+      "portrait": {
+        "width": 200.0,
+        "height": 1280.0,
+        "said": " Measured at 200x1280px, the box this sidebar draws in."
+      }
+    },
+    "side_wide": {
+      "landscape": {
+        "width": 512.0,
+        "height": 800.0,
+        "said": " Measured at 512x800px, the box this sidebar draws in."
+      },
+      "portrait": {
+        "width": 320.0,
+        "height": 1280.0,
+        "said": " Measured at 320x1280px, the box this sidebar draws in."
+      }
+    },
+    "sub_half": {
+      "landscape": {
+        "width": 640.0,
+        "height": 400.0,
+        "said": " Measured at 640x400px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 800.0,
+        "height": 320.0,
+        "said": " Measured at 800x320px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_nested": {
+      "landscape": {
+        "width": 320.0,
+        "height": 200.0,
+        "said": " Measured at 320x200px, as Sub-page Container 'inner' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 400.0,
+        "height": 160.0,
+        "said": " Measured at 400x160px, as Sub-page Container 'inner' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_fit": {
+      "landscape": {
+        "width": 320.0,
+        "height": 200.0,
+        "said": " Measured at 320x200px, as Sub-page Container 'fit' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 200.0,
+        "height": 320.0,
+        "said": " Measured at 200x320px, as Sub-page Container 'fit' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_tall_fit": {
+      "landscape": {
+        "width": 128.0,
+        "height": 80.0,
+        "said": " Measured at 128x80px, as Sub-page Container 'tall_fit' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 80.0,
+        "height": 128.0,
+        "said": " Measured at 80x128px, as Sub-page Container 'tall_fit' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_hidden": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 400.0,
+        "height": 320.0,
+        "said": " Measured at 400x320px, as Sub-page Container 'hidden_box' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_no_box": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "sub_zero": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "sub_tie": {
+      "landscape": {
+        "width": 128.0,
+        "height": 160.0,
+        "said": " Measured at 128x160px, as Sub-page Container 'tie_a' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 80.0,
+        "height": 256.0,
+        "said": " Measured at 80x256px, as Sub-page Container 'tie_a' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_two": {
+      "landscape": {
+        "width": 320.0,
+        "height": 240.0,
+        "said": " Measured at 320x240px, as Sub-page Container 'in_dlg' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 200.0,
+        "height": 384.0,
+        "said": " Measured at 200x384px, as Sub-page Container 'in_dlg' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_master": {
+      "landscape": {
+        "width": 320.0,
+        "height": 200.0,
+        "said": " Measured at 320x200px, as Sub-page Container 'm_box' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 800.0,
+        "height": 128.0,
+        "said": " Measured at 800x128px, as Sub-page Container 'm_box' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_master_hidden": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "sub_unshown": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "loop_a": {
+      "landscape": {
+        "width": 640.0,
+        "height": 400.0,
+        "said": " Measured at 640x400px, as Sub-page Container 'to_a' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 400.0,
+        "height": 640.0,
+        "said": " Measured at 400x640px, as Sub-page Container 'to_a' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "loop_b": {
+      "landscape": {
+        "width": 640.0,
+        "height": 400.0,
+        "said": " Measured at 640x400px, as Sub-page Container 'to_b' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 400.0,
+        "height": 640.0,
+        "said": " Measured at 400x640px, as Sub-page Container 'to_b' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_self": {
+      "landscape": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      },
+      "portrait": {
+        "width": 800,
+        "height": 1280,
+        "said": ""
+      }
+    },
+    "sub_macro": {
+      "landscape": {
+        "width": 640.0,
+        "height": 400.0,
+        "said": " Measured at 640x400px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 800.0,
+        "height": 320.0,
+        "said": " Measured at 800x320px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      }
+    }
+  }
+}

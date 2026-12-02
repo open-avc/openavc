@@ -371,7 +371,8 @@ class Seat:
 
     Its own size, the container it has to fit (and how a sentence names that
     container), the containers above that one, innermost first, and which way
-    round the screen is.
+    round the screen is. ``page`` is the box the outermost of them is a share
+    of, the page as it is drawn; None is the screen.
     """
 
     box_px: tuple[float, float]
@@ -379,6 +380,28 @@ class Seat:
     parent_name: str
     ancestors: tuple[Container, ...] = ()
     orientation: str = "landscape"
+    page: Container | None = None
+
+
+@dataclass(frozen=True)
+class PageFrame:
+    """The box a page is drawn in, in reference pixels, and how a finding says so.
+
+    A regular page fills the screen and says nothing. A dialog, a sidebar and
+    a sub-page are drawn smaller, and every size on one is a share of that
+    box: ``said`` is the sentence a finding that measured something ends with,
+    naming the box. ``ui/page_frame.py`` answers this for a page of a project.
+    The Builder's twin is ``PageFrame``.
+    """
+
+    width_px: float
+    height_px: float
+    said: str = ""
+
+
+def screen_frame(orientation: str = "landscape") -> PageFrame:
+    """The frame of a page that fills the screen."""
+    return PageFrame(*reference_box(orientation))
 
 
 def page_container(orientation: str = "landscape") -> Container:
@@ -617,7 +640,7 @@ def starvation_finding(
     page = page_container(seat.orientation)
     short = box.short_axes(width_px, height_px)
     fix = _give_it(_shares_within_reach(short, blocked, percent), seat.parent_name)
-    fix += _container_clause(seat.ancestors, blocked, page) if blocked else ""
+    fix += _container_clause(seat.ancestors, blocked, seat.page or page) if blocked else ""
     return Finding(
         el_id,
         "too_small_for_contents",
@@ -2764,6 +2787,7 @@ def review_page(
     declared_range: Callable[[str], Mapping[str, Any] | None] | None = None,
     set_field: Callable[[Any, str, Any], None] = setattr,
     masters: Sequence[Any] = (),
+    frame: Callable[[str], PageFrame] | None = None,
 ) -> tuple[list[Finding], list[Adjustment]]:
     """Review everything one write touched, across every arrangement.
 
@@ -2778,6 +2802,11 @@ def review_page(
     and cannot reach: they live on ``ui.master_elements`` and draw underneath
     every page they are listed on. Passing them is what lets a control be told
     it is sitting on the nav bar. Omitted, that one check simply does not run.
+
+    ``frame`` is the box the page is drawn in, for each way round the screen
+    is turned (``page_frame.PageFrames.of``): a dialog, a sidebar and a
+    sub-page are drawn smaller than the screen, and every size on one is a
+    share of that box. Omitted, the page is measured against the screen.
 
     An ``Adjustment`` in the result always means a field WAS written -- the fill
     goes through ``set_field``, which a caller overrides only to reach an
@@ -2811,18 +2840,20 @@ def review_page(
 
     if page.layouts:
         findings.extend(_arrangement_findings(
-            page, dumps, _ReviewScope(in_scope, theme, masters),
+            page, dumps, _ReviewScope(in_scope, theme, masters, frame or screen_frame),
         ))
     return findings, adjustments
 
 
 @dataclass(frozen=True)
 class _ReviewScope:
-    """What one review was asked about: which elements, under which theme, over which masters."""
+    """What one review was asked about: which elements, under which theme,
+    over which masters, drawn in which box."""
 
     in_scope: Callable[[str], bool]
     theme: Mapping[str, Any] | None
     masters: Sequence[Any]
+    frame: Callable[[str], PageFrame] = screen_frame
 
 
 @dataclass(frozen=True)
@@ -2836,8 +2867,10 @@ class _Arrangement:
     ``absolute`` is where each element is drawn, in page percentages with
     container nesting flattened; ``own`` is the box each one stores, a
     percentage of its container. Every percentage resolves against
-    ``reference``, which is the whole of what portrait changes: the same
-    screen, turned.
+    ``reference``, the box the page is drawn in (``frame``): the screen, the
+    way round this arrangement turns it, or the smaller box a dialog, a
+    sidebar or a sub-page gets on it. ``where`` is how a finding names an
+    arrangement that is not the primary.
     """
 
     page: Any
@@ -2847,25 +2880,43 @@ class _Arrangement:
     hidden: frozenset[str]
     orientation: str
     is_primary: bool
+    frame: PageFrame
+    where: str = ""
 
     @classmethod
-    def of(cls, page: Any, layout: Any, primary_id: str) -> _Arrangement:
+    def of(
+        cls, page: Any, layout: Any, primary_id: str,
+        frame: Callable[[str], PageFrame] = screen_frame,
+    ) -> _Arrangement:
         hidden: set[str] = set()
         for ancestor in layout_chain(page, layout.id):
             hidden |= set(getattr(ancestor, "hidden", None) or ())
+        orientation = str(getattr(layout, "orientation", "landscape") or "landscape")
+        is_primary = layout.id == primary_id
         return cls(
             page=page,
             elements=first_by_id(page.elements),
             absolute=absolute_placements(page, layout.id),
             own=resolved_placements(page, layout.id),
             hidden=frozenset(hidden),
-            orientation=str(getattr(layout, "orientation", "landscape") or "landscape"),
-            is_primary=layout.id == primary_id,
+            orientation=orientation,
+            is_primary=is_primary,
+            frame=frame(orientation),
+            where="" if is_primary else f" in the '{layout.id}' arrangement",
         )
 
     @property
     def reference(self) -> tuple[float, float]:
-        return reference_box(self.orientation)
+        return self.frame.width_px, self.frame.height_px
+
+    def says(self, finding: Finding, measured: bool = True) -> Finding:
+        """A finding as this arrangement says it: which arrangement, when it
+        is not the primary, and for one that measured a box, the box the page
+        is drawn in when that is not the screen."""
+        placed = _with_where(finding, self.where)
+        if not (measured and self.frame.said):
+            return placed
+        return Finding(placed.element_id, placed.kind, placed.message + self.frame.said, key=placed.key)
 
     def is_drawn(self, el_id: str) -> bool:
         """Shown in this arrangement and given a box in it."""
@@ -2892,6 +2943,7 @@ class _Arrangement:
             self.parent_name(el_id),
             self.ancestors_of(el_id),
             self.orientation,
+            Container("the page", *self.reference),
         )
 
     def ancestors_of(self, el_id: str) -> tuple[Container, ...]:
@@ -2926,12 +2978,8 @@ def _arrangement_findings(
     findings: list[Finding] = []
     seen: set[tuple] = set()
     for layout in sorted(page.layouts, key=lambda lay: lay.id != primary_id):
-        arrangement = _Arrangement.of(page, layout, primary_id)
-        where = "" if arrangement.is_primary else f" in the '{layout.id}' arrangement"
-        findings.extend(
-            _with_where(finding, where)
-            for finding in _unsaid(_layout_findings(arrangement, dumps, scope), seen)
-        )
+        arrangement = _Arrangement.of(page, layout, primary_id, scope.frame)
+        findings.extend(_unsaid(_layout_findings(arrangement, dumps, scope), seen))
     return findings
 
 
@@ -2948,7 +2996,8 @@ def _unsaid(findings: list[Finding], said: set[tuple]) -> list[Finding]:
 def _layout_findings(
     arrangement: _Arrangement, dumps: dict[str, dict[str, Any]], scope: _ReviewScope,
 ) -> list[Finding]:
-    """Every geometry finding for one arrangement: each box, then siblings, then masters."""
+    """Every geometry finding for one arrangement, as it says each
+    (``_Arrangement.says``): each box, then siblings, then masters."""
     return (
         _box_findings_in(arrangement, dumps, scope)
         + _sibling_overlaps(arrangement, dumps, scope)
@@ -2965,7 +3014,10 @@ def _box_findings_in(
             continue
         box = arrangement.absolute.get(el_id)
         if box is not None:
-            findings.extend(_placed_box_findings(arrangement, el_id, dump, scope.theme))
+            findings.extend(
+                arrangement.says(finding)
+                for finding in _placed_box_findings(arrangement, el_id, dump, scope.theme)
+            )
         elif arrangement.is_primary:
             # A variant legitimately carries no delta for an element -- it
             # inherits one. Only the primary having no box means it has none.
@@ -3010,7 +3062,7 @@ def _sibling_overlaps(
     findings: list[Finding] = []
     for parent_id, kids in by_parent.items():
         pairs = _colliding_pairs(arrangement, dumps, sorted(kids), scope.in_scope)
-        findings.extend(overlap_findings(
+        findings.extend(arrangement.says(finding) for finding in overlap_findings(
             pairs, types, f"'{parent_id}'" if parent_id else "the page",
         ))
     return findings
@@ -3051,7 +3103,10 @@ def _buried_masters_in(
         elements=dumps,
         parents={el_id: arrangement.parent_of(el_id) for el_id in dumps},
     )
-    return buried_master_findings(drawn, scope.masters, scope.in_scope)
+    return [
+        arrangement.says(finding, measured=False)
+        for finding in buried_master_findings(drawn, scope.masters, scope.in_scope)
+    ]
 
 
 def _with_where(finding: Finding, where: str) -> Finding:

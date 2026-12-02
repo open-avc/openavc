@@ -44,7 +44,7 @@ import {
 } from "./pageGeometry";
 import { doActionFindings } from "./reviewActions";
 import { bindingFindings, customPageFindings, elementTypeFinding } from "./reviewBindings";
-import type { Container, ReviewFinding, Seat } from "./reviewFinding";
+import { screenFrame, type Container, type PageFrame, type ReviewFinding, type Seat } from "./reviewFinding";
 import {
   boxFindings,
   overhangFinding,
@@ -58,6 +58,8 @@ import { matrixFindings } from "./reviewMatrix";
 import { contentFindings, keypadFindings, propertyFindings } from "./reviewProperties";
 import { mutuallyExclusive } from "./reviewStacking";
 import { referenceBox } from "./touchTarget";
+
+export { pageFrames } from "./pageFrame";
 
 /** The page-space box an element's percentages are measured against, in px. */
 function parentBoxPx(
@@ -95,6 +97,11 @@ export interface ReviewOptions {
    *  they are listed on. Passing them is what lets a control be told it is
    *  sitting on the nav bar. Omitted, that one check simply does not run. */
   masters?: MasterElement[];
+  /** The box the page is drawn in, for each way round the screen is turned
+   *  (`pageFrames(...).of(page)`): a dialog, a sidebar and a sub-page are drawn
+   *  smaller than the screen, and every size on one is a share of that box.
+   *  Omitted, the page is measured against the screen. */
+  frame?: (orientation: string) => PageFrame;
 }
 
 /**
@@ -127,7 +134,7 @@ function elementFindings(el: UIElement): ReviewFinding[] {
  * speaks up about something the primary got right.
  */
 export function reviewPage(page: UIPage, options: ReviewOptions = {}): ReviewFinding[] {
-  const { theme, touched, layoutId, masters } = options;
+  const { theme, touched, layoutId, masters, frame } = options;
   const inScope = (id: string) => (touched ? touched.has(id) : true);
   const findings: ReviewFinding[] = [];
 
@@ -148,15 +155,19 @@ export function reviewPage(page: UIPage, options: ReviewOptions = {}): ReviewFin
   // One arrangement when the caller is looking at one (an unknown id resolves
   // to the primary, the way every other read of a layout id does).
   const chosen = layoutId === undefined ? layouts : [layoutById(page, layoutId) ?? layouts[0]];
-  findings.push(...arrangementFindings(page, chosen, { theme, inScope, masters: masters ?? [] }));
+  findings.push(
+    ...arrangementFindings(page, chosen, { theme, inScope, masters: masters ?? [], frame: frame ?? screenFrame }),
+  );
   return findings;
 }
 
-/** What one review was asked about: which elements, under which theme, over which masters. */
+/** What one review was asked about: which elements, under which theme, over
+ *  which masters, drawn in which box. */
 interface ReviewScope {
   theme?: ElementDefaults;
   inScope: (id: string) => boolean;
   masters: MasterElement[];
+  frame: (orientation: string) => PageFrame;
 }
 
 /**
@@ -164,13 +175,15 @@ interface ReviewScope {
  *
  * `absolute` is where each element is drawn, in page percentages with container
  * nesting flattened; `ownBoxes` is the box each one stores, a percentage of its
- * container. Every percentage resolves against `reference`, which is the whole
- * of what portrait changes: the same screen, turned.
+ * container. Every percentage resolves against `reference`, the box the page is
+ * drawn in (`frame`): the screen, the way round this arrangement turns it, or
+ * the smaller box a dialog, a sidebar or a sub-page gets on it. `where` is how
+ * a finding names an arrangement that is not the primary.
  *
  * The twin of `_Arrangement` in page_review.py, whose methods are the free
  * functions here: `resolveArrangement` is `_Arrangement.of`, and `parentIn`,
- * `parentNameIn`, `ancestorsIn`, `seatIn` and `isDrawn` are `parent_of`,
- * `parent_name`, `ancestors_of`, `seat` and `is_drawn`.
+ * `parentNameIn`, `ancestorsIn`, `seatIn`, `isDrawn` and `saysIn` are
+ * `parent_of`, `parent_name`, `ancestors_of`, `seat`, `is_drawn` and `says`.
  */
 interface Arrangement {
   page: UIPage;
@@ -181,20 +194,40 @@ interface Arrangement {
   reference: { width: number; height: number };
   orientation: string;
   isPrimary: boolean;
+  frame: PageFrame;
+  where: string;
 }
 
-function resolveArrangement(page: UIPage, layout: Layout, primaryId: string | undefined): Arrangement {
+function resolveArrangement(
+  page: UIPage,
+  layout: Layout,
+  primaryId: string | undefined,
+  frameFor: (orientation: string) => PageFrame,
+): Arrangement {
   const orientation = layout.orientation ?? "landscape";
+  const isPrimary = layout.id === primaryId;
+  const frame = frameFor(orientation);
   return {
     page,
     byId: firstById(page.elements),
     absolute: absolutePlacements(page, layout.id),
     ownBoxes: resolvePlacements(page, layout.id),
     hidden: resolveHidden(page, layout.id),
-    reference: referenceBox(orientation),
+    reference: { width: frame.widthPx, height: frame.heightPx },
     orientation,
-    isPrimary: layout.id === primaryId,
+    isPrimary,
+    frame,
+    where: isPrimary ? "" : ` in the '${layout.id}' arrangement`,
   };
+}
+
+/** A finding as this arrangement says it: which arrangement, when it is not the
+ *  primary, and for one that measured a box, the box the page is drawn in when
+ *  that is not the screen. */
+function saysIn(arr: Arrangement, finding: ReviewFinding, measured = true): ReviewFinding {
+  const placed = withWhere(finding, arr.where);
+  if (!(measured && arr.frame.said)) return placed;
+  return { ...placed, message: placed.message + arr.frame.said };
 }
 
 /** Shown in this arrangement and given a box in it. */
@@ -243,9 +276,8 @@ function arrangementFindings(page: UIPage, layouts: Layout[], scope: ReviewScope
   const findings: ReviewFinding[] = [];
   const said = new Set<string>();
   for (const layout of ordered) {
-    const arr = resolveArrangement(page, layout, primaryId);
-    const where = arr.isPrimary ? "" : ` in the '${layout.id}' arrangement`;
-    findings.push(...unsaid(layoutFindings(arr, scope), said).map((f) => withWhere(f, where)));
+    const arr = resolveArrangement(page, layout, primaryId, scope.frame);
+    findings.push(...unsaid(layoutFindings(arr, scope), said));
   }
   return findings;
 }
@@ -261,7 +293,8 @@ function unsaid(findings: ReviewFinding[], said: Set<string>): ReviewFinding[] {
   return fresh;
 }
 
-/** Every geometry finding for one arrangement: each box, then siblings, then masters. */
+/** Every geometry finding for one arrangement, as it says each (`saysIn`): each
+ *  box, then siblings, then masters. */
 function layoutFindings(arr: Arrangement, scope: ReviewScope): ReviewFinding[] {
   return [
     ...boxFindingsIn(arr, scope),
@@ -275,7 +308,7 @@ function boxFindingsIn(arr: Arrangement, scope: ReviewScope): ReviewFinding[] {
   for (const el of arr.byId.values()) {
     if (!scope.inScope(el.id) || arr.hidden.has(el.id)) continue;
     if (own(arr.absolute, el.id)) {
-      findings.push(...placedBoxFindings(arr, el, scope.theme));
+      findings.push(...placedBoxFindings(arr, el, scope.theme).map((f) => saysIn(arr, f)));
     } else if (arr.isPrimary) {
       // A variant legitimately carries no delta for an element -- it inherits
       // one. Only the primary having no box means it has none at all.
@@ -297,6 +330,7 @@ function seatIn(arr: Arrangement, el: UIElement): Seat {
     parentName: parentNameIn(arr, el.id),
     ancestors: ancestorsIn(arr, el.id),
     orientation: arr.orientation,
+    page: { label: "the page", widthPx: arr.reference.width, heightPx: arr.reference.height },
   };
 }
 
@@ -337,7 +371,9 @@ function siblingOverlaps(arr: Arrangement, scope: ReviewScope): ReviewFinding[] 
   for (const [parent, kids] of byParent) {
     kids.sort();
     findings.push(
-      ...overlapFindings(collidingPairs(arr, kids, scope), types, parent ? `'${parent}'` : "the page"),
+      ...overlapFindings(collidingPairs(arr, kids, scope), types, parent ? `'${parent}'` : "the page").map(
+        (f) => saysIn(arr, f),
+      ),
     );
   }
   return findings;
@@ -375,7 +411,7 @@ function buriedMastersIn(arr: Arrangement, scope: ReviewScope): ReviewFinding[] 
     elements: arr.byId,
     parents: new Map([...arr.byId.keys()].map((id) => [id, parentIn(arr, id)])),
   };
-  return buriedMasterFindings(drawn, scope.masters, scope.inScope);
+  return buriedMasterFindings(drawn, scope.masters, scope.inScope).map((f) => saysIn(arr, f, false));
 }
 
 /**
@@ -440,11 +476,10 @@ function masterSeat(orientation: string, box: { w?: number; h?: number } | undef
 export function reviewWarningsByElement(
   page: UIPage,
   layoutId: string | null = null,
-  theme?: ElementDefaults,
-  masters: MasterElement[] = [],
+  review: Pick<ReviewOptions, "theme" | "masters" | "frame"> = {},
 ): Map<string, string> {
   const byElement = new Map<string, string[]>();
-  for (const finding of reviewPage(page, { theme, layoutId, masters })) {
+  for (const finding of reviewPage(page, { ...review, layoutId })) {
     const lines = byElement.get(finding.elementId);
     if (lines) lines.push(finding.message);
     else byElement.set(finding.elementId, [finding.message]);

@@ -302,6 +302,129 @@ def test_a_macro_s_moves_and_switches_are_said_at_their_steps() -> None:
         ]
 
 
+# --- A sub-page shown inside itself ---------------------------------------------
+#
+# The panel draws no sub-page inside itself, so a container on a sub-page that
+# is told to show that sub-page (or one drawn around it) shows nothing there.
+
+
+def _nested_project(macros: list | None = None) -> ProjectConfig:
+    """``top`` on the main page shows ``a``; ``a`` holds a container that
+    shows ``a`` and one that shows ``b``; ``b`` holds one that shows ``a``
+    again and a button that switches it."""
+    def box(el_id: str, default: str | None = None) -> dict:
+        return {"id": el_id, "type": "subpage_container", "default_page": default}
+
+    def sub(page_id: str, elements: list) -> dict:
+        return {"id": page_id, "name": page_id, "page_type": "subpage", "layouts": [], "elements": elements}
+
+    return ProjectConfig.model_validate({
+        "project": {"id": "acme_room", "name": "Acme Room", "description": ""},
+        "macros": macros or [],
+        "ui": {"settings": {}, "pages": [
+            {"id": "main", "name": "Main", "layouts": [], "elements": [
+                box("top", "a"),
+                {"id": "from_main", "type": "button", **_press(
+                    {"action": "ui.subpage", "container": "top", "page": "b"},
+                    {"action": "ui.subpage", "container": "self_box", "page": "a"},
+                )},
+            ]},
+            sub("a", [box("self_box", "a"), box("to_b", "b")]),
+            sub("b", [
+                box("back_a", "a"),
+                {"id": "again", "type": "button", **_press(
+                    {"action": "state.set", "key": "var.x", "value": 1, "mode": "toggle",
+                     "off_action": {"action": "ui.subpage", "container": "back_a", "page": "a"}},
+                )},
+            ]),
+        ]},
+    })
+
+
+def _inside_itself(project: ProjectConfig, page_id: str, **lookups) -> list[tuple[str, str]]:
+    """What the reference check says about sub-pages shown inside themselves
+    on one page: each finding's element and sentence."""
+    from openavc.ui.subpage_shows import SubpageShows
+
+    shows = SubpageShows(project.ui, project.macros)
+    lookups = {"around": shows.chain_around, **lookups}
+    page = next(p for p in project.ui.pages if p.id == page_id)
+    found = reference_findings(
+        page, page_ids={p.id for p in project.ui.pages}, device_ids=set(), macro_ids=set(),
+        subpage_ids={"a", "b"}, container_ids=set(shows.containers), **lookups,
+    )
+    assert {f.kind for f in found} <= {"subpage_inside_itself"}, found
+    return [(f.element_id, f.message) for f in found]
+
+
+def test_a_container_that_opens_with_the_sub_page_it_is_on_is_said() -> None:
+    assert _inside_itself(_nested_project(), "a") == [
+        ("self_box",
+         "self_box (subpage_container) opens with sub-page 'a', which it is on. "
+         "A sub-page is not drawn inside itself, so 'self_box' opens empty."),
+        ("to_b",
+         "to_b (subpage_container) opens with sub-page 'b', which it can be drawn inside: "
+         "'b' can show 'a' in 'back_a', and 'to_b' is on 'a'. "
+         "A sub-page is not drawn inside itself, so 'to_b' opens empty there."),
+    ]
+
+
+def test_a_default_and_a_switch_that_go_round_through_another_sub_page_are_said() -> None:
+    assert _inside_itself(_nested_project(), "b") == [
+        ("back_a",
+         "back_a (subpage_container) opens with sub-page 'a', which it can be drawn inside: "
+         "'a' can show 'b' in 'to_b', and 'back_a' is on 'b'. "
+         "A sub-page is not drawn inside itself, so 'back_a' opens empty there."),
+        ("again",
+         "again (button) do.press[0].off_action shows sub-page 'a' in 'back_a', which can be "
+         "drawn inside 'a': 'a' can show 'b' in 'to_b', and 'back_a' is on 'b'. "
+         "A sub-page is not drawn inside itself, so the switch does nothing there."),
+    ]
+
+
+def test_a_switch_from_another_page_is_judged_by_where_its_container_sits() -> None:
+    """Switching a container on a regular page is never inside anything; one
+    on the sub-page it is asked to show is, whichever page the button is on."""
+    assert _inside_itself(_nested_project(), "main") == [
+        ("from_main",
+         "from_main (button) do.press[1] shows sub-page 'a' in 'self_box', which is on 'a'. "
+         "A sub-page is not drawn inside itself, so the switch does nothing."),
+    ]
+
+
+def test_a_caller_that_cannot_say_what_is_drawn_around_has_no_opinion() -> None:
+    project = _nested_project()
+    for page_id in ("main", "a", "b"):
+        assert _inside_itself(project, page_id, around=None) == []
+
+
+def test_a_macro_step_that_shows_a_sub_page_inside_itself_is_said_at_its_step() -> None:
+    macro = _macro(
+        {"action": "ui.subpage", "container": "top", "page": "a"},
+        {"action": "ui.subpage", "container": "self_box", "page": "a"},
+        {"action": "conditional", "condition": {"key": "var.a", "operator": "eq", "value": 1},
+         "then_steps": [{"action": "ui.subpage", "container": "back_a", "page": "a"}]},
+    )
+    project = _nested_project(macros=[macro])
+    for ui, macros in ((project.ui, project.macros), (project.ui.model_dump(mode="json"), [macro])):
+        found = missing_pages(ui, macros)
+        assert [(said.code, said.step, said.message) for said in found] == [
+            (MACRO_PAGE_MISSING, "steps[1]",
+             "Macro 'show' shows sub-page 'a' in 'self_box', which is on 'a'. "
+             "A sub-page is not drawn inside itself, so the switch does nothing."),
+            (MACRO_PAGE_MISSING, "steps[2].then_steps[0]",
+             "Macro 'show' shows sub-page 'a' in 'back_a', which can be drawn inside 'a': "
+             "'a' can show 'b' in 'to_b', and 'back_a' is on 'b'. "
+             "A sub-page is not drawn inside itself, so the switch does nothing there."),
+        ]
+
+
+def test_the_macro_save_s_names_carry_no_opinion_on_what_is_drawn_around() -> None:
+    """``PageNames.of`` lists a project's names; only the report asks what is
+    drawn around a container, so the macro save's log lines stay as they were."""
+    assert PageNames.of(_nested_project().ui).around is None
+
+
 # --- What a switch sends --------------------------------------------------------
 
 
@@ -429,6 +552,45 @@ async def _delete_page(project: ProjectConfig, page_id: str) -> ProjectConfig:
         result = await handler._delete_ui_page({"page_id": page_id})
     assert result["status"] == "deleted", result
     return engine.project
+
+
+@pytest.mark.asyncio
+async def test_the_ai_s_review_measures_a_sub_page_in_its_container_and_names_one_inside_itself() -> None:
+    """``review_ui`` hands each page the box it is drawn in and asks what is
+    drawn around each container: a button that is large enough on the whole
+    screen is too small in a quarter of it, and a container on the sub-page it
+    shows is named."""
+    def layout(placements: dict) -> list:
+        return [{"id": "landscape", "orientation": "landscape", "primary": True, "placements": placements}]
+
+    project = ProjectConfig.model_validate({
+        "project": {"id": "acme_room", "name": "Acme Room", "description": ""},
+        "ui": {"settings": {}, "pages": [
+            {"id": "main", "name": "Main", "layouts": layout({"cam_box": {"x": 0, "y": 0, "w": 50, "h": 50}}),
+             "elements": [{"id": "cam_box", "type": "subpage_container", "default_page": "media_sub"}]},
+            {"id": "media_sub", "name": "Media", "page_type": "subpage",
+             "layouts": layout({
+                 "play": {"x": 0, "y": 0, "w": 10, "h": 10},
+                 "again_box": {"x": 50, "y": 50, "w": 50, "h": 50},
+             }),
+             "elements": [
+                 {"id": "play", "type": "button", "label": "Play"},
+                 {"id": "again_box", "type": "subpage_container", "default_page": "media_sub"},
+             ]},
+        ]},
+    })
+    agent = MagicMock()
+    agent.state = MagicMock()
+    handler = AIToolHandler(agent, _Devices(), MagicMock(emit=AsyncMock()))
+    with patch.object(handler, "_get_engine", return_value=_door_engine(project)):
+        result = await handler._review_ui({})
+    assert result["pages"] == {"media_sub": [
+        "play (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel -- under the 9mm "
+        "comfortable touch minimum on height (53px). Measured at 640x400px, as Sub-page Container "
+        "'cam_box' draws this sub-page (the smallest box that shows it).",
+        "again_box (subpage_container) opens with sub-page 'media_sub', which it is on. "
+        "A sub-page is not drawn inside itself, so 'again_box' opens empty.",
+    ]}
 
 
 def _two_pages_of_controls() -> ProjectConfig:

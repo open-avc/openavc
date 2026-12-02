@@ -4,13 +4,14 @@
  * A finding (`ReviewFinding`: the element, its kind, one sentence that stands on
  * its own, and the key that makes it the same finding in two arrangements), the
  * box a check measures (`Seat`) and the containers above it (`Container`, the
- * chain ending at `pageContainer`), an element's `show` bindings (`showOf`,
+ * chain ending at `pageContainer`), the box a page is drawn in (`PageFrame`),
+ * an element's `show` bindings (`showOf`,
  * which Validate reads too), and the words a sentence is built from. A new kind
  * of finding is a new member of `ReviewFinding.kind`.
  *
  * Mirrors `Finding` in openavc/ui/review_finding.py and the shared head of
- * openavc/ui/page_review.py: `Container`, `Seat`, `page_container`, `_show`,
- * `_article` and `_joined`.
+ * openavc/ui/page_review.py: `Container`, `Seat`, `PageFrame`, `screen_frame`,
+ * `page_container`, `_show`, `_article` and `_joined`.
  */
 
 import type { UIElement } from "../../api/types";
@@ -78,7 +79,8 @@ export interface Container {
  *
  * Its own size, the container it has to fit (and how a sentence names that
  * container), the containers above that one, innermost first, and which way
- * round the screen is.
+ * round the screen is. `page` is the box the outermost of them is a share of,
+ * the page as it is drawn; left out, the screen.
  */
 export interface Seat {
   boxPx: { width: number; height: number };
@@ -86,6 +88,27 @@ export interface Seat {
   parentName: string;
   ancestors: Container[];
   orientation: string;
+  page?: Container;
+}
+
+/**
+ * The box a page is drawn in, in reference pixels, and how a finding says so.
+ *
+ * A regular page fills the screen and says nothing. A dialog, a sidebar and a
+ * sub-page are drawn smaller, and every size on one is a share of that box:
+ * `said` is the sentence a finding that measured something ends with, naming
+ * the box. pageFrame.ts answers this for a page of a project.
+ */
+export interface PageFrame {
+  widthPx: number;
+  heightPx: number;
+  said: string;
+}
+
+/** The frame of a page that fills the screen. */
+export function screenFrame(orientation: string = "landscape"): PageFrame {
+  const ref = referenceBox(orientation);
+  return { widthPx: ref.width, heightPx: ref.height, said: "" };
 }
 
 /** The root every chain ends at. It is the one box no remedy can grow.

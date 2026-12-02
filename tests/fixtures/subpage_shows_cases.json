@@ -1,0 +1,560 @@
+[
+  {
+    "name": "every place a switch is written",
+    "ui": {
+      "pages": [
+        {
+          "id": "main",
+          "name": "Main",
+          "elements": [
+            {
+              "id": "box_a",
+              "type": "subpage_container",
+              "default_page": "sub_a"
+            },
+            {
+              "id": "box_b",
+              "type": "subpage_container",
+              "default_page": null
+            },
+            {
+              "id": "by_press",
+              "type": "button",
+              "label": "B",
+              "bindings": {
+                "do": {
+                  "press": [
+                    {
+                      "action": "ui.subpage",
+                      "container": "box_b",
+                      "page": "sub_b"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "by_off_action",
+              "type": "button",
+              "label": "B",
+              "bindings": {
+                "do": {
+                  "press": [
+                    {
+                      "action": "state.set",
+                      "key": "var.x",
+                      "value": 1,
+                      "mode": "toggle",
+                      "off_action": {
+                        "action": "ui.subpage",
+                        "container": "box_b",
+                        "page": "sub_c"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "by_option",
+              "type": "select",
+              "options": [
+                {
+                  "value": "1",
+                  "label": "One"
+                }
+              ],
+              "bindings": {
+                "do": {
+                  "change": [
+                    {
+                      "action": "value_map",
+                      "map": {
+                        "1": {
+                          "action": "ui.subpage",
+                          "container": "box_a",
+                          "page": "sub_c"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "by_row",
+              "type": "matrix",
+              "matrix_config": {
+                "sources": [
+                  {
+                    "value": 1,
+                    "label": "PC"
+                  }
+                ],
+                "destinations": [
+                  {
+                    "value": 1,
+                    "label": "Wall",
+                    "route": [
+                      {
+                        "action": "ui.subpage",
+                        "container": "box_a",
+                        "page": "sub_d"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "wrong_names",
+              "type": "button",
+              "label": "B",
+              "bindings": {
+                "do": {
+                  "press": [
+                    {
+                      "action": "ui.subpage",
+                      "container": "by_press",
+                      "page": "sub_a"
+                    },
+                    {
+                      "action": "ui.subpage",
+                      "container": "box_a",
+                      "page": "main"
+                    },
+                    {
+                      "action": "ui.subpage",
+                      "container": "ghost_box",
+                      "page": "sub_a"
+                    },
+                    {
+                      "action": "ui.subpage",
+                      "container": "box_a",
+                      "page": "ghost"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "layouts": []
+        },
+        {
+          "id": "sub_a",
+          "name": "Sub_A",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "sub_b",
+          "name": "Sub_B",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "sub_c",
+          "name": "Sub_C",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "sub_d",
+          "name": "Sub_D",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "sub_e",
+          "name": "Sub_E",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "sub_unshown",
+          "name": "Sub_Unshown",
+          "elements": [],
+          "layouts": [],
+          "page_type": "subpage"
+        }
+      ],
+      "master_elements": [
+        {
+          "id": "m_box",
+          "type": "subpage_container",
+          "default_page": "sub_e",
+          "pages": "*",
+          "placements": {}
+        },
+        {
+          "id": "box_a",
+          "type": "subpage_container",
+          "default_page": "sub_unshown",
+          "pages": "*",
+          "placements": {}
+        }
+      ]
+    },
+    "macros": [
+      {
+        "id": "m",
+        "name": "M",
+        "steps": [
+          {
+            "action": "state.set",
+            "key": "var.x",
+            "value": 1,
+            "then_steps": [
+              {
+                "action": "delay",
+                "seconds": 1
+              }
+            ],
+            "else_steps": [
+              {
+                "action": "ui.subpage",
+                "container": "box_b",
+                "page": "sub_d"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "containers": [
+      "box_a",
+      "box_b",
+      "m_box"
+    ],
+    "shown_in": {
+      "sub_a": [
+        "box_a"
+      ],
+      "sub_b": [
+        "box_b"
+      ],
+      "sub_c": [
+        "box_a",
+        "box_b"
+      ],
+      "sub_d": [
+        "box_a",
+        "box_b"
+      ],
+      "sub_e": [
+        "m_box"
+      ],
+      "sub_unshown": [],
+      "main": [],
+      "ghost": []
+    },
+    "page_of": {
+      "box_a": "main",
+      "box_b": "main",
+      "m_box": null,
+      "by_press": null,
+      "ghost_box": null
+    },
+    "around": [
+      {
+        "container": "box_a",
+        "page": "sub_a",
+        "chain": null
+      },
+      {
+        "container": "m_box",
+        "page": "sub_e",
+        "chain": null
+      },
+      {
+        "container": "ghost_box",
+        "page": "sub_a",
+        "chain": null
+      },
+      {
+        "container": "box_a",
+        "page": "ghost",
+        "chain": null
+      }
+    ]
+  },
+  {
+    "name": "a sub-page drawn around a container",
+    "ui": {
+      "pages": [
+        {
+          "id": "main",
+          "name": "Main",
+          "elements": [
+            {
+              "id": "top",
+              "type": "subpage_container",
+              "default_page": "a"
+            }
+          ],
+          "layouts": []
+        },
+        {
+          "id": "a",
+          "name": "A",
+          "elements": [
+            {
+              "id": "self_box",
+              "type": "subpage_container",
+              "default_page": "a"
+            },
+            {
+              "id": "to_b",
+              "type": "subpage_container",
+              "default_page": "b"
+            }
+          ],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "b",
+          "name": "B",
+          "elements": [
+            {
+              "id": "to_c",
+              "type": "subpage_container",
+              "default_page": "c"
+            },
+            {
+              "id": "back_a",
+              "type": "subpage_container",
+              "default_page": null
+            },
+            {
+              "id": "go_back",
+              "type": "button",
+              "label": "B",
+              "bindings": {
+                "do": {
+                  "press": [
+                    {
+                      "action": "ui.subpage",
+                      "container": "back_a",
+                      "page": "a"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "c",
+          "name": "C",
+          "elements": [
+            {
+              "id": "deep",
+              "type": "subpage_container",
+              "default_page": "a"
+            },
+            {
+              "id": "deep_b",
+              "type": "subpage_container",
+              "default_page": "b"
+            }
+          ],
+          "layouts": [],
+          "page_type": "subpage"
+        },
+        {
+          "id": "alone",
+          "name": "Alone",
+          "elements": [
+            {
+              "id": "alone_box",
+              "type": "subpage_container",
+              "default_page": "a"
+            }
+          ],
+          "layouts": [],
+          "page_type": "subpage"
+        }
+      ],
+      "master_elements": []
+    },
+    "macros": [],
+    "containers": [
+      "alone_box",
+      "back_a",
+      "deep",
+      "deep_b",
+      "self_box",
+      "to_b",
+      "to_c",
+      "top"
+    ],
+    "shown_in": {
+      "a": [
+        "alone_box",
+        "back_a",
+        "deep",
+        "self_box",
+        "top"
+      ],
+      "b": [
+        "deep_b",
+        "to_b"
+      ],
+      "c": [
+        "to_c"
+      ],
+      "alone": []
+    },
+    "page_of": {
+      "top": "main",
+      "self_box": "a",
+      "to_b": "a",
+      "back_a": "b",
+      "deep": "c"
+    },
+    "around": [
+      {
+        "container": "top",
+        "page": "a",
+        "chain": null
+      },
+      {
+        "container": "self_box",
+        "page": "a",
+        "chain": []
+      },
+      {
+        "container": "to_b",
+        "page": "a",
+        "chain": []
+      },
+      {
+        "container": "back_a",
+        "page": "a",
+        "chain": [
+          [
+            "to_b",
+            "b"
+          ]
+        ]
+      },
+      {
+        "container": "deep",
+        "page": "a",
+        "chain": [
+          [
+            "to_b",
+            "b"
+          ],
+          [
+            "to_c",
+            "c"
+          ]
+        ]
+      },
+      {
+        "container": "deep_b",
+        "page": "b",
+        "chain": [
+          [
+            "to_c",
+            "c"
+          ]
+        ]
+      },
+      {
+        "container": "to_b",
+        "page": "b",
+        "chain": [
+          [
+            "back_a",
+            "a"
+          ]
+        ]
+      },
+      {
+        "container": "to_c",
+        "page": "a",
+        "chain": [
+          [
+            "to_b",
+            "b"
+          ]
+        ]
+      },
+      {
+        "container": "to_c",
+        "page": "c",
+        "chain": [
+          [
+            "deep_b",
+            "b"
+          ]
+        ]
+      },
+      {
+        "container": "alone_box",
+        "page": "a",
+        "chain": null
+      },
+      {
+        "container": "alone_box",
+        "page": "alone",
+        "chain": []
+      },
+      {
+        "container": "deep",
+        "page": "alone",
+        "chain": [
+          [
+            "alone_box",
+            "a"
+          ],
+          [
+            "to_b",
+            "b"
+          ],
+          [
+            "to_c",
+            "c"
+          ]
+        ]
+      },
+      {
+        "container": "self_box",
+        "page": "main",
+        "chain": null
+      }
+    ]
+  },
+  {
+    "name": "nothing to read",
+    "ui": {
+      "pages": [],
+      "master_elements": []
+    },
+    "macros": [],
+    "containers": [],
+    "shown_in": {
+      "a": []
+    },
+    "page_of": {
+      "box": null
+    },
+    "around": [
+      {
+        "container": "box",
+        "page": "a",
+        "chain": null
+      }
+    ]
+  }
+]

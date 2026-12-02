@@ -8,7 +8,10 @@ sub-page switch (a ``ui.subpage`` action, a Sub-page Container's default) are
 sentences the same way, since both ask it here: ``PageNames`` is what a
 project's moves and switches may name, ``wrong_move`` what is wrong with a page
 move (a page that is not there, or a sub-page, which no move lands on),
-``no_such_subpage`` and ``no_such_container`` what is wrong with a switch. The
+``no_such_subpage`` and ``no_such_container`` what is wrong with a switch, and
+``opens_inside_itself`` and ``switch_inside_itself`` what is wrong with a
+sub-page shown in a container it is drawn around, which the panel never draws
+(``PageNames.around``, answered by ``ui/subpage_shows.py``). The
 macro save's log lines read the same ``PageNames``
 (``core/macro_validation.py``). The idle page
 and a master's pages name a page and nothing else, so ``$back`` and
@@ -33,7 +36,7 @@ that is no name says nothing.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from openavc.ui.page_rules import fallback_page, reaches, subpage_container_ids, subpage_ids
@@ -61,13 +64,16 @@ class MissingPage:
 @dataclass(frozen=True)
 class PageNames:
     """What a project's page moves and sub-page switches may name: every page,
-    the sub-pages among them, and the Sub-page Containers. ``subpages`` or
-    ``containers`` of None is no opinion (a caller that cannot list them),
-    which never warns."""
+    the sub-pages among them, and the Sub-page Containers. ``around`` answers
+    how a sub-page comes to be drawn around a container
+    (``subpage_shows.SubpageShows.chain_around``). ``subpages``, ``containers``
+    or ``around`` of None is no opinion (a caller that cannot say), which
+    never warns."""
 
     pages: Collection[str]
     subpages: Collection[str] | None = None
     containers: Collection[str] | None = None
+    around: Callable[[str, str], list[tuple[str, str]] | None] | None = None
 
     @classmethod
     def of(cls, ui: Any) -> PageNames:
@@ -98,8 +104,12 @@ def missing_pages(ui: Any, macros: Any = ()) -> list[MissingPage]:
     not have: the idle page, then each master's ``pages`` in turn, then each
     macro's page moves and sub-page switches, steps in order and each before
     its own branches."""
+    # Imported here: the walk it answers from reads the page review, which
+    # reads the macro rules that read this module.
+    from openavc.ui.subpage_shows import SubpageShows
+
     pages = _named_pages(ui)
-    names = PageNames.of(ui)
+    names = replace(PageNames.of(ui), around=SubpageShows(ui, macros).chain_around)
     return [
         *_idle_page_missing(ui, pages, names),
         *_master_pages_missing(_listed_of(ui, "master_elements"), set(names.pages)),
@@ -148,6 +158,62 @@ def no_such_container(target: str, names: PageNames) -> str | None:
     )
 
 
+#: Why a sub-page shown in a container it is drawn around shows nothing.
+_NOT_INSIDE_ITSELF = "A sub-page is not drawn inside itself"
+
+
+def _chain_around(container: str, target: str, names: PageNames) -> list[tuple[str, str]] | None:
+    """How sub-page ``target`` comes to be drawn around ``container``, or None
+    when it never is or the caller cannot say."""
+    return names.around(container, target) if names.around else None
+
+
+def _links_said(target: str, chain: list[tuple[str, str]], container: str) -> str:
+    """The chain from sub-page ``target`` in to ``container``, link by link."""
+    said, outer = [], target
+    for holder, shown in chain:
+        said.append(f"'{outer}' can show '{shown}' in '{holder}'")
+        outer = shown
+    return ", ".join(said) + f", and '{container}' is on '{outer}'"
+
+
+def opens_inside_itself(container: str, target: str, names: PageNames) -> str | None:
+    """The end of the sentence about Sub-page Container ``container`` opening
+    with ``target``, a sub-page it is drawn inside, or None when it is not."""
+    chain = _chain_around(container, target, names)
+    if chain is None:
+        return None
+    if not chain:
+        return (
+            f"sub-page '{target}', which it is on. {_NOT_INSIDE_ITSELF}, "
+            f"so '{container}' opens empty."
+        )
+    return (
+        f"sub-page '{target}', which it can be drawn inside: "
+        f"{_links_said(target, chain, container)}. {_NOT_INSIDE_ITSELF}, "
+        f"so '{container}' opens empty there."
+    )
+
+
+def switch_inside_itself(container: str, target: str, names: PageNames) -> str | None:
+    """The end of the sentence about a switch that shows ``target`` in
+    ``container``, a container that sub-page is drawn around, or None when it
+    is not."""
+    chain = _chain_around(container, target, names)
+    if chain is None:
+        return None
+    if not chain:
+        return (
+            f"sub-page '{target}' in '{container}', which is on '{target}'. "
+            f"{_NOT_INSIDE_ITSELF}, so the switch does nothing."
+        )
+    return (
+        f"sub-page '{target}' in '{container}', which can be drawn inside '{target}': "
+        f"{_links_said(target, chain, container)}. {_NOT_INSIDE_ITSELF}, "
+        f"so the switch does nothing there."
+    )
+
+
 def _pages_listed(page_ids: Iterable[str]) -> str:
     """The pages, named in order; none says so rather than trailing off."""
     return ", ".join(sorted(page_ids)) or "none"
@@ -190,7 +256,7 @@ def _macro_pages_missing(macros: Any, names: PageNames) -> list[MissingPage]:
     found = []
     for macro in macros if isinstance(macros, (list, tuple)) else []:
         macro_id = _said_id(_field(macro, "id"))
-        for path, step in _steps_of(_field(macro, "steps")):
+        for path, step in steps_of(_field(macro, "steps")):
             found.extend(
                 MissingPage(MACRO_PAGE_MISSING, f"Macro '{macro_id}' {said}", macro=macro_id, step=path)
                 for said in _step_says(step, names)
@@ -213,14 +279,17 @@ def _navigate_says(step: Any, names: PageNames) -> list[str]:
 
 
 def _switch_says(step: Any, names: PageNames) -> list[str]:
-    """A ``ui.subpage`` step: its container, then the sub-page it shows."""
+    """A ``ui.subpage`` step: its container, then the sub-page it shows, then
+    a sub-page shown inside itself."""
     container = _named(_field(step, "container"))
     target = _named(_field(step, "page"))
     no_container = None if container is None else no_such_container(container, names)
     no_subpage = None if target is None else no_such_subpage(target, names)
+    inside = None if None in (container, target) else switch_inside_itself(container, target, names)
     return [
         *([f"switches {no_container}"] if no_container else []),
         *([f"shows {no_subpage}"] if no_subpage else []),
+        *([f"shows {inside}"] if inside else []),
     ]
 
 
@@ -231,7 +300,7 @@ _STEP_SAYS: dict[str, Callable[[Any, PageNames], list[str]]] = {
 }
 
 
-def _steps_of(steps: Any) -> Iterator[tuple[str, Any]]:
+def steps_of(steps: Any) -> Iterator[tuple[str, Any]]:
     """Each step and every step its branches hold, with its path, each before
     its own branches and ``then_steps`` before ``else_steps`` (the order the
     Builder's ``placedSteps`` walks). A stack rather than recursion, so a

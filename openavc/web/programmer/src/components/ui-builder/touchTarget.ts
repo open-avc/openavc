@@ -110,15 +110,22 @@ export function touchTargetWarning(
  * element's current shape has to go through the box it actually sits in: a
  * child that is 50% wide and 50% tall inside a wide container is a wide
  * element, not a square one.
+ *
+ * `frame` is the box the page itself is drawn in for an orientation
+ * (pageFrame.ts): a dialog, a sidebar and a sub-page are drawn smaller than the
+ * screen. Left out, the screen.
  */
 export function referenceParentBox(
   page: UIPage,
   elementId: string,
   layoutId?: string | null,
+  frame?: (orientation: string) => { widthPx: number; heightPx: number },
 ): { width: number; height: number } {
   const placements = resolvePlacements(page, layoutId);
   const byId = firstById(page.elements);
-  const ref = referenceBox(layoutOrientation(page, layoutId));
+  const orientation = layoutOrientation(page, layoutId);
+  const drawn = frame?.(orientation);
+  const ref = drawn ? { width: drawn.widthPx, height: drawn.heightPx } : referenceBox(orientation);
   let width = ref.width;
   let height = ref.height;
   // Outermost first: the same products, in the same order, every time.

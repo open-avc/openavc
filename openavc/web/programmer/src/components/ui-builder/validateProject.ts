@@ -60,8 +60,10 @@ import {
   sliderThemeDefaults,
   type ReviewOptions,
 } from "./pageReview";
+import { pageFrames } from "./pageFrame";
 import { showOf } from "./reviewFinding";
 import { matrixEntryName } from "./reviewMatrix";
+import { subpageShows, type SubpageShows } from "./subpageShows";
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -102,6 +104,8 @@ interface ProjectRefs extends BindingRefIds {
   /** The project's variables, which a condition's value may name (`$var.<id>`). */
   variableIds: ReadonlySet<string>;
   commandIssues?: Map<Record<string, unknown>, string[]>;
+  /** How a sub-page comes to be drawn around a container (subpageShows.ts). */
+  around?: SubpageShows["chainAround"];
 }
 
 /** One thing Validate says about a control. `where` follows the control in the
@@ -135,15 +139,66 @@ function targetPageIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   return [{ severity: "error", message: `Target page "${target}" does not exist` }];
 }
 
-/** A Sub-page Container whose default is not one of the project's sub-pages:
- *  it opens empty. */
+/** Why a sub-page shown in a container it is drawn around shows nothing. */
+const NOT_INSIDE_ITSELF = "A sub-page is not drawn inside itself";
+
+/** The chain from sub-page `target` in to a container, link by link. */
+function linksSaid(target: string, chain: [string, string][], container: string): string {
+  let outer = target;
+  const links = chain.map(([holder, shown]) => {
+    const link = `"${outer}" can show "${shown}" in "${holder}"`;
+    outer = shown;
+    return link;
+  });
+  return `${links.join(", ")}, and ${container} is on "${outer}"`;
+}
+
+/** A Sub-page Container that opens with a sub-page it is drawn inside, which
+ *  the panel never draws: it opens empty. */
+function opensInsideItself(el: UIElement, named: string, refs: ProjectRefs): ControlIssue[] {
+  const chain = refs.around?.(el.id, named) ?? null;
+  if (chain === null) return [];
+  const message = chain.length
+    ? `Default sub-page "${named}" can be drawn around this container: ` +
+      `${linksSaid(named, chain, "this container")}. ${NOT_INSIDE_ITSELF}, so the container opens empty there`
+    : `Default sub-page "${named}" is the sub-page this container is on. ` +
+      `${NOT_INSIDE_ITSELF}, so the container opens empty`;
+  return [{ severity: "error", message }];
+}
+
+/** A Sub-page Container whose default is not one of the project's sub-pages,
+ *  or is a sub-page it is drawn inside: either way it opens empty. */
 function defaultSubpageIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   const named = el.type === SUBPAGE_CONTAINER ? el.default_page : undefined;
-  if (!named || refs.subpageIds.has(named)) return [];
+  if (!named) return [];
+  if (refs.subpageIds.has(named)) return opensInsideItself(el, named, refs);
   const message = refs.pageIds.has(named)
     ? `Default sub-page "${named}" is not a sub-page`
     : `Default sub-page "${named}" does not exist`;
   return [{ severity: "error", message }];
+}
+
+/** The container and the sub-page a Show Sub-page names, when it names both. */
+function switchNamed(a: Record<string, unknown>): [string, string] | null {
+  if (a.action !== "ui.subpage") return null;
+  const { container, page } = a;
+  return typeof container === "string" && typeof page === "string" ? [container, page] : null;
+}
+
+/** A Show Sub-page that shows a sub-page in a container that sub-page is drawn
+ *  around, which the panel never draws: the switch does nothing. */
+function switchInsideItself(a: Record<string, unknown>, where: string, refs: ProjectRefs): ControlIssue[] {
+  const named = switchNamed(a);
+  if (named === null) return [];
+  const [container, page] = named;
+  const chain = refs.around?.(container, page) ?? null;
+  if (chain === null) return [];
+  const message = chain.length
+    ? `Show Sub-page shows "${page}" in "${container}", which can be drawn inside "${page}": ` +
+      `${linksSaid(page, chain, `"${container}"`)}. ${NOT_INSIDE_ITSELF}, so the switch does nothing there`
+    : `Show Sub-page shows "${page}" in "${container}", which is on "${page}". ` +
+      `${NOT_INSIDE_ITSELF}, so the switch does nothing`;
+  return [{ severity: "error", message, where }];
 }
 
 /** A grant naming a device that is gone matches nothing at runtime, and a
@@ -175,6 +230,7 @@ const NESTED_SAID: Record<ReturnType<typeof nestedActions>[number][0], string> =
 function actionIssuesAt(a: Record<string, unknown>, where: string, refs: ProjectRefs): ControlIssue[] {
   const broken = brokenReference(a, refs);
   const issues: ControlIssue[] = broken ? [{ severity: "error", message: validateSays(broken), where }] : [];
+  issues.push(...switchInsideItself(a, where, refs));
   // The device is here and the command is one it has, and the driver will
   // still refuse it: a parameter it declares required was never filled in.
   // The sentence is the platform's, so this warning and the refusal on the
@@ -397,7 +453,7 @@ function heldIssue(issue: PageIssue, page?: UIPage): ValidationIssue {
 function pageIssues(
   page: UIPage,
   refs: ProjectRefs,
-  review: Pick<ReviewOptions, "theme" | "masters">,
+  review: Pick<ReviewOptions, "theme" | "masters" | "frame">,
   held: readonly PageIssue[],
 ): ValidationIssue[] {
   const onPage = new Set(page.elements.map((e) => e.id));
@@ -578,15 +634,18 @@ export function validateProject(
     groupIds: new Set((project.device_groups ?? []).map((g) => g.id)),
     variableIds: new Set((project.variables ?? []).map((v) => v.id)),
     commandIssues,
+    around: subpageShows(project.ui, project.macros).chainAround,
   };
   const theme = sliderThemeDefaults(project);
   const review = { theme, masters: project.ui.master_elements ?? [] };
+  // A dialog, a sidebar and a sub-page are measured in the box each is drawn in.
+  const frames = pageFrames(project.ui, project.macros);
   const byPage = heldByPage(held);
   const byPlace = missingByPlace(missing);
   const onPages = project.ui.pages.flatMap((page) => {
     const here = byPage.get(page.id) ?? [];
     byPage.delete(page.id);
-    return pageIssues(page, refs, review, here);
+    return pageIssues(page, refs, { ...review, frame: frames.of(page) }, here);
   });
   return [
     ...onPages,

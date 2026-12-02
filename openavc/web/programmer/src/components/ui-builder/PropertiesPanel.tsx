@@ -31,6 +31,7 @@ import {
   withHidden,
   layoutById,
 } from "./uiBuilderHelpers";
+import { pageFrames } from "./pageFrame";
 import { sliderThemeDefaults } from "./pageReview";
 import { referenceBox, referenceParentBox } from "./touchTarget";
 
@@ -359,7 +360,9 @@ export function PropertiesPanel({
           owner={`${page.id}/${element.id}/${activeLayoutId ?? ""}`}
           placement={getPlacement(page, element.id, activeLayoutId)}
           containers={containerChoices(page, element.id)}
-          parentPx={referenceParentBox(page, element.id, activeLayoutId)}
+          parentPx={referenceParentBox(
+            page, element.id, activeLayoutId, pageFrames(project.ui, project.macros).of(page),
+          )}
           orientation={layoutOrientation(page, activeLayoutId)}
           theme={sliderThemeDefaults(project)}
           onChangePlacement={(placement) => {

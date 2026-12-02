@@ -33,6 +33,7 @@ import pytest
 from tests import gates
 
 from openavc.core.project_loader import ProjectConfig
+from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_review import review_master_element, review_page
 
 OPENAVC_ROOT = Path(__file__).resolve().parents[1]
@@ -1787,12 +1788,172 @@ CASES["custom_pages"] = _project([
 ])
 
 
+# --- A page drawn smaller than the screen ----------------------------------
+#
+# A dialog and a sidebar draw in a box of their own, and a sub-page in the
+# Sub-page Container showing it, so a control on one is a share of that box.
+# Each flagged control here passes at the size of the screen.
+
+
+def _typed(page: dict, page_type: str, **more) -> dict:
+    return {**page, "page_type": page_type, **more}
+
+
+def _framed_button(el_id: str) -> dict:
+    return {"id": el_id, "type": "button", "label": "F"}
+
+
+def _shows(box_id: str, page_id: str | None = None, **more) -> dict:
+    return {"id": box_id, "type": "subpage_container", "default_page": page_id, **more}
+
+
+CASES["framed_pages"] = {
+    **_project(
+        [
+            {
+                **_page(
+                    "host",
+                    [
+                        _shows("box_half", "sub_half"),
+                        # Keeps the screen's shape: 320x800 of box, 320x200 of sub-page.
+                        _shows("box_fit", subpage_fit="contain"),
+                        _shows("box_macro"),
+                        _shows("box_hidden", "sub_hidden"),
+                        _shows("box_turn", "sub_turn"),
+                        {**_framed_button("go_fit"), "bindings": {"do": {"press": [
+                            {"action": "ui.subpage", "container": "box_fit", "page": "sub_fit"},
+                        ]}}},
+                    ],
+                    [
+                        _landscape({
+                            "box_half": _pct_box(0, 0, 50, 50),
+                            "box_fit": _pct_box(50, 0, 25, 100),
+                            "box_macro": _pct_box(75, 0, 25, 25),
+                            "box_hidden": _pct_box(75, 25, 25, 25),
+                            "box_turn": _pct_box(0, 50, 50, 50),
+                            "go_fit": _pct_box(75, 50, 20, 20),
+                        }, hidden=["box_hidden"]),
+                        # Turned, only the one container is placed: 800x320.
+                        _portrait({"box_turn": _pct_box(0, 0, 100, 25)}, primary=False),
+                    ],
+                ),
+            },
+            # Shown in box_half, 640x400.
+            _typed(_page(
+                "sub_half",
+                [
+                    _framed_button("sp_btn"),
+                    _framed_button("sp_btn_ok"),
+                    {"id": "sp_fader", "type": "fader"},
+                    {"id": "grp_thin", "type": "group"},
+                    {"id": "sp_fader_in", "type": "fader", "parent": "grp_thin"},
+                    _shows("box_inner", "sub_nested"),
+                ],
+                [_landscape({
+                    "sp_btn": _pct_box(0, 0, 10, 10),
+                    "sp_btn_ok": _pct_box(15, 0, 20, 20),
+                    "sp_fader": _pct_box(40, 0, 5, 50),
+                    "grp_thin": _pct_box(50, 0, 5, 50),
+                    "sp_fader_in": _pct_box(0, 0, 100, 100),
+                    "box_inner": _pct_box(60, 50, 40, 50),
+                })],
+            ), "subpage"),
+            # Shown in box_fit by a button, 320x200.
+            _typed(_page(
+                "sub_fit",
+                [_framed_button("sf_btn"), _framed_button("sf_btn_ok")],
+                [_landscape({"sf_btn": _pct_box(0, 0, 10, 10), "sf_btn_ok": _pct_box(20, 0, 40, 40)})],
+            ), "subpage"),
+            # Shown in box_macro by a macro step, 320x200.
+            _typed(_page(
+                "sub_macro",
+                [_framed_button("sm_btn")],
+                [_landscape({"sm_btn": _pct_box(0, 0, 15, 20)})],
+            ), "subpage"),
+            # Shown in box_inner, which sits on sub_half: 40% by 50% of 640x400.
+            _typed(_page(
+                "sub_nested",
+                [_framed_button("sn_btn"), _framed_button("sn_btn_ok")],
+                [_landscape({"sn_btn": _pct_box(0, 0, 20, 20), "sn_btn_ok": _pct_box(30, 0, 25, 30)})],
+            ), "subpage"),
+            # Shown in a master element's container, 320x200 of the screen.
+            _typed(_page(
+                "sub_master",
+                [_framed_button("smst_btn")],
+                [_landscape({"smst_btn": _pct_box(0, 0, 10, 20)})],
+            ), "subpage"),
+            # Shown nowhere, and shown only in a hidden container: the screen.
+            _typed(_page(
+                "sub_unshown",
+                [_framed_button("su_btn")],
+                [_landscape({"su_btn": _pct_box(0, 0, 10, 10)})],
+            ), "subpage"),
+            _typed(_page(
+                "sub_hidden",
+                [_framed_button("sh_btn")],
+                [_landscape({"sh_btn": _pct_box(0, 0, 10, 10)})],
+            ), "subpage"),
+            # 640x400 one way round and 800x320 the other.
+            _typed(_page(
+                "sub_turn",
+                [_framed_button("st_btn")],
+                [
+                    _landscape({"st_btn": _pct_box(0, 0, 10, 15)}),
+                    _portrait({"st_btn": _pct_box(0, 0, 10, 10)}, primary=False),
+                ],
+            ), "subpage"),
+            # Each shows the other and nothing else shows either: neither is
+            # measured inside itself, and the walk ends.
+            _typed(_page(
+                "sub_loop_a",
+                [_framed_button("la_btn"), _shows("loop_box_b", "sub_loop_b")],
+                [_landscape({"la_btn": _pct_box(0, 0, 20, 20), "loop_box_b": _pct_box(50, 50, 50, 50)})],
+            ), "subpage"),
+            _typed(_page(
+                "sub_loop_b",
+                [_framed_button("lb_btn"), _shows("loop_box_a", "sub_loop_a")],
+                [_landscape({"lb_btn": _pct_box(0, 0, 20, 20), "loop_box_a": _pct_box(50, 50, 50, 50)})],
+            ), "subpage"),
+            # A dialog at its type's size, 400x300, and one that sets its own.
+            _typed(_page(
+                "dlg",
+                [_framed_button("dlg_btn"), _framed_button("dlg_btn_ok")],
+                [_landscape({"dlg_btn": _pct_box(0, 0, 10, 10), "dlg_btn_ok": _pct_box(20, 0, 20, 20)})],
+            ), "overlay"),
+            _typed(_page(
+                "dlg_wide",
+                [_framed_button("dw_btn")],
+                [_landscape({"dw_btn": _pct_box(0, 0, 10, 10)})],
+            ), "overlay", overlay={"width": 50, "height": 50}),
+            # A sidebar: a quarter of the screen wide and all of it tall.
+            _typed(_page(
+                "side",
+                [_framed_button("side_btn"), _framed_button("side_btn_ok")],
+                [_landscape({"side_btn": _pct_box(0, 0, 20, 5), "side_btn_ok": _pct_box(0, 10, 50, 10)})],
+            ), "sidebar"),
+        ],
+        masters=[
+            {**_shows("m_box", "sub_master"), "pages": ["host"],
+             "placements": {"landscape": _pct_box(75, 75, 25, 25)}},
+        ],
+    ),
+    "macros": [
+        {"id": "show_macro", "name": "Show", "steps": [
+            {"action": "state.set", "key": "var.x", "value": 1, "then_steps": [
+                {"action": "ui.subpage", "container": "box_macro", "page": "sub_macro"},
+            ]},
+        ]},
+    ],
+}
+
+
 def _python_findings(project: ProjectConfig) -> list[dict]:
     findings: list[dict] = []
     masters = project.ui.master_elements or []
+    frames = PageFrames(project.ui, project.macros)
     for page in project.ui.pages:
         theme = _theme(project)
-        for finding in review_page(page, theme=theme, masters=masters)[0]:
+        for finding in review_page(page, theme=theme, masters=masters, frame=frames.of(page))[0]:
             findings.append({
                 "element_id": finding.element_id,
                 "kind": finding.kind,
@@ -1980,6 +2141,11 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "icon_sprite", "icon_old_name",        # icons the panel draws, by new and old name
         "icon_uploaded", "icon_empty",         # a picture of the author's own, and no icon
         "icon_none", "icon_style_wins",        # none at all, and a good style icon over its own
+        "sp_btn_ok", "sf_btn_ok", "sn_btn_ok",  # large enough in the container showing them
+        "su_btn", "sh_btn",                    # a sub-page nothing draws: the screen
+        "la_btn", "lb_btn",                    # two sub-pages that only show each other
+        "dlg_btn_ok", "side_btn_ok",           # large enough in a dialog and a sidebar
+        "go_fit",                              # a Show Sub-page action the runtime dispatches
     ):
         assert quiet not in flagged, f"{quiet} should not have been flagged"
 
@@ -2019,6 +2185,99 @@ def test_a_portrait_arrangement_is_measured_against_portrait_glass(verdicts) -> 
         "it draws: 256px tall, needs 398px (matrix-tile is 91px). Give it h at least "
         "31.09% of the page."
     )
+
+
+def test_a_page_is_measured_in_the_box_it_is_drawn_in(verdicts) -> None:
+    """Named here because the guards above cannot see this case go: every kind
+    it trips is tripped elsewhere, and a control that stops being flagged only
+    lengthens the silence. The defect it pins failed toward ACCEPTING: a
+    control on a sub-page, a dialog or a sidebar was measured against the
+    whole screen, so one too small to press there came back clean.
+
+    Every flagged control here passes at 1280x800. The sub-pages are measured
+    in the smallest container showing them: named by its default, by a
+    control's action, by a macro step inside a branch, on another sub-page,
+    and on a master element; one that keeps the screen's shape is measured at
+    the shape, and one turned is measured in the turned host's box.
+    """
+    python_side, builder_side = verdicts["framed_pages"]
+    assert builder_side == python_side
+
+    said = {(f["element_id"], f["kind"]): f["message"] for f in python_side}
+    in_half = (
+        " Measured at 640x400px, as Sub-page Container 'box_half' draws this "
+        "sub-page (the smallest box that shows it)."
+    )
+    assert said == {
+        ("sp_btn", "small_touch_target"): (
+            "sp_btn (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on height (53px)." + in_half
+        ),
+        ("sp_fader", "too_small_for_contents"): (
+            "sp_fader (fader) is 32x200px at the 1280x800 reference, too small for what "
+            "it draws: 32px wide, needs 88px (fader-handle is 44px, fader-scale is 42px). "
+            "Give it w at least 13.75% of the page." + in_half
+        ),
+        ("sp_fader", "small_touch_target"): (
+            "sp_fader (fader) is about 32x200px, roughly 5.5x34.1mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width (53px)." + in_half
+        ),
+        ("sp_fader_in", "too_small_for_contents"): (
+            "sp_fader_in (fader) is 32x200px at the 1280x800 reference, too small for "
+            "what it draws: 32px wide, needs 88px (fader-handle is 44px, fader-scale is "
+            "42px). 'grp_thin' is 32px wide, too small to hold it at any width: give "
+            "'grp_thin' w at least 13.75% of the page." + in_half
+        ),
+        ("sp_fader_in", "small_touch_target"): (
+            "sp_fader_in (fader) is about 32x200px, roughly 5.5x34.1mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width (53px)." + in_half
+        ),
+        ("sf_btn", "small_touch_target"): (
+            "sf_btn (button) is about 32x20px, roughly 5.5x3.4mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width and height (53px). "
+            "Measured at 320x200px, as Sub-page Container 'box_fit' draws this "
+            "sub-page (the smallest box that shows it)."
+        ),
+        ("sm_btn", "small_touch_target"): (
+            "sm_btn (button) is about 48x40px, roughly 8.2x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width and height (53px). "
+            "Measured at 320x200px, as Sub-page Container 'box_macro' draws this "
+            "sub-page (the smallest box that shows it)."
+        ),
+        ("sn_btn", "small_touch_target"): (
+            "sn_btn (button) is about 51x40px, roughly 8.7x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width and height (53px). "
+            "Measured at 256x200px, as Sub-page Container 'box_inner' draws this "
+            "sub-page (the smallest box that shows it)."
+        ),
+        ("smst_btn", "small_touch_target"): (
+            "smst_btn (button) is about 32x40px, roughly 5.5x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width and height (53px). "
+            "Measured at 320x200px, as Sub-page Container 'm_box' draws this "
+            "sub-page (the smallest box that shows it)."
+        ),
+        ("st_btn", "small_touch_target"): (
+            "st_btn (button) is about 80x32px, roughly 13.6x5.5mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on height (53px) in the "
+            "'portrait' arrangement. Measured at 800x320px, as Sub-page Container "
+            "'box_turn' draws this sub-page (the smallest box that shows it)."
+        ),
+        ("dlg_btn", "small_touch_target"): (
+            "dlg_btn (button) is about 40x30px, roughly 6.8x5.1mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on width and height (53px). "
+            "Measured at 400x300px, the box this dialog draws in."
+        ),
+        ("dw_btn", "small_touch_target"): (
+            "dw_btn (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on height (53px). "
+            "Measured at 640x400px, the box this dialog draws in."
+        ),
+        ("side_btn", "small_touch_target"): (
+            "side_btn (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel "
+            "-- under the 9mm comfortable touch minimum on height (53px). "
+            "Measured at 320x800px, the box this sidebar draws in."
+        ),
+    }
 
 
 def test_a_master_written_zero_wide_or_tall_is_measured_at_zero(verdicts) -> None:

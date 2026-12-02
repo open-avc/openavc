@@ -92,7 +92,14 @@ from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
 from openavc.ui.matrix_model import resolve_axis
 from openavc.ui.page_review import _NESTED_ACTION_FIELDS, Finding, _entry_name
-from openavc.ui.missing_pages import PageNames, no_such_container, no_such_subpage, wrong_move
+from openavc.ui.missing_pages import (
+    PageNames,
+    no_such_container,
+    no_such_subpage,
+    opens_inside_itself,
+    switch_inside_itself,
+    wrong_move,
+)
 from openavc.ui.page_rules import NAVIGATION_WORDS, SUBPAGE_CONTAINER
 
 #: Navigation targets that are not page ids and never will be: the page rules'
@@ -106,6 +113,10 @@ from openavc.ui.page_rules import NAVIGATION_WORDS, SUBPAGE_CONTAINER
 #: the warning -- it is that believing it means hardcoding a page id into a
 #: confirm dialog's Cancel button, which makes the dialog single-use.
 NAVIGATION_SENTINELS = frozenset(NAVIGATION_WORDS)
+
+#: The kind of a finding about a sub-page shown in a container it is drawn
+#: around: nothing is missing, and the panel still draws nothing there.
+INSIDE_ITSELF = "subpage_inside_itself"
 
 #: Every interaction slot an element can carry actions under. The same set
 #: ``ui_events`` dispatches and the Builder's ACTION_SLOTS enumerates.
@@ -139,6 +150,7 @@ class _Project:
     macro_ids: set[str]
     subpage_ids: set[str] | None = None
     container_ids: set[str] | None = None
+    around: Callable[[str, str], list[tuple[str, str]] | None] | None = None
     device_commands: Callable[[str], set[str] | None] | None = None
     plugin_elements: Callable[[str], set[str] | None] | None = None
     undeclared_property: Callable[[str], set[str] | None] | None = None
@@ -151,7 +163,7 @@ class _Project:
     @property
     def names(self) -> PageNames:
         """What a page move and a sub-page switch may name here."""
-        return PageNames(self.page_ids, self.subpage_ids, self.container_ids)
+        return PageNames(self.page_ids, self.subpage_ids, self.container_ids, self.around)
 
 
 @dataclass(frozen=True)
@@ -515,6 +527,7 @@ def reference_findings(
     macro_ids: set[str],
     subpage_ids: set[str] | None = None,
     container_ids: set[str] | None = None,
+    around: Callable[[str, str], list[tuple[str, str]] | None] | None = None,
     device_commands: Callable[[str], set[str] | None] | None = None,
     plugin_elements: Callable[[str], set[str] | None] | None = None,
     undeclared_property: Callable[[str], set[str] | None] | None = None,
@@ -537,6 +550,9 @@ def reference_findings(
     ``subpage_ids`` is the pages of type ``subpage`` and ``container_ids``
     every Sub-page Container in the project, its masters included; None is the
     same "no opinion", for a caller that holds one page and not the project.
+    ``around`` answers how a sub-page comes to be drawn around a container
+    (``subpage_shows.SubpageShows.chain_around``), for a container told to
+    show a sub-page it is drawn inside; None is "no opinion" again.
 
     ``device_commands`` returns a driver's declared command names, or None for
     "no opinion" -- a device with no driver loaded, one that is disabled, a
@@ -553,7 +569,7 @@ def reference_findings(
     """
     project = _Project(
         page_ids=page_ids, device_ids=device_ids, macro_ids=macro_ids,
-        subpage_ids=subpage_ids, container_ids=container_ids,
+        subpage_ids=subpage_ids, container_ids=container_ids, around=around,
         device_commands=device_commands, plugin_elements=plugin_elements,
         undeclared_property=undeclared_property, unknown_child_id=unknown_child_id,
         missing_params=missing_params, required_sentence=required_sentence,
@@ -778,12 +794,16 @@ def _page_nav_findings(control: _Control, project: _Project) -> list[Finding]:
 
 
 def _container_findings(control: _Control, project: _Project) -> list[Finding]:
-    """A Sub-page Container whose default is no sub-page: it opens empty."""
+    """A Sub-page Container whose default is no sub-page, or a sub-page the
+    container is drawn inside: either way it opens empty."""
     if control.what != SUBPAGE_CONTAINER:
         return []
-    return _found(_subpage_finding(
-        control, "opens with", control.dump.get("default_page"), project, "default_page",
-    ))
+    default = _named(control.dump.get("default_page"))
+    inside = None if default is None else opens_inside_itself(control.id, default, project.names)
+    return _found(
+        _subpage_finding(control, "opens with", default, project, "default_page"),
+        control.finding(INSIDE_ITSELF, f"opens with {inside}", "default_page") if inside else None,
+    )
 
 
 def _control_grant_findings(control: _Control, project: _Project) -> list[Finding]:
@@ -891,13 +911,19 @@ def _switch_findings(
     action: Mapping[str, Any], site: _Site, project: _Project,
 ) -> list[Finding]:
     """A ``ui.subpage`` naming a container that is not one, then a page that
-    is no sub-page: the press reaches no container, or empties the one it
-    reaches."""
+    is no sub-page, then a sub-page the container is drawn inside: the press
+    reaches no container, empties the one it reaches, or changes nothing."""
     container = _named(action.get("container"))
+    target = _named(action.get("page"))
     wrong = None if container is None else no_such_container(container, project.names)
+    inside = (
+        None if None in (container, target)
+        else switch_inside_itself(container, target, project.names)
+    )
     return _found(
         site.finding("dangling_reference", f"switches {wrong}", "container") if wrong else None,
-        _subpage_finding(site, "shows", action.get("page"), project, "page"),
+        _subpage_finding(site, "shows", target, project, "page"),
+        site.finding(INSIDE_ITSELF, f"shows {inside}", "page") if inside else None,
     )
 
 

@@ -927,4 +927,125 @@ describe("validateProject: sub-pages and the containers that show them", () => {
       { severity: "error", message: "the platform's sentence about the sub-page", location: 'Macro "M" > Show media' },
     ]);
   });
+
+  // The panel draws no sub-page inside itself, so a container that sits on the
+  // sub-page it is told to show, or on one that sub-page shows in turn, shows
+  // nothing there.
+  describe("a sub-page shown inside itself", () => {
+    const subPage = (id: string, elements: El[]) => ({
+      id, name: id.toUpperCase(), page_type: "subpage", elements,
+      layouts: [{ id: "landscape", orientation: "landscape", primary: true, placements: placed(elements), hidden: [] }],
+    });
+    const again = {
+      id: "again", type: "button", label: "Again",
+      bindings: { do: { press: [
+        { action: "state.set", key: "var.x", value: 1, mode: "toggle", off_action: show("back_a", "a") },
+      ] } },
+    };
+    const fromMain = { id: "b1", type: "button", label: "B", bindings: { do: { press: [show("top", "b"), show("self_box", "a")] } } };
+    const nested = (macros: Record<string, unknown>[] = []) => {
+      const onMain = [box("top", "a"), fromMain];
+      return project({
+        macros,
+        pages: [
+          {
+            id: "main", name: "Main", elements: onMain,
+            layouts: [{ id: "landscape", orientation: "landscape", primary: true, placements: placed(onMain), hidden: [] }],
+          },
+          subPage("a", [box("self_box", "a"), box("to_b", "b")]),
+          subPage("b", [box("back_a", "a"), again]),
+        ],
+      });
+    };
+    const on = (page: string, id: string, where = "") => ({
+      location: `${page.toUpperCase()} > ${id}${where}`, pageId: page, elementId: id,
+    });
+    const NOT_DRAWN = "A sub-page is not drawn inside itself";
+
+    it("names a container that opens with the sub-page it is on, or one drawn around it", () => {
+      expect(checked(nested()).filter((i) => i.message.startsWith("Default"))).toEqual([
+        {
+          severity: "error",
+          message: `Default sub-page "a" is the sub-page this container is on. ${NOT_DRAWN}, so the container opens empty`,
+          ...on("a", "self_box"),
+        },
+        {
+          severity: "error",
+          message:
+            'Default sub-page "b" can be drawn around this container: "b" can show "a" in "back_a", ' +
+            `and this container is on "a". ${NOT_DRAWN}, so the container opens empty there`,
+          ...on("a", "to_b"),
+        },
+        {
+          severity: "error",
+          message:
+            'Default sub-page "a" can be drawn around this container: "a" can show "b" in "to_b", ' +
+            `and this container is on "b". ${NOT_DRAWN}, so the container opens empty there`,
+          ...on("b", "back_a"),
+        },
+      ]);
+    });
+
+    it("names a Show Sub-page whose container is drawn inside the sub-page, wherever the control is", () => {
+      expect(checked(nested()).filter((i) => i.message.startsWith("Show"))).toEqual([
+        {
+          severity: "error",
+          message: `Show Sub-page shows "a" in "self_box", which is on "a". ${NOT_DRAWN}, so the switch does nothing`,
+          ...at("b1", " > press"),
+        },
+        {
+          severity: "error",
+          message:
+            'Show Sub-page shows "a" in "back_a", which can be drawn inside "a": "a" can show "b" in "to_b", ' +
+            `and "back_a" is on "b". ${NOT_DRAWN}, so the switch does nothing there`,
+          ...on("b", "again", " > press > Off Action"),
+        },
+      ]);
+    });
+
+    it("says nothing else of that project, and nothing of a container on a regular page", () => {
+      expect(checked(nested())).toHaveLength(5);
+      expect(checked(withSub([box("source_box", "media_sub"), button([show("source_box", "media_sub")])]))).toEqual([]);
+    });
+
+    it("leaves a macro's step to the platform, which says it at the step", () => {
+      const macros = [{ id: "m", name: "M", steps: [show("self_box", "a")] }];
+      expect(checked(nested(macros)).filter((i) => i.location.startsWith("Macro"))).toEqual([]);
+    });
+  });
+
+  it("measures a sub-page's controls in the container that shows it, a dialog's in the dialog", () => {
+    const runs = { do: { press: [{ action: "macro", macro: "all_on" }] } };
+    const play = { id: "play", type: "button", label: "Play", bindings: runs };
+    const ok = { id: "ok", type: "button", label: "OK", bindings: runs };
+    const cam = box("cam_box", "media_sub");
+    const one = (el: El, placement: object) => [{
+      id: "landscape", orientation: "landscape", primary: true, hidden: [], placements: { [el.id as string]: placement },
+    }];
+    const p = project({
+      pages: [
+        { id: "main", name: "Main", elements: [cam], layouts: one(cam, { x: 0, y: 0, w: 50, h: 50 }) },
+        { id: "media_sub", name: "Media", page_type: "subpage", elements: [play], layouts: one(play, { x: 0, y: 0, w: 10, h: 10 }) },
+        {
+          id: "confirm", name: "Confirm", page_type: "overlay", overlay: { width: 50, height: 50 },
+          elements: [ok], layouts: one(ok, { x: 0, y: 0, w: 10, h: 10 }),
+        },
+        // The same button on a page that fills the screen is large enough.
+        { id: "plain", name: "Plain", elements: [{ ...ok, id: "ok_plain" }], layouts: one({ id: "ok_plain" }, { x: 0, y: 0, w: 10, h: 10 }) },
+      ],
+    });
+    expect(validateProject(p).map((i) => [i.location, i.message])).toEqual([
+      [
+        "Media > play",
+        "play (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel -- under the 9mm comfortable " +
+          "touch minimum on height (53px). Measured at 640x400px, as Sub-page Container 'cam_box' draws this " +
+          "sub-page (the smallest box that shows it).",
+      ],
+      [
+        "Confirm > ok",
+        "ok (button) is about 64x40px, roughly 10.9x6.8mm on a 10-inch panel -- under the 9mm comfortable " +
+          "touch minimum on height (53px). Measured at 640x400px, the box this dialog draws in.",
+      ],
+    ]);
+  });
 });

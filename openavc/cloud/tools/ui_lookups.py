@@ -36,6 +36,7 @@ from openavc.core.device_info import PLATFORM_DEVICE_KEYS
 from openavc.drivers.child_ids import coerce_child_local_id, declared_child_ids
 from openavc.ui.page_references import first_device_of, ids_longest_first
 from openavc.ui.page_rules import subpage_container_ids, subpage_ids
+from openavc.ui.subpage_shows import SubpageShows
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -359,6 +360,7 @@ def reference_lookups(
         "page_ids": {p.id for p in project.ui.pages},
         "subpage_ids": set(subpage_ids(project.ui.pages)),
         "container_ids": set(subpage_container_ids(project.ui.pages, project.ui.master_elements)),
+        "around": SubpageShows(project.ui, project.macros).chain_around,
         "device_ids": set(device_ids),
         "macro_ids": {m.id for m in project.macros},
         "device_commands": lambda device_id: declared_commands(devices, device_id),

@@ -44,7 +44,7 @@ const PAGE = {
 
 describe("a control dragged onto a master element", () => {
   it("badges the control, and names the master it buried", () => {
-    const warnings = reviewWarningsByElement(PAGE, "landscape", undefined, [NAV_BAR]);
+    const warnings = reviewWarningsByElement(PAGE, "landscape", { masters: [NAV_BAR] });
     expect(warnings.get("vid_wide")).toBe(
       "vid_wide (image) is drawn over the master element nav_bar (button), which " +
         "draws on every page and sits behind a page's own controls. Move vid_wide off " +
@@ -54,7 +54,7 @@ describe("a control dragged onto a master element", () => {
   });
 
   it("says nothing about a control beside the master rather than on it", () => {
-    const warnings = reviewWarningsByElement(PAGE, "landscape", undefined, [NAV_BAR]);
+    const warnings = reviewWarningsByElement(PAGE, "landscape", { masters: [NAV_BAR] });
     expect(warnings.has("nav_clear")).toBe(false);
   });
 });
@@ -73,7 +73,7 @@ describe("a master element and a sub-page", () => {
   });
 
   it("so a sub-page's control laid where the master sits on a page is not badged", () => {
-    expect(reviewWarningsByElement(PAGE, "landscape", undefined, [NAV_BAR]).has("vid_wide")).toBe(true);
-    expect(reviewWarningsByElement(SUB, "landscape", undefined, [NAV_BAR]).has("vid_wide")).toBe(false);
+    expect(reviewWarningsByElement(PAGE, "landscape", { masters: [NAV_BAR] }).has("vid_wide")).toBe(true);
+    expect(reviewWarningsByElement(SUB, "landscape", { masters: [NAV_BAR] }).has("vid_wide")).toBe(false);
   });
 });

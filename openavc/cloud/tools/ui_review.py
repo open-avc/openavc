@@ -41,6 +41,7 @@ from openavc.ui.missing_pages import (
     MASTER_PAGE_MISSING,
     missing_pages,
 )
+from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_references import reference_findings
 from openavc.ui.page_review import review_master_element, review_page
 from openavc.ui.page_report import reported_issues
@@ -194,6 +195,12 @@ class UIReview:
     def lookups(self) -> dict[str, Any]:
         return reference_lookups(self.engine, self.devices, self.project, self.device_ids)
 
+    @cached_property
+    def frames(self) -> PageFrames:
+        """The box each page is drawn in: a dialog, a sidebar and a sub-page
+        are measured in theirs."""
+        return PageFrames(self.project.ui, self.project.macros)
+
     def write(self, page: Any, touched: set[str], *, ranges: bool = True) -> tuple[list, list]:
         """Measure what a write just did to a page, and fix what is unambiguous.
 
@@ -307,6 +314,7 @@ class UIReview:
             declared_range=declared_range,
             set_field=set_field,
             masters=self.project.ui.master_elements,
+            frame=self.frames.of(page),
         )
         findings.extend(reference_findings(page, touched=touched, **self.lookups))
         return findings, adjustments

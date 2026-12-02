@@ -208,7 +208,7 @@ export function starvationFinding(
   const need = controlMinimumPercent(el, parentPx, theme, orientation);
   const pageRoot = pageContainer(orientation);
   let fix = giveIt(sharesWithinReach(shortAxes(box, boxPx), blocked, need), parentName);
-  if (blocked.length) fix += containerClause(ancestors, blocked, pageRoot);
+  if (blocked.length) fix += containerClause(ancestors, blocked, seat.page ?? pageRoot);
   return {
     elementId: el.id,
     kind: "too_small_for_contents",
