@@ -141,6 +141,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **Level Meter** | Segmented bar (audio VU style) | Audio levels, signal strength |
 | **Fader** | Mixing console style fader with handle | Audio volume, lighting level |
 | **Container** | A labelled frame that really holds things: whatever you put inside moves, resizes and hides with it. Its color or background picture can change with a state | "Audio Controls", "Display Settings" section, a divisible space shown combined |
+| **Sub-page Container** | Shows one sub-page inside its box. A **Show Sub-page** action switches which one | A page with a fixed header and one area that changes between "Sources", "Camera" and "Lighting" |
 | **Clock** | Time, date, countdown, elapsed, meeting timer | Current time display, meeting countdown |
 | **Keypad** | Numeric 0-9 pad with display. Mask Display shows a dot for each digit typed | TV channel entry, PIN entry |
 | **List** | Scrollable list (static, selectable, multi-select, action) | Source list, room schedule, preset recall |
@@ -177,7 +178,7 @@ The same section appears on a plugin panel element and works the same way. A plu
 
 ## Pages
 
-Click the **+** tab to add pages. Common patterns for AV rooms:
+Click **Add** above the canvas and choose **Page** to add a page. Common patterns for AV rooms:
 
 - **Main**: Primary controls (power, source select, volume)
 - **Display**: Individual display controls, input routing
@@ -218,7 +219,7 @@ Delete an arrangement with the **x** on its tab. The controls and the primary ar
 
 ## Overlays & Sidebars
 
-Click the **+** dropdown to create an **Overlay** or **Sidebar** page:
+Click **Add** and choose **Overlay** or **Sidebar**:
 
 - **Overlay**: Floats centered on top of the current page with a dim/blur backdrop. Use for confirmation dialogs, settings panels, PIN entry.
 - **Sidebar**: Slides in from the left or right edge. Use for settings drawers, advanced options.
@@ -228,6 +229,32 @@ Navigate to an overlay the same way as any page (page_nav target or button navig
 Opening an overlay that is already open does nothing, so one close always takes it down. Closing an overlay drops anything its keypads, dropdowns and text fields had not sent yet, such as digits still waiting out a keypad's **Send Delay**.
 
 Overlay/sidebar properties (width, height, position, backdrop, animation) are editable in the properties panel when the overlay page is selected and no element is selected.
+
+## Sub-pages
+
+A **Sub-page** is a page shown inside a **Sub-page Container** on another page. Use one when a page has a fixed frame, such as a title and a row of buttons, and one area that changes: "Sources", "Camera" and "Lighting" are each a sub-page, and the container shows whichever was picked.
+
+To build one:
+
+1. Click **Add** and choose **Sub-page**. Its tab has a picture-in-picture mark. Add controls to it as on any page.
+2. On the page that will show it, add a **Sub-page Container** from the palette and set its **Default Sub-page**, the one it shows when a panel first opens. With none set, the container starts empty. On the canvas a dashed outline marks the container's box.
+3. Give each button that changes the area a **Show Sub-page** action: pick the container, then the sub-page.
+
+A Show Sub-page action switches the container on every panel showing it, as Navigate Page moves every panel. A panel keeps the sub-page last shown in a container, on that page and when it comes back to it, until the panel reloads. A macro does the same with a [Show Sub-page step](macros-and-triggers.md#show-sub-page).
+
+**Fit** sets how the sub-page is drawn in the container's box:
+
+- **Fill the container**: the sub-page is stretched to the box, so a control halfway across the sub-page is halfway across the box.
+- **Keep the screen's shape**: the sub-page keeps the shape of the panel's screen and is centered in the box.
+
+What is different about a sub-page:
+
+- No page move lands on one. The page lists leave sub-pages out, and **Validate** lists a Page Nav or a Navigate Page action that names one.
+- Master elements are not drawn on it. They are drawn on the page that holds the container.
+- Its own background, when it has one, is drawn in the container. Without one, the container's background shows.
+- Each switch raises the event `ui.subpage.<element_id>`, named for the container, with the sub-page now shown as `page_id`. A trigger or a script can act on it.
+
+Renaming a container updates every Show Sub-page action and macro step that names it. Deleting a page removes the Show Sub-page actions and steps that show it or switch a container on it, and a container that opened on it starts empty.
 
 ## Bindings
 
@@ -445,12 +472,13 @@ Routing itself is a **Does** action, not a setting: the Video route interaction 
 
 ### Does: actions
 
-The **Does** bucket is one or more **actions**, grouped by the interaction that triggers them. Every action is one of six types:
+The **Does** bucket is one or more **actions**, grouped by the interaction that triggers them. Every action is one of these types:
 
 - **Run Macro**: execute a named macro (best for multi-step sequences).
 - **Device Command**: send a command directly (pick device, command, params).
 - **Set Variable or Control**: set a variable, or change a control on the panel (see [Changing a Control While the Program Runs](#changing-a-control-while-the-program-runs)).
 - **Navigate Page**: switch to another page (or `$back` / `$dismiss` for overlays).
+- **Show Sub-page**: show a sub-page in a Sub-page Container (see [Sub-pages](#sub-pages)).
 - **Script Function**: call a Python function in one of your scripts, and pass it values.
 - **Emit Event**: fire a named event, with an optional payload.
 
@@ -839,7 +867,7 @@ A master's position belongs to the **arrangement**, not to a page. A page with a
 
 Each master element has a **Pages** filter that controls where it appears:
 
-- **All pages** (`"*"`): the element shows on every page, including overlays
+- **All pages** (`"*"`): the element shows on every page, including overlays. A [sub-page](#sub-pages) is the exception: no master element is drawn on one
 - **Specific pages**: select which pages the element should appear on (e.g., only the main control pages, not the settings page)
 
 Common use cases:

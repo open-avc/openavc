@@ -58,6 +58,31 @@ export const HANDLE_POSITIONS: Record<string, React.CSSProperties> = {
   sw: { bottom: -HANDLE_SIZE / 2, left: -HANDLE_SIZE / 2, cursor: "nesw-resize" },
 };
 
+/** What the corner of a hit box says, and the tooltip that explains it. */
+interface CornerTag {
+  text: string;
+  title: string;
+}
+
+const HIDDEN_TAG: CornerTag = {
+  text: "hidden",
+  title: "Hidden in this layout. It still exists, and other layouts still show it.",
+};
+
+const SUBPAGE_CONTAINER_TAG: CornerTag = {
+  text: "sub-page container",
+  title: "Sub-page Container. It shows its Default Sub-page, or nothing until a Show Sub-page action shows one.",
+};
+
+/** The tag for a control the panel draws no box for: one this arrangement
+ *  hides, or a Sub-page Container, whose box holds only what its sub-page
+ *  draws. Each is outlined on the canvas, so its edges can be seen and
+ *  grabbed. A hidden container says hidden. */
+function cornerTag(element: UIElement, hidden: boolean): CornerTag | null {
+  if (hidden) return HIDDEN_TAG;
+  return element.type === "subpage_container" ? SUBPAGE_CONTAINER_TAG : null;
+}
+
 /**
  * A transparent hit box sitting on top of the iframe, which paints the real
  * element. This one handles selection, drag, resize, the context menu and the
@@ -88,6 +113,7 @@ export function CanvasElement({
   const multiSelected = selected && selectedIds.length > 1;
   const locked = lockedIds.has(element.id);
   const hidden = hiddenIds.has(element.id);
+  const tag = previewMode ? null : cornerTag(element, hidden);
   const isAdoptTarget = adoptTargetId === element.id;
   const children = childrenByParent.get(element.id) ?? [];
 
@@ -159,7 +185,7 @@ export function CanvasElement({
             ? "1px dashed var(--color-warning)"
             // Nothing is painted here at runtime, so without an outline the
             // element is an invisible rectangle you can still bump into.
-            : hidden && !previewMode
+            : tag
             ? "1px dashed var(--text-muted)"
             : "none",
         outlineOffset: "1px",
@@ -249,9 +275,9 @@ export function CanvasElement({
         </div>
       )}
 
-      {hidden && !previewMode && (
+      {tag && (
         <div
-          title="Hidden in this layout. It still exists, and other layouts still show it."
+          title={tag.title}
           style={{
             position: "absolute",
             top: 2,
@@ -269,7 +295,7 @@ export function CanvasElement({
             whiteSpace: "nowrap",
           }}
         >
-          hidden
+          {tag.text}
         </div>
       )}
 

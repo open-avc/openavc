@@ -336,7 +336,7 @@
     "CLICKABLE Test Controllere2e_test_controller"
   ],
   "UI Builder": [
-    "BUTTON Add page, overlay, or sidebar",
+    "BUTTON Add page, overlay, sidebar, or sub-page",
     "BUTTON Open Theme Studio",
     "BUTTON Edit the project stylesheet (custom CSS)",
     "BUTTON Panel Settings",
@@ -385,6 +385,7 @@
     "DIV Level Meter: Segmented bar for audio levels (VU/PPM style) Click to add, or drag to place",
     "DIV Matrix: Audio/video routing crosspoint grid or dropdown list Click to add, or drag to place",
     "DIV Page Nav: Button that navigates to another page or overlay Click to add, or drag to place",
+    "DIV Sub-page Container: Shows a sub-page in its box; a Show Sub-page action switches which one Click to add, or drag to place",
     "DIV Camera Preset: Button to recall a PTZ camera preset position Click to add, or drag to place",
     "SELECT select",
     "SELECT select",

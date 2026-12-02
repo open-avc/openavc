@@ -26,6 +26,7 @@ Use the search box at the top of the macro list to filter by name.
 | **Run Macro** | Execute another macro as a sub-routine | Run `select_hdmi1` |
 | **Conditional** | If/else branching based on state | If projector is already on, skip power-on |
 | **Navigate Panel** | Send every panel to a specific page or overlay | Return all panels to `home` at end of meeting |
+| **Show Sub-page** | Show a sub-page in a Sub-page Container, on every panel showing it | Show the `camera` sub-page when a call starts |
 | **Ask for Help** | Raise a help request to whoever supports this space | A Help button, or a trigger after three failed power-ons |
 | **Clear Help Request** | Put the help state back to idle | The last step of `system_off` |
 
@@ -141,7 +142,18 @@ Every panel showing this project follows. Common uses:
 - A recovery macro triggered by a fault that opens an `error_overlay`
 - A schedule-driven macro that opens a `welcome` page in the morning
 
-For switching **modes** within a single page (lecture vs. presentation, video conferencing vs. local source), this is usually the wrong tool. Prefer setting a variable with **Set Variable** and binding element visibility to that variable with the **Shows > Visible when…** card in the UI Builder. That pattern doesn't push every panel to a new page, survives panel reconnects, and keeps the mode state in one place that scripts and other macros can read.
+For switching **modes** within a single page (lecture vs. presentation, video conferencing vs. local source), keep the panels on the page. There are two ways, and both work:
+
+- Set a variable with **Set Variable** and bind element visibility to it with the **Shows > Visible when…** card in the UI Builder. The mode is then a variable that scripts and other macros can read, and a panel that reconnects shows the right mode.
+- Put each mode on a sub-page and switch it with a **Show Sub-page** step. This is the easier one for swapping one area of a page.
+
+## Show Sub-page
+
+A **Show Sub-page** step shows a sub-page in a **Sub-page Container**, on every panel showing that container. Pick the **Container**, then the **Sub-page**. No panel moves to another page, and a panel on another page shows the sub-page when it next opens the container's page.
+
+Each switch raises the event `ui.subpage.<element_id>`, named for the container, so a trigger on that event runs a macro when the container changes. Which sub-page a container shows is not a state key: use a variable for a mode that a script or another macro has to read.
+
+See [Sub-pages](ui-builder.md#sub-pages) for building the sub-pages and the container.
 
 ## Ask for Help
 
@@ -360,7 +372,7 @@ Click **Test** to save pending project edits and execute the macro. If saving fa
 
 ## Convert to Script
 
-Click **Convert to Script** to generate a Python script from the macro. A preview shows the generated code in a diff-like view before committing. This is useful when you need loops, error handling with retries, external API calls, or complex data processing that macros cannot express. The generated script runs the same steps with proper `await` calls. Navigate Panel, Ask for Help and Clear Help Request have no script equivalent and come out as comments: keep them in a macro and call it with `await macros.execute("<macro id>")`. A Schedule trigger also comes out as a comment, since scripts have no Schedule trigger. To keep the schedule, leave the trigger on the macro, replace the macro's steps with the one Emit Event step the comment names, and uncomment the handler below it. A Startup trigger becomes a `system.started` handler, which first runs the next time the server starts. A step that reads what ran the macro (`$trigger.new_value`, or **Skip this step if...** on `trigger.new_value`) reads it from `trigger`, which each handler fills in with what its trigger gives the macro. In `run()`, which no trigger runs, those values are empty. A macro the script runs with `macros.execute` gets none of them either, so the preview names any Run Macro step whose macro reads them. Each handler waits out its trigger's Delay and then checks the trigger's guard conditions, as the trigger does. A script has no Debounce, Cooldown or Overlap, so the preview names any that the macro or its triggers set.
+Click **Convert to Script** to generate a Python script from the macro. A preview shows the generated code in a diff-like view before committing. This is useful when you need loops, error handling with retries, external API calls, or complex data processing that macros cannot express. The generated script runs the same steps with proper `await` calls. Navigate Panel, Show Sub-page, Ask for Help and Clear Help Request have no script equivalent and come out as comments: keep them in a macro and call it with `await macros.execute("<macro id>")`. A Schedule trigger also comes out as a comment, since scripts have no Schedule trigger. To keep the schedule, leave the trigger on the macro, replace the macro's steps with the one Emit Event step the comment names, and uncomment the handler below it. A Startup trigger becomes a `system.started` handler, which first runs the next time the server starts. A step that reads what ran the macro (`$trigger.new_value`, or **Skip this step if...** on `trigger.new_value`) reads it from `trigger`, which each handler fills in with what its trigger gives the macro. In `run()`, which no trigger runs, those values are empty. A macro the script runs with `macros.execute` gets none of them either, so the preview names any Run Macro step whose macro reads them. Each handler waits out its trigger's Delay and then checks the trigger's guard conditions, as the trigger does. A script has no Debounce, Cooldown or Overlap, so the preview names any that the macro or its triggers set.
 
 ## Triggers
 

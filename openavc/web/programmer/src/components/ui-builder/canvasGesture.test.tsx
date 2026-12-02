@@ -487,6 +487,24 @@ describe("the hit boxes", () => {
     expect(node("o").parentElement).toBe(top);
   });
 
+  it("outline and name a Sub-page Container, whose box the panel draws nothing for", () => {
+    load(makePage([el("box", { type: "subpage_container" }), el("btn")], { box: A, btn: { x: 50, y: 50, w: 20, h: 20 } }));
+    const box = node("box") as HTMLElement;
+    expect(box.style.outline).toBe("1px dashed var(--text-muted)");
+    expect(box.textContent).toBe("sub-page container");
+    expect(box.querySelector("[title^='Sub-page Container.']")).not.toBeNull();
+    const btn = node("btn") as HTMLElement;
+    expect(btn.style.outline).toBe("none");
+    expect(btn.textContent).toBe("");
+  });
+
+  it("say hidden for a Sub-page Container this arrangement hides", () => {
+    const page = makePage([el("box", { type: "subpage_container" })], { box: A });
+    page.layouts![0].hidden = ["box"];
+    load(page);
+    expect(node("box").textContent).toBe("hidden");
+  });
+
   it("are not drawn on a page that hands the screen to its own markup", () => {
     const page = { ...makePage([el("a")], { a: A }), render_mode: "custom", custom_file: "x.html" } as UIPage;
     load(page);
