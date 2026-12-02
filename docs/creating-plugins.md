@@ -12,6 +12,8 @@ Plugins can contribute content to several places in the Programmer IDE and the t
 
 Plugins can add their own views to the sidebar (below the standard sections). These might show a monitoring dashboard, a routing matrix, or a live state table. Plugin views appear automatically when the plugin is running.
 
+A view is drawn by the IDE from what the plugin declares (a state table, a log, a control surface), or it is a page the plugin draws itself: see [A Page of Your Own in the IDE](#a-page-of-your-own-in-the-ide).
+
 ### Status Cards
 
 Plugins can add status cards to the Dashboard. These show key metrics (connection status, message counts, device counts) as compact cards alongside the standard system status. Each metric shows one of the plugin's own state keys (`plugin.<plugin_id>.<name>`); a metric that names any other key is left off the card.
@@ -299,6 +301,106 @@ Plugin iframes are sandboxed with `allow-scripts`. This gives the iframe an opaq
 - Network requests are subject to CORS like any cross-origin request
 
 All interaction with the panel goes through the postMessage API. This prevents a plugin from accidentally or intentionally breaking the panel interface.
+
+---
+
+## A Page of Your Own in the IDE
+
+A plugin that needs its own editor or dashboard in the Programmer declares a view whose `renderer` is `page`. The IDE lists the view in the sidebar and shows your HTML file in a frame that fills the view. You write the page; the IDE hands it the theme, your plugin's state and a way to reach your plugin's own routes.
+
+```python
+EXTENSIONS = {
+    "views": [
+        {
+            "id": "designer",
+            "label": "Widget Designer",
+            "renderer": "page",
+            "page": "ui/designer.html",
+            "sandbox_permissions": ["allow-same-origin"],
+            "ext_auth": True,
+        },
+    ],
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `id` | Yes | Unique among your plugin's views |
+| `label` | Yes | The name in the sidebar and at the top of the view |
+| `renderer` | Yes | `"page"` |
+| `page` | Yes | The page's file, as a path inside your plugin's folder: `ui/designer.html`. An `.html` file, with `/` between folders and no `..` |
+| `state_pattern` | No | Which of your plugin's state keys the page is sent (`plugin.my_plugin.design.*`). Left out, it is sent all of them |
+| `sandbox_permissions`, `allow_features` | No | What the frame is granted, from the same lists a panel element chooses from ([Iframe Permissions](#iframe-permissions)) |
+| `ext_auth` | No | `True` to be handed a token for your plugin's own `/ext/*` routes |
+
+The page and everything it loads (scripts, styles, images) are served from your plugin's folder at `/api/plugins/{plugin_id}/files/{path}`, so relative links in the page work as they do on any site.
+
+The `page` renderer is new in releases after OpenAVC 0.41.0. An earlier release lists the view and says its renderer is not supported.
+
+### What the IDE Sends the Page
+
+| Message Type | When Sent | Payload |
+|-------------|-----------|---------|
+| `openavc:init` | When the page loads, and again whenever it asks with `openavc:request-init` | `{plugin_id, view_id, theme, scheme, state, ext_token}`: the IDE's theme as CSS variables, `"dark"` or `"light"`, your plugin's state, and the token when the view declares `ext_auth` |
+| `openavc:state` | When one of your plugin's state keys changes | `{key, value}`; `value` is `null` when the key is gone |
+| `openavc:theme` | When the IDE's theme changes while the page is open | `{theme, scheme}` |
+| `openavc:token` | A few minutes before the token ends | `{ext_token}`: the next one. Use it from then on |
+
+`theme` holds the IDE's own variables, so a page that sets them on itself matches the Programmer in both themes:
+
+```javascript
+if (msg.type === 'openavc:init' || msg.type === 'openavc:theme') {
+  for (const [name, value] of Object.entries(msg.theme)) {
+    document.documentElement.style.setProperty(name, value);
+  }
+  document.documentElement.style.colorScheme = msg.scheme;
+}
+```
+
+The variables are the backgrounds (`--bg-base`, `--bg-surface`, `--bg-elevated`, `--bg-hover`, `--bg-selected`), the text colours (`--text-primary`, `--text-secondary`, `--text-muted`, `--text-on-accent`), the accent (`--accent`, `--accent-hover`, `--accent-dim`, `--accent-bg`, `--accent-bg-hover`), the status colours (`--color-success`, `--color-warning`, `--color-error`, `--color-info`, each with a `-bg` version), `--border-color` and `--border-radius`, and the type (`--font-family`, `--font-mono`, `--font-size-sm`, `--font-size-base`, `--font-size-lg`).
+
+Live values reach the page as state. Publish what the page should follow as your plugin's own state keys (`api.state_set`), and the page hears each change in `openavc:state`.
+
+### What the Page Can Send
+
+| Message Type | Purpose | Payload |
+|-------------|---------|---------|
+| `openavc:unsaved` | Say whether the page holds changes it has not saved | `{unsaved}`: `true` or `false` |
+| `openavc:navigate` | Open another view of the IDE | `{view}`: `dashboard`, `project`, `devices`, `variables`, `ui-builder`, `macros`, `scripts`, `plugins`, `isc`, `ai`, `cloud`, `log`, `settings` or `updates` |
+| `openavc:request-init` | Ask for `openavc:init` again, with a new token | None |
+| `openavc:error` | Show the person a failure, under the view's name | `{message}` |
+
+While the page has said `unsaved: true`, the IDE asks before leaving the view (**Stay** or **Discard & Leave**) and the browser asks before the tab closes. Send `unsaved: false` once the work is saved. The page is loaded again each time the view opens, so keep what must last on the server.
+
+Keys pressed in the page stay in the page: its shortcuts and its undo are its own, and the IDE's shortcuts do not fire while the page has the keyboard.
+
+### Reaching Your Plugin's Own Routes
+
+A page calls the routes your plugin registered with `api.register_router()`. Declare `"sandbox_permissions": ["allow-same-origin"]` so the page may call the server, and `"ext_auth": True` to be handed the token those routes take on a system with a Programmer password. The page cannot send the IDE's own sign-in.
+
+```javascript
+// The plugin's routes sit beside its files: .../files/ui/designer.html -> .../ext
+const EXT = location.pathname.replace(/\/files\/.*$/, '/ext');
+let token;
+
+window.addEventListener('message', (event) => {
+  const msg = event.data;
+  if (msg.type === 'openavc:init' || msg.type === 'openavc:token') token = msg.ext_token;
+});
+
+async function load() {
+  const res = await fetch(EXT + '/design', {
+    headers: token ? { 'x-openavc-plugin-token': token } : {},
+  });
+  if (res.status === 401) {
+    parent.postMessage({ type: 'openavc:request-init' }, '*');   // the token ended
+    return null;
+  }
+  return res.json();
+}
+```
+
+An open system (no Programmer password) hands over no token and needs none. `allow-same-origin` is the trust grant described under [Iframe Permissions](#iframe-permissions), and the plugin's page in the Programmer lists it with the plugin's other permissions. A page that only shows state needs neither field.
 
 ---
 

@@ -795,6 +795,37 @@ def test_the_extensions_each_type_receives(loader, caplog):
     ]
 
 
+def test_a_page_view_is_served_its_file_and_its_grant_cut_down(loader, caplog):
+    """A view the IDE draws in a frame is served as a panel element's frame
+    is: its grant cut down to what a frame may ask for, and its file only
+    when it is one in the plugin's own folder."""
+    _running(loader, "acme_widget", {"views": [
+        {"id": "designer", "label": "Designer", "renderer": "page", "page": "ui/designer.html",
+         "sandbox_permissions": ["allow-same-origin", "allow-top-navigation"],
+         "allow_features": ["fullscreen", "camera"], "ext_auth": True},
+        {"id": "elsewhere", "renderer": "page", "page": "../acme_gadget/page.html"},
+        {"id": "table", "renderer": "state_table"},
+    ]}, name="Acme Widget")
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        views = loader.get_all_extensions()["views"]
+    base = {"plugin_id": "acme_widget", "plugin_name": "Acme Widget"}
+    assert views == [
+        {"id": "designer", "label": "Designer", "renderer": "page", "page": "ui/designer.html",
+         "sandbox_permissions": ["allow-same-origin"], "allow_features": ["fullscreen"],
+         "ext_auth": True, **base},
+        {"id": "elsewhere", "renderer": "page", "sandbox_permissions": [], "allow_features": [], **base},
+        {"id": "table", "renderer": "state_table", **base},
+    ]
+    assert _msgs(caplog, logging.WARNING) == [
+        "Plugin 'acme_widget' sandbox_permissions requests unsupported token 'allow-top-navigation'; "
+        "ignoring (allowed: ['allow-forms', 'allow-modals', 'allow-popups', 'allow-same-origin'])",
+        "Plugin 'acme_widget' allow_features requests unsupported token 'camera'; "
+        "ignoring (allowed: ['autoplay', 'encrypted-media', 'fullscreen', 'picture-in-picture'])",
+        "Plugin 'acme_widget' view 'elsewhere' page '../acme_gadget/page.html' is not an .html file "
+        "in its folder; leaving it off",
+    ]
+
+
 def test_two_plugins_may_use_the_same_id_and_both_are_served(loader, caplog):
     """An id is unique within its plugin: the panel and the IDE find every
     entry by its plugin first, so a second plugin's same-named panel element
@@ -871,6 +902,14 @@ def test_a_plugin_with_an_unknown_extension_type_serves_none_of_them(loader):
         {"type": "b", "sandbox_permissions": ["allow-forms", "allow-same-origin"]},
         {"type": "c"},
     ]}, ["allow-popups", "allow-forms", "allow-same-origin"]),
+    # A page view's frame is granted as a panel element's is; a view the IDE
+    # draws itself is granted nothing.
+    ({"panel_elements": [{"type": "a", "sandbox_permissions": ["allow-popups"]}],
+      "views": [
+          {"id": "p", "renderer": "page", "page": "p.html",
+           "sandbox_permissions": ["allow-same-origin", "allow-bogus"]},
+          {"id": "t", "renderer": "state_table", "sandbox_permissions": ["allow-forms"]},
+      ]}, ["allow-popups", "allow-same-origin"]),
     # A declaration the start refuses grants nothing: none of it is served.
     ({"panel_elements": [
         "x",

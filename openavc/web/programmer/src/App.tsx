@@ -12,6 +12,7 @@ import { SimulationBar } from "./components/shared/SimulationBar";
 import { ProjectLoadFailedBanner } from "./components/shared/ProjectLoadFailedBanner";
 import { SaveFailedBanner } from "./components/shared/SaveFailedBanner";
 import { ProjectDraftOffer } from "./components/shared/ProjectDraftOffer";
+import { LeaveUnsavedDialog } from "./components/shared/LeaveUnsavedDialog";
 import { DeviceAuditHost } from "./views/devices/audit/DeviceAuditHost";
 import { Login } from "./components/Login";
 import { reopenSetupRun } from "./views/devices/openSetupRun";
@@ -165,7 +166,9 @@ function AuthedApp() {
   // globally here alongside the project (matches the project/script/UI guards).
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (useProjectStore.getState().dirty || useDriverBuilderStore.getState().dirty) {
+      const unsaved = useProjectStore.getState().dirty || useDriverBuilderStore.getState().dirty
+        || useNavigationStore.getState().unsaved !== null;
+      if (unsaved) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -339,6 +342,7 @@ function AuthedApp() {
       <MissingDriversWatcher />
       <DeviceAuditHost />
       <ProjectDraftOffer />
+      <LeaveUnsavedDialog />
     </div>
   );
 }

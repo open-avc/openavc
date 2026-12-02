@@ -83,6 +83,14 @@ export async function getPluginExtensions(): Promise<{
   ).extensions;
 }
 
+/** A token for a plugin's own routes, for a frame that cannot send the
+ *  IDE's sign-in. Empty on an open system, which needs none. */
+export async function getPluginExtToken(
+  pluginId: string,
+): Promise<{ token: string; expires_at: number; auth_required: boolean; scope: string }> {
+  return request(`/plugins/${encodeURIComponent(pluginId)}/ext-token`);
+}
+
 export async function emitContextAction(
   pluginId: string,
   actionId: string,
@@ -158,6 +166,13 @@ export interface PluginExtension {
   plugin_name: string;
   renderer?: string;
   state_pattern?: string;
+  /** A `page` view's file in the plugin's folder (`ui/page.html`). */
+  page?: string;
+  /** What a `page` view's frame is granted, cut down by the server. */
+  sandbox_permissions?: string[];
+  allow_features?: string[];
+  /** Whether a `page` view is handed a token for the plugin's own routes. */
+  ext_auth?: boolean;
   match?: Record<string, unknown>;
   metrics?: { key: string; label: string; format: string }[];
   context?: string;

@@ -74,6 +74,14 @@ plugin's namespace (``state_pattern``, a status card's metric keys, a panel
 element setting's ``options_source``). The IDE's ``PluginExtension`` and its
 renderers are held to the table by ``tests/test_plugin_extension_rules.py``.
 
+``is_page_file``: the file a ``page`` view names. A view whose ``renderer``
+is ``page`` is the plugin's own page: the IDE shows the file its ``page``
+field names, from the plugin's folder, in a frame that fills the view. The
+field is a relative path to an ``.html`` file, with ``/`` between folders
+and no ``..``. The serve leaves a ``page`` off that is not one, and the IDE
+(``pluginPageHelpers.ts``, ``PAGE_FILE``, held to it by
+``tests/test_plugin_extension_rules.py``) loads no other.
+
 Purity contract: standard library only, like ``plugin_declarations``, which
 imports it; openavc-plugins' ``validate.py`` runs the vendored copy
 (``scripts/vendor_platform_rules.py`` there).
@@ -121,6 +129,17 @@ PANEL_ELEMENT_NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 def is_panel_element_name(value: Any) -> bool:
     """Whether the panel draws a plugin element with this plugin id or type."""
     return isinstance(value, str) and PANEL_ELEMENT_NAME_RE.fullmatch(value) is not None
+
+
+#: The file a ``page`` view names, matched whole: a relative path of names
+#: (each starting with a letter, a digit or ``_``, so never ``.`` or ``..``)
+#: with ``/`` between them, the last ending ``.html``.
+PAGE_FILE_RE = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.html")
+
+
+def is_page_file(value: Any) -> bool:
+    """Whether the IDE shows this file as a ``page`` view's page."""
+    return isinstance(value, str) and PAGE_FILE_RE.fullmatch(value) is not None
 
 
 #: The words a matrix layout's ``route_match`` may say: the modes of the
@@ -286,14 +305,17 @@ def _extension_type_problem(ext_type: Any, ext_list: Any) -> str | None:
 # --- The fields of an entry ------------------------------------------------
 
 #: The words a ``renderer`` takes, by type: what the IDE draws a view or a
-#: device panel as, and a panel element's frame.
+#: device panel as, and a panel element's frame. A ``page`` view is the
+#: plugin's own file, in a frame.
 EXTENSION_RENDERERS = {
-    "views": ("surface", "state_table", "log", "video_streams"),
+    "views": ("surface", "state_table", "log", "video_streams", "page"),
     "device_panels": ("state_table", "log"),
     "panel_elements": ("iframe",),
 }
 
 _SHOWN = {"label": "text", "icon": "text"}
+#: What a frame is granted, on a panel element and on a ``page`` view alike.
+_FRAME = {"sandbox_permissions": "texts", "allow_features": "texts", "ext_auth": "flag"}
 
 #: The fields an entry of each type may hold, its naming field among them,
 #: and the kind each takes (``_ENTRY_KINDS``). The serve adds ``plugin_id``
@@ -301,12 +323,16 @@ _SHOWN = {"label": "text", "icon": "text"}
 #: - the IDE: every field of a view, a device panel, a status card and a
 #:   context action, a panel element's ``label``, ``default_size`` and
 #:   ``config_schema`` (the UI Builder);
-#: - the panel: a panel element's ``sandbox_permissions``, ``allow_features``
-#:   (cut down by the serve first) and ``ext_auth`` (a token for the plugin's
-#:   own routes, handed to the frame);
+#: - the frame's host, the panel for a panel element and the IDE for a
+#:   ``page`` view: ``sandbox_permissions``, ``allow_features`` (cut down by
+#:   the serve first) and ``ext_auth`` (a token for the plugin's own routes,
+#:   handed to the frame);
 #: - ``renderer`` on a panel element is always ``iframe``, and nothing reads it.
 EXTENSION_FIELDS: dict[str, dict[str, str]] = {
-    "views": {"id": "text", **_SHOWN, "renderer": "renderer", "state_pattern": "state pattern"},
+    "views": {
+        "id": "text", **_SHOWN, "renderer": "renderer", "state_pattern": "state pattern",
+        "page": "page file", **_FRAME,
+    },
     "device_panels": {
         "id": "text", **_SHOWN, "match": "match", "renderer": "renderer",
         "state_pattern": "state pattern",
@@ -318,13 +344,14 @@ EXTENSION_FIELDS: dict[str, dict[str, str]] = {
     },
     "panel_elements": {
         "type": "element name", "label": "text", "renderer": "renderer",
-        "default_size": "size", "config_schema": "element settings",
-        "sandbox_permissions": "texts", "allow_features": "texts", "ext_auth": "flag",
+        "default_size": "size", "config_schema": "element settings", **_FRAME,
     },
 }
 
 #: The fields an entry of a type is not drawn without.
 _REQUIRED_ENTRY_FIELDS = {"views": ("renderer",), "device_panels": ("renderer",)}
+#: The fields a view drawn by one renderer is not drawn without.
+_REQUIRED_BY_RENDERER = {"page": ("page",)}
 
 
 def _metrics_problem(value: Any, plugin_id: str) -> str | None:
@@ -382,6 +409,9 @@ _ENTRY_KINDS: dict[str, Any] = {
     "size": _simple('{"w": N, "h": N}, each above 0', _is_size),
     "match": _simple("a dict of text", _is_match),
     "element name": _simple("letters, digits, _ and - only", is_panel_element_name),
+    "page file": _simple(
+        "an .html file in the plugin's folder, as a relative path (ui/page.html)", is_page_file,
+    ),
     "context": _simple(
         "one of " + ", ".join(repr(c) for c in CONTEXT_ACTION_PAGES),
         lambda v: v in CONTEXT_ACTION_PAGES,
@@ -415,7 +445,8 @@ def _entry_problem(ext_type: str, entry: dict, plugin_id: str) -> str | None:
     stray = next((f for f in entry if f not in fields), None)
     if stray is not None:
         return f"has {stray!r}, which a {ext_type} entry does not have"
-    missing = next((f for f in _REQUIRED_ENTRY_FIELDS.get(ext_type, ()) if f not in entry), None)
+    required = (*_REQUIRED_ENTRY_FIELDS.get(ext_type, ()), *_required_by_renderer(entry))
+    missing = next((f for f in required if f not in entry), None)
     if missing is not None:
         return f"needs {missing!r}"
     for field in (f for f in fields if f in entry):
@@ -424,6 +455,11 @@ def _entry_problem(ext_type: str, entry: dict, plugin_id: str) -> str | None:
             # A list's problem names its item: metrics[0] key ...
             return f"{field}{problem}" if problem.startswith("[") else f"{field!r} {problem}"
     return None
+
+
+def _required_by_renderer(entry: dict) -> tuple[str, ...]:
+    renderer = entry.get("renderer")
+    return _REQUIRED_BY_RENDERER.get(renderer, ()) if isinstance(renderer, str) else ()
 
 
 def _field_problem(ext_type: str, kind: str, value: Any, plugin_id: str) -> str | None:

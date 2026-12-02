@@ -18,15 +18,17 @@ elements through ``EXTENSIONS``: a dict of those types, each a list of entries.
   sidebar, card or element settings cannot read unrelated state: a
   ``state_pattern`` outside it becomes the namespace's own, and a status
   card's metric or a panel element setting's ``options_source`` outside it
-  is left off, logged. A panel element's iframe grant is cut down to
-  ``ALLOWED_SANDBOX_PERMISSIONS`` and ``ALLOWED_ALLOW_FEATURES`` (the panel
-  sets the iframe's ``sandbox`` and ``allow`` attributes from it). What a
-  frame may reach is the element's own grant, never the plugin's
-  capabilities, so those are not served.
+  is left off, logged. A frame's grant, a panel element's or a ``page``
+  view's, is cut down to ``ALLOWED_SANDBOX_PERMISSIONS`` and
+  ``ALLOWED_ALLOW_FEATURES`` (its host, the panel or the IDE, sets the
+  iframe's ``sandbox`` and ``allow`` attributes from it). What a panel
+  element's frame may reach is the element's own grant, never the plugin's
+  capabilities, so those are not served. A view's ``page`` that is not a file
+  the IDE shows (``plugin_extension_rules.is_page_file``) is left off, logged.
 
 ``sandbox_permissions`` is that same cut-down sandbox grant, summed over the
-panel elements a plugin would be served: what the plugin list shows as part of
-the trust given at install.
+frames a plugin would be served, its panel elements and its ``page`` views:
+what the plugin list shows as part of the trust given at install.
 
 Logs as ``openavc.core.plugin_loader``: the Programmer's plugin page shows
 that logger's lines beside the plugin's own.
@@ -39,14 +41,15 @@ from openavc.core.plugin_extension_rules import (
     EXTENSION_ID_FIELD,
     extensions_problem,
     in_plugin_namespace,
+    is_page_file,
     plugin_namespace,
 )
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.core.plugin_loader")
 
-# The iframe sandbox tokens a panel element may opt into. ``allow-scripts`` is
-# always set and not listed. Tokens that would escape the sandbox
+# The iframe sandbox tokens a frame (a panel element's, a ``page`` view's) may
+# opt into. ``allow-scripts`` is always set and not listed. Tokens that would escape the sandbox
 # (``allow-popups-to-escape-sandbox``, ``allow-top-navigation``,
 # ``allow-pointer-lock``) are left out on purpose.
 ALLOWED_SANDBOX_PERMISSIONS = frozenset({
@@ -56,8 +59,8 @@ ALLOWED_SANDBOX_PERMISSIONS = frozenset({
     "allow-popups",
 })
 
-# The Permissions-Policy features a panel element may opt into through the
-# iframe ``allow`` attribute. Sensor access (camera, microphone, geolocation
+# The Permissions-Policy features a frame may opt into through the iframe
+# ``allow`` attribute. Sensor access (camera, microphone, geolocation
 # and the like) is left out: nothing needs it, and its privacy cost is not
 # obvious to the person granting it.
 ALLOWED_ALLOW_FEATURES = frozenset({
@@ -139,16 +142,39 @@ def _served_entry(source: _Source, ext_type: str, ext: dict) -> dict:
         safe_ext["metrics"] = _own_keys(source.plugin_id, safe_ext["metrics"], "key", "metric")
     if ext_type == "panel_elements":
         _serve_panel_element(source.plugin_id, safe_ext)
+    elif _is_page_view(ext_type, safe_ext):
+        _serve_page_view(source.plugin_id, safe_ext)
     return safe_ext
 
 
-def _serve_panel_element(plugin_id: str, safe_ext: dict) -> None:
+def _serve_frame_grant(plugin_id: str, safe_ext: dict) -> None:
+    """What the frame's host may set on the iframe: each list cut down to
+    what is allowed."""
     safe_ext["sandbox_permissions"] = _sandbox_tokens(plugin_id, safe_ext)
     safe_ext["allow_features"] = sanitize_token_list(
         safe_ext.get("allow_features"), ALLOWED_ALLOW_FEATURES, plugin_id, "allow_features",
     )
+
+
+def _serve_panel_element(plugin_id: str, safe_ext: dict) -> None:
+    _serve_frame_grant(plugin_id, safe_ext)
     if "config_schema" in safe_ext:
         safe_ext["config_schema"] = _own_options(plugin_id, safe_ext["config_schema"])
+
+
+def _is_page_view(ext_type: str, ext: dict) -> bool:
+    return ext_type == "views" and ext.get("renderer") == "page"
+
+
+def _serve_page_view(plugin_id: str, safe_ext: dict) -> None:
+    _serve_frame_grant(plugin_id, safe_ext)
+    page = safe_ext.get("page")
+    if page is not None and not is_page_file(page):
+        log.warning(
+            "Plugin '%s' view %r page %r is not an .html file in its folder; leaving it off",
+            plugin_id, safe_ext.get("id"), page,
+        )
+        del safe_ext["page"]
 
 
 def _dicts(plugin_id: str, items: Any, what: str) -> list[dict]:
@@ -189,23 +215,24 @@ def _own_options(plugin_id: str, settings: Any) -> list[dict]:
 
 
 def sandbox_permissions(plugin_id: str, plugin_class: type) -> list[str]:
-    """The allowed sandbox tokens across a plugin's panel elements, each once, in
-    the order first declared: what the panel would actually apply, not the raw
-    declaration."""
+    """The allowed sandbox tokens across a plugin's frames, its panel elements
+    and its ``page`` views, each once, in the order first declared: what the
+    panel and the IDE would actually apply, not the raw declaration."""
     return list(dict.fromkeys(
         token
-        for ext in _panel_elements(plugin_class)
+        for ext in _frames(plugin_class)
         for token in _sandbox_tokens(plugin_id, ext)
     ))
 
 
-def _panel_elements(plugin_class: type) -> list[dict]:
-    """The panel elements the plugin would be served: none of a declaration
-    the start's rule refuses."""
+def _frames(plugin_class: type) -> list[dict]:
+    """The entries the plugin would be served that are drawn in a frame: none
+    of a declaration the start's rule refuses."""
     extensions = getattr(plugin_class, "EXTENSIONS", None)
     if extensions is None or extensions_problem(extensions):
         return []
-    return extensions.get("panel_elements", [])
+    pages = [view for view in extensions.get("views", []) if _is_page_view("views", view)]
+    return [*extensions.get("panel_elements", []), *pages]
 
 
 def _sandbox_tokens(plugin_id: str, ext: dict) -> list[str]:

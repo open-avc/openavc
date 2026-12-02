@@ -15,6 +15,7 @@ from openavc.core.plugin_extension_rules import (
     EXTENSION_FIELDS,
     EXTENSION_ID_FIELD,
     EXTENSION_RENDERERS,
+    PAGE_FILE_RE,
     PANEL_ELEMENT_NAME_RE,
     SURFACE_LAYOUT_FIELDS,
     SURFACE_ROUTE_MATCH_DEFAULT,
@@ -22,6 +23,7 @@ from openavc.core.plugin_extension_rules import (
     extension_entries_problem,
     extensions_problem,
     in_plugin_namespace,
+    is_page_file,
     is_panel_element_name,
     plugin_namespace,
     surface_layout_problem,
@@ -342,10 +344,18 @@ ACME_ELEMENT = {
 }
 
 
+ACME_PAGE = {
+    "id": "designer", "label": "Widget Designer", "icon": "layout", "renderer": "page",
+    "page": "ui/designer.html", "state_pattern": "plugin.acme_widget.design.*",
+    "sandbox_permissions": ["allow-same-origin"], "allow_features": ["fullscreen"], "ext_auth": True,
+}
+
+
 @pytest.mark.parametrize("extensions", [
     {"views": [{"id": "monitor", "label": "Monitor", "icon": "activity", "renderer": "state_table",
                 "state_pattern": "plugin.acme_widget.*"}]},
     {"views": [{"id": "surface", "label": "Surface", "renderer": "surface"}]},
+    {"views": [ACME_PAGE]},
     {"device_panels": [{"id": "channels", "label": "Channels", "match": {"driver_id": "acme_*"},
                         "renderer": "state_table",
                         "state_pattern": "plugin.acme_widget.device.{device_id}.*"}]},
@@ -358,8 +368,8 @@ ACME_ELEMENT = {
     {"panel_elements": [ACME_ELEMENT]},
     # What the start refuses is the start's to say.
     {"views": "notalist"},
-], ids=["view", "surface-view", "device-panel", "status-card", "global-action", "device-action",
-        "panel-element", "refused-at-start"])
+], ids=["view", "surface-view", "page-view", "device-panel", "status-card", "global-action",
+        "device-action", "panel-element", "refused-at-start"])
 def test_an_entry_drawn_as_written(extensions):
     assert extension_entries_problem(extensions, "acme_widget") is None
 
@@ -367,7 +377,13 @@ def test_an_entry_drawn_as_written(extensions):
 @pytest.mark.parametrize(("extensions", "problem"), [
     ({"views": [{"id": "v", "label": "V"}]}, "views[0] needs 'renderer'"),
     ({"views": [{"id": "v", "renderer": "chart"}]},
-     "views[0] 'renderer' must be one of 'surface', 'state_table', 'log', 'video_streams'"),
+     "views[0] 'renderer' must be one of 'surface', 'state_table', 'log', 'video_streams', 'page'"),
+    ({"views": [{"id": "v", "renderer": "page"}]}, "views[0] needs 'page'"),
+    ({"views": [{**ACME_PAGE, "page": "../acme_gadget/page.html"}]},
+     "views[0] 'page' must be an .html file in the plugin's folder, as a relative path (ui/page.html)"),
+    ({"views": [{**ACME_PAGE, "ext_auth": "yes"}]}, "views[0] 'ext_auth' must be true or false"),
+    ({"views": [{**ACME_PAGE, "sandbox_permissions": "allow-forms"}]},
+     "views[0] 'sandbox_permissions' must be a list of text"),
     ({"device_panels": [{"id": "d", "renderer": "surface"}]},
      "device_panels[0] 'renderer' must be one of 'state_table', 'log'"),
     ({"views": [{"id": "v", "renderer": "state_table", "state_pattern": "device.*"}]},
@@ -397,7 +413,8 @@ def test_an_entry_drawn_as_written(extensions):
      "panel_elements[0] 'ext_auth' must be true or false"),
     ({"context_actions": [{"id": "a", "context": "room"}]},
      "context_actions[0] 'context' must be one of 'global', 'device', 'plugin'"),
-], ids=["view-no-renderer", "view-renderer", "panel-renderer", "pattern-outside", "pattern-other-plugin",
+], ids=["view-no-renderer", "view-renderer", "page-no-file", "page-outside", "page-ext-auth",
+        "page-sandbox", "panel-renderer", "pattern-outside", "pattern-other-plugin",
         "metric-outside", "metrics-not-list", "options-source-outside", "setting-no-key",
         "element-type", "capabilities", "renderer-url", "default-size", "ext-auth", "context"])
 def test_an_entry_drawn_otherwise_than_written(extensions, problem):
@@ -430,10 +447,53 @@ def test_every_type_has_its_fields_and_its_naming_field_among_them():
 
 PLUGIN_CLIENT_TS = PROGRAMMER_SRC / "api" / "pluginClient.ts"
 PLUGIN_EXTENSIONS_TSX = HELPERS_TS.with_name("PluginExtensions.tsx")
+PAGE_HELPERS_TS = HELPERS_TS.with_name("pluginPageHelpers.ts")
 #: What the serve adds to each entry it hands on.
 SERVED_FIELDS = {"plugin_id", "plugin_name"}
-#: The fields only the panel reads, which the IDE's type leaves out.
-PANEL_ONLY_FIELDS = {"sandbox_permissions", "allow_features", "ext_auth"}
+#: The fields only the panel reads, which the IDE's type leaves out: none,
+#: since the IDE is the host of a ``page`` view's frame.
+PANEL_ONLY_FIELDS: set[str] = set()
+
+
+@pytest.mark.parametrize("page", [
+    "page.html", "ui/designer.html", "ui/v2/designer-wide.html", "_parts/a.b.html", "9.html",
+])
+def test_a_file_the_ide_shows_as_a_page(page):
+    assert is_page_file(page)
+
+
+@pytest.mark.parametrize("page", [
+    "", "designer", "designer.htm", "designer.html ", "ui/", "/ui/designer.html",
+    "../acme_gadget/page.html", "ui/../../secret.html", "./designer.html", ".hidden/page.html",
+    "ui//designer.html", "ui\\designer.html", "https://example.com/page.html",
+    "designer.html?x=1", "designer.html#top", "designer.html\n", None, 7, ["designer.html"],
+])
+def test_a_file_the_ide_does_not_show(page):
+    assert not is_page_file(page)
+
+
+def test_the_ide_loads_only_a_file_the_rule_names():
+    """The IDE's copy of the rule is the same expression, and no page is
+    loaded that it does not pass."""
+    source = PAGE_HELPERS_TS.read_text(encoding="utf-8")
+    literals = re.findall(r"const PAGE_FILE = /\^(.+)\$/;", source)
+    assert len(literals) == 1, "pluginPageHelpers.ts declares no PAGE_FILE /^...$/"
+    assert literals[0].replace("\\/", "/") == PAGE_FILE_RE.pattern
+    body = _slot(source, "export function pageSource(")
+    assert "PAGE_FILE.test(ext.page)" in body
+
+
+def test_the_theme_a_page_is_told_is_the_ides_own():
+    """Every variable a page is told is one the IDE's stylesheet defines for
+    both of its themes' base (the first ``:root`` block of tokens.css)."""
+    source = PAGE_HELPERS_TS.read_text(encoding="utf-8")
+    listed = _slot(source, "export const IDE_THEME_VARIABLES = [")
+    told = re.findall(r'"(--[a-z0-9-]+)"', listed)
+    tokens = (PROGRAMMER_SRC / "styles" / "tokens.css").read_text(encoding="utf-8")
+    base = tokens[tokens.index(":root {"):tokens.index("}")]
+    defined = set(re.findall(r"^\s*(--[a-z0-9-]+):", base, re.M))
+    assert told and len(told) == len(set(told))
+    assert set(told) - defined == set()
 
 
 def test_the_ides_extension_type_names_only_fields_a_plugin_may_send():

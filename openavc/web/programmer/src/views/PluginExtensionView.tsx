@@ -37,7 +37,7 @@ export function PluginExtensionView({ viewKey }: { viewKey: string }) {
   }
 
   return (
-    <ViewContainer title={ext.label}>
+    <ViewContainer title={ext.label} flush={ext.renderer === "page"}>
       <PluginViewRenderer ext={ext} />
     </ViewContainer>
   );

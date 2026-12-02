@@ -21,6 +21,7 @@ import { SurfaceConfigurator } from "./SurfaceConfigurator";
 import { SchemaFormRenderer } from "./PluginConfigForm";
 import { CollapsibleSection } from "../driver-builder/CollapsibleSection";
 import { VideoStreamsSection } from "../video-streams/VideoStreamsSection";
+import { PluginPageFrame } from "./PluginPageFrame";
 import type { SchemaField } from "../../api/types";
 import {
   compileStatePattern,
@@ -535,6 +536,9 @@ export function PluginViewRenderer({ ext }: { ext: PluginExtension }) {
           <VideoStreamsSection embedded />
         </div>
       );
+    case "page":
+      // The plugin's own file, in a frame that fills the view.
+      return <PluginPageFrame ext={ext} />;
     default:
       return (
         <div

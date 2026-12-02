@@ -375,8 +375,8 @@ def _start_server(
     from; ``hold_bind=False`` leaves the variable out so the choice comes from
     ``system.json``, which ``system_json`` writes before the server boots.
     ``bind`` is then only where the harness reaches the server. ``plugins``
-    maps a plugin folder name to its files (name to source), written into the
-    server's ``plugin_repo/`` before it boots."""
+    maps a plugin folder name to its files (name, or path inside the folder,
+    to source), written into the server's ``plugin_repo/`` before it boots."""
     lost = ""
     for attempt in range(_PORT_ATTEMPTS):
         # A start that lost its port may have run its engine first, and the
@@ -471,6 +471,8 @@ def _launch(
         plugin_dir = data_dir / "plugin_repo" / folder
         plugin_dir.mkdir(parents=True, exist_ok=True)
         for name, source in files.items():
+            # A name may be a path inside the plugin's folder (ui/page.html).
+            (plugin_dir / name).parent.mkdir(parents=True, exist_ok=True)
             (plugin_dir / name).write_text(source, encoding="utf-8")
 
     control_file = root / "control.json"

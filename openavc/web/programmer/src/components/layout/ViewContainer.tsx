@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 interface ViewContainerProps {
   title: ReactNode;
   actions?: ReactNode;
+  /** The content fills the view edge to edge and scrolls itself (a frame). */
+  flush?: boolean;
   children: ReactNode;
 }
 
-export function ViewContainer({ title, actions, children }: ViewContainerProps) {
+export function ViewContainer({ title, actions, flush = false, children }: ViewContainerProps) {
   return (
     <div
       style={{
@@ -41,8 +43,8 @@ export function ViewContainer({ title, actions, children }: ViewContainerProps) 
         style={{
           flex: 1,
           minHeight: 0,
-          overflow: "auto",
-          padding: "var(--space-lg)",
+          overflow: flush ? "hidden" : "auto",
+          padding: flush ? 0 : "var(--space-lg)",
           display: "flex",
           flexDirection: "column",
         }}
