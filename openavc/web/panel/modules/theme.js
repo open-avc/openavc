@@ -407,6 +407,14 @@ export class PanelTheme {
     }
 
     /**
+     * The background a page sets itself, and nothing for a page that sets
+     * none: a sub-page in its container, whose own box shows through.
+     */
+    paintOwnBackground(surface, bg) {
+        if (!setsNothing(bg)) drawBackground(surface, bg);
+    }
+
+    /**
      * One of the project's saved themes changed on the server (saved,
      * imported or deleted, or a whole project replaced: `themes.changed`,
      * `themeId` naming it, or none when any may have). The theme in hand is

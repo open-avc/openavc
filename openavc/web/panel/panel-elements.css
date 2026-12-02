@@ -1105,6 +1105,32 @@
     pointer-events: none;
 }
 
+/* ===== Sub-page Container ===== */
+
+/* A window onto a sub-page: the sub-page's elements place by percentage
+   inside it, and what an author nudged past its edge is clipped. */
+.panel-subpage {
+    overflow: hidden;
+}
+/* Centres a `contain` box; a `fill` box covers it. */
+.subpage-host {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.subpage-content-fill {
+    position: absolute;
+    inset: 0;
+}
+/* Sized by the panel to the screen's shape (modules/subpage.js), so a box of
+   another shape shows the sub-page whole, with the box's own colour around it. */
+.subpage-content-contain {
+    position: relative;
+    flex: none;
+}
+
 /* ===== Clock ===== */
 
 .panel-clock {

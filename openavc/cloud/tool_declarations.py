@@ -139,6 +139,7 @@ ELEMENT_FIELDS: dict[str, dict[str, Any]] = {
     "item_height": nullable(NUMBER), "thumb_size": nullable(NUMBER),
     "items": nullable(OBJECTS), "matrix_config": nullable(OBJECT),
     "matrix_style": nullable(STRING),
+    "default_page": nullable(STRING), "subpage_fit": nullable(STRING),
     "plugin_type": nullable(STRING), "plugin_id": nullable(STRING),
     "plugin_config": OBJECT,
     "custom_file": nullable(STRING), "custom_config": OBJECT,

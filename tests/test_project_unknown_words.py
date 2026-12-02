@@ -42,6 +42,7 @@ from openavc.core.project_loader import (
     PluginDependency,
     ProjectConfig,
     TriggerConfig,
+    UIElement,
     UIPage,
     load_project,
     reads_as,
@@ -63,6 +64,7 @@ CHOICES = {
     (PageBackground, "image_size"): "cover",
     (UIPage, "page_type"): "page",
     (UIPage, "render_mode"): "elements",
+    (UIElement, "subpage_fit"): "fill",
     (DriverDependency, "source"): "unknown",
     (PluginDependency, "source"): "unknown",
 }
@@ -84,15 +86,18 @@ def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
                 {"id": "t2", "type": "startup", "overlap": word},
             ],
         }],
-        "ui": {"pages": [{
-            "id": "main", "name": "Main", "page_type": word, "render_mode": word,
-            "background": {"image": "assets://bg.png", "image_size": word},
-            "elements": [],
-            "layouts": [
-                {"id": "landscape", "orientation": "landscape", "primary": True},
-                {"id": "odd", "orientation": word},
-            ],
-        }]},
+        "ui": {
+            "pages": [{
+                "id": "main", "name": "Main", "page_type": word, "render_mode": word,
+                "background": {"image": "assets://bg.png", "image_size": word},
+                "elements": [{"id": "source_box", "type": "subpage_container", "subpage_fit": word}],
+                "layouts": [
+                    {"id": "landscape", "orientation": "landscape", "primary": True},
+                    {"id": "odd", "orientation": word},
+                ],
+            }],
+            "master_elements": [{"id": "status_box", "type": "subpage_container", "subpage_fit": word}],
+        },
     }
 
 
@@ -163,6 +168,8 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert page.render_mode == UNKNOWN
     assert page.background.image_size == UNKNOWN
     assert page.layouts[1].orientation == UNKNOWN
+    assert page.elements[0].subpage_fit == UNKNOWN
+    assert project.ui.master_elements[0].subpage_fit == UNKNOWN
 
     save_project(path, project)
     written = json.loads(path.read_text(encoding="utf-8"))
@@ -170,6 +177,8 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert written["macros"][0]["triggers"][0]["type"] == UNKNOWN
     assert written["ui"]["pages"][0]["layouts"][1]["orientation"] == UNKNOWN
     assert written["ui"]["pages"][0]["page_type"] == UNKNOWN
+    assert written["ui"]["pages"][0]["elements"][0]["subpage_fit"] == UNKNOWN
+    assert written["ui"]["master_elements"][0]["subpage_fit"] == UNKNOWN
 
 
 # --- what the load says -------------------------------------------------------
@@ -201,6 +210,10 @@ def test_the_load_says_what_each_word_it_does_not_know_does_here():
         (FOUND, "Main > page",
          f'Orientation {w} of layout "odd" is not one this version of OpenAVC knows, '
          f"so no screen is matched to that layout."),
+        (FOUND, "Main > source_box",
+         f"Fit {w} is not one this version of OpenAVC knows, so the sub-page fills the container."),
+        (FOUND, "Master Elements > status_box",
+         f"Fit {w} is not one this version of OpenAVC knows, so the sub-page fills the container."),
     ]
 
 
@@ -212,6 +225,8 @@ def test_a_project_with_only_words_this_release_knows_says_nothing():
     data["ui"]["pages"][0]["render_mode"] = "elements"
     data["ui"]["pages"][0]["background"]["image_size"] = "contain"
     data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
+    data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
+    data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
     data["driver_dependencies"][0]["source"] = "community"
     data["plugin_dependencies"][0]["source"] = "community"
     assert _said(data) == []
@@ -485,6 +500,8 @@ def _plain() -> dict:
     data["ui"]["pages"][0]["render_mode"] = "elements"
     data["ui"]["pages"][0]["background"]["image_size"] = "contain"
     data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
+    data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
+    data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
     for dep in data["driver_dependencies"] + data["plugin_dependencies"]:
         dep["source"] = "unknown"
     return data
@@ -578,9 +595,32 @@ async def test_an_ai_edit_that_makes_a_page_a_modal_is_refused_and_names_the_pag
     result = await apply_tool_edit(engine, mutate)
 
     assert result == {"error": (
-        "Page type 'modal' is not one this version of OpenAVC knows. Use: page, overlay, sidebar"
+        "Page type 'modal' is not one this version of OpenAVC knows. Use: page, overlay, sidebar, subpage"
     )}
     assert engine.project.ui.pages[0].page_type == "page"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("held_by", ["a page", "the masters"])
+async def test_an_ai_edit_that_gives_a_container_a_fit_this_release_does_not_know_is_refused(
+    tmp_path, monkeypatch, held_by,
+):
+    from openavc.cloud.tools import apply_tool_edit
+
+    engine, _ = await _edit_rig(tmp_path, monkeypatch, _plain())
+
+    def container(project):
+        return project.ui.pages[0].elements[0] if held_by == "a page" else project.ui.master_elements[0]
+
+    before = container(engine.project).subpage_fit
+
+    def mutate(project):
+        container(project).subpage_fit = "stretch"
+
+    result = await apply_tool_edit(engine, mutate)
+
+    assert result == {"error": "Fit 'stretch' is not one this version of OpenAVC knows. Use: fill, contain"}
+    assert container(engine.project).subpage_fit == before
 
 
 def test_the_page_types_are_the_page_rules_words():

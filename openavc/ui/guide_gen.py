@@ -50,7 +50,9 @@ from openavc.ui.control_minimums import (
     minimum_percent,
 )
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS
+from openavc.core.project_loader import UIElement, UIPage, choice_rule
 from openavc.core.ui_events import DISPATCHED_ACTIONS
+from openavc.ui.page_references import reference_findings
 from openavc.ui.page_review import (
     HONORED_PROPERTIES,
     MACRO_ONLY_ACTIONS,
@@ -683,6 +685,38 @@ custom stops drawing every control on it, which is rarely what somebody asking
 for a change to one control meant.
 """
 
+SUBPAGE_INTRO = """\
+
+## A page shown inside another page
+
+A page with `page_type: "subpage"` is a sub-page. A panel is never *on* one: it
+is drawn inside a `subpage_container` element on another page, in that
+element's box, and an action switches which sub-page the box shows. That is how
+one part of a page changes (a source's own controls, a row of tabs) while the
+rest of the page stays as it is.
+
+- **The container** is an element: `{"type": "subpage_container",
+  "default_page": "<sub-page id>"}`. `default_page` is what a panel opens it
+  on; without one the box is empty until it is switched. `subpage_fit` is
+  %(fits)s: `fill` gives the sub-page the container's whole box, `contain`
+  keeps the sub-page the shape of the screen inside it.
+- **The switch** is `{"action": "ui.subpage", "container": "<container id>",
+  "page": "<sub-page id>"}`, on a control or as a macro step. Every panel
+  showing that container switches, and keeps what it was switched to when the
+  page is drawn again.
+- **A sub-page's elements are placed as any page's are**, in its own layouts.
+  Their percentages are of the box the sub-page is drawn in, not of the screen.
+- **Master elements are not drawn in a container.** They belong to the page the
+  container is on.
+- **A sub-page is not shown inside itself.** A container on a sub-page that
+  names that sub-page, or one it is shown under, stays empty.
+
+No page move lands on a sub-page: not `ui.navigate`, not a `page_nav`'s
+`target_page`, not the home or idle page. The review answers: *%(moved)s* And a
+switch names a Sub-page Container and a sub-page, nothing else. The review
+answers: *%(switched)s*
+"""
+
 MASTER_INTRO = """\
 
 ## The elements that are on every page and are not in the page
@@ -1080,6 +1114,25 @@ def _binding_rows() -> str:
     return "\n".join(rows) + "\n"
 
 
+def _subpage_section() -> str:
+    """The sub-page rules, quoting the review's own sentences as the custom-page section does."""
+    def said(action: dict) -> str:
+        page = UIPage(id="main", name="Main", elements=[UIElement(
+            id="tab_camera", type="button", bindings={"do": {"press": [action]}},
+        )])
+        found = reference_findings(
+            page, page_ids={"main", "camera_controls"}, device_ids=set(), macro_ids=set(),
+            subpage_ids={"camera_controls"}, container_ids={"source_box"},
+        )
+        return found[0].message
+
+    return SUBPAGE_INTRO % {
+        "fits": " or ".join(f"`{word}`" for word in choice_rule(UIElement, "subpage_fit").words),
+        "moved": said({"action": "ui.navigate", "page": "camera_controls"}),
+        "switched": said({"action": "ui.subpage", "container": "source_box", "page": "main"}),
+    }
+
+
 def _and_list(names) -> str:
     names = list(names)
     if len(names) == 1:
@@ -1162,6 +1215,7 @@ def render() -> str:
         _matrix_section(),
         COMPARISON_INTRO,
         _custom_page_section(),
+        _subpage_section(),
         _master_section(),
         WRITE_TAIL,
     ])

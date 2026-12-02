@@ -152,6 +152,7 @@ HONORED_SHOW_SLOTS: dict[str, frozenset[str]] = {
     "select": frozenset({"look", "value"}),
     "slider": frozenset({"value"}),
     "status_led": frozenset({"look"}),
+    "subpage_container": frozenset({"look"}),
     "text_input": frozenset({"value"}),
 }
 
@@ -196,10 +197,11 @@ STATE_ICON_TYPES = frozenset({"button", "camera_preset", "page_nav"})
 #:
 #: One field name on every type, so a state's picture is spelled the same way
 #: wherever it is drawn: a button and a camera preset show it as their artwork,
-#: an image shows it in place of its own ``src``, a group (Container) draws it
-#: as its frame's background. Everything else that reads ``look`` has nowhere to
-#: put a picture, and one named there is stored and never seen.
-STATE_IMAGE_TYPES = frozenset({"button", "camera_preset", "group", "image"})
+#: an image shows it in place of its own ``src``, a group (Container) and a
+#: Sub-page Container draw it as their box's background. Everything else that
+#: reads ``look`` has nowhere to put a picture, and one named there is stored
+#: and never seen.
+STATE_IMAGE_TYPES = frozenset({"button", "camera_preset", "group", "image", "subpage_container"})
 
 
 # --- What the panel reads off the element itself, per type -----------------
@@ -279,6 +281,7 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
         "send_on_release", "send_throttle_ms", "step", "thumb_size", "unit",
     }),
     "status_led": frozenset({"label"}),
+    "subpage_container": frozenset({"default_page", "subpage_fit"}),
     "text_input": frozenset({"label", "placeholder"}),
 }
 

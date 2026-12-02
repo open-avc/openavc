@@ -50,6 +50,7 @@ from openavc.core.project_loader import (
     MacroStep,
     PageBackground,
     TriggerConfig,
+    UIElement,
     UIPage,
     UISettings,
     choice_rule,
@@ -91,7 +92,7 @@ def repair_saved_values(data: dict, elements: list[dict], notes: MigrationNotes)
         repair_boxes_0_17(ui, notes, bounds.overlay_box)
         contained = repair_page_structure(ui, notes)
     for word in unknown_words(data):
-        notes.found(word.found, word.location, page_id=word.page_id)
+        notes.found(word.found, word.location, page_id=word.page_id, element_id=word.element_id)
     return contained or _rewrites(notes) > rewrites
 
 
@@ -112,7 +113,11 @@ _SAID: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
     (UIPage, "render_mode"): ("Contents", "the page draws the controls placed on it"),
     (PageBackground, "image_size"): ("Background picture size", "the picture is drawn as Cover"),
     (Layout, "orientation"): ('Orientation of layout "{layout}"', "no screen is matched to that layout"),
+    (UIElement, "subpage_fit"): ("Fit", "the sub-page fills the container"),
 }
+
+#: Where a master element's word is said: no page holds it.
+_MASTERS = "Master Elements"
 
 
 @dataclass(frozen=True)
@@ -125,6 +130,7 @@ class UnknownWord:
     location: str
     page_id: str = ""
     layout_id: str = ""
+    element_id: str = ""
 
     def _named(self) -> str:
         name = _SAID[(self.model, self.field)][0].format(layout=self.layout_id)
@@ -151,8 +157,13 @@ def unknown_words(data: dict) -> list[UnknownWord]:
     for macro in _dicts(data.get("macros")):
         _Words(found, f"Macros > {macro.get('name') or macro.get('id', '')}").macro(macro)
     ui = data.get("ui")
-    for page in _dicts(ui.get("pages") if isinstance(ui, dict) else None):
-        _Words(found, f"{page.get('name') or page.get('id', '')} > page", str(page.get("id", ""))).page(page)
+    if not isinstance(ui, dict):
+        return found
+    for page in _dicts(ui.get("pages")):
+        name, page_id = str(page.get("name") or page.get("id", "")), str(page.get("id", ""))
+        _Words(found, f"{name} > page", page_id).page(page)
+        _Words(found, name, page_id).elements(page.get("elements"))
+    _Words(found, _MASTERS).elements(ui.get("master_elements"))
     return found
 
 
@@ -164,13 +175,16 @@ class _Words:
         self.location = location
         self.page_id = page_id
 
-    def check(self, rule: tuple[type[BaseModel], str], holder: Any, location: str = "", layout_id: str = "") -> None:
+    def check(
+        self, rule: tuple[type[BaseModel], str], holder: Any, location: str = "",
+        layout_id: str = "", element_id: str = "",
+    ) -> None:
         """``holder``'s word in the field ``rule`` names, kept when unknown."""
         model, field = rule
         word = holder.get(field) if isinstance(holder, dict) else None
         if _unknown(model, field, word):
             self.found.append(UnknownWord(
-                model, field, word, location or self.location, self.page_id, layout_id,
+                model, field, word, location or self.location, self.page_id, layout_id, element_id,
             ))
 
     def macro(self, macro: dict) -> None:
@@ -189,6 +203,15 @@ class _Words:
         self.check((PageBackground, "image_size"), page.get("background"))
         for layout in _dicts(page.get("layouts")):
             self.check((Layout, "orientation"), layout, layout_id=str(layout.get("id", "")))
+
+    def elements(self, elements: Any) -> None:
+        """The words of a page's elements, or the masters', each said at the
+        element: this holder's location is the start of theirs."""
+        for element in _dicts(elements):
+            element_id = str(element.get("id", ""))
+            self.check(
+                (UIElement, "subpage_fit"), element, f"{self.location} > {element_id}", element_id=element_id,
+            )
 
 
 def _unknown(model: type[BaseModel], field: str, word: Any) -> bool:
@@ -220,7 +243,7 @@ class UnknownWordError(ValueError):
 def refuse_new_words(running: BaseModel | None, proposed: BaseModel) -> None:
     """Raise ``UnknownWordError`` when ``proposed`` holds a word a fixed-choice
     field does not know that ``running`` does not hold in that field."""
-    sections = {"macros": True, "ui": {"pages"}}
+    sections = {"macros": True, "ui": {"pages", "master_elements"}}
     held = set() if running is None else {
         (w.model, w.field, w.word) for w in unknown_words(running.model_dump(mode="json", include=sections))
     }

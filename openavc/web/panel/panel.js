@@ -15,7 +15,7 @@ import {
 } from './modules/paint.js';
 import { clearMatrixOverlays, createMatrix } from './modules/matrix.js';
 import { FaderControl, SliderControl } from './modules/level.js';
-import { boundedNumber, panelSetting } from './modules/project_values.js';
+import { boundedNumber, chosenWord, panelSetting } from './modules/project_values.js';
 import {
     FrameStatusWatch, drawFrame, fetchExtToken, framePlaceholder, loadPanelElementExtensions,
     pluginNamespace, pushToFrames, retellTheme,
@@ -53,8 +53,8 @@ import {
     masterOrientation, masterPlacement, placeElement, selectLayout, viewportOrientation,
 } from './modules/layout.js';
 import {
-    BACK, DISMISS, closeOverlayFrame, drawOverlayFrame, isCustomPage, masterDrawsOn, opensOver, pageBehind,
-    pageDrawsNothing, pageOnCanvas, pageOpening, pageRunsAuthorMarkup, rememberPage, showsOpening,
+    BACK, DISMISS, closeOverlayFrame, drawOverlayFrame, isCustomPage, isSubpage, masterDrawsOn, opensOver,
+    pageBehind, pageDrawsNothing, pageOnCanvas, pageOpening, pageRunsAuthorMarkup, rememberPage, showsOpening,
 } from './modules/pages.js';
 import {
     carries, definitionIn, demoStateOf, isBuilderFrame, listenToBuilder, postToBuilder, startingTextSizes,
@@ -65,6 +65,7 @@ import {
 import { installSessionBridge } from './modules/session.js';
 import { EVALUATORS, RENDERERS } from './modules/dispatch.js';
 import { Surface, Surfaces, takeAway } from './modules/surface.js';
+import { SubpageContainers } from './modules/subpage.js';
 
 // The Programmer's sign-in, carried on every /api request and the socket
 // when the IDE embeds this panel; installed before anything fetches.
@@ -73,8 +74,8 @@ installSessionBridge(window);
 /**
  * What the panel does with each frame the server sends, by its `type`: the
  * whole state, a change, keys going away, the project, its ui/ files and its
- * saved themes, a page change, a macro run's progress, and a refusal or a
- * failed ack.
+ * saved themes, a page change, a Sub-page Container shown another sub-page,
+ * a macro run's progress, and a refusal or a failed ack.
  */
 const FRAMES = new Map([
     ['ping', (app) => app.send({ type: 'pong' })],
@@ -85,6 +86,7 @@ const FRAMES = new Map([
     ['ui.files', (app, msg) => app._takeFilesVersion(msg)],
     ['themes.changed', (app, msg) => { if (!app.embedded) app.theme.takeChange(msg.theme_id); }],
     ['ui.navigate', (app, msg) => { if (msg.page_id) app.navigateToPage(msg.page_id); }],
+    ['ui.subpage', (app, msg) => { if (msg.container_id && msg.page_id) app._subpages.show(msg.container_id, msg.page_id); }],
     ['macro.started', (app, msg) => app.macroRuns.started(msg)],
     ['macro.progress', (app, msg) => app.macroRuns.progress(msg)],
     ['macro.step_error', (app, msg) => app.macroRuns.stepFailed(msg)],
@@ -167,6 +169,9 @@ class PanelApp {
         // bindings, their element maps (element_id -> {el, elementDef}), their
         // timers and what else each ends.
         this._surfaces = new Surfaces();
+        // The Sub-page Containers on screen and the sub-page each was last
+        // switched to (modules/subpage.js).
+        this._subpages = new SubpageContainers(this._subpageHost());
         // The page draw under way, if any, and whether another was asked for
         // while it ran (renderCurrentPage).
         this._pageDraw = null;
@@ -301,6 +306,16 @@ class PanelApp {
             holds: (el) => this._textEditor.holds(el),
             setLabelText: (node, text, path) => this._setLabelText(node, text, path),
             redraw: (elementId) => this._redrawElement(elementId),
+        };
+    }
+
+    /** What the Sub-page Containers read from the panel and ask of it, each at call time. */
+    _subpageHost() {
+        return {
+            pages: () => this.uiDef?.pages,
+            surfaces: () => this._surfaces,
+            drawPage: (page, node) => this._drawSubpage(page, node),
+            switched: (boxes) => this._afterSubpageSwitch(boxes),
         };
     }
 
@@ -938,7 +953,9 @@ class PanelApp {
 
         const pages = this.uiDef?.pages || [];
         const targetPage = pages.find(p => p.id === pageId);
-        if (!targetPage) return;
+        // A sub-page is shown in a Sub-page Container, and no page move
+        // lands on one: not a button's, a macro's nor the Programmer's.
+        if (!targetPage || isSubpage(targetPage)) return;
 
         // The message names a press on the page being left, and the control it
         // was avoiding is about to be gone.
@@ -2166,6 +2183,71 @@ class PanelApp {
             this._preloadStatePictures(element.bindings.show.look);
         }
         return el;
+    }
+
+    // --- Sub-page Container ---
+
+    /**
+     * A box that shows one sub-page, switched by `ui.subpage`
+     * (modules/subpage.js). The box is the container's own: its style, and
+     * its colour or background picture per state, as a group's.
+     */
+    renderSubpageContainer(element) {
+        const el = document.createElement('div');
+        el.className = 'panel-element panel-subpage';
+        el.dataset.elementId = element.id;
+
+        applyStyle(el, this.theme.styleFor(element.type, element.style));
+
+        if (element.bindings?.show?.look) {
+            this.bindings.push({
+                type: 'group_look',
+                element: el,
+                elementDef: element,
+                binding: element.bindings.show.look,
+            });
+            this._preloadStatePictures(element.bindings.show.look);
+        }
+
+        const box = document.createElement('div');
+        box.className = 'subpage-host';
+        el.appendChild(box);
+        this._subpages.open({
+            id: element.id,
+            defaultPage: element.default_page,
+            fit: chosenWord('UIElement', 'subpage_fit', element.subpage_fit),
+        }, box);
+        return el;
+    }
+
+    /**
+     * Draw a sub-page's content into its container's box: its own background
+     * when it sets one, then the author's markup for a custom page, else its
+     * elements in the arrangement this viewport calls for. No master element
+     * draws here: they belong to the page the container is on.
+     */
+    _drawSubpage(page, node) {
+        this.theme.paintOwnBackground(node, page.background);
+        const customFrame = isCustomPage(page) ? this._renderCustomPageFrame(page) : null;
+        if (customFrame) {
+            node.appendChild(customFrame);
+            return;
+        }
+        // The arrangement drawn is the sub-page's while it draws, and the
+        // host's again for whatever the host draws after this container.
+        const hostOrientation = this._drawnOrientation;
+        this._renderPageElements(page, node);
+        this._drawnOrientation = hostOrientation;
+    }
+
+    /**
+     * A switch drew a sub-page into each of `boxes`, on a page already on
+     * the document: what a page draw does once its page is attached.
+     */
+    _afterSubpageSwitch(boxes) {
+        for (const box of boxes) applyCoordinateSpaces(box);
+        this.evaluateAllBindings();
+        this.macroRuns.drawInFlight();
     }
 
     // --- Clock ---

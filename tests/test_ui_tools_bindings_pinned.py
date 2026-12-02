@@ -26,7 +26,7 @@ from tests.test_ui_tools_lookups_pinned import _Devices, _make_engine
 BAD = {"do": {"press": [{"action": "nope.nope"}]}}
 REFUSED = (
     "Binding validation failed: do.press[0]: action type 'nope.nope' is not valid. "
-    "Use: device.command, event.emit, macro, script.call, state.set, ui.navigate, value_map"
+    "Use: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map"
 )
 # One action written as an object, where every slot holds a list.
 ONE = {"do": {"press": {"action": "ui.navigate", "page": "other"}}}

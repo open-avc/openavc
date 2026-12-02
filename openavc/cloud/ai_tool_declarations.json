@@ -831,6 +831,12 @@
               "null"
             ]
           },
+          "default_page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "digits": {
             "type": [
               "integer",
@@ -1142,6 +1148,12 @@
           "style": {
             "type": "object"
           },
+          "subpage_fit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tag": {
             "type": [
               "string",
@@ -1275,6 +1287,12 @@
             "type": "object"
           },
           "custom_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_page": {
             "type": [
               "string",
               "null"
@@ -1600,6 +1618,12 @@
           "style": {
             "type": "object"
           },
+          "subpage_fit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tag": {
             "type": [
               "string",
@@ -1716,6 +1740,12 @@
             "type": "object"
           },
           "custom_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_page": {
             "type": [
               "string",
               "null"
@@ -2040,6 +2070,12 @@
           },
           "style": {
             "type": "object"
+          },
+          "subpage_fit": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tag": {
             "type": [

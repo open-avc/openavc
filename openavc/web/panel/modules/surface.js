@@ -3,10 +3,11 @@
  * ends.
  *
  * Every draw of a page makes one surface, and so does every overlay or
- * sidebar opened over it; each knows the page it draws (`pageId`), the
- * overlay stack holds the overlays' surfaces, and `Surfaces` holds the
- * page's and the stack. A control drawn on a surface registers what it starts while
- * it is on screen, on that surface:
+ * sidebar opened over it, and every Sub-page Container showing a sub-page
+ * (modules/subpage.js); each knows the page it draws (`pageId`), the overlay
+ * stack holds the overlays' surfaces, and `Surfaces` holds the page's, the
+ * stack and the containers'. A control drawn on a surface registers what it
+ * starts while it is on screen, on that surface:
  * - its bindings and its element-map entry (the panel's `bindings` and
  *   `elementMap` are the surface being drawn's);
  * - a timer, with `keep`: a pending send, a hold-repeat, an entry animation;
@@ -89,19 +90,24 @@ export class Surface {
 }
 
 /**
- * The surfaces on screen: the page's, and the overlay stack, each overlay
- * open over it a surface of its own, oldest first. While an overlay draws its
- * controls register on it; on the page otherwise (`drawing`).
+ * The surfaces on screen: the page's, the overlay stack, each overlay open
+ * over it a surface of its own, oldest first, and the Sub-page Containers',
+ * each container showing a sub-page a surface of its own (`inside`), in the
+ * order opened. While a container draws its sub-page, the controls register
+ * on its surface; while an overlay draws, on the overlay's; on the page
+ * otherwise (`drawing`, the innermost wins).
  */
 export class Surfaces {
     constructor() {
         this.page = new Surface();
         this.overlays = [];
+        this.inside = [];
         this._drawingOverlay = null;
+        this._drawingInside = null;
     }
 
     /** The surface a control being drawn registers on. */
-    get drawing() { return this._drawingOverlay || this.page; }
+    get drawing() { return this._drawingInside || this._drawingOverlay || this.page; }
 
     /** Run `draw` with `overlay` as the surface being drawn, and return what it returns. */
     drawOn(overlay, draw) {
@@ -110,16 +116,47 @@ export class Surfaces {
         try { return draw(); } finally { this._drawingOverlay = was; }
     }
 
-    /** Every binding on screen: the page's, then each overlay's, oldest first. */
-    everyBinding() {
-        if (!this.overlays.length) return this.page.bindings;
-        return [this.page, ...this.overlays].flatMap((surface) => surface.bindings);
+    /**
+     * Run `draw` with `surface`, a Sub-page Container's, as the surface being
+     * drawn, and return what it returns. A container inside a sub-page draws
+     * inside this one's draw, and this one is the surface again after it.
+     */
+    drawInside(surface, draw) {
+        const was = this._drawingInside;
+        this._drawingInside = surface;
+        try { return draw(); } finally { this._drawingInside = was; }
     }
 
-    /** Every control on screen, by element id; an overlay's over the page's. */
+    /** A Sub-page Container's surface is on screen from here until `letGo`. */
+    hold(surface) {
+        this.inside.push(surface);
+    }
+
+    /** A Sub-page Container's surface went: its container's host ended, or it was switched. */
+    letGo(surface) {
+        this.inside = this.inside.filter((held) => held !== surface);
+    }
+
+    /** Every surface on screen: the page's, each overlay's, oldest first, then each container's. */
+    _all() {
+        return [this.page, ...this.overlays, ...this.inside];
+    }
+
+    /** Every binding on screen: the page's, then each overlay's, oldest first, then each container's. */
+    everyBinding() {
+        const all = this._all();
+        return all.length === 1 ? this.page.bindings : all.flatMap((surface) => surface.bindings);
+    }
+
+    /**
+     * Every control on screen, by element id; an overlay's over the page's,
+     * and a container's over both. A sub-page showing in two containers at
+     * once is drawn twice under the same ids, and the one opened last is the
+     * one found here.
+     */
     everyControl() {
-        if (!this.overlays.length) return this.page.elementMap;
-        return Object.assign({}, this.page.elementMap, ...this.overlays.map((surface) => surface.elementMap));
+        const all = this._all();
+        return all.length === 1 ? this.page.elementMap : Object.assign({}, ...all.map((surface) => surface.elementMap));
     }
 }
 
