@@ -90,11 +90,11 @@ class _PluginSync(ProjectReconcileMixin):
         self.plugin_loader = plugin_loader
 
 
-@pytest.fixture
-def engine(loader):
+def engine_following_plugins(loader):
     """An engine stub with a real project and the real loader, applying edits
     the way the seam does (copy, mutate, swap), its plugins followed by the
-    reconcile's own plugin sync, which is what hands a plugin its config."""
+    reconcile's own plugin sync, which is what starts a plugin a change turns
+    on and hands one its config."""
     eng = MagicMock()
     eng.project = _make_project()
     eng.plugin_loader = loader
@@ -106,8 +106,20 @@ def engine(loader):
         moves = await _PluginSync(new_project, loader)._sync_plugins()
         return ApplyOutcome("1", plugin_moves=tuple(moves.items()))
 
+    async def _keep(mutate):
+        """A bookkeeping change: the same copy, mutate and swap, no sync."""
+        new_project = eng.project.model_copy(deep=True)
+        mutate(new_project)
+        eng.project = new_project
+
     eng.apply_project_edit = AsyncMock(side_effect=_apply_edit)
+    eng.persist_bookkeeping_change = AsyncMock(side_effect=_keep)
     return eng
+
+
+@pytest.fixture
+def engine(loader):
+    return engine_following_plugins(loader)
 
 
 @pytest.fixture

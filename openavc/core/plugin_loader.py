@@ -983,7 +983,7 @@ class PluginLoader:
 
         Holds the per-plugin lock across the whole check → hot-apply →
         stop → start sequence, so a start, a stop or an auto-disable of the
-        same plugin made outside a project change (an enable, too many
+        same plugin made outside a project change (an update, too many
         failed callbacks) cannot land in the not-running window mid-restart.
 
         Returns the outcome: "hot_applied", "restarted", "not_running"

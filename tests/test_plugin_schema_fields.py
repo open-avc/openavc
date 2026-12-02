@@ -28,8 +28,7 @@ from openavc.core.project_loader import (
     get_plugin_setup_fields,
 )
 from openavc.core.state_store import StateStore
-from openavc.core.project_changes import ApplyOutcome
-from tests.test_ai_tool_handler_surgical import _make_project
+from tests.test_plugin_refusal import engine_following_plugins
 
 _INFO = {
     "id": "acme_widget", "name": "Acme Widget", "version": "1.0.0", "author": "Acme",
@@ -124,18 +123,7 @@ def registry():
 def engine():
     state, events = StateStore(), EventBus()
     state.set_event_bus(events)
-    eng = MagicMock()
-    eng.project = _make_project()
-    eng.plugin_loader = PluginLoader(state, events, MagicMock(), MagicMock())
-
-    async def _apply_edit(mutate):
-        new_project = eng.project.model_copy(deep=True)
-        mutate(new_project)
-        eng.project = new_project
-        return ApplyOutcome("1")
-
-    eng.apply_project_edit = AsyncMock(side_effect=_apply_edit)
-    return eng
+    return engine_following_plugins(PluginLoader(state, events, MagicMock(), MagicMock()))
 
 
 @pytest.fixture

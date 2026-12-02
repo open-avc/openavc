@@ -23,9 +23,10 @@ name, is ``reap_named_tasks``.
 
 Everything here logs as the loader, which the plugin page's log filters on.
 
-Whether an entry going off is a switch-off at all is ``is_switch_off``: a
-door that turns an entry off only to record a start that failed says so
-(``not_a_switch_off``), and its plugin is not told anyone switched it off.
+A project change that turns an entry off is a switch-off, and its reconcile
+tells the plugin (core/project_reconcile.py). An enable door recording a
+start that failed saves the entry turned off without one
+(core/plugin_enable.py), so that plugin is told nothing.
 """
 
 from __future__ import annotations
@@ -33,9 +34,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import inspect
-from collections.abc import Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
 from typing import Any
 
 from openavc.core.plugin_extension_rules import plugin_namespace
@@ -167,29 +165,3 @@ def reap_named_tasks(plugin_id: str) -> None:
                 f"'{plugin_id}' teardown"
             )
             task.cancel()
-
-
-# The plugins whose entry the change now running turns off without anyone
-# having switched them off.
-_recording_a_failed_start: ContextVar[frozenset[str]] = ContextVar(
-    "openavc_plugin_failed_start_recorded", default=frozenset(),
-)
-
-
-@contextmanager
-def not_a_switch_off(plugin_id: str) -> Iterator[None]:
-    """Around the project change a door makes to record how a start it just
-    tried went. When the start failed, the entry is saved turned off so the
-    next boot does not try it again; nobody switched the plugin off, so the
-    change is not one that tells it so (``is_switch_off``)."""
-    token = _recording_a_failed_start.set(_recording_a_failed_start.get() | {plugin_id})
-    try:
-        yield
-    finally:
-        _recording_a_failed_start.reset(token)
-
-
-def is_switch_off(plugin_id: str) -> bool:
-    """Whether the change now running, when it turns ``plugin_id``'s entry
-    off, is somebody switching the plugin off."""
-    return plugin_id not in _recording_a_failed_start.get()

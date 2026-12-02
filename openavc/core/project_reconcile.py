@@ -58,7 +58,7 @@ from openavc.core.device_sync import (
     update_changed_devices,
     work_out_each,
 )
-from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF, is_switch_off
+from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
 from openavc.utils.logger import get_logger
 
@@ -340,13 +340,14 @@ class ProjectReconcileMixin:
     def _switched_off_while_stopped(self, on_before: frozenset[str]) -> list[str]:
         """The plugins this change switches off that are not running to be
         stopped (a start that failed, a plugin stopped after its callbacks
-        kept failing): turned on in the project before, turned off now, and
-        not by a door recording a failed start (``plugin_stop.is_switch_off``).
-        An undo tells none: it puts entries back."""
+        kept failing): turned on in the project before and turned off now.
+        An enable door's record of a failed start is no such change: it is
+        saved without a reconcile (``core/plugin_enable.py``). An undo tells
+        none: it puts entries back."""
         return [
             plugin_id for plugin_id, entry in self.project.plugins.items()
             if plugin_id in on_before and not entry.enabled
-            and is_switch_off(plugin_id) and not self.plugin_loader.is_running(plugin_id)
+            and not self.plugin_loader.is_running(plugin_id)
         ]
 
     async def _resync_plugins(self, run: ReconcileRun) -> None:
@@ -572,6 +573,21 @@ class ProjectReconcileMixin:
         if was_running and self.plugin_loader.config_differs(plugin_id, entry.config):
             return await self._hand_plugin_config(plugin_id, entry.config)
         return None
+
+    async def start_plugin_left_stopped(self, plugin_id: str) -> str | None:
+        """Start a plugin its entry turns on that is not running (a start
+        that failed, a plugin stopped after its callbacks kept failing), as
+        a change to the plugins starts it: by the plugins stage's own step,
+        under the reload lock, with what the plugin saves or edits meanwhile
+        waiting behind it (``_lock_for_a_change``). For a door whose change
+        to the project had nothing to follow (``core/plugin_enable.py``);
+        the project is not changed. Returns ``started`` or ``start_failed``,
+        None when there was nothing to start."""
+        async with self._lock_for_a_change():
+            entry = self.project.plugins.get(plugin_id) if self.project else None
+            if entry is None:
+                return None
+            return await self._follow_plugin_entry(plugin_id, entry)
 
     async def _hand_plugin_config(self, plugin_id: str, config: dict) -> str:
         # The plugin's on_config_changed hot-apply hook first, else a

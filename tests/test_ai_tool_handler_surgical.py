@@ -159,6 +159,10 @@ def mock_engine():
         return ApplyOutcome(str(engine._project_revision))
 
     engine.apply_project_edit = AsyncMock(side_effect=_apply_edit)
+    # A bookkeeping change is the same copy, mutate, swap and bump.
+    engine.persist_bookkeeping_change = AsyncMock(side_effect=_apply_edit)
+    # The start of a plugin a change left stopped is the engine's own step.
+    engine.start_plugin_left_stopped = AsyncMock()
     return engine
 
 
@@ -2283,7 +2287,11 @@ class _StubPlugin:
 
 
 def _plugin_loader_mock(start_ok=True):
+    """A loader whose plugin runs, or does not, once a change has turned it
+    on. The start itself is the change's reconcile, pinned on a real engine
+    in tests/test_plugin_enable.py."""
     loader = MagicMock()
+    loader.is_running.return_value = start_ok
     loader.start_plugin = AsyncMock(return_value=start_ok)
     loader.stop_plugin = AsyncMock()
     loader.restart_or_apply = AsyncMock()
@@ -2295,9 +2303,9 @@ def _plugin_loader_mock(start_ok=True):
 
 @pytest.mark.asyncio
 async def test_enable_plugin_rolls_back_on_start_failure(handler, mock_agent, mock_engine):
-    """A failed enable must not persist enabled=True — start_plugins() retries
-    every enabled entry at startup, so a broken plugin would retry on every
-    boot (the REST enable endpoint rolls back; the AI tool must match)."""
+    """A failed enable must not leave enabled=True saved: start_plugins()
+    retries every enabled entry at startup, so a broken plugin would retry on
+    every boot (the REST enable endpoint rolls back; the AI tool must match)."""
     from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
     from openavc.core.project_loader import PluginConfig
 
@@ -2315,11 +2323,14 @@ async def test_enable_plugin_rolls_back_on_start_failure(handler, mock_agent, mo
     payload = _get_result_payload(mock_agent)
     # The failure is reported as a failure (error key -> is_error classifier)
     assert payload["success"] is False
-    # enabled=True was rolled back before the apply; config preserved
+    # The entry was turned on through the seam, and turned off again by a
+    # bookkeeping save once the plugin did not run; config preserved
     assert mock_engine.project.plugins["stub_plugin"].enabled is False
     assert mock_engine.project.plugins["stub_plugin"].config == {"keep": "me"}
-    # The rolled-back state was still applied through the seam (persist + bump)
     mock_engine.apply_project_edit.assert_awaited_once()
+    mock_engine.persist_bookkeeping_change.assert_awaited_once()
+    # The tool starts nothing itself: the change's reconcile does.
+    mock_engine.plugin_loader.start_plugin.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -2364,6 +2375,7 @@ async def test_enable_plugin_success_persists_enabled(handler, mock_agent, mock_
     assert payload["success"] is True
     assert mock_engine.project.plugins["stub_plugin"].enabled is True
     mock_engine.apply_project_edit.assert_awaited_once()
+    mock_engine.persist_bookkeeping_change.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -3089,9 +3101,8 @@ async def test_enable_plugin_answers_with_the_config_masked(handler, mock_agent,
     assert result["status"] == "enabled"
     assert result["config"]["password"] == "***"
     assert "hunter2-broker" not in repr(result)
-    # The plugin started with the real config.
-    started = mock_engine.plugin_loader.start_plugin.call_args[0][1]
-    assert started["password"] == "hunter2-broker"
+    # The entry the change's reconcile starts the plugin from keeps the real one.
+    assert mock_engine.project.plugins["acme_bridge"].config["password"] == "hunter2-broker"
 
 
 def _surface_plugin(plugin_id, layout):

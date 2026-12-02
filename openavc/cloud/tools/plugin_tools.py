@@ -20,10 +20,11 @@ the saved-login marker sent back keeps the saved one.
 import re
 from typing import Any
 
-from openavc.cloud.tools import ToolEditError, apply_tool_change, apply_tool_edit
+from openavc.cloud.tools import ToolEditError, answered_here, apply_tool_change, apply_tool_edit
 from openavc.core.plugin_extension_rules import plugin_namespace
-from openavc.core.plugin_stop import REMOVED, not_a_switch_off
+from openavc.core.plugin_stop import REMOVED
 from openavc.core.project_loader import UIElement
+from openavc.core.project_reconcile import PLUGIN
 from openavc.utils.log_redaction import keep_masked_secrets, typed_secrets
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import config_as, text_as
@@ -216,42 +217,26 @@ class PluginToolsMixin:
         if not plugin_id:
             return {"error": "plugin_id is required"}
 
+        from openavc.core import plugin_enable
         from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
-        from openavc.core.project_loader import PluginConfig, build_default_plugin_config
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
         if plugin_class is None:
             return {"error": f"Plugin '{plugin_id}' not installed"}
 
-        entry = engine.project.plugins.get(plugin_id)
-        if entry is None:
-            schema = getattr(plugin_class, "CONFIG_SCHEMA", {}) or {}
-            config = build_default_plugin_config(schema)
-        else:
-            config = entry.config
-
-        # Start first; only persist enabled=True if the start succeeded.
-        # start_plugins() retries every enabled entry at each startup, so
-        # persisting before the start would make a broken plugin retry on
-        # every boot (mirrors the REST enable endpoint's rollback). The
-        # seam's plugin sync then sees runtime == project and does nothing.
-        success = await engine.plugin_loader.start_plugin(plugin_id, config)
-
-        def mutate(project):
-            if plugin_id not in project.plugins:
-                project.plugins[plugin_id] = PluginConfig(
-                    enabled=success,
-                    config=config,
-                )
-            else:
-                project.plugins[plugin_id].enabled = success
-
-        # An entry this saves turned off records the failed start; nobody
-        # switched the plugin off.
-        with not_a_switch_off(plugin_id):
-            await apply_tool_edit(engine, mutate)
+        # The change first, and its reconcile starts the plugin; a start that
+        # failed is then saved as turned off, so a broken plugin is not tried
+        # again at every start of the server (core/plugin_enable.py, as the
+        # REST enable endpoint does).
+        err, outcome = await apply_tool_change(engine, plugin_enable.turn_on(plugin_id, plugin_class))
+        if err:
+            return err
+        success = await plugin_enable.started(engine, plugin_id, outcome)
+        config = plugin_enable.entry_config(engine, plugin_id)
 
         if not success:
+            # This answer speaks for the plugin, whose entry is off again.
+            answered_here(PLUGIN, plugin_id)
             reason = engine.plugin_loader.error_for_cloud(plugin_id)
             if reason:
                 said = f"Plugin '{plugin_id}' failed to start: {_as_sentence(reason)}"

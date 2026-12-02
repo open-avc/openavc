@@ -31,6 +31,15 @@ def note_applied(outcome) -> None:
         parts.extend(outcome.failed)
 
 
+def answered_here(kind: str, part_id: str) -> None:
+    """Take a part back out of what the tool call's answer names as not
+    running: the tool's own answer speaks for it (an enable whose start
+    failed, which leaves the plugin turned off)."""
+    parts = _not_running.get()
+    if parts is not None:
+        parts[:] = [part for part in parts if (part.kind, part.part_id) != (kind, part_id)]
+
+
 class ToolEditError(Exception):
     """Abort an ``apply_project_edit`` mutate with a structured tool result.
 

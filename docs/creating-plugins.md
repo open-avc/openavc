@@ -327,7 +327,7 @@ The settings are the ones Add Device would save. From then on it is an ordinary 
 
 - A plugin adds a device only of a driver in its own `drivers` folder. Any other driver ID raises `PluginPermissionError`.
 - A device ID already in the project raises `ValueError`. The integrator can delete the device, so add it once (the first time the plugin runs in a project, for example) rather than at every start, and catch the error where the device may already be there.
-- While OpenAVC is applying a project change (a project being opened, or a settings change that restarts the plugin), the device is added right after that change, and a refusal goes to the Log instead of being raised. `start()` can run either way.
+- While OpenAVC is applying a project change (a project being opened, the plugin being enabled, or a settings change that restarts it), the device is added right after that change, and a refusal goes to the Log instead of being raised. `start()` runs inside a change in each of those cases, and outside one when the server starts or the plugin is updated, so it can run either way.
 - Give each driver an ID no other driver has. A driver whose ID is already on the system is not loaded, and the Log says so.
 
 A driver file can't import the plugin's own modules. It reaches the plugin the way it would reach any equipment, for example a TCP port the plugin listens on at `127.0.0.1`.

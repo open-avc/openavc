@@ -32,13 +32,10 @@ from openavc.core.plugin_config import (
     missing_required_for_plugin,
     validate_config_for_plugin,
 )
-from openavc.core.plugin_stop import REMOVED, UPDATE, not_a_switch_off
+from openavc.core import plugin_enable
+from openavc.core.plugin_stop import REMOVED, UPDATE
 from openavc.core.system_plugins import PartOfSystemError
-from openavc.core.project_loader import (
-    PluginConfig,
-    build_default_plugin_config,
-    get_plugin_setup_fields,
-)
+from openavc.core.project_loader import get_plugin_setup_fields
 from openavc.utils.community_integrity import CommunityArtifactError
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_failure
@@ -229,37 +226,15 @@ async def enable_plugin(plugin_id: str) -> dict[str, Any]:
     if plugin_class is None:
         raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not installed")
 
-    entry = engine.project.plugins.get(plugin_id)
-    if entry is None:
-        # First time — build default config from schema
-        schema = getattr(plugin_class, "CONFIG_SCHEMA", {}) or {}
-        config = build_default_plugin_config(schema)
-    else:
-        config = entry.config
-
-    # Start first so a failed start persists enabled=False (won't retry on
-    # the next restart). The seam's plugin sync then sees runtime == project
-    # and does nothing further.
-    success = await engine.plugin_loader.start_plugin(plugin_id, config)
-
-    def mutate(project):
-        if plugin_id not in project.plugins:
-            project.plugins[plugin_id] = PluginConfig(
-                enabled=success,
-                config=config,
-            )
-        else:
-            project.plugins[plugin_id].enabled = success
-
-    # An entry this saves turned off records the failed start; nobody
-    # switched the plugin off.
-    with not_a_switch_off(plugin_id):
-        await engine.apply_project_edit(mutate)
+    # The change first, and its reconcile starts the plugin; a start that
+    # failed is then saved as turned off (core/plugin_enable.py).
+    outcome = await engine.apply_project_edit(plugin_enable.turn_on(plugin_id, plugin_class))
+    success = await plugin_enable.started(engine, plugin_id, outcome)
 
     return {
         "status": "enabled" if success else "error",
         "plugin_id": plugin_id,
-        "config": config,
+        "config": plugin_enable.entry_config(engine, plugin_id),
     }
 
 
