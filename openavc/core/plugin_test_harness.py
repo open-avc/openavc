@@ -165,25 +165,26 @@ class PluginTestHarness:
         api.local_address = _stub_local_address
 
         # Record add_device instead of changing a project.
-        async def _stub_add_device(
-            driver_id: str, device_id: str, name: str = "", config: dict | None = None,
-        ) -> None:
-            if any(device["device_id"] == device_id for device in self.added_devices):
-                raise ValueError(f"A device with the ID '{device_id}' is already in the project.")
-            self.added_devices.append({
-                "driver_id": driver_id,
-                "device_id": device_id,
-                "name": name or device_id,
-                "config": dict(config or {}),
-            })
-
-        api.add_device = _stub_add_device
+        api.add_device = self._record_added_device
 
         self._registries[plugin_id] = registry
         self._apis[plugin_id] = api
 
         await plugin.start(api)
         return api
+
+    async def _record_added_device(
+        self, driver_id: str, device_id: str, name: str = "", config: dict | None = None,
+    ) -> None:
+        """``api.add_device`` in the harness: recorded in ``added_devices``."""
+        if any(device["device_id"] == device_id for device in self.added_devices):
+            raise ValueError(f"A device with the ID '{device_id}' is already in the project.")
+        self.added_devices.append({
+            "driver_id": driver_id,
+            "device_id": device_id,
+            "name": name or device_id,
+            "config": dict(config or {}),
+        })
 
     async def stop_plugin(self, plugin, reason: str | None = None) -> None:
         """Stop a plugin and run cleanup.

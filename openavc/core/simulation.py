@@ -878,7 +878,7 @@ class SimulationManager:
         # loader, where a user copy overrides a same-id built-in. The
         # plugins' own driver folders go first: a plugin's driver never
         # takes an id the library serves (drivers/plugin_drivers.py).
-        driver_paths = [str(folder) for folder in plugin_drivers.folders()]
+        driver_paths = list(map(str, plugin_drivers.folders()))
         if _DRIVERS_DIR.exists():
             driver_paths.append(str(_DRIVERS_DIR))
         if DRIVER_DEFINITIONS_DIR.exists():

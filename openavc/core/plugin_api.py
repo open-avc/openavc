@@ -16,6 +16,11 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Coroutine
 
+from openavc.core import plugin_devices
+from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a plugin imports)
+    PluginPermissionError,
+    PluginRefusal,
+)
 from openavc.core.plugin_extension_rules import plugin_namespace
 from openavc.core.plugin_own_save import OwnSave
 from openavc.core.state_store import is_flat_primitive
@@ -40,33 +45,6 @@ _HOP_BY_HOP = frozenset({
 VIEWER_LOCAL = "local"
 VIEWER_REMOTE = "remote"
 VIEWER_REMOTE_BLOCKED = "remote_blocked"
-
-
-class PluginPermissionError(Exception):
-    """Raised when a plugin attempts an action it hasn't declared."""
-
-
-class PluginRefusal(RuntimeError):
-    """Raise from ``start()`` with a sentence for the integrator setting up the plugin.
-
-    The plugin's card in the Programmer shows the sentence, and the AI
-    assistant answers with it as written, so word it for the person who has
-    to act: what is missing and where to put it right ("Enter the API key in
-    this plugin's settings."). Anything else ``start()`` raises still shows on
-    the card, but the assistant is told only that the plugin couldn't start
-    and that the Programmer's Log has the details: the assistant's answers are
-    kept in the cloud chat history, and an exception's own text is not
-    written for a reader and may carry a local path or an address.
-
-    A RuntimeError, so code that catches one still catches it, and so the
-    fallback a plugin that also runs on earlier releases imports it with
-    behaves the same there, where the card shows the sentence as before::
-
-        try:
-            from openavc.core.plugin_api import PluginRefusal
-        except ImportError:  # OpenAVC before 0.38.0
-            PluginRefusal = RuntimeError
-    """
 
 
 def _is_seconds_above_zero(value: Any) -> bool:
@@ -308,29 +286,9 @@ class PluginAPI:
     async def add_device(
         self, driver_id: str, device_id: str, name: str = "", config: dict | None = None,
     ) -> None:
-        """Add a device of one of this plugin's own drivers to the project.
-
-        ``driver_id`` is a driver in the plugin's ``drivers`` folder; any
-        other raises ``PluginPermissionError``. ``name`` is what the device
-        is called in the Programmer (its id when left out) and ``config`` its
-        settings, as Add Device would save them. The device is a project
-        change like one made in the Programmer: from then on the integrator
-        can rename it, edit it and delete it.
-
-        Added before this returns, unless the call is made while the
-        platform is applying a project change or stopping (from ``start()``,
-        ``on_config_changed()``, ``stop()`` or an event handler it runs
-        then): that device is added right after the change, and a refusal
-        shows only in the log. A device with that id already in the project
-        is a ``ValueError``.
-        """
-        from openavc.drivers.registry import plugin_carrying
-
-        if plugin_carrying(driver_id) != self._plugin_id:
-            raise PluginPermissionError(
-                f"Plugin '{self._plugin_id}' can add a device only of a driver in its own "
-                f"drivers folder, and '{driver_id}' is not one"
-            )
+        """Add a device of one of this plugin's own drivers to the project,
+        as Add Device would: the rules are ``core/plugin_devices.py``'s."""
+        plugin_devices.require_own_driver(self._plugin_id, driver_id)
         if not self._add_device_fn:
             raise PluginPermissionError("No project is running to add a device to")
         await self._add_device_fn(self._plugin_id, driver_id, device_id, name, dict(config or {}))

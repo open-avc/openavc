@@ -963,7 +963,7 @@ function DriverSearchSelect({
                     {d.manufacturer && (
                       <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{d.manufacturer}</span>
                     )}
-                    {d.plugin && <PluginTag plugin={d.plugin} />}
+                    <PluginTag plugin={d.plugin} />
                   </span>
                 </div>
               ))}

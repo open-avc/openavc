@@ -519,7 +519,7 @@ export function DriverDetailPanel({
               </button>
             )
           )}
-          {driver.plugin && <PartOfPlugin plugin={driver.plugin} />}
+          <PartOfPlugin plugin={driver.plugin} />
         </div>
         <div
           style={{

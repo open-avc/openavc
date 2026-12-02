@@ -150,19 +150,7 @@ class Engine(
         )
         self.triggers = TriggerEngine(self.state, self.events, self.macros)
         self.scripts: ScriptEngine | None = None
-        self.plugin_loader = PluginLoader(
-            self.state, self.events, self.macros, self.devices,
-            cloud_agent_provider=lambda: self.cloud_agent,
-        )
-        # A plugin is handed its config with the logins saved on this system
-        # filled in, and "" for one this system does not have, never the marker.
-        self.plugin_loader.set_config_filler(
-            lambda plugin_id, plugin_config: filled_plugin_config(
-                plugin_id, plugin_config, self.device_logins,
-            )
-        )
-        # A plugin's own device is a project change (core/plugin_devices.py).
-        self.plugin_loader.set_add_device_fn(functools.partial(plugin_devices.add, self))
+        self.plugin_loader = self._make_plugin_loader()
         self.persister: StatePersister | None = None
         # ISC, the cloud agent, mDNS and the two updaters, all made in a start.
         self._init_runtime_services()
@@ -214,6 +202,23 @@ class Engine(
         # change, so compute once. Stays None until a detection finds an
         # address -- see _detect_network_info.
         self._network_info: tuple[str, str, list[str]] | None = None
+
+    def _make_plugin_loader(self) -> PluginLoader:
+        """The plugin loader, with what it asks the engine for."""
+        loader = PluginLoader(
+            self.state, self.events, self.macros, self.devices,
+            cloud_agent_provider=lambda: self.cloud_agent,
+        )
+        # A plugin is handed its config with the logins saved on this system
+        # filled in, and "" for one this system does not have, never the marker.
+        loader.set_config_filler(
+            lambda plugin_id, plugin_config: filled_plugin_config(
+                plugin_id, plugin_config, self.device_logins,
+            )
+        )
+        # A plugin's own device is a project change (core/plugin_devices.py).
+        loader.set_add_device_fn(functools.partial(plugin_devices.add, self))
+        return loader
 
     def _init_simulation(self) -> None:
         """The simulation, and what the device manager asks it: whether a

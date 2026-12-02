@@ -7,9 +7,22 @@ other: it is checked, added to the running system, saved and announced by
 the change door, and from then on it is an ordinary device that the
 integrator names, binds, edits and deletes.
 
-``add`` is that call's work, which the engine hands to the plugin loader when
-it starts (``engine_lifecycle``). ``PluginAPI.add_device`` has already held
-the driver to the plugin's own.
+The rules of ``api.add_device(driver_id, device_id, name="", config=None)``:
+
+- ``driver_id`` is a driver in the plugin's own ``drivers`` folder; any other
+  raises ``PluginPermissionError`` (THE rule is ``require_own_driver``, which
+  ``PluginAPI.add_device`` asks first).
+- ``name`` is what the device is called in the Programmer (its id when left
+  out) and ``config`` its settings, as Add Device would save them.
+- A device with that id already in the project is a ``ValueError``.
+- It is added before the call returns, unless the call is made while the
+  platform is applying a project change or stopping (from the ``start()``,
+  ``on_config_changed()`` or ``stop()`` it runs then, or an event handler):
+  that device is added right after the change, and a refusal shows only in
+  the log.
+
+``add`` is the call's work, which the engine hands to the plugin loader it
+makes (``Engine._make_plugin_loader``).
 """
 
 from __future__ import annotations
@@ -17,7 +30,19 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.core.device_config import split_connection_fields
+from openavc.core.plugin_errors import PluginPermissionError
 from openavc.core.project_loader import DeviceConfig, ProjectConfig
+from openavc.drivers.registry import plugin_carrying
+
+
+def require_own_driver(plugin_id: str, driver_id: str) -> None:
+    """``PluginPermissionError`` unless ``driver_id`` is a driver in
+    ``plugin_id``'s own ``drivers`` folder."""
+    if plugin_carrying(driver_id) != plugin_id:
+        raise PluginPermissionError(
+            f"Plugin '{plugin_id}' can add a device only of a driver in its own "
+            f"drivers folder, and '{driver_id}' is not one"
+        )
 
 
 def append(
@@ -45,7 +70,7 @@ async def add(
     the plugin calls from inside a change the platform is applying (its
     ``start()`` among them): then the device is added right after that
     change, and a refusal shows in the log
-    (``apply_or_defer_project_edit``)."""
+    (``apply_or_defer_project_edit``, core/project_deferred_edits.py)."""
     await engine.apply_or_defer_project_edit(
         lambda project: append(project, driver_id, device_id, name, config),
         failed=f"Plugin '{plugin_id}' could not add the device '{device_id}'",

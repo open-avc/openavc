@@ -15,8 +15,10 @@ export function partOfPluginSentence(plugin: Plugin): string {
   );
 }
 
-/** "Part of the X plugin", in place of a driver's Uninstall. */
-export function PartOfPlugin({ plugin }: { plugin: Plugin }) {
+/** "Part of the X plugin", in place of a driver's Uninstall; nothing for a
+ *  driver that is no plugin's. */
+export function PartOfPlugin({ plugin }: { plugin: DriverInfo["plugin"] }) {
+  if (!plugin) return null;
   return (
     <span
       title={partOfPluginSentence(plugin)}
@@ -27,8 +29,10 @@ export function PartOfPlugin({ plugin }: { plugin: Plugin }) {
   );
 }
 
-/** "X plugin", beside a driver's manufacturer in a picker row. */
-export function PluginTag({ plugin }: { plugin: Plugin }) {
+/** "X plugin", beside a driver's manufacturer in a picker row; nothing for
+ *  a driver that is no plugin's. */
+export function PluginTag({ plugin }: { plugin: DriverInfo["plugin"] }) {
+  if (!plugin) return null;
   return (
     <span title={partOfPluginSentence(plugin)} style={{ color: "var(--text-muted)", fontSize: 11 }}>
       {plugin.name} plugin
