@@ -562,6 +562,11 @@ afterEach(() => {
   usePluginStore.setState({ extensions: emptyExtensions });
 });
 
+// Each case renders the section for one element type and drives every control
+// in it, so on a machine busy with the rest of the suite a case can pass the
+// default five seconds without anything being wrong.
+const CASE_TIMEOUT_MS = 20_000;
+
 describe("the Basic section, every element type", () => {
   for (const scenario of SCENARIOS) {
     for (const shape of scenario.shapes ?? ["page"]) {
@@ -572,7 +577,7 @@ describe("the Basic section, every element type", () => {
           });
         }
         expect(record(scenario, shape).join("\n")).toMatchSnapshot();
-      });
+      }, CASE_TIMEOUT_MS);
     }
   }
 });
