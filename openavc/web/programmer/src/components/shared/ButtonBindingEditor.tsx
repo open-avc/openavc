@@ -60,6 +60,39 @@ interface ButtonBindingEditorProps {
   surfaceOrder?: boolean;
 }
 
+type Action = Record<string, unknown>;
+
+/** A page move as a section's header reads it. Two spellings because this
+ *  editor renders two subsystems, not because either is an alias: a panel
+ *  binding says "ui.navigate" (matching the macro step and the WS frame), a
+ *  control surface says "navigate" for its own deck pages. */
+function summarizeNavigate(action: Action): string {
+  const p = String(action.page ?? "");
+  if (p === "__next_page__") return "Next page";
+  if (p === "__prev_page__") return "Previous page";
+  if (/^\d+$/.test(p)) return `Go to page ${Number(p) + 1}`;
+  return p ? `Go to ${p}` : "Incomplete";
+}
+
+function summarizeSubpage(action: Action): string {
+  return action.container && action.page ? `Show ${action.page} in ${action.container}` : "Incomplete";
+}
+
+function summarizeScriptCall(action: Action): string {
+  if (!action.function) return "Incomplete";
+  const params = action.params as Record<string, unknown> | undefined;
+  const named = params ? Object.keys(params) : [];
+  return named.length ? `Call ${action.function}(${named.join(", ")})` : `Call ${action.function}`;
+}
+
+/** The summaries that read only the action. */
+const OWN_SUMMARIES = new Map<string, (action: Action) => string>([
+  ["ui.navigate", summarizeNavigate],
+  ["navigate", summarizeNavigate],
+  ["ui.subpage", summarizeSubpage],
+  ["script.call", summarizeScriptCall],
+]);
+
 export function ButtonBindingEditor({
   bindings,
   label,
@@ -164,28 +197,8 @@ export function ButtonBindingEditor({
         ? `${action.key} cleared`
         : `Set ${action.key}`;
     }
-    if (action.action === "ui.navigate" || action.action === "navigate") {
-      // Two spellings because this editor renders two subsystems, not because
-      // either is an alias: a panel binding says "ui.navigate" (matching the
-      // macro step and the WS frame), a control surface says "navigate" for
-      // its own deck pages. Both summarize the same way to the reader.
-      const p = String(action.page ?? "");
-      if (p === "__next_page__") return "Next page";
-      if (p === "__prev_page__") return "Previous page";
-      if (/^\d+$/.test(p)) return `Go to page ${Number(p) + 1}`;
-      return p ? `Go to ${p}` : "Incomplete";
-    }
-    if (action.action === "ui.subpage") {
-      return action.container && action.page ? `Show ${action.page} in ${action.container}` : "Incomplete";
-    }
-    if (action.action === "script.call") {
-      if (!action.function) return "Incomplete";
-      const params = action.params as Record<string, unknown> | undefined;
-      const named = params ? Object.keys(params) : [];
-      return named.length
-        ? `Call ${action.function}(${named.join(", ")})`
-        : `Call ${action.function}`;
-    }
+    const own = OWN_SUMMARIES.get(String(action.action));
+    if (own) return own(action);
     if (action.action === "event.emit") return action.event ? `Emit ${action.event}` : "Incomplete";
     return String(action.action || "Configured");
   };

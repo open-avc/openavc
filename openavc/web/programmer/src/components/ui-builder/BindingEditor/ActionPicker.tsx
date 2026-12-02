@@ -62,6 +62,18 @@ const ACTION_TYPES = (navigateAction: string, variablesOnly?: boolean) => [
   { value: "event.emit", label: "Emit Event" },
 ];
 
+type ProjectOnlyConfig = (props: {
+  value: Record<string, unknown> | null;
+  project: ProjectConfig;
+  onChange: (v: Record<string, unknown>) => void;
+}) => React.ReactNode;
+
+/** The action types whose config needs only the action and the project. */
+const PROJECT_ONLY_CONFIGS = new Map<string, ProjectOnlyConfig>([
+  ["macro", MacroConfig],
+  ["ui.subpage", SubpageConfig],
+]);
+
 export function ActionPicker({ value, project, onChange, forChangeBinding, allowedActions, navigateOptions, eventTokens, variablesOnly }: ActionPickerProps) {
   const actionType = String(value?.action || "");
   const navigateAction = navigateOptions ? "navigate" : "ui.navigate";
@@ -69,6 +81,8 @@ export function ActionPicker({ value, project, onChange, forChangeBinding, allow
   const actionTypes = allowedActions
     ? allTypes.filter((t) => allowedActions.includes(t.value))
     : allTypes;
+
+  const ProjectOnlyConfig = PROJECT_ONLY_CONFIGS.get(actionType);
 
   const handleActionTypeChange = (action: string) => {
     onChange({ action });
@@ -100,9 +114,7 @@ export function ActionPicker({ value, project, onChange, forChangeBinding, allow
       </div>
 
       {/* Action-specific config */}
-      {actionType === "macro" && (
-        <MacroConfig value={value} project={project} onChange={onChange} />
-      )}
+      {ProjectOnlyConfig && <ProjectOnlyConfig value={value} project={project} onChange={onChange} />}
       {actionType === "device.command" && (
         <DeviceCommandConfig
           value={value}
@@ -128,9 +140,6 @@ export function ActionPicker({ value, project, onChange, forChangeBinding, allow
           navigateOptions={navigateOptions}
           navigateAction={navigateAction}
         />
-      )}
-      {actionType === "ui.subpage" && (
-        <SubpageConfig value={value} project={project} onChange={onChange} />
       )}
       {actionType === "script.call" && (
         <ScriptCallConfig value={value} onChange={onChange} eventTokens={eventTokens} />

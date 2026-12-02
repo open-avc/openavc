@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2, Undo2, Link } from "lucide-react";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { NumericInput } from "../shared/NumericInput";
-import { PAGE_TYPE_LABELS, isRegularPage, isSubpage, pageTypeOf } from "../shared/pageType";
+import { PAGE_TYPE_LABELS, isRegularPage, isSubpage, pageTypeOf, type PageType } from "../shared/pageType";
 import { PAGE_RULES, PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { UIElement, UIPage, ProjectConfig, OverlayConfig, PageBackground, MasterElement } from "../../api/types";
 import { BasicProperties } from "./PropertySections/BasicProperties";
@@ -465,6 +465,13 @@ function ThemeOverrides({
   );
 }
 
+/** The pages a master can draw on: every page but a sub-page. */
+const masterPages = (pages: UIPage[]): UIPage[] => pages.filter((p) => !isSubpage(p));
+
+/** The page a master's own list starts with: the one on the canvas, unless no
+ *  master draws on it. */
+const firstMasterPage = (page: UIPage, pages: UIPage[]): UIPage => masterPages([page, ...pages])[0] ?? page;
+
 function MasterElementProperties({
   masterElement,
   page,
@@ -505,9 +512,7 @@ function MasterElementProperties({
     if (mode === "all") {
       onChange(masterElement.id, { pages: "*" });
     } else {
-      // The page on the canvas, unless it is a sub-page, which no master draws on.
-      const first = isSubpage(page) ? project.ui.pages.find((p) => !isSubpage(p)) ?? page : page;
-      onChange(masterElement.id, { pages: [first.id] });
+      onChange(masterElement.id, { pages: [firstMasterPage(page, project.ui.pages).id] });
     }
   };
 
@@ -646,7 +651,7 @@ function MasterElementProperties({
 
           {!isAllPages && (
             <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 4 }}>
-              {project.ui.pages.filter((p) => !isSubpage(p)).map((p) => (
+              {masterPages(project.ui.pages).map((p) => (
                 <label
                   key={p.id}
                   style={{
@@ -753,6 +758,46 @@ function MasterElementProperties({
 const OVERLAY_BOX = PROJECT_VALUES.OverlayConfig;
 const { overlay: DIALOG_BOX, sidebar: SIDEBAR_BOX } = PAGE_RULES.overlay_box;
 
+/** The box a page changed to an overlay opens in: what it already says, else
+ *  the type's defaults. */
+const dialogBox = (box: OverlayConfig): OverlayConfig => ({
+  width: box.width ?? DIALOG_BOX.width,
+  height: box.height ?? DIALOG_BOX.height,
+  position: box.position ?? "center",
+  backdrop: box.backdrop ?? "dim",
+  dismiss_on_backdrop: box.dismiss_on_backdrop ?? true,
+  animation: box.animation ?? "fade",
+});
+
+/** The same for a page changed to a sidebar. */
+const sidebarBox = (box: OverlayConfig): OverlayConfig => ({
+  width: box.width ?? SIDEBAR_BOX.width,
+  side: box.side ?? "right",
+  backdrop: box.backdrop ?? "dim",
+  dismiss_on_backdrop: box.dismiss_on_backdrop ?? true,
+  animation: box.animation ?? "slide-left",
+});
+
+/** What changing a page to each type writes. A regular page keeps no box, and
+ *  neither does a sub-page: its box is the container that shows it. */
+const PAGE_TYPE_PATCHES: Record<PageType, (box: OverlayConfig) => Partial<UIPage>> = {
+  page: () => ({ page_type: undefined as unknown as string, overlay: undefined }),
+  overlay: (box) => ({ page_type: "overlay", overlay: dialogBox(box) }),
+  sidebar: (box) => ({ page_type: "sidebar", overlay: sidebarBox(box) }),
+  subpage: () => ({ page_type: "subpage", overlay: undefined }),
+};
+
+/** The note under a page's properties: how a page of its type is reached. */
+function pageNote(page: UIPage): string {
+  if (isSubpage(page)) {
+    return "A sub-page is shown in a Sub-page Container. Pick it as a container's Default Sub-page, or show it with a Show Sub-page action. A background set here is drawn in the container.";
+  }
+  if (isRegularPage(page)) {
+    return "Page background is visible behind all elements. Use a gradient overlay on top of an image to keep text readable.";
+  }
+  return `Navigate to this ${pageTypeOf(page)} using a page_nav element with target "${page.id}", or use $back to dismiss.`;
+}
+
 function PageProperties({
   page,
   onChange,
@@ -788,35 +833,8 @@ function PageProperties({
   // the pre-0.8.0 pixel numbers here, so converting a page to an overlay gave
   // it a 400% x 300% box — createPage has had the right ones all along.
   const handleTypeChange = (newType: string) => {
-    if (newType === "page") {
-      onChange({ page_type: undefined as unknown as string, overlay: undefined });
-    } else if (newType === "overlay") {
-      onChange({
-        page_type: "overlay",
-        overlay: {
-          width: overlay.width ?? DIALOG_BOX.width,
-          height: overlay.height ?? DIALOG_BOX.height,
-          position: overlay.position ?? "center",
-          backdrop: overlay.backdrop ?? "dim",
-          dismiss_on_backdrop: overlay.dismiss_on_backdrop ?? true,
-          animation: overlay.animation ?? "fade",
-        },
-      });
-    } else if (newType === "sidebar") {
-      onChange({
-        page_type: "sidebar",
-        overlay: {
-          width: overlay.width ?? SIDEBAR_BOX.width,
-          side: overlay.side ?? "right",
-          backdrop: overlay.backdrop ?? "dim",
-          dismiss_on_backdrop: overlay.dismiss_on_backdrop ?? true,
-          animation: overlay.animation ?? "slide-left",
-        },
-      });
-    } else if (newType === "subpage") {
-      // Its box is the container that shows it, so it keeps none of its own.
-      onChange({ page_type: "subpage", overlay: undefined });
-    }
+    const patch = PAGE_TYPE_PATCHES[newType as PageType];
+    if (patch) onChange(patch(overlay));
   };
 
   const isCustom = page.render_mode === "custom";
@@ -1195,11 +1213,7 @@ function PageProperties({
           lineHeight: 1.4,
         }}
       >
-        {isOverlayOrSidebar
-          ? `Navigate to this ${isSidebar ? "sidebar" : "overlay"} using a page_nav element with target "${page.id}", or use $back to dismiss.`
-          : isSubpage(page)
-            ? "A sub-page is shown in a Sub-page Container. Pick it as a container's Default Sub-page, or show it with a Show Sub-page action. A background set here is drawn in the container."
-            : "Page background is visible behind all elements. Use a gradient overlay on top of an image to keep text readable."}
+        {pageNote(page)}
       </div>
     </div>
   );

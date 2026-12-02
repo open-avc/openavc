@@ -512,35 +512,10 @@ class UIEventRuntime:
             record(key=key, value=value)
 
         elif action == "ui.navigate":
-            # Page navigation — broadcast to all panels so they can switch.
-            # One spelling on purpose: the macro step, the WS frame below and
-            # this binding action are all "ui.navigate", so the same move is
-            # written the same way wherever you author it. A control surface's
-            # deck-page action is a different thing living in plugin config —
-            # it moves the deck's own pages by index, never a panel page — and
-            # keeps its own "navigate" name.
-            page_id = action_def.get("page", "")
-            if page_id:
-                if not dry_run:
-                    await emit_page_move(engine.events, page_id)
-                    await engine.broadcast_ws({
-                        "type": "ui.navigate",
-                        "page_id": page_id,
-                    })
-                record(page=page_id)
+            await self._navigate(action_def, record, dry_run=dry_run)
 
         elif action == "ui.subpage":
-            # A Sub-page Container shows another sub-page. Broadcast, as
-            # ui.navigate is: every panel drawing the container switches it.
-            # The binding action, the macro step and the WS frame share the
-            # one spelling.
-            container_id = action_def.get("container", "")
-            subpage_id = action_def.get("page", "")
-            if container_id and subpage_id:
-                if not dry_run:
-                    await emit_subpage_switch(engine.events, container_id, subpage_id)
-                    await engine.broadcast_ws(subpage_frame(container_id, subpage_id))
-                record(container=container_id, page=subpage_id)
+            await self._show_subpage(action_def, record, dry_run=dry_run)
 
         elif action == "script.call":
             # Calls the function. It used to emit `script.call.<name>` and
@@ -600,6 +575,40 @@ class UIEventRuntime:
             # an action.
             record(ran=False)
             self._warn_undispatched(action, element)
+
+    async def _navigate(
+        self, action_def: dict[str, Any], record: Callable[..., None], *, dry_run: bool,
+    ) -> None:
+        """A control's ``ui.navigate``: broadcast, so every panel moves to the
+        page. One spelling on purpose: the macro step, the WS frame and this
+        binding action are all ``ui.navigate``, so the same move is written
+        the same way wherever it is authored. A control surface's deck-page
+        action is a different thing living in plugin config -- it moves the
+        deck's own pages by index, never a panel page -- and keeps its own
+        ``navigate`` name."""
+        page_id = action_def.get("page", "")
+        if not page_id:
+            return
+        if not dry_run:
+            await emit_page_move(self._engine.events, page_id)
+            await self._engine.broadcast_ws({"type": "ui.navigate", "page_id": page_id})
+        record(page=page_id)
+
+    async def _show_subpage(
+        self, action_def: dict[str, Any], record: Callable[..., None], *, dry_run: bool,
+    ) -> None:
+        """A control's ``ui.subpage``: a Sub-page Container shows another
+        sub-page. Broadcast, as ``ui.navigate`` is: every panel drawing the
+        container switches it. The binding action, the macro step and the WS
+        frame share the one spelling."""
+        container_id = action_def.get("container", "")
+        subpage_id = action_def.get("page", "")
+        if not (container_id and subpage_id):
+            return
+        if not dry_run:
+            await emit_subpage_switch(self._engine.events, container_id, subpage_id)
+            await self._engine.broadcast_ws(subpage_frame(container_id, subpage_id))
+        record(container=container_id, page=subpage_id)
 
     async def _emit_action(
         self, action_def: dict[str, Any], event_ctx: dict[str, Any], element: Any,

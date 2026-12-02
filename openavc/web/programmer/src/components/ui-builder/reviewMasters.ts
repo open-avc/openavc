@@ -88,7 +88,8 @@ export function masterBox(
  *  (ui/page_rules.py), which the panel's own `masterDrawsOn` is held to; the
  *  review and the canvas's master hit boxes ask it. */
 export function masterDrawsOn(master: MasterElement, page: { id: string; page_type?: unknown }): boolean {
-  if (master.hidden || !RENDERED_TYPES.has(master.type) || isSubpage(page)) return false;
+  if (isSubpage(page)) return false;
+  if (master.hidden || !RENDERED_TYPES.has(master.type)) return false;
   const pages: unknown = master.pages;
   return pages === undefined || pages === PAGE_RULES.every_page || (Array.isArray(pages) && pages.includes(page.id));
 }

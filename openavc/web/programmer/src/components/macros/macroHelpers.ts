@@ -608,6 +608,30 @@ function _conditionToGuard(
   return `${indent}if not compare(${actual}, "${_pyEscape(op)}", ${compared}):`;
 }
 
+/** The steps a script has no call for. Each becomes two comments: what the
+ *  step does, and the name it is found under in a macro. */
+const NO_SCRIPT_CALL = new Map<string, (step: MacroStep) => [does: string, name: string]>([
+  ["ui.navigate", (step) => [`Navigate panels to '${_pyComment(step.page ?? "")}'`, "ui.navigate yet"]],
+  ["ui.subpage", (step) => [
+    `Show sub-page '${_pyComment(step.page ?? "")}' in container '${_pyComment(step.container ?? "")}'`,
+    "Show Sub-page",
+  ]],
+  ["help.request", (step) => [
+    `Ask for help: '${_pyComment(step.message?.trim() || "Someone asked for help")}'`,
+    "Ask for Help",
+  ]],
+  ["help.clear", () => ["Clear help request", "Clear Help Request"]],
+]);
+
+/** The comments that stand in for a step a script has no call for, or
+ *  undefined for a step it has one for. */
+function _commentsInstead(step: MacroStep, indent: string): string[] | undefined {
+  const said = NO_SCRIPT_CALL.get(step.action);
+  if (!said) return undefined;
+  const [does, name] = said(step);
+  return [`${indent}# ${does}`, `${indent}# (no script API for ${name}, call from a macro step instead)`];
+}
+
 function _generateStepLines(
   lines: string[],
   steps: MacroStep[],
@@ -626,6 +650,11 @@ function _generateStepLines(
       lines.push(`${indent}else:`);
       // Re-enter with extra indent
       _generateStepLines(lines, [{ ...step, skip_if: undefined }], indent + "    ", groups, worksOffline);
+      continue;
+    }
+    const instead = _commentsInstead(step, indent);
+    if (instead) {
+      lines.push(...instead);
       continue;
     }
     switch (step.action) {
@@ -684,36 +713,6 @@ function _generateStepLines(
       }
       case "macro":
         lines.push(`${indent}await macros.execute("${_pyEscape(step.macro ?? "")}")`);
-        break;
-      case "ui.navigate":
-        lines.push(
-          `${indent}# Navigate panels to '${_pyComment(step.page ?? "")}'`
-        );
-        lines.push(
-          `${indent}# (no script API for ui.navigate yet, call from a macro step instead)`
-        );
-        break;
-      case "ui.subpage":
-        lines.push(
-          `${indent}# Show sub-page '${_pyComment(step.page ?? "")}' in container '${_pyComment(step.container ?? "")}'`
-        );
-        lines.push(
-          `${indent}# (no script API for Show Sub-page, call from a macro step instead)`
-        );
-        break;
-      case "help.request":
-        lines.push(
-          `${indent}# Ask for help: '${_pyComment(step.message?.trim() || "Someone asked for help")}'`
-        );
-        lines.push(
-          `${indent}# (no script API for Ask for Help, call from a macro step instead)`
-        );
-        break;
-      case "help.clear":
-        lines.push(`${indent}# Clear help request`);
-        lines.push(
-          `${indent}# (no script API for Clear Help Request, call from a macro step instead)`
-        );
         break;
       case "conditional": {
         const cond = step.condition;

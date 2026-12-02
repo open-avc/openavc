@@ -170,21 +170,21 @@ def unknown_words(data: dict) -> list[UnknownWord]:
 class _Words:
     """The words one holder's fields hold, each said at its place."""
 
-    def __init__(self, found: list[UnknownWord], location: str, page_id: str = ""):
+    def __init__(self, found: list[UnknownWord], location: str, page_id: str = "", element_id: str = ""):
         self.found = found
         self.location = location
         self.page_id = page_id
+        self.element_id = element_id
 
     def check(
-        self, rule: tuple[type[BaseModel], str], holder: Any, location: str = "",
-        layout_id: str = "", element_id: str = "",
+        self, rule: tuple[type[BaseModel], str], holder: Any, location: str = "", layout_id: str = "",
     ) -> None:
         """``holder``'s word in the field ``rule`` names, kept when unknown."""
         model, field = rule
         word = holder.get(field) if isinstance(holder, dict) else None
         if _unknown(model, field, word):
             self.found.append(UnknownWord(
-                model, field, word, location or self.location, self.page_id, layout_id, element_id,
+                model, field, word, location or self.location, self.page_id, layout_id, self.element_id,
             ))
 
     def macro(self, macro: dict) -> None:
@@ -209,9 +209,8 @@ class _Words:
         element: this holder's location is the start of theirs."""
         for element in _dicts(elements):
             element_id = str(element.get("id", ""))
-            self.check(
-                (UIElement, "subpage_fit"), element, f"{self.location} > {element_id}", element_id=element_id,
-            )
+            at_element = _Words(self.found, f"{self.location} > {element_id}", self.page_id, element_id)
+            at_element.check((UIElement, "subpage_fit"), element)
 
 
 def _unknown(model: type[BaseModel], field: str, word: Any) -> bool:

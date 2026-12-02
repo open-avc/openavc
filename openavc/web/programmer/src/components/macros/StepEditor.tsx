@@ -50,6 +50,22 @@ interface StepEditorProps {
   activeStepPath?: StepPathSegment[];
 }
 
+type PlainStepEditor = (props: {
+  step: MacroStep;
+  onChange: (patch: Partial<MacroStep>) => void;
+}) => React.ReactNode;
+
+/** The step types whose editor takes only the step and how to change it. */
+const PLAIN_EDITORS = new Map<string, PlainStepEditor>([
+  ["group.command", GroupCommandEditor],
+  ["state.set", StateSetEditor],
+  ["event.emit", EventEmitEditor],
+  ["wait_until", WaitUntilEditor],
+  ["ui.navigate", UINavigateEditor],
+  ["ui.subpage", UISubpageEditor],
+  ["help.request", AskForHelpEditor],
+]);
+
 export function StepEditor({ step, macros, currentMacroId, onChange, activeStepPath }: StepEditorProps) {
   const devices = useProjectStore((s) => s.project?.devices) ?? [];
   const { actions: pluginActions } = usePluginMacroActions();
@@ -63,6 +79,7 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
 
   // Plugin actions take precedence over the unknown-action fallback
   const pluginAction = findPluginAction(pluginActions, step.action);
+  const PlainEditor = PLAIN_EDITORS.get(step.action);
 
   switch (step.action) {
     case "device.command":
@@ -70,14 +87,6 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
         <DeviceCommandEditor
           step={step}
           devices={devices}
-          onChange={update}
-        />
-      );
-      break;
-    case "group.command":
-      editor = (
-        <GroupCommandEditor
-          step={step}
           onChange={update}
         />
       );
@@ -104,12 +113,6 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
           </div>
         </div>
       );
-      break;
-    case "state.set":
-      editor = <StateSetEditor step={step} onChange={update} />;
-      break;
-    case "event.emit":
-      editor = <EventEmitEditor step={step} onChange={update} />;
       break;
     case "macro":
       editor = (
@@ -146,18 +149,6 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
         />
       );
       break;
-    case "wait_until":
-      editor = <WaitUntilEditor step={step} onChange={update} />;
-      break;
-    case "ui.navigate":
-      editor = <UINavigateEditor step={step} onChange={update} />;
-      break;
-    case "ui.subpage":
-      editor = <UISubpageEditor step={step} onChange={update} />;
-      break;
-    case "help.request":
-      editor = <AskForHelpEditor step={step} onChange={update} />;
-      break;
     case "help.clear":
       editor = (
         <HelpText>
@@ -172,7 +163,9 @@ export function StepEditor({ step, macros, currentMacroId, onChange, activeStepP
       );
       break;
     default:
-      if (pluginAction) {
+      if (PlainEditor) {
+        editor = <PlainEditor step={step} onChange={update} />;
+      } else if (pluginAction) {
         editor = (
           <PluginActionEditor
             step={step}
