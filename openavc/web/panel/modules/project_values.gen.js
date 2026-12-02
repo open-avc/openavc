@@ -193,6 +193,14 @@ export const PROJECT_VALUES = {
       "max": 20,
       "integer": true
     },
+    "subpage_fit": {
+      "default": null,
+      "words": [
+        "fill",
+        "contain"
+      ],
+      "otherwise": "fill"
+    },
     "format": {
       "default": null,
       "blank_from": {
@@ -223,7 +231,8 @@ export const PROJECT_VALUES = {
       "words": [
         "page",
         "overlay",
-        "sidebar"
+        "sidebar",
+        "subpage"
       ],
       "otherwise": "page"
     },
@@ -301,12 +310,17 @@ export const PAGE_RULES = {
   "page_types": [
     "page",
     "overlay",
-    "sidebar"
+    "sidebar",
+    "subpage"
   ],
   "opens_over": [
     "overlay",
     "sidebar"
   ],
+  "shown_in_container": [
+    "subpage"
+  ],
+  "subpage_container": "subpage_container",
   "unknown_type_reads_as": "page",
   "every_page": "*",
   "navigation_words": {

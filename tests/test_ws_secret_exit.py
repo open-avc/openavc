@@ -332,7 +332,7 @@ def test_every_push_leaves_by_an_exit_the_secret_table_has_a_row_for():
 def test_only_what_the_panels_draw_leaves_carrying_a_secret():
     carried = {msg_type for msg_type, where in SECRET_EXITS.items() if may_carry_secret(where)}
     assert carried == {
-        "state.snapshot", "state.update", "state.delete", "ui.definition", "ui.navigate"}
+        "state.snapshot", "state.update", "state.delete", "ui.definition", "ui.navigate", "ui.subpage"}
     assert not may_carry_secret(Exit.PANEL)
     assert not may_carry_secret(Exit.PROGRAMMER)
 

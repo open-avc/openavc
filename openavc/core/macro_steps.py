@@ -37,13 +37,14 @@ from openavc.core.condition_eval import (
     condition_keys,
     judge,
 )
-from openavc.core.event_bus import check_project_emit, emit_page_move
+from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.group_command import reached_nobody
 from openavc.core.macro_text import StepFailed
 from openavc.core.project_loader import MacroStep, reads_as
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.state_store import check_authored_write
 from openavc.core.value_resolver import read_operand, resolve_in_text, resolve_ref
+from openavc.core.ws_hub import subpage_frame
 from openavc.ui.page_rules import BACK, DISMISS
 from openavc.utils.logger import get_logger
 
@@ -482,6 +483,23 @@ class MacroSteps:
         else:
             log.warning("ui.navigate step fired but no broadcast_ws is wired — no panels notified")
 
+    async def _show_subpage(self, step: dict[str, Any], _run: StepRun, _path: StepPath) -> None:
+        # The control action's twin: every panel drawing the container
+        # switches it, since a macro has no panel of its own.
+        container = step.get("container", "")
+        page = step.get("page", "")
+        if not container or not page:
+            raise ValueError(
+                "ui.subpage step requires a 'container' value (a Sub-page Container's id) "
+                "and a 'page' value (a sub-page's id)"
+            )
+        log.debug(f"  Macro step: ui.subpage -> {page} in {container}")
+        await emit_subpage_switch(self.events, container, page)
+        if self._broadcast_ws is not None:
+            await self._broadcast_ws(subpage_frame(container, page))
+        else:
+            log.warning("ui.subpage step fired but no broadcast_ws is wired — no panels notified")
+
     async def _request_help(self, step: dict[str, Any], run: StepRun, _path: StepPath) -> None:
         # The message resolves $var. and $trigger. -- and unlike every
         # other macro parameter it resolves them INSIDE the sentence,
@@ -621,6 +639,7 @@ class MacroSteps:
         "conditional": "_conditional",
         "wait_until": "_wait_until",
         "ui.navigate": "_navigate",
+        "ui.subpage": "_show_subpage",
         "help.request": "_request_help",
         "help.clear": "_clear_help",
     }

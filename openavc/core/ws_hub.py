@@ -94,6 +94,8 @@ MESSAGE_AUDIENCE: dict[str, frozenset[str]] = {
     # What a panel draws, and the page it shows.
     "ui.definition": _EVERYONE,
     "ui.navigate": _EVERYONE,
+    # A Sub-page Container shown another sub-page, on every panel drawing it.
+    "ui.subpage": _EVERYONE,
     "ui.files": _EVERYONE,
     # A saved theme changed: a panel drawing it fetches it again.
     "themes.changed": _EVERYONE,
@@ -181,6 +183,13 @@ PANEL_EVENT_NAMESPACES = tuple(
     namespace for namespace, reach in EVENT_AUDIENCE.items() if PANEL in reach)
 
 
+def subpage_frame(container_id: str, page_id: str) -> dict[str, str]:
+    """The frame that shows the sub-page ``page_id`` in the Sub-page Container
+    ``container_id`` on every panel drawing it. A control's ``ui.subpage``
+    action and a macro's step both send this one."""
+    return {"type": "ui.subpage", "container_id": container_id, "page_id": page_id}
+
+
 def _exact_or_namespace(table: dict[str, Any], name: str) -> Any:
     """The row ``name`` has in ``table``: its own, else the longest namespace
     row (a key ending in ``.``) it falls under, else None."""
@@ -232,7 +241,7 @@ def event_reach(event: str) -> frozenset[str]:
 # are what this system's panels draw, which may: the live state (a driver's
 # stream address holds its login so a panel can play it) and the pages the
 # project defines (an element's address as its author typed it), with the
-# page a panel is sent to.
+# page a panel is sent to and the sub-page a container is shown.
 
 SECRET_EXITS: dict[str, Exit] = {
     "state.snapshot": Exit.DRIVER_STATE,
@@ -240,6 +249,7 @@ SECRET_EXITS: dict[str, Exit] = {
     "state.delete": Exit.DRIVER_STATE,
     "ui.definition": Exit.PANEL_PAGES,
     "ui.navigate": Exit.PANEL_PAGES,
+    "ui.subpage": Exit.PANEL_PAGES,
 }
 
 # An event on the event stream is what someone published on this system (a

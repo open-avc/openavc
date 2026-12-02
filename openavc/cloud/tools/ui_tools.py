@@ -23,6 +23,7 @@ from openavc.cloud.tools.ui_simulate import simulate_ui_action
 from openavc.cloud.tools.ui_review import UIReview, WriteNotes, master_findings
 from openavc.ui.matrix_model import matrix_config_problems
 from openavc.ui.page_geometry import first_by_id
+from openavc.ui.page_rules import subpage_container_ids
 from openavc.ui.page_structure import (
     element_id_holders,
     element_id_issue,
@@ -957,9 +958,10 @@ class UIToolsMixin:
 
         def mutate(project):
             nonlocal element_count
-            element_count = len(_page_named(project, page_id).elements)
+            deleted = _page_named(project, page_id)
+            element_count = len(deleted.elements)
             project.ui.pages = [p for p in project.ui.pages if p.id != page_id]
-            scrub_page_references(project, page_id)
+            scrub_page_references(project, page_id, subpage_container_ids([deleted]))
 
         err = await apply_tool_edit(engine, mutate)
         if err:

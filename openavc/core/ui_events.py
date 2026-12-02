@@ -20,12 +20,13 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from openavc.core.condition_eval import match_key, same_value
 from openavc.core.device_manager import failed_command
-from openavc.core.event_bus import check_project_emit, emit_page_move
+from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.macro_text import no_such_macro
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.script_engine import ScriptCallError
 from openavc.core.state_store import coerce_flat_primitive
 from openavc.core.value_resolver import resolve_ref
+from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
 from openavc.ui.matrix_model import destination_for
 from openavc.ui.reading_offline import reading_offline, reporting_device
@@ -52,7 +53,7 @@ log = get_logger(__name__)
 #: indistinguishable, from the room, from a dead device.
 DISPATCHED_ACTIONS = frozenset({
     "device.command", "event.emit", "macro", "script.call", "state.set",
-    "ui.navigate", "value_map",
+    "ui.navigate", "ui.subpage", "value_map",
 })
 
 
@@ -527,6 +528,19 @@ class UIEventRuntime:
                         "page_id": page_id,
                     })
                 record(page=page_id)
+
+        elif action == "ui.subpage":
+            # A Sub-page Container shows another sub-page. Broadcast, as
+            # ui.navigate is: every panel drawing the container switches it.
+            # The binding action, the macro step and the WS frame share the
+            # one spelling.
+            container_id = action_def.get("container", "")
+            subpage_id = action_def.get("page", "")
+            if container_id and subpage_id:
+                if not dry_run:
+                    await emit_subpage_switch(engine.events, container_id, subpage_id)
+                    await engine.broadcast_ws(subpage_frame(container_id, subpage_id))
+                record(container=container_id, page=subpage_id)
 
         elif action == "script.call":
             # Calls the function. It used to emit `script.call.<name>` and

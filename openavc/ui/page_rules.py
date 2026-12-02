@@ -7,19 +7,23 @@ panel's navigation, its idle return and a ``?page=`` link; the Builder's
 canvas, Preview and page delete; the setup screen; the AI's page doors and its
 page review. Written once each, they agree on what draws.
 
-- **A page's type** is ``page``, ``overlay`` or ``sidebar``. A regular page
-  replaces the one on screen and goes into the history ``$back`` walks; an
-  overlay or a sidebar opens over it, in a box of its own. A type this release
-  does not know, or none, reads as ``page``, which is what navigation draws it
-  as.
+- **A page's type** is ``page``, ``overlay``, ``sidebar`` or ``subpage``. A
+  regular page replaces the one on screen and goes into the history ``$back``
+  walks; an overlay or a sidebar opens over it, in a box of its own. A
+  sub-page is shown only inside a Sub-page Container (an element of type
+  ``subpage_container``), switched by ``ui.subpage``: no page move lands on
+  one, and none stands in for another page. A type this release does not
+  know, or none, reads as ``page``, which is what navigation draws it as.
 - **The stand-in** for a page that is missing (the idle page, a ``?page=``
-  link, a page deleted) is the first regular page, else the first page.
+  link, a page deleted) is the first regular page, else the first page a move
+  can land on. A sub-page named there is stood in for as a missing page is.
 - **A master element draws on a page** when its ``pages`` names the page
   (``*``, or a list of page ids; left out, the schema's ``*``), it is not
   hidden, and its type is one the panel draws.
 - **The navigation words** are ``$back`` and ``$dismiss``, the moves the panel
   makes itself; a target starting with ``$`` names no page. A page move lands
-  when it names a page of the project or one of those words (``reaches``).
+  when it names a page of the project that is no sub-page, or one of those
+  words (``reaches``, asked with ``destination_ids``).
 - **An overlay's box**, as a percentage of the screen, is the one it sets, and
   for a side it leaves blank the type's default: a dialog 31.25 by 37.5 (400 by
   300 on the 1280 by 800 reference), a sidebar 25 wide. A sidebar is the
@@ -46,12 +50,20 @@ from typing import Any
 PAGE = "page"
 OVERLAY = "overlay"
 SIDEBAR = "sidebar"
+SUBPAGE = "subpage"
 
 #: Every page type this release draws, the regular page first.
-PAGE_TYPES = (PAGE, OVERLAY, SIDEBAR)
+PAGE_TYPES = (PAGE, OVERLAY, SIDEBAR, SUBPAGE)
 
 #: The types that open over the page on screen, in a box of their own.
 OPENS_OVER = (OVERLAY, SIDEBAR)
+
+#: The types shown only inside a Sub-page Container: no page move lands on
+#: one, and none stands in for a page that is missing.
+SHOWN_IN_CONTAINER = (SUBPAGE,)
+
+#: The element type that shows a sub-page, switched by ``ui.subpage``.
+SUBPAGE_CONTAINER = "subpage_container"
 
 #: What a type this release does not know, or none, reads as.
 UNKNOWN_TYPE_READS_AS = PAGE
@@ -100,21 +112,56 @@ def opens_over(page: Any) -> bool:
     return page_type_of(page) in OPENS_OVER
 
 
+def is_subpage(page: Any) -> bool:
+    """Whether ``page`` is shown only inside a Sub-page Container."""
+    return page_type_of(page) in SHOWN_IN_CONTAINER
+
+
 def is_regular_page(page: Any) -> bool:
     """Whether ``page`` is shown in place of the page on screen."""
-    return not opens_over(page)
+    return not opens_over(page) and not is_subpage(page)
+
+
+def is_destination(page: Any) -> bool:
+    """Whether a page move can land on ``page`` and the panel can show it on
+    its own: every page but a sub-page."""
+    return not is_subpage(page)
+
+
+def destination_ids(pages: Sequence[Any]) -> list[Any]:
+    """The ids of the pages a page move can land on, in page order."""
+    return [_read(page, "id") for page in pages if is_destination(page)]
+
+
+def subpage_ids(pages: Sequence[Any]) -> list[Any]:
+    """The ids of the sub-pages, in page order."""
+    return [_read(page, "id") for page in pages if is_subpage(page)]
+
+
+def subpage_container_ids(pages: Sequence[Any], masters: Sequence[Any] = ()) -> list[Any]:
+    """The ids of the project's Sub-page Containers: each page's, in page
+    order, then the master elements'."""
+    held = [element for page in pages for element in _elements_of(page)]
+    return [_read(element, "id") for element in [*held, *masters] if _read(element, "type") == SUBPAGE_CONTAINER]
+
+
+def _elements_of(page: Any) -> list[Any]:
+    elements = _read(page, "elements")
+    return list(elements) if isinstance(elements, (list, tuple)) else []
 
 
 def fallback_page(pages: Sequence[Any]) -> Any:
     """The page that stands in for one that is missing: the first regular
-    page, else the first page (None: there are no pages)."""
-    return next((p for p in pages if is_regular_page(p)), pages[0] if pages else None)
+    page, else the first page a move can land on (None: there is none)."""
+    landable = [page for page in pages if is_destination(page)]
+    return next((p for p in landable if is_regular_page(p)), landable[0] if landable else None)
 
 
 def stand_in(pages: Sequence[Any], page_id: Any) -> Any:
-    """The page drawn for ``page_id``: that page, else ``fallback_page``."""
+    """The page drawn for ``page_id``: that page when a move can land on it,
+    else ``fallback_page``."""
     for page in pages:
-        if _read(page, "id") == page_id:
+        if _read(page, "id") == page_id and is_destination(page):
             return page
     return fallback_page(pages)
 
@@ -151,9 +198,9 @@ def is_navigation_word(target: Any) -> bool:
 
 
 def reaches(target: Any, page_ids: Collection[str]) -> bool:
-    """Whether a page move to ``target`` lands: a page of the project (one of
-    ``page_ids``), or one of the moves the panel makes itself. Only a string
-    is either."""
+    """Whether a page move to ``target`` lands: a page of the project a move
+    can land on (one of ``page_ids``, the project's ``destination_ids``), or
+    one of the moves the panel makes itself. Only a string is either."""
     return isinstance(target, str) and (target in page_ids or is_navigation_word(target))
 
 
@@ -192,6 +239,8 @@ def page_rules_table() -> dict[str, Any]:
     return {
         "page_types": list(PAGE_TYPES),
         "opens_over": list(OPENS_OVER),
+        "shown_in_container": list(SHOWN_IN_CONTAINER),
+        "subpage_container": SUBPAGE_CONTAINER,
         "unknown_type_reads_as": UNKNOWN_TYPE_READS_AS,
         "every_page": EVERY_PAGE,
         "navigation_words": {"back": BACK, "dismiss": DISMISS},

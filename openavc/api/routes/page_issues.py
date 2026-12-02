@@ -46,11 +46,13 @@ async def ui_page_issues(request: Request) -> dict[str, Any]:
     "page", "element", "layout"}``, with ``page`` null for a master element:
     the rule the AI's page tools ask before they write. Its ``missing_pages``
     are each place outside a page's controls naming a page that is not there,
-    ``{"code", "message", "element", "macro", "step"}``: the idle page (all
-    three null), a master's ``pages`` (``element``), a macro step's
-    ``ui.navigate`` (``macro`` and ``step``, its path). The AI's ``review_ui``
-    reports both. Nothing is refused: a project that holds one still saves and
-    loads. Any JSON is read, up to the size of a whole project (10 MB).
+    a sub-page where a page move goes, or a Sub-page Container that is not
+    there, ``{"code", "message", "element", "macro", "step"}``: the idle page
+    (all three null), a master's ``pages`` (``element``), a macro step's
+    ``ui.navigate`` or ``ui.subpage`` (``macro`` and ``step``, its path). The
+    AI's ``review_ui`` reports both. Nothing is refused: a project that holds
+    one still saves and loads. Any JSON is read, up to the size of a whole
+    project (10 MB).
     """
     posted = _posted(await request.body())
     return {

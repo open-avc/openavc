@@ -396,6 +396,8 @@ _DESCRIBED = [
     ({"action": "ui.navigate", "page": "$dismiss"}, "Dismissing overlay"),
     ({"action": "ui.navigate", "page": "lobby"}, "Navigating panel to lobby"),
     ({"action": "ui.navigate"}, "Navigating panel to ?"),
+    ({"action": "ui.subpage", "container": "cam_box", "page": "media_sub"}, "Showing media_sub in cam_box"),
+    ({"action": "ui.subpage"}, "Showing ? in ?"),
     ({"action": "acme.blink"}, "Blink the lamp"),
     ({"action": "acme.nothing"}, "acme.nothing"),
     ({"action": "delay", "seconds": 0, "description": "Let the lamp warm"},

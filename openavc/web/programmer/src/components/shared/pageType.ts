@@ -1,8 +1,9 @@
 /**
  * How a panel page is shown, from the page rules (`openavc/ui/page_rules.py`,
  * generated into `projectValues.gen.ts` as `PAGE_RULES`): a regular page in
- * place of the one on screen, or an overlay or a sidebar over it, in a box of
- * its own. A type the page rules do not know, or none, reads as a regular
+ * place of the one on screen, an overlay or a sidebar over it, in a box of
+ * its own, or a sub-page inside a Sub-page Container, which no page move
+ * lands on. A type the page rules do not know, or none, reads as a regular
  * page, which is how the panel draws it.
  *
  * Every Builder check of a page's type asks these: the page tabs and their
@@ -44,7 +45,22 @@ export function opensOver(page: { page_type?: unknown }): boolean {
   return OPENS_OVER.includes(pageTypeOf(page));
 }
 
+const SHOWN_IN_CONTAINER: readonly PageType[] = PAGE_RULES.shown_in_container;
+
+/** Whether `page` is a sub-page: shown only inside a Sub-page Container. */
+export function isSubpage(page: { page_type?: unknown }): boolean {
+  return SHOWN_IN_CONTAINER.includes(pageTypeOf(page));
+}
+
 /** Whether `page` is shown in place of the page on screen. */
 export function isRegularPage(page: { page_type?: unknown }): boolean {
-  return !opensOver(page);
+  return !opensOver(page) && !isSubpage(page);
 }
+
+/** Whether a page move can land on `page`: every page but a sub-page. */
+export function isDestination(page: { page_type?: unknown }): boolean {
+  return !isSubpage(page);
+}
+
+/** The element type that shows a sub-page. */
+export const SUBPAGE_CONTAINER = PAGE_RULES.subpage_container;

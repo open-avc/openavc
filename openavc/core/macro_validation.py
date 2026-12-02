@@ -63,6 +63,7 @@ from openavc.core.state_store import (
 )
 from openavc.drivers.param_labels import param_label as _readable_param
 from openavc.drivers.param_validation import required_param_sentence
+from openavc.ui.missing_pages import PageNames
 from openavc.ui.page_rules import reaches
 from openavc.utils.logger import get_logger
 
@@ -87,7 +88,7 @@ FileCommand = Callable[[Mapping[str, Any]], "str | None"]
 BUILTIN_STEP_ACTIONS = frozenset((
     "device.command", "group.command", "delay", "state.set",
     "macro", "event.emit", "conditional", "wait_until", "ui.navigate",
-    "help.request", "help.clear",
+    "ui.subpage", "help.request", "help.clear",
 ))
 STEP_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "device.command": ("device", "command"),
@@ -105,6 +106,9 @@ STEP_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     # '$back' / '$dismiss' (all non-empty strings, so the required-field
     # check below matches the runtime's "page is required" rule).
     "ui.navigate": ("page",),
+    # ui.subpage: which Sub-page Container to switch, and the sub-page to
+    # show in it. Neither alone does anything.
+    "ui.subpage": ("container", "page"),
     # help.request: every field is optional. A bare step is the common case --
     # a panel button whose whole meaning is "someone in this room needs a
     # person" -- and requiring a message would make the simplest wiring the
@@ -681,9 +685,10 @@ class _ProjectRefs:
     #: is shape-only, so a group listing a device that does not exist saves
     #: silently and the fan-out then reports the ghost as an offline device.
     groups: Mapping[str, list[str]]
-    #: The project's page ids. A page move lands on one of them, or is one of
-    #: the panel's own moves (``page_rules.reaches``).
-    pages: frozenset[str]
+    #: What a page move and a sub-page switch may name: the pages, the
+    #: sub-pages among them, which no move lands on, and the Sub-page
+    #: Containers (``ui/missing_pages.PageNames``).
+    names: PageNames
 
     @classmethod
     def of(cls, project: Any) -> _ProjectRefs:
@@ -691,7 +696,7 @@ class _ProjectRefs:
             devices=_ids(project, "devices"),
             macros=_ids(project, "macros"),
             groups={g.id: list(g.device_ids or []) for g in _listed(project, "device_groups")},
-            pages=_ids(getattr(project, "ui", None), "pages"),
+            names=PageNames.of(getattr(project, "ui", None)),
         )
 
 
@@ -732,9 +737,25 @@ def _macro_reference(step: dict, path: str, refs: _ProjectRefs) -> list[str]:
 
 def _page_reference(step: dict, path: str, refs: _ProjectRefs) -> list[str]:
     page = step.get("page")
-    if not page or reaches(page, refs.pages):
+    if not page:
+        return []
+    if refs.names.is_subpage(page):
+        return [f"{path}: page '{page}' is a sub-page, which no page move lands on"]
+    if reaches(page, refs.names.pages):
         return []
     return [f"{path}: page '{page}' not found in project"]
+
+
+def _subpage_reference(step: dict, path: str, refs: _ProjectRefs) -> list[str]:
+    """A ``ui.subpage`` step's two names, each held to its own kind: a page
+    of another type is the wrong page picked, not an unknown id."""
+    container, page = step.get("container"), step.get("page")
+    found = []
+    if container and container not in refs.names.containers:
+        found.append(f"{path}: Sub-page Container '{container}' not found in project")
+    if page and not refs.names.is_subpage(page):
+        found.append(f"{path}: page '{page}' is not a sub-page in the project")
+    return found
 
 
 #: The one id each action names, checked by its kind.
@@ -743,6 +764,7 @@ _REFERENCE_CHECKS: dict[str, Callable[[dict, str, _ProjectRefs], list[str]]] = {
     "group.command": _group_reference,
     "macro": _macro_reference,
     "ui.navigate": _page_reference,
+    "ui.subpage": _subpage_reference,
 }
 
 

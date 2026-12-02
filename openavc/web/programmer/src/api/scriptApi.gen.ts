@@ -499,6 +499,11 @@ export const SCRIPT_EVENTS: ScriptEvent[] = [
     "description": "A panel went to this page"
   },
   {
+    "name": "ui.subpage.<element_id>",
+    "pattern": "ui.subpage.*",
+    "description": "A Sub-page Container was switched to a sub-page"
+  },
+  {
     "name": "device.connected.<device_id>",
     "pattern": "device.connected.*",
     "description": "The device connected"

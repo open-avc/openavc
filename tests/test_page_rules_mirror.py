@@ -32,14 +32,19 @@ import pytest
 from openavc.ui import page_rules
 from openavc.ui.page_review import RENDERED_TYPES
 from openavc.ui.page_rules import (
+    destination_ids,
     fallback_page,
     is_navigation_word,
+    is_subpage,
     master_draws_on,
     names_no_page,
     opens_over,
     overlay_box,
     page_type_of,
+    reaches,
     stand_in,
+    subpage_container_ids,
+    subpage_ids,
 )
 from tests import gates
 
@@ -49,13 +54,16 @@ PANEL_MODULES = Path(__file__).resolve().parents[1] / "openavc" / "web" / "panel
 ABSENT = "<absent>"
 
 #: A page's type as a project, a Builder draft or a hand-edited file holds it.
-WRITTEN_TYPES = [ABSENT, None, "", "page", "overlay", "sidebar", "modal", "popup", "Overlay", " sidebar", 5, True]
+WRITTEN_TYPES = [
+    ABSENT, None, "", "page", "overlay", "sidebar", "subpage", "modal", "popup", "Overlay", " sidebar", "Subpage",
+    5, True,
+]
 
 #: The types a page in a list the panel falls back through is written as: the
-#: three words, the blanks, and words this release does not know.
+#: four words, the blanks, and words this release does not know.
 KNOWN_TYPES = {
     "main": ABSENT, "home": "page", "blank": "", "none": None, "dialog": "overlay", "drawer": "sidebar",
-    "confirm": "modal", "popup": "popup", "shouted": "Overlay",
+    "inset": "subpage", "tab": "subpage", "confirm": "modal", "popup": "popup", "shouted": "Overlay",
 }
 
 #: Page lists, by the ids of KNOWN_TYPES, in order.
@@ -63,10 +71,12 @@ PAGE_LISTS = [
     [], ["main"], ["dialog"], ["dialog", "drawer"], ["dialog", "main", "home"], ["drawer", "dialog", "home"],
     ["blank", "dialog"], ["dialog", "none"], ["home", "main"], ["drawer", "dialog", "blank", "main"],
     ["dialog", "confirm", "home"], ["drawer", "popup"], ["shouted", "dialog"], ["confirm", "dialog"],
+    ["inset"], ["inset", "tab"], ["inset", "main"], ["inset", "dialog"], ["tab", "drawer", "home"],
+    ["main", "inset"], ["dialog", "inset", "tab"],
 ]
 
 #: The page asked for, for each list: one of its pages, one it does not hold, none.
-WANTED = ["main", "home", "dialog", "drawer", "lobby", None]
+WANTED = ["main", "home", "dialog", "drawer", "inset", "lobby", None]
 
 #: What an overlay page's own box settings can say.
 OVERLAY_SETTINGS = [
@@ -76,8 +86,8 @@ OVERLAY_SETTINGS = [
     {"width": True, "height": False}, {"width": "", "height": "abc"}, "wide", 7,
 ]
 
-#: The types a box is asked of: the two that open over, and two that do not.
-BOX_TYPES = ["overlay", "sidebar", "page", "modal"]
+#: The types a box is asked of: the two that open over, and three that do not.
+BOX_TYPES = ["overlay", "sidebar", "page", "subpage", "modal"]
 
 #: What a master element's type, pages and hidden can say. Types the panel
 #: draws, one it does not, names every object has, and values that are no name.
@@ -123,14 +133,20 @@ const pages = await import(process.argv[1]);
 const { readFileSync } = await import('node:fs');
 const corpus = JSON.parse(readFileSync(0, 'utf8'));
 const out = {
-    opens_over: [], fallback: [], stand_in: [], boxes: [], draws_on: [], draws_nothing: [], runs_markup: [],
-    names_no_page: [], words: { back: pages.BACK, dismiss: pages.DISMISS },
+    opens_over: [], subpage: [], fallback: [], stand_in: [], on_canvas: [], boxes: [], draws_on: [],
+    draws_nothing: [], runs_markup: [], names_no_page: [], words: { back: pages.BACK, dismiss: pages.DISMISS },
 };
 const id = (page) => (page ? page.id : null);
-for (const page of corpus.typed) out.opens_over.push(pages.opensOver(page));
+for (const page of corpus.typed) {
+    out.opens_over.push(pages.opensOver(page));
+    out.subpage.push(pages.isSubpage(page));
+}
 for (const list of corpus.lists) {
     out.fallback.push(id(pages.fallbackPage(list)));
-    for (const wanted of corpus.wanted) out.stand_in.push(id(pages.standIn(list, wanted)));
+    for (const wanted of corpus.wanted) {
+        out.stand_in.push(id(pages.standIn(list, wanted)));
+        out.on_canvas.push(id(pages.pageOnCanvas(list, wanted)));
+    }
 }
 for (const page of corpus.boxed) out.boxes.push(pages.overlayBox(page));
 for (const target of corpus.targets) out.names_no_page.push(pages.namesNoPage(target));
@@ -182,6 +198,11 @@ def test_a_page_opens_over_the_one_on_screen_as_the_rules_say(panel_answers: dic
         assert got == opens_over(page), page
 
 
+def test_a_page_is_a_sub_page_where_the_rules_say(panel_answers: dict) -> None:
+    for page, got in zip(_corpus()["typed"], panel_answers["subpage"], strict=True):
+        assert got is is_subpage(page), page
+
+
 def test_the_panel_falls_back_to_the_page_the_rules_name(panel_answers: dict) -> None:
     for pages, got in zip(_corpus()["lists"], panel_answers["fallback"], strict=True):
         assert got == _id(fallback_page(pages)), [p["id"] for p in pages]
@@ -192,6 +213,41 @@ def test_the_page_standing_in_for_a_missing_one_is_the_rules_stand_in(panel_answ
     for pages in _corpus()["lists"]:
         for wanted in WANTED:
             assert next(answers) == _id(stand_in(pages, wanted)), ([p["id"] for p in pages], wanted)
+
+
+def test_the_design_canvas_draws_the_page_named_whatever_its_type(panel_answers: dict) -> None:
+    """The canvas draws a sub-page flat to author it; a page that is not there
+    is stood in for as on the glass."""
+    answers = iter(panel_answers["on_canvas"])
+    for pages in _corpus()["lists"]:
+        held = {p["id"] for p in pages}
+        for wanted in WANTED:
+            expected = wanted if wanted in held else _id(stand_in(pages, wanted))
+            assert next(answers) == expected, ([p["id"] for p in pages], wanted)
+
+
+def test_no_sub_page_stands_in_and_no_move_lands_on_one() -> None:
+    pages = [_known(page_id) for page_id in ("inset", "dialog", "tab", "main")]
+    assert _id(fallback_page(pages)) == "main"
+    assert _id(stand_in(pages, "inset")) == "main"
+    assert _id(fallback_page([_known("inset"), _known("dialog")])) == "dialog"
+    assert fallback_page([_known("inset"), _known("tab")]) is None
+    assert destination_ids(pages) == ["dialog", "main"]
+    assert subpage_ids(pages) == ["inset", "tab"]
+    landed = [t for t in ("main", "dialog", "inset", "$back", "lobby") if reaches(t, destination_ids(pages))]
+    assert landed == ["main", "dialog", "$back"]
+
+
+def test_the_sub_page_containers_are_each_pages_then_the_masters() -> None:
+    held = {"id": "frame", "type": "subpage_container"}
+    pages = [
+        {"id": "main", "elements": [{"id": "title", "type": "label"}, held]},
+        {"id": "inset", "page_type": "subpage", "elements": [{"id": "nested", "type": "subpage_container"}]},
+        {"id": "bare"},
+    ]
+    masters = [{"id": "strip", "type": "subpage_container"}, {"id": "logo", "type": "image"}]
+    assert subpage_container_ids(pages, masters) == ["frame", "nested", "strip"]
+    assert subpage_container_ids([], []) == []
 
 
 def test_an_overlay_draws_in_the_box_the_rules_give_it(panel_answers: dict) -> None:
@@ -225,7 +281,7 @@ def test_a_plain_page_runs_author_markup_only_under_a_custom_master_that_draws_o
 
 def test_the_corpus_reaches_every_answer(panel_answers: dict) -> None:
     """Each answer the rules can give is in the corpus, so none goes unheld."""
-    assert set(panel_answers["opens_over"]) == {True, False}
+    assert set(panel_answers["opens_over"]) == set(panel_answers["subpage"]) == {True, False}
     assert {got for got in panel_answers["fallback"]} >= {
         None, "main", "home", "dialog", "blank", "none", "confirm", "popup", "shouted",
     }

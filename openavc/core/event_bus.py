@@ -131,6 +131,7 @@ EVENTS: tuple[EventFamily, ...] = (
     ),
     EventFamily("ui.submit.<element_id>", "A text input or keypad was submitted"),
     EventFamily("ui.page.<page_id>", "A panel went to this page"),
+    EventFamily("ui.subpage.<element_id>", "A Sub-page Container was switched to a sub-page"),
     EventFamily("device.connected.<device_id>", "The device connected"),
     EventFamily("device.disconnected.<device_id>", "The device's connection was lost"),
     EventFamily(
@@ -271,6 +272,18 @@ async def emit_page_move(bus: EventBus, target: str) -> None:
     """
     if not is_navigation_word(target):
         await bus.emit(f"ui.page.{target}")
+
+
+async def emit_subpage_switch(bus: EventBus, container_id: str, page_id: str) -> None:
+    """Tell ``bus`` the Sub-page Container ``container_id`` is being switched
+    to the sub-page ``page_id``: ``ui.subpage.<element_id>``, which carries
+    both.
+
+    The one emit every switch makes: a control's ``ui.subpage`` action and a
+    macro's ``ui.subpage`` step. The frame that switches it on the panels is
+    ``ws_hub.subpage_frame``.
+    """
+    await bus.emit(f"ui.subpage.{container_id}", {"element_id": container_id, "page_id": page_id})
 
 
 def silent_platform_pattern(pattern: Any) -> bool:

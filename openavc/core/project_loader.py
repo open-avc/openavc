@@ -355,7 +355,10 @@ class MacroStep(_ForwardCompatModel):
     macro: str | None = None
     event: str | None = None
     payload: dict[str, Any] | None = None
-    page: str | None = None  # ui.navigate: target page id, or "$back" / "$dismiss" to pop overlay
+    # ui.navigate: target page id, or "$back" / "$dismiss" to pop overlay.
+    # ui.subpage: the sub-page to show in ``container``.
+    page: str | None = None
+    container: str | None = None  # ui.subpage: the Sub-page Container element to switch
     description: str | None = None  # human-readable step description (for progress display)
 
     # Conditional step fields (action == "conditional")
@@ -546,6 +549,13 @@ class UIElement(_ForwardCompatModel):
     # page_nav: lit (accent fill) while its target page or overlay is on this
     # panel's screen. Absent is off, so a nav saved before it existed is unchanged.
     highlight_current: bool | None = None
+    # subpage_container: the sub-page it shows until a ui.subpage switches it.
+    # Left out, it starts empty.
+    default_page: str | None = None
+    # subpage_container: how the sub-page fills the box. "fill" stretches the
+    # sub-page's percentages onto the box; "contain" keeps the screen's shape
+    # inside it and leaves the rest to the container's own background.
+    subpage_fit: Annotated[str | None, OneOf(("fill", "contain"), otherwise="fill")] = None
     options: list[dict[str, Any]] | None = None
     placeholder: str | None = None
     src: str | None = None

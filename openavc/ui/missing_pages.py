@@ -1,11 +1,16 @@
 """THE answer to which pages a project names outside its pages' controls that
 it does not have: the idle page, a master element's ``pages``, and a macro
-step's ``ui.navigate``.
+step's ``ui.navigate`` and ``ui.subpage``.
 
-A control's page move (a Page Nav's target, a ``ui.navigate`` action) is
-``ui/page_references.py``'s; a macro's lands by the same rule
-(``page_rules.reaches``), and every sentence about a page that is not there
-ends the same way (``no_such_page``, which that module asks too). The idle page
+A control's page move (a Page Nav's target, a ``ui.navigate`` action) and its
+sub-page switch (a ``ui.subpage`` action, a Sub-page Container's default) are
+``ui/page_references.py``'s; a macro's are held to the same rule and end their
+sentences the same way, since both ask it here: ``PageNames`` is what a
+project's moves and switches may name, ``wrong_move`` what is wrong with a page
+move (a page that is not there, or a sub-page, which no move lands on),
+``no_such_subpage`` and ``no_such_container`` what is wrong with a switch. The
+macro save's log lines read the same ``PageNames``
+(``core/macro_validation.py``). The idle page
 and a master's pages name a page and nothing else, so ``$back`` and
 ``$dismiss``, the panel's own moves, are no page there. An idle page that is
 not there is not a page the panel cannot reach: it returns to the page standing
@@ -27,11 +32,11 @@ that is no name says nothing.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
-from openavc.ui.page_rules import fallback_page, reaches
+from openavc.ui.page_rules import fallback_page, reaches, subpage_container_ids, subpage_ids
 
 IDLE_PAGE_MISSING = "idle_page_missing"
 MASTER_PAGE_MISSING = "master_page_missing"
@@ -53,16 +58,52 @@ class MissingPage:
     step: str | None = None
 
 
+@dataclass(frozen=True)
+class PageNames:
+    """What a project's page moves and sub-page switches may name: every page,
+    the sub-pages among them, and the Sub-page Containers. ``subpages`` or
+    ``containers`` of None is no opinion (a caller that cannot list them),
+    which never warns."""
+
+    pages: Collection[str]
+    subpages: Collection[str] | None = None
+    containers: Collection[str] | None = None
+
+    @classmethod
+    def of(cls, ui: Any) -> PageNames:
+        """The names in a project's ``ui``, a model or any JSON."""
+        pages = _named_pages(ui)
+        containers = subpage_container_ids(pages, _listed_of(ui, "master_elements"))
+        return cls(
+            pages=frozenset(_field(page, "id") for page in pages),
+            subpages=frozenset(subpage_ids(pages)),
+            containers=frozenset(c for c in containers if _named(c) is not None),
+        )
+
+    def is_subpage(self, target: str) -> bool:
+        return target in (self.subpages or ())
+
+    @property
+    def destinations(self) -> list[str]:
+        """The pages a move lands on: every page that is no sub-page."""
+        return [page for page in self.pages if not self.is_subpage(page)]
+
+
+def _named_pages(ui: Any) -> list:
+    return [page for page in _listed_of(ui, "pages") if _named(_field(page, "id")) is not None]
+
+
 def missing_pages(ui: Any, macros: Any = ()) -> list[MissingPage]:
     """Every page the project names outside its pages' controls that it does
     not have: the idle page, then each master's ``pages`` in turn, then each
-    macro's page moves, steps in order and each before its own branches."""
-    pages = [page for page in _listed_of(ui, "pages") if _named(_field(page, "id")) is not None]
-    page_ids = {_field(page, "id") for page in pages}
+    macro's page moves and sub-page switches, steps in order and each before
+    its own branches."""
+    pages = _named_pages(ui)
+    names = PageNames.of(ui)
     return [
-        *_idle_page_missing(ui, pages, page_ids),
-        *_master_pages_missing(_listed_of(ui, "master_elements"), page_ids),
-        *_macro_pages_missing(macros, page_ids),
+        *_idle_page_missing(ui, pages, names),
+        *_master_pages_missing(_listed_of(ui, "master_elements"), set(names.pages)),
+        *_macro_pages_missing(macros, names),
     ]
 
 
@@ -72,23 +113,57 @@ def no_such_page(target: str, page_ids: Iterable[str]) -> str:
     return f"page '{target}', which does not exist. The pages are: {_pages_listed(page_ids)}."
 
 
+def wrong_move(target: str, names: PageNames) -> str | None:
+    """The end of the sentence about a page move to ``target`` that cannot
+    land, or None when it lands (``page_rules.reaches``): a sub-page is no
+    destination, and a page that is not there ends as ``no_such_page``."""
+    if names.is_subpage(target):
+        return (
+            f"page '{target}', which is a sub-page. A sub-page is shown in a "
+            f"Sub-page Container, by a Show Sub-page action."
+        )
+    return None if reaches(target, names.pages) else no_such_page(target, names.destinations)
+
+
+def no_such_subpage(target: str, names: PageNames) -> str | None:
+    """The end of the sentence about a Sub-page Container shown ``target``,
+    or None when it is one of the sub-pages: a page of another type, said as
+    that, else a sub-page that is not there."""
+    if names.subpages is None or target in names.subpages:
+        return None
+    listed = f"The sub-pages are: {_pages_listed(names.subpages)}."
+    if target in names.pages:
+        return f"page '{target}', which is not a sub-page. {listed}"
+    return f"sub-page '{target}', which does not exist. {listed}"
+
+
+def no_such_container(target: str, names: PageNames) -> str | None:
+    """The end of the sentence about a switch of ``target``, or None when it
+    is one of the Sub-page Containers."""
+    if names.containers is None or target in names.containers:
+        return None
+    return (
+        f"'{target}', which is not a Sub-page Container. "
+        f"The Sub-page Containers are: {_pages_listed(names.containers)}."
+    )
+
+
 def _pages_listed(page_ids: Iterable[str]) -> str:
     """The pages, named in order; none says so rather than trailing off."""
     return ", ".join(sorted(page_ids)) or "none"
 
 
-def _idle_page_missing(ui: Any, pages: list, page_ids: set[str]) -> list[MissingPage]:
-    """The idle page, when it names a page that is not there, with the page
-    the panel returns to instead."""
+def _idle_page_missing(ui: Any, pages: list, names: PageNames) -> list[MissingPage]:
+    """The idle page, when a panel cannot return to it (a page that is not
+    there, or a sub-page), with the page the panel returns to instead."""
     idle = _named(_field(_field(ui, "settings"), "idle_page"))
-    if idle is None or idle in page_ids:
+    if idle is None or idle in names.destinations:
         return []
     stand_in = fallback_page(pages)
     instead = f", so an idle panel returns to '{_field(stand_in, 'id')}' instead" if stand_in else ""
-    return [MissingPage(
-        IDLE_PAGE_MISSING,
-        f"The idle page '{idle}' does not exist{instead}. The pages are: {_pages_listed(page_ids)}.",
-    )]
+    listed = f"The pages are: {_pages_listed(names.destinations)}."
+    wrong = "is a sub-page" if names.is_subpage(idle) else "does not exist"
+    return [MissingPage(IDLE_PAGE_MISSING, f"The idle page '{idle}' {wrong}{instead}. {listed}")]
 
 
 def _master_pages_missing(masters: list, page_ids: set[str]) -> list[MissingPage]:
@@ -109,29 +184,51 @@ def _master_pages_missing(masters: list, page_ids: set[str]) -> list[MissingPage
     return found
 
 
-def _macro_pages_missing(macros: Any, page_ids: set[str]) -> list[MissingPage]:
-    """Each macro step's ``ui.navigate`` to a page that is not there."""
+def _macro_pages_missing(macros: Any, names: PageNames) -> list[MissingPage]:
+    """Each macro step's ``ui.navigate`` that cannot land, and each
+    ``ui.subpage`` naming a container or a sub-page that is not there."""
     found = []
     for macro in macros if isinstance(macros, (list, tuple)) else []:
         macro_id = _said_id(_field(macro, "id"))
         for path, step in _steps_of(_field(macro, "steps")):
-            target = _moved_to_no_page(step, page_ids)
-            if target is not None:
-                found.append(MissingPage(
-                    MACRO_PAGE_MISSING,
-                    f"Macro '{macro_id}' navigates to {no_such_page(target, page_ids)}",
-                    macro=macro_id, step=path,
-                ))
+            found.extend(
+                MissingPage(MACRO_PAGE_MISSING, f"Macro '{macro_id}' {said}", macro=macro_id, step=path)
+                for said in _step_says(step, names)
+            )
     return found
 
 
-def _moved_to_no_page(step: Any, page_ids: set[str]) -> str | None:
-    """The page a ``ui.navigate`` step names that the move cannot land on, or
-    None: another step, one naming no page, or one that lands."""
-    if _field(step, "action") != "ui.navigate":
-        return None
+def _step_says(step: Any, names: PageNames) -> list[str]:
+    """What is wrong with the pages one step names, each as the rest of its
+    sentence; none for a step of another kind."""
+    action = _field(step, "action")
+    says = _STEP_SAYS.get(action) if isinstance(action, str) else None
+    return says(step, names) if says else []
+
+
+def _navigate_says(step: Any, names: PageNames) -> list[str]:
     target = _named(_field(step, "page"))
-    return None if target is None or reaches(target, page_ids) else target
+    wrong = None if target is None else wrong_move(target, names)
+    return [f"navigates to {wrong}"] if wrong else []
+
+
+def _switch_says(step: Any, names: PageNames) -> list[str]:
+    """A ``ui.subpage`` step: its container, then the sub-page it shows."""
+    container = _named(_field(step, "container"))
+    target = _named(_field(step, "page"))
+    no_container = None if container is None else no_such_container(container, names)
+    no_subpage = None if target is None else no_such_subpage(target, names)
+    return [
+        *([f"switches {no_container}"] if no_container else []),
+        *([f"shows {no_subpage}"] if no_subpage else []),
+    ]
+
+
+#: The steps that name a page, each with what says what is wrong with it.
+_STEP_SAYS: dict[str, Callable[[Any, PageNames], list[str]]] = {
+    "ui.navigate": _navigate_says,
+    "ui.subpage": _switch_says,
+}
 
 
 def _steps_of(steps: Any) -> Iterator[tuple[str, Any]]:

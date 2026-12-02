@@ -547,6 +547,7 @@ ACTION_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "device.command": ("device", "command"),
     "state.set": ("key",),
     "ui.navigate": ("page",),
+    "ui.subpage": ("container", "page"),
     "script.call": ("function",),
     "event.emit": ("event",),
     "value_map": ("map",),

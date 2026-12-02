@@ -627,7 +627,8 @@
             "enum": [
               "page",
               "overlay",
-              "sidebar"
+              "sidebar",
+              "subpage"
             ],
             "type": "string"
           },
@@ -712,7 +713,8 @@
             "enum": [
               "page",
               "overlay",
-              "sidebar"
+              "sidebar",
+              "subpage"
             ],
             "type": "string"
           },

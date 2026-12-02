@@ -11,7 +11,9 @@
  * A page's type decides how it is shown. A regular page ('page', none, or a
  * type the page rules do not know) replaces the one on screen and goes into
  * the history `$back` walks; an overlay or a sidebar opens over it, in a box
- * of its own. The
+ * of its own; a sub-page is shown only inside a Sub-page Container, so the
+ * page draw never lands on one (`standIn`), except on the design canvas
+ * (`pageOnCanvas`). The
  * rule worth knowing before changing it: a path that shows a page asks
  * `opensOver` here. Navigation and the Builder's Preview do, and so does the
  * panel's page draw (`pageOpening`), which is how the idle return and a
@@ -66,19 +68,39 @@ export function opensOver(page) {
     return PAGE_RULES.opens_over.includes(pageTypeOf(page));
 }
 
+/**
+ * A sub-page: shown only inside a Sub-page Container, switched by
+ * `ui.subpage`. No page move lands on one and none stands in for another page.
+ */
+export function isSubpage(page) {
+    return PAGE_RULES.shown_in_container.includes(pageTypeOf(page));
+}
+
 /** A regular page: shown in place of the one on screen. */
 function isRegularPage(page) {
-    return !opensOver(page);
+    return !opensOver(page) && !isSubpage(page);
 }
 
-/** The page drawn when the current one names nothing: the first regular page, else the first. */
+/** The page drawn when the current one names nothing: the first regular page, else the first a move can land on. */
 export function fallbackPage(pages) {
-    return pages.find(isRegularPage) || pages[0];
+    return pages.find(isRegularPage) || pages.find(page => !isSubpage(page));
 }
 
-/** The page drawn for `pageId`: that page, else `fallbackPage` (null: there are no pages). */
+/**
+ * The page drawn for `pageId`: that page when a move can land on it, else
+ * `fallbackPage` (null: there is none). A sub-page is stood in for as a
+ * missing page is.
+ */
 export function standIn(pages, pageId) {
-    return pages.find(p => p.id === pageId) || fallbackPage(pages) || null;
+    return pages.find(p => p.id === pageId && !isSubpage(p)) || fallbackPage(pages) || null;
+}
+
+/**
+ * The page the design canvas draws for `pageId`: that page whatever its type,
+ * since a sub-page is authored flat as a dialog is, else the one standing in.
+ */
+export function pageOnCanvas(pages, pageId) {
+    return pages.find(p => p.id === pageId) || standIn(pages, pageId);
 }
 
 /**

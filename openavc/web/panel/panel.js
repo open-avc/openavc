@@ -54,7 +54,7 @@ import {
 } from './modules/layout.js';
 import {
     BACK, DISMISS, closeOverlayFrame, drawOverlayFrame, isCustomPage, masterDrawsOn, opensOver, pageBehind,
-    pageDrawsNothing, pageOpening, pageRunsAuthorMarkup, rememberPage, showsOpening, standIn,
+    pageDrawsNothing, pageOnCanvas, pageOpening, pageRunsAuthorMarkup, rememberPage, showsOpening,
 } from './modules/pages.js';
 import {
     carries, definitionIn, demoStateOf, isBuilderFrame, listenToBuilder, postToBuilder, startingTextSizes,
@@ -1295,12 +1295,13 @@ class PanelApp {
      * The page to draw: the current one, else the one standing in for it,
      * made current; null when there are no pages. A dialog or sidebar is
      * opened over the page behind it once that is drawn (`pageOpening`),
-     * except on the design canvas, which draws it flat to author it.
+     * except on the design canvas, which draws it flat to author it, as it
+     * does a sub-page (`pageOnCanvas`).
      */
     _pageToDraw() {
         const pages = this.uiDef.pages || [];
         const { page, over } = this.editMode
-            ? { page: standIn(pages, this.currentPage), over: null }
+            ? { page: pageOnCanvas(pages, this.currentPage), over: null }
             : pageOpening(pages, this.currentPage);
         if (over) this._pageDraw.opens = over;
         if (page) this.currentPage = page.id;

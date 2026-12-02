@@ -92,8 +92,8 @@ from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
 from openavc.ui.matrix_model import resolve_axis
 from openavc.ui.page_review import _NESTED_ACTION_FIELDS, Finding, _entry_name
-from openavc.ui.missing_pages import no_such_page
-from openavc.ui.page_rules import NAVIGATION_WORDS, reaches
+from openavc.ui.missing_pages import PageNames, no_such_container, no_such_subpage, wrong_move
+from openavc.ui.page_rules import NAVIGATION_WORDS, SUBPAGE_CONTAINER
 
 #: Navigation targets that are not page ids and never will be: the page rules'
 #: navigation words (``ui/page_rules.py``).
@@ -137,6 +137,8 @@ class _Project:
     page_ids: set[str]
     device_ids: set[str]
     macro_ids: set[str]
+    subpage_ids: set[str] | None = None
+    container_ids: set[str] | None = None
     device_commands: Callable[[str], set[str] | None] | None = None
     plugin_elements: Callable[[str], set[str] | None] | None = None
     undeclared_property: Callable[[str], set[str] | None] | None = None
@@ -145,6 +147,11 @@ class _Project:
     required_sentence: Callable[[Mapping[str, Any], str], str] | None = None
     file_command: Callable[[Mapping[str, Any]], str | None] | None = None
     ui_files: set[str] | None = None
+
+    @property
+    def names(self) -> PageNames:
+        """What a page move and a sub-page switch may name here."""
+        return PageNames(self.page_ids, self.subpage_ids, self.container_ids)
 
 
 @dataclass(frozen=True)
@@ -361,17 +368,26 @@ def _grant_findings(
 def _navigation_finding(
     at: _Holder | _Site, target: Any, project: _Project, key: str,
 ) -> Finding | None:
-    """A move to a page that does not exist, said the same wherever it is
-    written. Whether it lands is ``page_rules.reaches``, which a macro step's
-    move asks too, and the sentence ends as every one about a page that is not
-    there does (``ui/missing_pages.no_such_page``).
+    """A move that cannot land (a page that does not exist, or a sub-page),
+    said the same wherever it is written. Whether it lands and how the
+    sentence ends is ``ui/missing_pages.wrong_move``, which a macro step's
+    move asks too.
 
     A target that is not a name says nothing.
     """
     target = _named(target)
-    if target is None or reaches(target, project.page_ids):
-        return None
-    return at.finding("dangling_reference", f"navigates to {no_such_page(target, project.page_ids)}", key)
+    wrong = None if target is None else wrong_move(target, project.names)
+    return at.finding("dangling_reference", f"navigates to {wrong}", key) if wrong else None
+
+
+def _subpage_finding(
+    at: _Holder | _Site, said: str, target: Any, project: _Project, key: str,
+) -> Finding | None:
+    """A Sub-page Container shown a page that is no sub-page, ``said`` as the
+    place that names it does (``ui/missing_pages.no_such_subpage``)."""
+    target = _named(target)
+    wrong = None if target is None else no_such_subpage(target, project.names)
+    return at.finding("dangling_reference", f"{said} {wrong}", key) if wrong else None
 
 
 @dataclass(frozen=True)
@@ -497,6 +513,8 @@ def reference_findings(
     page_ids: set[str],
     device_ids: set[str],
     macro_ids: set[str],
+    subpage_ids: set[str] | None = None,
+    container_ids: set[str] | None = None,
     device_commands: Callable[[str], set[str] | None] | None = None,
     plugin_elements: Callable[[str], set[str] | None] | None = None,
     undeclared_property: Callable[[str], set[str] | None] | None = None,
@@ -516,6 +534,10 @@ def reference_findings(
     same "no opinion" -- a caller that cannot enumerate it must not turn every
     custom control into a warning.
 
+    ``subpage_ids`` is the pages of type ``subpage`` and ``container_ids``
+    every Sub-page Container in the project, its masters included; None is the
+    same "no opinion", for a caller that holds one page and not the project.
+
     ``device_commands`` returns a driver's declared command names, or None for
     "no opinion" -- a device with no driver loaded, one that is disabled, a
     driver that enumerates nothing. None must never become a warning: the
@@ -531,6 +553,7 @@ def reference_findings(
     """
     project = _Project(
         page_ids=page_ids, device_ids=device_ids, macro_ids=macro_ids,
+        subpage_ids=subpage_ids, container_ids=container_ids,
         device_commands=device_commands, plugin_elements=plugin_elements,
         undeclared_property=undeclared_property, unknown_child_id=unknown_child_id,
         missing_params=missing_params, required_sentence=required_sentence,
@@ -754,6 +777,15 @@ def _page_nav_findings(control: _Control, project: _Project) -> list[Finding]:
     ))
 
 
+def _container_findings(control: _Control, project: _Project) -> list[Finding]:
+    """A Sub-page Container whose default is no sub-page: it opens empty."""
+    if control.what != SUBPAGE_CONTAINER:
+        return []
+    return _found(_subpage_finding(
+        control, "opens with", control.dump.get("default_page"), project, "default_page",
+    ))
+
+
 def _control_grant_findings(control: _Control, project: _Project) -> list[Finding]:
     return _grant_findings(control, control.dump.get("grant"), "it", project)
 
@@ -802,6 +834,7 @@ _ELEMENT_CHECKS: tuple[Callable[[_Control, _Project], list[Finding]], ...] = (
     _plugin_findings,
     _shown_file_findings,
     _page_nav_findings,
+    _container_findings,
     _control_grant_findings,
     _state_key_findings,
     _do_findings,
@@ -852,6 +885,20 @@ def _navigate_findings(
 ) -> list[Finding]:
     moved = _navigation_finding(site, action.get("page"), project, "page")
     return _found(moved)
+
+
+def _switch_findings(
+    action: Mapping[str, Any], site: _Site, project: _Project,
+) -> list[Finding]:
+    """A ``ui.subpage`` naming a container that is not one, then a page that
+    is no sub-page: the press reaches no container, or empties the one it
+    reaches."""
+    container = _named(action.get("container"))
+    wrong = None if container is None else no_such_container(container, project.names)
+    return _found(
+        site.finding("dangling_reference", f"switches {wrong}", "container") if wrong else None,
+        _subpage_finding(site, "shows", action.get("page"), project, "page"),
+    )
 
 
 def _macro_findings(
@@ -964,6 +1011,7 @@ _ACTION_CHECKS: dict[
     str, Callable[[Mapping[str, Any], _Site, _Project], list[Finding]],
 ] = {
     "ui.navigate": _navigate_findings,
+    "ui.subpage": _switch_findings,
     "macro": _macro_findings,
     "device.command": _command_findings,
     "value_map": _value_map_findings,
