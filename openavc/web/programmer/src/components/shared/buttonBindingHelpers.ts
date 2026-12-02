@@ -9,8 +9,12 @@
 // the primary action is set or removed — removing the primary promotes the
 // next action instead of discarding the rest of the list.
 
-/** The config keys that live on press[0] alongside the action fields. */
-const PRESS_CONFIG_KEYS = [
+/** The config keys that live on press[0] alongside the action fields: the
+ *  press's mode and what the mode needs. They are the control's, not that
+ *  action's, so an edit that takes press[0] away hands them to the action that
+ *  is first next (here, and a page delete in projectRewrites.ts). Mirrors
+ *  `PRESS_SETTING_FIELDS` in openavc/ui/page_structure.py. */
+export const PRESS_CONFIG_KEYS = [
   "mode",
   "off_action",
   "hold_action",

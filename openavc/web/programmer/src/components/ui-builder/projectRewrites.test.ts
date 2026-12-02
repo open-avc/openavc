@@ -700,3 +700,76 @@ describe("deleting a page: sub-pages and the containers that show them", () => {
     expect(settingsWithoutPage(idle("gone"), "gone", [sub])).toEqual(idle(""));
   });
 });
+
+// A control's press mode and what the mode needs ride on the first action of
+// its press list, where the panel reads them. A delete that takes that action
+// leaves them with the action that is first next: a hold button stays one.
+describe("deleting a page: the press's settings when its first action goes", () => {
+  const go = { action: "ui.navigate", page: "gone" };
+  const keep = { action: "macro", macro: "m" };
+  const pressOf = (first: Record<string, unknown>, ...rest: unknown[]) =>
+    el("b", { bindings: { do: { press: [first, ...rest] } } });
+  const pressAfter = (control: UIElement) => {
+    const [p1] = removePage([page("p1", [control]), page("gone", [])], "gone");
+    return (p1.elements[0].bindings as { do: { press?: unknown } }).do.press;
+  };
+
+  it("keeps a hold button a hold button, with its repeat interval", () => {
+    expect(pressAfter(pressOf({ ...go, mode: "hold_repeat", hold_repeat_ms: 300 }, keep))).toEqual([
+      { ...keep, mode: "hold_repeat", hold_repeat_ms: 300 },
+    ]);
+  });
+
+  it("keeps a toggle its key, value, labels and off action, and the actions after the first as they were", () => {
+    const second = { action: "state.set", key: "var.x", value: 2 };
+    const toggle = {
+      mode: "toggle", toggle_key: "var.on", toggle_value: false, on_label: "On", off_label: "Off",
+      off_action: { ...keep },
+    };
+    const after = pressAfter(pressOf({ ...go, ...toggle }, keep, second)) as unknown[];
+    expect(after).toEqual([{ ...keep, ...toggle }, second]);
+    expect(after[1]).toBe(second);
+  });
+
+  it("keeps a long press its action and threshold, and drops one that went to the page", () => {
+    const held = { mode: "tap_hold", hold_threshold_ms: 900 };
+    expect(pressAfter(pressOf({ ...go, ...held, hold_action: { ...keep, off_action: go } }, keep))).toEqual([
+      { ...keep, ...held, hold_action: keep },
+    ]);
+    expect(pressAfter(pressOf({ ...go, ...held, hold_action: go }, keep))).toEqual([{ ...keep, ...held }]);
+  });
+
+  it("writes them over what the next action carried under the same names, which the panel never read", () => {
+    const stale = { ...keep, mode: "toggle", toggle_key: "var.never_read", hold_repeat_ms: 50 };
+    expect(pressAfter(pressOf({ ...go, mode: "hold_repeat", hold_repeat_ms: 300 }, stale))).toEqual([
+      { ...keep, mode: "hold_repeat", toggle_key: "var.never_read", hold_repeat_ms: 300 },
+    ]);
+  });
+
+  it("hands on nothing when the first action stays, carried none, or the action next is not one", () => {
+    const first = { ...keep, mode: "hold_repeat" };
+    expect(pressAfter(pressOf(first, { ...go, mode: "toggle" }))).toEqual([first]);
+    expect(pressAfter(pressOf(go, keep))).toEqual([keep]);
+    expect(pressAfter(pressOf({ ...go, mode: "hold_repeat" }, "not an action", keep))).toEqual(["not an action", keep]);
+  });
+
+  it("removes a press list that held nothing else, settings and all", () => {
+    expect(pressAfter(pressOf({ ...go, mode: "tap_hold", hold_action: keep }))).toBeUndefined();
+  });
+
+  it("is the press's alone: another slot's first action hands on nothing", () => {
+    const control = el("b", { bindings: { do: { release: [{ ...go, mode: "hold_repeat" }, keep] } } });
+    const [p1] = removePage([page("p1", [control]), page("gone", [])], "gone");
+    expect((p1.elements[0].bindings as { do: unknown }).do).toEqual({ release: [keep] });
+  });
+
+  it("does the same for a master element, and for a Show Sub-page that went with the page", () => {
+    const show = { action: "ui.subpage", container: "gone_box", page: "media_sub" };
+    const master = { ...pressOf({ ...show, mode: "hold_repeat", hold_repeat_ms: 150 }, keep), id: "m", pages: "*" };
+    const gone = page("gone", [el("gone_box", { type: "subpage_container" })]);
+    const r = removePageAndScrubRefs([page("p1", []), gone], "gone", [master as unknown as MasterElement], []);
+    expect((r.masterElements[0].bindings as { do: unknown }).do).toEqual({
+      press: [{ ...keep, mode: "hold_repeat", hold_repeat_ms: 150 }],
+    });
+  });
+});

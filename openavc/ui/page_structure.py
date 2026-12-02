@@ -541,6 +541,24 @@ VISIBLE_WHEN_OPS_TEXT = "eq, ne, gt, lt, gte, lte, truthy, falsy"
 PRESS_MODES = frozenset(("tap", "toggle", "hold_repeat", "tap_hold"))
 PRESS_MODES_TEXT = "tap, toggle, hold_repeat, tap_hold"
 
+#: What the FIRST action of ``do.press`` carries for the press rather than for
+#: itself: the mode, and what the mode needs (the panel's ``pressOf``,
+#: ``web/panel/modules/press.js``). They are the control's, so an edit that
+#: takes the first action away leaves them with the action that is first next.
+#: The Builder's copy is ``PRESS_CONFIG_KEYS``
+#: (``components/shared/buttonBindingHelpers.ts``).
+PRESS_SETTING_FIELDS = (
+    "mode",
+    "off_action",
+    "hold_action",
+    "hold_repeat_ms",
+    "hold_threshold_ms",
+    "toggle_key",
+    "toggle_value",
+    "on_label",
+    "off_label",
+)
+
 #: What each action needs besides its name.
 ACTION_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "macro": ("macro",),

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -20,8 +21,10 @@ from pydantic import ValidationError
 
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core.project_loader import ProjectConfig
+from openavc.core.ui_events import press_mode
 from openavc.ui.page_review import do_action_dicts
 from openavc.ui.page_rules import fallback_page
+from openavc.ui.page_structure import PRESS_SETTING_FIELDS
 
 from tests.test_ui_tools_lookups_pinned import _Devices, _Plugins
 
@@ -1203,3 +1206,53 @@ async def test_delete_page_leaves_what_the_builder_delete_leaves():
         if action.get("action") == "ui.subpage"
     ]
     assert [s["container"] for s in switches] == ["p1_box", "ghost_box"]
+
+
+@pytest.mark.asyncio
+async def test_delete_page_leaves_a_hold_button_a_hold_button():
+    """A press's mode rides on its first action. A button that moved to the
+    page first and then ran something else is the same kind of button once the
+    page is gone: read the way the server reads a press, not by its fields."""
+    def button(el_id: str, first: dict) -> dict:
+        return {"id": el_id, "type": "button", "bindings": {"do": {"press": [
+            {"action": "ui.navigate", "page": "other", **first},
+            {"action": "macro", "macro": "mac"},
+        ]}}}
+
+    project = _project()
+    project["ui"]["pages"][0]["elements"] += [
+        button("held", {"mode": "hold_repeat", "hold_repeat_ms": 300}),
+        button("toggled", {"mode": "toggle", "toggle_key": "var.x", "toggle_value": 1,
+                           "off_action": {"action": "macro", "macro": "mac"}}),
+        button("tapped", {}),
+    ]
+    engine = _engine(project)
+    before = {el_id: press_mode(_el(engine, "main", el_id))[0] for el_id in ("held", "toggled", "tapped")}
+    assert before == {"held": "hold_repeat", "toggled": "toggle", "tapped": "tap"}
+
+    result = await _call(engine, "delete_ui_page", {"page_id": "other"})
+    assert result["status"] == "deleted"
+
+    after = {el_id: press_mode(_el(engine, "main", el_id))[0] for el_id in before}
+    assert after == before
+    assert _el(engine, "main", "held").bindings["do"]["press"] == [
+        {"action": "macro", "macro": "mac", "mode": "hold_repeat", "hold_repeat_ms": 300},
+    ]
+    assert _el(engine, "main", "toggled").bindings["do"]["press"] == [
+        {"action": "macro", "macro": "mac", "mode": "toggle", "toggle_key": "var.x", "toggle_value": 1,
+         "off_action": {"action": "macro", "macro": "mac"}},
+    ]
+    assert _el(engine, "main", "tapped").bindings["do"]["press"] == [{"action": "macro", "macro": "mac"}]
+
+
+def test_both_page_deletes_hand_on_the_same_press_settings():
+    """Each door reads its own list of what a press's first action carries for
+    the press: the server's ``PRESS_SETTING_FIELDS`` and the Builder's
+    ``PRESS_CONFIG_KEYS``. One a door does not know stays behind on a delete."""
+    source = (
+        Path(__file__).parent.parent
+        / "openavc/web/programmer/src/components/shared/buttonBindingHelpers.ts"
+    ).read_text(encoding="utf-8")
+    block = re.search(r"export const PRESS_CONFIG_KEYS = \[(.*?)\] as const;", source, re.S)
+    assert block is not None, "PRESS_CONFIG_KEYS is no longer written as a list in buttonBindingHelpers.ts"
+    assert tuple(re.findall(r'"([\w_]+)"', block.group(1))) == PRESS_SETTING_FIELDS

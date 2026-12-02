@@ -255,7 +255,7 @@ What is different about a sub-page:
 - Its own background, when it has one, is drawn in the container. Without one, the container's background shows.
 - Each switch raises the event `ui.subpage.<element_id>`, named for the container, with the sub-page now shown as `page_id`. A trigger or a script can act on it.
 
-Renaming a container updates every Show Sub-page action and macro step that names it. Deleting a page removes the Show Sub-page actions and steps that show it or switch a container on it, and a container that opened on it starts empty.
+Renaming a container updates every Show Sub-page action and macro step that names it. Deleting a page removes the Show Sub-page actions and steps that show it or switch a container on it, and a container that opened on it starts empty. A button that loses its first action this way keeps its press mode: a hold or toggle button is still one, with the actions it has left.
 
 ## Bindings
 

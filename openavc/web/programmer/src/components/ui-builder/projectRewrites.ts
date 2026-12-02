@@ -30,8 +30,11 @@
  * with it, so a Show Sub-page that switched one of them goes too (`Gone` is
  * the page and those containers together). `removePageFromGroups` takes the
  * page out of each page group, and `settingsWithoutPage` gives the idle page
- * it was to the page that stands in for it, the first regular page left. The
- * AI's page delete is `scrub_page_references` in
+ * it was to the page that stands in for it, the first regular page left. A
+ * control's press mode and what the mode needs ride on the first action of its
+ * press list; when the delete takes that action and others remain, they are
+ * handed to the action that is first now (`pressWithSettings`), so a hold or
+ * toggle button stays one. The AI's page delete is `scrub_page_references` in
  * openavc/cloud/tools/ui_rewrites.py, and leaves the same project.
  *
  * Every array and object nothing in it changed comes back as it was
@@ -55,6 +58,7 @@ import type {
   VariableConfig,
 } from "../../api/types";
 import { ELEMENT_ID_RULE } from "../../api/projectValues.gen";
+import { PRESS_CONFIG_KEYS } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isDestination, isRegularPage } from "../shared/pageType";
 import { isPlainObject, own } from "./authoredValues";
 import { NESTED_ACTION_FIELDS } from "./bindingActions";
@@ -388,6 +392,44 @@ function slotWithoutMoves(raw: unknown, gone: Gone): unknown {
   return kept.length > 0 ? kept : undefined;
 }
 
+/**
+ * A press list the delete shortened, with the press's settings where the
+ * panel reads them. They ride on the first action (`PRESS_CONFIG_KEYS`). When
+ * the delete took that action, each one it carried is written onto the action
+ * that is first now, over anything that action carried under the same name,
+ * which was never read. An off or long press action that moved to the page
+ * goes with it, as one a kept action carries does. `kept` as it is when the
+ * first action stayed, or carried none.
+ */
+function pressWithSettings(before: unknown, kept: unknown, gone: Gone): unknown {
+  const settings = settingsOfDroppedFirst(before, gone);
+  if (settings === null || !Array.isArray(kept)) return kept;
+  const [next, ...rest] = kept;
+  if (!isPlainObject(next) || Object.keys(settings).length === 0) return kept;
+  return [{ ...next, ...settings }, ...rest];
+}
+
+/** The settings a press's first action carried for the press, without their
+ *  own moves to the deleted page, when the delete took that action; null when
+ *  it stayed. */
+function settingsOfDroppedFirst(before: unknown, gone: Gone): Record<string, unknown> | null {
+  const first: unknown = Array.isArray(before) ? before[0] : undefined;
+  if (!isPlainObject(first) || !isMoveTo(first, gone)) return null;
+  const carried = Object.fromEntries(
+    PRESS_CONFIG_KEYS
+      .filter((key) => Object.prototype.hasOwnProperty.call(first, key))
+      .map((key) => [key, first[key]]),
+  );
+  return actionWithoutMoves(carried, gone) as Record<string, unknown>;
+}
+
+/** One `do` slot without its moves to the deleted page, `undefined` for a
+ *  slot left empty; a press keeps its settings. */
+function doSlotWithoutMoves(slot: string, before: unknown, gone: Gone): unknown {
+  const kept = slotWithoutMoves(before, gone);
+  return slot === "press" ? pressWithSettings(before, kept, gone) : kept;
+}
+
 /** An element's `do` slots without their moves to the deleted page, every
  *  slot the map holds (the panel runs whichever interaction it is sent), a
  *  slot left empty removed. */
@@ -398,7 +440,7 @@ function withoutMovesTo<T extends UIElement | MasterElement>(el: T, gone: Gone):
   const nextDo: Record<string, unknown> = { ...doMap };
   let changed = false;
   for (const slot of Object.keys(doMap)) {
-    const kept = slotWithoutMoves(nextDo[slot], gone);
+    const kept = doSlotWithoutMoves(slot, nextDo[slot], gone);
     if (Object.is(kept, nextDo[slot])) continue;
     changed = true;
     if (kept === undefined) delete nextDo[slot];

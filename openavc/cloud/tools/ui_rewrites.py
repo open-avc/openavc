@@ -13,6 +13,12 @@ them goes too (``_Gone`` is the page and those containers together). Each
 holder is one function here, so a new place a page id can sit is one line in
 :func:`scrub_page_references`.
 
+A control's press mode and what the mode needs (hold-repeat's interval, a
+toggle's key, labels and off action, a long press's action) ride on the first
+action of ``do.press``. When that action is one the delete takes and others
+remain, they are handed to the action that is first now
+(:func:`_press_with_settings`), so a hold or toggle button stays one.
+
 The Builder's twin is ``removePageAndScrubRefs`` in ``projectRewrites.ts`` (the
 idle page is reset beside it, by ``settingsWithoutPage``): a page the AI deletes
 must not leave masters pinned to a ghost or nav buttons that go nowhere, and an
@@ -25,6 +31,7 @@ from typing import Any, NamedTuple
 
 from openavc.ui.page_review import _NESTED_ACTION_FIELDS
 from openavc.ui.page_rules import SUBPAGE_CONTAINER, fallback_page
+from openavc.ui.page_structure import PRESS_SETTING_FIELDS
 
 #: A slot whose every action moved to the deleted page: it is removed.
 _DROP = object()
@@ -99,12 +106,39 @@ def _without_moves_to(el: Any, gone: _Gone) -> None:
     if not isinstance(do_map, dict):
         return
     for slot in list(do_map.keys()):
-        raw = do_map[slot]
-        kept = _slot_without_moves(raw, gone)
-        if kept is _DROP:
-            del do_map[slot]
-        elif kept is not raw:
-            do_map[slot] = kept
+        _rewrite_slot(do_map, slot, gone)
+
+
+def _rewrite_slot(do_map: dict, slot: str, gone: _Gone) -> None:
+    """One ``do`` slot without its moves to the page, removed when that leaves
+    it empty; a press keeps its settings."""
+    raw = do_map[slot]
+    kept = _slot_without_moves(raw, gone)
+    if kept is _DROP:
+        del do_map[slot]
+    elif kept is not raw:
+        do_map[slot] = _press_with_settings(raw, kept, gone) if slot == "press" else kept
+
+
+def _press_with_settings(before: Any, kept: list, gone: _Gone) -> list:
+    """A press list the delete shortened, with the press's settings where the
+    panel reads them.
+
+    They ride on the first action (``PRESS_SETTING_FIELDS``). When the delete
+    took that action, each one it carried is written onto the action that is
+    first now, over anything that action carried under the same name, which
+    was never read. An off or long press action that moved to the page goes
+    with it, as one a kept action carries does. ``kept`` as it is when the
+    first action stayed, or carried none.
+    """
+    first = before[0] if isinstance(before, list) and before else None
+    if not _moves_to(first, gone) or not isinstance(kept[0], dict):
+        return kept
+    settings = {field: first[field] for field in PRESS_SETTING_FIELDS if field in first}
+    _nested_without_moves(settings, gone)
+    if settings:
+        kept[0] = {**kept[0], **settings}
+    return kept
 
 
 def _slot_without_moves(raw: Any, gone: _Gone) -> Any:
