@@ -164,6 +164,9 @@ export function PluginUninstall({
   onError: (message: string | null) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  // What the last attempt said was about the plugin as it was then: the
+  // message goes when the plugin stops or starts.
+  useEffect(() => onError(null), [isRunning, onError]);
 
   if (partOfSystem) return <PartOfSystem />;
   if (confirming) {

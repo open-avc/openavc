@@ -53,6 +53,21 @@ describe("the Installed tab's Uninstall", () => {
     expect(screen.queryByText("Yes, Uninstall")).toBeNull();
   });
 
+  it("takes back what it said once the plugin stops or starts", () => {
+    const onError = vi.fn();
+    const props = { pluginId: "acme_widget", partOfSystem: false, onError, onUninstalled: vi.fn() };
+    const { rerender } = render(<PluginUninstall {...props} isRunning />);
+    fireEvent.click(screen.getByText("Uninstall"));
+    expect(onError).toHaveBeenLastCalledWith("Disable the plugin before uninstalling.");
+
+    rerender(<PluginUninstall {...props} isRunning={false} />);
+    expect(onError).toHaveBeenLastCalledWith(null);
+
+    onError("A refusal shown while it was stopped.");
+    rerender(<PluginUninstall {...props} isRunning />);
+    expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
   it("uninstalls after the confirm, discarding the data only when asked", async () => {
     const { onError, onUninstalled } = control();
     fireEvent.click(screen.getByText("Uninstall"));
