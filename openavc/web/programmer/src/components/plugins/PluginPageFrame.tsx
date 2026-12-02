@@ -160,7 +160,10 @@ class PageBridge {
   private onMessage(event: MessageEvent): void {
     if (event.source !== this.frame.contentWindow) return;
     const message = event.data as PageMessage | null;
-    if (typeof message?.type === "string") this.heard.get(message.type)?.(message);
+    // Only a type this table holds is answered: anything else the page
+    // sends finds no handler here.
+    const said = typeof message?.type === "string" ? this.heard.get(message.type) : undefined;
+    if (typeof said === "function") said(message as PageMessage);
   }
 }
 
