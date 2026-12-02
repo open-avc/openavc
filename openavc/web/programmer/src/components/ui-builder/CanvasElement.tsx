@@ -1,4 +1,5 @@
 import type { UIElement, Placement } from "../../api/types";
+import { CanvasCornerTag, cornerTag } from "./CanvasCornerTag";
 
 interface CanvasElementProps {
   element: UIElement;
@@ -57,31 +58,6 @@ export const HANDLE_POSITIONS: Record<string, React.CSSProperties> = {
   se: { bottom: -HANDLE_SIZE / 2, right: -HANDLE_SIZE / 2, cursor: "nwse-resize" },
   sw: { bottom: -HANDLE_SIZE / 2, left: -HANDLE_SIZE / 2, cursor: "nesw-resize" },
 };
-
-/** What the corner of a hit box says, and the tooltip that explains it. */
-interface CornerTag {
-  text: string;
-  title: string;
-}
-
-const HIDDEN_TAG: CornerTag = {
-  text: "hidden",
-  title: "Hidden in this layout. It still exists, and other layouts still show it.",
-};
-
-const SUBPAGE_CONTAINER_TAG: CornerTag = {
-  text: "sub-page container",
-  title: "Sub-page Container. It shows its Default Sub-page, or nothing until a Show Sub-page action shows one.",
-};
-
-/** The tag for a control the panel draws no box for: one this arrangement
- *  hides, or a Sub-page Container, whose box holds only what its sub-page
- *  draws. Each is outlined on the canvas, so its edges can be seen and
- *  grabbed. A hidden container says hidden. */
-function cornerTag(element: UIElement, hidden: boolean): CornerTag | null {
-  if (hidden) return HIDDEN_TAG;
-  return element.type === "subpage_container" ? SUBPAGE_CONTAINER_TAG : null;
-}
 
 /**
  * A transparent hit box sitting on top of the iframe, which paints the real
@@ -275,29 +251,7 @@ export function CanvasElement({
         </div>
       )}
 
-      {tag && (
-        <div
-          title={tag.title}
-          style={{
-            position: "absolute",
-            top: 2,
-            left: 2,
-            padding: "0 4px",
-            borderRadius: 3,
-            background: "rgba(0,0,0,0.6)",
-            color: "var(--text-muted)",
-            fontSize: 9,
-            fontWeight: 600,
-            letterSpacing: "0.02em",
-            zIndex: 15,
-            lineHeight: 1.6,
-            cursor: "help",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {tag.text}
-        </div>
-      )}
+      {tag && <CanvasCornerTag tag={tag} />}
 
       {/* Live readout while the element is under the pointer. */}
       {selected && gestureKind && !previewMode && (
