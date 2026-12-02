@@ -1,15 +1,17 @@
 /**
- * Browse Plugins — community plugin browser with search, category filter,
- * install/uninstall. Mirrors CommunityBrowser for drivers.
+ * Browse Plugins — every plugin catalog's plugins, each catalog under its
+ * name, with search, category filter, install/uninstall. Mirrors
+ * CommunityBrowser for drivers.
  */
 import { useState, useEffect } from "react";
 import { Search, Download, CheckCircle, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
-import type { CommunityPlugin } from "../../api/restClient";
+import type { CatalogPlugin, PluginCatalog } from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
-import { PLUGIN_CATALOG_BASE_URL, blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
+import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
 import { UninstallIcon, uninstallFor } from "./BrowseUninstall";
+import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 
 const CATEGORIES = [
   "All",
@@ -26,15 +28,22 @@ const categoryMap: Record<string, string> = {
   utility: "Utility",
 };
 
+/** A card's key, and the key its error is kept under: two catalogs may list
+ *  the same plugin ID. */
+function cardKey(plugin: CatalogPlugin): string {
+  return `${plugin.catalog}/${plugin.id}`;
+}
+
 export function BrowsePlugins() {
-  const communityPlugins = usePluginStore((s) => s.communityPlugins);
+  const catalogPlugins = usePluginStore((s) => s.catalogPlugins);
+  const catalogs = usePluginStore((s) => s.catalogs);
   const installedPlugins = usePluginStore((s) => s.installedPlugins);
-  const communityLoading = usePluginStore((s) => s.communityLoading);
-  const communityError = usePluginStore((s) => s.communityError);
+  const catalogsLoading = usePluginStore((s) => s.catalogsLoading);
+  const catalogsError = usePluginStore((s) => s.catalogsError);
   const installingIds = usePluginStore((s) => s.installingIds);
-  const loadCommunity = usePluginStore((s) => s.loadCommunity);
-  const installCommunityPlugin = usePluginStore((s) => s.installCommunityPlugin);
-  const updateCommunityPlugin = usePluginStore((s) => s.updateCommunityPlugin);
+  const loadCatalogs = usePluginStore((s) => s.loadCatalogs);
+  const installCatalogPlugin = usePluginStore((s) => s.installCatalogPlugin);
+  const updateCatalogPlugin = usePluginStore((s) => s.updateCatalogPlugin);
   const uninstallPlugin = usePluginStore((s) => s.uninstallPlugin);
   const runningVersion = useConnectionStore(
     (s) => String(s.liveState["system.version"] ?? ""),
@@ -45,10 +54,9 @@ export function BrowsePlugins() {
   const [installError, setInstallError] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    loadCommunity();
-  }, [loadCommunity]);
+    loadCatalogs();
+  }, [loadCatalogs]);
 
-  const installedIds = new Set(installedPlugins.map((p) => p.id));
   const installedById = new Map(installedPlugins.map((p) => [p.id, p]));
   // Plugins whose registration failed at install time. Files are on disk
   // but no PLUGIN_INFO class was registered — UI must badge these instead
@@ -59,7 +67,7 @@ export function BrowsePlugins() {
       .map((p) => [p.id, p.error ?? "Plugin failed to load"]),
   );
 
-  const filtered = communityPlugins.filter((p) => {
+  const filtered = catalogPlugins.filter((p) => {
     if (category !== "All" && (categoryMap[p.category] ?? p.category) !== category) {
       return false;
     }
@@ -75,42 +83,72 @@ export function BrowsePlugins() {
     return true;
   });
 
-  const handleInstall = async (plugin: CommunityPlugin) => {
+  const sections = catalogSections(catalogs, catalogPlugins, filtered);
+  const failure = nothingListedBecause(sections, catalogsError);
+
+  const clearError = (key: string) =>
     setInstallError((prev) => {
       const next = { ...prev };
-      delete next[plugin.id];
+      delete next[key];
       return next;
     });
+  const showError = (key: string, e: unknown) =>
+    setInstallError((prev) => ({ ...prev, [key]: parseApiError(e) }));
+
+  const handleInstall = async (plugin: CatalogPlugin) => {
+    clearError(cardKey(plugin));
     try {
-      const fileUrl = `${PLUGIN_CATALOG_BASE_URL}${plugin.file}`;
-      await installCommunityPlugin(plugin.id, fileUrl);
+      await installCatalogPlugin(plugin.id, plugin.file_url);
     } catch (e) {
-      setInstallError((prev) => ({ ...prev, [plugin.id]: parseApiError(e) }));
+      showError(cardKey(plugin), e);
     }
   };
 
-  const handleUninstall = async (pluginId: string) => {
+  const handleUninstall = async (plugin: CatalogPlugin) => {
     try {
-      await uninstallPlugin(pluginId);
+      await uninstallPlugin(plugin.id);
     } catch (e) {
-      setInstallError((prev) => ({ ...prev, [pluginId]: parseApiError(e) }));
+      showError(cardKey(plugin), e);
     }
   };
 
-  const handleUpdate = async (update: CatalogUpdate) => {
-    setInstallError((prev) => {
-      const next = { ...prev };
-      delete next[update.id];
-      return next;
-    });
+  const handleUpdate = async (plugin: CatalogPlugin, update: CatalogUpdate) => {
+    clearError(cardKey(plugin));
     try {
-      await updateCommunityPlugin(update.id, update.fileUrl);
+      await updateCatalogPlugin(update.id, update.fileUrl);
     } catch (e) {
-      setInstallError((prev) => ({ ...prev, [update.id]: parseApiError(e) }));
+      showError(cardKey(plugin), e);
     }
   };
 
-  const installedCount = communityPlugins.filter((p) => installedIds.has(p.id)).length;
+  const installedCount = catalogPlugins.filter(
+    (p) => installedAs(p, installedById.get(p.id)) === "this",
+  ).length;
+
+  const card = (plugin: CatalogPlugin) => {
+    const installed = installedById.get(plugin.id);
+    const as = installedAs(plugin, installed);
+    const mine = as === "this";
+    const update = pluginUpdate(installed, plugin, runningVersion);
+    return (
+      <PluginCard
+        key={cardKey(plugin)}
+        plugin={plugin}
+        installed={mine}
+        otherInstalled={as === "other"}
+        installing={as !== "other" && installingIds.has(plugin.id)}
+        updateAvailable={!!update && !update.blockedBy}
+        updateNeedsPlatform={update?.blockedBy ?? ""}
+        installNeedsPlatform={blockedByPlatform(runningVersion, plugin.min_openavc_version)}
+        loadFailed={mine && loadFailures.has(plugin.id)}
+        loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
+        error={installError[cardKey(plugin)]}
+        onInstall={() => handleInstall(plugin)}
+        onUpdate={() => update && handleUpdate(plugin, update)}
+        onUninstall={uninstallFor(mine ? installed : undefined, () => handleUninstall(plugin))}
+      />
+    );
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -155,7 +193,7 @@ export function BrowsePlugins() {
             />
           </div>
           <button
-            onClick={() => loadCommunity(true)}
+            onClick={() => loadCatalogs(true)}
             style={{
               padding: "var(--space-xs) var(--space-sm)",
               borderRadius: "var(--border-radius)",
@@ -193,14 +231,14 @@ export function BrowsePlugins() {
 
       {/* Content */}
       <div style={{ flex: 1, overflow: "auto", padding: "var(--space-md)" }}>
-        {communityLoading && communityPlugins.length === 0 && (
+        {catalogsLoading && catalogPlugins.length === 0 && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "var(--space-2xl)", color: "var(--text-muted)" }}>
             <Loader2 size={20} style={{ animation: "spin 1s linear infinite", marginRight: "var(--space-sm)" }} />
-            Loading community plugins...
+            Loading plugins...
           </div>
         )}
 
-        {communityError && communityPlugins.length === 0 && (
+        {failure && !catalogsLoading && (
           <div
             style={{
               padding: "var(--space-lg)",
@@ -210,48 +248,37 @@ export function BrowsePlugins() {
             }}
           >
             <AlertTriangle size={24} style={{ color: "var(--color-warning)", marginBottom: "var(--space-sm)" }} />
-            <div>Could not load community plugins.</div>
-            <div style={{ fontSize: 11, marginTop: "var(--space-xs)" }}>{communityError}</div>
+            <div>Could not load the plugin catalogs.</div>
+            <div style={{ fontSize: 11, marginTop: "var(--space-xs)" }}>{failure}</div>
           </div>
         )}
 
-        {!communityLoading && !communityError && filtered.length === 0 && (
+        {!catalogsLoading && !failure && filtered.length === 0 && (
           <div style={{ padding: "var(--space-lg)", textAlign: "center", color: "var(--text-muted)", fontSize: "var(--font-size-sm)" }}>
-            {communityPlugins.length === 0
-              ? "No community plugins available yet."
+            {catalogPlugins.length === 0
+              ? "No plugins available yet."
               : "No matching plugins."}
           </div>
         )}
 
-        {/* Plugin Grid */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-            gap: "var(--space-md)",
-          }}
-        >
-          {filtered.map((plugin) => {
-            const update = pluginUpdate(installedById.get(plugin.id), plugin, runningVersion);
-            return (
-              <PluginCard
-                key={plugin.id}
-                plugin={plugin}
-                installed={installedIds.has(plugin.id)}
-                installing={installingIds.has(plugin.id)}
-                updateAvailable={!!update && !update.blockedBy}
-                updateNeedsPlatform={update?.blockedBy ?? ""}
-                installNeedsPlatform={blockedByPlatform(runningVersion, plugin.min_openavc_version)}
-                loadFailed={loadFailures.has(plugin.id)}
-                loadError={loadFailures.get(plugin.id) ?? null}
-                error={installError[plugin.id]}
-                onInstall={() => handleInstall(plugin)}
-                onUpdate={() => update && handleUpdate(update)}
-                onUninstall={uninstallFor(installedById.get(plugin.id), handleUninstall)}
-              />
-            );
-          })}
-        </div>
+        {/* Each catalog's plugins, under its name when there is more than one */}
+        {!failure && sections.map((section) =>
+          section.plugins.length === 0 && !section.error ? null : (
+            <div key={section.catalog.id} style={{ marginBottom: "var(--space-lg)" }}>
+              {sections.length > 1 && <CatalogHeading catalog={section.catalog} />}
+              {section.error && <CatalogNotLoaded catalog={section.catalog} error={section.error} />}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                  gap: "var(--space-md)",
+                }}
+              >
+                {section.plugins.map(card)}
+              </div>
+            </div>
+          ),
+        )}
       </div>
 
       {/* Footer */}
@@ -263,9 +290,67 @@ export function BrowsePlugins() {
           color: "var(--text-muted)",
         }}
       >
-        {filtered.length} of {communityPlugins.length} plugins &middot; {installedCount} installed
+        {filtered.length} of {catalogPlugins.length} plugins &middot; {installedCount} installed
       </div>
     </div>
+  );
+}
+
+// ──── Catalog Heading ────
+
+function CatalogHeading({ catalog }: { catalog: PluginCatalog }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "baseline",
+        gap: "var(--space-sm)",
+        marginBottom: "var(--space-sm)",
+      }}
+    >
+      <h3 style={{ fontSize: "var(--font-size-base)", fontWeight: 600, margin: 0 }}>{catalog.name}</h3>
+      <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{catalog.description}</span>
+    </div>
+  );
+}
+
+/** One catalog could not be fetched while another could. */
+function CatalogNotLoaded({ catalog, error }: { catalog: PluginCatalog; error: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: "var(--space-sm)",
+        fontSize: "var(--font-size-sm)",
+        color: "var(--text-muted)",
+      }}
+    >
+      <AlertTriangle size={14} style={{ color: "var(--color-warning)", flexShrink: 0, marginTop: 2 }} />
+      <div>
+        <div>Could not load the {catalog.name} catalog.</div>
+        <div style={{ fontSize: 11, marginTop: 2 }}>{error}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A card whose ID is installed from somewhere else: nothing to install. */
+function OtherPluginInstalled() {
+  return (
+    <span
+      title="Two plugins with the same ID cannot be installed together."
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "var(--space-xs)",
+        fontSize: "var(--font-size-sm)",
+        color: "var(--text-muted)",
+      }}
+    >
+      <AlertTriangle size={14} />
+      A different plugin with this ID is installed
+    </span>
   );
 }
 
@@ -274,6 +359,7 @@ export function BrowsePlugins() {
 function PluginCard({
   plugin,
   installed,
+  otherInstalled,
   installing,
   updateAvailable,
   updateNeedsPlatform,
@@ -285,8 +371,11 @@ function PluginCard({
   onUpdate,
   onUninstall,
 }: {
-  plugin: CommunityPlugin;
+  plugin: CatalogPlugin;
+  /** This catalog's plugin is the one installed. */
   installed: boolean;
+  /** A plugin from somewhere else is installed under this ID. */
+  otherInstalled: boolean;
   installing: boolean;
   updateAvailable: boolean;
   /** The OpenAVC release the newer version needs, when this system is older. "" = none. */
@@ -468,6 +557,8 @@ function PluginCard({
             )}
             <UninstallIcon onUninstall={onUninstall} />
           </div>
+        ) : otherInstalled ? (
+          <OtherPluginInstalled />
         ) : (
           <>
           {installNeedsPlatform && (

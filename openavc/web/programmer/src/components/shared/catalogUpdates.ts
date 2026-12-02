@@ -1,6 +1,6 @@
 /**
- * Is there a newer catalog version of an installed community driver or plugin,
- * and can this OpenAVC install it?
+ * Is there a newer catalog version of an installed community driver or of an
+ * installed plugin, and can this OpenAVC install it?
  *
  * One answer for every screen that offers Update: Browse Community, Installed
  * Drivers, the device page, the Plugins list and a plugin's own page. Each of
@@ -10,12 +10,10 @@
  */
 import { compareSemver, hasUpdate } from "../../api/types";
 import type { CommunityDriver, InstalledDriver } from "../../api/types";
-import type { CommunityPlugin, InstalledPlugin } from "../../api/pluginClient";
+import type { CatalogPlugin, InstalledPlugin } from "../../api/pluginClient";
 
 export const DRIVER_CATALOG_BASE_URL =
   "https://raw.githubusercontent.com/open-avc/openavc-drivers/main/";
-export const PLUGIN_CATALOG_BASE_URL =
-  "https://raw.githubusercontent.com/open-avc/openavc-plugins/main/";
 
 /** The platform release a driver or plugin needs, when this system is older
  * than it.
@@ -93,13 +91,15 @@ export function driverUpdates(
 
 export function pluginUpdate(
   installed: InstalledPlugin | undefined,
-  entry: CommunityPlugin | undefined,
+  entry: CatalogPlugin | undefined,
   runningVersion: string,
 ): CatalogUpdate | null {
   if (!installed || !entry) return null;
-  // A plugin that is part of this system is not updated from this catalog:
-  // the server refuses it, so it is never offered.
-  if (installed.part_of_system) return null;
+  // A plugin is updated from the catalog it was installed from and no other:
+  // the server refuses the rest, so a plugin with the same ID in another
+  // catalog is never offered as its update. One with no catalog of its own
+  // (part of the system, with none recorded) is offered none.
+  if (installed.catalog !== entry.catalog) return null;
   const installedVersion = installed.version ?? "";
   if (!hasUpdate(installedVersion, entry.version)) return null;
   return {
@@ -107,22 +107,23 @@ export function pluginUpdate(
     name: entry.name,
     installedVersion,
     version: entry.version,
-    fileUrl: `${PLUGIN_CATALOG_BASE_URL}${entry.file}`,
+    fileUrl: entry.file_url,
     minPlatformVersion: entry.min_openavc_version || undefined,
     blockedBy: blockedByPlatform(runningVersion, entry.min_openavc_version),
   };
 }
 
-/** Every installed plugin with a newer catalog version, by plugin id. */
+/** Every installed plugin with a newer version in its own catalog, by plugin
+ *  id. `listed` is every catalog's plugins. */
 export function pluginUpdates(
   installed: InstalledPlugin[],
-  catalog: CommunityPlugin[],
+  listed: CatalogPlugin[],
   runningVersion: string,
 ): Map<string, CatalogUpdate> {
-  const byId = new Map(catalog.map((p) => [p.id, p]));
   const updates = new Map<string, CatalogUpdate>();
   for (const p of installed) {
-    const update = pluginUpdate(p, byId.get(p.id), runningVersion);
+    const entry = listed.find((e) => e.id === p.id && e.catalog === p.catalog);
+    const update = pluginUpdate(p, entry, runningVersion);
     if (update) updates.set(p.id, update);
   }
   return updates;

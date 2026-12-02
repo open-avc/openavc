@@ -202,9 +202,15 @@ export interface PluginExtension {
 
 // --- Plugin Browse / Install ---
 
-export interface CommunityPlugin {
+/** A plugin as one of the plugin catalogs lists it. */
+export interface CatalogPlugin {
   id: string;
   name: string;
+  /** The catalog that lists it (its id), and that catalog's name. */
+  catalog: string;
+  catalog_name: string;
+  /** The address an install or update of it is asked for. */
+  file_url: string;
   file: string;
   format: string;
   category: string;
@@ -234,15 +240,27 @@ export interface InstalledPlugin {
   // user as the diagnostic path for A60.
   error?: string;
   // Named by this system's installer as part of the system: it cannot be
-  // uninstalled, and is not updated from the community catalog.
+  // uninstalled, and is updated only from the catalog it came from.
   part_of_system?: boolean;
+  // The catalog its updates come from (its id) and that catalog's name.
+  // Absent when no catalog is its own.
+  catalog?: string;
+  catalog_name?: string;
 }
 
-/** The community catalog. `refresh` fetches it now instead of answering from
- *  the server's cached copy. */
-export async function browseCommunityPlugins(
+/** One plugin catalog, with why it could not be fetched when it could not. */
+export interface PluginCatalog {
+  id: string;
+  name: string;
+  description: string;
+  error: string | null;
+}
+
+/** Every plugin catalog's plugins, and the catalogs themselves. `refresh`
+ *  fetches them now instead of answering from the server's cached copies. */
+export async function browsePluginCatalogs(
   refresh = false,
-): Promise<{ plugins: CommunityPlugin[]; error: string | null }> {
+): Promise<{ plugins: CatalogPlugin[]; catalogs: PluginCatalog[]; error: string | null }> {
   return request(refresh ? "/plugins/browse?refresh=1" : "/plugins/browse");
 }
 

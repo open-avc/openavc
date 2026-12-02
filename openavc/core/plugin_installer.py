@@ -1,9 +1,12 @@
 """
-Plugin installer — download, install, update, and uninstall community plugins.
+Plugin installer — download, install, update, and uninstall catalog plugins.
 
-Mirrors the driver install system: fetches index.json from the community
-repository, downloads plugin files, and handles the install/uninstall
-lifecycle.
+Mirrors the driver install system: downloads a plugin's files from one of
+the plugin catalogs (core/plugin_catalogs.py is the table of them, and
+core/plugin_browse.py what each lists) and handles the install/uninstall
+lifecycle. An install belongs to the catalog
+its address names: every request and every hash of it is held to that one
+catalog, and the plugin's folder records it, so its updates come from there.
 
 Dependency *installation* is not here. After the download, and before
 anything is installed for the plugin, this module reads what the plugin
@@ -25,8 +28,8 @@ import importlib.util
 import os
 import re
 import shutil
-import time
 import zipfile
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from openavc.core import plugin_catalogs
+from openavc.core.plugin_catalogs import PluginCatalog
 from openavc.core.plugin_declarations import UNREAD, Declared, info_value, plugin_id_problem
 from openavc.core.plugin_import import (
     add_deps_to_import_path,
@@ -58,31 +63,20 @@ from openavc.core.system_plugins import (
     CANNOT_UNINSTALL,
     is_part_of_system,
     part_of_system,
-    refuse_from_catalog,
+    refuse_catalog_install,
 )
 from openavc.drivers import plugin_drivers
 from openavc.system_config import PLUGIN_DATA_DIR, PLUGIN_REPO_DIR
 from openavc.utils.community_integrity import (
-    PLUGINS_OWNER_REPO,
     ArtifactHashes,
     CatalogCheck,
-    CommunityArtifactError,
     catalog_relpath,
-    validate_catalog_url,
 )
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
-from openavc.utils.outbound import internet_client, internet_failure
+from openavc.utils.outbound import internet_client
 
 log = get_logger(__name__)
-
-# Community plugin repository URLs
-COMMUNITY_REPO_URL = (
-    "https://raw.githubusercontent.com/open-avc/openavc-plugins/main"
-)
-COMMUNITY_API_URL = (
-    "https://api.github.com/repos/open-avc/openavc-plugins/contents"
-)
 
 
 def _sanitize_filename(name: str) -> str:
@@ -90,39 +84,31 @@ def _sanitize_filename(name: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_\-.]", "", name)
 
 
-
-# Official community plugin catalog. Plugin *code* must come from this exact
-# repo — a hostname-only "is it GitHub?" check gives false assurance: any
-# attacker-controlled GitHub repo passes it, yet plugin code runs in-process.
-# The per-host path rules live with the shared validator.
-_CATALOG_OWNER_REPO = PLUGINS_OWNER_REPO
-
-
-def _validate_catalog_url(url: str) -> None:
-    """Reject a plugin URL that isn't under the official community catalog repo.
+def _validate_catalog_url(url: str) -> PluginCatalog:
+    """The plugin catalog ``url`` is a file of; ``ValueError`` when it is a
+    file of none.
 
     A hostname allowlist alone gives false assurance of a trusted source: any
     attacker-controlled GitHub repo passes a ``*.githubusercontent.com`` check,
-    yet plugin code is executed in-process. So we require the URL to point at
-    the curated, human-reviewed catalog repo (``open-avc/openavc-plugins``),
+    yet plugin code is executed in-process. So the URL must point at one of
+    the catalog repositories OpenAVC installs from (core/plugin_catalogs.py),
     not merely "some GitHub URL". https-only.
 
     The rule itself lives in ``openavc.utils.community_integrity`` so drivers —
     which are equally arbitrary in-process code — are pinned by the same one.
-    ``ValueError`` is preserved for callers that already handle it.
     """
-    try:
-        validate_catalog_url(url, owner_repo=_CATALOG_OWNER_REPO)
-    except CommunityArtifactError as e:
-        raise ValueError(str(e).replace("Community artifact URL", "Plugin URL"))
+    return plugin_catalogs.of_url(url)
 
 
+def _held_to(catalog: PluginCatalog):
+    """The request hook that holds every request an install sends, redirect
+    hops included, to the install's own catalog. A check of the first URL
+    alone would let a redirect take the download anywhere."""
 
-async def _require_catalog_request(request: httpx.Request) -> None:
-    """Every request an install sends, redirect hops included, is held to the
-    catalog rule. A check of the first URL alone would let a redirect take the
-    download anywhere."""
-    _validate_catalog_url(str(request.url))
+    async def require(request: httpx.Request) -> None:
+        plugin_catalogs.require_within(catalog, str(request.url))
+
+    return require
 
 
 def _is_safe_entry_name(name: str) -> bool:
@@ -155,50 +141,19 @@ def _get_plugin_lock(plugin_id: str) -> asyncio.Lock:
     return lock
 
 
-# ──── Community Index Cache ────
+# ──── Catalog Hashes ────
 
 
-class CommunityPluginCache:
-    """Cached fetch of the community plugin index.json."""
+@dataclass(frozen=True)
+class _CatalogInstall:
+    """One install's catalog, and its check against that catalog's hashes."""
 
-    def __init__(self, ttl: float = 600.0):
-        self._ttl = ttl
-        self._data: list[dict[str, Any]] = []
-        self._last_fetch: float = 0
-        self._error: str | None = None
-
-    async def get(self, force: bool = False) -> tuple[list[dict[str, Any]], str | None]:
-        """Return (plugins_list, error_or_none). Never raises."""
-        now = time.monotonic()
-        if not force and self._data and (now - self._last_fetch) < self._ttl:
-            return self._data, None
-
-        try:
-            async with internet_client(timeout=15.0) as client:
-                resp = await client.get(f"{COMMUNITY_REPO_URL}/index.json")
-                resp.raise_for_status()
-                data = resp.json()
-                self._data = data.get("plugins", [])
-                self._last_fetch = now
-                self._error = None
-                return self._data, None
-        except (httpx.HTTPError, OSError, ValueError, KeyError) as e:
-            # HTTPError: status/transport errors; OSError: network; ValueError/KeyError: JSON
-            self._error = internet_failure(e, "raw.githubusercontent.com") or str(e)
-            log.warning(f"Failed to fetch community plugin index: {e}")
-            return self._data, self._error
+    catalog: PluginCatalog
+    check: CatalogCheck
 
 
-_cache = CommunityPluginCache()
-
-
-async def get_community_plugins(force: bool = False) -> tuple[list[dict], str | None]:
-    """Get the community plugin catalog. Returns (plugins, error)."""
-    return await _cache.get(force=force)
-
-
-async def _fetch_plugin_hashes(plugin_id: str) -> ArtifactHashes:
-    """The catalog's per-file hashes for one plugin, read server-side.
+async def _fetch_plugin_hashes(plugin_id: str, catalog: PluginCatalog) -> ArtifactHashes:
+    """``catalog``'s per-file hashes for one plugin, read server-side.
 
     A plugin installs as a directory whose file list comes from the GitHub
     Contents API — attacker-supplied in the threat model this defends against —
@@ -210,7 +165,7 @@ async def _fetch_plugin_hashes(plugin_id: str) -> ArtifactHashes:
     files = None
     try:
         async with internet_client(timeout=15.0) as client:
-            resp = await client.get(f"{COMMUNITY_REPO_URL}/manifest.json")
+            resp = await client.get(catalog.file_url("manifest.json"))
             resp.raise_for_status()
             data = resp.json()
         entry = (data.get("plugins") or {}).get(plugin_id)
@@ -224,7 +179,7 @@ async def _fetch_plugin_hashes(plugin_id: str) -> ArtifactHashes:
         log.warning("Could not read the plugin manifest for '%s': %s", plugin_id, e)
 
     return ArtifactHashes(
-        f"Plugin '{plugin_id}'", files, source="the community plugin manifest"
+        f"Plugin '{plugin_id}'", files, source=f"the {catalog.name} plugin catalog's manifest"
     )
 
 
@@ -238,11 +193,12 @@ _PLUGIN_NOT_YET_INSTALLABLE = (
 )
 
 
-async def _plugin_catalog_check(plugin_id: str) -> CatalogCheck:
-    """One install's check against the manifest. The manifest is never cached
-    here, so the one refetch CatalogCheck makes is simply another fetch."""
+async def _plugin_catalog_check(plugin_id: str, catalog: PluginCatalog) -> CatalogCheck:
+    """One install's check against its catalog's manifest. The manifest is
+    never cached here, so the one refetch CatalogCheck makes is simply another
+    fetch."""
     return await CatalogCheck.fetch(
-        lambda _force: _fetch_plugin_hashes(plugin_id),
+        lambda _force: _fetch_plugin_hashes(plugin_id, catalog),
         refusal=_PLUGIN_NOT_YET_INSTALLABLE,
     )
 
@@ -278,20 +234,21 @@ def _extract_plugin_zip(content: bytes, plugin_dir: Path) -> None:
 
 async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     """
-    Download and install a plugin from the community repository.
+    Download and install a plugin from the catalog its address names.
 
     Args:
         plugin_id: The plugin identifier.
-        file_url: Full URL to the plugin file or directory zip.
+        file_url: Full URL to the plugin file or directory zip, in one of the
+            plugin catalogs (core/plugin_catalogs.py).
 
     Returns:
         {"status": "installed", "plugin_id": plugin_id}
 
-    A plugin that is part of the system is not installed from the catalog
+    A plugin that is part of the system is not installed from a catalog
     (``PartOfSystemError``, core/system_plugins.py).
     """
     _validate_plugin_id(plugin_id)
-    refuse_from_catalog(plugin_id)
+    refuse_catalog_install(plugin_id)
     async with _get_plugin_lock(plugin_id):
         result = await _do_install(plugin_id, file_url)
         await plugin_drivers.follow(*plugin_drivers.drivers_of(plugin_id))
@@ -301,7 +258,7 @@ async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
 async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
     """Install body, run while holding the plugin lock (see install_plugin /
     update_plugin). Assumes plugin_id is already validated."""
-    _validate_catalog_url(file_url)
+    source = _validate_catalog_url(file_url)
     PLUGIN_REPO_DIR.mkdir(parents=True, exist_ok=True)
     plugin_dir = PLUGIN_REPO_DIR / plugin_id
 
@@ -310,88 +267,17 @@ async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
 
     # Fetched before anything is downloaded, so a plugin whose bytes don't match
     # the catalog is refused with nothing yet written to plugin_repo/.
-    catalog = await _plugin_catalog_check(plugin_id)
+    install = _CatalogInstall(source, await _plugin_catalog_check(plugin_id, source))
 
     try:
-        async with internet_client(
-            timeout=30.0,
-            follow_redirects=True,
-            event_hooks={"request": [_require_catalog_request]},
-        ) as client:
-            if file_url.endswith(".py"):
-                # Single file plugin
-                content = await _download_capped(
-                    client, file_url, label="plugin file"
-                )
-                await catalog.check(
-                    catalog_relpath(file_url, owner_repo=_CATALOG_OWNER_REPO), content
-                )
-                plugin_dir.mkdir(parents=True, exist_ok=True)
-                filename = _sanitize_filename(Path(urlparse(file_url).path).name)
-                target = safe_path_within(plugin_dir, filename)
-                if target is None:
-                    raise ValueError(f"Unsafe plugin filename: {filename!r}")
-                target.write_bytes(content)
-                log.info(f"Installed plugin '{plugin_id}' from {filename}")
+        await _download_plugin(plugin_id, file_url, plugin_dir, install)
 
-            elif file_url.endswith(".zip"):
-                # Zip archive — extract off the event loop. The archive is
-                # checked as one file, before extraction: an archive verified
-                # afterwards has already written its members to disk.
-                content = await _download_capped(
-                    client, file_url, label="plugin archive"
-                )
-                await catalog.check(
-                    catalog_relpath(file_url, owner_repo=_CATALOG_OWNER_REPO), content
-                )
-                plugin_dir.mkdir(parents=True, exist_ok=True)
-                await asyncio.to_thread(_extract_plugin_zip, content, plugin_dir)
-                log.info(f"Installed plugin '{plugin_id}' from zip archive")
-
-            else:
-                # Directory — download all files via GitHub Contents API
-                plugin_dir.mkdir(parents=True, exist_ok=True)
-                # Extract the path relative to the repo from the raw URL
-                repo_path = file_url.replace(COMMUNITY_REPO_URL + "/", "")
-                await _download_github_directory(
-                    client, repo_path, plugin_dir, catalog=catalog
-                )
-                # The listing that drove that walk came from the network, so
-                # check it delivered the whole manifest and not a subset —
-                # per-file hashes say nothing about a file that was dropped.
-                catalog.require_complete()
-                log.info(f"Installed plugin '{plugin_id}' from directory")
+        # Written last, over anything of that name the download carried: the
+        # plugin's updates come from this catalog and no other.
+        plugin_catalogs.record(plugin_dir, source)
 
         await _install_declared(plugin_id, plugin_dir)
-
-        # Try to register the plugin class immediately. On failure, write
-        # an .install-error sidecar so list_installed_plugins() can surface
-        # `status: "load_failed"` to the UI (A60). We don't raise here
-        # because the plugin's files ARE on disk — uninstall/update will
-        # still work, and the user can read the diagnostic.
-        register_error = _register_installed_plugin(plugin_id, plugin_dir)
-        sidecar = plugin_dir / ".install-error"
-        if register_error:
-            # Every way it fails, in the Log, where the AI assistant's answer
-            # for a plugin that did not load sends the reader.
-            log.warning(f"Plugin '{plugin_id}' was installed but did not load: {register_error}")
-            try:
-                sidecar.write_text(register_error, encoding="utf-8")
-            except OSError:
-                pass  # Sidecar is best-effort; log warning already emitted
-            return {
-                "status": "load_failed",
-                "plugin_id": plugin_id,
-                "error": register_error,
-            }
-        # Clean up any sidecar from a previous failed install
-        if sidecar.exists():
-            try:
-                sidecar.unlink()
-            except OSError:
-                pass
-
-        return {"status": "installed", "plugin_id": plugin_id}
+        return _registered(plugin_id, plugin_dir)
 
     except Exception:  # Catch-all: ensures cleanup of partial install before re-raising
         if plugin_dir.exists():
@@ -400,23 +286,109 @@ async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
         raise
 
 
+async def _download_plugin(
+    plugin_id: str, file_url: str, plugin_dir: Path, install: _CatalogInstall,
+) -> None:
+    """The plugin's files from ``file_url`` into ``plugin_dir``: one ``.py``
+    file, a zip archive, or a folder of the catalog. Every request is held to
+    the install's catalog, and each file is checked against its hashes before
+    it is written."""
+    source, check = install.catalog, install.check
+    async with internet_client(
+        timeout=30.0,
+        follow_redirects=True,
+        event_hooks={"request": [_held_to(source)]},
+    ) as client:
+        if file_url.endswith(".py"):
+            # Single file plugin
+            content = await _download_capped(client, file_url, label="plugin file")
+            await check.check(catalog_relpath(file_url, owner_repo=source.owner_repo), content)
+            plugin_dir.mkdir(parents=True, exist_ok=True)
+            filename = _sanitize_filename(Path(urlparse(file_url).path).name)
+            target = safe_path_within(plugin_dir, filename)
+            if target is None:
+                raise ValueError(f"Unsafe plugin filename: {filename!r}")
+            target.write_bytes(content)
+            log.info(f"Installed plugin '{plugin_id}' from {filename}")
+
+        elif file_url.endswith(".zip"):
+            # Zip archive — extract off the event loop. The archive is
+            # checked as one file, before extraction: an archive verified
+            # afterwards has already written its members to disk.
+            content = await _download_capped(client, file_url, label="plugin archive")
+            await check.check(catalog_relpath(file_url, owner_repo=source.owner_repo), content)
+            plugin_dir.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(_extract_plugin_zip, content, plugin_dir)
+            log.info(f"Installed plugin '{plugin_id}' from zip archive")
+
+        else:
+            # Directory — download all files via GitHub Contents API
+            plugin_dir.mkdir(parents=True, exist_ok=True)
+            # Extract the path relative to the repo from the raw URL
+            repo_path = file_url.replace(source.raw_url + "/", "")
+            await _download_github_directory(client, repo_path, plugin_dir, install=install)
+            # The listing that drove that walk came from the network, so
+            # check it delivered the whole manifest and not a subset —
+            # per-file hashes say nothing about a file that was dropped.
+            check.require_complete()
+            log.info(f"Installed plugin '{plugin_id}' from directory")
+
+
+def _registered(plugin_id: str, plugin_dir: Path) -> dict[str, Any]:
+    """Register the plugin class now, and answer how the install ended.
+
+    On failure, write an .install-error sidecar so list_installed_plugins()
+    can surface `status: "load_failed"` to the UI (A60). We don't raise here
+    because the plugin's files ARE on disk — uninstall/update will still
+    work, and the user can read the diagnostic.
+    """
+    register_error = _register_installed_plugin(plugin_id, plugin_dir)
+    sidecar = plugin_dir / ".install-error"
+    if register_error:
+        # Every way it fails, in the Log, where the AI assistant's answer
+        # for a plugin that did not load sends the reader.
+        log.warning(f"Plugin '{plugin_id}' was installed but did not load: {register_error}")
+        _note_load_error(sidecar, register_error)
+        return {
+            "status": "load_failed",
+            "plugin_id": plugin_id,
+            "error": register_error,
+        }
+    _note_load_error(sidecar, None)  # one left by a previous failed install
+    return {"status": "installed", "plugin_id": plugin_id}
+
+
+def _note_load_error(sidecar: Path, error: str | None) -> None:
+    """Write ``error`` to the plugin's sidecar, or remove the sidecar when
+    there is none. Best-effort: the log already has the error."""
+    try:
+        if error:
+            sidecar.write_text(error, encoding="utf-8")
+        else:
+            sidecar.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 async def _download_github_directory(
     client: httpx.AsyncClient, repo_path: str, dest_dir: Path,
-    *, budget: "_DownloadBudget | None" = None, catalog: CatalogCheck | None = None,
+    *, install: _CatalogInstall, budget: "_DownloadBudget | None" = None,
     _depth: int = 0, _max_depth: int = 5,
 ) -> None:
-    """Recursively download a directory from GitHub using the Contents API."""
+    """Recursively download a directory of the install's catalog from GitHub
+    using the Contents API."""
+    source = install.catalog
     if budget is None:
         budget = _DownloadBudget()
     if _depth >= _max_depth:
         log.warning(f"Skipping directory at depth {_depth} (max {_max_depth}): {repo_path}")
         return
 
-    api_url = f"{COMMUNITY_API_URL}/{repo_path}?ref=main"
+    api_url = f"{source.contents_url}/{repo_path}?ref=main"
     # Re-validate: repo_path is built from a (now-validated) file_url and from
     # nested entry names; this catches a '..' that would walk the api path off
     # the catalog repo (defense in depth against a tampered listing).
-    _validate_catalog_url(api_url)
+    plugin_catalogs.require_within(source, api_url)
     resp = await client.get(api_url)
     resp.raise_for_status()
     entries = resp.json()
@@ -446,7 +418,7 @@ async def _download_github_directory(
                 # The download_url is harvested from a network-controlled JSON
                 # body — re-validate it against the catalog before fetching
                 # (the top-level file_url check doesn't cover nested URLs).
-                _validate_catalog_url(download_url)
+                plugin_catalogs.require_within(source, download_url)
                 content = await _download_capped(
                     client, download_url, label=f"plugin file {safe_name}"
                 )
@@ -454,18 +426,16 @@ async def _download_github_directory(
                 # Checked before the write. The manifest is keyed by the file's
                 # real repo path, not the sanitized local name, so a listing
                 # that renames a file on the way in cannot find a hash to match.
-                if catalog is not None:
-                    await catalog.check(
-                        catalog_relpath(download_url, owner_repo=_CATALOG_OWNER_REPO),
-                        content,
-                    )
+                await install.check.check(
+                    catalog_relpath(download_url, owner_repo=source.owner_repo), content,
+                )
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
         elif entry_type == "dir":
             target.mkdir(parents=True, exist_ok=True)
             await _download_github_directory(
                 client, f"{repo_path}/{name}", target,
-                budget=budget, catalog=catalog,
+                install=install, budget=budget,
                 _depth=_depth + 1, _max_depth=_max_depth,
             )
 
@@ -759,6 +729,24 @@ def get_plugin_data_info(plugin_id: str) -> dict[str, Any]:
 # ──── Update ────
 
 
+def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
+    """The catalog an update of ``plugin_id`` from ``file_url`` installs from:
+    the one the plugin was installed from, and no other. THE rule a door asks
+    before it stops the plugin, so one whose update is refused keeps running,
+    and that ``update_plugin`` holds to under its lock.
+
+    Raises ``PartOfSystemError`` or ``NotItsCatalogError`` when the address is
+    another catalog's (core/plugin_catalogs.py, ``for_update``), and
+    ``ValueError`` when it is no catalog's, the plugin is not installed, or
+    the id could not be a plugin's.
+    """
+    _validate_plugin_id(plugin_id)
+    plugin_dir = PLUGIN_REPO_DIR / plugin_id
+    if not plugin_dir.exists():
+        raise ValueError(f"Plugin '{plugin_id}' is not installed")
+    return plugin_catalogs.for_update(plugin_dir, file_url)
+
+
 async def update_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     """Update a plugin, rolling back to the working version if the reinstall
     fails.
@@ -771,15 +759,13 @@ async def update_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     "rolled_back": True, "error": ...}`` on a rolled-back update; the caller
     (REST endpoint) restarts the restored plugin if it was running.
 
-    A plugin that is part of the system is not updated from the catalog
-    (``PartOfSystemError``), refused before anything is moved.
+    An update from any catalog but the plugin's own is refused before
+    anything is moved (``catalog_of_update``).
     """
     _validate_plugin_id(plugin_id)
-    refuse_from_catalog(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
-        if not plugin_dir.exists():
-            raise ValueError(f"Plugin '{plugin_id}' is not installed")
+        catalog_of_update(plugin_id, file_url)
 
         # Refuse an unwritable cache before changing the working installation.
         # Registration clears newly loaded/rollback caches again after install.
@@ -866,47 +852,47 @@ def list_installed_plugins() -> list[dict[str, Any]]:
     """
     if not PLUGIN_REPO_DIR.is_dir():
         return []
-
-    installed = []
-    for entry in sorted(PLUGIN_REPO_DIR.iterdir()):
-        if not entry.is_dir() or entry.name.startswith((".", "_")):
-            continue
-
-        # Detect load-failure sidecar
-        sidecar = entry / ".install-error"
-        load_error: str | None = None
-        if sidecar.exists():
-            try:
-                load_error = sidecar.read_text(encoding="utf-8").strip() or None
-            except OSError:
-                load_error = "registration failed"
-
-        plugin_class = _PLUGIN_CLASS_REGISTRY.get(entry.name)
-        if plugin_class:
-            info = plugin_class.PLUGIN_INFO
-            item: dict[str, Any] = {
-                "id": entry.name,
-                "name": info.get("name", entry.name),
-                "version": info.get("version", ""),
-                "source": "community",
-            }
-        else:
-            item = {
-                "id": entry.name,
-                "name": entry.name,
-                "version": "",
-                "source": "community",
-            }
-
-        if load_error:
-            item["status"] = "load_failed"
-            item["error"] = load_error
-        else:
-            item["status"] = "loaded"
-
-        installed.append(item)
-
+    installed = [
+        _installed_item(entry)
+        for entry in sorted(PLUGIN_REPO_DIR.iterdir())
+        if entry.is_dir() and not entry.name.startswith((".", "_"))
+    ]
     return _marked_part_of_system(installed)
+
+
+def _load_error(plugin_dir: Path) -> str | None:
+    """What the plugin's ``.install-error`` sidecar says, when it has one."""
+    sidecar = plugin_dir / ".install-error"
+    if not sidecar.exists():
+        return None
+    try:
+        return sidecar.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return "registration failed"
+
+
+def _installed_item(plugin_dir: Path) -> dict[str, Any]:
+    """One installed plugin as the Installed list reads it."""
+    info = getattr(_PLUGIN_CLASS_REGISTRY.get(plugin_dir.name), "PLUGIN_INFO", {})
+    item: dict[str, Any] = {
+        "id": plugin_dir.name,
+        "name": info.get("name", plugin_dir.name),
+        "version": info.get("version", ""),
+        "source": "community",
+    }
+    load_error = _load_error(plugin_dir)
+    if load_error:
+        item["status"] = "load_failed"
+        item["error"] = load_error
+    else:
+        item["status"] = "loaded"
+
+    # The catalog its updates come from; absent when none is its own.
+    catalog = plugin_catalogs.came_from(plugin_dir)
+    if catalog is not None:
+        item["catalog"] = catalog.id
+        item["catalog_name"] = catalog.name
+    return item
 
 
 def _marked_part_of_system(installed: list[dict[str, Any]]) -> list[dict[str, Any]]:

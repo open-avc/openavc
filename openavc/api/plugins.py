@@ -33,6 +33,7 @@ from openavc.core.plugin_config import (
     validate_config_for_plugin,
 )
 from openavc.core import plugin_enable
+from openavc.core.plugin_catalogs import NotItsCatalogError
 from openavc.core.plugin_stop import REMOVED, UPDATE
 from openavc.core.system_plugins import PartOfSystemError
 from openavc.core.project_loader import get_plugin_setup_fields
@@ -96,12 +97,11 @@ async def list_plugins() -> dict[str, Any]:
 
 @router.get("/plugins/browse")
 async def browse_plugins(refresh: bool = False) -> dict[str, Any]:
-    """Fetch community plugin catalog from repository (cached; ``refresh``
-    fetches it now)."""
-    from openavc.core.plugin_installer import get_community_plugins
+    """The plugins every plugin catalog lists, each naming its catalog, and
+    the catalogs themselves (cached; ``refresh`` fetches them now)."""
+    from openavc.core.plugin_browse import browse_catalogs
 
-    plugins, error = await get_community_plugins(force=refresh)
-    return {"plugins": plugins, "error": error}
+    return await browse_catalogs(force=refresh)
 
 
 @router.get("/plugins/installed")
@@ -503,7 +503,7 @@ async def _install_body(request: Request) -> dict[str, Any]:
 
 @router.post("/plugins/{plugin_id}/install")
 async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
-    """Install a plugin from the community repository."""
+    """Install a plugin from the plugin catalog its ``file_url`` names."""
     from openavc.core.plugin_installer import install_plugin
 
     file_url = (await _install_body(request)).get("file_url")
@@ -551,7 +551,7 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
 @router.post("/plugins/{plugin_id}/update")
 async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
     """Update an installed plugin to a newer version, preserving config."""
-    from openavc.core.plugin_installer import update_plugin
+    from openavc.core.plugin_installer import catalog_of_update, update_plugin
 
     file_url = (await _install_body(request)).get("file_url")
     if not file_url:
@@ -560,6 +560,10 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
     engine = _get_engine()
 
     try:
+        # Asked before anything stops: a plugin whose update is refused (the
+        # address is not its own catalog's) keeps running.
+        catalog_of_update(plugin_id, file_url)
+
         # Stopped if running (must happen before files are deleted), and what
         # was kept about the version being replaced is forgotten.
         was_running = await engine.plugin_loader.stop_plugin(plugin_id, UPDATE)
@@ -578,10 +582,11 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
 
         result["restarted"] = restarted
         return result
-    except PartOfSystemError as e:
+    except (PartOfSystemError, NotItsCatalogError) as e:
         raise _api_error(409, str(e), e)
     except ValueError as e:
-        raise _api_error(404, str(e), e)
+        # Not installed, or an address that is no plugin catalog's.
+        raise _api_error(404 if "is not installed" in str(e) else 400, str(e), e)
     except Exception as e:
         raise _api_error(500, f"Failed to update plugin '{plugin_id}'", e)
 

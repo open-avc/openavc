@@ -32,6 +32,7 @@ from openavc.core.device_logins import (
     move_logins,
     saved_logins_of,
 )
+from openavc.core.plugin_catalogs import export_files as plugin_export_files
 from openavc.core.project_replace import PreparedProject, replace_files
 from openavc.core.project_update import MigrationNotes
 from openavc.core.project_loader import (
@@ -1059,15 +1060,8 @@ def _find_plugin_files(plugin_deps: list[dict]) -> list[tuple[str, Path]]:
         plugin_dir = plugin_repo / plugin_id
         if not plugin_dir.is_dir():
             continue
-        # Bundle all files in the plugin directory, minus the bytecode Python
-        # leaves behind. A .pyc is stamped with the interpreter that wrote it
-        # and is regenerated on the other machine anyway, so it is only weight
-        # in a file whose whole job is to travel.
-        for f in plugin_dir.rglob("*"):
-            if not f.is_file() or f.name.startswith("."):
-                continue
-            if "__pycache__" in f.parts or f.suffix in (".pyc", ".pyo"):
-                continue
+        # Every file of the plugin that travels (core/plugin_catalogs.py).
+        for f in plugin_export_files(plugin_dir):
             rel = f.relative_to(plugin_repo)
             files.append((f"plugins/{rel.as_posix()}", f))
     return files

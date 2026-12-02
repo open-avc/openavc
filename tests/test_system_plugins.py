@@ -1,9 +1,11 @@
 """A plugin the system's installer names as part of the system stays with it.
 
 ``system.json`` may list plugin ids under ``plugins.part_of_system``. A plugin
-on the list cannot be uninstalled by any door, is neither installed over nor
-updated from the community catalog, and keeps its project entry when a
-project that does not list it replaces the running one. It is still enabled,
+on the list cannot be uninstalled by any door, is not installed over by any
+plugin catalog, is updated only from the catalog it came from (none, when its
+folder records none; tests/test_plugin_catalogs.py has the one that does), and
+keeps its project entry when a project that does not list it replaces the
+running one. It is still enabled,
 disabled and dropped from a project like any other, and nothing that edits
 the system's settings can change the list. Each case goes through the door a
 person or the platform uses.
@@ -200,10 +202,10 @@ async def test_a_refused_uninstall_of_an_enabled_plugin_says_to_disable_it(engin
     assert "Disable it before uninstalling" in reply.json()["detail"]
 
 
-# --- the catalog never replaces it ------------------------------------------------------
+# --- a catalog never replaces it --------------------------------------------------------
 
 
-async def test_a_catalog_update_is_refused_before_anything_moves(engine, client, repo):
+async def test_a_catalog_update_is_refused_before_anything_moves_or_stops(engine, client, repo):
     await _load(engine, _both(True))
     (repo / PLUGIN_ID / "marker.txt").write_text("the installed version", encoding="utf-8")
 
@@ -212,9 +214,11 @@ async def test_a_catalog_update_is_refused_before_anything_moves(engine, client,
     )
 
     assert reply.status_code == 409
-    assert reply.json()["detail"] == system_plugins.NOT_FROM_THE_CATALOG
+    assert reply.json()["detail"] == system_plugins.UPDATED_FROM_ITS_OWN_CATALOG
     assert (repo / PLUGIN_ID / "marker.txt").read_text(encoding="utf-8") == "the installed version"
     assert not list(repo.glob(".*update-bak"))
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+    assert AcmeWidget.stops == 0
 
 
 async def test_a_catalog_install_is_refused(engine, client, repo):
@@ -229,8 +233,8 @@ async def test_a_catalog_install_is_refused(engine, client, repo):
     )
 
     assert reply.status_code == 409
-    assert reply.json()["detail"] == system_plugins.NOT_FROM_THE_CATALOG
-    assert answer == {"error": system_plugins.NOT_FROM_THE_CATALOG}
+    assert reply.json()["detail"] == system_plugins.NOT_INSTALLED_FROM_A_CATALOG
+    assert answer == {"error": system_plugins.NOT_INSTALLED_FROM_A_CATALOG}
     assert not (repo / PLUGIN_ID).exists()
 
 

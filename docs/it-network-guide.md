@@ -360,7 +360,7 @@ The following features require outbound internet access if enabled:
 | Destination | Port | Protocol | Purpose | Can be disabled? |
 |-------------|------|----------|---------|-----------------|
 | `api.github.com` | 443 | HTTPS | Check for software updates | Yes (`updates.check_enabled: false`) |
-| `github.com`, `raw.githubusercontent.com` | 443 | HTTPS | Download updates, community drivers and plugins, and the driver catalog a discovery scan refreshes | Yes (manual install alternative; a scan falls back to its cached catalog) |
+| `github.com`, `raw.githubusercontent.com` | 443 | HTTPS | Download updates, community drivers, plugins, and the driver catalog a discovery scan refreshes | Yes (manual install alternative; a scan falls back to its cached catalog) |
 | `cdn.jsdelivr.net` | 443 | HTTPS | IR code database search (only while searching in the IR Codes editor) | Yes (feature is only used on demand) |
 | `cloud.openavc.com` | 443 | WSS | Cloud management platform (see below) | Yes (disabled by default) |
 | `cloud.openavc.com` | 443 | HTTPS | Problem reports and device audit reports, only when someone presses Send to OpenAVC; the browser of the person pressing it may send it instead | Nothing is sent unless someone presses Send; with the host blocked, Download still works |
@@ -396,14 +396,14 @@ What goes through the proxy: OpenAVC's own internet connections in the table abo
 
 ### Integrity of downloaded code
 
-Community drivers and plugins are code. A Python driver is imported and run by the server, and a plugin runs in the server process with the capabilities its manifest declares. Installing one is a decision to trust it, the same as installing any software.
+Community drivers and catalog plugins are code. A Python driver is imported and run by the server, and a plugin runs in the server process with the capabilities its manifest declares. Installing one is a decision to trust it, the same as installing any software.
 
 What OpenAVC checks when you install one:
 
-- **Source.** Downloads are pinned to the two official catalog repositories (`open-avc/openavc-drivers`, `open-avc/openavc-plugins`) over HTTPS. A URL pointing anywhere else is refused, including elsewhere on GitHub.
-- **Contents.** Both catalogs publish a SHA-256 for every file an install fetches. OpenAVC hashes what it received and compares before writing anything to disk. A file that doesn't match, or that the catalog doesn't publish, is refused and nothing is installed. For plugins, which install as a directory, a file listed in the catalog but not delivered is refused as well.
+- **Source.** Downloads are pinned to the official catalog repositories over HTTPS: `open-avc/openavc-drivers` for drivers, and `open-avc/openavc-plugins` (the Community catalog) and `open-avc/openavc-first-party-plugins` (the OpenAVC catalog) for plugins. A URL pointing anywhere else is refused, including elsewhere on GitHub. Each plugin install stays within the one catalog it started in, and an installed plugin is updated only from the catalog it came from.
+- **Contents.** Every catalog publishes a SHA-256 for every file an install fetches. OpenAVC hashes what it received and compares before writing anything to disk. A file that doesn't match, or that the catalog doesn't publish, is refused and nothing is installed. For plugins, which install as a directory, a file listed in the catalog but not delivered is refused as well.
 
-What that does **not** cover, stated plainly so you can weigh it: the hashes are published by the same repositories the files come from, so they are a check on the download, not proof of who wrote it. They would not detect a change made in the catalog repository itself, and no automated check can tell you that reviewed code is safe code. Community drivers and plugins are reviewed by maintainers before they are published; treat that review, and your own reading of a driver or plugin, as the real control. Platform *updates* are a separate chain with a stronger guarantee (see the release-signing section of the update documentation).
+What that does **not** cover, stated plainly so you can weigh it: the hashes are published by the same repositories the files come from, so they are a check on the download, not proof of who wrote it. They would not detect a change made in the catalog repository itself, and no automated check can tell you that reviewed code is safe code. Drivers and plugins are reviewed by maintainers before they are published; treat that review, and your own reading of a driver or plugin, as the real control. Platform *updates* are a separate chain with a stronger guarantee (see the release-signing section of the update documentation).
 
 Installing from a file rather than the catalog (Upload Driver, or dropping a file into the driver folder) bypasses both checks by design, because you chose the file.
 

@@ -1,7 +1,7 @@
 """
 Tests for the plugin installer.
 
-Covers: CommunityPluginCache, list_installed_plugins, install_plugin,
+Covers: CatalogIndexCache, list_installed_plugins, install_plugin,
 uninstall_plugin, _register_installed_plugin, _install_pip_deps.
 """
 
@@ -14,8 +14,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from openavc.core.plugin_browse import CatalogIndexCache
+from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_installer import (
-    CommunityPluginCache,
     _install_pip_deps,
     _read_declarations,
     _register_installed_plugin,
@@ -177,15 +178,15 @@ def plugin_data(tmp_path):
 
 
 # ═══════════════════════════════════════════════════════════
-#  CommunityPluginCache Tests
+#  CatalogIndexCache Tests
 # ═══════════════════════════════════════════════════════════
 
 
-class TestCommunityPluginCache:
+class TestCatalogIndexCache:
 
     async def test_cache_miss_fetches(self):
         """First call fetches from remote."""
-        cache = CommunityPluginCache(ttl=600.0)
+        cache = CatalogIndexCache(COMMUNITY, ttl=600.0)
         mock_response = MagicMock()
         mock_response.json.return_value = {
             "plugins": [{"id": "demo", "name": "Demo Plugin"}]
@@ -206,7 +207,7 @@ class TestCommunityPluginCache:
 
     async def test_cache_hit_within_ttl(self):
         """Second call within TTL returns cached data without fetching."""
-        cache = CommunityPluginCache(ttl=600.0)
+        cache = CatalogIndexCache(COMMUNITY, ttl=600.0)
         mock_response = MagicMock()
         mock_response.json.return_value = {"plugins": [{"id": "cached"}]}
         mock_response.raise_for_status = MagicMock()
@@ -228,7 +229,7 @@ class TestCommunityPluginCache:
 
     async def test_force_refresh_bypasses_cache(self):
         """force=True fetches even when cache is valid."""
-        cache = CommunityPluginCache(ttl=600.0)
+        cache = CatalogIndexCache(COMMUNITY, ttl=600.0)
         mock_response = MagicMock()
         mock_response.json.return_value = {"plugins": [{"id": "fresh"}]}
         mock_response.raise_for_status = MagicMock()
@@ -246,7 +247,7 @@ class TestCommunityPluginCache:
 
     async def test_cache_expired_refetches(self):
         """Cache with TTL=0 always refetches."""
-        cache = CommunityPluginCache(ttl=0)
+        cache = CatalogIndexCache(COMMUNITY, ttl=0)
         mock_response = MagicMock()
         mock_response.json.return_value = {"plugins": []}
         mock_response.raise_for_status = MagicMock()
@@ -264,7 +265,7 @@ class TestCommunityPluginCache:
 
     async def test_fetch_failure_returns_error(self):
         """Network error returns stale data + error string."""
-        cache = CommunityPluginCache(ttl=600.0)
+        cache = CatalogIndexCache(COMMUNITY, ttl=600.0)
 
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(side_effect=httpx.ConnectError("no network"))

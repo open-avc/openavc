@@ -16,16 +16,23 @@ Plugins extend OpenAVC with system-wide integrations, control surfaces, sensors,
 
 ## Installing Plugins
 
-### From the Community Repository
+### From a Plugin Catalog
 
 1. Open the **Plugins** view in the Programmer IDE sidebar
 2. Click the **Browse** tab
 3. Find the plugin you want (use search or filter by category)
 4. Click **Install**
 
+Browse lists the plugins of two catalogs. When both have plugins to show, each catalog's plugins are listed under its name:
+
+| Catalog | What It Contains |
+|---------|-----------------|
+| Community | Open-source plugins from the OpenAVC community library |
+| OpenAVC | Plugins published by OpenAVC |
+
 The plugin is downloaded and saved to `plugin_repo/`. It appears in the Installed tab as disabled. A plugin that needs a newer OpenAVC shows **Needs OpenAVC v&lt;version&gt;** over a greyed **Install**: update OpenAVC, then install it. A refused update leaves the installed version in place.
 
-Installs come from the official plugin repository and nowhere else. A plugin installs as a directory, and every file is checked against the SHA-256 the repository publishes for it before being written: a file that doesn't match, one the repository doesn't publish, and one it publishes that never arrives all stop the install, leaving nothing behind. A plugin runs inside the server with the capabilities it declares, so read what those are before enabling one — see the [network and security guide](it-network-guide.md) for what the check does and does not prove.
+Installs come from these two catalogs and nowhere else. A plugin installs as a directory, and every file is checked against the SHA-256 its own catalog publishes for it before being written: a file that doesn't match, one the catalog doesn't publish, and one it publishes that never arrives all stop the install, leaving nothing behind. A plugin runs inside the server with the capabilities it declares, so read what those are before enabling one — see the [network and security guide](it-network-guide.md) for what the check does and does not prove.
 
 ### Category Filters
 
@@ -118,7 +125,7 @@ When you open a project that uses a plugin you don't have installed, the plugin 
 > **Plugin Required.** This project uses "MQTT Bridge" which is not installed.
 
 Two options:
-- **Install from Community.** Opens the Browse tab to find and install the plugin.
+- **Browse Plugins.** Opens the Browse tab to find and install the plugin.
 - **Remove Plugin Config.** Removes the plugin reference from the project.
 
 After installing a missing plugin, click **Activate** to start it without restarting the server.
@@ -178,11 +185,13 @@ For audio/video routing plugins (Dante, NDI). Shows a grid of inputs (columns) a
 
 ## Updating Plugins
 
-When the community repository has a newer version of an installed plugin, its row in the **Installed** tab shows **Update to v&lt;version&gt;**, the top of the list counts the updates available, and the plugin's page shows the installed and available versions with an **Update** button. The plugin's card in the **Browse** tab shows **Update** too. A newer version that needs a later release of OpenAVC shows **Needs OpenAVC v&lt;version&gt;** instead of the button.
+When a plugin's catalog has a newer version of it, its row in the **Installed** tab shows **Update to v&lt;version&gt;**, the top of the list counts the updates available, and the plugin's page shows the installed and available versions with an **Update** button. The plugin's card in the **Browse** tab shows **Update** too. A newer version that needs a later release of OpenAVC shows **Needs OpenAVC v&lt;version&gt;** instead of the button.
 
 Updating keeps the plugin's settings. A running plugin is stopped, updated and started again. If the new version cannot be installed or does not load, the previous version is put back.
 
-For a few minutes after a plugin is updated in the repository, GitHub can serve the new files alongside the previous list of hashes, or the other way around. OpenAVC checks a download that doesn't match against a fresh copy of the list before refusing it. If they still disagree, the update is refused with "This plugin was updated a few minutes ago and cannot be installed yet. Try again in five minutes." The refresh button at the top of the Plugins view fetches the repository's list from GitHub again.
+A plugin is updated only from the catalog it was installed from, which its page names beside the version. A plugin with the same ID in the other catalog is a different plugin: its card in **Browse** reads **A different plugin with this ID is installed** and offers no Install or Update. To change to it, uninstall the installed one first.
+
+For a few minutes after a plugin is updated in its catalog, GitHub can serve the new files alongside the previous list of hashes, or the other way around. OpenAVC checks a download that doesn't match against a fresh copy of the list before refusing it. If they still disagree, the update is refused with "This plugin was updated a few minutes ago and cannot be installed yet. Try again in five minutes." The refresh button at the top of the Plugins view fetches each catalog's list from GitHub again.
 
 ## Uninstalling Plugins
 
@@ -193,7 +202,7 @@ Disable the plugin first: a plugin that is enabled in the project is not uninsta
 
 A plugin that includes drivers takes them with it. It is not uninstalled while a device in the project uses one of them: open each device and choose another driver, or delete the device, first.
 
-A plugin that came with the system shows **Part of this system** in place of Uninstall. It stays installed, is not updated from the community catalog, and keeps its settings when you load a project that does not include it. Disable it to stop it. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
+A plugin that came with the system shows **Part of this system** in place of Uninstall. It stays installed, is updated only from the catalog it came from, and keeps its settings when you load a project that does not include it. Disable it to stop it. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
 
 ---
 
@@ -201,8 +210,8 @@ A plugin that came with the system shows **Part of this system** in place of Uni
 
 Plugins are tracked in the project file just like drivers. When you export a project, installed plugins are bundled in the export. When you import a project on another machine:
 
-- Bundled plugins are installed automatically, with the drivers they include. A project with a device on a plugin's driver bundles that plugin
-- Plugins not bundled show as "Missing" with an option to install from the community repository
+- Bundled plugins are installed automatically, with the drivers they include. A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
+- Plugins not bundled show as "Missing" with a button that opens the Browse tab
 - Platform-incompatible plugins show a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64")
 - A plugin's logins stay on the system they were entered on. An export carries them only when **Include logins** is ticked, sealed with a passphrase; imported without them, each plugin shows "Not saved on this system" in its settings until the login is entered again
 

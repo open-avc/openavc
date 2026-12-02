@@ -116,6 +116,29 @@ def _as_sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
+async def _address_in_the_catalogs(plugin_id: str) -> tuple[str, str]:
+    """``(file_url, "")`` for the one catalog entry with this id, or
+    ``("", why)`` when there is none to install without being told which: two
+    catalogs list the id, none does, or they could not be fetched."""
+    from openavc.core.plugin_browse import browse_catalogs
+
+    listing = await browse_catalogs()
+    matches = [
+        p for p in listing["plugins"] if p.get("id") == plugin_id and p.get("file_url")
+    ]
+    if len(matches) == 1:
+        return matches[0]["file_url"], ""
+    if matches:
+        named = " and ".join(f"the {p['catalog_name']} catalog" for p in matches)
+        return "", (
+            f"Plugin '{plugin_id}' is in {named}. Pass the file_url of the "
+            "one to install, from browse_community_plugins."
+        )
+    if listing["error"]:
+        return "", f"Could not fetch the plugin catalogs: {listing['error']}"
+    return "", f"Plugin '{plugin_id}' not found in the plugin catalogs"
+
+
 class PluginToolsMixin:
     """Plugin listing, install/uninstall, enable/disable, and config tools."""
 
@@ -126,32 +149,25 @@ class PluginToolsMixin:
         return engine.plugin_loader.list_plugins(for_cloud=True)
 
     async def _browse_community_plugins(self, input: dict) -> Any:
-        from openavc.core.plugin_installer import get_community_plugins
+        """Every plugin catalog's plugins, each naming its catalog and the
+        ``file_url`` an install of it takes (the tool keeps its first name)."""
+        from openavc.core.plugin_browse import browse_catalogs
 
-        plugins, error = await get_community_plugins()
-        return {"plugins": plugins, "error": error}
+        return await browse_catalogs()
 
     async def _install_plugin(self, input: dict) -> Any:
-        from openavc.core.plugin_installer import (
-            COMMUNITY_REPO_URL,
-            get_community_plugins,
-            install_plugin,
-        )
+        from openavc.core.plugin_installer import install_plugin
 
         plugin_id = input.get("plugin_id", "")
         file_url = input.get("file_url", "")
         if not plugin_id:
             return {"error": "plugin_id is required"}
 
-        # Auto-resolve URL from community index if not provided
+        # No address given: the one catalog entry with this id.
         if not file_url:
-            plugins, error = await get_community_plugins()
-            if error:
-                return {"error": f"Could not fetch community index: {error}"}
-            match = next((p for p in plugins if p.get("id") == plugin_id), None)
-            if not match or not match.get("file"):
-                return {"error": f"Plugin '{plugin_id}' not found in community index"}
-            file_url = f"{COMMUNITY_REPO_URL}/{match['file']}"
+            file_url, problem = await _address_in_the_catalogs(plugin_id)
+            if problem:
+                return {"error": problem}
 
         try:
             result = await install_plugin(plugin_id, file_url)

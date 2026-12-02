@@ -1,13 +1,13 @@
 /**
  * Plugin store — manages plugin list, status, configuration, extensions,
- * and community browse/install.
+ * and catalog browse/install.
  *
  * Fetches from /api/plugins endpoints. Plugin state updates flow
  * through the normal connectionStore (state.update WS messages).
  */
 import { create } from "zustand";
 import type { PluginInfo } from "../api/types";
-import type { PluginExtension, CommunityPlugin, InstalledPlugin } from "../api/restClient";
+import type { PluginExtension, CatalogPlugin, InstalledPlugin, PluginCatalog } from "../api/restClient";
 import * as api from "../api/restClient";
 import { parseApiError } from "../api/errors";
 import { useProjectStore } from "./projectStore";
@@ -54,19 +54,40 @@ interface PluginStore {
   removeConfig: (pluginId: string) => Promise<void>;
   updatePluginStatus: (pluginId: string, status: string) => void;
 
-  // ── Community Browse ──
-  communityPlugins: CommunityPlugin[];
+  // ── Catalog Browse ──
+  /** Every catalog's plugins, in the catalogs' order. */
+  catalogPlugins: CatalogPlugin[];
+  /** The plugin catalogs, each with why it could not be fetched, if so. */
+  catalogs: PluginCatalog[];
   installedPlugins: InstalledPlugin[];
-  communityLoading: boolean;
-  communityError: string | null;
+  catalogsLoading: boolean;
+  catalogsError: string | null;
   installingIds: Set<string>;
 
-  /** `refresh` fetches the catalog now instead of the server's cached copy. */
-  loadCommunity: (refresh?: boolean) => Promise<void>;
+  /** `refresh` fetches the catalogs now instead of the server's cached copies. */
+  loadCatalogs: (refresh?: boolean) => Promise<void>;
   loadInstalled: () => Promise<void>;
-  installCommunityPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+  installCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
   uninstallPlugin: (pluginId: string, options?: { removeData?: boolean }) => Promise<void>;
-  updateCommunityPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+  updateCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+}
+
+/** Why an update did not take, as the screen says it; null when it did. */
+function updateFailure(
+  pluginId: string,
+  result: { status: string; error?: string; rolled_back?: boolean },
+): string | null {
+  if (result.status === "update_failed") {
+    // The reinstall failed and the previous version was restored.
+    const base = result.error || `Plugin '${pluginId}' could not be updated.`;
+    return result.rolled_back
+      ? `${base.replace(/\.?$/, ".")} The previous version is still installed.`
+      : base;
+  }
+  if (result.status === "load_failed") {
+    return result.error || `Plugin '${pluginId}' updated but failed to load`;
+  }
+  return null;
 }
 
 const EMPTY_EXTENSIONS: PluginExtensions = {
@@ -196,28 +217,30 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     }));
   },
 
-  // ── Community Browse ──
-  communityPlugins: [],
+  // ── Catalog Browse ──
+  catalogPlugins: [],
+  catalogs: [],
   installedPlugins: [],
-  communityLoading: false,
-  communityError: null,
+  catalogsLoading: false,
+  catalogsError: null,
   installingIds: new Set(),
 
-  loadCommunity: async (refresh) => {
-    set({ communityLoading: true, communityError: null });
+  loadCatalogs: async (refresh) => {
+    set({ catalogsLoading: true, catalogsError: null });
     try {
-      const [community, installed] = await Promise.all([
-        api.browseCommunityPlugins(refresh),
+      const [browse, installed] = await Promise.all([
+        api.browsePluginCatalogs(refresh),
         api.listInstalledPlugins(),
       ]);
       set({
-        communityPlugins: community.plugins,
+        catalogPlugins: browse.plugins,
+        catalogs: browse.catalogs ?? [],
         installedPlugins: installed.plugins,
-        communityLoading: false,
-        communityError: community.error,
+        catalogsLoading: false,
+        catalogsError: browse.error,
       });
     } catch (e) {
-      set({ communityError: parseApiError(e), communityLoading: false });
+      set({ catalogsError: parseApiError(e), catalogsLoading: false });
     }
   },
 
@@ -230,7 +253,7 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     }
   },
 
-  installCommunityPlugin: async (pluginId, fileUrl) => {
+  installCatalogPlugin: async (pluginId, fileUrl) => {
     set((s) => ({ installingIds: new Set(s.installingIds).add(pluginId) }));
     try {
       const result = await api.installPlugin(pluginId, fileUrl);
@@ -260,7 +283,7 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     }
   },
 
-  updateCommunityPlugin: async (pluginId, fileUrl) => {
+  updateCatalogPlugin: async (pluginId, fileUrl) => {
     // One update per plugin at a time, whichever screen asked.
     if (get().installingIds.has(pluginId)) {
       throw new Error("This plugin is already being updated.");
@@ -269,18 +292,8 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     try {
       const result = await api.updatePlugin(pluginId, fileUrl);
       await Promise.all([get().load(), get().loadInstalled()]);
-      if (result.status === "update_failed") {
-        // The reinstall failed and the previous version was restored.
-        const base = result.error || `Plugin '${pluginId}' could not be updated.`;
-        throw new Error(
-          result.rolled_back
-            ? `${base.replace(/\.?$/, ".")} The previous version is still installed.`
-            : base,
-        );
-      }
-      if (result.status === "load_failed") {
-        throw new Error(result.error || `Plugin '${pluginId}' updated but failed to load`);
-      }
+      const failure = updateFailure(pluginId, result);
+      if (failure) throw new Error(failure);
     } finally {
       set((s) => {
         const next = new Set(s.installingIds);

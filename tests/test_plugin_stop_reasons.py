@@ -28,6 +28,7 @@ from openavc.api import plugins as plugin_routes
 from openavc.api import rest
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core import plugin_installer, plugin_loader, project_changes
+from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_loader import register_plugin_class
 from openavc.core.plugin_stop import STOP_REASONS, call_stop
 from openavc.core.plugin_test_harness import PluginTestHarness
@@ -247,8 +248,11 @@ async def test_a_settings_save_that_restarts_it_is_settings(engine, client):
     assert _AcmeWidget.stops == ["settings"]
 
 
-async def test_an_update_is_update(engine, client, monkeypatch):
+async def test_an_update_is_update(engine, client, tmp_path, monkeypatch):
     await _running(engine)
+    repo = tmp_path / "plugin_repo"
+    (repo / PLUGIN_ID).mkdir(parents=True)
+    monkeypatch.setattr(plugin_installer, "PLUGIN_REPO_DIR", repo)
 
     async def updated(plugin_id, file_url):
         return {"status": "installed", "plugin_id": plugin_id}
@@ -256,7 +260,7 @@ async def test_an_update_is_update(engine, client, monkeypatch):
     monkeypatch.setattr(plugin_installer, "update_plugin", updated)
 
     reply = await client.post(
-        f"/api/plugins/{PLUGIN_ID}/update", json={"file_url": "https://example.invalid/acme.zip"},
+        f"/api/plugins/{PLUGIN_ID}/update", json={"file_url": COMMUNITY.file_url("acme.zip")},
     )
 
     assert reply.status_code == 200, reply.text

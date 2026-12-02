@@ -12,14 +12,15 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../store/pluginStore", () => {
   const state = {
-    get communityPlugins() { return mocks.plugins; },
+    get catalogPlugins() { return mocks.plugins; },
+    catalogs: [{ id: "community", name: "Community", description: "", error: null }],
     installedPlugins: [],
-    communityLoading: false,
-    communityError: null,
+    catalogsLoading: false,
+    catalogsError: null,
     installingIds: new Set<string>(),
-    loadCommunity: vi.fn(),
-    installCommunityPlugin: mocks.install,
-    updateCommunityPlugin: vi.fn(),
+    loadCatalogs: vi.fn(),
+    installCatalogPlugin: mocks.install,
+    updateCatalogPlugin: vi.fn(),
     uninstallPlugin: vi.fn(),
   };
   return { usePluginStore: (selector: (s: unknown) => unknown) => selector(state) };
@@ -30,7 +31,9 @@ import { useConnectionStore } from "../../store/connectionStore";
 
 function plugin(id: string, minOpenavc: string) {
   return {
-    id, name: `Acme ${id}`, file: `${id}/plugin.py`, format: "python", category: "utility",
+    id, name: `Acme ${id}`, catalog: "community", catalog_name: "Community",
+    file: `${id}/plugin.py`, file_url: `https://catalog.acme.test/${id}/plugin.py`,
+    format: "python", category: "utility",
     version: "1.0.0", author: "Acme", license: "MIT", platforms: ["all"], capabilities: [],
     verified: true, description: "An Acme plugin.", min_openavc_version: minOpenavc,
   };

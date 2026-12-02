@@ -6,8 +6,9 @@ the list is installed with the system and stays with it:
 
 - no door uninstalls it (``plugin_installer.uninstall_refusal`` answers
   ``CANNOT_UNINSTALL``, and the Programmer offers no Uninstall);
-- the community catalog neither installs over it nor updates it
-  (``refuse_from_catalog``);
+- no catalog installs over it (``refuse_catalog_install``), and only the
+  catalog it was installed from updates it (core/plugin_catalogs.py,
+  ``for_update``);
 - a project that replaces the running one without listing it keeps the entry
   the running project has for it, its switch and its settings
   (``keep_entries``), so loading a project made on another system changes
@@ -32,9 +33,12 @@ KEY = "part_of_system"
 CANNOT_UNINSTALL = (
     "This plugin is part of this system and cannot be uninstalled. Disable it to stop it."
 )
-NOT_FROM_THE_CATALOG = (
+NOT_INSTALLED_FROM_A_CATALOG = (
+    "This plugin is part of this system. It is not installed from a plugin catalog."
+)
+UPDATED_FROM_ITS_OWN_CATALOG = (
     "This plugin is part of this system. "
-    "It is not installed or updated from the community plugin catalog."
+    "It is updated only from the catalog it was installed from."
 )
 LIST_IS_THE_INSTALLERS = (
     "The plugins that are part of this system are set when the system is "
@@ -43,7 +47,8 @@ LIST_IS_THE_INSTALLERS = (
 
 
 class PartOfSystemError(ValueError):
-    """A catalog install or update named a plugin that is part of the system."""
+    """A catalog install named a plugin that is part of the system, or an
+    update of one named a catalog other than its own."""
 
 
 def part_of_system() -> frozenset[str]:
@@ -60,11 +65,12 @@ def is_part_of_system(plugin_id: str) -> bool:
     return plugin_id in part_of_system()
 
 
-def refuse_from_catalog(plugin_id: str) -> None:
-    """Raise ``PartOfSystemError`` when a catalog install or update would
-    replace a plugin that is part of the system."""
+def refuse_catalog_install(plugin_id: str) -> None:
+    """Raise ``PartOfSystemError`` when a catalog install names a plugin that
+    is part of the system: whoever installed the system put it there, and a
+    catalog's plugin of the same ID never takes its place."""
     if is_part_of_system(plugin_id):
-        raise PartOfSystemError(NOT_FROM_THE_CATALOG)
+        raise PartOfSystemError(NOT_INSTALLED_FROM_A_CATALOG)
 
 
 def keep_entries(running: Any, incoming: Any) -> Any:

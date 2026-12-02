@@ -37,7 +37,7 @@ vi.mock("../api/restClient", () => ({
   })),
   getPluginConfig: vi.fn(),
   updatePluginConfig: vi.fn(async () => ({ status: "updated", applied: "hot_applied" })),
-  browseCommunityPlugins: vi.fn(async () => ({ plugins: [] })),
+  browsePluginCatalogs: vi.fn(async () => ({ plugins: [] })),
   listInstalledPlugins: vi.fn(async () => ({ plugins: [] })),
   getPluginDataInfo: vi.fn(async () => null),
 }));

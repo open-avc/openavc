@@ -12,6 +12,17 @@
  * Callers still check `status === "missing"` first, so a not-installed plugin
  * keeps its own "missing" treatment even when this also returns true.
  */
+/** The name of the catalog an installed plugin came from, when it has one. */
+export function catalogNameOf(
+  installed: { id: string; catalog_name?: string }[],
+  pluginId: string,
+): string | undefined {
+  for (const plugin of installed) {
+    if (plugin.id === pluginId) return plugin.catalog_name;
+  }
+  return undefined;
+}
+
 export function isPluginIncompatible(plugin: {
   compatible?: boolean;
   status?: string;

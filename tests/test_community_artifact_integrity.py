@@ -643,8 +643,8 @@ async def test_plugin_install_fetches_the_manifest_again_before_refusing(plugin_
 async def test_browse_plugins_refresh_fetches_the_catalog_past_the_cache():
     from openavc.api import plugins as plugin_routes
 
-    fetch = AsyncMock(return_value=([], None))
-    with patch("openavc.core.plugin_installer.get_community_plugins", fetch):
+    fetch = AsyncMock(return_value={"plugins": [], "catalogs": [], "error": None})
+    with patch("openavc.core.plugin_browse.browse_catalogs", fetch):
         await plugin_routes.browse_plugins()
         await plugin_routes.browse_plugins(refresh=True)
     assert [c.kwargs["force"] for c in fetch.await_args_list] == [False, True]

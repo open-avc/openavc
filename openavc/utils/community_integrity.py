@@ -11,8 +11,11 @@ Two controls live here, and it is worth being precise about what each one buys,
 because a control that looks like verification but isn't is worse than none.
 
 **Source pinning** (:func:`validate_catalog_url`). A URL must be https and must
-name a file on the published branch of the one official catalog repository,
-and a client that follows redirects asks the same of every hop. A hostname-only "is it GitHub?"
+name a file on the published branch of the official catalog repository the
+install belongs to, and a client that follows redirects asks the same of every
+hop. Plugins install from more than one catalog repository
+(``core/plugin_catalogs.py``); :func:`catalog_repo_of` says which one an
+address is a file of, and the install is then held to that one. A hostname-only "is it GitHub?"
 check gives false assurance: any attacker-controlled GitHub repo passes it, yet
 the code runs in-process. This is the control that stops an install being aimed
 somewhere else entirely — including by a caller that isn't a person, such as an
@@ -49,14 +52,16 @@ fetches the catalog once more before refusing; it never relaxes the check.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Awaitable, Callable, Mapping
-from urllib.parse import parse_qs, unquote, urlparse
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from urllib.parse import ParseResult, parse_qs, unquote, urlparse
 
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-# The catalog repositories. Community code may come from these and nowhere else.
+# The community catalog repositories. Community code may come from these and
+# nowhere else. (Every plugin catalog, this one among them, is in the table in
+# core/plugin_catalogs.py.)
 DRIVERS_OWNER_REPO = "open-avc/openavc-drivers"
 PLUGINS_OWNER_REPO = "open-avc/openavc-plugins"
 
@@ -102,7 +107,38 @@ def validate_catalog_url(url: str, *, owner_repo: str) -> None:
     Asked of every URL an install fetches, redirect hops included where the
     client follows them.
     """
+    catalog_repo_of(url, (owner_repo,))
+
+
+def catalog_repo_of(url: str, owner_repos: Sequence[str]) -> str:
+    """The one of ``owner_repos`` that ``url`` is a file of, by
+    :func:`validate_catalog_url`'s rule; raises when it is a file of none.
+
+    For artifacts that install from more than one catalog repository: the
+    address says which catalog a download belongs to, and the caller then
+    holds the whole install to that one.
+    """
+    named = " or ".join(owner_repos)
+    catalog = "the official catalog" if len(owner_repos) == 1 else "an official catalog"
     parsed = urlparse(url)
+    template = _host_template(parsed, url, f"{catalog} ({named})")
+    # Decode %2e%2e / %2f before the prefix and traversal checks so an encoded
+    # path can't masquerade as the catalog and then resolve elsewhere.
+    path = unquote(parsed.path)
+    if _on_catalog_ref(path, parsed.query):
+        for owner_repo in owner_repos:
+            if path.startswith(template.format(owner_repo=owner_repo)):
+                return owner_repo
+    raise CommunityArtifactError(
+        f"Community artifact URL must be a file on the {CATALOG_REF} branch "
+        f"of {catalog} ({named}); {parsed.path!r} is not"
+    )
+
+
+def _host_template(parsed: ParseResult, url: str, catalogs: str) -> str:
+    """The path every catalog file on ``parsed``'s host starts with, as a
+    template of the repository; raises unless the URL is https to a catalog
+    host on its default port. ``catalogs`` names the catalogs in the refusal."""
     if parsed.scheme != "https":
         raise CommunityArtifactError(
             f"Community artifact URL must use https, got: {parsed.scheme or url!r}"
@@ -114,23 +150,17 @@ def validate_catalog_url(url: str, *, owner_repo: str) -> None:
         port = -1
     if template is None or port is not None:
         raise CommunityArtifactError(
-            f"Community artifact URL must come from the official catalog "
-            f"({owner_repo}); host {parsed.netloc or url!r} is not allowed"
+            f"Community artifact URL must come from {catalogs}; "
+            f"host {parsed.netloc or url!r} is not allowed"
         )
-    # Decode %2e%2e / %2f before the prefix and traversal checks so an encoded
-    # path can't masquerade as the catalog and then resolve elsewhere.
-    path = unquote(parsed.path)
-    prefix = template.format(owner_repo=owner_repo)
-    refs = parse_qs(parsed.query).get("ref", [CATALOG_REF])
-    if (
-        not path.startswith(prefix)
-        or ".." in path.split("/")
-        or refs != [CATALOG_REF]
-    ):
-        raise CommunityArtifactError(
-            f"Community artifact URL must be a file on the {CATALOG_REF} branch "
-            f"of the official catalog ({owner_repo}); {parsed.path!r} is not"
-        )
+    return template
+
+
+def _on_catalog_ref(path: str, query: str) -> bool:
+    """Whether a decoded path and its query name the catalog's own branch and
+    walk nowhere else."""
+    refs = parse_qs(query).get("ref", [CATALOG_REF])
+    return ".." not in path.split("/") and refs == [CATALOG_REF]
 
 
 def catalog_relpath(url: str, *, owner_repo: str) -> str | None:

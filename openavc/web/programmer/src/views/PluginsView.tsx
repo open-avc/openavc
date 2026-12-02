@@ -14,8 +14,9 @@ import { PresentManagementPanel } from "../components/present/PresentManagementP
 import { CollapsibleSection } from "../components/driver-builder/CollapsibleSection";
 import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { PluginAbout } from "../components/plugins/PluginAbout";
+import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
-import { isPluginIncompatible } from "./pluginsView.helpers";
+import { catalogNameOf, isPluginIncompatible } from "./pluginsView.helpers";
 import { useConnectionStore } from "../store/connectionStore";
 import {
   installableCount,
@@ -186,8 +187,7 @@ function PluginListItem({
 
 // ──── Missing Plugin Banner ────
 
-function MissingPluginBanner({ plugin }: { plugin: PluginInfo }) {
-  const navigateTo = useNavigationStore((s) => s.navigateTo);
+function MissingPluginBanner({ plugin, onBrowse }: { plugin: PluginInfo; onBrowse: () => void }) {
   const removeConfig = usePluginStore((s) => s.removeConfig);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const isMissing = plugin.status === "missing";
@@ -226,7 +226,7 @@ function MissingPluginBanner({ plugin }: { plugin: PluginInfo }) {
       {isMissing && !confirmRemove && (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
           <button
-            onClick={() => navigateTo("plugins")}
+            onClick={onBrowse}
             style={{
               padding: "var(--space-xs) var(--space-md)",
               borderRadius: "var(--border-radius)",
@@ -236,7 +236,7 @@ function MissingPluginBanner({ plugin }: { plugin: PluginInfo }) {
               fontWeight: 500,
             }}
           >
-            Install from Community
+            Browse Plugins
           </button>
           <button
             onClick={() => setConfirmRemove(true)}
@@ -292,19 +292,25 @@ function MissingPluginBanner({ plugin }: { plugin: PluginInfo }) {
 
 function PluginDetail({
   plugin,
+  catalogName,
   update,
   updating,
   updateError,
   onUpdate,
   onDismissUpdateError,
+  onBrowse,
 }: {
   plugin: PluginInfo;
-  /** A newer catalog version of this plugin, when there is one. */
+  /** The name of the catalog the plugin was installed from, when it has one. */
+  catalogName?: string;
+  /** A newer version of this plugin in its catalog, when there is one. */
   update?: CatalogUpdate;
   updating: boolean;
   updateError: string | null;
   onUpdate: (update: CatalogUpdate) => void;
   onDismissUpdateError: () => void;
+  /** Opens the Browse tab, where a missing plugin is found and installed. */
+  onBrowse: () => void;
 }) {
   const enablePlugin = usePluginStore((s) => s.enablePlugin);
   const disablePlugin = usePluginStore((s) => s.disablePlugin);
@@ -406,13 +412,6 @@ function PluginDetail({
     (v) => v.plugin_id === plugin.plugin_id && v.renderer === "surface"
   );
 
-  const categoryLabels: Record<string, string> = {
-    control_surface: "Control Surface",
-    integration: "Integration",
-    sensor: "Sensor",
-    utility: "Utility",
-  };
-
   return (
     <div
       style={{
@@ -422,7 +421,7 @@ function PluginDetail({
       }}
     >
       {/* Banner for missing/incompatible */}
-      <MissingPluginBanner plugin={info} />
+      <MissingPluginBanner plugin={info} onBrowse={onBrowse} />
 
       {/* Header */}
       <div
@@ -437,11 +436,7 @@ function PluginDetail({
           <h2 style={{ fontSize: "var(--font-size-xl)", fontWeight: 600, marginBottom: "var(--space-xs)" }}>
             {info.name}
           </h2>
-          <div style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
-            {info.version && `v${info.version}`}
-            {info.author && ` by ${info.author}`}
-            {info.category && ` · ${categoryLabels[info.category] ?? info.category}`}
-          </div>
+          <PluginSubtitle info={info} catalogName={catalogName} />
           <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
             <code style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
               {plugin.plugin_id}
@@ -783,8 +778,8 @@ export function PluginsView() {
   const selectedId = usePluginStore((s) => s.selectedId);
   const setSelectedId = usePluginStore((s) => s.setSelectedId);
   const load = usePluginStore((s) => s.load);
-  const loadCommunity = usePluginStore((s) => s.loadCommunity);
-  const communityPlugins = usePluginStore((s) => s.communityPlugins);
+  const loadCatalogs = usePluginStore((s) => s.loadCatalogs);
+  const catalogPlugins = usePluginStore((s) => s.catalogPlugins);
   const installedPlugins = usePluginStore((s) => s.installedPlugins);
   const installingIds = usePluginStore((s) => s.installingIds);
   const runningVersion = useConnectionStore(
@@ -795,17 +790,17 @@ export function PluginsView() {
   const [tab, setTab] = useState<"installed" | "browse">("installed");
   const [updateErrors, setUpdateErrors] = useState<Record<string, string>>({});
 
-  // Load on mount + consume focus. The catalog too, for which installed
-  // plugins have a newer version; offline it comes back empty and no update
+  // Load on mount + consume focus. The catalogs too, for which installed
+  // plugins have a newer version; offline they come back empty and no update
   // is shown.
   useEffect(() => {
     load();
-    loadCommunity();
+    loadCatalogs();
     const focus = useNavigationStore.getState().consumeFocus();
     if (focus?.type === "plugin" && focus.id) {
       setSelectedId(focus.id);
     }
-  }, [load, loadCommunity, setSelectedId]);
+  }, [load, loadCatalogs, setSelectedId]);
 
   const filtered = plugins.filter(
     (p) =>
@@ -818,7 +813,7 @@ export function PluginsView() {
   // Only for a plugin in this list that is installed and can run here: a
   // missing plugin has nothing to update, and a newer version does not change
   // which platforms a plugin supports.
-  const allUpdates = pluginUpdates(installedPlugins, communityPlugins, runningVersion);
+  const allUpdates = pluginUpdates(installedPlugins, catalogPlugins, runningVersion);
   const updates = new Map(
     plugins
       .filter((p) => p.status !== "missing" && !isPluginIncompatible(p) && allUpdates.has(p.plugin_id))
@@ -835,7 +830,7 @@ export function PluginsView() {
       return next;
     });
     try {
-      await usePluginStore.getState().updateCommunityPlugin(update.id, update.fileUrl);
+      await usePluginStore.getState().updateCatalogPlugin(update.id, update.fileUrl);
     } catch (e) {
       setUpdateErrors((prev) => ({ ...prev, [update.id]: parseApiError(e) }));
     }
@@ -876,9 +871,9 @@ export function PluginsView() {
           <button
             onClick={() => {
               load();
-              // The catalog now, not the server's cached copy, so a plugin
+              // The catalogs now, not the server's cached copies, so a plugin
               // updated in the last few minutes shows its new version.
-              loadCommunity(true);
+              loadCatalogs(true);
             }}
             style={{
               display: "flex",
@@ -994,10 +989,12 @@ export function PluginsView() {
           <PluginDetail
             key={selected.plugin_id}
             plugin={selected}
+            catalogName={catalogNameOf(installedPlugins, selected.plugin_id)}
             update={updates.get(selected.plugin_id)}
             updating={installingIds.has(selected.plugin_id)}
             updateError={updateErrors[selected.plugin_id] ?? null}
             onUpdate={handleUpdate}
+            onBrowse={() => setTab("browse")}
             onDismissUpdateError={() =>
               setUpdateErrors((prev) => {
                 const next = { ...prev };
