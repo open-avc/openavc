@@ -242,6 +242,20 @@ async def test_ws_connect_is_told_how_long_a_queued_macro_start_may_wait(engine_
     assert ui_msg["macro_queue_max_wait_seconds"] == macro_engine._QUEUE_MAX_WAIT_SECONDS
 
 
+async def test_ws_connect_is_told_which_panel_code_the_server_serves(engine_and_client):
+    """A panel page outlives a restart, so the server names the panel code it
+    serves to every panel that connects; one that hears another name than its
+    own loads its page again rather than draw the project with old code."""
+    from openavc.core.panel_code import panel_code
+
+    _, client = engine_and_client
+    with client.websocket_connect("/ws?client=panel") as websocket:
+        websocket.receive_json()  # state.snapshot
+        ui_msg = websocket.receive_json()
+    assert ui_msg["type"] == "ui.definition"
+    assert ui_msg["panel_code"] == panel_code() != ""
+
+
 # ---------------------------------------------------------------------------
 # Button press → state change
 # ---------------------------------------------------------------------------

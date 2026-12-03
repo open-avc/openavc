@@ -306,6 +306,7 @@ SCENARIOS = [
     "reconnect_backs_off_counts_its_attempts_and_starts_over",
     "reconnect_a_server_not_ready_keeps_the_panel_down",
     "reconnect_a_failed_start_shows_the_servers_page",
+    "panel_code_another_loads_the_page_again",
     "access_requests_ask_the_server_not_a_cache",
     "access_a_4013_or_4014_close_says_why_and_offers_try_again",
     "access_a_check_in_with_no_usable_answer_is_null",

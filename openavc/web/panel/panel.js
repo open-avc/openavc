@@ -9,6 +9,7 @@ import { NOT_APPROVED_CLOSE, PanelAccess, inRemoteSession } from './modules/acce
 import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/person_here.js';
 import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS, afterNotReady } from './modules/not_ready.js';
+import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import {
     applyStyle, clearStateColours, dropFadedBackground, updateImageTint,
@@ -202,6 +203,8 @@ class PanelApp {
         // The macro runs in flight and which of them this panel started
         // (modules/macro_runs.js).
         this.macroRuns = new MacroRuns(this._macroRunsHost());
+        // Which panel code the server serves (modules/panel_code.js).
+        this._panelCode = new PanelCode();
         this.reconnectDelay = 1000;
         this.maxReconnectDelay = 30000; // matches the backoff cap used in onclose
         this.reconnectAttempts = 0;
@@ -630,6 +633,11 @@ class PanelApp {
         location.reload();
     }
 
+    /** Load this page again, to run the panel code the server now serves. */
+    loadServedCode() {
+        location.reload();
+    }
+
     /** Somebody touching or typing on a panel opened through Remote Access
      *  says so to the session (modules/person_here.js). The Builder's canvas
      *  and Preview hand it to the Programmer that frames them, which says it
@@ -778,6 +786,12 @@ class PanelApp {
      * control's press reaches, which only the server can work out
      * (`ui/action_devices.py`), and, like every panel, how long a queued
      * macro start may wait (`macroRuns.takeServed`).
+     *
+     * A server that now serves other panel code than this page runs (an
+     * update, then the socket coming back) gets the page loaded again rather
+     * than its project drawn by code that may not know it
+     * (modules/panel_code.js). Not the Builder's frame: the Programmer around
+     * it is as old, and draws its own definition.
      */
     _takeDefinition(msg) {
         this.macroRuns.takeServed(msg);
@@ -786,6 +800,10 @@ class PanelApp {
                 this.availability.takeServed(msg.ui);
                 this.availability.markActions();
             }
+            return;
+        }
+        if (this._panelCode.isAnother(msg.panel_code)) {
+            this.loadServedCode();
             return;
         }
         this.uiDef = msg.ui;

@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import re as _re
+import shutil
 import subprocess
 import sys
 import time
@@ -299,10 +300,23 @@ def test_loading_and_driving_the_panel_asks_for_nothing_that_is_not_there(
 # A start that failed is shown on the glass by the server's own page
 # ---------------------------------------------------------------------------
 
-def _start_on_its_port(handle, log_path: Path, project: Path | None = None) -> subprocess.Popen:
+#: A server whose panel files are another folder's: the folder is put in
+#: place of the package's own before the server's module is loaded.
+_SERVE_PANEL_FROM = (
+    "import runpy, sys; from pathlib import Path; import openavc.system_config as c; "
+    "c.WEB_PANEL_DIR = Path(sys.argv[1]); sys.argv = sys.argv[:1]; "
+    "runpy.run_module('openavc.main', run_name='__main__')"
+)
+
+
+def _start_on_its_port(
+    handle, log_path: Path, project: Path | None = None, panel_dir: Path | None = None,
+) -> subprocess.Popen:
     """Another server process for ``handle``'s data folder and project (or
     ``project``), on the same port, the way the computer's service manager
-    starts the next one after a stop. Nothing starts it again when it ends."""
+    starts the next one after a stop. Nothing starts it again when it ends.
+    ``panel_dir`` is a folder it serves at /panel instead of the package's
+    own, which is how a test stands in for the next release's panel."""
     env = {
         **os.environ,
         "OPENAVC_PORT": str(urlparse(handle.base_url).port),
@@ -316,9 +330,10 @@ def _start_on_its_port(handle, log_path: Path, project: Path | None = None) -> s
     }
     for managed in ("OPENAVC_SERVICE_MANAGED", "INVOCATION_ID"):
         env.pop(managed, None)
+    command = ["-m", "openavc.main"] if panel_dir is None else ["-c", _SERVE_PANEL_FROM, str(panel_dir)]
     with open(log_path, "wb") as log:
         return subprocess.Popen(
-            [sys.executable, "-m", "openavc.main"],
+            [sys.executable, *command],
             cwd=str(e2e_conftest.OPENAVC_ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
         )
 
@@ -364,6 +379,65 @@ def test_a_failed_start_shows_its_reason_on_the_panel_then_the_room_again(served
         expect(page.locator("#offline-overlay")).not_to_have_class(_re.compile(r"\bvisible\b"))
     finally:
         _stop(fixed)
+
+
+# ---------------------------------------------------------------------------
+# A panel left open through an update runs the panel the update brought
+# ---------------------------------------------------------------------------
+
+def _came_back(page: Page, served_panel) -> None:
+    """The panel is connected again and drawing the room."""
+    served_panel.element("btn_laptop").wait_for(state="visible", timeout=30_000)
+    expect(page.locator("#offline-overlay")).not_to_have_class(_re.compile(r"\bvisible\b"), timeout=30_000)
+
+
+def test_a_panel_left_open_runs_the_panel_code_the_server_now_serves(served_panel, tmp_path) -> None:
+    """A wall panel is never reopened: its socket comes back by itself after
+    a restart, and after an update the page would draw the updated server's
+    project with the code it loaded before, so a kind of control the update
+    added was a blank space there. The server names the panel code it serves,
+    and a page that reconnects to another name loads itself again.
+
+    The server is stopped and started on its port twice. With the same panel
+    files the page stays as it is. With a copy of them that marks the page it
+    runs in, the page is loaded again by itself, runs the copy, and stays."""
+    page = served_panel.page
+    handle = served_panel.handle
+    root = handle.project_path.parent
+    newer = tmp_path / "panel-after-the-update"
+    shutil.copytree(e2e_conftest.OPENAVC_ROOT / "openavc" / "web" / "panel", newer)
+    with open(newer / "panel.js", "a", encoding="utf-8") as panel_js:
+        panel_js.write("\ndocument.documentElement.dataset.afterTheUpdate = 'yes';\n")
+
+    page.evaluate("() => { window.__sameDocument = true; }")
+    offline = page.locator("#offline-overlay")
+
+    _stop(handle.process)
+    expect(offline).to_have_class(_re.compile(r"\bvisible\b"), timeout=30_000)
+    same = _start_on_its_port(handle, root / "server-same-panel.log")
+    try:
+        _came_back(page, served_panel)
+        assert page.evaluate("() => window.__sameDocument === true"), (
+            "the same panel code loaded the page again"
+        )
+    finally:
+        _stop(same)
+
+    expect(offline).to_have_class(_re.compile(r"\bvisible\b"), timeout=30_000)
+    updated = _start_on_its_port(handle, root / "server-updated-panel.log", panel_dir=newer)
+    try:
+        expect(page.locator("html")).to_have_attribute("data-after-the-update", "yes", timeout=45_000)
+        assert page.evaluate("() => window.__sameDocument === undefined"), "the page was not loaded again"
+        _came_back(page, served_panel)
+        # The page it loaded took the server's name as its own: it stays.
+        page.evaluate("() => { window.__sameDocument = true; }")
+        page.wait_for_timeout(3_000)
+        assert page.evaluate("() => window.__sameDocument === true"), "the page went on loading itself"
+        served_panel.element("btn_laptop").click()
+        _eventually(lambda: served_panel.state("var.last_press") == "laptop",
+                    "a press on the page loaded again never reached the server")
+    finally:
+        _stop(updated)
 
 
 # ---------------------------------------------------------------------------

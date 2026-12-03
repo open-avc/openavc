@@ -44,6 +44,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.help_requests import HelpRequests
 from openavc.core.learned_config import LearnedConfig
 from openavc.core.macro_engine import _QUEUE_MAX_WAIT_SECONDS, MacroEngine
+from openavc.core.panel_code import panel_code
 from openavc.core.pending_queue import ProjectQueue
 from openavc.core.panel_devices import (
     ACCESS_APPROVED,
@@ -327,14 +328,18 @@ class Engine(
     def panel_definition_frame(self) -> dict[str, Any]:
         """THE ``ui.definition`` frame, sent to a client as it connects and to
         every panel when what it carries changes: the UI as a renderer receives
-        it (``panel_ui``), and the longest a macro start queued behind a running
-        run waits before it is dropped. A panel holds a press as its own until
-        the press's run starts and ends, and lets a start that never comes go
-        after that wait, read from here rather than kept as its own number."""
+        it (``panel_ui``), the longest a macro start queued behind a running
+        run waits before it is dropped, and which panel code this server
+        serves. A panel holds a press as its own until the press's run starts
+        and ends, and lets a start that never comes go after that wait, read
+        from here rather than kept as its own number. A panel that reconnects
+        to other panel code than it runs loads its page again
+        (``core/panel_code.py``)."""
         return {
             "type": "ui.definition",
             "ui": self.panel_ui(),
             "macro_queue_max_wait_seconds": _QUEUE_MAX_WAIT_SECONDS,
+            "panel_code": panel_code(),
         }
 
     def panel_ui(self) -> dict[str, Any]:

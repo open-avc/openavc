@@ -5683,6 +5683,61 @@ const tests = {
         }
     },
 
+    // A panel page outlives a restart: its socket comes back by itself, and
+    // after an update the page would draw the new server's project with the
+    // code it loaded before. The server names the panel code it serves in
+    // every ui.definition. The first name a page hears is its own; another
+    // one later loads the page again, once, and the project that came with
+    // it is not drawn by the old code. The same name, no name (an older
+    // server) and the Builder's own frame load nothing.
+    async panel_code_another_loads_the_page_again() {
+        const definition = (code, label) => ({
+            type: 'ui.definition',
+            ui: { pages: [{ id: 'main', elements: [{ id: 'title', type: 'label', text: label }] }] },
+            ...(code === undefined ? {} : { panel_code: code }),
+        });
+        const made = (setUp = () => {}) => {
+            const app = mkApp();
+            setUp(app);
+            app.loads = 0;
+            app.loadServedCode = () => { app.loads++; };
+            app.snapshotReceived = true;
+            return app;
+        };
+        const room = made();
+        room.handleMessage(definition('aaaa', 'Before'));
+        assert(room.loads === 0, 'the first name a page hears is its own');
+        assert(room.uiDef.pages[0].elements[0].text === 'Before', 'and its project is taken');
+        room.handleMessage(definition('aaaa', 'Saved'));
+        assert(room.loads === 0, 'the same code again (a save, a reconnect) loads nothing');
+        assert(room.uiDef.pages[0].elements[0].text === 'Saved', 'and the project is taken');
+        room.handleMessage(definition(undefined, 'Older server'));
+        room.handleMessage(definition('', 'Nothing to serve'));
+        assert(room.loads === 0, 'a server that names no code loads nothing');
+        room.handleMessage(definition('bbbb', 'After the update'));
+        assert(room.loads === 1, `other code loads the page again, got ${room.loads}`);
+        assert(room.uiDef.pages[0].elements[0].text === 'Nothing to serve',
+            'and the old code does not draw the project that came with it');
+
+        const late = made();
+        late.handleMessage(definition(undefined, 'Older server'));
+        late.handleMessage(definition('bbbb', 'First name'));
+        assert(late.loads === 0, 'a page that heard no name takes the first one as its own');
+
+        const builder = made((app) => { app.embedded = true; });
+        builder.handleMessage(definition('aaaa', 'Before'));
+        builder.handleMessage(definition('bbbb', 'After'));
+        assert(builder.loads === 0, "the Builder's frame is left to the Programmer");
+
+        const remote = await atPath('/tunnel/t1/panel/', async () => {
+            const app = made();
+            app.handleMessage(definition('aaaa', 'Before'));
+            app.handleMessage(definition('bbbb', 'After'));
+            return app;
+        });
+        assert(remote.loads === 1, 'a panel opened through Remote Access loads its page again too');
+    },
+
     // The check-in, the Remote Access probe and the admin password ask the
     // server every time, never a cache, and the password asks for JSON back.
     async access_requests_ask_the_server_not_a_cache() {
