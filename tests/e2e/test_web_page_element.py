@@ -98,6 +98,14 @@ HOSTILE = """<!DOCTYPE html>
 """ % (SESSION_KEY, SESSION_KEY)
 
 
+#: The pages at the other address that are the same for every caller.
+PAGES = {
+    "/grid": GRID,
+    "/app": APP,
+    "/other": "<!DOCTYPE html><title>Other</title><body>other page</body>",
+}
+
+
 class Elsewhere:
     """Another address: pages on a port of their own, and how often each was asked for."""
 
@@ -127,12 +135,8 @@ class Elsewhere:
                 url = urlparse(self.path)
                 to = elsewhere._onward.get(url.query, "")
                 elsewhere.asked[url.path] += 1
-                if url.path == "/grid":
-                    return self._send(GRID)
-                if url.path == "/app":
-                    return self._send(APP)
-                if url.path == "/other":
-                    return self._send("<!DOCTYPE html><title>Other</title><body>other page</body>")
+                if url.path in PAGES:
+                    return self._send(PAGES[url.path])
                 if url.path == "/redirect":
                     return self._send("", 302, {"Location": to})
                 if url.path == "/script":
