@@ -273,6 +273,7 @@ export const HONORED_PROPERTIES: Record<string, string[]> =
     "sandbox_permissions",
     "url",
     "web_left",
+    "web_page_height",
     "web_page_width",
     "web_scroll_lock",
     "web_top",

@@ -736,13 +736,18 @@ It reads nothing in the room and nothing it does reaches a device.
   %(permissions)s.
   Leave it out unless you are asked. A page that has to stay signed in needs
   `allow-same-origin`.
-- **Which part of the page shows** is four numbers, each optional. The page is
+- **Which part of the page shows** is five numbers, each optional. The page is
   drawn `web_page_width` pixels wide (%(width)s) and scaled so that width fills
   the box; `web_zoom` (%(zoom)s, in percent) enlarges it from there; `web_left`
   and `web_top` (0 to %(offset)s, in the page's own pixels) are how far across
-  and down the page the box starts. `web_scroll_lock: true` stops the page
-  being scrolled. This is a fixed rectangle of the page, not a named part of
-  it, and you cannot see the page: set these only to numbers you are given.
+  and down the page the box starts. `web_left` goes no further than the page's
+  width less the width shown, which is `web_page_width` divided by the zoom
+  as a factor. `web_page_height` (%(height)s) is how tall the window the page
+  is drawn in is; left out, the window ends at the bottom of the box, where a
+  page that fits itself to its window puts its footer. `web_scroll_lock: true`
+  stops the page being scrolled. This is a fixed rectangle of the page, not a
+  named part of it, and you cannot see the page: set these only to numbers you
+  are given.
 - **Whether a page can be shown at all is its own site's decision.** Many sites
   refuse to be drawn inside another page, and the box then stays blank or shows
   the browser's refusal. Nothing in the project changes that.
@@ -1177,6 +1182,7 @@ def _web_section() -> str:
     return WEB_INTRO % {
         "permissions": _and_list(choice_rule(UIElement, "sandbox_permissions").words),
         "width": ends("web_page_width"),
+        "height": ends("web_page_height"),
         "zoom": ends("web_zoom"),
         "offset": ends("web_left").split(" to ")[1],
     }

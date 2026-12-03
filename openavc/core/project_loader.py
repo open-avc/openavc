@@ -118,9 +118,13 @@ OVERLAY_BOX_MAX = 100
 # pixels wide, the widths a browser window takes; the zoom is a percentage of
 # that width filling the element, so 100 is the least (a wider page is the way
 # to show more of one); the offsets are in the page's own pixels, and past the
-# most a page drawn that wide could be asked to show nothing is gained.
+# most a page drawn that wide could be asked to show nothing is gained. The
+# window the page is drawn in can be given a height, WEB_PAGE_HEIGHT, from a
+# short window's to the furthest down an offset reaches.
 WEB_PAGE_WIDTH_MIN = 200
 WEB_PAGE_WIDTH_MAX = 8000
+WEB_PAGE_HEIGHT_MIN = 200
+WEB_PAGE_HEIGHT_MAX = 20000
 WEB_ZOOM_MIN = 100
 WEB_ZOOM_MAX = 1000
 WEB_OFFSET_MAX = 20000
@@ -589,8 +593,13 @@ class UIElement(_ForwardCompatModel):
     # fills the element; web_zoom, in percent, enlarges it from there, and
     # web_left and web_top are how far across and down the page, in the page's
     # own pixels, the element starts showing. All left out, the page is drawn
-    # at the element's own size, unscaled.
+    # at the element's own size, unscaled. web_page_height is how tall the
+    # window the page is drawn in is, in the page's own pixels (left out, or
+    # shorter than what the element shows: as far down as the element shows),
+    # for a page that fits itself to its window and would otherwise put the
+    # foot of its layout inside the element.
     web_page_width: int | None = Field(default=None, ge=WEB_PAGE_WIDTH_MIN, le=WEB_PAGE_WIDTH_MAX)
+    web_page_height: int | None = Field(default=None, ge=WEB_PAGE_HEIGHT_MIN, le=WEB_PAGE_HEIGHT_MAX)
     web_zoom: int | None = Field(default=None, ge=WEB_ZOOM_MIN, le=WEB_ZOOM_MAX)
     web_left: int | None = Field(default=None, ge=0, le=WEB_OFFSET_MAX)
     web_top: int | None = Field(default=None, ge=0, le=WEB_OFFSET_MAX)

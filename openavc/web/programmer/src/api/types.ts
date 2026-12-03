@@ -331,6 +331,9 @@ export interface UIElement {
    *  are how far across and down the page, in its own pixels, the box
    *  starts. All unset: the page at the box's own size. */
   web_page_width?: number | null;
+  /** How tall the window the page is drawn in is, in the page's pixels.
+   *  Left out, it ends at the bottom of the box. */
+  web_page_height?: number | null;
   web_zoom?: number | null;
   web_left?: number | null;
   web_top?: number | null;

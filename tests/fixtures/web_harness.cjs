@@ -459,6 +459,31 @@ check("left_never_goes_past_the_pages_right_edge", () => {
   same(frame().style.transform, "translate(-400px, 0px) scale(0.6667)", "the frame's transform at a zoom of 2");
 });
 
+check("a_page_height_makes_the_pages_window_taller_than_the_box_reaches", () => {
+  // 1200 wide in a 400 by 300 box shows 900 of the page's height: the window
+  // would end there, and is 1600 tall instead. The view is where it was.
+  panel([web({ web_page_width: 1200, web_page_height: 1600 })]);
+  const style = frame().style;
+  same(style.width, "1200px", "the frame's width");
+  same(style.height, "1600px", "the frame's height");
+  same(style.transform, "translate(0px, 0px) scale(0.3333)", "the frame's transform");
+});
+
+check("a_page_height_under_what_the_box_shows_changes_nothing", () => {
+  // From 500 down, the box reaches 500 + 900: a window 1000 tall would stop
+  // short of the box's bottom and leave it blank.
+  panel([web({ web_page_width: 1200, web_top: 500, web_page_height: 1000 })]);
+  same(frame().style.height, "1400px", "the frame's height");
+});
+
+check("a_page_height_alone_is_a_part_chosen", () => {
+  panel([web({ web_page_height: 900 })]);
+  const style = frame().style;
+  same(style.width, "400px", "the frame's width");
+  same(style.height, "900px", "the frame's height");
+  same(style.transform, "translate(0px, 0px) scale(1)", "the frame's transform");
+});
+
 check("a_number_outside_its_range_is_held_to_it", () => {
   // The Builder's unsaved draft is drawn too, and no loader has read it: a
   // width under the least is the least, a zoom over the most is the most.

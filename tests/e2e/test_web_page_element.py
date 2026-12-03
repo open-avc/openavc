@@ -71,6 +71,19 @@ GRID = """<!DOCTYPE html>
 </script></body></html>
 """
 
+#: A page that fits itself to its window, the way a device's own page built as
+#: an app does: a list that takes the room there is and a footer along the
+#: window's bottom edge.
+APP = """<!DOCTYPE html>
+<html><head><title>Amplifier</title><style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; font: 14px sans-serif; }
+  #list { flex: 1; overflow: hidden; background: #fff; }
+  #tile { margin: 150px 0 0 20px; width: 360px; height: 150px; background: #cde; }
+  #foot { height: 60px; background: #333; color: #fff; }
+</style></head><body><div id="list"><div id="tile">Channel 1</div></div><div id="foot">Footer</div></body></html>
+"""
+
 #: A page that tries what a page running as this system's own could do: reach
 #: the page it is shown in, and read the Programmer's sign-in.
 HOSTILE = """<!DOCTYPE html>
@@ -116,6 +129,8 @@ class Elsewhere:
                 elsewhere.asked[url.path] += 1
                 if url.path == "/grid":
                     return self._send(GRID)
+                if url.path == "/app":
+                    return self._send(APP)
                 if url.path == "/other":
                     return self._send("<!DOCTYPE html><title>Other</title><body>other page</body>")
                 if url.path == "/redirect":
@@ -504,6 +519,40 @@ def test_left_stops_at_the_pages_right_edge(server_factory, elsewhere, page: Pag
     assert edge["x"] + edge["width"] == pytest.approx(box["x"] + box["width"], abs=1.5)
 
 
+def test_a_page_that_fits_its_window_puts_its_footer_in_the_box_until_it_is_given_a_height(
+    server_factory, elsewhere, page: Page,
+) -> None:
+    """The frame is the page's window, and with no Page Height it ends where
+    the box does: a page that keeps a footer at the bottom of its window draws
+    it across the bottom of the part that was chosen. A Page Height makes the
+    window that tall, and the footer is at its bottom, below the box. The part
+    of the page in the box starts where it did."""
+    chosen = {"url": f"{elsewhere.base}/app", "web_page_width": 1200, "web_zoom": 200, "web_top": 100}
+    as_tall_as_the_box = server_factory(project_overrides=_project(chosen))
+    _open_panel(page, as_tall_as_the_box.base_url)
+    shown = _shown(page, f"{elsewhere.base}/app")
+    box = _box(page)
+    foot = shown.locator("#foot").bounding_box()
+    assert foot["y"] + foot["height"] == pytest.approx(box["y"] + box["height"], abs=1.5)
+    tile_before = shown.locator("#tile").bounding_box()
+
+    given_a_height = server_factory(project_overrides=_project({**chosen, "web_page_height": 1400}))
+    _open_panel(page, given_a_height.base_url)
+    shown = _shown(page, f"{elsewhere.base}/app")
+    box = _box(page)
+    assert shown.evaluate("() => innerHeight") == 1400
+    foot = shown.locator("#foot").bounding_box()
+    assert foot["y"] >= box["y"] + box["height"], "the footer is still in the box"
+    # The footer is cut off with the rest of the page below the box, not drawn over the panel.
+    under = page.evaluate(
+        "([x, y]) => document.elementFromPoint(x, y)?.closest('[data-element-id]')?.dataset.elementId ?? null",
+        [box["x"] + 20, box["y"] + box["height"] + 5],
+    )
+    assert under != "cam"
+    tile = shown.locator("#tile").bounding_box()
+    assert (tile["x"], tile["y"]) == (pytest.approx(tile_before["x"], abs=1), pytest.approx(tile_before["y"], abs=1))
+
+
 # ---------------------------------------------------------------------------
 # Scrolling, locked and free, and an address that names a spot on the page
 # ---------------------------------------------------------------------------
@@ -714,13 +763,34 @@ def test_a_web_page_is_placed_and_set_up_in_the_builder(server_factory, elsewher
     )
     assert elsewhere.asked["/grid"] == 1, "changing the part shown loaded the page again"
 
+    # How far From Left goes is said under it, and a number past that is named.
+    expect(page.get_by_text("From Left goes up to 600 at this Page Width and Zoom.", exact=True)).to_be_visible(
+        timeout=EXPECT_TIMEOUT,
+    )
+    _field(page, "From Left").fill("900")
+    _field(page, "From Left").press("Tab")
+    expect(page.get_by_text(
+        "From Left stops at 600 at this Page Width and Zoom, where the page's right edge meets the box's.", exact=True,
+    )).to_be_visible(timeout=EXPECT_TIMEOUT)
+    _field(page, "From Left").fill("300")
+    _field(page, "From Left").press("Tab")
+
+    # A Page Height makes the page's window that tall, on the canvas too.
+    _field(page, "Page Height").fill("1600")
+    _field(page, "Page Height").press("Tab")
+    _eventually(lambda: shown.evaluate("() => innerHeight") == 1600, "the canvas never drew the page's window 1600 tall")
+    assert elsewhere.asked["/grid"] == 1, "a Page Height loaded the page again"
+
     # Scrolling locked, and the page allowed to keep its sign-in.
     _field(page, "Scrolling").check()
     _field(page, "Sign-in").check()
+    expect(page.get_by_text("Some device pages cannot stay signed in inside a box", exact=False)).to_be_visible(
+        timeout=EXPECT_TIMEOUT,
+    )
 
     _held(page, handle.base_url, {
         "id": "web_1", "type": "web", "url": f"{elsewhere.base}/grid",
-        "web_page_width": 1200, "web_zoom": 200, "web_left": 300, "web_top": 500,
+        "web_page_width": 1200, "web_page_height": 1600, "web_zoom": 200, "web_left": 300, "web_top": 500,
         "web_scroll_lock": True, "sandbox_permissions": ["allow-same-origin"],
     })
 

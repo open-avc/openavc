@@ -42,11 +42,13 @@
  * - WHAT PART OF THE PAGE SHOWS (`viewOf`, `frameBox`). The page is drawn in a
  *   frame `web_page_width` wide, scaled so that width fills the box and then
  *   by `web_zoom`, and shifted so the box starts `web_left` across and
- *   `web_top` down the page. The frame is as tall as it takes to reach the
- *   bottom of the box. Nothing of the page is read to do it (the browser
- *   allows none), so it is a fixed rectangle: a page that rearranges shows
- *   something else there. With none of the four set the frame is the box,
- *   unscaled.
+ *   `web_top` down the page. The frame is the page's window. It is as tall
+ *   as it takes to reach the bottom of the box, so a page that fits itself
+ *   to its window puts the foot of its layout there, inside the box;
+ *   `web_page_height` makes the window taller than that. Nothing of the
+ *   page is read to do it (the browser allows none), so it is a fixed
+ *   rectangle: a page that rearranges shows something else there. With
+ *   none of the five set the frame is the box, unscaled.
  *
  * - SOMEBODY USING THE PAGE IS USING THE PANEL (`WebFrameWatch`). No event
  *   inside another address's page reaches this document, so the idle timer
@@ -158,18 +160,31 @@ const MOVED_HERE = 'This page moved to the OpenAVC system\'s own address, which 
 
 /**
  * The part of the page a Web Page element shows, or null for one that shows
- * the page at the box's own size: `pageWidth` (null: the box's), `zoom` as a
- * factor, and `left` and `top` in the page's own pixels.
+ * the page at the box's own size: `pageWidth` (null: the box's), `pageHeight`
+ * (null: as far down as the box shows), `zoom` as a factor, and `left` and
+ * `top` in the page's own pixels.
  */
 export function viewOf(element) {
     const pageWidth = boundedNumber('UIElement', 'web_page_width', element.web_page_width);
+    const pageHeight = boundedNumber('UIElement', 'web_page_height', element.web_page_height);
     const zoom = boundedNumber('UIElement', 'web_zoom', element.web_zoom) ?? 100;
     const left = boundedNumber('UIElement', 'web_left', element.web_left) ?? 0;
     const top = boundedNumber('UIElement', 'web_top', element.web_top) ?? 0;
-    const sized = pageWidth !== null || zoom !== 100;
+    const sized = pageWidth !== null || pageHeight !== null || zoom !== 100;
     const placed = left > 0 || top > 0;
     if (!sized && !placed) return null;
-    return { pageWidth, zoom: zoom / 100, left, top };
+    return { pageWidth, pageHeight, zoom: zoom / 100, left, top };
+}
+
+/**
+ * The furthest across a page drawn `pageWidth` wide a view enlarged by the
+ * factor `zoom` can start: where the page's right edge meets the box's. The
+ * Builder says it under From Left by its own copy of this sum
+ * (components/ui-builder/webView.ts); both run
+ * tests/fixtures/web_view_cases.json.
+ */
+export function furthestLeft(pageWidth, zoom) {
+    return pageWidth - pageWidth / zoom;
 }
 
 /** To a hundredth of a pixel; the `+ 0` keeps a shift of nothing from reading -0. */
@@ -180,15 +195,16 @@ const hundredth = (n) => Math.round(n * 100) / 100 + 0;
  * `width` and `height` (the size the page is drawn at), the `scale` it is
  * drawn by and how far it is shifted, in the box's pixels. The page's whole
  * width shows at a zoom of 1, so `left` moves the view only when zoomed in,
- * and never past the page's right edge.
+ * and never past the page's right edge. The frame reaches the bottom of the
+ * box, and further when `pageHeight` is more than that.
  */
 export function frameBox(view, boxWidth, boxHeight) {
     const width = view.pageWidth ?? boxWidth;
     const scale = (boxWidth / width) * view.zoom;
-    const left = Math.max(0, Math.min(view.left, width - boxWidth / scale));
+    const left = Math.max(0, Math.min(view.left, furthestLeft(width, view.zoom)));
     return {
         width: hundredth(width),
-        height: hundredth(view.top + boxHeight / scale),
+        height: hundredth(Math.max(view.pageHeight ?? 0, view.top + boxHeight / scale)),
         scale: Math.round(scale * 10000) / 10000,
         shiftX: hundredth(-left * scale),
         shiftY: hundredth(-view.top * scale),

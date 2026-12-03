@@ -1,0 +1,40 @@
+{
+  "_about": "How far across its page a Web Page element's view can start, which is the most From Left does. The panel's rule (furthestLeft in openavc/web/panel/modules/web.js) and the Builder's copy of it (webView.ts) both run every case: 'page_width' is the width the page is drawn at in pixels, 'zoom' is the percentage the project holds, and 'furthest_left' is where the page's right edge meets the box's, in the page's own pixels.",
+  "cases": [
+    {
+      "page_width": 1200,
+      "zoom": 100,
+      "furthest_left": 0
+    },
+    {
+      "page_width": 1200,
+      "zoom": 200,
+      "furthest_left": 600
+    },
+    {
+      "page_width": 1280,
+      "zoom": 250,
+      "furthest_left": 768
+    },
+    {
+      "page_width": 1000,
+      "zoom": 400,
+      "furthest_left": 750
+    },
+    {
+      "page_width": 1229,
+      "zoom": 320,
+      "furthest_left": 844.9375
+    },
+    {
+      "page_width": 200,
+      "zoom": 1000,
+      "furthest_left": 180
+    },
+    {
+      "page_width": 8000,
+      "zoom": 150,
+      "furthest_left": 2666.6666666666665
+    }
+  ]
+}

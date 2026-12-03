@@ -40,6 +40,7 @@ OPENAVC_ROOT = Path(__file__).resolve().parents[1]
 
 HARNESS = OPENAVC_ROOT / "tests" / "fixtures" / "web_harness.cjs"
 ADDRESS_CASES = OPENAVC_ROOT / "tests" / "fixtures" / "web_address_cases.json"
+VIEW_CASES = OPENAVC_ROOT / "tests" / "fixtures" / "web_view_cases.json"
 PANEL_JS = OPENAVC_ROOT / "openavc" / "web" / "panel" / "panel.js"
 WEB_JS = OPENAVC_ROOT / "openavc" / "web" / "panel" / "modules" / "web.js"
 NODE_MODULES = OPENAVC_ROOT / "openavc" / "web" / "programmer" / "node_modules"
@@ -52,6 +53,17 @@ const [rulePath, casesPath] = process.argv.slice(1);
 const { addressRefusal } = await import(pathToFileURL(rulePath).href);
 const { cases } = JSON.parse(readFileSync(casesPath, 'utf-8'));
 console.log(JSON.stringify(cases.map((c) => addressRefusal(c.address, c.page))));
+"""
+
+
+#: Runs the panel's own sum for From Left's limit over every case.
+_ASK_THE_PANEL_HOW_FAR = """
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [rulePath, casesPath] = process.argv.slice(1);
+const { furthestLeft } = await import(pathToFileURL(rulePath).href);
+const { cases } = JSON.parse(readFileSync(casesPath, 'utf-8'));
+console.log(JSON.stringify(cases.map((c) => furthestLeft(c.page_width, c.zoom / 100))));
 """
 
 
@@ -132,6 +144,9 @@ SCENARIOS = [
     "a_chosen_part_sizes_scales_and_shifts_the_frame",
     "zoom_alone_draws_the_page_at_the_boxs_width",
     "left_never_goes_past_the_pages_right_edge",
+    "a_page_height_makes_the_pages_window_taller_than_the_box_reaches",
+    "a_page_height_under_what_the_box_shows_changes_nothing",
+    "a_page_height_alone_is_a_part_chosen",
     "a_number_outside_its_range_is_held_to_it",
     "words_where_a_number_goes_are_read_as_not_set",
     "scroll_lock_is_on_the_frame_before_it_loads",
@@ -180,6 +195,20 @@ def test_the_panel_answers_every_address_case() -> None:
         if got != case["refusal"]
     ]
     assert not wrong, "\n".join(wrong)
+
+
+def test_the_panel_answers_every_view_case() -> None:
+    """How far From Left goes, over the cases the Builder's copy of the sum
+    runs too: the Builder says the limit under the field, and the panel is
+    what holds a view to it."""
+    cases = json.loads(VIEW_CASES.read_text(encoding="utf-8"))["cases"]
+    out = _node(["--input-type=module", "-e", _ASK_THE_PANEL_HOW_FAR, str(WEB_JS), str(VIEW_CASES)])
+    answered = json.loads(out)
+    assert len(answered) == len(cases)
+    for case, got in zip(cases, answered):
+        assert got == pytest.approx(case["furthest_left"], abs=1e-6), case
+    # A zoom of 100 with nowhere to go, and one where there is.
+    assert {case["furthest_left"] == 0 for case in cases} == {True, False}
 
 
 def test_the_address_cases_cover_every_answer_and_every_way_in() -> None:

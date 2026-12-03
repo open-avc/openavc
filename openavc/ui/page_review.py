@@ -287,8 +287,8 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
     "subpage_container": frozenset({"default_page", "subpage_fit"}),
     "text_input": frozenset({"label", "placeholder"}),
     "web": frozenset({
-        "sandbox_permissions", "url", "web_left", "web_page_width",
-        "web_scroll_lock", "web_top", "web_zoom",
+        "sandbox_permissions", "url", "web_left", "web_page_height",
+        "web_page_width", "web_scroll_lock", "web_top", "web_zoom",
     }),
 }
 

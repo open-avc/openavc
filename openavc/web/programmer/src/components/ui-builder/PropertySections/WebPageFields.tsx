@@ -14,6 +14,7 @@
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import { NumericInput } from "../../shared/NumericInput";
 import { ADDRESS_REFUSAL_WORDS, addressRefusal } from "../webAddress";
+import { furthestLeft } from "../webView";
 import { CheckboxRow, FieldHint, FieldRow, SubSection, type FieldProps } from "./FieldRow";
 import { useDraftText } from "./useDraftText";
 
@@ -71,7 +72,7 @@ function ViewNumber({
   placeholder,
   step,
 }: FieldProps & {
-  field: "web_page_width" | "web_zoom" | "web_left" | "web_top";
+  field: "web_page_width" | "web_page_height" | "web_zoom" | "web_left" | "web_top";
   label: string;
   unit: string;
   placeholder: string;
@@ -98,6 +99,42 @@ function ViewNumber({
   );
 }
 
+/**
+ * What From Left does at the element's Page Width and Zoom, said under the
+ * field: nothing at a Zoom of 100, and no further than where the page's
+ * right edge meets the box's (webView.ts). With no Page Width the page is
+ * as wide as the box, so the limit is another number on every screen.
+ */
+function LeftLimit({ element }: { element: FieldProps["element"] }) {
+  const left = element.web_left ?? 0;
+  const zoom = element.web_zoom ?? 100;
+  if (zoom <= 100) {
+    if (left <= 0) return null;
+    return (
+      <FieldHint tone="warning">
+        From Left does nothing at a Zoom of 100, where the whole width of the page is in the box.
+      </FieldHint>
+    );
+  }
+  if (element.web_page_width == null) {
+    return (
+      <FieldHint>
+        With no Page Width, how far From Left goes depends on the size of the box on each screen. Set a Page Width
+        to make it the same on every screen.
+      </FieldHint>
+    );
+  }
+  const limit = Math.floor(furthestLeft(element.web_page_width, zoom));
+  if (left > limit) {
+    return (
+      <FieldHint tone="warning">
+        From Left stops at {limit} at this Page Width and Zoom, where the page's right edge meets the box's.
+      </FieldHint>
+    );
+  }
+  return <FieldHint>From Left goes up to {limit} at this Page Width and Zoom.</FieldHint>;
+}
+
 /** Which part of the page shows, and whether it can be scrolled. */
 function ViewFields({ element, onChange }: FieldProps) {
   return (
@@ -109,6 +146,14 @@ function ViewFields({ element, onChange }: FieldProps) {
       />
       <FieldHint>How wide the page is drawn before it is fitted to the box. A wider page shows more of it, smaller.</FieldHint>
       <ViewNumber
+        element={element} onChange={onChange} field="web_page_height"
+        label="Page Height" unit="px" placeholder="To the box" step={10}
+      />
+      <FieldHint>
+        How tall the page's window is. Left empty, the window ends at the bottom of the box, and a page with a
+        footer or a bottom bar draws it there.
+      </FieldHint>
+      <ViewNumber
         element={element} onChange={onChange} field="web_zoom"
         label="Zoom" unit="%" placeholder="100" step={10}
       />
@@ -116,6 +161,7 @@ function ViewFields({ element, onChange }: FieldProps) {
         element={element} onChange={onChange} field="web_left"
         label="From Left" unit="px" placeholder="0" step={10}
       />
+      <LeftLimit element={element} />
       <ViewNumber
         element={element} onChange={onChange} field="web_top"
         label="From Top" unit="px" placeholder="0" step={10}
@@ -160,6 +206,12 @@ function PermissionFields({ element, onChange }: FieldProps) {
         </CheckboxRow>
       ))}
       <FieldHint>Scripts in the page always run. The page cannot see or control anything in OpenAVC.</FieldHint>
+      {held.includes("allow-same-origin") && (
+        <FieldHint>
+          Some device pages cannot stay signed in inside a box, whatever is ticked. Try the page on the panel it is
+          for.
+        </FieldHint>
+      )}
     </>
   );
 }

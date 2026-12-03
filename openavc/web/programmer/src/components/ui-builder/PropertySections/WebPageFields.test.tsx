@@ -90,6 +90,7 @@ describe("the part of the page a Web Page element shows", () => {
 
   it.each([
     ["Page Width", "web_page_width"],
+    ["Page Height", "web_page_height"],
     ["Zoom", "web_zoom"],
     ["From Left", "web_left"],
     ["From Top", "web_top"],
@@ -102,6 +103,43 @@ describe("the part of the page a Web Page element shows", () => {
     fireEvent.change(input, { target: { value: "999999" } });
     fireEvent.blur(input);
     expect(onChange).toHaveBeenLastCalledWith({ [field]: RANGES[field].max });
+  });
+
+  it("says how far From Left goes at the Page Width and Zoom", () => {
+    const { getByText } = fields({ web_page_width: 1280, web_zoom: 250 });
+    expect(getByText("From Left goes up to 768 at this Page Width and Zoom.")).toBeTruthy();
+  });
+
+  it("says where From Left stops when it is set past that", () => {
+    const { getByText, container } = fields({ web_page_width: 1000, web_zoom: 200, web_left: 700 });
+    expect(
+      getByText("From Left stops at 500 at this Page Width and Zoom, where the page's right edge meets the box's."),
+    ).toBeTruthy();
+    expect(container.textContent).not.toContain("goes up to");
+  });
+
+  it("says a From Left at the limit goes no further, without a warning", () => {
+    const { getByText, container } = fields({ web_page_width: 1000, web_zoom: 200, web_left: 500 });
+    expect(getByText("From Left goes up to 500 at this Page Width and Zoom.")).toBeTruthy();
+    expect(container.textContent).not.toContain("stops at");
+  });
+
+  it("says a From Left does nothing at a Zoom of 100", () => {
+    const { getByText } = fields({ web_page_width: 1000, web_left: 300 });
+    expect(getByText("From Left does nothing at a Zoom of 100, where the whole width of the page is in the box.")).toBeTruthy();
+  });
+
+  it("says the limit changes with the screen when there is no Page Width", () => {
+    const { container } = fields({ web_zoom: 200, web_left: 300 });
+    expect(container.textContent).toContain("With no Page Width, how far From Left goes depends on the size of the box");
+    expect(container.textContent).not.toContain("stops at");
+  });
+
+  it("says nothing about a limit while From Left is not used", () => {
+    const { container } = fields();
+    for (const words of ["goes up to", "stops at", "does nothing", "With no Page Width"]) {
+      expect(container.textContent).not.toContain(words);
+    }
   });
 
   it("a number cleared is not set at all", () => {
@@ -146,6 +184,15 @@ describe("what a Web Page element's page may do", () => {
     const { onChange, row } = fields({ sandbox_permissions: ["allow-popups"] });
     fireEvent.click(row("Pop-ups"));
     expect(onChange).toHaveBeenCalledWith({ sandbox_permissions: undefined });
+  });
+
+  it("says a sign-in may still not hold once Sign-in is ticked, and not before", () => {
+    const words = "Some device pages cannot stay signed in inside a box, whatever is ticked.";
+    const plain = fields();
+    expect(plain.container.textContent).not.toContain(words);
+    plain.unmount();
+    const ticked = fields({ sandbox_permissions: ["allow-forms", "allow-same-origin"] });
+    expect(ticked.container.textContent).toContain(words);
   });
 
   it("keeps a word a later version saved", () => {

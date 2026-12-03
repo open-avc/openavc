@@ -18,6 +18,7 @@ vi.mock("./projectValues.gen", async (importOriginal) => {
         "bindings.do.press.hold_repeat_ms": { default: 250 },
         "bindings.do.press.hold_threshold_ms": { default: 650 },
         web_page_width: { default: null, min: 300, max: 4000, integer: true },
+        web_page_height: { default: null, min: 250, max: 6000, integer: true },
         web_zoom: { default: null, min: 100, max: 500, integer: true },
         web_left: { default: null, min: 0, max: 900, integer: true },
         web_top: { default: null, min: 0, max: 700, integer: true },
@@ -205,6 +206,10 @@ describe("The Builder's fields read the project schema's table", () => {
     expect(onChange).toHaveBeenLastCalledWith({ web_page_width: 4000 });
     typeAndLeave(box("Page Width"), "5");
     expect(onChange).toHaveBeenLastCalledWith({ web_page_width: 300 });
+    typeAndLeave(box("Page Height"), "9999");
+    expect(onChange).toHaveBeenLastCalledWith({ web_page_height: 6000 });
+    typeAndLeave(box("Page Height"), "5");
+    expect(onChange).toHaveBeenLastCalledWith({ web_page_height: 250 });
     typeAndLeave(box("Zoom"), "9999");
     expect(onChange).toHaveBeenLastCalledWith({ web_zoom: 500 });
     typeAndLeave(box("From Left"), "9999");

@@ -192,11 +192,16 @@ With nothing else set, the page is drawn at the size of the box, as a browser wi
 | Setting | What it does |
 |---------|--------------|
 | **Page Width** | How wide the page is drawn, in pixels, before it is fitted to the box. At 1280 the box shows what a browser window 1280 pixels wide would, scaled to fit |
+| **Page Height** | How tall the page's window is, in pixels. Left empty, the window ends at the bottom of the box |
 | **Zoom** | Enlarges the page from there, in percent. At 200 the box shows half the page's width at twice the size |
-| **From Left**, **From Top** | Where on the page the box starts, in the page's own pixels. From Left needs a Zoom over 100 |
+| **From Left**, **From Top** | Where on the page the box starts, in the page's own pixels. From Left needs a Zoom over 100, and stops where the page's right edge meets the box's: at Page Width 1280 and Zoom 200, at 640 |
 | **Scrolling** | Tick **Lock the page where it is** and the page cannot be scrolled |
 
 To fill the box with a camera page's preset buttons, set Page Width to a width the page lays out well at, raise Zoom until the buttons are the size you want, then set From Left and From Top until they sit in the box, and lock the scrolling.
+
+Many device pages fit themselves to their window and keep a footer or a toolbar at its bottom edge. With Page Height empty that edge is the bottom of the box, so the footer is drawn across the part you chose. Set Page Height to the height of a browser window the page looks right in, such as 800, and the footer moves down out of the box.
+
+Set a Page Width whenever you use From Left or From Top. Without one the page is drawn as wide as the box, which is a different width on every screen, so the same numbers show a different part of the page on each panel.
 
 The box shows a fixed rectangle of the page, not a named part of it. If the page rearranges itself (another firmware version, a banner, a different layout once signed in), something else shows in that rectangle.
 
@@ -213,7 +218,19 @@ Scripts in the page always run. **The page may** adds the rest, one tick each:
 | **Pop-ups** | Open a link in a new window |
 | **Sign-in** | Keep its sign-in and saved settings |
 
-A page that stays blank, draws only part of itself or will not stay signed in usually needs **Sign-in**. A sign-in form that does nothing when submitted needs **Forms**.
+A page that stays blank or draws only part of itself usually needs **Sign-in**. A sign-in form that does nothing when submitted needs **Forms**.
+
+A link that opens a new window needs **Pop-ups** and a browser to open the window in. The OpenAVC Panel app on an iPad has no second window, and the link does nothing there.
+
+### Signing in to a page
+
+Tick **Forms** and **Sign-in** for a page you sign in to. Whether you then stay signed in depends on how the device keeps its sign-in, and no setting in the project changes it:
+
+- **The page keeps it**, in the page or in the browser's storage. This works.
+- **A cookie.** A browser usually refuses a cookie from a page shown inside a page at another address. The device asks you to sign in every time, or never signs you in.
+- **The browser's own sign-in prompt**, the small window that asks for a user name and password. A browser on a computer shows it. The OpenAVC Panel app does not, and the box shows the device's refusal.
+
+Try the page on the panel it is for before you build a space around it.
 
 ### Pages that will not show
 

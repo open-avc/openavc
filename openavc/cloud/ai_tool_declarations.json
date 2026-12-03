@@ -1220,6 +1220,12 @@
               "null"
             ]
           },
+          "web_page_height": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "web_page_width": {
             "type": [
               "integer",
@@ -1735,6 +1741,12 @@
               "null"
             ]
           },
+          "web_page_height": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "web_page_width": {
             "type": [
               "integer",
@@ -2228,6 +2240,12 @@
             ]
           },
           "web_left": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_page_height": {
             "type": [
               "integer",
               "null"

@@ -217,6 +217,12 @@ export const PROJECT_VALUES = {
       "max": 8000,
       "integer": true
     },
+    "web_page_height": {
+      "default": null,
+      "min": 200,
+      "max": 20000,
+      "integer": true
+    },
     "web_zoom": {
       "default": null,
       "min": 100,

@@ -17,6 +17,8 @@ from pydantic import ValidationError
 
 from openavc.core.project_loader import (
     WEB_OFFSET_MAX,
+    WEB_PAGE_HEIGHT_MAX,
+    WEB_PAGE_HEIGHT_MIN,
     WEB_PAGE_WIDTH_MAX,
     WEB_PAGE_WIDTH_MIN,
     WEB_SANDBOX_WORDS,
@@ -33,6 +35,7 @@ OPENAVC_ROOT = Path(__file__).resolve().parents[1]
 #: Each number that chooses the part of the page shown, and its range.
 VIEW_NUMBERS = {
     "web_page_width": (WEB_PAGE_WIDTH_MIN, WEB_PAGE_WIDTH_MAX),
+    "web_page_height": (WEB_PAGE_HEIGHT_MIN, WEB_PAGE_HEIGHT_MAX),
     "web_zoom": (WEB_ZOOM_MIN, WEB_ZOOM_MAX),
     "web_left": (0, WEB_OFFSET_MAX),
     "web_top": (0, WEB_OFFSET_MAX),
@@ -94,6 +97,9 @@ def test_the_ranges_leave_room_for_a_real_page():
     """A phone-width page to an 8K one, the page as it is to ten times the
     size, and far enough down a long page to reach its last control."""
     assert WEB_PAGE_WIDTH_MIN <= 320 and WEB_PAGE_WIDTH_MAX >= 7680
+    # A window as short as a phone held sideways, and as tall as the
+    # furthest down the box can be told to start.
+    assert WEB_PAGE_HEIGHT_MIN <= 320 and WEB_PAGE_HEIGHT_MAX >= WEB_OFFSET_MAX
     assert WEB_ZOOM_MIN == 100 and WEB_ZOOM_MAX >= 1000
     assert WEB_OFFSET_MAX >= 10000
 
