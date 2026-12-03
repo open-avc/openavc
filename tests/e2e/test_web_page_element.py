@@ -23,7 +23,7 @@ import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import urlparse
 
 import pytest
 
@@ -90,6 +90,9 @@ class Elsewhere:
 
     def __init__(self) -> None:
         self.asked: Counter[str] = Counter()
+        # Where each onward address sends its caller, by the number in the
+        # address: the page is told where to go by the test, never by a request.
+        self._onward: dict[str, str] = {}
         elsewhere = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -109,7 +112,7 @@ class Elsewhere:
 
             def do_GET(self) -> None:
                 url = urlparse(self.path)
-                to = parse_qs(url.query).get("to", [""])[0]
+                to = elsewhere._onward.get(url.query, "")
                 elsewhere.asked[url.path] += 1
                 if url.path == "/grid":
                     return self._send(GRID)
@@ -135,7 +138,9 @@ class Elsewhere:
 
     def via(self, way: str, to: str) -> str:
         """An address here that sends whoever opens it on to ``to``."""
-        return f"{self.base}/{way}?to={quote(to, safe='')}"
+        number = str(len(self._onward))
+        self._onward[number] = to
+        return f"{self.base}/{way}?{number}"
 
     def close(self) -> None:
         self._server.shutdown()
