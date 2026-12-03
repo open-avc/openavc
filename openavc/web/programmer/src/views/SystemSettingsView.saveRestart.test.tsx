@@ -79,10 +79,16 @@ function preview(over: Partial<ListenPreview> = {}): ListenPreview {
   };
 }
 
-/** Save, then wait until it has finished. */
+/** Save, then wait until it has finished: the page has taken the saved config
+ *  as its own, so the button is off with nothing left to save. Its words alone
+ *  say nothing, since it reads "Save" until its checks pass and the save
+ *  starts. */
 async function saveAndSettle() {
   fireEvent.click(saveButton());
-  await waitFor(() => expect(saveButton().textContent).toBe("Save"));
+  await waitFor(() => {
+    expect(saveButton().textContent).toBe("Save");
+    expect(saveButton().disabled).toBe(true);
+  });
 }
 
 beforeEach(() => {

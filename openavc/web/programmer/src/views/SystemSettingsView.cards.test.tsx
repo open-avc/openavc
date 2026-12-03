@@ -428,7 +428,12 @@ describe("Keyboard focus", () => {
     fireEvent.change(logLevel, { target: { value: "debug" } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(api.updateSystemConfig).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(saveButton().textContent).toBe("Save"));
+    // Finished: the button is off again with nothing left to save. It reads
+    // "Save" before the save starts too.
+    await waitFor(() => {
+      expect(saveButton().textContent).toBe("Save");
+      expect(saveButton().disabled).toBe(true);
+    });
     expect(document.activeElement).toBe(fieldBeside("Log level"));
     expect(within(document.body).queryByText("Loading...")).toBeNull();
   });
