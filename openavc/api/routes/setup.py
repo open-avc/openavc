@@ -105,9 +105,9 @@ def _panel_has_content(engine) -> bool:
 
     Whether a master draws on a page is the page rules' ``master_draws_on``,
     which the panel's ``masterDrawsOn`` is held to: a hidden master, one whose
-    ``pages`` names no page there is, and one of a type the panel does not draw
-    leave the display on the setup screen, rather than switching it to a panel
-    that says only that the page has no controls yet.
+    ``pages`` names no regular page there is, and one of a type the panel does
+    not draw leave the display on the setup screen, rather than switching it to
+    a panel that says only that the page has no controls yet.
 
     The custom-page arm is what keeps a finished project off the setup
     screen: without it an integrator who builds the room entirely out of

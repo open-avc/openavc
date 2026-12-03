@@ -119,6 +119,73 @@ async def test_an_entry_with_no_action_is_reported(tmp_path, caplog) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_button_with_only_a_long_press_action_runs_it_and_a_tap_runs_nothing(tmp_path, caplog) -> None:
+    """The press's settings as the list's one entry, which is what a button
+    keeps when its only tap action is removed: no action to run, so no
+    warning that one is missing."""
+    hold_only = {"mode": "tap_hold", "hold_action": {"action": "ui.navigate", "page": "av"}}
+    engine = _engine(tmp_path, [_button("btn_hold", hold_only)])
+
+    with caplog.at_level("WARNING"):
+        tapped = await engine.handle_ui_event("press", "btn_hold")
+        held = await engine.handle_ui_event("hold", "btn_hold")
+
+    assert tapped == []
+    assert held == [{"action": "ui.navigate", "page": "av"}]
+    assert "btn_hold" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_tap_runs_what_follows_the_entry_that_holds_the_press_settings(tmp_path, caplog) -> None:
+    off_only = {
+        "mode": "toggle", "toggle_key": "var.on", "toggle_value": "on",
+        "off_action": {"action": "ui.navigate", "page": "off"},
+    }
+    button = _button("btn_tog", off_only)
+    button["bindings"]["do"]["press"].append({"action": "ui.navigate", "page": "on"})
+    engine = _engine(tmp_path, [button])
+
+    with caplog.at_level("WARNING"):
+        tapped = await engine.handle_ui_event("press", "btn_tog")
+        off = await engine.handle_ui_event("toggle_off", "btn_tog")
+
+    assert tapped == [{"action": "ui.navigate", "page": "on"}]
+    assert off == [{"action": "ui.navigate", "page": "off"}]
+    assert "btn_tog" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "first",
+    [{"mode": "tap_hold"}, {"mode": "toggle", "off_action": {"action": "ui.navigate", "page": "av"}}],
+    ids=["a mode with no action of its own", "a toggle with no key, which is a tap"],
+)
+async def test_a_first_entry_the_press_runs_nothing_from_is_still_reported(tmp_path, caplog, first) -> None:
+    engine = _engine(tmp_path, [_button("btn_bare", first)])
+
+    with caplog.at_level("WARNING"):
+        tapped = await engine.handle_ui_event("press", "btn_bare")
+
+    assert tapped == [{"action": "", "ran": False}]
+    assert "no action" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_only_a_press_has_settings_to_hold(tmp_path, caplog) -> None:
+    """The same entry under another interaction is an entry with no action."""
+    hold_only = {"mode": "tap_hold", "hold_action": {"action": "ui.navigate", "page": "av"}}
+    engine = _engine(tmp_path, [{
+        "id": "btn_rel", "type": "button", "label": "R", "bindings": {"do": {"release": [hold_only]}},
+    }])
+
+    with caplog.at_level("WARNING"):
+        released = await engine.handle_ui_event("release", "btn_rel")
+
+    assert released == [{"action": "", "ran": False}]
+    assert "no action" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_it_is_said_once_per_element_and_action(tmp_path, caplog) -> None:
     """Deduped per (element, action), not per press.
 

@@ -67,7 +67,6 @@ describe("a master element and a sub-page", () => {
     const blank = { ...NAV_BAR, pages: undefined } as unknown as MasterElement;
     for (const master of [NAV_BAR, listed, blank]) {
       expect(masterDrawsOn(master, PAGE)).toBe(true);
-      expect(masterDrawsOn(master, { id: "main", page_type: "overlay" })).toBe(true);
       expect(masterDrawsOn(master, SUB)).toBe(false);
     }
   });
@@ -75,5 +74,26 @@ describe("a master element and a sub-page", () => {
   it("so a sub-page's control laid where the master sits on a page is not badged", () => {
     expect(reviewWarningsByElement(PAGE, "landscape", { masters: [NAV_BAR] }).has("vid_wide")).toBe(true);
     expect(reviewWarningsByElement(SUB, "landscape", { masters: [NAV_BAR] }).has("vid_wide")).toBe(false);
+  });
+});
+
+describe.each(["overlay", "sidebar"])("a master element and a page that opens over another (%s)", (pageType) => {
+  // The panel draws a dialog's own controls in its box and no master: the page
+  // under it keeps them.
+  const OVER = { ...PAGE, id: "confirm", page_type: pageType } as unknown as UIPage;
+
+  it("does not draw on one, whatever its pages name", () => {
+    const listed = { ...NAV_BAR, pages: ["confirm", "main"] } as unknown as MasterElement;
+    const blank = { ...NAV_BAR, pages: undefined } as unknown as MasterElement;
+    for (const master of [NAV_BAR, listed, blank]) {
+      expect(masterDrawsOn(master, OVER)).toBe(false);
+      // A type this release does not know reads as a regular page.
+      expect(masterDrawsOn(master, { id: "main", page_type: "modal" })).toBe(true);
+    }
+  });
+
+  it("so its control at the share of its box the master holds of the screen is not badged for it", () => {
+    const said = reviewWarningsByElement(OVER, "landscape", { masters: [NAV_BAR] }).get("vid_wide") ?? "";
+    expect(said).not.toContain("master element");
   });
 });

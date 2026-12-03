@@ -468,8 +468,9 @@ function ThemeOverrides({
   );
 }
 
-/** The pages a master can draw on: every page but a sub-page. */
-const masterPages = (pages: UIPage[]): UIPage[] => pages.filter((p) => !isSubpage(p));
+/** The pages a master can draw on: the regular ones. A dialog, a sidebar and
+ *  a sub-page each draw their own controls and no master. */
+const masterPages = (pages: UIPage[]): UIPage[] => pages.filter(isRegularPage);
 
 /** The page a master's own list starts with: the one on the canvas, unless no
  *  master draws on it. */
@@ -524,8 +525,10 @@ function MasterElementProperties({
     const next = current.includes(pageId)
       ? current.filter(id => id !== pageId)
       : [...current, pageId];
-    // Ensure at least one page is selected
-    if (next.length === 0) return;
+    // At least one page it draws on stays ticked: an id the list does not
+    // show (a dialog, a sub-page, a page since deleted) is not one.
+    const drawnOn = new Set(masterPages(project.ui.pages).map((p) => p.id));
+    if (!next.some((id) => drawnOn.has(id))) return;
     onChange(masterElement.id, { pages: next });
   };
 
@@ -674,11 +677,6 @@ function MasterElementProperties({
                     onChange={() => handleTogglePage(p.id)}
                   />
                   {p.name}
-                  {!isRegularPage(p) && (
-                    <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                      ({PAGE_TYPE_LABELS[pageTypeOf(p)].toLowerCase()})
-                    </span>
-                  )}
                 </label>
               ))}
             </div>

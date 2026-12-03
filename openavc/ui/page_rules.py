@@ -17,9 +17,11 @@ page review. Written once each, they agree on what draws.
 - **The stand-in** for a page that is missing (the idle page, a ``?page=``
   link, a page deleted) is the first regular page, else the first page a move
   can land on. A sub-page named there is stood in for as a missing page is.
-- **A master element draws on a page** when its ``pages`` names the page
-  (``*``, or a list of page ids; left out, the schema's ``*``), it is not
-  hidden, and its type is one the panel draws.
+- **A master element draws on a regular page** when its ``pages`` names the
+  page (``*``, or a list of page ids; left out, the schema's ``*``), it is not
+  hidden, and its type is one the panel draws. It draws on no other type: a
+  dialog or a sidebar opens over a page that keeps its own masters, and a
+  Sub-page Container draws a sub-page's controls alone.
 - **The navigation words** are ``$back`` and ``$dismiss``, the moves the panel
   makes itself; a target starting with ``$`` names no page. A page move lands
   when it names a page of the project that is no sub-page, or one of those
@@ -173,17 +175,18 @@ def names_page(pages: Any, page_id: str) -> bool:
 
 
 def master_draws_on(master: Any, page: Any, drawn_types: Collection[str]) -> bool:
-    """Whether ``master`` draws on ``page``: its ``pages`` names the page
-    (left out, ``*``, the schema's default), it is not hidden, its type is one
-    of ``drawn_types``, the types the panel draws, and the page is not a
-    sub-page. A sub-page is drawn in a Sub-page Container, which draws its
-    controls and no master, so ``*`` does not reach one and neither does a
-    list that names it. The panel's ``masterDrawsOn``
+    """Whether ``master`` draws on ``page``: the page is a regular one, the
+    master's ``pages`` names it (left out, ``*``, the schema's default), it is
+    not hidden, and its type is one of ``drawn_types``, the types the panel
+    draws. A dialog or a sidebar is drawn in a box over the page on screen,
+    which keeps its masters, and a sub-page in a Sub-page Container; each
+    draws its own controls and no master, so ``*`` does not reach one and
+    neither does a list that names it. The panel's ``masterDrawsOn``
     (``web/panel/modules/pages.js``) asks the same, for its page draw, its
     empty-page notice and its redraw on a ui/ file change."""
     written_type = _read(master, "type")
     return (
-        not is_subpage(page)
+        is_regular_page(page)
         and not _read(master, "hidden")
         and isinstance(written_type, str)
         and written_type in drawn_types

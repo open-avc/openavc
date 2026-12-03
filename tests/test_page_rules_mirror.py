@@ -329,10 +329,23 @@ def test_no_master_draws_on_a_sub_page_whatever_names_it(pages) -> None:
     master = _master("button", pages, ABSENT)
     sub = {"id": "home", "page_type": "subpage"}
     assert master_draws_on(master, {"id": "home"}, RENDERED_TYPES) is True
-    assert master_draws_on(master, {"id": "home", "page_type": "overlay"}, RENDERED_TYPES) is True
     assert master_draws_on(master, sub, RENDERED_TYPES) is False
     assert any_master_draws([master], [sub], RENDERED_TYPES) is False
     assert any_master_draws([master], [sub, {"id": "home"}], RENDERED_TYPES) is True
+
+
+@pytest.mark.parametrize("pages", ["*", ABSENT, ["home"]], ids=["every page", "blank pages", "listed"])
+@pytest.mark.parametrize("opens", ["overlay", "sidebar"])
+def test_no_master_draws_on_a_dialog_or_a_sidebar_whatever_names_it(pages, opens) -> None:
+    """A dialog and a sidebar open over a page that keeps its own masters, and
+    draw none in their own box. A type this release does not know reads as a
+    regular page, which a master draws on."""
+    master = _master("button", pages, ABSENT)
+    over = {"id": "home", "page_type": opens}
+    assert master_draws_on(master, over, RENDERED_TYPES) is False
+    assert master_draws_on(master, {"id": "home", "page_type": "modal"}, RENDERED_TYPES) is True
+    assert any_master_draws([master], [over], RENDERED_TYPES) is False
+    assert any_master_draws([master], [over, {"id": "home"}], RENDERED_TYPES) is True
 
 
 # What the panel does not ask through pages.js yet: the rules alone.

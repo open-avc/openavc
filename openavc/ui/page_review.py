@@ -86,6 +86,7 @@ from openavc.ui.page_geometry import (
     resolved_placements,
 )
 from openavc.ui.page_rules import master_draws_on
+from openavc.ui.press_settings import settings_first
 from openavc.ui.review_finding import Finding
 from openavc.ui.review_icons import unknown_icon_findings
 
@@ -1441,9 +1442,9 @@ def _master_here(master: Any, drawn: DrawnPage) -> _MasterHere | None:
     """A master as it draws on this page, or None when it draws nothing here.
 
     Not drawing on this page (``master_draws_on``: hidden, listed for other
-    pages only, a type the panel does not draw, or the page is a sub-page),
-    with no box, or with no size: each is a master the page's controls cannot
-    be drawn over.
+    pages only, a type the panel does not draw, or the page is a dialog, a
+    sidebar or a sub-page), with no box, or with no size: each is a master the
+    page's controls cannot be drawn over.
     """
     m = _mapping(master)
     page = {"id": drawn.page_id, "page_type": drawn.page_type}
@@ -2400,13 +2401,24 @@ def _action_entries(
     hangs off its first action, and the per-option actions a ``value_map``
     routes to. A nested one is not a lesser case -- an off_action is the half of
     a toggle that turns the room OFF.
+
+    A press's first entry that holds the press's settings alone
+    (``press_settings.settings_first``) is no action: the runtime runs what it
+    holds and not the entry, so only what it holds is handed out.
     """
     found: list[tuple[str, Mapping[str, Any]]] = []
     for interaction, binding in do.items():
-        entries = binding if isinstance(binding, list) else [binding]
-        for entry in entries:
-            found.extend(_walk_action(f"do.{interaction}", entry))
+        found.extend(_interaction_entries(interaction, binding))
     return found
+
+
+def _interaction_entries(interaction: str, binding: Any) -> list[tuple[str, Mapping[str, Any]]]:
+    """One interaction's share of ``_action_entries``."""
+    entries = binding if isinstance(binding, list) else [binding]
+    walked = [_walk_action(f"do.{interaction}", entry) for entry in entries]
+    if settings_first(interaction, entries):
+        walked[0] = walked[0][1:]
+    return [action for of_entry in walked for action in of_entry]
 
 
 def _destination_route_entries(

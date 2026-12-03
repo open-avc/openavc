@@ -24,7 +24,7 @@ from openavc.core.project_loader import ProjectConfig
 from openavc.core.ui_events import press_mode
 from openavc.ui.page_review import do_action_dicts
 from openavc.ui.page_rules import fallback_page
-from openavc.ui.page_structure import PRESS_SETTING_FIELDS
+from openavc.ui.press_settings import PRESS_SETTING_FIELDS
 
 from tests.test_ui_tools_lookups_pinned import _Devices, _Plugins
 

@@ -6,6 +6,7 @@
 
 import type { UIElement } from "../../api/types";
 import { DISPATCHED_ACTIONS, MACRO_ONLY_ACTIONS } from "../../api/uiBindingReach.gen";
+import { settingsFirst } from "../shared/buttonBindingHelpers";
 import { isPlainObject } from "./authoredValues";
 import { NESTED_ACTION_FIELDS } from "./bindingActions";
 import { resolveMatrixAxis } from "./matrixModel";
@@ -39,14 +40,17 @@ function walkAction(path: string, action: unknown): ActionEntry[] {
   return found;
 }
 
-/** Every action dict under `do`, with the path a reader can go and edit. */
+/** Every action dict under `do`, with the path a reader can go and edit. A
+ *  press's first entry that holds the press's settings alone
+ *  (`settingsFirst`) is no action: the runtime runs what it holds and not
+ *  the entry, so only what it holds is handed out. */
 function actionEntries(do_: Record<string, unknown>): ActionEntry[] {
   const found: ActionEntry[] = [];
   for (const [interaction, binding] of Object.entries(do_)) {
-    const entries = Array.isArray(binding) ? binding : [binding];
-    for (const entry of entries) {
-      found.push(...walkAction(`do.${interaction}`, entry));
-    }
+    const entries: unknown[] = Array.isArray(binding) ? binding : [binding];
+    const walked = entries.map((entry) => walkAction(`do.${interaction}`, entry));
+    if (settingsFirst(interaction, entries)) walked[0] = walked[0].slice(1);
+    found.push(...walked.flat());
   }
   return found;
 }

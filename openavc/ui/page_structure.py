@@ -34,7 +34,9 @@ Structure:
 
 The shape of a binding (``binding_issues``): the show/do model, each ``do``
 interaction a list of action objects the runtime dispatches with the fields
-each needs, a press mode the panel knows with what it needs, and each
+each needs (a press list's first entry may hold the press's settings and no
+action of its own, ``press_settings.press_settings_alone``), a press mode the
+panel knows with what it needs, and each
 ``show`` slot an object of the form the panel reads (a look's ``states`` a
 map, a ``visible_when`` operator by any spelling ``condition_eval`` takes). A
 mode or an operator that is not a name is refused by its field, never hashed.
@@ -92,6 +94,7 @@ from typing import Any
 from openavc.core.condition_eval import canonical_operator, has_own_condition
 from openavc.ui.page_geometry import first_by_id
 from openavc.ui.page_rules import NAVIGATION_PREFIX, NAVIGATION_WORDS, names_no_page
+from openavc.ui.press_settings import action_places
 
 ELEMENT_ID_TAKEN = "element_id_taken"
 ELEMENT_ID_SPELLED = "element_id_spelled"
@@ -541,24 +544,6 @@ VISIBLE_WHEN_OPS_TEXT = "eq, ne, gt, lt, gte, lte, truthy, falsy"
 PRESS_MODES = frozenset(("tap", "toggle", "hold_repeat", "tap_hold"))
 PRESS_MODES_TEXT = "tap, toggle, hold_repeat, tap_hold"
 
-#: What the FIRST action of ``do.press`` carries for the press rather than for
-#: itself: the mode, and what the mode needs (the panel's ``pressOf``,
-#: ``web/panel/modules/press.js``). They are the control's, so an edit that
-#: takes the first action away leaves them with the action that is first next.
-#: The Builder's copy is ``PRESS_CONFIG_KEYS``
-#: (``components/shared/buttonBindingHelpers.ts``).
-PRESS_SETTING_FIELDS = (
-    "mode",
-    "off_action",
-    "hold_action",
-    "hold_repeat_ms",
-    "hold_threshold_ms",
-    "toggle_key",
-    "toggle_value",
-    "on_label",
-    "off_label",
-)
-
 #: What each action needs besides its name.
 ACTION_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "macro": ("macro",),
@@ -721,7 +706,9 @@ def _interaction_issues(interaction: str, actions: Any) -> list[Issue]:
         return [_shape(
             f"do.{interaction} must be an array of action objects, got {type(actions).__name__}"
         )]
-    found = (_action_item_issue(item, f"do.{interaction}[{i}]") for i, item in enumerate(actions))
+    # A press's first entry that holds its settings alone is no action to judge.
+    judged = action_places(interaction, actions)
+    found = (_action_item_issue(item, f"do.{interaction}[{i}]") for i, item in judged)
     return [issue for issue in found if issue is not None]
 
 

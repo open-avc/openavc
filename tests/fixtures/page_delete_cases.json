@@ -1,5 +1,5 @@
 {
-  "_about": "Deleting page 'gone' from this project, and what is left. Every place a control, a master or a macro can name the page holds a move to it: each do slot, a toggle's off action, a long press action, a value_map option, a matrix row's own route, a page nav's target, a master's page list, a macro step and its branches, a trigger condition on the current page, a page group. The AI's page delete (scrub_page_references in openavc/cloud/tools/ui_rewrites.py, tests/test_ui_tools_doors_pinned.py) and the UI Builder's (removePageAndScrubRefs in projectRewrites.ts, projectRewrites.test.ts) each leave 'after'. The idle page was the page deleted, and the dialog listed first is not what takes its place: the first regular page left does, as fallback_page in openavc/ui/page_rules.py says (the AI's _idle_page_without, the Builder's settingsWithoutPage). The page held a Sub-page Container, and a Show Sub-page that switched it goes with it, as one that shows the page does, in an action or a macro step; a Sub-page Container that opened on the page keeps an empty default, on a page and among the masters. A Show Sub-page that switches a container no page ever held stays: that one is not this delete's. A press list whose first action went with the page hands the press's settings (its mode and what the mode needs, which ride on the first action) to the action that is first now, over anything that action carried under those names: 'hold', 'tog' (whose off action keeps its own action and loses the long press action that went to the page), 'long' (whose long press action went to the page) and the master 'mhold'. A press list that loses a later action keeps its own settings, and no other slot has any: 'later'.",
+  "_about": "Deleting page 'gone' from this project, and what is left. Every place a control, a master or a macro can name the page holds a move to it: each do slot, a toggle's off action, a long press action, a value_map option, a matrix row's own route, a page nav's target, a master's page list, a macro step and its branches, a trigger condition on the current page, a page group. The AI's page delete (scrub_page_references in openavc/cloud/tools/ui_rewrites.py, tests/test_ui_tools_doors_pinned.py) and the UI Builder's (removePageAndScrubRefs in projectRewrites.ts, projectRewrites.test.ts) each leave 'after'. The idle page was the page deleted, and the dialog listed first is not what takes its place: the first regular page left does, as fallback_page in openavc/ui/page_rules.py says (the AI's _idle_page_without, the Builder's settingsWithoutPage). The page held a Sub-page Container, and a Show Sub-page that switched it goes with it, as one that shows the page does, in an action or a macro step; a Sub-page Container that opened on the page keeps an empty default, on a page and among the masters. A Show Sub-page that switches a container no page ever held stays: that one is not this delete's. A press list whose first action went with the page hands the press's settings (its mode and what the mode needs, which ride on the first action) to the action that is first now, which sheds any it carried under those names itself: 'hold', 'tog' (whose off action keeps its own action and loses the long press action that went to the page), 'long' (whose long press action went to the page), the master 'mhold', and 'stray' (whose first action carried none, so the action after it becomes a plain tap, and the one after that keeps what it carries, unread). A press list that loses a later action keeps its own settings, and no other slot has any: 'later'. A press whose only action went with the page keeps its settings as the list's one entry when the press still runs something from them: 'only_hold' (a long press action), 'only_off' (a toggle's off action, less the long press action that went to the page), 'old_shape' (one action written in the list's place) and the master 'monly'. One that would run nothing loses the slot: 'only_gone' (its long press action went to the page too) and 'no_key' (a toggle with no key to watch is a tap, so its off action never ran).",
   "page_id": "gone",
   "before": {
     "settings": {"idle_page": "gone"},
@@ -99,6 +99,62 @@
                 {"action": "macro", "macro": "keep"}
               ]
             }}
+          },
+          {
+            "id": "only_hold", "type": "button",
+            "bindings": {"do": {"press": [
+              {
+                "action": "ui.navigate", "page": "gone", "mode": "tap_hold", "hold_threshold_ms": 900,
+                "hold_action": {"action": "macro", "macro": "keep"}
+              }
+            ]}}
+          },
+          {
+            "id": "only_off", "type": "button",
+            "bindings": {"do": {"press": [
+              {
+                "action": "ui.subpage", "container": "gone_box", "page": "media_sub",
+                "mode": "toggle", "toggle_key": "var.on", "toggle_value": "on", "on_label": "On", "off_label": "Off",
+                "off_action": {"action": "macro", "macro": "keep"},
+                "hold_action": {"action": "ui.navigate", "page": "gone"}
+              }
+            ]}}
+          },
+          {
+            "id": "old_shape", "type": "button",
+            "bindings": {"do": {"press": {
+              "action": "ui.navigate", "page": "gone", "mode": "tap_hold",
+              "hold_action": {"action": "macro", "macro": "keep"}
+            }}}
+          },
+          {
+            "id": "only_gone", "type": "button",
+            "bindings": {"do": {"press": [
+              {
+                "action": "ui.navigate", "page": "gone", "mode": "tap_hold",
+                "hold_action": {"action": "ui.navigate", "page": "gone"}
+              }
+            ]}}
+          },
+          {
+            "id": "no_key", "type": "button",
+            "bindings": {"do": {"press": [
+              {
+                "action": "ui.navigate", "page": "gone", "mode": "toggle",
+                "off_action": {"action": "macro", "macro": "keep"}
+              }
+            ]}}
+          },
+          {
+            "id": "stray", "type": "button",
+            "bindings": {"do": {"press": [
+              {"action": "ui.navigate", "page": "gone"},
+              {
+                "action": "macro", "macro": "keep", "mode": "hold_repeat", "hold_repeat_ms": 200,
+                "off_action": {"action": "macro", "macro": "keep"}
+              },
+              {"action": "state.set", "key": "var.x", "value": 3, "mode": "toggle"}
+            ]}}
           }
         ]
       },
@@ -117,6 +173,15 @@
         "bindings": {"do": {"press": [
           {"action": "ui.navigate", "page": "gone", "mode": "hold_repeat", "hold_repeat_ms": 150},
           {"action": "macro", "macro": "keep"}
+        ]}}
+      },
+      {
+        "id": "monly", "type": "button", "pages": "*",
+        "bindings": {"do": {"press": [
+          {
+            "action": "ui.navigate", "page": "gone", "mode": "tap_hold",
+            "hold_action": {"action": "macro", "macro": "keep"}
+          }
         ]}}
       }
     ],
@@ -223,6 +288,36 @@
               "press": [{"action": "macro", "macro": "keep", "mode": "hold_repeat"}],
               "release": [{"action": "macro", "macro": "keep"}]
             }}
+          },
+          {
+            "id": "only_hold", "type": "button",
+            "bindings": {"do": {"press": [
+              {"mode": "tap_hold", "hold_threshold_ms": 900, "hold_action": {"action": "macro", "macro": "keep"}}
+            ]}}
+          },
+          {
+            "id": "only_off", "type": "button",
+            "bindings": {"do": {"press": [
+              {
+                "mode": "toggle", "toggle_key": "var.on", "toggle_value": "on", "on_label": "On", "off_label": "Off",
+                "off_action": {"action": "macro", "macro": "keep"}
+              }
+            ]}}
+          },
+          {
+            "id": "old_shape", "type": "button",
+            "bindings": {"do": {"press": [
+              {"mode": "tap_hold", "hold_action": {"action": "macro", "macro": "keep"}}
+            ]}}
+          },
+          {"id": "only_gone", "type": "button", "bindings": {"do": {}}},
+          {"id": "no_key", "type": "button", "bindings": {"do": {}}},
+          {
+            "id": "stray", "type": "button",
+            "bindings": {"do": {"press": [
+              {"action": "macro", "macro": "keep"},
+              {"action": "state.set", "key": "var.x", "value": 3, "mode": "toggle"}
+            ]}}
           }
         ]
       },
@@ -239,6 +334,12 @@
         "id": "mhold", "type": "button", "pages": "*",
         "bindings": {"do": {"press": [
           {"action": "macro", "macro": "keep", "mode": "hold_repeat", "hold_repeat_ms": 150}
+        ]}}
+      },
+      {
+        "id": "monly", "type": "button", "pages": "*",
+        "bindings": {"do": {"press": [
+          {"mode": "tap_hold", "hold_action": {"action": "macro", "macro": "keep"}}
         ]}}
       }
     ],

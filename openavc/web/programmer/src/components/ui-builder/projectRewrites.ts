@@ -32,9 +32,11 @@
  * page out of each page group, and `settingsWithoutPage` gives the idle page
  * it was to the page that stands in for it, the first regular page left. A
  * control's press mode and what the mode needs ride on the first action of its
- * press list; when the delete takes that action and others remain, they are
- * handed to the action that is first now (`pressWithSettings`), so a hold or
- * toggle button stays one. The AI's page delete is `scrub_page_references` in
+ * press list; when the delete takes that action, they are handed to the action
+ * that is first now, which sheds any it carried itself, and with no action
+ * left they stay as the list's one entry when the press still runs something
+ * from them (`pressWithSettings`), so a hold or toggle button stays one and
+ * keeps its off or long press action. The AI's page delete is `scrub_page_references` in
  * openavc/cloud/tools/ui_rewrites.py, and leaves the same project.
  *
  * Every array and object nothing in it changed comes back as it was
@@ -58,7 +60,7 @@ import type {
   VariableConfig,
 } from "../../api/types";
 import { ELEMENT_ID_RULE } from "../../api/projectValues.gen";
-import { PRESS_CONFIG_KEYS } from "../shared/buttonBindingHelpers";
+import { PRESS_CONFIG_KEYS, pressSettingsAlone, withoutPressConfig } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isDestination, isRegularPage } from "../shared/pageType";
 import { isPlainObject, own } from "./authoredValues";
 import { NESTED_ACTION_FIELDS } from "./bindingActions";
@@ -393,27 +395,32 @@ function slotWithoutMoves(raw: unknown, gone: Gone): unknown {
 }
 
 /**
- * A press list the delete shortened, with the press's settings where the
- * panel reads them. They ride on the first action (`PRESS_CONFIG_KEYS`). When
- * the delete took that action, each one it carried is written onto the action
- * that is first now, over anything that action carried under the same name,
- * which was never read. An off or long press action that moved to the page
- * goes with it, as one a kept action carries does. `kept` as it is when the
- * first action stayed, or carried none.
+ * A press the delete changed, with the press's settings where the panel reads
+ * them. They ride on the first action (`PRESS_CONFIG_KEYS`). When the delete
+ * took that action, the one that is first now sheds any it carried itself,
+ * which were never read, and is handed each one the first carried. With no
+ * action left (`kept` is undefined), the settings stay as the list's one entry
+ * when the press still runs something from them (`pressSettingsAlone`), so a
+ * button whose tap went to the page keeps its long press or off action. An off
+ * or long press action that moved to the page goes with it, as one a kept
+ * action carries does. `kept` as it is when the first action stayed.
  */
 function pressWithSettings(before: unknown, kept: unknown, gone: Gone): unknown {
   const settings = settingsOfDroppedFirst(before, gone);
-  if (settings === null || !Array.isArray(kept)) return kept;
+  if (settings === null) return kept;
+  if (kept === undefined) return pressSettingsAlone(settings) ? [settings] : undefined;
+  if (!Array.isArray(kept)) return kept;
   const [next, ...rest] = kept;
-  if (!isPlainObject(next) || Object.keys(settings).length === 0) return kept;
-  return [{ ...next, ...settings }, ...rest];
+  if (!isPlainObject(next)) return kept;
+  return [{ ...withoutPressConfig(next), ...settings }, ...rest];
 }
 
 /** The settings a press's first action carried for the press, without their
  *  own moves to the deleted page, when the delete took that action; null when
- *  it stayed. */
+ *  it stayed. The first action is the list's first, or the one action an older
+ *  project wrote in the list's place. */
 function settingsOfDroppedFirst(before: unknown, gone: Gone): Record<string, unknown> | null {
-  const first: unknown = Array.isArray(before) ? before[0] : undefined;
+  const first: unknown = Array.isArray(before) ? before[0] : before;
   if (!isPlainObject(first) || !isMoveTo(first, gone)) return null;
   const carried = Object.fromEntries(
     PRESS_CONFIG_KEYS

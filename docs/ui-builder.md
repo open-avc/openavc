@@ -17,7 +17,7 @@ Toggle the palette with **Ctrl+E**.
 **Center panel: Canvas.** Visual representation of the panel page:
 - Drag elements anywhere, drag the handles to resize
 - Grid overlay shows the snap increment. The grid button only shows or hides this ruler; whether dragging actually snaps is the checkbox in the Snap popover next to it, where the column and row counts also live
-- Page tabs across the top row (with page type icons). Hovering a tab shows rename, duplicate and delete buttons; right-click any tab for the full page menu (rename, duplicate, set as home, move, group, delete). Deleting a page also clears what pointed at it: a page nav button aimed at it is left with no target, and every action that opens it is removed, including Off Actions, Long Press Actions, the action a dropdown choice runs, a matrix destination's own route and the actions on master elements, along with the macro steps that open it and its place in page groups. If it was the Idle Page, the first regular page left becomes the Idle Page
+- Page tabs across the top row (with page type icons). Hovering a tab shows rename, duplicate and delete buttons; right-click any tab for the full page menu (rename, duplicate, set as home, move, group, delete). Deleting a page also clears what pointed at it: a page nav button aimed at it is left with no target, and every action that opens it is removed, including Off Actions, Long Press Actions, the action a dropdown choice runs, a matrix destination's own route and the actions on master elements, along with the macro steps that open it and its place in page groups. A button whose only action opened the page keeps its Off Action or Long Press Action. If it was the Idle Page, the first regular page left becomes the Idle Page
 - The tools row below them: arrangement switcher (Landscape / Portrait), screen preset selector (7" Tablet, 10" Tablet, iPad, 1080p), grid and snap controls, the alignment tools, undo/redo, save, and preview
 - Preview mode toggle (**Ctrl+P**) to test interactions with live state
 
@@ -538,7 +538,7 @@ A button's **Does** bucket starts with a **Button Mode** that controls how press
 
 A toggle button also *shows* whether it is on. While the state key matches the value that means "on," the panel lights the button in the accent color, with text picked to stay readable on it. A frameless or image button is ringed in the accent instead, since its face comes from the artwork. Set **Appearance** under **Shows** if you want your own colors or words for each state: that binding takes over the button's look completely, and the accent lighting steps aside. While the device behind the state key is unreachable the button shows neither state, as described under "While a device is unreachable" below, and pressing it fires the On Action, the same as a toggle that shows off: a toggle's press always follows what the button shows.
 
-Hold Repeat has a configurable repeat interval (default 200ms). Tap / Long Press has a configurable threshold (default 500ms): presses shorter than the threshold are taps, longer are long presses. An interval or threshold that is left empty, or is 0 or less, uses the default. A button can also carry a separate **Release Action** that fires when the press is let go.
+Hold Repeat has a configurable repeat interval (default 200ms). Tap / Long Press has a configurable threshold (default 500ms): presses shorter than the threshold are taps, longer are long presses. An interval or threshold that is left empty, or is 0 or less, uses the default. A Tap / Long Press button can have a Long Press action and no Tap action, and a Toggle an Off Action and no On Action: the other press then does nothing. A button can also carry a separate **Release Action** that fires when the press is let go.
 
 ## Button Display Modes
 
@@ -869,8 +869,10 @@ A master's position belongs to the **arrangement**, not to a page. A page with a
 
 Each master element has a **Pages** filter that controls where it appears:
 
-- **All pages** (`"*"`): the element shows on every page, including overlays. A [sub-page](#sub-pages) is the exception: no master element is drawn on one
-- **Specific pages**: select which pages the element should appear on (e.g., only the main control pages, not the settings page)
+- **All pages** (`"*"`): the element shows on every regular page
+- **Specific pages**: select which regular pages the element should appear on (e.g., only the main control pages, not the settings page)
+
+An overlay or a sidebar opens over a page that still shows its master elements, and none is drawn inside the overlay or sidebar itself. None is drawn on a [sub-page](#sub-pages) either.
 
 Common use cases:
 

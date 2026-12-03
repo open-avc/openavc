@@ -704,6 +704,8 @@ describe("deleting a page: sub-pages and the containers that show them", () => {
 // A control's press mode and what the mode needs ride on the first action of
 // its press list, where the panel reads them. A delete that takes that action
 // leaves them with the action that is first next: a hold button stays one.
+// With no action left, they stay as the list's one entry when the press still
+// runs something from them, so the button keeps its long press or off action.
 describe("deleting a page: the press's settings when its first action goes", () => {
   const go = { action: "ui.navigate", page: "gone" };
   const keep = { action: "macro", macro: "m" };
@@ -739,11 +741,17 @@ describe("deleting a page: the press's settings when its first action goes", () 
     expect(pressAfter(pressOf({ ...go, ...held, hold_action: go }, keep))).toEqual([{ ...keep, ...held }]);
   });
 
-  it("writes them over what the next action carried under the same names, which the panel never read", () => {
+  it("has the action that is first next shed the settings it carried itself, which the panel never read", () => {
     const stale = { ...keep, mode: "toggle", toggle_key: "var.never_read", hold_repeat_ms: 50 };
     expect(pressAfter(pressOf({ ...go, mode: "hold_repeat", hold_repeat_ms: 300 }, stale))).toEqual([
-      { ...keep, mode: "hold_repeat", toggle_key: "var.never_read", hold_repeat_ms: 300 },
+      { ...keep, mode: "hold_repeat", hold_repeat_ms: 300 },
     ]);
+    // A tap button stays a tap: the first action carried no settings to hand on.
+    const third = { action: "state.set", key: "var.x", value: 3, mode: "toggle" };
+    const after = pressAfter(pressOf(go, { ...stale, off_action: keep, on_label: "On" }, third)) as unknown[];
+    expect(after).toEqual([keep, third]);
+    // The action after it is not first, and is left as it was.
+    expect(after[1]).toBe(third);
   });
 
   it("hands on nothing when the first action stays, carried none, or the action next is not one", () => {
@@ -753,8 +761,28 @@ describe("deleting a page: the press's settings when its first action goes", () 
     expect(pressAfter(pressOf({ ...go, mode: "hold_repeat" }, "not an action", keep))).toEqual(["not an action", keep]);
   });
 
-  it("removes a press list that held nothing else, settings and all", () => {
-    expect(pressAfter(pressOf({ ...go, mode: "tap_hold", hold_action: keep }))).toBeUndefined();
+  it("keeps the settings alone when the only action went and the press still runs something from them", () => {
+    expect(pressAfter(pressOf({ ...go, mode: "tap_hold", hold_threshold_ms: 900, hold_action: keep }))).toEqual([
+      { mode: "tap_hold", hold_threshold_ms: 900, hold_action: keep },
+    ]);
+    const toggle = { mode: "toggle", toggle_key: "var.on", toggle_value: false, on_label: "On", off_label: "Off" };
+    expect(pressAfter(pressOf({ ...go, ...toggle, off_action: keep, hold_action: go }))).toEqual([
+      { ...toggle, off_action: keep },
+    ]);
+    // One action an older project wrote in the list's place.
+    const old = el("b", { bindings: { do: { press: { ...go, mode: "tap_hold", hold_action: keep } } } });
+    expect(pressAfter(old)).toEqual([{ mode: "tap_hold", hold_action: keep }]);
+  });
+
+  it("removes a press that would run nothing, settings and all", () => {
+    // Its long press action went to the page too.
+    expect(pressAfter(pressOf({ ...go, mode: "tap_hold", hold_action: go }))).toBeUndefined();
+    // A toggle with no key to watch is a tap, so its off action never ran.
+    expect(pressAfter(pressOf({ ...go, mode: "toggle", off_action: keep }))).toBeUndefined();
+    // Hold-repeat repeats the press list, and a tap runs no long press action.
+    expect(pressAfter(pressOf({ ...go, mode: "hold_repeat", hold_repeat_ms: 300 }))).toBeUndefined();
+    expect(pressAfter(pressOf({ ...go, hold_action: keep }))).toBeUndefined();
+    expect(pressAfter(pressOf(go))).toBeUndefined();
   });
 
   it("is the press's alone: another slot's first action hands on nothing", () => {

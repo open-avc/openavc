@@ -602,7 +602,9 @@ answers: *tab_camera (button) do.press[0] shows page 'main', which is not a sub-
 ## The elements that are on every page and are not in the page
 
 Master elements live in `ui.master_elements`, not in `page.elements`, and each
-one draws on every page its `pages` field names (`"*"` means all of them). A
+one draws on every regular page its `pages` field names (`"*"` means all of
+them). None draws inside an overlay, a sidebar or a sub-page, which draw their
+own controls alone: the page an overlay opens over keeps its masters. A
 page's own controls are drawn **after** them and therefore **on top of them**, so
 a control laid over a master hides it and takes the finger that was meant for it.
 

@@ -326,6 +326,57 @@ def test_a_new_control_is_told_which_copy_a_press_reaches():
     assert ps.id_taken("new", holders.get("new", ())) is None
 
 
+def test_a_press_that_holds_only_a_long_press_or_an_off_action_is_no_issue():
+    """What a button keeps when its only tap action is removed: the press's
+    settings as the list's first entry. What it carries is still judged."""
+    keep = {"action": "macro", "macro": "m"}
+    hold_only = {"mode": "tap_hold", "hold_action": keep}
+    off_only = {"mode": "toggle", "toggle_key": "var.on", "off_action": keep}
+    for first in (hold_only, off_only):
+        assert ps.binding_issues({"do": {"press": [first]}}) == []
+        assert ps.binding_issues({"do": {"press": [first, keep]}}) == []
+    said = [i.message for i in ps.binding_issues({"do": {"press": [{"mode": "tap_hold", "hold_action": {"macro": "m"}}]}})]
+    assert said == ["do.press[0].hold_action: missing 'action' field"]
+
+
+def test_an_entry_with_no_action_is_an_issue_anywhere_else():
+    """Only a press's FIRST entry carries the press's settings, and only when
+    the press runs something from them."""
+    keep = {"action": "macro", "macro": "m"}
+    hold_only = {"mode": "tap_hold", "hold_action": keep}
+
+    def unnamed(bindings: dict) -> list[str]:
+        return [i.message for i in ps.binding_issues(bindings) if i.code == ps.ACTION_UNNAMED]
+
+    assert unnamed({"do": {"press": [keep, hold_only]}}) == ["do.press[1]: missing 'action' field"]
+    assert unnamed({"do": {"release": [hold_only]}}) == ["do.release[0]: missing 'action' field"]
+    assert unnamed({"do": {"press": [{"mode": "tap_hold"}]}}) == ["do.press[0]: missing 'action' field"]
+    assert unnamed({"do": {"press": [{"mode": "toggle", "off_action": keep}]}}) == ["do.press[0]: missing 'action' field"]
+    assert unnamed({"do": {"press": [{"device": "acme", "command": "on"}]}}) == ["do.press[0]: missing 'action' field"]
+
+
+def test_the_action_review_reads_what_a_settings_only_entry_carries_and_not_the_entry():
+    from openavc.ui.page_review import do_action_dicts, do_action_findings
+
+    def button(*press: dict) -> dict:
+        return {"id": "b", "type": "button", "bindings": {"do": {"press": list(press)}}}
+
+    keep = {"action": "macro", "macro": "m"}
+    hold_only = {"mode": "tap_hold", "hold_action": keep}
+    assert do_action_findings(button(hold_only)) == []
+    assert do_action_dicts(button(hold_only, keep)) == [keep, keep]
+    # What it carries is still an action to judge.
+    step = button({"mode": "tap_hold", "hold_action": {"action": "delay", "seconds": 2}})
+    assert [f.key for f in do_action_findings(step)] == [("binding_not_dispatched", "b", "do.press.hold_action", "delay")]
+    # An entry that is not whole, or is not the first, is an entry with no action.
+    assert [f.key for f in do_action_findings(button({"mode": "tap_hold"}))] == [
+        ("binding_not_dispatched", "b", "do.press", ""),
+    ]
+    assert [f.key for f in do_action_findings(button(keep, hold_only))] == [
+        ("binding_not_dispatched", "b", "do.press", ""),
+    ]
+
+
 def test_an_interaction_written_as_one_action_is_no_issue_in_a_project_that_holds_it():
     # The runtime runs one action object as a list of one (ui_events), and so
     # does the panel; a door wraps it before it asks.

@@ -636,6 +636,26 @@ CASES["do_actions"] = _project([
                   "mode": "toggle", "toggle_key": "var.lights",
                   "off_action": {"action": "state.set", "key": "var.lights",
                                  "value": "off"}}]}}},
+            # A button with only a long press action: the press's settings are
+            # the list's one entry, which is what removing the tap action leaves.
+            # It is no action, so nothing is said of it.
+            {"id": "hold_only", "type": "button", "label": "Shut down",
+             "bindings": {"do": {"press": [
+                 {"mode": "tap_hold", "hold_action": {"action": "macro", "macro": "power_on"}}]}}},
+            # The same shape with a macro step for the action it carries: the
+            # carried action is said, and the entry itself is not.
+            {"id": "off_only_step", "type": "button", "label": "Lamp",
+             "bindings": {"do": {"press": [
+                 {"mode": "toggle", "toggle_key": "var.lights",
+                  "off_action": {"action": "delay", "seconds": 2}}]}}},
+            # A mode with nothing of its own to run, and a settings entry that
+            # is not the first: each is an entry with no action.
+            {"id": "mode_only", "type": "button", "label": "Hold",
+             "bindings": {"do": {"press": [{"mode": "hold_repeat", "hold_repeat_ms": 300}]}}},
+            {"id": "settings_second", "type": "button", "label": "Late",
+             "bindings": {"do": {"press": [
+                 {"action": "macro", "macro": "power_on"},
+                 {"mode": "tap_hold", "hold_action": {"action": "macro", "macro": "power_on"}}]}}},
         ],
         [_landscape({
             "nav_wrong": _pct_box(0, 0, 20, 12),
@@ -649,6 +669,10 @@ CASES["do_actions"] = _project([
             "emit_ok": _pct_box(75, 40, 20, 12),
             "state_ok": _pct_box(50, 55, 20, 12),
             "emit_platform": _pct_box(75, 55, 20, 12),
+            "hold_only": _pct_box(0, 72, 20, 12),
+            "off_only_step": _pct_box(25, 72, 20, 12),
+            "mode_only": _pct_box(50, 72, 20, 12),
+            "settings_second": _pct_box(75, 72, 20, 12),
         })],
     ),
 ])
@@ -1237,6 +1261,25 @@ CASES["master_buried"] = _project(
                 [_landscape({"sub_ctl": _pct_box(0, 0, 20, 12)})],
             ),
             "page_type": "subpage",
+        },
+        # A dialog and a sidebar open over a page that keeps its masters and
+        # draw none in their own box, so a control at the same share of that
+        # box as the bar holds of the screen buries nothing.
+        {
+            **_page(
+                "confirm_dlg",
+                [{"id": "dlg_ctl", "type": "button", "label": "D"}],
+                [_landscape({"dlg_ctl": _pct_box(0, 0, 60, 30)})],
+            ),
+            "page_type": "overlay",
+        },
+        {
+            **_page(
+                "side_menu",
+                [{"id": "side_ctl", "type": "button", "label": "M"}],
+                [_landscape({"side_ctl": _pct_box(0, 0, 80, 10)})],
+            ),
+            "page_type": "sidebar",
         },
         # Under a master of a type the panel draws nothing for: nothing is buried.
         _page(
@@ -2105,6 +2148,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "list_ok", "visible_only",             # bindings the renderer reads
         "nav_ok", "map_ok",                    # actions the runtime dispatches
         "emit_ok",                             # an event a project may send
+        "hold_only",                           # a press that holds only a long press action
         "plugin_ok",                           # a real type both authoring surfaces omit
         "btn_with_state_labels",               # a button DOES draw state text
         "tab_audio", "tab_video",              # a tab strip: same key, different values
@@ -2135,6 +2179,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "mode_b_lbl",                          # never on screen with the master it covers
         "hidden_ctl",                          # a custom page paints its masters on top
         "sub_ctl",                             # on a sub-page, where no master draws
+        "dlg_ctl", "side_ctl",                 # in a dialog and a sidebar, where none draws either
         "over_undrawn",                        # over a master the panel draws nothing for
         "p_btn_ok", "p_wall_ok",               # sized for the shape they are drawn in
         "p_led",                               # 44px of height a portrait screen has

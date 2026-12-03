@@ -29,6 +29,7 @@ from openavc.core.value_resolver import resolve_ref
 from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
 from openavc.ui.matrix_model import destination_for
+from openavc.ui.press_settings import actions_run
 from openavc.ui.reading_offline import reading_offline, reporting_device
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -357,7 +358,10 @@ class UIEventRuntime:
         # Binding is a list of actions — execute sequentially
         if not isinstance(binding, list):
             binding = [binding]
-        for action_item in binding:
+        # A first entry that holds the press's settings and no action of its
+        # own (a button with only a long press or an off action) is not run:
+        # a tap runs what follows it.
+        for action_item in actions_run(event_type, binding):
             if isinstance(action_item, dict):
                 await self.execute_action(
                     action_item, data, element, dispatched, dry_run=dry_run,
