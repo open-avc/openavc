@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from openavc.core.host_policy import HostCategory
 from openavc.api._engine import _get_engine
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
-from openavc.api.static_files import serve_static_file
+from openavc.api.static_files import serve_boxed_file
 from openavc.core import file_news
 from openavc.core.custom_ui import (
     MAX_FILE_SIZE,
@@ -389,11 +389,12 @@ async def serve_ui_file(project_id: str, file_path: str, request: Request):
 
     Same guards as a plugin's ``panel/`` directory, and the same reason for
     being open: this is what an iframe's ``src`` fetches, and a browser
-    resource load carries no credential. ``no_cache`` so an author's save
+    resource load carries no credential. Asked after every time, so an author's save
     shows up on the next render instead of a stale copy -- and the request is
     handed down so an unchanged file can answer 304 rather than resending
     itself on every render.
+
+    Boxed (``api/static_files.BOXED``): a custom control is from no address of
+    its own wherever a browser opens it, not only inside the panel's frame.
     """
-    return serve_static_file(
-        _ui_dir_for(project_id), file_path, no_cache=True, request=request,
-    )
+    return serve_boxed_file(_ui_dir_for(project_id), file_path, request)

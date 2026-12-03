@@ -78,6 +78,8 @@ export const DEFAULT_ELEMENT_SIZES: Record<string, { w: number; h: number }> = {
   custom: { w: 33.3333, h: 37.5 },
   // A part of the page given over to a sub-page: as big as a Container starts.
   subpage_container: { w: 50, h: 50 },
+  // A page from another address needs room to be read: as big as a Container.
+  web: { w: 50, h: 50 },
 };
 
 /** Fallback size for an element type with no entry above (incl. plugins). */
@@ -262,6 +264,9 @@ const NEW_ELEMENT_FIELDS = new Map<string, () => Partial<UIElement>>([
   // control never draws one, and the page review would warn about it the
   // moment the control was added.
   ["custom", () => ({ custom_file: "", custom_config: {} })],
+  // The address is typed in the properties panel; until then the element
+  // says on the canvas that it has none. No label: the page is what it draws.
+  ["web", () => ({ url: "" })],
 ]);
 
 export function createDefaultElement(

@@ -167,6 +167,14 @@ the OpenAVC host outbound to those ports on the AV VLAN. If a video tile shows
 an error rather than a picture, this route is the first thing to check — the
 server log names the address it could not reach.
 
+**A device's web page shown on a panel.** A Web Page element is the opposite
+case: the panel's own browser connects to the address in the element, on that
+device's web port (commonly TCP 80 or 443), and the OpenAVC host is not in the
+path. Each panel that shows the page needs a route to it. The page runs
+separately from the panel around it: it cannot read the project's state or
+send commands, and the element does not show an address on the OpenAVC host
+itself.
+
 | Port | Protocol | Device type | Example |
 |------|----------|-------------|---------|
 | 22 | TCP (SSH) | Embedded devices, AV processors | Managed switches, Biamp Tesira |

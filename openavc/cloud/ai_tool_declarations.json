@@ -1103,6 +1103,15 @@
               "null"
             ]
           },
+          "sandbox_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "scale_to_full": {
             "type": [
               "boolean",
@@ -1196,6 +1205,42 @@
           "unit": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "web_left": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_page_width": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_scroll_lock": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "web_top": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_zoom": {
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -1573,6 +1618,15 @@
               "null"
             ]
           },
+          "sandbox_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "scale_to_full": {
             "type": [
               "boolean",
@@ -1666,6 +1720,42 @@
           "unit": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "web_left": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_page_width": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_scroll_lock": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "web_top": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_zoom": {
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -2026,6 +2116,15 @@
               "null"
             ]
           },
+          "sandbox_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "scale_to_full": {
             "type": [
               "boolean",
@@ -2119,6 +2218,42 @@
           "unit": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "web_left": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_page_width": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_scroll_lock": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "web_top": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "web_zoom": {
+            "type": [
+              "integer",
               "null"
             ]
           },

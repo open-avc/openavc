@@ -717,6 +717,37 @@ switch names a Sub-page Container and a sub-page, nothing else. The review
 answers: *%(switched)s*
 """
 
+WEB_INTRO = """
+## A page from another address, shown in a box
+
+A `web` element shows a web page from another address in its box: a device's
+own page, a dashboard, a camera's viewer. The page is boxed off from the panel.
+It reads nothing in the room and nothing it does reaches a device.
+
+- **`url`** is the page: an `http://` or `https://` address. A `show.value`
+  binding shows the address a state key holds while it holds one, and
+  `ui.<element id>.url`, set by a macro or a script, shows another over both
+  until it is cleared.
+- **This system's own address is never shown** (the Programmer, the panel,
+  anything else it serves), and neither is an address that is not `http` or
+  `https`. The element says why in its box instead of drawing the page.
+- **`sandbox_permissions`** lists what the page may do beyond running scripts,
+  which it always may:
+  %(permissions)s.
+  Leave it out unless you are asked. A page that has to stay signed in needs
+  `allow-same-origin`.
+- **Which part of the page shows** is four numbers, each optional. The page is
+  drawn `web_page_width` pixels wide (%(width)s) and scaled so that width fills
+  the box; `web_zoom` (%(zoom)s, in percent) enlarges it from there; `web_left`
+  and `web_top` (0 to %(offset)s, in the page's own pixels) are how far across
+  and down the page the box starts. `web_scroll_lock: true` stops the page
+  being scrolled. This is a fixed rectangle of the page, not a named part of
+  it, and you cannot see the page: set these only to numbers you are given.
+- **Whether a page can be shown at all is its own site's decision.** Many sites
+  refuse to be drawn inside another page, and the box then stays blank or shows
+  the browser's refusal. Nothing in the project changes that.
+"""
+
 MASTER_INTRO = """\
 
 ## The elements that are on every page and are not in the page
@@ -1135,11 +1166,38 @@ def _subpage_section() -> str:
     }
 
 
+def _web_section() -> str:
+    """The Web Page element's rules, its words and ranges read from the project model."""
+    def ends(field: str) -> str:
+        rules = UIElement.model_fields[field].metadata
+        low = next(r.ge for r in rules if hasattr(r, "ge"))
+        high = next(r.le for r in rules if hasattr(r, "le"))
+        return f"{low} to {high}"
+
+    return WEB_INTRO % {
+        "permissions": _and_list(choice_rule(UIElement, "sandbox_permissions").words),
+        "width": ends("web_page_width"),
+        "zoom": ends("web_zoom"),
+        "offset": ends("web_left").split(" to ")[1],
+    }
+
+
 def _and_list(names) -> str:
     names = list(names)
     if len(names) == 1:
         return f"`{names[0]}`"
     return ", ".join(f"`{n}`" for n in names[:-1]) + f" and `{names[-1]}`"
+
+
+def _page_sections() -> str:
+    """The sections on what a page shows besides its own controls: a page
+    somebody wrote, a sub-page, a page from another address, a master."""
+    return "".join([
+        _custom_page_section(),
+        _subpage_section(),
+        _web_section(),
+        _master_section(),
+    ])
 
 
 def render() -> str:
@@ -1216,9 +1274,7 @@ def render() -> str:
         _keypad_section(),
         _matrix_section(),
         COMPARISON_INTRO,
-        _custom_page_section(),
-        _subpage_section(),
-        _master_section(),
+        _page_sections(),
         WRITE_TAIL,
     ])
 

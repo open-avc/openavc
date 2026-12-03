@@ -338,6 +338,7 @@ control updates immediately.
 | **Background color** | a color, e.g. `#e67e22` | Fills the control |
 | **Text color** | a color, e.g. `#ffffff` | Colors its words |
 | **Opacity** | 0 to 1 | Below 1 fades it |
+| **URL** | an address, e.g. `http://192.168.1.50/` | On a [Web Page](ui-builder.md#web-pages) element, the page it shows |
 
 The key behind each one is `ui.<control id>.<property>`, so a script writes the
 same values with `openavc.state.set("ui.btn_power.label", "Turn Off")`.

@@ -2,12 +2,12 @@
  * ui.<element id>.* overrides: what a script or macro sets on a control while
  * the program runs, drawn over whatever the control's own bindings drew.
  *
- * OVERRIDES is the list: the five properties a script can set, the order they
+ * OVERRIDES is the list: the six properties a script can set, the order they
  * are put back and drawn in, and for each what it keeps of the control as first
  * drawn, how it draws and how it is put back. The Programmer's key picker offers
- * the same five from `uiOverrideProperties.ts`, and
+ * the same six from `uiOverrideProperties.ts`, and
  * tests/test_ui_override_properties_mirror.py holds the two lists equal, so a
- * sixth property is a row here, a row there and a line in the scripting
+ * seventh property is a row here, a row there and a line in the scripting
  * reference.
  *
  * The rule worth knowing before changing anything here: a cleared override
@@ -24,8 +24,9 @@
  * snapshot of its own and is drawn and put back on its own.
  *
  * The panel lends what this reads (state, the in-place editor's hold on a
- * control's words, its label writer and rich-text formatter, and the redraw of
- * one copy of a control's bindings), each at call time.
+ * control's words, its label writer and rich-text formatter, the redraw of
+ * one copy of a control's bindings, and a Web Page element's address), each at
+ * call time.
  */
 
 import { labelSpan, nameAfterWords } from './words.js';
@@ -47,7 +48,7 @@ function styleOverride(property) {
 }
 
 /**
- * The five, in the order they are put back and drawn. `capture` is what a
+ * The six, in the order they are put back and drawn. `capture` is what a
  * row keeps of the control as first drawn, which is all its `putBack` reads;
  * `draw` answers whether it drew anything: a control with no words to
  * replace takes no label.
@@ -83,6 +84,16 @@ export const OVERRIDES = [
             el.style.display = (value === false || value === 'false') ? 'none' : '';
             return true;
         },
+    },
+    {
+        // The page a Web Page element shows, and no other control's. Which
+        // address shows is the element's own answer from current state
+        // (modules/web.js: this key, else its binding's, else its own url),
+        // so drawing and putting back both ask it to show that again.
+        name: 'url',
+        capture: () => ({}),
+        putBack: (el, base, ui) => { ui.showAddress(el); },
+        draw: (el, value, base, ui) => ui.showAddress(el),
     },
 ];
 
@@ -207,6 +218,11 @@ export class UiOverrides {
         OVERRIDES.forEach((o, i) => {
             if (isSet(values[i]) && o.draw(el, values[i], base, this)) applied.add(o.name);
         });
+    }
+
+    /** Have a Web Page element show the address current state names; false for any other control. */
+    showAddress(el) {
+        return this._host.showAddress(el);
     }
 
     /**

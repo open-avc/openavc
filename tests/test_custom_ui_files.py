@@ -367,6 +367,58 @@ def test_saves_show_up_rather_than_serving_a_cached_copy(client, project_dir):
     assert "no-cache" in resp.headers.get("cache-control", "")
 
 
+# ---- A ui/ file is from no address of its own, wherever a browser opens it ----
+
+
+def test_a_ui_file_says_itself_that_it_is_boxed(client):
+    """Opened in a tab, or by a frame another page was sent here in, a custom
+    control must not run as this server's own page. The panel's frame boxes
+    it; the answer says the same, so every other way of opening it does too."""
+    client.put("/api/projects/default/ui/room_map/index.html", json={"content": "<p>map</p>"})
+    resp = client.get("/api/projects/default/ui/room_map/index.html")
+    assert resp.status_code == 200
+    assert resp.headers["content-security-policy"] == "sandbox allow-scripts"
+
+
+def test_a_copy_kept_from_before_the_mark_is_sent_again_with_it(client, project_dir):
+    """A browser that kept the file before answers were marked asks after it
+    by the file's plain name. A 304 would leave the unmarked copy in use."""
+    import os
+
+    from starlette.responses import FileResponse
+
+    client.put("/api/projects/default/ui/a.html", json={"content": "one"})
+    first = client.get("/api/projects/default/ui/a.html")
+    boxed = first.headers["etag"]
+    on_disk = project_dir / "ui" / "a.html"
+    plain = FileResponse(on_disk, stat_result=os.stat(on_disk)).headers["etag"]
+    assert boxed == f'{plain[:-1]}-boxed"'
+
+    again = client.get("/api/projects/default/ui/a.html", headers={"If-None-Match": plain})
+    assert again.status_code == 200
+    assert again.headers["content-security-policy"] == "sandbox allow-scripts"
+
+
+def test_an_unchanged_ui_file_answers_not_modified_and_stays_boxed(client):
+    client.put("/api/projects/default/ui/a.html", json={"content": "one"})
+    first = client.get("/api/projects/default/ui/a.html")
+    again = client.get("/api/projects/default/ui/a.html", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["content-security-policy"] == "sandbox allow-scripts"
+
+
+def test_only_the_ui_tree_is_boxed(tmp_path):
+    """A plugin's panel files are served by the same guards and are not
+    marked: a plugin may declare that its page keeps this server's address."""
+    from openavc.api.static_files import serve_boxed_file, serve_static_file
+
+    (tmp_path / "tile.html").write_text("<p>tile</p>", encoding="utf-8")
+    plain = serve_static_file(tmp_path, "tile.html", no_cache=True)
+    assert "content-security-policy" not in plain.headers
+    marked = serve_boxed_file(tmp_path, "tile.html")
+    assert marked.headers["content-security-policy"] == "sandbox allow-scripts"
+
+
 @pytest.mark.parametrize("path", [
     "room_map/index.py",
     "..%2F..%2Fescape.html",

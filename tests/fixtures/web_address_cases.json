@@ -1,0 +1,325 @@
+{
+  "_about": "Which addresses a Web Page element shows. The panel's rule (addressRefusal in openavc/web/panel/modules/web.js) and the Builder's copy of it (webAddress.ts) both run every case: 'address' is what the element is asked to show (text, or what a state key may hold instead), 'page' is the address the panel or the Programmer is open at, and 'refusal' is why it is not shown: 'none' (nothing to show), 'not_web' (not an http or https address with a host), 'own' (the OpenAVC system's own address: the page's name and port under either scheme, and for a page open on the system itself any name a computer has for itself on that port), or null for an address that is shown.",
+  "cases": [
+    {
+      "address": "",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "none"
+    },
+    {
+      "address": "   ",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "none"
+    },
+    {
+      "address": null,
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "none"
+    },
+    {
+      "address": 7,
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "none"
+    },
+    {
+      "address": "camera.local/ui",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "javascript:alert(1)",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "data:text/html,x",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "/programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "file:///etc/hosts",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "https://",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "http://",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "ftp://camera.local/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "about:blank",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "blob:http://192.168.1.10:8080/x",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "192.168.1.20",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "http//192.168.1.20",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "not_web"
+    },
+    {
+      "address": "http://192.168.1.10:8080/programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://192.168.1.10:8080",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "HTTP://192.168.1.10:8080/panel",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https://192.168.1.10:8080/x",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://user:pw@192.168.1.10:8080/programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://192.168.1.10.:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://3232235786:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "  http://192.168.1.10:8080/api/status  ",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://192.168.1.20/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10:1880/ui",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "https://192.168.1.10/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://127.0.0.1:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://localhost:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "https://camera.local/ui#live",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "  HTTP://Cam.Local/ui  ",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.100:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10.example:8080/",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://localhost:8080/programmer",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://LOCALHOST:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://127.0.0.1:8080/programmer",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://127.9.9.9:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://[::1]:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://2130706433:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://0x7f.1:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://app.localhost:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://0.0.0.0:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https://127.0.0.1:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://localhost:1880/ui",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://localhost/",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://127.0.0.1:19500/",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10:8080/panel",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://localhost.example:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://128.0.0.1:8080/",
+      "page": "http://localhost:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "https://panel.example/programmer",
+      "page": "https://panel.example/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https://panel.example:443/",
+      "page": "https://panel.example/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://panel.example:443/",
+      "page": "https://panel.example/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://panel.example/",
+      "page": "https://panel.example/panel",
+      "refusal": null
+    },
+    {
+      "address": "https://panel.example:8443/",
+      "page": "https://panel.example/panel",
+      "refusal": null
+    },
+    {
+      "address": "https://other.example/",
+      "page": "https://panel.example/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10/",
+      "page": "http://192.168.1.10/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://192.168.1.10:80/x",
+      "page": "http://192.168.1.10/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https://192.168.1.10/",
+      "page": "http://192.168.1.10/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://192.168.1.10:8080/",
+      "page": "http://192.168.1.10/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://[fd00::10]:8080/programmer",
+      "page": "http://[fd00::10]:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://[FD00:0:0::10]:8080/",
+      "page": "http://[fd00::10]:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http://[fd00::11]:8080/",
+      "page": "http://[fd00::10]:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http://[::1]:8080/",
+      "page": "http://[fd00::10]:8080/panel",
+      "refusal": null
+    }
+  ]
+}

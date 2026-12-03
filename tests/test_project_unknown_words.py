@@ -65,9 +65,17 @@ CHOICES = {
     (UIPage, "page_type"): "page",
     (UIPage, "render_mode"): "elements",
     (UIElement, "subpage_fit"): "fill",
+    (UIElement, "sandbox_permissions"): None,
     (DriverDependency, "source"): "unknown",
     (PluginDependency, "source"): "unknown",
 }
+
+
+def _web(element_id: str, word: str) -> dict:
+    """A Web Page element whose permissions hold ``word`` beside one this
+    release knows."""
+    return {"id": element_id, "type": "web", "url": "http://192.168.1.50/",
+            "sandbox_permissions": ["allow-forms", word]}
 
 
 def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
@@ -90,15 +98,27 @@ def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
             "pages": [{
                 "id": "main", "name": "Main", "page_type": word, "render_mode": word,
                 "background": {"image": "assets://bg.png", "image_size": word},
-                "elements": [{"id": "source_box", "type": "subpage_container", "subpage_fit": word}],
+                "elements": [
+                    {"id": "source_box", "type": "subpage_container", "subpage_fit": word},
+                    _web("camera_page", word),
+                ],
                 "layouts": [
                     {"id": "landscape", "orientation": "landscape", "primary": True},
                     {"id": "odd", "orientation": word},
                 ],
             }],
-            "master_elements": [{"id": "status_box", "type": "subpage_container", "subpage_fit": word}],
+            "master_elements": [
+                {"id": "status_box", "type": "subpage_container", "subpage_fit": word},
+                _web("status_page", word),
+            ],
         },
     }
+
+
+def _known_permissions(data: dict) -> None:
+    """Every Web Page element in ``data`` given permissions this release knows."""
+    for element in (data["ui"]["pages"][0]["elements"][1], data["ui"]["master_elements"][1]):
+        element["sandbox_permissions"] = ["allow-forms", "allow-popups"]
 
 
 def _literals(annotation) -> bool:
@@ -170,6 +190,8 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert page.layouts[1].orientation == UNKNOWN
     assert page.elements[0].subpage_fit == UNKNOWN
     assert project.ui.master_elements[0].subpage_fit == UNKNOWN
+    assert page.elements[1].sandbox_permissions == ["allow-forms", UNKNOWN]
+    assert project.ui.master_elements[1].sandbox_permissions == ["allow-forms", UNKNOWN]
 
     save_project(path, project)
     written = json.loads(path.read_text(encoding="utf-8"))
@@ -179,6 +201,8 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert written["ui"]["pages"][0]["page_type"] == UNKNOWN
     assert written["ui"]["pages"][0]["elements"][0]["subpage_fit"] == UNKNOWN
     assert written["ui"]["master_elements"][0]["subpage_fit"] == UNKNOWN
+    assert written["ui"]["pages"][0]["elements"][1]["sandbox_permissions"] == ["allow-forms", UNKNOWN]
+    assert written["ui"]["master_elements"][1]["sandbox_permissions"] == ["allow-forms", UNKNOWN]
 
 
 # --- what the load says -------------------------------------------------------
@@ -212,8 +236,24 @@ def test_the_load_says_what_each_word_it_does_not_know_does_here():
          f"so no screen is matched to that layout."),
         (FOUND, "Main > source_box",
          f"Fit {w} is not one this version of OpenAVC knows, so the sub-page fills the container."),
+        (FOUND, "Main > camera_page",
+         f"Page permission {w} is not one this version of OpenAVC knows, so the page is not given it."),
         (FOUND, "Master Elements > status_box",
          f"Fit {w} is not one this version of OpenAVC knows, so the sub-page fills the container."),
+        (FOUND, "Master Elements > status_page",
+         f"Page permission {w} is not one this version of OpenAVC knows, so the page is not given it."),
+    ]
+
+
+def test_each_permission_a_page_is_given_that_this_release_does_not_know_is_said_once():
+    data = _plain()
+    data["ui"]["pages"][0]["elements"][1]["sandbox_permissions"] = [
+        "allow-downloads", "allow-forms", "allow-top-navigation", "", 7,
+    ]
+    assert [message for _, _, message in _said(data)] == [
+        "Page permission 'allow-downloads' is not one this version of OpenAVC knows, so the page is not given it.",
+        "Page permission 'allow-top-navigation' is not one this version of OpenAVC knows, "
+        "so the page is not given it.",
     ]
 
 
@@ -227,6 +267,7 @@ def test_a_project_with_only_words_this_release_knows_says_nothing():
     data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
     data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
     data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
+    _known_permissions(data)
     data["driver_dependencies"][0]["source"] = "community"
     data["plugin_dependencies"][0]["source"] = "community"
     assert _said(data) == []
@@ -502,6 +543,7 @@ def _plain() -> dict:
     data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
     data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
     data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
+    _known_permissions(data)
     for dep in data["driver_dependencies"] + data["plugin_dependencies"]:
         dep["source"] = "unknown"
     return data
@@ -621,6 +663,43 @@ async def test_an_ai_edit_that_gives_a_container_a_fit_this_release_does_not_kno
 
     assert result == {"error": "Fit 'stretch' is not one this version of OpenAVC knows. Use: fill, contain"}
     assert container(engine.project).subpage_fit == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("held_by", ["a page", "the masters"])
+async def test_an_ai_edit_that_gives_a_web_page_a_permission_this_release_does_not_know_is_refused(
+    tmp_path, monkeypatch, held_by,
+):
+    from openavc.cloud.tools import apply_tool_edit
+
+    engine, _ = await _edit_rig(tmp_path, monkeypatch, _plain())
+
+    def web_page(project):
+        return project.ui.pages[0].elements[1] if held_by == "a page" else project.ui.master_elements[1]
+
+    before = list(web_page(engine.project).sandbox_permissions)
+
+    def mutate(project):
+        web_page(project).sandbox_permissions = [*before, "allow-top-navigation"]
+
+    result = await apply_tool_edit(engine, mutate)
+
+    assert result == {"error": (
+        "Page permission 'allow-top-navigation' is not one this version of OpenAVC knows. "
+        "Use: allow-forms, allow-modals, allow-popups, allow-same-origin"
+    )}
+    assert web_page(engine.project).sandbox_permissions == before
+
+
+@pytest.mark.asyncio
+async def test_a_save_keeps_a_page_permission_the_running_project_already_holds(tmp_path, monkeypatch):
+    engine, client = await _edit_rig(tmp_path, monkeypatch, _project())
+    body = engine.project.model_dump(mode="json")
+    body["ui"]["pages"][0]["elements"][1]["sandbox_permissions"] = [UNKNOWN, "allow-same-origin"]
+    async with client:
+        resp = await client.put("/api/project", json=body)
+    assert resp.status_code == 200, resp.text
+    assert engine.project.ui.pages[0].elements[1].sandbox_permissions == [UNKNOWN, "allow-same-origin"]
 
 
 def test_the_page_types_are_the_page_rules_words():

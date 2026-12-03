@@ -3,7 +3,7 @@
  *
  * Writing `ui.<element id>.<property>` changes that control on every panel
  * showing it, live, and clearing the key puts the element back the way it was
- * authored. The panel reads exactly these five and nothing else.
+ * authored. The panel reads exactly these six and nothing else.
  *
  * MIRRORS `OVERRIDES` in `openavc/web/panel/modules/overrides.js`. Pinned by
  * `tests/test_ui_override_properties_mirror.py`, because a property offered
@@ -17,6 +17,9 @@ export interface UiOverrideProperty {
   /** The shape of the value, shown as the row's type badge. */
   type: "string" | "boolean" | "number";
   hint: string;
+  /** The element types the panel reads it on, when that is not every type. A
+   *  picker offers the key on those alone. */
+  appliesTo?: readonly string[];
 }
 
 export const UI_OVERRIDE_PROPERTIES: readonly UiOverrideProperty[] = [
@@ -50,6 +53,13 @@ export const UI_OVERRIDE_PROPERTIES: readonly UiOverrideProperty[] = [
     type: "number",
     hint: "0 to 1. Below 1 fades the control.",
   },
+  {
+    name: "url",
+    label: "URL",
+    type: "string",
+    hint: "The page a Web Page element shows, in place of its own URL. Clearing the key puts that one back.",
+    appliesTo: ["web"],
+  },
 ] as const;
 
 /** The value type a `ui.<elementId>.<property>` key takes, or undefined for a
@@ -64,4 +74,9 @@ export function uiOverrideType(key: unknown): UiOverrideProperty["type"] | undef
 /** `ui.<elementId>.<property>` for every property, for one element. */
 export function uiOverrideKeys(elementId: string): string[] {
   return UI_OVERRIDE_PROPERTIES.map((p) => `ui.${elementId}.${p.name}`);
+}
+
+/** The properties the panel reads on an element of `type`. */
+export function uiOverridesFor(type: string | undefined): readonly UiOverrideProperty[] {
+  return UI_OVERRIDE_PROPERTIES.filter((p) => !p.appliesTo || p.appliesTo.includes(type ?? ""));
 }

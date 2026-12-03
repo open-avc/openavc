@@ -28,7 +28,7 @@ not the 1.56% it would need of the page.
 
 ## The element types
 
-`button`, `camera_preset`, `clock`, `custom`, `fader`, `gauge`, `group`, `image`, `keypad`, `label`, `level_meter`, `list`, `matrix`, `page_nav`, `plugin`, `select`, `slider`, `status_led`, `subpage_container` and `text_input`
+`button`, `camera_preset`, `clock`, `custom`, `fader`, `gauge`, `group`, `image`, `keypad`, `label`, `level_meter`, `list`, `matrix`, `page_nav`, `plugin`, `select`, `slider`, `status_led`, `subpage_container`, `text_input` and `web`
 
 That is the whole set. `type` is a free-form string in the file, so anything else
 is accepted by the loader, saved, given a placement -- and then dropped by the
@@ -174,7 +174,7 @@ Where a floor is not what the shape of the control suggests.
 
 ## Types with no floor at all
 
-`button`, `camera_preset`, `clock`, `custom`, `gauge`, `group`, `image`, `label`, `page_nav`, `plugin` and `subpage_container`
+`button`, `camera_preset`, `clock`, `custom`, `gauge`, `group`, `image`, `label`, `page_nav`, `plugin`, `subpage_container` and `web`
 
 These have **no fixed internals**: nothing inside them keeps a size when the box
 shrinks. What limits them is their content -- a caption, an icon, an image,
@@ -240,6 +240,7 @@ you asked for never happens. Check this table before binding.
 | status_led | `show.look` |
 | subpage_container | `show.look` |
 | text_input | `show.value` |
+| web | `show.value` |
 
 `show.visible_when` is absent from the table because it is honored for every
 element type, from the page tree rather than from the renderer.
@@ -357,6 +358,7 @@ element second.
 | status_led | `label` |
 | subpage_container | `default_page`, `subpage_fit` |
 | text_input | `label`, `placeholder` |
+| web | `sandbox_permissions`, `url`, `web_left`, `web_page_width`, `web_scroll_lock`, `web_top`, `web_zoom` |
 
 Fields common to every element are not in the table because no renderer owns
 them: `aspect_lock`, `bindings`, `css_class`, `hidden`, `id`, `locked`, `pages`, `parent`, `placement`, `placements`, `style` and `type`.
@@ -366,7 +368,7 @@ them: `aspect_lock`, `bindings`, `css_class`, `hidden`, `id`, `locked`, `pages`,
 element belongs to no layout, so there it is an element property and works.
 
 Four types draw an empty box when one particular thing is missing, and a write
-warns about each: a `custom` needs `custom_file`; a `image` needs `src`; a `label` needs `text` or a `show.value` binding; a `page_nav` needs `target_page`; a `select` needs `options` or a `show.items` binding.
+warns about each: a `custom` needs `custom_file`; a `image` needs `src`; a `label` needs `text` or a `show.value` binding; a `page_nav` needs `target_page`; a `select` needs `options` or a `show.items` binding; a `web` needs `url` or a `show.value` binding.
 
 ## When a keypad sends
 
@@ -598,6 +600,35 @@ No page move lands on a sub-page: not `ui.navigate`, not a `page_nav`'s
 `target_page`, not the home or idle page. The review answers: *tab_camera (button) do.press[0] navigates to page 'camera_controls', which is a sub-page. A sub-page is shown in a Sub-page Container, by a Show Sub-page action.* And a
 switch names a Sub-page Container and a sub-page, nothing else. The review
 answers: *tab_camera (button) do.press[0] shows page 'main', which is not a sub-page. The sub-pages are: camera_controls.*
+
+## A page from another address, shown in a box
+
+A `web` element shows a web page from another address in its box: a device's
+own page, a dashboard, a camera's viewer. The page is boxed off from the panel.
+It reads nothing in the room and nothing it does reaches a device.
+
+- **`url`** is the page: an `http://` or `https://` address. A `show.value`
+  binding shows the address a state key holds while it holds one, and
+  `ui.<element id>.url`, set by a macro or a script, shows another over both
+  until it is cleared.
+- **This system's own address is never shown** (the Programmer, the panel,
+  anything else it serves), and neither is an address that is not `http` or
+  `https`. The element says why in its box instead of drawing the page.
+- **`sandbox_permissions`** lists what the page may do beyond running scripts,
+  which it always may:
+  `allow-forms`, `allow-modals`, `allow-popups` and `allow-same-origin`.
+  Leave it out unless you are asked. A page that has to stay signed in needs
+  `allow-same-origin`.
+- **Which part of the page shows** is four numbers, each optional. The page is
+  drawn `web_page_width` pixels wide (200 to 8000) and scaled so that width fills
+  the box; `web_zoom` (100 to 1000, in percent) enlarges it from there; `web_left`
+  and `web_top` (0 to 20000, in the page's own pixels) are how far across
+  and down the page the box starts. `web_scroll_lock: true` stops the page
+  being scrolled. This is a fixed rectangle of the page, not a named part of
+  it, and you cannot see the page: set these only to numbers you are given.
+- **Whether a page can be shown at all is its own site's decision.** Many sites
+  refuse to be drawn inside another page, and the box then stays blank or shows
+  the browser's refusal. Nothing in the project changes that.
 
 ## The elements that are on every page and are not in the page
 

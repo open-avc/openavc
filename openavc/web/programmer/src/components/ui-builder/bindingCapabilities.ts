@@ -122,6 +122,9 @@ export const BINDING_CAPABILITIES: Record<string, BindingCapability> = {
       { interaction: "audio_mute_route", label: "Audio mute", editor: "actions" },
     ],
   },
+  // A Web Page shows the address a key holds while it holds one, in place of
+  // its own URL. Read only: nothing in the page writes the key back.
+  web: { value: { editor: "slider", label: "URL from state", link: false } },
   // clock / plugin / custom: "Visible when…" only.
   // A custom control talks to the room through its own message bridge, not
   // through bindings, so there is nothing here to give it.

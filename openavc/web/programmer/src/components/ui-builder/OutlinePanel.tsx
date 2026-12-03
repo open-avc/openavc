@@ -4,7 +4,7 @@ import {
   Type, Circle, Image, Square, ArrowRight, Camera, Gauge, BarChart3,
   SlidersVertical, Group, Clock, Grid3X3, LayoutGrid, List, Puzzle, PictureInPicture2,
   Search, Lock, Unlock, Eye, EyeOff, ChevronUp, ChevronDown as ChDown, ChevronRight,
-  Star, Layers, Code,
+  Star, Layers, Code, Globe,
 } from "lucide-react";
 import type { UIPage, UIElement, MasterElement } from "../../api/types";
 import { firstById, outlineDropParent } from "./uiBuilderHelpers";
@@ -31,6 +31,7 @@ const ICONS: Record<string, React.ReactNode> = {
   list: <List size={12} />,
   plugin: <Puzzle size={12} />,
   custom: <Code size={12} />,
+  web: <Globe size={12} />,
 };
 
 /** Below this much travel it was a click, and a click selects. */

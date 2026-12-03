@@ -69,6 +69,9 @@ export const HONORED_SHOW_SLOTS: Record<string, string[]> =
   ],
   "text_input": [
     "value"
+  ],
+  "web": [
+    "value"
   ]
 };
 
@@ -265,6 +268,15 @@ export const HONORED_PROPERTIES: Record<string, string[]> =
   "text_input": [
     "label",
     "placeholder"
+  ],
+  "web": [
+    "sandbox_permissions",
+    "url",
+    "web_left",
+    "web_page_width",
+    "web_scroll_lock",
+    "web_top",
+    "web_zoom"
   ]
 };
 

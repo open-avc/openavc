@@ -381,6 +381,7 @@
     "DIV Clock: Live clock, date, countdown, or meeting timer Click to add, or drag to place",
     "DIV Container: A real container: elements dropped inside move, resize and hide with it Click to add, or drag to place",
     "DIV Custom Control: Your own HTML/CSS/JS, running in its own box on the page Click to add, or drag to place",
+    "DIV Web Page: A page from another address, such as a device's own web page, shown in a box Click to add, or drag to place",
     "DIV Gauge: Circular dial for displaying a single value (temperature, level) Click to add, or drag to place",
     "DIV Level Meter: Segmented bar for audio levels (VU/PPM style) Click to add, or drag to place",
     "DIV Matrix: Audio/video routing crosspoint grid or dropdown list Click to add, or drag to place",

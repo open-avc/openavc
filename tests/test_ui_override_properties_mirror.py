@@ -4,7 +4,7 @@
 program runs. The panel implements that from the `OVERRIDES` table in
 `web/panel/modules/overrides.js`; the IDE's key picker offers it from
 `uiOverrideProperties.ts`. Those are two hand-written
-lists of the same five names, in two languages, and the failure they invite is
+lists of the same names, in two languages, and the failure they invite is
 silent both ways: a property the picker offers and the panel ignores is a
 control an integrator sets and watches do nothing, and one the panel reads and
 the picker never offers is the capability being invisible -- which is how this
@@ -63,7 +63,7 @@ def test_the_picker_offers_exactly_what_the_panel_reads():
     )
 
 
-def test_the_documented_properties_are_the_same_five():
+def test_every_property_the_panel_reads_is_documented():
     """The scripting reference is where these were documented first, and was
     the only place they appeared when an integrator concluded macros couldn't
     reach the panel. It has to keep naming all of them."""

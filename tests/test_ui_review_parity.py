@@ -964,6 +964,33 @@ CASES["vocabulary"] = _project([
             "mtx_unnamed": _pct_box(70, 45, 28, 45),
         })],
     ),
+    # A page from another address, on a page of its own for the same reason.
+    _page(
+        "pages_from_elsewhere",
+        [
+            # A Web Page with no address draws an empty box, the same shape as
+            # the srcless image and the fileless custom control...
+            {"id": "web_addressless", "type": "web"},
+            # ...and one with an address, its part of the page chosen and its
+            # permissions ticked, is correct and must stay quiet. So is one
+            # whose address comes from a key.
+            {"id": "web_ok", "type": "web", "url": "http://192.168.1.50/",
+             "sandbox_permissions": ["allow-forms", "allow-same-origin"],
+             "web_page_width": 1280, "web_zoom": 200, "web_left": 40, "web_top": 120,
+             "web_scroll_lock": True},
+            {"id": "web_bound", "type": "web",
+             "bindings": {"show": {"value": {"key": "var.camera_page"}}}},
+            # A label is not a page: an address is a property a label does
+            # not draw.
+            {"id": "lbl_with_url", "type": "label", "text": "Camera", "url": "http://192.168.1.50/"},
+        ],
+        [_landscape({
+            "web_addressless": _pct_box(0, 0, 30, 40),
+            "web_ok": _pct_box(35, 0, 30, 40),
+            "web_bound": _pct_box(70, 0, 28, 40),
+            "lbl_with_url": _pct_box(0, 50, 20, 8),
+        })],
+    ),
 ])
 
 
@@ -2168,6 +2195,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "grp_look_ok",                         # a container draws a colour and picture per state
         "lbl_macro",                           # a macro-progress label needs no state key
         "custom_ok",                           # a custom control that names its page
+        "web_ok", "web_bound",                 # a Web Page with an address, written or bound
         "kp_default", "kp_at_default",         # a keypad that waits the default
         "kp_one_digit",                        # ...or has no second key to wait for
         "kp_enter", "kp_phone_sends",          # an Enter key, or auto_send on a phone pad

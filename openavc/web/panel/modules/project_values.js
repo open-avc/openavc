@@ -61,6 +61,16 @@ export function chosenWord(model, field, raw) {
     return words.includes(raw) ? raw : otherwise;
 }
 
+/**
+ * The words a list `field` of `model` holds that the table lists, in the
+ * table's order: `raw`'s other entries read as nothing, and so does a `raw`
+ * that is no list.
+ */
+export function chosenWords(model, field, raw) {
+    const { words } = PROJECT_VALUES[model][field];
+    return Array.isArray(raw) ? words.filter((word) => raw.includes(word)) : [];
+}
+
 /** The most characters text in `field` of `model` takes; undefined for no limit. */
 export function longestText(model, field) {
     return PROJECT_VALUES[model][field].max_length;

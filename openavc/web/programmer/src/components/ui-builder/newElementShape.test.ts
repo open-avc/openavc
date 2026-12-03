@@ -50,6 +50,7 @@ const SHAPES: Record<string, string> = {
     `,"label":"Video Routing","matrix_config":{"sources":{"from":{"count":4,"labels":["Input 1","Input 2","Input 3","Input 4"]}},` +
     `"destinations":{"from":{"count":4,"labels":["Output 1","Output 2","Output 3","Output 4"]}}},"matrix_style":"tiles"}`,
   custom: BASE("custom_1", "custom") + `,"custom_file":"","custom_config":{}}`,
+  web: BASE("web_1", "web") + `,"url":""}`,
 };
 
 describe("createDefaultElement", () => {

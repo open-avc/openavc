@@ -5,10 +5,11 @@
  * them share.
  *
  * The bigger types' fields live in their own modules (MatrixFields,
- * ValueFields, ClockFields, ButtonImageFields, PluginElementConfig); the rows
+ * ValueFields, ClockFields, ButtonImageFields, PluginElementConfig,
+ * WebPageFields); the rows
  * they are built from are FieldRow's and StyleRows'.
  */
-import { useState, useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Plus, X } from "lucide-react";
 import type { UIElement, UIPage, UIElementOption, Placement, ProjectConfig } from "../../../api/types";
 import { CopyButton } from "../../shared/CopyButton";
@@ -28,6 +29,8 @@ import { ButtonImageFields } from "./ButtonImageFields";
 import { ClockFields } from "./ClockFields";
 import { MatrixFields } from "./MatrixFields";
 import { PluginElementConfig } from "./PluginElementConfig";
+import { WebPageFields } from "./WebPageFields";
+import { useDraftText } from "./useDraftText";
 import { FaderFields, GaugeFields, LevelMeterFields, ShownDecimalsRow, SliderFields } from "./ValueFields";
 import { useRowKeys } from "./rowKeys";
 import { GrantEditor } from "./GrantEditor";
@@ -167,6 +170,7 @@ const TYPE_FIELDS: Record<string, (props: SectionProps) => React.JSX.Element> = 
   matrix: MatrixFields,
   keypad: KeypadFields,
   custom: CustomFields,
+  web: WebPageFields,
   plugin: PluginFields,
   select: SelectFields,
 };
@@ -745,15 +749,6 @@ function aspectOf(picture: HTMLImageElement): number | null {
   return Math.round((picture.naturalWidth / picture.naturalHeight) * 10000) / 10000;
 }
 
-/** Enter and Escape both leave the field, whose blur commits; Escape first
- *  calls `cancel`, so the blur throws the typed text away. */
-function leaveOnEnterOrEscape(e: React.KeyboardEvent<HTMLInputElement>, cancel: () => void) {
-  if (e.key !== "Enter" && e.key !== "Escape") return;
-  e.preventDefault();
-  if (e.key === "Escape") cancel();
-  (e.target as HTMLInputElement).blur();
-}
-
 function ElementIdField({
   id,
   onRename,
@@ -761,23 +756,7 @@ function ElementIdField({
   id: string;
   onRename?: (newId: string) => void;
 }) {
-  const [draft, setDraft] = useState(id);
-  const [focused, setFocused] = useState(false);
-  // Set by Escape just before it blurs: the blur's commit reads the draft
-  // from before the reset, so it is told to throw that draft away instead.
-  const cancelled = useRef(false);
-
-  // Reset draft when the underlying id changes (selection switch, undo, etc.)
-  // — only when the field isn't being actively edited.
-  useEffect(() => {
-    if (!focused) setDraft(id);
-  }, [id, focused]);
-
-  const commit = () => {
-    if (cancelled.current) {
-      cancelled.current = false;
-      return;
-    }
+  const { setDraft, inputProps } = useDraftText(id, (draft) => {
     if (!onRename) return;
     const trimmed = draft.trim();
     if (trimmed === id) return;
@@ -785,26 +764,11 @@ function ElementIdField({
     // The handler shows an error toast if invalid; reset the draft if the
     // parent didn't actually rename.
     setDraft(id);
-  };
+  });
 
   return (
     <input
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onFocus={() => {
-        cancelled.current = false;
-        setFocused(true);
-      }}
-      onBlur={() => {
-        setFocused(false);
-        commit();
-      }}
-      onKeyDown={(e) =>
-        leaveOnEnterOrEscape(e, () => {
-          cancelled.current = true;
-          setDraft(id);
-        })
-      }
+      {...inputProps}
       readOnly={!onRename}
       title={onRename ? "Rename element (Enter to commit, Esc to cancel)" : "Element ID"}
       style={{

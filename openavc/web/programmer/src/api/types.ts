@@ -319,6 +319,23 @@ export interface UIElement {
    *  `PROJECT_VALUES.UIElement.subpage_fit`'s words. */
   default_page?: string | null;
   subpage_fit?: string | null;
+  /** Web Page: the http(s) page it shows, in a sandboxed frame that reaches
+   *  nothing in the room. */
+  url?: string | null;
+  /** Web Page: what the page may do beyond running scripts, each one of
+   *  `PROJECT_VALUES.UIElement.sandbox_permissions`'s words. */
+  sandbox_permissions?: string[] | null;
+  /** Web Page: which part of the page shows. The page is drawn
+   *  `web_page_width` pixels wide and scaled so that width fills the box,
+   *  `web_zoom` percent enlarges it from there, and `web_left` and `web_top`
+   *  are how far across and down the page, in its own pixels, the box
+   *  starts. All unset: the page at the box's own size. */
+  web_page_width?: number | null;
+  web_zoom?: number | null;
+  web_left?: number | null;
+  web_top?: number | null;
+  /** Web Page: true keeps the page from being scrolled. */
+  web_scroll_lock?: boolean | null;
   css_class?: string | null;
   /** A word this control passes to whatever it runs, read in a macro as
    *  $trigger.tag, so one macro can serve a whole array of controls. */

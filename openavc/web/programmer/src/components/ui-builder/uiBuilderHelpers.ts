@@ -65,6 +65,7 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = [
   { type: "subpage_container", label: "Sub-page Container", category: "navigation", description: "Shows a sub-page in its box; a Show Sub-page action switches which one" },
   { type: "camera_preset", label: "Camera Preset", category: "navigation", description: "Button to recall a PTZ camera preset position" },
   { type: "custom", label: "Custom Control", category: "display", description: "Your own HTML/CSS/JS, running in its own box on the page" },
+  { type: "web", label: "Web Page", category: "display", description: "A page from another address, such as a device's own web page, shown in a box" },
 ];
 
 // --- Screen presets ---

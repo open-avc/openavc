@@ -23,6 +23,18 @@ Chrome's Pretty-print checkbox, at whoever is standing in the room. When the
 request is for a page (a type this module serves as ``text/html``), a miss or a
 refusal answers with a small plain document instead. The status code is
 unchanged -- the panel checks it and draws its own message over the frame.
+
+**A project's ``ui/`` file says itself that it is boxed.** A custom control
+runs in a frame the panel sandboxes, which is what keeps it to its grant. That
+holds only while the panel's frame is what opens the file. Opened any other
+way at this server's own address (a tab, a pop-up, a frame somebody else's
+page was allowed to keep its own address in and then sent here) it would run
+as this server's own page, with the panel's reach and, inside the Programmer,
+its sign-in. So every answer from the ``ui/`` tree carries ``BOXED``
+(``serve_boxed_file``): the browser then gives the document no address of its
+own wherever it is opened, as the panel's frame already did. A plugin's
+``panel/`` files do not carry it: a plugin is code the installer trusted, and
+one may declare that its page keeps this server's address.
 """
 
 from pathlib import Path
@@ -99,6 +111,12 @@ def _is_page_request(path: Path) -> bool:
     return content_type_for(path) == "text/html"
 
 
+#: What a boxed answer carries: the document runs its scripts and is from no
+#: address at all, wherever a browser opens it. The same permissions the
+#: panel's frame gives a custom control, so inside that frame nothing changes.
+BOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
+
+
 def _fault_document(status_code: int, title: str, message: str) -> HTMLResponse:
     return HTMLResponse(
         _FAULT_DOCUMENT.format(title=title, message=message),
@@ -107,6 +125,17 @@ def _fault_document(status_code: int, title: str, message: str) -> HTMLResponse:
         # panel has to see that on the next render.
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _boxed(response: FileResponse) -> None:
+    """Mark a file's answer boxed, and name it apart from the same file sent
+    unboxed: a copy a browser kept from before the mark existed carries the
+    file's plain ETag, so asking after it gets the file again, with the mark,
+    never a 304 that would leave the unmarked copy in use."""
+    response.headers.update(BOXED)
+    etag = response.headers.get("etag")
+    if etag:
+        response.headers["etag"] = f'{etag.rstrip(chr(34))}-boxed"'
 
 
 def _unchanged_since_last_fetch(response_headers, request_headers) -> bool:
@@ -140,6 +169,64 @@ def _unchanged_since_last_fetch(response_headers, request_headers) -> bool:
     return since is not None and modified is not None and since >= modified
 
 
+def _refused(resolved: Path, status_code: int, title: str, message: str):
+    """Refuse a request for ``resolved``: a small HTML document for a page,
+    because that request is an iframe ``src`` and the body is what the room
+    sees, and a JSON error for anything else."""
+    if _is_page_request(resolved):
+        return _fault_document(status_code, title, message)
+    raise HTTPException(status_code=status_code, detail=title)
+
+
+def _escapes(base_dir: Path, file_path: str, resolved: Path) -> bool:
+    """Path traversal and symlink escape."""
+    try:
+        resolved.relative_to(base_dir.resolve())
+    except ValueError:
+        return True
+    return passes_through_link(base_dir, file_path)
+
+
+def _file_or_refusal(base_dir: Path, file_path: str):
+    """``(path, None)`` for a file under ``base_dir`` that may be served, or
+    ``(None, answer)`` with the refusal for one that may not."""
+    resolved = (base_dir / file_path).resolve()
+    if _escapes(base_dir, file_path, resolved):
+        return None, _refused(resolved, 403, "Access denied", "This page cannot be opened.")
+    if not resolved.is_file():
+        return None, _refused(resolved, 404, "File not found", "This file is not in the project.")
+    return resolved, None
+
+
+def _file_response(resolved: Path, no_cache: bool) -> FileResponse:
+    # The stat is handed in rather than left to the send phase, because that is
+    # what puts the ETag on the response object while we can still read it --
+    # without it the 304 comparison has nothing to compare.
+    return FileResponse(
+        resolved,
+        media_type=content_type_for(resolved),
+        headers={"Cache-Control": "no-cache"} if no_cache else None,
+        stat_result=resolved.stat(),
+    )
+
+
+def _or_unchanged(response: FileResponse, request: Request | None, keep: dict | None = None):
+    """``response``, or a 304 when the caller already holds this exact file.
+
+    "Ask every time" is only affordable if the answer can be "you already have
+    it". A panel's assets include a 385 KB media library, and a tunnelled
+    viewer pays for every byte twice -- once across the internet and once
+    through the relay -- so a re-download on each page load is not a rounding
+    error. ``keep`` is what a 304 has to say again for itself: it carries only
+    the caching headers of the answer it stands for.
+    """
+    if request is None or not _unchanged_since_last_fetch(response.headers, request.headers):
+        return response
+    unchanged = NotModifiedResponse(response.headers)
+    unchanged.headers.update(keep or {})
+    return unchanged
+
+
 def serve_static_file(
     base_dir: Path,
     file_path: str,
@@ -159,52 +246,26 @@ def serve_static_file(
     of the file's age, which for a file shipped months ago is a long time) and
     never asks again. The header costs a conditional request, not a download:
     ``FileResponse`` already sends an ETag, so an unchanged file answers 304.
+    Only on the no_cache paths: everything else is still allowed to sit in the
+    browser cache untouched.
 
     A refusal for a page comes back as a small HTML document rather than a JSON
     error, because this is an iframe ``src`` and the body is what the room sees.
     """
-    resolved = (base_dir / file_path).resolve()
-    page = _is_page_request(resolved)
+    resolved, refusal = _file_or_refusal(base_dir, file_path)
+    if resolved is None:
+        return refusal
+    response = _file_response(resolved, no_cache)
+    return _or_unchanged(response, request) if no_cache else response
 
-    # Path traversal and symlink escape.
-    denied = False
-    try:
-        resolved.relative_to(base_dir.resolve())
-    except ValueError:
-        denied = True
-    if not denied and passes_through_link(base_dir, file_path):
-        denied = True
 
-    if denied:
-        if page:
-            return _fault_document(403, "Access denied", "This page cannot be opened.")
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    if not resolved.is_file():
-        if page:
-            return _fault_document(
-                404, "File not found", "This file is not in the project.",
-            )
-        raise HTTPException(status_code=404, detail="File not found")
-
-    headers = {"Cache-Control": "no-cache"} if no_cache else None
-    # The stat is handed in rather than left to the send phase, because that is
-    # what puts the ETag on the response object while we can still read it --
-    # without it the comparison below has nothing to compare.
-    response = FileResponse(
-        resolved,
-        media_type=content_type_for(resolved),
-        headers=headers,
-        stat_result=resolved.stat(),
-    )
-    # "Ask every time" is only affordable if the answer can be "you already have
-    # it". A panel's assets include a 385 KB media library, and a tunnelled
-    # viewer pays for every byte twice -- once across the internet and once
-    # through the relay -- so a re-download on each page load is not a rounding
-    # error. Only on the no_cache paths: everything else is still allowed to sit
-    # in the browser cache untouched.
-    if no_cache and request is not None and _unchanged_since_last_fetch(
-        response.headers, request.headers
-    ):
-        return NotModifiedResponse(response.headers)
-    return response
+def serve_boxed_file(base_dir: Path, file_path: str, request: Request | None = None):
+    """Serve ``file_path`` as ``serve_static_file`` does with ``no_cache``, as
+    a document from no address of its own (``BOXED``, the module docstring
+    says why): the project's ``ui/`` tree."""
+    resolved, refusal = _file_or_refusal(base_dir, file_path)
+    if resolved is None:
+        return refusal
+    response = _file_response(resolved, no_cache=True)
+    _boxed(response)
+    return _or_unchanged(response, request, keep=BOXED)

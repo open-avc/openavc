@@ -147,6 +147,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **List** | Scrollable list (static, selectable, multi-select, action) | Source list, room schedule, preset recall |
 | **Matrix** | Routing: a wall of destination tiles, a list of dropdowns, or a crosspoint grid | Video/audio switcher routing |
 | **Custom Control** | A page you wrote yourself, running inside the element's box | Seating map, rack diagram, a control nothing else covers |
+| **Web Page** | A page from another address, shown inside the element's box | A device's own web page, a camera's viewer, a dashboard |
 
 ## Custom Controls
 
@@ -175,6 +176,55 @@ A custom control has no bindings, so nothing else says what it touches. That lis
 Nothing is ticked by default, so a control you have placed and not configured sees no state and sends nothing. Tick what it needs and nothing more.
 
 The same section appears on a plugin panel element and works the same way. A plugin element also sees its own plugin's state without being granted anything.
+
+## Web Pages
+
+A **Web Page** element shows a page from another address inside its box: a device's own web page, a camera's viewer, a dashboard. Each panel loads the page itself, so each panel needs to reach that address on the network.
+
+Drag **Web Page** onto the page and type its **URL**, an address that starts with `http://` or `https://`. The page loads when you leave the field. It draws on the canvas as it will on a panel. To use the page, switch to Preview.
+
+The page is separate from the project. It sees no state and sends no commands.
+
+### Showing part of a page
+
+With nothing else set, the page is drawn at the size of the box, as a browser window that size would show it. **Part of the page shown** changes that:
+
+| Setting | What it does |
+|---------|--------------|
+| **Page Width** | How wide the page is drawn, in pixels, before it is fitted to the box. At 1280 the box shows what a browser window 1280 pixels wide would, scaled to fit |
+| **Zoom** | Enlarges the page from there, in percent. At 200 the box shows half the page's width at twice the size |
+| **From Left**, **From Top** | Where on the page the box starts, in the page's own pixels. From Left needs a Zoom over 100 |
+| **Scrolling** | Tick **Lock the page where it is** and the page cannot be scrolled |
+
+To fill the box with a camera page's preset buttons, set Page Width to a width the page lays out well at, raise Zoom until the buttons are the size you want, then set From Left and From Top until they sit in the box, and lock the scrolling.
+
+The box shows a fixed rectangle of the page, not a named part of it. If the page rearranges itself (another firmware version, a banner, a different layout once signed in), something else shows in that rectangle.
+
+A URL that ends in `#name` opens the page at the spot with that name, when the page has one: `http://192.168.1.50/setup#network`.
+
+### What the page may do
+
+Scripts in the page always run. **The page may** adds the rest, one tick each:
+
+| Setting | Lets the page |
+|---------|---------------|
+| **Forms** | Send a form, such as a sign-in or a settings page |
+| **Dialogs** | Open message boxes |
+| **Pop-ups** | Open a link in a new window |
+| **Sign-in** | Keep its sign-in and saved settings |
+
+A page that stays blank, draws only part of itself or will not stay signed in usually needs **Sign-in**. A sign-in form that does nothing when submitted needs **Forms**.
+
+### Pages that will not show
+
+- **The OpenAVC system's own address.** A Web Page element does not show the Programmer, the panel or anything else this system serves, and the box says so. This holds wherever the address comes from: the URL, a state key or a macro.
+- **A site that does not allow it.** Many public sites and some devices refuse to be shown inside another page. The box stays blank or shows the browser's own message, and nothing in the project changes that.
+- **An `http://` page on a panel opened over `https://`.** With HTTPS turned on in **Settings > Security**, a browser leaves the box blank for an `http://` address. Use the device's `https://` address.
+
+### Changing the page while the program runs
+
+- **From a state key.** Under **Shows**, set **URL from state** to a key. While the key holds an address the element shows that page. While the key is empty it shows its own URL.
+- **From a macro or a script.** A **Set Variable or Control** step on the element's **URL** shows another page until the value is cleared. It takes priority over a state key. See [Changing a Control While the Program Runs](#changing-a-control-while-the-program-runs).
 
 ## Pages
 
@@ -581,6 +631,7 @@ state.set → ui.btn_power.bg_color → #FFC107
 state.set → ui.btn_power.text_color → #000000
 state.set → ui.btn_power.visible → false
 state.set → ui.btn_power.opacity → 0.5
+state.set → ui.cam_page.url → http://192.168.1.50/
 ```
 
 These overrides take priority over Appearance and Visible-when bindings. Use them when you need more control than a condition provides, for example showing different text for each stage of a multi-step startup sequence.
@@ -842,8 +893,9 @@ Add a **Set Variable or Control** step to a macro, pick the control from the
 | **Background color** | a color, e.g. `#e67e22` | Fills the control |
 | **Text color** | a color, e.g. `#ffffff` | Colors its words |
 | **Opacity** | 0 to 1 | Below 1 fades it |
+| **URL** | an address, e.g. `http://192.168.1.50/` | On a Web Page element, the page it shows |
 
-The same five are available in a button's own **Set Variable or Control** action,
+The same properties are available in a button's own **Set Variable or Control** action,
 where the value is typed (`false` hides the control), and to scripts as
 `openavc.state.set("ui.<control id>.<property>", value)`.
 

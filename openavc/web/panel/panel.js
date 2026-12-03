@@ -20,6 +20,7 @@ import {
     FrameStatusWatch, drawFrame, fetchExtToken, framePlaceholder, loadPanelElementExtensions,
     pluginNamespace, pushToFrames, retellTheme,
 } from './modules/frames.js';
+import { WebFrameWatch, drawWebPage, showCurrentAddress } from './modules/web.js';
 import { ListControl, rowsFromState, showListSelection } from './modules/list.js';
 import { GaugeControl } from './modules/gauge.js';
 import { LevelMeterControl } from './modules/meter.js';
@@ -175,6 +176,8 @@ class PanelApp {
         // The page draw under way, if any, and whether another was asked for
         // while it ran (renderCurrentPage).
         this._pageDraw = null;
+        // Whether what is on screen is ending only to be drawn again (_clearScreen).
+        this._redrawing = false;
         // Whether what a control shows can be believed and whether a press on
         // it can land, and Preview's copy of what each press reaches
         // (modules/availability.js).
@@ -226,6 +229,8 @@ class PanelApp {
         this._pluginExtensions = {};
         // What each frame's own request answered, for its file check.
         this._frameStatus = new FrameStatusWatch();
+        // Somebody using a page in a Web Page element is using the panel.
+        this._webWatch = new WebFrameWatch(window, () => this._personIsHere());
     }
 
     /** The bindings a control being drawn registers: the surface being drawn's.
@@ -312,6 +317,7 @@ class PanelApp {
             holds: (el) => this._textEditor.holds(el),
             setLabelText: (node, text, path) => this._setLabelText(node, text, path),
             redraw: (elementId, control) => this._redrawControl(elementId, control),
+            showAddress: (el) => showCurrentAddress(el),
         };
     }
 
@@ -1309,8 +1315,15 @@ class PanelApp {
 
     /** What is on screen ends, whatever is drawn next (`nextPageId`, if any): every overlay, the page (going with `motion`), a matrix's drag line and chooser. */
     _clearScreen(motion, nextPageId = null) {
-        this.dismissAllOverlays();
-        this._leavePage(motion, nextPageId);
+        // Drawing the page that is already on screen: what can outlast its
+        // draw (the page in a Web Page element) is kept for the next one.
+        this._redrawing = nextPageId !== null && nextPageId === this._surfaces.page.pageId;
+        try {
+            this.dismissAllOverlays();
+            this._leavePage(motion, nextPageId);
+        } finally {
+            this._redrawing = false;
+        }
         clearMatrixOverlays();
     }
 
@@ -2399,6 +2412,48 @@ class PanelApp {
         });
     }
 
+    // --- Web Page: a page from another address, in a frame with no bridge (modules/web.js) ---
+
+    renderWebElement(element) {
+        const el = drawWebPage(this._webHost(), element);
+        if (element.bindings?.show?.value) {
+            this.bindings.push({
+                type: 'web_url',
+                element: el,
+                elementDef: element,
+                binding: element.bindings.show.value,
+            });
+        }
+        return el;
+    }
+
+    /** The key a Web Page element's show.value names changed: the element shows what state names now. */
+    evaluateWebUrl(b) {
+        showCurrentAddress(b.element);
+    }
+
+    /** What a Web Page element asks of the panel (modules/web.js), read when
+     *  it asks, and the surface it is drawn on, which ends it. */
+    _webHost() {
+        const app = this;
+        const surface = this._surfaces.drawing;
+        return {
+            onEnd: (fn) => surface.onEnd(fn),
+            state: () => app.state,
+            pageAddress: () => location.href,
+            themedStyle: (type, style) => app.theme.styleFor(type, style),
+            watch: (iframe) => app._webWatch.watch(iframe),
+            redrawing: () => app._redrawing === true,
+        };
+    }
+
+    /** Somebody is at the panel, by a sign that reached no listener of its
+     *  own: a message from a frame they are in, a touch inside a Web Page. */
+    _personIsHere() {
+        this.resetIdleTimer();
+        this._personWatch?.seen();
+    }
+
     /** Is the person actually in this frame right now?
      *
      *  The browser is the only thing that can answer: clicking or tapping into
@@ -2471,9 +2526,7 @@ class PanelApp {
             send: (msg) => app.send(msg),
             touched: (elementId) => { app._lastTouchedElementId = elementId; },
             noteActivity: (iframe) => {
-                if (!app._frameHasFocus(iframe)) return;
-                app.resetIdleTimer();
-                app._personWatch?.seen();
+                if (app._frameHasFocus(iframe)) app._personIsHere();
             },
             fetchToken: (pluginId) => app._fetchPluginExtToken(pluginId),
             postToParent: (msg) => app._postToParent(msg),

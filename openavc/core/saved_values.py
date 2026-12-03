@@ -19,8 +19,8 @@ this, and a project with nothing in it to repair or say passes untouched:
 - **A word a fixed-choice field does not know** (``project_loader.OneOf``) is
   kept as written, so the project goes back to the release that saved it
   unchanged, and the load says what it does here: a note per word
-  (``unknown_words``). A dependency list's ``source`` is not said: every save
-  writes it again.
+  (``unknown_words``), each entry of a list of words its own. A dependency
+  list's ``source`` is not said: every save writes it again.
 
 THE edit rule for such a word is ``refuse_new_words``: an edit to the running
 project (a save from the Programmer, an AI tool) that adds one is refused, and
@@ -114,6 +114,7 @@ _SAID: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
     (PageBackground, "image_size"): ("Background picture size", "the picture is drawn as Cover"),
     (Layout, "orientation"): ('Orientation of layout "{layout}"', "no screen is matched to that layout"),
     (UIElement, "subpage_fit"): ("Fit", "the sub-page fills the container"),
+    (UIElement, "sandbox_permissions"): ("Page permission", "the page is not given it"),
 }
 
 #: Where a master element's word is said: no page holds it.
@@ -181,11 +182,12 @@ class _Words:
     ) -> None:
         """``holder``'s word in the field ``rule`` names, kept when unknown."""
         model, field = rule
-        word = holder.get(field) if isinstance(holder, dict) else None
-        if _unknown(model, field, word):
-            self.found.append(UnknownWord(
-                model, field, word, location or self.location, self.page_id, layout_id, self.element_id,
-            ))
+        held = holder.get(field) if isinstance(holder, dict) else None
+        for word in held if isinstance(held, list) else [held]:
+            if _unknown(model, field, word):
+                self.found.append(UnknownWord(
+                    model, field, word, location or self.location, self.page_id, layout_id, self.element_id,
+                ))
 
     def macro(self, macro: dict) -> None:
         self.check((MacroConfig, "overlap"), macro)
@@ -211,6 +213,7 @@ class _Words:
             element_id = str(element.get("id", ""))
             at_element = _Words(self.found, f"{self.location} > {element_id}", self.page_id, element_id)
             at_element.check((UIElement, "subpage_fit"), element)
+            at_element.check((UIElement, "sandbox_permissions"), element)
 
 
 def _unknown(model: type[BaseModel], field: str, word: Any) -> bool:

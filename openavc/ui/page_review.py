@@ -155,6 +155,8 @@ HONORED_SHOW_SLOTS: dict[str, frozenset[str]] = {
     "status_led": frozenset({"look"}),
     "subpage_container": frozenset({"look"}),
     "text_input": frozenset({"value"}),
+    # The address a show.value names is the page the element shows.
+    "web": frozenset({"value"}),
 }
 
 #: Every type the panel has a renderer for.
@@ -284,6 +286,10 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
     "status_led": frozenset({"label"}),
     "subpage_container": frozenset({"default_page", "subpage_fit"}),
     "text_input": frozenset({"label", "placeholder"}),
+    "web": frozenset({
+        "sandbox_permissions", "url", "web_left", "web_page_width",
+        "web_scroll_lock", "web_top", "web_zoom",
+    }),
 }
 
 #: Fields that belong to every element and are read by something other than a
@@ -1710,6 +1716,7 @@ INERT_WITHOUT: dict[str, tuple[str, str | None, str]] = {
     "label": ("text", "value", "the string to draw, or a show.value binding"),
     "select": ("options", "items", "[{label, value}, ...] for the list of choices"),
     "custom": ("custom_file", None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'"),
+    "web": ("url", "value", "the http:// or https:// address of the page to show"),
 }
 
 

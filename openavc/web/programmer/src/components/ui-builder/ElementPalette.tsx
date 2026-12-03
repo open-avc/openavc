@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   List,
   PictureInPicture2,
+  Globe,
   Puzzle,
   Code,
 } from "lucide-react";
@@ -48,6 +49,7 @@ const ICONS: Record<string, React.ReactNode> = {
   subpage_container: <PictureInPicture2 size={16} />,
   camera_preset: <Camera size={16} />,
   custom: <Code size={16} />,
+  web: <Globe size={16} />,
 };
 
 const CATEGORIES = [

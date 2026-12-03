@@ -114,6 +114,24 @@ DISPLAY_DECIMALS_MAX = 20
 OVERLAY_BOX_MIN = 5
 OVERLAY_BOX_MAX = 100
 
+# A Web Page element's view of its page. The page is drawn WEB_PAGE_WIDTH
+# pixels wide, the widths a browser window takes; the zoom is a percentage of
+# that width filling the element, so 100 is the least (a wider page is the way
+# to show more of one); the offsets are in the page's own pixels, and past the
+# most a page drawn that wide could be asked to show nothing is gained.
+WEB_PAGE_WIDTH_MIN = 200
+WEB_PAGE_WIDTH_MAX = 8000
+WEB_ZOOM_MIN = 100
+WEB_ZOOM_MAX = 1000
+WEB_OFFSET_MAX = 20000
+
+# What the page in a Web Page element may be allowed beyond running scripts,
+# which it always may: the sandbox words its author can turn on, in the order
+# the Builder lists them. Each is one a plugin's frame may declare
+# (core/plugin_extensions.py), so a page nobody here wrote is offered nothing
+# a plugin is not.
+WEB_SANDBOX_WORDS = ("allow-forms", "allow-modals", "allow-popups", "allow-same-origin")
+
 # The least a trigger's delay, debounce or cooldown, or a macro's own cooldown,
 # may hold, in seconds; each is a finite number too. The engines waited no time
 # for a negative one, as for 0. The macro lint reads it for a trigger's
@@ -134,9 +152,11 @@ PanelPin = Annotated[str, Field(max_length=PANEL_PIN_MAX_DIGITS, pattern=r"^[0-9
 @dataclass(frozen=True)
 class OneOf:
     """THE fixed-choice rule, declared on a text field (``Annotated[str,
-    OneOf(...)]``): the words this release knows, and what a word it does not
-    know reads as (``otherwise``; None reads as nothing at all: a trigger of a
-    type this release does not know never fires). Any text is taken and kept as
+    OneOf(...)]``) or on a list of words, where it is each entry's: the words
+    this release knows, and what a word it does not know reads as
+    (``otherwise``; None reads as nothing at all: a trigger of a type this
+    release does not know never fires, a page is not given a permission this
+    release does not offer). Any text is taken and kept as
     written, so a project a later release saved loads here and goes back to it
     unchanged; the load says what each such word does here
     (``core/saved_values.py``), and an edit that adds one is refused.
@@ -556,6 +576,26 @@ class UIElement(_ForwardCompatModel):
     # sub-page's percentages onto the box; "contain" keeps the screen's shape
     # inside it and leaves the rest to the container's own background.
     subpage_fit: Annotated[str | None, OneOf(("fill", "contain"), otherwise="fill")] = None
+    # web: the http(s) page the element shows in a sandboxed frame with no way
+    # to reach the room. A show.value binding or a ui.<id>.url override shows
+    # another address while it holds one.
+    url: str | None = None
+    # web: the sandbox permissions its author turned on, beside the scripts
+    # every frame runs. Each entry is one of WEB_SANDBOX_WORDS or is not given
+    # to the frame: the panel puts only the words the table lists on one.
+    sandbox_permissions: Annotated[list[str] | None, OneOf(WEB_SANDBOX_WORDS, otherwise=None)] = None
+    # web: which part of the page shows. The page is drawn web_page_width
+    # pixels wide (left out: as wide as the element) and scaled so that width
+    # fills the element; web_zoom, in percent, enlarges it from there, and
+    # web_left and web_top are how far across and down the page, in the page's
+    # own pixels, the element starts showing. All left out, the page is drawn
+    # at the element's own size, unscaled.
+    web_page_width: int | None = Field(default=None, ge=WEB_PAGE_WIDTH_MIN, le=WEB_PAGE_WIDTH_MAX)
+    web_zoom: int | None = Field(default=None, ge=WEB_ZOOM_MIN, le=WEB_ZOOM_MAX)
+    web_left: int | None = Field(default=None, ge=0, le=WEB_OFFSET_MAX)
+    web_top: int | None = Field(default=None, ge=0, le=WEB_OFFSET_MAX)
+    # web: True keeps the page from being scrolled by a wheel or a finger.
+    web_scroll_lock: bool | None = None
     options: list[dict[str, Any]] | None = None
     placeholder: str | None = None
     src: str | None = None

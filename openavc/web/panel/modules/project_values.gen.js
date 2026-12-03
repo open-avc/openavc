@@ -201,6 +201,40 @@ export const PROJECT_VALUES = {
       ],
       "otherwise": "fill"
     },
+    "sandbox_permissions": {
+      "default": null,
+      "words": [
+        "allow-forms",
+        "allow-modals",
+        "allow-popups",
+        "allow-same-origin"
+      ],
+      "otherwise": null
+    },
+    "web_page_width": {
+      "default": null,
+      "min": 200,
+      "max": 8000,
+      "integer": true
+    },
+    "web_zoom": {
+      "default": null,
+      "min": 100,
+      "max": 1000,
+      "integer": true
+    },
+    "web_left": {
+      "default": null,
+      "min": 0,
+      "max": 20000,
+      "integer": true
+    },
+    "web_top": {
+      "default": null,
+      "min": 0,
+      "max": 20000,
+      "integer": true
+    },
     "format": {
       "default": null,
       "blank_from": {

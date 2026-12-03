@@ -9,7 +9,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
 import { groupLabel, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
-import { UI_OVERRIDE_PROPERTIES } from "./uiOverrideProperties";
+import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
 import { getDevice, listChildEntities } from "../../api/restClient";
 import {
@@ -266,7 +266,7 @@ export function VariableKeyPicker({
         if (!id || seen.has(id)) return;
         seen.add(id);
         const name = el.label || el.id;
-        for (const prop of UI_OVERRIDE_PROPERTIES) {
+        for (const prop of uiOverridesFor(el.type)) {
           const key = `ui.${id}.${prop.name}`;
           offeredUiKeys.add(key);
           entries.push({

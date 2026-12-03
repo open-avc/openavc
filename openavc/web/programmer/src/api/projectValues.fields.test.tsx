@@ -17,6 +17,11 @@ vi.mock("./projectValues.gen", async (importOriginal) => {
         display_decimals: { default: null, min: 0, max: 7, integer: true },
         "bindings.do.press.hold_repeat_ms": { default: 250 },
         "bindings.do.press.hold_threshold_ms": { default: 650 },
+        web_page_width: { default: null, min: 300, max: 4000, integer: true },
+        web_zoom: { default: null, min: 100, max: 500, integer: true },
+        web_left: { default: null, min: 0, max: 900, integer: true },
+        web_top: { default: null, min: 0, max: 700, integer: true },
+        sandbox_permissions: { default: null, words: ["allow-forms", "allow-popups"], otherwise: null },
       },
       MonitorConfig: { display_decimals: { default: null, min: 0, max: 5, integer: true } },
       UISettings: {
@@ -57,6 +62,7 @@ import { ShownDecimalsRow } from "../components/ui-builder/PropertySections/Valu
 import { MonitorControl } from "../components/shared/MonitorControl";
 import { PanelSettingsDialog } from "../views/ui-builder/PanelSettingsDialog";
 import { PropertiesPanel } from "../components/ui-builder/PropertiesPanel";
+import { WebPageFields } from "../components/ui-builder/PropertySections/WebPageFields";
 import { TriggerEditor } from "../components/macros/TriggerEditor";
 import { MacroCooldown } from "../components/macros/MacroCooldown";
 import { ButtonBindingEditor } from "../components/shared/ButtonBindingEditor";
@@ -185,6 +191,35 @@ describe("The Builder's fields read the project schema's table", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(expect.objectContaining({
       overlay: expect.objectContaining({ width: 22 }),
     }));
+  });
+
+  it("a Web Page's view numbers take the element's ranges", () => {
+    const onChange = vi.fn();
+    const element = { id: "cam", type: "web" } as UIElement;
+    const { container } = render(<WebPageFields element={element} onChange={onChange} />);
+    const box = (label: string) => {
+      const row = [...container.querySelectorAll("label")].find((n) => n.textContent === label);
+      return row?.parentElement?.querySelector("input") as HTMLInputElement;
+    };
+    typeAndLeave(box("Page Width"), "9999");
+    expect(onChange).toHaveBeenLastCalledWith({ web_page_width: 4000 });
+    typeAndLeave(box("Page Width"), "5");
+    expect(onChange).toHaveBeenLastCalledWith({ web_page_width: 300 });
+    typeAndLeave(box("Zoom"), "9999");
+    expect(onChange).toHaveBeenLastCalledWith({ web_zoom: 500 });
+    typeAndLeave(box("From Left"), "9999");
+    expect(onChange).toHaveBeenLastCalledWith({ web_left: 900 });
+    typeAndLeave(box("From Top"), "9999");
+    expect(onChange).toHaveBeenLastCalledWith({ web_top: 700 });
+  });
+
+  it("a Web Page offers the permissions the table lists, and no other", () => {
+    const element = { id: "cam", type: "web" } as UIElement;
+    const { container } = render(<WebPageFields element={element} onChange={vi.fn()} />);
+    const labels = [...container.querySelectorAll("label")].map((n) => n.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["Forms", "Pop-ups"]));
+    expect(labels).not.toContain("Dialogs");
+    expect(labels).not.toContain("Sign-in");
   });
 
   it("a sidebar's blank Width shows the page rules' sidebar width", () => {
