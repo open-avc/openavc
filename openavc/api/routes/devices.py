@@ -887,9 +887,10 @@ async def get_setup_run(device_id: str, run_id: str) -> dict[str, Any]:
 
 @router.get("/devices/{device_id}/settings")
 async def get_device_settings(device_id: str) -> dict[str, Any]:
-    """Get device settings with current values for a device, and the values
+    """Get device settings with current values for a device, the values
     queued for it (``pending``, key -> value) that have not landed yet, a
-    secret one as ``***``."""
+    secret one as ``***``, and why each queued value that was sent did not
+    land (``pending_failures``)."""
     engine = _get_engine()
     try:
         settings = engine.devices.get_device_settings(device_id)
@@ -897,6 +898,7 @@ async def get_device_settings(device_id: str) -> dict[str, Any]:
             "device_id": device_id,
             "settings": settings,
             "pending": engine.devices.queued_settings_shown(device_id),
+            "pending_failures": engine.devices.queued_failures(device_id),
         }
     except DeviceNotFoundError as e:
         raise _api_error(404, f"Device '{device_id}' not found", e)
@@ -948,6 +950,24 @@ async def store_pending_settings(
         raise _api_error(404, f"Device '{device_id}' not found", e)
     shown = shown_settings(engine.devices.declaring_driver(device_id), stored)
     return {"status": "pending", "device_id": device_id, "settings": shown}
+
+
+@router.delete("/devices/{device_id}/settings/pending/{setting_key}")
+async def remove_pending_setting(device_id: str, setting_key: str) -> dict[str, Any]:
+    """Take one setting's value off the device's queue, unsent, and answer
+    whether one was queued and the queue left. Saved to the project first;
+    a save that fails leaves the value queued."""
+    engine = _get_engine()
+    try:
+        removed = await engine.devices.remove_pending_setting(device_id, setting_key)
+    except DeviceNotFoundError as e:
+        raise _api_error(404, f"Device '{device_id}' not found", e)
+    except Exception as e:
+        raise (change_failure_error(e) or e) from e
+    return {
+        "device_id": device_id, "key": setting_key, "removed": removed,
+        "pending": engine.devices.queued_settings_shown(device_id),
+    }
 
 
 # --- Child Entities ---

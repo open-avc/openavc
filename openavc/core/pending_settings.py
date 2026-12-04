@@ -13,6 +13,8 @@ never queue), ``await_setting_readback`` (the wait for a live write to read
 back) and ``store_pending_settings`` (the queue's intake, also the REST queue
 route's). A queued setting is kept in the device's config
 (``pending_settings``, saved with the project) and sent on its next connect.
+Taking one off the queue, unsent, is ``remove_pending_setting``
+(core/pending_review.py, mixed in here).
 A live write, the queue's intake and every queued value before it is sent are
 checked against the driver's declaration whoever the caller
 (``_checked_value``): a queue stored with no driver to check it against, or
@@ -36,9 +38,10 @@ driver, nothing raises and nothing arrives. So a setting the device reports
 back (its ``state_key`` names a declared state variable) stays queued until the
 read-back agrees inside the confirm window. One the device never reports, while
 it reports other values, clears the way a setting with no read-back does.
-Anything else stays queued for the next connect and says so on
-``device.error.<id>``. A clear only ever drops the entry the pass took, never a
-newer value queued since.
+Anything else stays queued for the next connect, says so on
+``device.error.<id>``, and is served with why on the device's page
+(``queued_failures``, core/pending_review.py). A clear only ever drops the
+entry the pass took, never a newer value queued since.
 
 Where the queue is kept is the device manager's ``queue keeper``: on its own
 it keeps each queue in its record of the device (``InMemoryQueue``); the
@@ -63,6 +66,7 @@ from typing import Any, TYPE_CHECKING
 
 from openavc.core.device_errors import DeviceNotFoundError, device_error_text, not_connected
 from openavc.core.device_reconnect import _log_task_exception
+from openavc.core.pending_review import PendingFailures, PendingReviewMixin, hold_queue
 from openavc.drivers.base import (
     DeviceSettingValueError,
     UnknownDeviceSettingError,
@@ -181,15 +185,6 @@ def remaining_after(pending: dict[str, Any], taken: dict[str, Any]) -> dict[str,
     return {key: value for key, value in pending.items() if key not in gone}
 
 
-def _hold_queue(config: dict[str, Any], queue: dict[str, Any]) -> dict[str, Any]:
-    """Make ``queue`` the queue a device's record holds, with no entry for
-    an empty one; the queue it held before."""
-    held = config.pop("pending_settings", None) or {}
-    if queue:
-        config["pending_settings"] = dict(queue)
-    return held
-
-
 def _gains_an_entry(held: dict[str, Any], queue: dict[str, Any]) -> bool:
     """Does ``queue`` hold an entry ``held`` did not, or another value?"""
     return any(held.get(key, _NOT_HELD) != value for key, value in queue.items())
@@ -298,7 +293,7 @@ def _checked_value(driver: BaseDriver, device_id: str, key: str, value: Any) -> 
 class InMemoryQueue:
     """The queue keeper of a device manager with nothing else to keep its
     queues in: each in its record of the device, taken at once. The engine's
-    keeper (core/pending_queue.py) has the same two doors."""
+    keeper (core/pending_queue.py) has the same three doors."""
 
     def __init__(self, manager: PendingSettingsMixin) -> None:
         self._manager = manager
@@ -312,8 +307,12 @@ class InMemoryQueue:
         self._manager.drop_taken(clear)
         await self._manager.announce_cleared(clear)
 
+    async def remove(self, device_id: str, key: str) -> None:
+        """Take setting ``key`` off the device's queue, unsent."""
+        self._manager.take_out(device_id, key)
 
-class PendingSettingsMixin:
+
+class PendingSettingsMixin(PendingReviewMixin):
     """The setting doors, and the queue of settings waiting for a device, from
     intake to clear.
 
@@ -321,8 +320,8 @@ class PendingSettingsMixin:
     reads ``events``, ``_devices`` and ``_device_configs`` and asks
     ``_live_driver``, ``_require_control_target`` and ``accepts_commands``
     (core/device_commands.py). Its queue keeper (``keep_queue_with``) decides
-    where a queue is kept; the keeper calls ``take_pending``, ``drop_taken``
-    and ``announce_cleared`` back.
+    where a queue is kept; the keeper calls ``take_pending``, ``drop_taken``,
+    ``take_out`` and ``announce_cleared`` back.
     """
 
     events: EventBus
@@ -338,17 +337,12 @@ class PendingSettingsMixin:
         # Devices handed a queue in place while connected, sent it at the
         # next bring-up (take_project_queue, _send_handed_queues).
         self._handed_queues: set[str] = set()
+        self._failures = PendingFailures()
 
     def keep_queue_with(self, keeper: Any) -> None:
-        """Keep every queue with ``keeper`` (``add`` and ``drop``, as
-        ``InMemoryQueue`` has them) from now on."""
+        """Keep every queue with ``keeper`` (``add``, ``drop`` and
+        ``remove``, as ``InMemoryQueue`` has them) from now on."""
         self._queue_keeper = keeper
-
-    def queued_settings(self, device_id: str) -> dict[str, Any]:
-        """The device's queue as the running system holds it, a copy."""
-        config = self._device_configs.get(device_id) or {}
-        pending = config.get("pending_settings")
-        return dict(pending) if isinstance(pending, dict) else {}
 
     def queued_settings_shown(self, device_id: str) -> dict[str, Any]:
         """The device's queue as a door may show it: ``queued_settings``
@@ -490,7 +484,7 @@ class PendingSettingsMixin:
         config = self._device_configs.get(clear.device_id)
         pending = config.get("pending_settings") if config is not None else None
         if isinstance(pending, dict):
-            _hold_queue(config, remaining_after(pending, clear.taken))
+            hold_queue(config, remaining_after(pending, clear.taken))
 
     async def announce_cleared(self, clear: PendingClear) -> None:
         """Say on ``device.pending_settings_applied`` what a clear took and
@@ -509,7 +503,7 @@ class PendingSettingsMixin:
         config = self._device_configs.get(device_id)
         if config is None:
             return
-        held = _hold_queue(config, queue)
+        held = hold_queue(config, queue)
         if _gains_an_entry(held, queue) and self.accepts_commands(device_id):
             self._handed_queues.add(device_id)
 
@@ -639,6 +633,7 @@ class PendingSettingsMixin:
             self._require_control_target(device_id)
             await run.driver.set_device_setting(key, value)
             run.queued[key] = queued
+            self._failures.forget(device_id, key)
             state_key = readback_state_key(key, run.defs.get(key), run.state_vars)
             if state_key is not None:
                 run.awaiting[key] = (state_key, value)
@@ -655,6 +650,7 @@ class PendingSettingsMixin:
             # queued and is retried on the next connect, but silently
             # retrying forever hid real problems (a firmware that
             # rejects the value, a bad queued write).
+            self._note_send_failure(run, key, queued, e)
             await self._report_pending_error(
                 device_id,
                 f"Pending setting '{key}' failed to apply: {device_error_text(e)}",
@@ -822,7 +818,7 @@ class PendingSettingsMixin:
         )
         deadline = time.monotonic() + self._confirm_window(driver)
         await self._watch_readbacks(device_id, watch, deadline)
-        unreported = await self._judge_unconfirmed(device_id, watch)
+        unreported = await self._judge_unconfirmed(device_id, watch, queued_values)
 
         settled = watch.confirmed + unreported
         if settled:
@@ -845,13 +841,19 @@ class PendingSettingsMixin:
                 return
             await asyncio.sleep(_CONFIRM_POLL_STEP)
 
-    async def _judge_unconfirmed(self, device_id: str, watch: _ReadbackWatch) -> list[str]:
+    async def _judge_unconfirmed(
+        self, device_id: str, watch: _ReadbackWatch, queued_values: dict[str, Any],
+    ) -> list[str]:
         """At the window's end, the settings that did not read back: those a
         talking device never reports are returned to be cleared, and every
-        other one stays queued and says why."""
+        other one stays queued and says why. One no longer queued as the pass
+        took it (removed, or a newer value queued) is not judged."""
         reporting = self._device_is_reporting(watch.driver)
         unreported: list[str] = []
+        queue = self.queued_settings(device_id)
         for key, (state_key, expected) in watch.outstanding.items():
+            if not _still_taken(queue, [key], queued_values):
+                continue
             actual = watch.driver.get_state(state_key)
             if actual is None and reporting:
                 unreported.append(key)
@@ -861,6 +863,7 @@ class PendingSettingsMixin:
                     f"nothing to confirm it against"
                 )
                 continue
+            self._failures.not_read_back(device_id, key, queued_values[key], actual)
             detail = _unconfirmed_detail(key, expected, actual)
             log.warning(f"[{device_id}] {detail}")
             await self._report_pending_error(device_id, detail)
