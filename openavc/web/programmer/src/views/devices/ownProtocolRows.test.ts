@@ -132,3 +132,17 @@ describe("rows added here", () => {
     expect(marked.map((r) => r.problems)).toEqual([[], ["Response 2 sets no variable."]]);
   });
 });
+
+describe("a field the form does not show on this transport", () => {
+  it("is kept on an edited command", () => {
+    const rows = rowsFromServer({
+      commands: [{
+        key: "odd", written: { send: "X", body: "{}" }, form: "command",
+        fields: { send: "X", body: "{}" }, kept: {}, problems: [],
+      }],
+      responses: [], state_variables: [], problems: [],
+    });
+    const built = buildProtocol([{ ...rows.commands[0], label: "Odd", edited: true }], [], false);
+    expect(built.commands.odd).toEqual({ send: "X", body: "{}", label: "Odd" });
+  });
+});

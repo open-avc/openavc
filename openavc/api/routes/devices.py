@@ -404,9 +404,7 @@ async def read_own_protocol(device_id: str, body: OwnProtocolRowsRequest) -> dic
     with every reason the device cannot use it (drivers/own_protocol_rows):
     the device page's editor edits these and writes them back."""
     engine = _get_engine()
-    if not engine.project:
-        raise HTTPException(status_code=503, detail="No project loaded")
-    device = next((d for d in engine.project.devices if d.id == device_id), None)
+    device = _project_device_entry(engine, device_id)
     if device is None:
         raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
     config = body.config if body.config is not None else device.config

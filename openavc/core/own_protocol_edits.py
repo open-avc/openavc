@@ -58,17 +58,25 @@ def rows_an_edit_makes(running: Any, proposed: Any) -> list[tuple[Any, list[OwnR
     before = {d.id: d for d in _devices(running)}
     made = []
     for device in _devices(proposed):
-        held = before.get(device.id)
-        if not _authors_rows(device.config) or _unchanged(held, device):
-            continue
-        driver_class = get_driver_class(device.driver)
-        if driver_class is None or not merges_own_protocol(driver_class):
-            continue
-        bad = [row for row in device_rows(device.driver, device.config, _connection(proposed, device.id)) if row.problems]
-        added = _not_held(bad, held.config if held is not None else {})
+        added = _added_rows(device, before.get(device.id), proposed)
         if added:
             made.append((device, added))
     return made
+
+
+def _added_rows(device: Any, held: Any, proposed: Any) -> list[OwnRow]:
+    """The rows ``device`` cannot use that ``held`` (the running device of
+    its id, or None) does not hold; none for a device left as it was or one
+    not on a YAML driver."""
+    if not _authors_rows(device.config) or _unchanged(held, device) or not _judged(device.driver):
+        return []
+    bad = [row for row in device_rows(device.driver, device.config, _connection(proposed, device.id)) if row.problems]
+    return _not_held(bad, held.config if held is not None else {})
+
+
+def _judged(driver_id: str) -> bool:
+    driver_class = get_driver_class(driver_id)
+    return driver_class is not None and merges_own_protocol(driver_class)
 
 
 def refuse_rows_an_edit_makes(running: Any, proposed: Any) -> None:

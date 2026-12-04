@@ -279,18 +279,23 @@ class ResponseReading(NamedTuple):
     problem: str | None
 
 
+# The mode a row that names none is read in, by the first of these fields
+# it holds, in this order.
+_MODE_BY_FIELDS = (
+    (("contains", "text"), "contains"),
+    (("after", "prefix"), "prefix"),
+    (("json", "field"), "json"),
+    (("pattern", "match"), "regex"),
+)
+
+
 def _inferred_mode(entry: dict[str, Any]) -> str | None:
     """The mode of a hand- or AI-authored row that names none, from whichever
     friendly field it holds. The editor always writes one."""
-    if "contains" in entry or "text" in entry:
-        return "contains"
-    if "after" in entry or "prefix" in entry:
+    mode = next((m for fields, m in _MODE_BY_FIELDS if any(f in entry for f in fields)), None)
+    if mode == "prefix":
         return "prefix_number" if entry.get("number") else "prefix_text"
-    if "json" in entry or "field" in entry:
-        return "json"
-    if "pattern" in entry or "match" in entry:
-        return "regex"
-    return None
+    return mode
 
 
 def _field_value(entry: dict[str, Any], field: str) -> Any:
@@ -357,8 +362,19 @@ def read_response(entry: Any) -> ResponseReading:
         return ResponseReading(None, {}, dict(entry), None)
     mode = entry.get("mode") or _inferred_mode(entry)
     if mode not in RESPONSE_FIELDS:
-        problem = f"reads a reply as {mode!r}, which is not a way to read one" if mode else "says nothing to look for"
-        return ResponseReading(None, {}, dict(entry), problem)
+        return ResponseReading(None, {}, dict(entry), _unknown_mode(mode))
+    return _friendly_reading(mode, entry)
+
+
+def _unknown_mode(mode: Any) -> str:
+    if mode:
+        return f"reads a reply as {mode!r}, which is not a way to read one"
+    return "says nothing to look for"
+
+
+def _friendly_reading(mode: str, entry: dict[str, Any]) -> ResponseReading:
+    """A row in one of the friendly ``mode``s: its fields, and every key the
+    mode does not read, under any spelling, kept."""
     fields = _mode_fields(mode, entry)
     read = set(_MODE_HINTS) | set(RESPONSE_FIELDS[mode])
     read.update(s for f in RESPONSE_FIELDS[mode] for s in _SPELLINGS.get(f, ()))
@@ -375,31 +391,52 @@ def canonical_response(reading: ResponseReading) -> dict[str, Any] | None:
         return None
     if reading.mode is None:
         return reading.kept
-    f, state = reading.fields, reading.fields["state"]
-    if reading.mode == "contains":
-        return {
-            "match": re.escape(str(f["text"])),
-            "mappings": [{"state": state, "value": f["value"], "type": f["type"]}],
-        }
-    if reading.mode in ("prefix_number", "prefix_text"):
-        capture = _NUMBER_CAPTURE if reading.mode == "prefix_number" else r"(.+)"
+    return _ENGINE_RULES[reading.mode](reading.fields, reading.kept)
+
+
+def _with_map(spec: dict[str, Any], kept: dict[str, Any]) -> dict[str, Any]:
+    """``spec`` with the row's value ``map``, when it keeps one."""
+    if isinstance(kept.get("map"), dict):
+        spec["map"] = kept["map"]
+    return spec
+
+
+def _contains_rule(f: dict[str, Any], _kept: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "match": re.escape(str(f["text"])),
+        "mappings": [{"state": f["state"], "value": f["value"], "type": f["type"]}],
+    }
+
+
+def _prefix_rule(capture: str) -> Any:
+    def rule(f: dict[str, Any], _kept: dict[str, Any]) -> dict[str, Any]:
         return {
             "match": re.escape(str(f["prefix"])) + capture,
-            "mappings": [{"group": 1, "state": state, "type": f["type"]}],
+            "mappings": [{"group": 1, "state": f["state"], "type": f["type"]}],
         }
-    value_map = reading.kept.get("map")
-    if reading.mode == "regex":
-        mapping: dict[str, Any] = {"group": _whole_group(f["group"]), "state": state, "type": f["type"]}
-        if isinstance(value_map, dict):
-            mapping["map"] = value_map
-        return {"match": str(f["pattern"]), "mappings": [mapping]}
-    # json: one field of a JSON-object body by key (dot path allowed). One
-    # row = one field; json rows are additive at runtime, so several fields
-    # from the same body each populate.
-    spec: dict[str, Any] = {"key": str(f["field"]), "type": f["type"]}
-    if isinstance(value_map, dict):
-        spec["map"] = value_map
-    return {"json": True, "set": {state: spec}}
+    return rule
+
+
+def _regex_rule(f: dict[str, Any], kept: dict[str, Any]) -> dict[str, Any]:
+    mapping = _with_map({"group": _whole_group(f["group"]), "state": f["state"], "type": f["type"]}, kept)
+    return {"match": str(f["pattern"]), "mappings": [mapping]}
+
+
+def _json_rule(f: dict[str, Any], kept: dict[str, Any]) -> dict[str, Any]:
+    # One field of a JSON-object body by key (dot path allowed). One row =
+    # one field; json rows are additive at runtime, so several fields from
+    # the same body each populate.
+    return {"json": True, "set": {f["state"]: _with_map({"key": str(f["field"]), "type": f["type"]}, kept)}}
+
+
+# The engine's rule each friendly mode is built as.
+_ENGINE_RULES = {
+    "contains": _contains_rule,
+    "prefix_number": _prefix_rule(_NUMBER_CAPTURE),
+    "prefix_text": _prefix_rule(r"(.+)"),
+    "regex": _regex_rule,
+    "json": _json_rule,
+}
 
 
 def _normalize_one_response(entry: Any) -> dict[str, Any] | None:

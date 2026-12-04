@@ -198,10 +198,13 @@ class _Placer:
             index = int(reply.group(1)) - self._file_replies
             return self._replies[index] if 0 <= index < len(self._replies) else None
         section, _, rest = tag.partition(".")
-        for row in self._named.get(section, ()):
-            if rest == row.key or rest.startswith(f"{row.key}.") or rest.startswith(f"{row.key}["):
-                return row
-        return None
+        return next((row for row in self._named.get(section, ()) if _within(rest, str(row.key))), None)
+
+
+def _within(place: str, name: str) -> bool:
+    """Whether ``place`` (a tag past its section) is the row ``name`` or a
+    place inside it."""
+    return place == name or place.startswith((f"{name}.", f"{name}["))
 
 
 # How the checker opens a message about a reply: by its place among the
@@ -212,16 +215,18 @@ _REPLY_OPENING = re.compile(r"^(Response \d+: |responses\[\d+\]\.?)")
 def _sentence(row: OwnRow, message: str) -> str:
     """The checker's ``message`` about ``row``, opening with the row's name
     in place of the checker's own."""
-    if row.section == "responses":
-        message = _REPLY_OPENING.sub("", message, count=1)
-    else:
-        word = "Command" if row.section == "commands" else "State variable"
-        for opening in (f"{word} '{row.key}': ", f"{row.section}.{row.key}."):
-            if message.startswith(opening):
-                message = message[len(opening):]
-                break
+    message = _REPLY_OPENING.sub("", message, count=1) if row.section == "responses" else _past_name(row, message)
     message = message.strip()
     return f"{row.name}: {message}{'' if message.endswith(('.', '!', '?')) else '.'}"
+
+
+def _past_name(row: OwnRow, message: str) -> str:
+    """``message`` past the checker's own naming of a command or variable."""
+    word = "Command" if row.section == "commands" else "State variable"
+    opening = next(
+        (o for o in (f"{word} '{row.key}': ", f"{row.section}.{row.key}.") if message.startswith(o)), "",
+    )
+    return message[len(opening):]
 
 
 def problems(rows: tuple[OwnRow, ...]) -> tuple[str, ...]:

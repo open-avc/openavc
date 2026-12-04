@@ -149,19 +149,29 @@ function blankResponse(r: ResponseRow): boolean {
   return ![r.state, r.text, text(r.value), r.prefix, r.pattern, r.field].some((v) => v.trim());
 }
 
+/** A row the server read that Save writes as it was: one not changed
+ *  here, or one the form cannot show. */
+function keptAsWritten(r: CommandRow | ResponseRow): boolean {
+  if (!r.source) return false;
+  return !r.edited || r.source.form === null;
+}
+
+/** An HTTP command's request, as the form edits it. */
+function requestFields(r: CommandRow): Record<string, unknown> {
+  return { method: r.method || "GET", path: r.path || "/", ...(r.body.trim() ? { body: r.body } : {}) };
+}
+
 function commandWritten(r: CommandRow, name: string, isHttp: boolean): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...r.source?.kept, ...r.source?.fields, label: r.label || name };
-  if (isHttp) {
-    out.method = r.method || "GET";
-    out.path = r.path || "/";
-    if (r.body.trim()) out.body = r.body;
-    else delete out.body;
-  } else {
-    out.send = r.send;
-  }
-  if (r.poll) out.poll = true;
-  else delete out.poll;
-  return out;
+  const { poll: _poll, ...held } = { ...r.source?.kept, ...r.source?.fields };
+  // The form edits an HTTP command's body (a blank one is left out); any
+  // other command keeps one as it was.
+  if (isHttp) delete held.body;
+  return {
+    ...held,
+    label: r.label || name,
+    ...(isHttp ? requestFields(r) : { send: r.send }),
+    ...(r.poll ? { poll: true } : {}),
+  };
 }
 
 function responseWritten(r: ResponseRow & { mode: RespMode }): Record<string, unknown> {
@@ -184,43 +194,47 @@ export type BuiltProtocol = {
   responsePlaces: Record<string, number>;
 };
 
+/** A name no other command has: `base`, else `base_2`, `base_3`... */
+function freeName(base: string, used: Set<string>): string {
+  let name = base;
+  for (let i = 2; used.has(name); i++) name = `${base}_${i}`;
+  used.add(name);
+  return name;
+}
+
+function buildCommands(rows: CommandRow[], isHttp: boolean) {
+  const commands: Record<string, unknown> = {};
+  const commandNames: Record<string, string> = {};
+  const used = new Set(rows.filter(keptAsWritten).map((r) => String(r.source!.key)));
+  for (const r of rows) {
+    if (keptAsWritten(r)) {
+      commandNames[r.key] = String(r.source!.key);
+      commands[commandNames[r.key]] = r.source!.written;
+    } else if (!blankCommand(r)) {
+      commandNames[r.key] = freeName((r.name || slugify(r.label)).trim(), used);
+      commands[commandNames[r.key]] = commandWritten(r, commandNames[r.key], isHttp);
+    }
+  }
+  return { commands, commandNames };
+}
+
+function buildResponses(rows: ResponseRow[]) {
+  const responses: unknown[] = [];
+  const responsePlaces: Record<string, number> = {};
+  for (const r of rows) {
+    const written = keptAsWritten(r) ? r.source!.written : r.mode && !blankResponse(r) ? responseWritten({ ...r, mode: r.mode }) : undefined;
+    if (written !== undefined) responsePlaces[r.key] = responses.push(written) - 1;
+  }
+  return { responses, responsePlaces };
+}
+
 /** The device's own commands and replies the rows save as. */
 export function buildProtocol(
   commandRows: CommandRow[],
   responseRows: ResponseRow[],
   isHttp: boolean
 ): BuiltProtocol {
-  const commands: Record<string, unknown> = {};
-  const commandNames: Record<string, string> = {};
-  const used = new Set(
-    commandRows.filter((r) => r.source && !r.edited).map((r) => String(r.source!.key))
-  );
-  for (const r of commandRows) {
-    if (r.source && (!r.edited || !r.source.form)) {
-      const name = String(r.source.key);
-      commands[name] = r.source.written;
-      commandNames[r.key] = name;
-      continue;
-    }
-    if (blankCommand(r)) continue;
-    const base = (r.name || slugify(r.label)).trim();
-    let name = base;
-    for (let i = 2; used.has(name); i++) name = `${base}_${i}`;
-    used.add(name);
-    commandNames[r.key] = name;
-    commands[name] = commandWritten(r, name, isHttp);
-  }
-  const responses: unknown[] = [];
-  const responsePlaces: Record<string, number> = {};
-  for (const r of responseRows) {
-    if (r.source && (!r.edited || !r.mode)) {
-      responsePlaces[r.key] = responses.push(r.source.written) - 1;
-      continue;
-    }
-    if (blankResponse(r) || !r.mode) continue;
-    responsePlaces[r.key] = responses.push(responseWritten({ ...r, mode: r.mode })) - 1;
-  }
-  return { commands, responses, commandNames, responsePlaces };
+  return { ...buildCommands(commandRows, isHttp), ...buildResponses(responseRows) };
 }
 
 /** The rows with what the server said of the saved ones (`read`, the rows

@@ -55,27 +55,146 @@ export function RowProblems({ problems }: { problems: string[] }) {
   );
 }
 
+const mono: React.CSSProperties = { ...inputStyle, fontFamily: "var(--font-mono)" };
+
+function RemoveButton({ title, onRemove }: { title: string; onRemove: () => void }) {
+  return (
+    <button
+      onClick={onRemove}
+      style={{ ...iconBtn, background: "transparent", border: "none", color: "var(--text-muted)" }}
+      title={title}
+    >
+      <Trash2 size={14} />
+    </button>
+  );
+}
+
+/** One labelled cell of a row. */
+function Cell({ label, style, children }: { label: React.ReactNode; style?: React.CSSProperties; children: React.ReactNode }) {
+  return (
+    <div style={style}>
+      <div style={cellLabel}>{label}</div>
+      {children}
+    </div>
+  );
+}
+
+/** A text box in a cell. */
+function TextCell({
+  label, value, onChange, placeholder, style, inputStyle: boxStyle = mono, title,
+}: {
+  label: React.ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  style?: React.CSSProperties;
+  inputStyle?: React.CSSProperties;
+  title?: string;
+}) {
+  return (
+    <Cell label={label} style={style}>
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} title={title} style={boxStyle} />
+    </Cell>
+  );
+}
+
 /** A row the form cannot show, as written; Save keeps it. */
 function KeptRow({ title, written, onRemove }: { title: string; written: unknown; onRemove: () => void }) {
   const shown = typeof written === "string" ? written : JSON.stringify(written);
   return (
     <div data-testid="own-protocol-kept-row" style={{ display: "flex", gap: "var(--space-sm)", alignItems: "end" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={cellLabel}>{title}</div>
+      <Cell label={title} style={{ flex: 1, minWidth: 0 }}>
         <code
           title={shown}
           style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
         >
           {shown}
         </code>
-      </div>
-      <button
-        onClick={onRemove}
-        style={{ ...iconBtn, background: "transparent", border: "none", color: "var(--text-muted)" }}
-        title="Remove"
-      >
-        <Trash2 size={14} />
-      </button>
+      </Cell>
+      <RemoveButton title="Remove" onRemove={onRemove} />
+    </div>
+  );
+}
+
+type CommandProps = { row: CommandRow; onChange: (patch: Partial<CommandRow>) => void };
+
+/** An HTTP command's method, path and body. */
+function RequestCells({ row: r, onChange }: CommandProps) {
+  return (
+    <>
+      <Cell label="Method">
+        <select value={r.method} onChange={(e) => onChange({ method: e.target.value })} style={inputStyle}>
+          {HTTP_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </Cell>
+      <TextCell label="Path" value={r.path} onChange={(path) => onChange({ path })} placeholder="/api/power" />
+      <TextCell label="Body (optional)" value={r.body} onChange={(body) => onChange({ body })} placeholder={'{"power":"on"}'} />
+    </>
+  );
+}
+
+/** A line-protocol command's id and the text it sends. */
+function LineCells({ row: r, onChange }: CommandProps) {
+  const idLabel = (
+    <>
+      ID{" "}
+      {r.name && <CopyButton value={r.name} size={10} title="Copy command id (for macros / scripts)" />}
+    </>
+  );
+  return (
+    <>
+      <TextCell label={idLabel} value={r.name} onChange={(name) => onChange({ name: slugify(name) })} placeholder="power_on" />
+      <TextCell
+        label="Send"
+        value={r.send}
+        onChange={(send) => onChange({ send })}
+        placeholder="PWR ON   (use {level} for a value)"
+        title={
+          "Sent as text; the line ending is added automatically. " +
+          "Use {name} for a value to fill in when sending. For a raw " +
+          "byte use \\xHH (e.g. \\x1B for ESC); \\r \\n \\t also work."
+        }
+      />
+    </>
+  );
+}
+
+function CommandForm({ row: r, isHttp, onChange, onRemove }: CommandProps & { isHttp: boolean; onRemove: () => void }) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: isHttp ? "1.2fr 0.8fr 1.5fr 1.5fr auto auto" : "1fr 1.4fr 1.6fr auto auto",
+        gap: "var(--space-sm)",
+        alignItems: "end",
+      }}
+    >
+      <Cell label="Label">
+        <input
+          value={r.label}
+          onChange={(e) => onChange({ label: e.target.value })}
+          onBlur={() => {
+            if (!r.name && r.label) onChange({ name: slugify(r.label) });
+          }}
+          placeholder="Power On"
+          style={inputStyle}
+        />
+      </Cell>
+      {isHttp ? <RequestCells row={r} onChange={onChange} /> : <LineCells row={r} onChange={onChange} />}
+      <Cell label="Poll" style={{ textAlign: "center" }}>
+        <input
+          type="checkbox"
+          checked={r.poll}
+          onChange={(e) => onChange({ poll: e.target.checked })}
+          title="Send this command repeatedly on the device's poll interval (for status queries)"
+          style={{ marginBottom: 8 }}
+        />
+      </Cell>
+      <RemoveButton title="Remove command" onRemove={onRemove} />
     </div>
   );
 }
@@ -85,278 +204,115 @@ export function CommandRowEditor({
   isHttp,
   onChange,
   onRemove,
-}: {
-  row: CommandRow;
-  isHttp: boolean;
-  onChange: (patch: Partial<CommandRow>) => void;
-  onRemove: () => void;
-}) {
+}: CommandProps & { isHttp: boolean; onRemove: () => void }) {
   const kept = r.source !== null && r.source.form === null;
   return (
     <div>
       {kept ? (
-        <KeptRow
-          title={`${r.name}: written by hand. Save keeps it as it is.`}
-          written={r.source?.written}
-          onRemove={onRemove}
-        />
+        <KeptRow title={`${r.name}: written by hand. Save keeps it as it is.`} written={r.source?.written} onRemove={onRemove} />
       ) : (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: isHttp
-                  ? "1.2fr 0.8fr 1.5fr 1.5fr auto auto"
-                  : "1fr 1.4fr 1.6fr auto auto",
-                gap: "var(--space-sm)",
-                alignItems: "end",
-              }}
-            >
-              <div>
-                <div style={cellLabel}>Label</div>
-                <input
-                  value={r.label}
-                  onChange={(e) => onChange({ label: e.target.value })}
-                  onBlur={() => {
-                    if (!r.name && r.label) onChange({ name: slugify(r.label) });
-                  }}
-                  placeholder="Power On"
-                  style={inputStyle}
-                />
-              </div>
-              {isHttp ? (
-                <>
-                  <div>
-                    <div style={cellLabel}>Method</div>
-                    <select
-                      value={r.method}
-                      onChange={(e) => onChange({ method: e.target.value })}
-                      style={inputStyle}
-                    >
-                      {HTTP_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <div style={cellLabel}>Path</div>
-                    <input
-                      value={r.path}
-                      onChange={(e) => onChange({ path: e.target.value })}
-                      placeholder="/api/power"
-                      style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                    />
-                  </div>
-                  <div>
-                    <div style={cellLabel}>Body (optional)</div>
-                    <input
-                      value={r.body}
-                      onChange={(e) => onChange({ body: e.target.value })}
-                      placeholder={'{"power":"on"}'}
-                      style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <div style={cellLabel}>
-                      ID{" "}
-                      {r.name && (
-                        <CopyButton value={r.name} size={10} title="Copy command id (for macros / scripts)" />
-                      )}
-                    </div>
-                    <input
-                      value={r.name}
-                      onChange={(e) => onChange({ name: slugify(e.target.value) })}
-                      placeholder="power_on"
-                      style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                    />
-                  </div>
-                  <div>
-                    <div style={cellLabel}>Send</div>
-                    <input
-                      value={r.send}
-                      onChange={(e) => onChange({ send: e.target.value })}
-                      placeholder="PWR ON   (use {level} for a value)"
-                      title={
-                        "Sent as text; the line ending is added automatically. " +
-                        "Use {name} for a value to fill in when sending. For a raw " +
-                        "byte use \\xHH (e.g. \\x1B for ESC); \\r \\n \\t also work."
-                      }
-                      style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                    />
-                  </div>
-                </>
-              )}
-              <div style={{ textAlign: "center" }}>
-                <div style={cellLabel}>Poll</div>
-                <input
-                  type="checkbox"
-                  checked={r.poll}
-                  onChange={(e) => onChange({ poll: e.target.checked })}
-                  title="Send this command repeatedly on the device's poll interval (for status queries)"
-                  style={{ marginBottom: 8 }}
-                />
-              </div>
-              <button
-                onClick={() => onRemove()}
-                style={{ ...iconBtn, background: "transparent", border: "none", color: "var(--text-muted)" }}
-                title="Remove command"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
+        <CommandForm row={r} isHttp={isHttp} onChange={onChange} onRemove={onRemove} />
       )}
       <RowProblems problems={r.problems} />
     </div>
   );
 }
 
-export function ResponseRowEditor({
-  row: r,
-  onChange,
-  onRemove,
-}: {
-  row: ResponseRow;
-  onChange: (patch: Partial<ResponseRow>) => void;
-  onRemove: () => void;
-}) {
+type ResponseProps = { row: ResponseRow; onChange: (patch: Partial<ResponseRow>) => void };
+
+/** What a reply in the row's mode is matched by. */
+function MatchCells({ row: r, onChange }: ResponseProps) {
+  switch (r.mode) {
+    case "contains":
+      return <TextCell label="this text" value={r.text} onChange={(text) => onChange({ text })} placeholder="PWR ON" style={{ flex: "1 1 140px" }} />;
+    case "prefix_number":
+    case "prefix_text":
+      return <TextCell label="after this prefix" value={r.prefix} onChange={(prefix) => onChange({ prefix })} placeholder="VOL=" style={{ flex: "1 1 140px" }} />;
+    case "regex":
+      return (
+        <>
+          <TextCell label="this pattern (regex)" value={r.pattern} onChange={(pattern) => onChange({ pattern })} placeholder="PWR (ON|OFF)" style={{ flex: "1 1 160px" }} />
+          <Cell label="group" style={{ width: 64 }}>
+            <input
+              type="number"
+              min={0}
+              value={String(r.group ?? "")}
+              onChange={(e) => onChange({ group: Number(e.target.value) })}
+              style={inputStyle}
+            />
+          </Cell>
+        </>
+      );
+    case "json":
+      return <TextCell label="JSON field" value={r.field} onChange={(field) => onChange({ field })} placeholder="status.power" style={{ flex: "1 1 160px" }} />;
+    default:
+      return null;
+  }
+}
+
+/** The variable the reply sets, and to what. */
+function TargetCells({ row: r, onChange }: ResponseProps) {
+  return (
+    <>
+      <TextCell label="set variable" value={r.state} onChange={(state) => onChange({ state })} placeholder="power" style={{ flex: "1 1 120px" }} />
+      {r.mode === "contains" && (
+        <TextCell label="to value" value={String(r.value ?? "")} onChange={(value) => onChange({ value })} placeholder="on" style={{ flex: "1 1 100px" }} inputStyle={inputStyle} />
+      )}
+      {r.mode !== "prefix_text" && (
+        <Cell label="type" style={{ width: 110 }}>
+          <select value={r.type} onChange={(e) => onChange({ type: e.target.value })} style={inputStyle}>
+            {VALUE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </Cell>
+      )}
+    </>
+  );
+}
+
+function ResponseForm({ row: r, onChange, onRemove }: ResponseProps & { onRemove: () => void }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "var(--space-sm)",
+        alignItems: "end",
+        paddingBottom: "var(--space-sm)",
+        borderBottom: "1px solid var(--border-color)",
+      }}
+    >
+      <Cell label="When a reply…" style={{ minWidth: 150 }}>
+        <select
+          value={r.mode ?? "contains"}
+          onChange={(e) => onChange(modeChange(e.target.value as RespMode))}
+          style={inputStyle}
+        >
+          <option value="contains">contains text</option>
+          <option value="prefix_number">has a number after</option>
+          <option value="prefix_text">has text after</option>
+          <option value="json">has a JSON field</option>
+          <option value="regex">matches (advanced)</option>
+        </select>
+      </Cell>
+      <MatchCells row={r} onChange={onChange} />
+      <div style={{ width: 16, textAlign: "center", color: "var(--text-muted)", paddingBottom: 6 }}>→</div>
+      <TargetCells row={r} onChange={onChange} />
+      <RemoveButton title="Remove response" onRemove={onRemove} />
+    </div>
+  );
+}
+
+export function ResponseRowEditor({ row: r, onChange, onRemove }: ResponseProps & { onRemove: () => void }) {
   return (
     <div>
       {r.mode === null ? (
         <KeptRow title="Written by hand. Save keeps it as it is." written={r.source?.written} onRemove={onRemove} />
       ) : (
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "var(--space-sm)",
-                alignItems: "end",
-                paddingBottom: "var(--space-sm)",
-                borderBottom: "1px solid var(--border-color)",
-              }}
-            >
-              <div style={{ minWidth: 150 }}>
-                <div style={cellLabel}>When a reply…</div>
-                <select
-                  value={r.mode ?? "contains"}
-                  onChange={(e) => onChange(modeChange(e.target.value as RespMode))}
-                  style={inputStyle}
-                >
-                  <option value="contains">contains text</option>
-                  <option value="prefix_number">has a number after</option>
-                  <option value="prefix_text">has text after</option>
-                  <option value="json">has a JSON field</option>
-                  <option value="regex">matches (advanced)</option>
-                </select>
-              </div>
-
-              {r.mode === "contains" && (
-                <div style={{ flex: "1 1 140px" }}>
-                  <div style={cellLabel}>this text</div>
-                  <input
-                    value={r.text}
-                    onChange={(e) => onChange({ text: e.target.value })}
-                    placeholder="PWR ON"
-                    style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                  />
-                </div>
-              )}
-              {(r.mode === "prefix_number" || r.mode === "prefix_text") && (
-                <div style={{ flex: "1 1 140px" }}>
-                  <div style={cellLabel}>after this prefix</div>
-                  <input
-                    value={r.prefix}
-                    onChange={(e) => onChange({ prefix: e.target.value })}
-                    placeholder="VOL="
-                    style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                  />
-                </div>
-              )}
-              {r.mode === "regex" && (
-                <>
-                  <div style={{ flex: "1 1 160px" }}>
-                    <div style={cellLabel}>this pattern (regex)</div>
-                    <input
-                      value={r.pattern}
-                      onChange={(e) => onChange({ pattern: e.target.value })}
-                      placeholder="PWR (ON|OFF)"
-                      style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                    />
-                  </div>
-                  <div style={{ width: 64 }}>
-                    <div style={cellLabel}>group</div>
-                    <input
-                      type="number"
-                      min={0}
-                      value={String(r.group ?? "")}
-                      onChange={(e) => onChange({ group: Number(e.target.value) })}
-                      style={inputStyle}
-                    />
-                  </div>
-                </>
-              )}
-              {r.mode === "json" && (
-                <div style={{ flex: "1 1 160px" }}>
-                  <div style={cellLabel}>JSON field</div>
-                  <input
-                    value={r.field}
-                    onChange={(e) => onChange({ field: e.target.value })}
-                    placeholder="status.power"
-                    style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                  />
-                </div>
-              )}
-
-              <div style={{ width: 16, textAlign: "center", color: "var(--text-muted)", paddingBottom: 6 }}>
-                →
-              </div>
-              <div style={{ flex: "1 1 120px" }}>
-                <div style={cellLabel}>set variable</div>
-                <input
-                  value={r.state}
-                  onChange={(e) => onChange({ state: e.target.value })}
-                  placeholder="power"
-                  style={{ ...inputStyle, fontFamily: "var(--font-mono)" }}
-                />
-              </div>
-              {r.mode === "contains" && (
-                <div style={{ flex: "1 1 100px" }}>
-                  <div style={cellLabel}>to value</div>
-                  <input
-                    value={String(r.value ?? "")}
-                    onChange={(e) => onChange({ value: e.target.value })}
-                    placeholder="on"
-                    style={inputStyle}
-                  />
-                </div>
-              )}
-              {r.mode !== "prefix_text" && (
-                <div style={{ width: 110 }}>
-                  <div style={cellLabel}>type</div>
-                  <select
-                    value={r.type}
-                    onChange={(e) => onChange({ type: e.target.value })}
-                    style={inputStyle}
-                  >
-                    {VALUE_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <button
-                onClick={() => onRemove()}
-                style={{ ...iconBtn, background: "transparent", border: "none", color: "var(--text-muted)" }}
-                title="Remove response"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
+        <ResponseForm row={r} onChange={onChange} onRemove={onRemove} />
       )}
       <RowProblems problems={r.problems} />
     </div>
