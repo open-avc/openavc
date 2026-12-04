@@ -59,7 +59,7 @@ from openavc.audit.sandbox import DriverSandbox, audit_device_id
 from openavc.audit.session import AuditError, error_sentence
 from openavc.core.connection_fault import is_permanent_fault
 from openavc.core.device_traffic import RX, TX, TrafficEntry, serialize_entry
-from openavc.drivers.setting_model import read_setting
+from openavc.core.setting_readback import readback_state_key
 from openavc.utils.boolean_words import value_text
 from openavc.audit.setting_reading import secret_status_values, shown_status_value
 from openavc.drivers.secret_params import reported_secret_values
@@ -208,6 +208,27 @@ def push_unheard_text(name: str, urls: list[str], *, listening: bool = False) ->
 
 def transport_name(transport: str) -> str:
     return TRANSPORT_NAMES.get(transport, transport.upper())
+
+
+def setting_rows(info: Mapping[str, Any], state: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The status table's device settings, each read through the status value
+    it reads back through (``readback_state_key``), as the device page reads
+    it: a setting with none (None, which names no status value) is never
+    read back."""
+    declared = info.get("state_variables") or {}
+    rows = []
+    for key, spec in (info.get("device_settings") or {}).items():
+        spec = spec if isinstance(spec, dict) else {}
+        state_key = readback_state_key(key, spec, declared)
+        value = state.get(state_key)
+        rows.append({
+            "key": key,
+            "label": spec.get("label") or key,
+            "state_key": state_key,
+            "value": recorded(value),
+            "populated": value is not None,
+        })
+    return rows
 
 
 class ListenPass:
@@ -786,21 +807,9 @@ class ListenPass:
                 local_id, _, prop = rest.partition(".")
                 if prop:
                     children.setdefault(ctype, {}).setdefault(local_id, {})[prop] = recorded(value)
-        settings = []
-        for key, spec in (info.get("device_settings") or {}).items():
-            spec = spec if isinstance(spec, dict) else {}
-            state_key = read_setting(key, spec).state_key
-            value = state.get(state_key)
-            settings.append({
-                "key": key,
-                "label": spec.get("label") or key,
-                "state_key": state_key,
-                "value": recorded(value),
-                "populated": value is not None,
-            })
         return {
             "variables": variables, "children": children, "child_labels": child_labels,
-            "settings": settings,
+            "settings": setting_rows(info, state),
         }
 
     def to_dict(self) -> dict[str, Any]:

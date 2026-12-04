@@ -171,7 +171,8 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     when they did not say.
   - ``settings`` (null when the driver never connected): ``catalog``, each
     device setting the driver declares (``key``, ``label``, ``help``,
-    ``definition``, ``state_key``, ``value`` as last read, ``can_write`` and
+    ``definition``, ``state_key``, the status value it reads back through,
+    null when the driver declares none, ``value`` as last read, ``can_write`` and
     the ``reason`` it cannot be tested: its value cannot be read back, so it
     could not be put back), and ``trials``, each setting written: ``number``,
     ``key``, ``label``, ``original``, ``value``, ``started_at``, ``status``,
@@ -183,7 +184,8 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     words; ``unchanged`` when the value already showed before that
     write and the device reported nothing after it, so the read-back proves
     nothing; ``restore.automatic`` when the audit put it back as the driver
-    stopped) and ``summary``.
+    stopped), ``can_put_back`` (the audit left it changed: the write may
+    have landed and the original is not confirmed back) and ``summary``.
   - ``suggested_confidence``: ``level`` (``full``, ``partial`` or null) and
     the ``reasons`` it rests on, each ``{"held", "text"}`` (the rule is
     ``audit.confidence``).

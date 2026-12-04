@@ -14,8 +14,9 @@ audit tests the one the person picks, the way production writes it:
 - **The old value goes back** the same way at once, and is read back too.
 
 **Nothing is written that cannot be put back.** The audit writes a setting
-only when it can read the value the setting has now (its ``state_key`` is a
-status value the device has reported) and that value is one the setting
+only when it can read the value the setting has now (the status value it
+reads back through, the platform's ``readback_state_key``, as the device page
+shows it, is one the device has reported) and that value is one the setting
 accepts (the same gate the write passes), never writes the value it already
 has, and puts back any setting still changed when the driver stops: Test
 another driver, Connect again, Finish, Cancel or a timeout. "Put it back"
@@ -57,10 +58,9 @@ from openavc.audit.commands import QUERY_WINDOW_SECONDS
 from openavc.audit.driver_reading import model_for, reading_of
 from openavc.audit.observe import command_sent_nothing, recorded
 from openavc.audit.session import AuditError, error_sentence
-from openavc.core.setting_readback import readback_confirms
+from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
 from openavc.drivers.secret_params import is_secret_device_setting
-from openavc.drivers.setting_model import read_setting
 from openavc.utils.boolean_words import value_text
 from openavc.utils.log_redaction import REDACTED, secret_text
 from openavc.utils.logger import get_logger
@@ -151,6 +151,12 @@ class SettingTrial:
         confirmed back."""
         return "at" in self.write and _may_have_landed(self.write) and not self.put_back()
 
+    def can_put_back(self) -> bool:
+        """"Put it back" takes this trial: it is over, and still needs
+        putting back. The route asks it, and the wizard shows the button by
+        it (``can_put_back`` in :meth:`to_dict`)."""
+        return self.status == DONE and self.needs_putting_back()
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "number": self.number,
@@ -162,6 +168,7 @@ class SettingTrial:
             "status": self.status,
             "write": self.shown_half(self.write),
             "restore": self.shown_half(self.restore) if self.restore else None,
+            "can_put_back": self.can_put_back(),
             "summary": setting_sentence(self) if self.status == DONE else "",
         }
 
@@ -200,6 +207,12 @@ class SettingsPass:
     def _definitions(self) -> Mapping[str, Any]:
         return model_for(self.run).info
 
+    def _readback_key(self, key: str) -> str | None:
+        """The status value the setting ``key`` reads back through
+        (``readback_state_key``), or None when the driver declares none."""
+        variables = self._definitions().get("state_variables") or {}
+        return readback_state_key(key, self._declaration(key), variables)
+
     def _secret(self, key: str) -> bool:
         return is_secret_device_setting(model_for(self.run).driver, key)
 
@@ -234,12 +247,11 @@ class SettingsPass:
         out = []
         for key, sdef in (info.get("device_settings") or {}).items():
             sdef = sdef if isinstance(sdef, dict) else {}
-            state_key = read_setting(key, sdef).state_key
-            readable = state_key in variables
-            current = state.get(state_key) if readable else None
+            state_key = readback_state_key(key, sdef, variables)
+            current = state.get(state_key) if state_key is not None else None
             label = str(sdef.get("label") or key)
             reason = (
-                CANNOT_READ.format(label=label) if not readable
+                CANNOT_READ.format(label=label) if state_key is None
                 else NOT_REPORTED_YET.format(label=label) if current is None
                 else ""
             )
@@ -329,7 +341,7 @@ class SettingsPass:
         self._live()
         self._refuse_if_busy()
         trial = next((t for t in reversed(self.trials) if t.key == key), None)
-        if trial is None or not trial.needs_putting_back():
+        if trial is None or not trial.can_put_back():
             label = trial.label if trial else key
             raise AuditError(NOTHING_TO_PUT_BACK.format(label=label))
         trial.status = RESTORING
@@ -364,7 +376,7 @@ class SettingsPass:
         key = trial.key
         started = half["at"]
         sdef = self._declaration(key) or {}
-        state_key = read_setting(key, sdef).state_key
+        state_key = self._readback_key(key)
         # Already showing the value written (a restore after a write the
         # device never reported): the read-back passes at once and proves
         # nothing unless the device reports again.
@@ -405,7 +417,7 @@ class SettingsPass:
         warns about is not sent on the person's behalf."""
         sandbox = self.run.listen.sandbox
         sdef = self._declaration(trial.key) or {}
-        state_key = read_setting(trial.key, sdef).state_key
+        state_key = self._readback_key(trial.key)
         query = next((
             c for c in command_catalog(reading_of(sandbox.driver))
             if c["query_for"] == state_key and c["sendable_without_asking"]

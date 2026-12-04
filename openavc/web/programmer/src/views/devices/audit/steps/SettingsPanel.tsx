@@ -5,7 +5,7 @@ import { parseApiError } from "../../../../api/errors";
 import type { DriverParamDef } from "../../../../api/types";
 import { useAuditStore } from "../../../../store/auditStore";
 import { ParamInput } from "../../../../components/shared/ParamInput";
-import { needsPuttingBack, settingsCount, suggestedSetting } from "../auditHelpers";
+import { settingsCount, suggestedSetting } from "../auditHelpers";
 import { ErrorLine } from "../auditParts";
 import { buttonStyle, hintStyle, labelStyle, panelStyle, spinStyle } from "../auditStyles";
 import { valueText } from "../../../../components/shared/booleanWords";
@@ -145,7 +145,7 @@ export function SettingsPanel({
                 )}
               </div>
             )}
-            {needsPuttingBack(last) && (
+            {last?.can_put_back && (
               <button
                 type="button"
                 onClick={() => void act(s.key, () => audit.putAuditSettingBack(sessionId, s.key))}

@@ -10,7 +10,6 @@ import {
   applyAuditMessage,
   driverLines,
   mergeSettings,
-  needsPuttingBack,
   settingsCount,
   suggestedSetting,
 } from "./auditHelpers";
@@ -21,6 +20,7 @@ function trial(extra: Partial<AuditSettingTrial> = {}): AuditSettingTrial {
     started_at: 1, status: "done",
     write: { at: 1, error: "", confirmed: true, value: "Boardroom", after: 0.4 },
     restore: { at: 2, error: "", confirmed: true, value: "Lobby", after: 0.3, automatic: false },
+    can_put_back: false,
     summary: "Wrote Device name = Boardroom: the device reported it back after 0.4 s.",
     ...extra,
   };
@@ -57,30 +57,6 @@ describe("device settings", () => {
       .toBe("standby");
     expect(suggestedSetting([setting("name", "string", false)])).toBeNull();
     expect(suggestedSetting([])).toBeNull();
-  });
-
-  it("offers Put it back only when the write landed and the original did not come back", () => {
-    expect(needsPuttingBack(trial())).toBe(false);
-    expect(needsPuttingBack(trial({
-      restore: { at: 2, error: "", confirmed: false, value: "Boardroom", after: 5 },
-    }))).toBe(true);
-    expect(needsPuttingBack(trial({ restore: null }))).toBe(true);
-    // A write that never happened has nothing to put back.
-    expect(needsPuttingBack(trial({
-      write: { at: 1, error: "The device is not connected.", confirmed: false, value: null },
-      restore: null,
-    }))).toBe(false);
-    // One that failed after sending bytes, or that the audit ended mid read-back, may have.
-    expect(needsPuttingBack(trial({
-      write: { at: 1, error: "Timed out.", confirmed: false, value: null, sent: true },
-      restore: null,
-    }))).toBe(true);
-    expect(needsPuttingBack(trial({
-      write: { at: 1, error: "", confirmed: false, value: null, interrupted: true },
-      restore: null,
-    }))).toBe(true);
-    expect(needsPuttingBack(trial({ status: "restoring", restore: null }))).toBe(false);
-    expect(needsPuttingBack(undefined)).toBe(false);
   });
 
   it("follows a run's settings from a message", () => {

@@ -288,7 +288,8 @@ export interface AuditListen {
     children: Record<string, Record<string, Record<string, unknown>>>;
     /** Each child type's label, singular and plural. */
     child_labels?: Record<string, { one: string; many: string }>;
-    settings: { key: string; label: string; state_key: string; value: unknown; populated: boolean }[];
+    /** Each device setting, read through the value it reads back through (`state_key`, null when there is none). */
+    settings: { key: string; label: string; state_key: string | null; value: unknown; populated: boolean }[];
   };
   front_panel: {
     answer: "showed" | "did_not" | "could_not_try";
@@ -479,7 +480,8 @@ export interface AuditSettingInfo {
   help: string;
   /** Its type and allowed values, the way a parameter declares them. */
   definition: Partial<DriverParamDef> & { regex?: string };
-  state_key: string;
+  /** The status value it reads back through, or null when the driver declares none. */
+  state_key: string | null;
   /** The value it has now, as the device last reported it. */
   value: unknown;
   can_write: boolean;
@@ -518,6 +520,8 @@ export interface AuditSettingTrial {
   status: "writing" | "restoring" | "done";
   write: AuditSettingHalf | Record<string, never>;
   restore: AuditSettingHalf | null;
+  /** "Put it back" is offered: the trial is over, the write may have changed the setting, and the original is not confirmed back. */
+  can_put_back: boolean;
   summary: string;
 }
 

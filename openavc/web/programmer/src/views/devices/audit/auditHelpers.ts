@@ -25,7 +25,6 @@ import type {
   AuditSessionState,
   AuditSettingInfo,
   AuditSettings,
-  AuditSettingTrial,
   AuditTimelineEntry,
   AuditVerdict,
   AuditWebPage,
@@ -229,14 +228,6 @@ export function publishedSecretNotices(runs: AuditDriverRun[] | undefined): stri
         `sent, but anyone can read the default in the driver.`
       );
     });
-}
-
-/** The setting's last write, if it still needs putting back ("Put it back"). */
-export function needsPuttingBack(trial: AuditSettingTrial | undefined): boolean {
-  if (!trial || trial.status !== "done") return false;
-  // A write that failed after sending bytes may have changed it too.
-  const wrote = "at" in trial.write && (!trial.write.error || !!trial.write.sent);
-  return wrote && !trial.restore?.confirmed;
 }
 
 /**

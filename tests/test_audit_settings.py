@@ -413,6 +413,65 @@ async def test_put_it_back_retries_a_restore_that_did_not_read_back(driver):
         server.close()
 
 
+def _half(**fields):
+    """One half of a trial (the write or the put-back) as the audit records it."""
+    return {"at": 1.0, "error": "", "confirmed": False, "value": None, "after": 0.4, **fields}
+
+
+@pytest.mark.parametrize(("status", "write", "restore", "offered"), [
+    # Written and put back: nothing to offer.
+    (DONE, _half(confirmed=True), _half(confirmed=True), False),
+    # The original did not read back, or was never written back.
+    (DONE, _half(confirmed=True), _half(), True),
+    (DONE, _half(confirmed=True), None, True),
+    # A write that never reached the device has nothing to put back.
+    (DONE, _half(error="The device is not connected."), None, False),
+    # One that failed after sending bytes, or that the audit ended mid
+    # read-back, may have changed it.
+    (DONE, _half(error="Timed out.", sent=True), None, True),
+    (DONE, _half(interrupted=True), None, True),
+    # Nothing written yet.
+    (DONE, {}, None, False),
+    # Still writing or putting back: the setting is busy.
+    ("writing", _half(), None, False),
+    ("restoring", _half(confirmed=True), None, False),
+])
+def test_the_trial_says_whether_put_it_back_is_offered(status, write, restore, offered):
+    """The wizard shows "Put it back" by the trial's own answer, the one the
+    route asks before it accepts the request."""
+    from openavc.audit.settings import SettingTrial
+
+    trial = SettingTrial(1, "device_name", "Device name", "Lobby", "Boardroom", 1.0,
+                         status=status, write=write, restore=restore)
+    assert trial.to_dict()["can_put_back"] is offered
+
+
+async def test_the_audit_reads_a_setting_through_the_variable_the_device_page_does(driver):
+    """Which status value a setting reads back through is the platform's one
+    answer (``readback_state_key``): the device page's, the settings step's
+    and the status table's alike. A setting naming a value the driver does
+    not declare reads back through none, even when something has put a value
+    under that name, so the status table never calls it read back while the
+    settings step says it cannot be read."""
+    server, port = await _fake_device()
+    session, run = await _connected(port)
+    try:
+        sandbox = run.listen.sandbox
+        sandbox.state.set(f"device.{sandbox.device_id}.hidden", "stray")
+        page = sandbox.manager.get_device_settings(sandbox.device_id)
+        catalog = {s["key"]: s for s in settings_for(session, run).catalog()}
+        table = {s["key"]: s for s in run.listen.status_table()["settings"]}
+        for key in ("device_name", "mode", "hidden"):
+            assert catalog[key]["state_key"] == table[key]["state_key"] == page[key]["state_key"]
+        assert page["hidden"]["state_key"] is None
+        assert not catalog["hidden"]["can_write"]
+        assert not table["hidden"]["populated"] and table["hidden"]["value"] is None
+        assert table["device_name"]["populated"] and table["device_name"]["value"] == "Lobby"
+    finally:
+        await run.stop()
+        server.close()
+
+
 def test_the_request_declares_every_field():
     assert set(AuditSettingRequest.model_fields) == {"value"}
     with pytest.raises(ValidationError):
