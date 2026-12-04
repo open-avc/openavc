@@ -417,11 +417,17 @@ async def test_a_host_reading_is_not_judged_while_the_connection_that_feeds_it_i
     monitor, state = await _monitor(agent, rule)
     try:
         state.set("system.cpu_percent", 95)
+        monitor._pattern_timers["rule:cpu:system.cpu_percent"] -= 3600  # armed an hour ago
         agent.connected = False
-        await monitor._run_periodic_checks(time.time() + 3600)
+        await monitor._run_periodic_checks(time.time())
         assert monitor._active_alerts == {}
+        # Back, before the first heartbeat has written a fresh reading: the
+        # hold starts again from the reconnect, not from before the outage.
         agent.connected = True
-        await monitor._run_periodic_checks(time.time() + 3600)
+        monitor.connected()
+        await monitor._run_periodic_checks(time.time() + 30)
+        assert monitor._active_alerts == {}
+        await monitor._run_periodic_checks(time.time() + 61)
         assert list(monitor._active_alerts) == ["rule:cpu:system.cpu_percent"]
     finally:
         await monitor.stop()

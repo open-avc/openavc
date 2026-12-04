@@ -167,9 +167,17 @@ class AlertMonitor:
         was held, and the set of open alerts last. The sweep comes BEFORE the
         set, or the cloud resolves a fault that is still happening."""
         self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
+        self._restart_host_holds(time.time())
         self._reload_project_rules()
         self._raise_what_is_already_wrong(self._rules)
         self._send_active_alert_set()
+
+    def _restart_host_holds(self, now: float) -> None:
+        """A hold armed on a host reading measures from the reconnect: the
+        reading is the one from before the outage until a heartbeat writes it."""
+        for alert_key in self._pattern_timers:
+            if alert_key.split(":", 2)[-1] in BUILTIN_ALERT_KEYS:
+                self._pattern_timers[alert_key] = now
 
     async def stop(self) -> None:
         """Stop (alerts off, or the agent stops): drop what is held, forgetting
