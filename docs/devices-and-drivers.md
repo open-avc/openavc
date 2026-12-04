@@ -125,6 +125,12 @@ Use the **Send raw** box to type a string and send it immediately, without savin
 
 A Generic device works with the [Device Simulator](simulator.md): start simulation and the simulator stands in for the real device using the commands and responses you defined. Drive a variable from the simulator's controls and your panel and macros react to it. Commands that echo a status string (for example, a device that replies `PWR ON` to confirm power) round-trip automatically. Commands that trigger some other reply on the real device won't be answered by the simulator, since the device-side behavior isn't part of what you defined. Drive those values from the simulator controls instead.
 
+### A device on another driver
+
+Only the Generic devices take commands and responses of their own, and only the IR Device takes IR codes of its own. To add a command to a device whose driver is listed in the Driver Library's **Create** tab, duplicate that driver there (the copy icon in its driver list), add the command to the copy, and set the device to the copy. The AI Assistant does the same with its driver tools; it is refused if it tries to write commands into a device whose driver does not take them.
+
+A project saved by an earlier release may hold commands, responses, state values or IR codes of a device's own on a driver that does not take them. They keep working: a command of the device's own replaces the driver's command with the same ID, and one with a new ID is added. The top of the device's page lists which of the driver's commands and state values they replace and which they add.
+
 ## Quick Actions
 
 Some drivers promote the commands you reach for most to a row of **Quick Action** buttons at the top of the device detail panel, so you don't have to hunt through the full Send Command list. A button either fires its command immediately, opens a short dialog when the command needs values, or asks you to confirm first (for anything disruptive, like a reboot). The full Send Command list below still contains everything.

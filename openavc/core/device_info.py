@@ -236,6 +236,11 @@ class DeviceInfoMixin:
         model_notices = getattr(driver, "model_notices", ())
         if model_notices:
             info["model_notices"] = list(model_notices)
+        # A protocol of its own its driver does not take (drivers/
+        # own_protocol_notes): what it replaces and adds, for the device page.
+        own_protocol_notes = getattr(driver, "own_protocol_notes", ())
+        if own_protocol_notes:
+            info["own_protocol_notes"] = list(own_protocol_notes)
         return info
 
     def _link_config(self, device_id: str, driver: BaseDriver) -> dict[str, Any]:

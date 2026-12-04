@@ -1,10 +1,11 @@
 /**
  * What the top of a device's page says about its condition, under the header:
  * the one away banner `awayBanner` (deviceAway.ts) chooses, product hardware's
- * own panel, the line for children in trouble and a product's notes on its
- * own description, in this order: the missing driver, restarting, asleep or
- * paused; children in trouble; the product's notes; product hardware's panel;
- * the login box or the Offline banner.
+ * own panel, the line for children in trouble, a product's notes on its own
+ * description and the note on a protocol of the device's own its driver does
+ * not take, in this order: the missing driver, restarting, asleep or paused;
+ * children in trouble; the product's notes; the own-protocol note; product
+ * hardware's panel; the login box or the Offline banner.
  *
  * `AWAY_BANNERS` holds every banner `awayBanner` can choose, with which side of
  * product hardware's panel it sits on and how it is drawn. It is keyed by the
@@ -21,6 +22,7 @@ import { NeedsLoginBanner } from "./NeedsLoginBanner";
 import { ChildTroubleBanner } from "./ChildTroubleBanner";
 import { InstalledEquipment } from "./InstalledEquipment";
 import { ModelNoticesBanner } from "./ModelNoticesBanner";
+import { OwnProtocolBanner } from "./OwnProtocolBanner";
 
 /** What any away banner may need to draw itself. */
 interface BannerContext {
@@ -113,6 +115,7 @@ export function DeviceBanners({
         liveState={liveState}
       />
       <ModelNoticesBanner notices={info?.model_notices} />
+      <OwnProtocolBanner notes={info?.own_protocol_notes} />
       {installed && (
         <InstalledEquipment
           deviceId={deviceId}

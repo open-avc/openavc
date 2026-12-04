@@ -23,6 +23,7 @@ from typing import Any
 
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.cloud.tools import ToolEditError, apply_tool_edit, note_applied
+from openavc.cloud.tools.own_protocol_refusal import refuse_own_protocol, refuse_own_protocol_edit
 from openavc.core.device_logins import SAVED_LOGIN, login_fields, login_settings_in, marked_fields
 from openavc.core.device_config import split_connection_fields
 from openavc.core.device_manager import DeviceNotFoundError
@@ -329,18 +330,20 @@ def _edit_device(project: Any, device_id: str, input: dict) -> None:
     config = existing.config
     if "config" in input or "driver" in input:
         config = _settle_on_driver(project, existing, driver_id, input)
+        refuse_own_protocol_edit(existing, driver_id, input.get("config") or {}, config)
     project.devices[index] = _edited_record(existing, input, driver_id, config)
 
 
 def _new_device(device_id: str, input: dict) -> tuple[Any, dict]:
     """``add_device``'s record and its connections row, or ToolEditError for
-    a login sent in its config."""
+    a login in its config or a protocol section its driver does not take."""
     from openavc.core.project_loader import DeviceConfig
 
     driver_id = input.get("driver", "")
     raw_config = input.get("config") or {}
     _refuse_logins([driver_id], [str(k) for k in raw_config], adding=True)
     protocol, connection = split_connection_fields(raw_config)
+    refuse_own_protocol(driver_id, protocol)
     record = DeviceConfig(
         id=device_id,
         driver=driver_id,

@@ -7,6 +7,11 @@
  * than a flag of its own. Each writes into the device config and says so
  * through `onSaved`, which reads the device again.
  *
+ * Which sections of a device's own protocol a driver takes is the server's
+ * rule (drivers/inline_merge.py, SECTION_FLAGS): these two reads of the flags
+ * are its editors' half. A section the driver does not take still runs, and
+ * the page names it instead (OwnProtocolBanner).
+ *
  * The page only places the group, between Device Settings and Send Command. A
  * new editor of this kind is one more entry here, plus one in the Edit dialog
  * (DeviceDialogs.tsx) when its field would otherwise show there as a raw box:

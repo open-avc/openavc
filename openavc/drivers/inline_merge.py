@@ -42,6 +42,14 @@ knowing before changing anything here:
 * **The IR codes** are the driver's shipped ``default_config.ir_codes``
   overlaid with the device's own (already layered into the config); each
   becomes a command sent through the bound bridge (``side_sends``).
+* **A driver takes a section only by its flag** (``SECTION_FLAGS``):
+  ``inline_protocol: true`` for the commands, replies and state variables,
+  ``ir_codes: true`` for the IR codes, the flags the device page reads to
+  show its editors. A section the driver does not take is merged all the
+  same, so a project that holds one runs as it did, and named
+  (``OwnProtocol.not_taken``): the device page says what it replaces and
+  adds (``own_protocol_notes``) and the AI's device tools refuse one an
+  edit brings (``cloud/tools/own_protocol_refusal``).
 
 ``InlineMerge`` is a mixin ``ConfigurableDriver`` inherits, so every name
 stays on the driver object; ``__init__`` calls ``_merge_config_protocol``
@@ -64,8 +72,28 @@ from openavc.drivers.inline_protocol import (
     normalize_config_state_vars,
     normalize_ir_codes,
 )
+from openavc.drivers.own_protocol_notes import own_protocol_notes
 from openavc.drivers.send_framing import framed_commands
 from openavc.drivers.yaml_driver_info import build_commands_meta
+
+
+# The flag a driver sets to take each section of a device's own protocol:
+# the commands, replies and state variables the Commands & Responses editor
+# writes (the Generic drivers), and the codes the IR Codes editor writes
+# (the IR driver). A flag is set only by a true value, as the device page
+# reads it to show the editor.
+SECTION_FLAGS: dict[str, str] = {
+    "commands": "inline_protocol",
+    "responses": "inline_protocol",
+    "state_variables": "inline_protocol",
+    "ir_codes": "ir_codes",
+}
+
+
+def takes_section(definition: Mapping[str, Any], section: str) -> bool:
+    """Whether a device of the driver ``definition`` describes may author
+    ``section`` of its own protocol (``SECTION_FLAGS``)."""
+    return definition.get(SECTION_FLAGS[section]) is True
 
 
 def own_commands(
@@ -84,27 +112,74 @@ def own_commands(
     return commands, normalize_ir_codes(config.get("ir_codes"))
 
 
+class Authored(NamedTuple):
+    """Each section of its own protocol a device's config authors, read as
+    the merge reads it: an empty one authors nothing. Keyed as
+    ``SECTION_FLAGS`` is (``by_section``)."""
+
+    commands: dict[str, Any]
+    responses: list[dict[str, Any]]
+    state_variables: dict[str, Any]
+    ir_codes: dict[str, Any]
+
+    def by_section(self) -> dict[str, Any]:
+        return self._asdict()
+
+
+def authored(definition: Mapping[str, Any], config: Mapping[str, Any]) -> Authored:
+    """What ``config`` authors of each section over the driver's
+    ``definition``: its commands framed and its IR codes as commands
+    (``own_commands``), its replies and its state variables."""
+    commands, ir_commands = own_commands(definition, config)
+    return Authored(
+        commands,
+        normalize_config_responses(config.get("responses")),
+        normalize_config_state_vars(config.get("state_variables")),
+        ir_commands,
+    )
+
+
+def sections_not_taken(definition: Mapping[str, Any], config: Mapping[str, Any]) -> tuple[str, ...]:
+    """The sections of its own protocol ``config`` authors that the driver
+    ``definition`` describes does not take, in ``SECTION_FLAGS``' order. The
+    sections are read (``authored``) only when one is held that the driver
+    does not take, so what a Generic device sends is never parsed here."""
+    if not any(config.get(s) and not takes_section(definition, s) for s in SECTION_FLAGS):
+        return ()
+    return _not_taken(definition, authored(definition, config))
+
+
+def _not_taken(definition: Mapping[str, Any], own: Authored) -> tuple[str, ...]:
+    held = own.by_section()
+    return tuple(s for s in SECTION_FLAGS if held[s] and not takes_section(definition, s))
+
+
 class OwnProtocol(NamedTuple):
     """A device's own protocol merged over its driver's file: the merged
     ``definition`` (a new mapping, the file's left as it was), the names of
     the commands the device authored (``authored``), already framed, so a
-    send does not frame them again, and whether all it authors is IR codes
-    (``ir_only``), which go out through its bridge, never its own link."""
+    send does not frame them again, whether all it authors is IR codes
+    (``ir_only``), which go out through its bridge, never its own link, what
+    it authors of each section (``own``) and the sections its driver does
+    not take (``not_taken``), merged all the same."""
 
     definition: dict[str, Any]
     authored: frozenset[str]
     ir_only: bool
+    own: Authored
+    not_taken: tuple[str, ...]
 
 
 def own_protocol(definition: Mapping[str, Any], config: Mapping[str, Any]) -> OwnProtocol | None:
     """THE merge of the protocol a device's ``config`` authors over its
     driver's ``definition`` (the module's rules), or None when it authors
     none of the four. ``config`` is the device's settings as its driver is
-    handed them: the driver's ``default_config`` under the device's own."""
-    commands, ir_commands = own_commands(definition, config)
-    responses = normalize_config_responses(config.get("responses"))
-    state_vars = normalize_config_state_vars(config.get("state_variables"))
-    if not any((commands, responses, state_vars, ir_commands)):
+    handed them: the driver's ``default_config`` under the device's own. A
+    section the driver does not take is merged as one it does, so a project
+    that holds one runs as it did; ``not_taken`` names it."""
+    own = authored(definition, config)
+    commands, responses, state_vars, ir_commands = own
+    if not any(own):
         return None
     merged = dict(definition)
     merged["commands"] = {**(definition.get("commands") or {}), **commands, **ir_commands}
@@ -114,7 +189,7 @@ def own_protocol(definition: Mapping[str, Any], config: Mapping[str, Any]) -> Ow
         definition.get("state_variables") or {}, responses, state_vars,
     )
     ir_only = not any((commands, responses, state_vars))
-    return OwnProtocol(merged, frozenset(commands), ir_only)
+    return OwnProtocol(merged, frozenset(commands), ir_only, own, _not_taken(definition, own))
 
 
 def _add_poll_queries(merged: dict[str, Any], poll_queries: list[str]) -> None:
@@ -153,11 +228,11 @@ def declared_commands(driver_class: Any, config: dict[str, Any]) -> dict[str, An
     naming any of them is not a param. A Python driver's are its class's: it
     builds any others itself once it runs."""
     info = getattr(driver_class, "DRIVER_INFO", None) or {}
-    merged = _own_over_file(driver_class, config) if _merges_own_protocol(driver_class) else None
+    merged = _own_over_file(driver_class, config) if merges_own_protocol(driver_class) else None
     return merged if merged is not None else (info.get("commands") or {})
 
 
-def _merges_own_protocol(driver_class: Any) -> bool:
+def merges_own_protocol(driver_class: Any) -> bool:
     """Whether a device of ``driver_class`` merges a protocol of its own in:
     a YAML driver's does."""
     return isinstance(driver_class, type) and issubclass(driver_class, InlineMerge)
@@ -194,6 +269,9 @@ class InlineMerge:
     DRIVER_INFO: dict[str, Any]
     _definition: dict[str, Any]
     _init_state_variables: Callable[[], None]
+    # What the device page says about a section of its own protocol the
+    # driver does not take (own_protocol_notes); none for most devices.
+    own_protocol_notes: tuple[str, ...] = ()
 
     def _merge_config_protocol(self) -> None:
         """Merge the device-authored ``commands`` / ``responses`` /
@@ -206,6 +284,7 @@ class InlineMerge:
         if own is None:
             return
 
+        self.own_protocol_notes = own_protocol_notes(self._definition, own)
         self._definition = own.definition
         info = dict(self.DRIVER_INFO)
         info["commands"] = build_commands_meta(self._definition["commands"])

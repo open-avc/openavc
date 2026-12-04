@@ -794,6 +794,11 @@ export interface DeviceInfo {
    *  OpenAVC reads past or works around, one sentence a kind. Absent when
    *  there is nothing to say. */
   model_notices?: string[];
+  /** Commands, replies, state values or IR codes the device's config holds
+   *  that its driver does not take: what they replace of the driver's and
+   *  what they add, in the server's sentences. They run over the driver's;
+   *  absent when the driver takes all the device authors. */
+  own_protocol_notes?: string[];
 }
 
 /** A device that waits for its login to be entered, as the doors that bring a
