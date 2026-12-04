@@ -388,6 +388,8 @@ class AlertMonitor:
         """Register a threshold alert as active and build its payload."""
         operator = alert_operator(rule)
         threshold = rule.get("condition", {}).get("value")
+        # A list (an "is one of") is named as the portal's form writes it.
+        named = ", ".join(map(value_words, threshold)) if isinstance(threshold, list) else value_words(threshold)
         alert_key = f"rule:{rule['id']}:{key}"
         alert_id = str(uuid.uuid4())
         self._active_alerts[alert_key] = alert_id
@@ -395,7 +397,7 @@ class AlertMonitor:
         device_id = _extract_device_id(key)
         message, detail = self._quiet.naming_the_pause(
             device_id,
-            f"{rule['name']}: {key} {operator} {value_words(threshold)} (current: {_reads_as(rule, value)})",
+            f"{rule['name']}: {key} {operator} {named} (current: {_reads_as(rule, value)})",
             {"rule_id": rule["id"], "key": key, "value": value, "threshold": threshold},
         )
         return build_alert_payload(

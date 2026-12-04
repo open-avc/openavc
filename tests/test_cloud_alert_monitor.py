@@ -334,6 +334,44 @@ def test_extract_device_id():
 
 
 @pytest.mark.asyncio
+async def test_a_threshold_holding_a_list_names_its_values_in_words():
+    """A portal rule's "is one of" holds a list, which its alert names as a
+    person writes one, never as Python spells it; it stays open while the
+    reading is one of them and closes once it is none."""
+    agent = MockAgent()
+    state = MockStateStore()
+    events = MockEventBus()
+    monitor = AlertMonitor(agent, state, events)
+    await monitor.start()
+    monitor._on_rules_update_sync("cloud.alert_rules_update", {
+        "rules": [_make_rule(name="Input", condition={
+            "key": "device.acme1.input", "operator": "in", "value": ["HDMI 1", 2],
+        })]
+    })
+
+    async def flush():
+        await asyncio.sleep(0)
+        async with monitor._pending_lock:
+            batch = monitor._pending_sends[:]
+            monitor._pending_sends.clear()
+        for msg_type, payload in batch:
+            await agent.send_message(msg_type, payload)
+
+    state.set("device.acme1.input", "hdmi 1")
+    await flush()
+    state.set("device.acme1.input", 2.0)
+    await flush()
+    [(msg_type, payload)] = alerts(agent)
+    assert msg_type == "alert"
+    assert payload["message"] == "Input: device.acme1.input in HDMI 1, 2 (current: hdmi 1)"
+
+    state.set("device.acme1.input", "DP")
+    await flush()
+    assert [t for t, _ in alerts(agent)] == ["alert", "alert_resolved"]
+    await monitor.stop()
+
+
+@pytest.mark.asyncio
 async def test_threshold_rule_fires_alert():
     """Threshold rule fires when value exceeds threshold."""
     agent = MockAgent()
