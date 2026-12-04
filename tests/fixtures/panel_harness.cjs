@@ -10740,6 +10740,116 @@ Object.assign(tests, {
     },
 });
 
+// --- Whether a control shows: an override and visible_when, on one node ------
+//
+// An aspect-locked control sits inside a placement box (modules/layout.js),
+// and its visible_when shows or hides that box. A ui.<id>.visible override
+// decides whether the control shows while it is set, over its visible_when
+// too, so the two write the same node: the box when there is one.
+
+const SHOW_WHEN = { show: { visible_when: { key: 'var.show', operator: 'eq', value: true } } };
+
+/** A drawn control's own node, by id. */
+function controlNode(app, id) {
+    return app.root.querySelector(`[data-element-id="${window.CSS.escape(id)}"]`);
+}
+
+/** Whether a node is on screen: nothing from it up to the panel's root is display none. */
+function onScreen(app, node) {
+    for (let n = node; n && n !== app.root; n = n.parentElement) {
+        if (window.getComputedStyle(n).display === 'none') return false;
+    }
+    return !!node;
+}
+
+/** The placement box an aspect-locked control sits in, or null. */
+function placementBoxOf(node) {
+    const box = node?.parentElement;
+    return box && box.classList.contains('panel-placement') ? box : null;
+}
+
+Object.assign(tests, {
+    ui_override_visible_wins_against_visible_when_on_an_aspect_locked_control() {
+        withFakeTime(() => {
+            const m = overrideMount({
+                elements: [
+                    { id: 'lk', type: 'button', label: 'Locked', aspect_lock: 1, bindings: SHOW_WHEN },
+                    { id: 'free', type: 'button', label: 'Free', bindings: SHOW_WHEN },
+                ],
+                // A master with no id has no override, whatever state holds.
+                masters: [{ type: 'label', text: 'Nameless', pages: '*', aspect_lock: 1, bindings: SHOW_WHEN }],
+                state: { 'var.show': false, 'ui.undefined.visible': true },
+            });
+            const { app } = m;
+            const nameless = [...app.root.querySelectorAll('.panel-placement')].find((b) => b.textContent.includes('Nameless'));
+            assert(nameless, 'the nameless master is drawn in a placement box');
+            const both = (want, when) => {
+                for (const id of ['lk', 'free']) {
+                    assert(onScreen(app, controlNode(app, id)) === want, `${id} ${want ? 'shows' : 'is hidden'} ${when}`);
+                }
+                assert(!onScreen(app, nameless) || app.state['var.show'] === true, `the nameless master follows its visible_when ${when}`);
+            };
+            both(false, 'while its visible_when is false');
+            m.set({ 'ui.lk.visible': true, 'ui.free.visible': true });
+            both(true, 'once an override shows it over a false visible_when');
+            m.set({ 'var.show': true });
+            m.set({ 'var.show': false });
+            both(true, 'while the override stands through its visible_when changing');
+            m.clear(['ui.lk.visible', 'ui.free.visible']);
+            both(false, 'once the override is cleared, by its visible_when again');
+            m.set({ 'var.show': true });
+            both(true, 'by its visible_when');
+            m.set({ 'ui.lk.visible': false, 'ui.free.visible': 'false' });
+            both(false, 'once an override hides it over a true visible_when');
+            m.redraw();
+            both(false, 'through a redraw, the override still set');
+            m.clear(['ui.lk.visible', 'ui.free.visible']);
+            both(true, 'once that override is cleared');
+        });
+    },
+
+    ui_override_visible_hides_the_placement_box_of_an_aspect_locked_control() {
+        withFakeTime(() => {
+            const m = overrideMount({ elements: [{ id: 'lk', type: 'button', label: 'Locked', aspect_lock: 2 }] });
+            const node = controlNode(m.app, 'lk');
+            const box = placementBoxOf(node);
+            assert(box, 'an aspect-locked control is drawn in a placement box');
+            const drawn = node.getAttribute('style');
+            m.set({ 'ui.lk.visible': false, 'ui.lk.bg_color': '#102030' });
+            assert(box.style.display === 'none', `the override hides the box visible_when would, got "${box.style.display}"`);
+            assert(node.style.display === '', `and leaves the control's own display alone, got "${node.style.display}"`);
+            assert(box.style.backgroundColor === '', 'a colour stays on the control, not the box around it');
+            m.clear(['ui.lk.visible', 'ui.lk.bg_color']);
+            assert(box.style.display === '', `cleared, the box shows again, got "${box.style.display}"`);
+            assert(node.getAttribute('style') === drawn, `the control is as it was drawn, got "${node.getAttribute('style')}"`);
+        });
+    },
+
+    ui_override_visible_cleared_leaves_a_placeholder_as_it_was_drawn() {
+        withFakeTime(() => {
+            const placeholder = (id, extra) => ({ id, type: 'plugin', plugin_id: '', plugin_type: '', bindings: SHOW_WHEN, ...extra });
+            const m = overrideMount({
+                elements: [placeholder('pl_locked', { aspect_lock: 1 }), placeholder('pl_free')],
+                state: { 'var.show': true },
+            });
+            for (const id of ['pl_locked', 'pl_free']) {
+                const node = controlNode(m.app, id);
+                assert(node && node.classList.contains('panel-plugin'), `${id} draws the unconfigured plugin placeholder`);
+                const drawn = node.getAttribute('style');
+                m.set({ [`ui.${id}.visible`]: false });
+                assert(!onScreen(m.app, node), `${id} is hidden by its override`);
+                m.clear([`ui.${id}.visible`]);
+                assert(onScreen(m.app, node), `${id} shows again once the override is cleared`);
+                assert(node.getAttribute('style') === drawn,
+                    `${id} lays out as it was drawn: "${drawn}", got "${node.getAttribute('style')}"`);
+                const computed = window.getComputedStyle(node);
+                assert(computed.display === 'flex' && computed.flexDirection === 'column',
+                    `${id} keeps its column layout, got ${computed.display} ${computed.flexDirection}`);
+            }
+        });
+    },
+});
+
 // --- The project's own CSS: css_class and the project stylesheet --------------
 //
 // A control's css_class becomes its class attribute, token by token; the

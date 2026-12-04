@@ -1,6 +1,10 @@
 /**
- * Whether a control is shown: its `visible_when`, read once when the control
- * is drawn and held against state on every pass.
+ * Whether a control is shown: its `ui.<id>.visible` override while one is
+ * set, else its `visible_when`, read once when the control is drawn and held
+ * against state on every pass. THE rule, and its one writer (`drawShown`):
+ * the override's row in modules/overrides.js and the visible_when binding
+ * both draw through it, on the node the visible_when governs, so an override
+ * wins against a visible_when on an aspect-locked control too.
  *
  * A `visible_when` is a condition block: one condition, or an `all:` group
  * (every condition holds), an `any:` group (one does) or both, with or
@@ -23,7 +27,7 @@
  * runs OPERATORS here and holds the reviews' sets to them; the binding
  * check the AI's doors ask (ui/page_structure.py) and the Builder's Validate take every
  * spelling the platform's list holds, and Validate names any other. A new
- * spelling goes into those too. No DOM and no panel state.
+ * spelling goes into those too. No panel state, and one DOM write, drawShown's.
  */
 
 import {
@@ -55,4 +59,31 @@ export function isShown(visibility, state) {
     const read = (key) => state[key];
     const check = (cond) => evalOperator(cond.operator || 'eq', read(cond.key), readValue(cond.value, read), SURFACE);
     return blockHolds(visibility.block, check);
+}
+
+/** The `ui.<id>.visible` override state holds for a control; none for a control with no id. */
+export function visibleOverride(element, state) {
+    return element?.id ? state[`ui.${element.id}.visible`] : undefined;
+}
+
+/**
+ * Whether a control shows now. Its `ui.<id>.visible` override (`override`;
+ * undefined or null is none set) decides while one is set, over its
+ * visible_when: false, or the word "false", hides it, and any other value
+ * shows it. With none set its visibility (visibilityOf) decides, and a
+ * control with neither shows.
+ */
+export function shownNow(override, visibility, state) {
+    if (override !== undefined && override !== null) return !(override === false || override === 'false');
+    return visibility ? isShown(visibility, state) : true;
+}
+
+/**
+ * Show or hide a control: the one writer of whether it shows. `node` is the
+ * one its visible_when is registered on, the placement box of an
+ * aspect-locked control (placedNodeOf in modules/layout.js), else the control
+ * itself. Shown is no display of its own, so the stylesheet's stands.
+ */
+export function drawShown(node, override, visibility, state) {
+    node.style.display = shownNow(override, visibility, state) ? '' : 'none';
 }

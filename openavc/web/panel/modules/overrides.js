@@ -13,11 +13,15 @@
  * The rule worth knowing before changing anything here: a cleared override
  * gives the control back what it would show had the override never been set.
  * Each control is snapshotted the first time overrides are drawn on it (its
- * colours, opacity, display and words as drawn), the snapshot puts back what a
+ * colours, opacity and words as drawn), the snapshot puts back what a
  * cleared key was covering, and then the control's own bindings draw again from
  * current state over it -- a look may have drawn something else since -- and
  * the overrides still set go on top. The snapshot lives as long as the control
- * the page drew: a redraw draws new controls and takes new snapshots.
+ * the page drew: a redraw draws new controls and takes new snapshots. Whether
+ * a control shows is the exception: modules/visibility.js decides it (this
+ * override while it is set, else the control's visible_when) and writes it on
+ * the node the visible_when governs, the placement box of an aspect-locked
+ * control, where every other override writes the control itself.
  *
  * A control can be on screen twice, when its sub-page shows in two Sub-page
  * Containers at once. An override is the control's by id, so each copy has a
@@ -31,6 +35,8 @@
 
 import { labelSpan, nameAfterWords } from './words.js';
 import { richText } from './label.js';
+import { placedNodeOf } from './layout.js';
+import { drawShown, visibilityOf } from './visibility.js';
 import { OVERRIDE_NAMES } from './override_properties.gen.js';
 
 /** Words that came from no authored field: an override's own. */
@@ -71,18 +77,13 @@ const DRAWING = {
     bg_color: styleOverride('backgroundColor'),
     text_color: styleOverride('color'),
     opacity: styleOverride('opacity'),
+    // Whether the control shows is modules/visibility.js's to decide and
+    // write: the override while it is set, the control's visible_when after.
+    // So what is kept is that visible_when, never a display to put back.
     visible: {
-        capture: (el) => ({ display: el.style.display }),
-        // Hand display back to a visible_when binding if one governs this
-        // element (the redraw after a clear re-asserts it); otherwise restore
-        // the rendered base.
-        putBack: (el, base, ui, elementDef) => {
-            el.style.display = elementDef?.bindings?.show?.visible_when ? '' : base.display;
-        },
-        draw: (el, value) => {
-            el.style.display = (value === false || value === 'false') ? 'none' : '';
-            return true;
-        },
+        capture: (el, elementDef) => ({ visibility: elementDef ? visibilityOf(elementDef) : null }),
+        putBack: (el, base, ui) => { ui.showOrHide(el, undefined, base.visibility); },
+        draw: (el, value, base, ui) => { ui.showOrHide(el, value, base.visibility); return true; },
     },
     // The page a Web Page element shows, and no other control's. Which
     // address shows is the element's own answer from current state
@@ -203,7 +204,7 @@ export class UiOverrides {
         let cleared = false;
         OVERRIDES.forEach((o, i) => {
             if (isSet(values[i]) || !applied.has(o.name)) return;
-            o.putBack(el, base, this, elementDef);
+            o.putBack(el, base, this);
             applied.delete(o.name);
             cleared = true;
         });
@@ -221,6 +222,15 @@ export class UiOverrides {
         OVERRIDES.forEach((o, i) => {
             if (isSet(values[i]) && o.draw(el, values[i], base, this)) applied.add(o.name);
         });
+    }
+
+    /**
+     * Show or hide a control by its visible override (`override`, undefined
+     * once cleared), else its visibility (its visible_when, or null), on the
+     * node that placed it.
+     */
+    showOrHide(el, override, visibility) {
+        drawShown(placedNodeOf(el), override, visibility, this._host.state());
     }
 
     /** Have a Web Page element show the address current state names; false for any other control. */

@@ -49,7 +49,7 @@ import {
     drawNavFace, markCurrent, navLook, navWords, showsItsPage,
 } from './modules/nav.js';
 import { drawIcon, iconNode, removeWords, showWords } from './modules/words.js';
-import { isShown, visibilityOf } from './modules/visibility.js';
+import { drawShown, visibilityOf, visibleOverride } from './modules/visibility.js';
 import {
     REM_BASE_PX, applyCoordinateSpaces, applyLivePlacements, applyVminOverride, drawElementTree, drawSnapRuler,
     masterOrientation, masterPlacement, placeElement, selectLayout, viewportOrientation,
@@ -2672,9 +2672,12 @@ class PanelApp {
         this._overrides.apply(this._surfaces.everyControl());
     }
 
-    /** Show or hide a control by its visible_when (modules/visibility.js). */
+    /**
+     * Show or hide a control by its visible_when, unless a ui.<id>.visible
+     * override is set, which wins (modules/visibility.js).
+     */
     evaluateVisibleWhen(b) {
-        b.element.style.display = isShown(b.binding, this.state) ? '' : 'none';
+        drawShown(b.element, visibleOverride(b.elementDef, this.state), b.binding, this.state);
     }
 
     /**

@@ -179,7 +179,8 @@ export function framePlaceholder(host, element, { styleType, label, detail }) {
     const el = document.createElement('div');
     el.className = `panel-element panel-${styleType}`;
     el.dataset.elementId = element.id;
-    el.style.display = 'flex';
+    // Laid out as a flex column by .panel-element's display; it writes no
+    // display of its own, since whether it shows is modules/visibility.js's.
     el.style.flexDirection = 'column';
     el.style.alignItems = 'center';
     el.style.justifyContent = 'center';

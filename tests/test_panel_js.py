@@ -438,6 +438,12 @@ SCENARIOS = [
     # on every kind of control, over a look and a visible_when, before a draw
     # and through a redraw, pinned whole (tests/fixtures/panel_override_pins.json).
     "ui_overrides_apply_and_clear_as_today",
+    # Whether a control shows: a ui.<id>.visible override wins against its
+    # visible_when, on the placement box of an aspect-locked control too, and
+    # clearing it leaves the control as it was drawn.
+    "ui_override_visible_wins_against_visible_when_on_an_aspect_locked_control",
+    "ui_override_visible_hides_the_placement_box_of_an_aspect_locked_control",
+    "ui_override_visible_cleared_leaves_a_placeholder_as_it_was_drawn",
     # The project's own CSS: css_class tokens on a control, the project
     # stylesheet put in once, rewritten only when it changes, its declarations
     # raised to !important past quotes, parentheses and @keyframes, pinned whole

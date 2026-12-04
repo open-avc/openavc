@@ -236,6 +236,18 @@ export function applyLivePlacements(placements) {
     }
 }
 
+/**
+ * The node a drawn element was placed by: its placement box when it is
+ * aspect-locked, else the element itself. It is the node its visible_when is
+ * registered on, so whether the element shows is written there
+ * (modules/visibility.js). Asked of the element rather than by id, since a
+ * control can be on screen twice.
+ */
+export function placedNodeOf(el) {
+    const box = el.parentElement;
+    return box && box.classList.contains('panel-placement') ? box : el;
+}
+
 /** The node that holds an element's position: its placement box, else the element. */
 function placedNode(id) {
     const name = CSS.escape(id);
