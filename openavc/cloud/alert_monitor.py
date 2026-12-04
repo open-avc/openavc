@@ -16,7 +16,9 @@ what it raises in its outbox (``cloud/alert_outbox.py``) until the cloud
 acknowledges it; ``connected`` is each connection's work. A host reading the
 heartbeat writes stops with the connection, so its armed hold waits for it.
 An alert somebody marked resolved in the cloud (``alert_forget``) is
-forgotten and its rule judged again at once (``forget``).
+forgotten and its rule judged again at once (``forget``). A key the cloud
+never gets (``state_relay.is_cloud_excluded_key``) is judged on no path: a
+change, the sweep on connect, or a judgement again.
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from openavc.cloud.protocol import (
     ProtocolError, build_active_alerts_payload, build_alert_payload,
     build_alert_resolved_payload, build_monitors_payload, read_as,
 )
-from openavc.cloud.state_relay import cloud_state_value
+from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.monitors import (
     RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules, monitor_reading, value_words,
 )
@@ -273,8 +275,7 @@ class AlertMonitor:
         self, key: str, old_value: Any, new_value: Any, source: str
     ) -> None:
         """Synchronous callback from StateStore. Evaluates threshold/pattern rules."""
-        # Skip cloud-internal and ISC state
-        if key.startswith("system.cloud.") or key.startswith("isc."):
+        if is_cloud_excluded_key(key):
             return
 
         # Track device activity for absence detection
@@ -310,8 +311,9 @@ class AlertMonitor:
         condition raises the alert, or arms its hold; one that is back, or
         that the rule cannot judge, closes an open alert; one inside a
         threshold's resolve band keeps it open. Anything but a raise starts
-        an armed hold again."""
-        if rule.get("rule_type", "") not in CONDITION_RULES:
+        an armed hold again. A key the cloud never gets
+        (``state_relay.is_cloud_excluded_key``) is never judged, on any path."""
+        if rule.get("rule_type", "") not in CONDITION_RULES or is_cloud_excluded_key(key):
             return
         if not fnmatch(key, rule.get("condition", {}).get("key", "")):
             return

@@ -83,9 +83,10 @@ def is_cloud_excluded_key(key: str) -> bool:
 
     ``system.cloud.*`` is agent-internal (connection status, session id) and
     ``isc.*`` is remote peer state (relaying it would echo it back through
-    the mesh and expose peer internals). The relay and the AI read tools
-    both apply this filter — keep them on this one predicate so the
-    exclusion can't drift between the two paths.
+    the mesh and expose peer internals). THE rule for which keys the cloud
+    never gets: the relay, the AI read tools, the AI's simulated UI action
+    and the alert monitor (on every path it judges a reading, the sweep on
+    connect included) all ask it, so the exclusion cannot drift between them.
     """
     return key.startswith("system.cloud.") or key.startswith("isc.")
 
