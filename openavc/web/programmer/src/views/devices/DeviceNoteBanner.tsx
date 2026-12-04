@@ -1,19 +1,23 @@
 /**
  * A note at the top of a device's page: the server's sentences, one a line,
- * and an optional closing line in the secondary colour. The device runs; a
+ * an optional closing line in the secondary colour, then what the note offers
+ * to do (`children`). The device runs; a
  * note says how, so it is drawn as information rather than a warning. Drawn
  * only when there is a sentence to show.
  */
+import type { ReactNode } from "react";
 import { Info } from "lucide-react";
 
 export function DeviceNoteBanner({
   testId,
   lines,
   footer,
+  children,
 }: {
   testId: string;
   lines: string[] | undefined;
   footer?: string;
+  children?: ReactNode;
 }) {
   if (!lines?.length) return null;
   return (
@@ -36,6 +40,7 @@ export function DeviceNoteBanner({
           <div key={line}>{line}</div>
         ))}
         {footer && <div style={{ color: "var(--text-secondary)", marginTop: 2 }}>{footer}</div>}
+        {children}
       </div>
     </div>
   );

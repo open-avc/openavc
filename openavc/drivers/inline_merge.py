@@ -270,8 +270,10 @@ class InlineMerge:
     _definition: dict[str, Any]
     _init_state_variables: Callable[[], None]
     # What the device page says about a section of its own protocol the
-    # driver does not take (own_protocol_notes); none for most devices.
+    # driver does not take (own_protocol_notes), and those sections, which
+    # its Remove takes out of the device's settings; none for most devices.
     own_protocol_notes: tuple[str, ...] = ()
+    own_protocol_sections: tuple[str, ...] = ()
 
     def _merge_config_protocol(self) -> None:
         """Merge the device-authored ``commands`` / ``responses`` /
@@ -285,6 +287,7 @@ class InlineMerge:
             return
 
         self.own_protocol_notes = own_protocol_notes(self._definition, own)
+        self.own_protocol_sections = own.not_taken
         self._definition = own.definition
         info = dict(self.DRIVER_INFO)
         info["commands"] = build_commands_meta(self._definition["commands"])

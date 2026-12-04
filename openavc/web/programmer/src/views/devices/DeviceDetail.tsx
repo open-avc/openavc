@@ -137,6 +137,7 @@ export function DeviceDetail({
         onBrowseDrivers={onBrowseDrivers}
         onActivated={takeActivated}
         onLoginSaved={refetchDeviceInfo}
+        onOwnProtocolRemoved={refetchDeviceInfo}
         onReport={setReportContext}
       />
 

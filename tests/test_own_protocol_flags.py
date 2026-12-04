@@ -24,6 +24,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from fastapi.testclient import TestClient
 
 from openavc.api import rest, ws
 from openavc.cloud.ai_tool_handler import AIToolHandler
@@ -41,6 +42,7 @@ from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.inline_merge import own_protocol, sections_not_taken
 from openavc.drivers.registry import register_driver, unregister_driver
+from openavc.main import app
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 
 WIDGET: dict[str, Any] = {
@@ -124,7 +126,7 @@ def test_the_device_says_which_of_its_drivers_commands_it_replaces_and_adds() ->
     })
     assert drv.own_protocol_notes == (
         "This device's own commands replace its driver's Power On, and add Reset.",
-        "Its driver does not take a device's own commands, so this page cannot edit them.",
+        "Its driver does not take a device's own commands, so this page can only remove them.",
     )
 
 
@@ -140,18 +142,18 @@ def test_the_device_names_its_state_values_ir_codes_and_replies() -> None:
         "This device's own state values replace its driver's Power, and add Temperature.",
         "This device's own IR codes add Mute.",
         "Its driver does not take a device's own responses, state values and IR codes, "
-        "so this page cannot edit them.",
+        "so this page can only remove them.",
     )
 
 
 @pytest.mark.parametrize("definition, config, notes", [
     (WIDGET_GENERIC, {**OWN_POWER_ON, **AN_IR_CODE}, (
         "This device's own IR codes add Mute.",
-        "Its driver does not take a device's own IR codes, so this page cannot edit them.",
+        "Its driver does not take a device's own IR codes, so this page can only remove them.",
     )),
     (WIDGET_IR, {**OWN_POWER_ON, **AN_IR_CODE}, (
         "This device's own commands replace its driver's Power On.",
-        "Its driver does not take a device's own commands, so this page cannot edit them.",
+        "Its driver does not take a device's own commands, so this page can only remove them.",
     )),
 ], ids=["ir_codes_on_a_generic_driver", "commands_on_an_ir_driver"])
 def test_a_driver_that_takes_one_section_is_named_for_the_other_only(definition, config, notes) -> None:
@@ -406,7 +408,24 @@ async def test_update_device_moving_a_device_to_a_driver_that_does_not_take_its_
 
 async def test_the_device_details_carry_the_notes(ai):
     _handler, engine = ai
-    notes = engine.devices.get_device_info("held")["own_protocol_notes"]
-    assert notes[0] == "This device's own commands replace its driver's Power On."
-    assert "own_protocol_notes" not in engine.devices.get_device_info("gen")
-    assert "own_protocol_notes" not in engine.devices.get_device_info("plain")
+    info = engine.devices.get_device_info("held")
+    assert info["own_protocol_notes"][0] == "This device's own commands replace its driver's Power On."
+    # What the page's Remove takes out of the device's settings.
+    assert info["own_protocol_sections"] == ["commands"]
+    for quiet in ("gen", "plain"):
+        assert {"own_protocol_notes", "own_protocol_sections"}.isdisjoint(engine.devices.get_device_info(quiet))
+
+
+async def test_the_pages_remove_takes_them_out_through_the_device_route(ai):
+    """What the note's Remove sends: the device's settings less the sections
+    it names, through PATCH /api/devices/{id}, as the page's editors save."""
+    _handler, engine = ai
+    named = engine.devices.get_device_info("held")["own_protocol_sections"]
+    kept = {k: v for k, v in _saved(engine, "held").config.items() if k not in named}
+    response = TestClient(app).patch("/api/devices/held", json={"config": kept})
+    assert response.status_code == 200, response.text
+    assert "commands" not in _saved(engine, "held").config
+    info = TestClient(app).get("/api/devices/held").json()
+    assert "own_protocol_notes" not in info and "own_protocol_sections" not in info
+    assert load_project(engine.project_path).connections["held"] == {"host": "127.0.0.1", "port": 1}
+

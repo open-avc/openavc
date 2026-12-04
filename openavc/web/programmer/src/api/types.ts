@@ -799,6 +799,10 @@ export interface DeviceInfo {
    *  what they add, in the server's sentences. They run over the driver's;
    *  absent when the driver takes all the device authors. */
   own_protocol_notes?: string[];
+  /** The config keys those notes are about (commands, responses,
+   *  state_variables, ir_codes): what the note's Remove takes out of the
+   *  device's settings. Present with the notes. */
+  own_protocol_sections?: string[];
 }
 
 /** A device that waits for its login to be entered, as the doors that bring a

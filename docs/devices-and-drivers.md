@@ -129,7 +129,7 @@ A Generic device works with the [Device Simulator](simulator.md): start simulati
 
 Only the Generic devices take commands and responses of their own, and only the IR Device takes IR codes of its own. To add a command to a device whose driver is listed in the Driver Library's **Create** tab, duplicate that driver there (the copy icon in its driver list), add the command to the copy, and set the device to the copy. The AI Assistant does the same with its driver tools; it is refused if it tries to write commands into a device whose driver does not take them.
 
-A project saved by an earlier release may hold commands, responses, state values or IR codes of a device's own on a driver that does not take them. They keep working: a command of the device's own replaces the driver's command with the same ID, and one with a new ID is added. The top of the device's page lists which of the driver's commands and state values they replace and which they add.
+A project saved by an earlier release may hold commands, responses, state values or IR codes of a device's own on a driver that does not take them. They keep working: a command of the device's own replaces the driver's command with the same ID, and one with a new ID is added. The top of the device's page lists which of the driver's commands and state values they replace and which they add. **Remove them** there takes them out of the device, which then uses its driver as written.
 
 ## Quick Actions
 

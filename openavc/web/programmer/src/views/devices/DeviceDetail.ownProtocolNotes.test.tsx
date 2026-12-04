@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * A device whose config holds commands, replies, state values or IR codes of
@@ -11,12 +11,13 @@ import { render, screen, within } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({
   getDevice: vi.fn(),
   getProject: vi.fn(),
+  updateDevice: vi.fn(),
 }));
 
 vi.mock("../../api/restClient", () => ({
   getDevice: mocks.getDevice,
   getProject: mocks.getProject,
-  updateDevice: vi.fn(),
+  updateDevice: mocks.updateDevice,
   deleteDevice: vi.fn(),
   getDeviceSettings: vi.fn(async () => ({ settings: {} })),
   installCommunityDriver: vi.fn(),
@@ -50,20 +51,23 @@ import { useProjectStore } from "../../store/projectStore";
 import { DeviceDetail } from "./DeviceDetail";
 
 const PROJECT = {
-  devices: [{ id: "disp", driver: "acme_widget", name: "Display", config: {}, enabled: true }],
+  devices: [{
+    id: "disp", driver: "acme_widget", name: "Display", enabled: true,
+    config: { display_id: 3, commands: { power_on: { send: "ON!" } }, ir_codes: { mute: { pronto: "0000" } } },
+  }],
   connections: { disp: { host: "192.0.2.20" } },
   device_groups: [], macros: [], monitors: [],
   ui: { pages: [], master_elements: [] },
 };
 
 const REPLACED = "This device's own commands replace its driver's Power On, and add Reset.";
-const NO_EDITOR = "Its driver does not take a device's own protocol, so this page cannot edit them.";
+const NO_EDITOR = "Its driver does not take a device's own commands, so this page can only remove them.";
 
 function device(notes?: string[]) {
   return {
     id: "disp", name: "Display", driver: "acme_widget", connected: true, enabled: true,
     commands: {}, driver_info: { config_schema: {} },
-    ...(notes ? { own_protocol_notes: notes } : {}),
+    ...(notes ? { own_protocol_notes: notes, own_protocol_sections: ["commands"] } : {}),
   };
 }
 
@@ -85,6 +89,34 @@ describe("a device's own protocol over a driver that does not take it", () => {
     expect(within(banner).getByText(REPLACED)).toBeTruthy();
     expect(within(banner).getByText(NO_EDITOR)).toBeTruthy();
     expect(within(banner).queryByText(/manufacturer/)).toBeNull();
+  });
+
+  it("removes them after a confirm, keeping the device's other settings", async () => {
+    mocks.getDevice.mockResolvedValue(device([REPLACED, NO_EDITOR]));
+    mocks.updateDevice.mockResolvedValue({ status: "updated" });
+    showPage();
+    const banner = await screen.findByTestId("own-protocol-banner");
+    fireEvent.click(within(banner).getByRole("button", { name: "Remove them" }));
+    expect(mocks.updateDevice).not.toHaveBeenCalled();
+
+    mocks.getDevice.mockResolvedValue(device());
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(mocks.updateDevice).toHaveBeenCalledTimes(1));
+    // Only what the server named goes; the IR codes it did not name stay.
+    expect(mocks.updateDevice).toHaveBeenCalledWith("disp", {
+      config: { display_id: 3, ir_codes: { mute: { pronto: "0000" } } },
+    });
+    await waitFor(() => expect(screen.queryByTestId("own-protocol-banner")).toBeNull());
+  });
+
+  it("leaves them when the confirm is cancelled", async () => {
+    mocks.getDevice.mockResolvedValue(device([REPLACED, NO_EDITOR]));
+    showPage();
+    const banner = await screen.findByTestId("own-protocol-banner");
+    fireEvent.click(within(banner).getByRole("button", { name: "Remove them" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(mocks.updateDevice).not.toHaveBeenCalled();
+    expect(screen.getByTestId("own-protocol-banner")).toBeTruthy();
   });
 
   it("shows nothing for a device with nothing of its own over its driver", async () => {

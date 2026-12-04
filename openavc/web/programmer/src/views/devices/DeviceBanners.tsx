@@ -38,6 +38,8 @@ interface BannerContext {
   onActivated: () => void;
   /** A login was saved here: read the device again. */
   onLoginSaved: () => void;
+  /** Its own commands were removed (OwnProtocolBanner): read the device again. */
+  onOwnProtocolRemoved: () => void;
   onReport: (context: ProblemReportContext) => void;
 }
 
@@ -115,7 +117,12 @@ export function DeviceBanners({
         liveState={liveState}
       />
       <ModelNoticesBanner notices={info?.model_notices} />
-      <OwnProtocolBanner notes={info?.own_protocol_notes} />
+      <OwnProtocolBanner
+        deviceId={deviceId}
+        notes={info?.own_protocol_notes}
+        sections={info?.own_protocol_sections}
+        onRemoved={context.onOwnProtocolRemoved}
+      />
       {installed && (
         <InstalledEquipment
           deviceId={deviceId}

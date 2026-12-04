@@ -7,7 +7,9 @@ The merge runs such a section as it runs one the driver takes, so a project
 that holds one keeps working; these sentences are how the person sees that
 it overrides the driver. The running driver keeps them
 (``InlineMerge.own_protocol_notes``) and the device's details carry them
-(``core/device_info``), for the device page and the AI alike. A command or
+(``core/device_info``), for the device page and the AI alike, with the
+sections themselves (``InlineMerge.own_protocol_sections``), which the
+page's Remove takes out of the device's settings. A command or
 a state value is named by its label in the driver's file when it replaces
 one there, else by the device's own label, else its name.
 """
@@ -35,8 +37,8 @@ _OWN = {
 def own_protocol_notes(file_definition: Mapping[str, Any], own: OwnProtocol) -> tuple[str, ...]:
     """The device page's sentences for each section ``own`` authors that its
     driver's ``file_definition`` does not take, then the one naming those
-    sections as the ones the page cannot edit; none when the driver takes
-    all it authors."""
+    sections as the ones the page can only remove; none when the driver
+    takes all it authors."""
     if not own.not_taken:
         return ()
     held = own.own.by_section()
@@ -47,7 +49,7 @@ def own_protocol_notes(file_definition: Mapping[str, Any], own: OwnProtocol) -> 
         for section in own.not_taken
     ]
     not_taken = _listed([_OWN[section] for section in own.not_taken])
-    notes.append(f"Its driver does not take a device's own {not_taken}, so this page cannot edit them.")
+    notes.append(f"Its driver does not take a device's own {not_taken}, so this page can only remove them.")
     return tuple(notes)
 
 
