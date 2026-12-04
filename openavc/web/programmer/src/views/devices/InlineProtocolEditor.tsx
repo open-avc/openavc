@@ -95,10 +95,11 @@ export function InlineProtocolEditor({
   // (Re)load editable rows from saved config when the device changes. Keyed on
   // deviceId only so live-state updates elsewhere never clobber in-progress edits.
   useEffect(() => {
-    const cfg = (deviceConfig?.config ?? {}) as Record<string, unknown>;
+    const held = deviceConfig?.config as Record<string, unknown> | undefined;
+    const cfg = held ?? {};
     setCommandRows([]);
     setResponseRows([]);
-    void loadRows(deviceConfig?.config as Record<string, unknown> | undefined);
+    void loadRows(held);
     // Default the displayed line ending to the transport's convention (CR for
     // serial, CRLF otherwise) until the device has a saved delimiter.
     setDelimiter(
