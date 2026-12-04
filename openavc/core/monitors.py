@@ -18,7 +18,8 @@ reading a tile and an alert arriving on a phone must not disagree.
 
 Every alert rule is judged here too, a monitor's compiled one and one written
 in the cloud portal alike (``alert_answer``): the operators a rule may hold
-(``ALERT_OPERATORS``), how a reading compares with its value, and what opens
+and the kind of each (``ALERT_OPERATOR_KINDS``), how a reading compares with
+its value, and what opens
 and closes the alert. A reading the rule cannot judge -- none, or no number
 under a limit -- raises nothing and closes what is open, so an alert compiled
 from a monitor is open exactly while its tile reads ABNORMAL. Equality is the
@@ -503,9 +504,22 @@ _TEXT: dict[str, Callable[[str, str], bool]] = {
 #: (``value_among``). True for ``in``.
 _SETS = {"in": True, "not_in": False}
 
-#: THE operators an alert rule may hold. Any other is no operator: a rule
-#: holding one judges nothing, and the alert monitor sets it aside.
-ALERT_OPERATORS: tuple[str, ...] = (*_EQUALITY, *_ORDERINGS, *_TEXT, *_SETS)
+#: THE operators an alert rule may hold, each with its kind, which says what
+#: the rule's value is and how a reading is held against it: "equality" and
+#: "set" compare a reading as words (the comparison rule's equality, and
+#: ``value_among``), "ordering" as two numbers (``as_number``), and "text"
+#: searches the reading's text. Only a "set" takes a list. The cloud's check
+#: of a rule and the portal's form read both from here.
+ALERT_OPERATOR_KINDS: dict[str, str] = {
+    **dict.fromkeys(_EQUALITY, "equality"),
+    **dict.fromkeys(_ORDERINGS, "ordering"),
+    **dict.fromkeys(_TEXT, "text"),
+    **dict.fromkeys(_SETS, "set"),
+}
+
+#: The operators alone, in the table's order. Any other is no operator: a
+#: rule holding one judges nothing, and the alert monitor sets it aside.
+ALERT_OPERATORS: tuple[str, ...] = tuple(ALERT_OPERATOR_KINDS)
 
 #: What a rule that names no operator compares with, by its type.
 _DEFAULT_OPERATOR = {"threshold": ">", "pattern": "="}

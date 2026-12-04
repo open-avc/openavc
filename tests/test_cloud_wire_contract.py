@@ -166,6 +166,13 @@ def test_alert_resolved_reasons_are_the_vocabulary():
     }
 
 
+def test_alert_operators_are_the_monitor_rules():
+    """The cloud reads which release first judges each operator from this
+    vocabulary, so it must be the monitor rule's table, in its order."""
+    from openavc.core.monitors import ALERT_OPERATORS
+    assert protocol.vocabulary("alert_operators") == ALERT_OPERATORS
+
+
 def test_panel_install_modes_are_the_updaters():
     from openavc.updater import panel_software
     assert set(protocol.vocabulary("panel_install_modes")) == set(panel_software.INSTALL_MODES)

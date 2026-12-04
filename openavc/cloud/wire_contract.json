@@ -2897,7 +2897,7 @@
                     },
                     "operator": {
                       "type": "string",
-                      "description": "How a reading is compared with value.",
+                      "description": "How a reading is compared with value: one of alert_operators.",
                       "x-since": "0.5.14"
                     },
                     "value": {
@@ -3730,7 +3730,7 @@
       {
         "value": "alert_comparison",
         "since": "0.41.1",
-        "description": "This release's alert rules compare a reading as a macro's condition does: words apart from case, and 1 and 1.0 as one number (= and !=, and a project monitor's named states)."
+        "description": "This release's alert rules compare a reading as a macro's condition does: words apart from case, and 1 and 1.0 as one number (=, !=, in and not_in, a project monitor's named states among them)."
       }
     ],
     "deployment_modes": [
@@ -3912,6 +3912,68 @@
         "value": "absence",
         "since": "0.5.14",
         "description": "Keys stop changing for too long."
+      }
+    ],
+    "alert_operators": [
+      {
+        "value": "=",
+        "since": "0.5.14",
+        "description": "The reading equals the value."
+      },
+      {
+        "value": "==",
+        "since": "0.5.14",
+        "description": "The same as =."
+      },
+      {
+        "value": "!=",
+        "since": "0.5.14",
+        "description": "The reading does not equal the value."
+      },
+      {
+        "value": ">",
+        "since": "0.5.14",
+        "description": "The reading, as a number, is above the value."
+      },
+      {
+        "value": "<",
+        "since": "0.5.14",
+        "description": "The reading, as a number, is below the value."
+      },
+      {
+        "value": ">=",
+        "since": "0.5.14",
+        "description": "The reading, as a number, is at or above the value."
+      },
+      {
+        "value": "<=",
+        "since": "0.5.14",
+        "description": "The reading, as a number, is at or below the value."
+      },
+      {
+        "value": "contains",
+        "since": "0.5.14",
+        "description": "The reading's text contains the value."
+      },
+      {
+        "value": "not_contains",
+        "since": "0.5.14",
+        "description": "The reading's text does not contain the value."
+      },
+      {
+        "value": "matches",
+        "since": "0.5.14",
+        "description": "The reading's text matches the value, a regular expression."
+      },
+      {
+        "value": "in",
+        "since": "0.28.0",
+        "description": "The reading is one of the values."
+      },
+      {
+        "value": "not_in",
+        "since": "0.28.0",
+        "description": "The reading is none of the values."
       }
     ],
     "alert_severities": [

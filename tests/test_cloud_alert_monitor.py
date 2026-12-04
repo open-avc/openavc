@@ -11,7 +11,7 @@ import pytest
 
 from openavc.cloud.alert_monitor import AlertMonitor, _extract_device_id
 from openavc.core.monitors import (
-    ABNORMAL, ALERT_OPERATORS, CLEAR, KEEP, RAISE, alert_answer, compile_alert_rules,
+    ABNORMAL, ALERT_OPERATOR_KINDS, ALERT_OPERATORS, CLEAR, KEEP, RAISE, alert_answer, compile_alert_rules,
     condition_holds, monitor_status,
 )
 
@@ -301,6 +301,27 @@ def test_every_operator_in_the_table_judges_a_reading():
     for operator in ALERT_OPERATORS:
         threshold = thresholds.get(operator, 1)
         assert _compare(1, operator, threshold) in (True, False), operator
+
+
+def test_each_operator_judges_as_its_kind_says():
+    """The cloud's check and the portal's form decide what a rule's value may
+    be from an operator's kind, so the kind must be how it judges: an
+    ordering reads two numbers, a set a list, equality and a set words apart
+    from case, and a search the reading's text."""
+    assert set(ALERT_OPERATOR_KINDS) == set(ALERT_OPERATORS)
+    for operator, kind in ALERT_OPERATOR_KINDS.items():
+        if kind == "ordering":
+            assert _compare("5", operator, "4") in (True, False), operator
+            assert _compare("5", operator, "four") is None, operator
+        elif kind == "set":
+            assert _compare("On", operator, ["on", "off"]) is (operator == "in"), operator
+            assert _compare("On", operator, ["standby"]) is (operator != "in"), operator
+        elif kind == "equality":
+            assert _compare("On", operator, "on") is (operator != "!="), operator
+        else:
+            assert kind == "text", operator
+            assert _compare(True, operator, "rue") is None, operator
+            assert _compare("power on", operator, "on") in (True, False), operator
 
 
 def test_extract_device_id():

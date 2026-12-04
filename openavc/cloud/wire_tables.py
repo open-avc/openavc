@@ -194,7 +194,8 @@ _ALERT_RULE = (
           "rule's.", default={}, open=True, fields=(
               Field("key", "string", "system.cpu_percent",
                     "The state key, or a pattern of them, the rule reads.", required=False),
-              Field("operator", "string", ">", "How a reading is compared with value.",
+              Field("operator", "string", ">",
+                    "How a reading is compared with value: one of alert_operators.",
                     required=False),
               Field("value", "any", 95, "What a reading is compared with.", required=False),
               Field("resolve_value", "any", 90,
@@ -821,8 +822,8 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "limit can count only that.", since="0.41.1"),
         Entry("alert_comparison",
               "This release's alert rules compare a reading as a macro's condition does: words "
-              "apart from case, and 1 and 1.0 as one number (= and !=, and a project monitor's "
-              "named states).", since="0.41.1"),
+              "apart from case, and 1 and 1.0 as one number (=, !=, in and not_in, a project "
+              "monitor's named states among them).", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (
@@ -885,6 +886,26 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("threshold", "A reading crosses a value."),
         Entry("pattern", "A reading matches a value."),
         Entry("absence", "Keys stop changing for too long."),
+    ),
+    # The alert monitor's operators (core/monitors.ALERT_OPERATORS, which a
+    # test holds this to, in its order); each one's since is the first release
+    # whose monitor judges it, so the cloud can say which spaces cannot. The
+    # condition's operator field names it in words only: a vocabulary on a
+    # field a release already sent would make that release's own contract
+    # differ from the cloud's projection of it.
+    "alert_operators": (
+        Entry("=", "The reading equals the value."),
+        Entry("==", "The same as =."),
+        Entry("!=", "The reading does not equal the value."),
+        Entry(">", "The reading, as a number, is above the value."),
+        Entry("<", "The reading, as a number, is below the value."),
+        Entry(">=", "The reading, as a number, is at or above the value."),
+        Entry("<=", "The reading, as a number, is at or below the value."),
+        Entry("contains", "The reading's text contains the value."),
+        Entry("not_contains", "The reading's text does not contain the value."),
+        Entry("matches", "The reading's text matches the value, a regular expression."),
+        Entry("in", "The reading is one of the values.", since="0.28.0"),
+        Entry("not_in", "The reading is none of the values.", since="0.28.0"),
     ),
     "alert_severities": (
         Entry("info", "Information."),
