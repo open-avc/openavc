@@ -1,18 +1,25 @@
-"""The overrides the IDE offers are the ones the panel actually reads.
+"""Every place that lists what a ``ui.<element id>.<property>`` key changes is held
+to the override table, ``openavc/ui/overrides.py``.
 
-`ui.<element id>.<property>` lets a macro or script change a control while the
-program runs. The panel implements that from the `OVERRIDES` table in
-`web/panel/modules/overrides.js`; the IDE's key picker offers it from
-`uiOverrideProperties.ts`. Those are two hand-written
-lists of the same names, in two languages, and the failure they invite is
-silent both ways: a property the picker offers and the panel ignores is a
-control an integrator sets and watches do nothing, and one the panel reads and
-the picker never offers is the capability being invisible -- which is how this
-got reported in the first place, as "all UI automation requires Python".
+A macro or script changes a control while the program runs by writing one of those
+keys. The table is generated into the panel and the IDE
+(tests/test_ui_overrides_generated.py); what is held here is what cannot import it:
 
-Read with a regex rather than executed, like `test_ui_page_review_mirrors.py`:
-the point is to catch one side being edited without the other, and a mismatch
-here means somebody has to look, not that the regex needs loosening.
+- the panel draws each property from a row in ``overrides.js``, keyed on the table's
+  names, so a property with no row would be offered and never drawn, and a row with
+  no property drawn and never offered;
+- the IDE's ``uiOverrideProperties.ts`` and the script editor's completions read the
+  table rather than keep a list;
+- the docs list the properties in four places.
+
+The failure each guards against is silent: a property offered that the panel does
+not draw is a control an integrator sets and watches do nothing, and one the panel
+draws that nothing offers is a capability nobody finds -- which is how this got
+reported in the first place, as "all UI automation requires Python".
+
+Read with a regex rather than executed, like ``test_ui_page_review_mirrors.py``.
+Each read asserts it found its rows, so a file reformatted out from under its regex
+fails here rather than passing on nothing.
 """
 
 from __future__ import annotations
@@ -20,56 +27,113 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
+from openavc.ui.overrides import OVERRIDE_PROPERTIES
+
 REPO = Path(__file__).resolve().parents[1]
+DOCS = REPO / "docs"
 OVERRIDES_JS = REPO / "openavc" / "web" / "panel" / "modules" / "overrides.js"
-PICKER_TS = (
-    REPO / "openavc" / "web" / "programmer" / "src" / "components" / "shared"
-    / "uiOverrideProperties.ts"
-)
+IDE = REPO / "openavc" / "web" / "programmer" / "src"
+PICKER_TS = IDE / "components" / "shared" / "uiOverrideProperties.ts"
+COMPLETIONS_TS = IDE / "components" / "scripts" / "scriptCompletions.ts"
 
-#: `name: 'label',` in the OVERRIDES table. The panel reads every override
-#: through that table's names, so this finds all of them.
-_PANEL_READ = re.compile(r"""^\s*\{?\s*name:\s*['"]([a-z_]+)['"]""", re.MULTILINE)
+NAMES = [p.name for p in OVERRIDE_PROPERTIES]
 
-#: `name: "label",` in the TS table.
-_TS_NAME = re.compile(r"""^\s*name:\s*["']([a-z_]+)["']""", re.MULTILINE)
+#: The type the scripting reference gives each kind of value.
+PYTHON_TYPE = {"string": "str", "boolean": "bool", "number": "float"}
+
+#: What the guides' Value column says for a value with only two answers.
+BOOLEAN_VALUE = "Yes / No"
 
 
-def _panel_override_properties() -> set[str]:
-    src = OVERRIDES_JS.read_text(encoding="utf-8")
-    # The table itself, to the line that closes it, so a `name:` elsewhere in
-    # the module can't leak in.
-    start = src.index("export const OVERRIDES = [")
-    body = src[start:src.index("\n];", start)]
-    found = set(_PANEL_READ.findall(body))
-    assert found, "found no ui.* overrides in the OVERRIDES table -- the regex is stale"
+def _between(text: str, start: str, end: str) -> str:
+    at = text.index(start)
+    return text[at:text.index(end, at)]
+
+
+def _panel_drawing_rows() -> set[str]:
+    """The property names `DRAWING` in overrides.js has a row for (its keys at the first indent)."""
+    body = _between(OVERRIDES_JS.read_text(encoding="utf-8"), "const DRAWING = {", "\n};")
+    found = set(re.findall(r"^    ([a-z_]+):", body, flags=re.M))
+    assert found, "found no rows in overrides.js's DRAWING -- the regex is stale"
     return found
 
 
-def _picker_override_properties() -> set[str]:
-    found = set(_TS_NAME.findall(PICKER_TS.read_text(encoding="utf-8")))
-    assert found, "found no properties in uiOverrideProperties.ts -- the regex is stale"
-    return found
-
-
-def test_the_picker_offers_exactly_what_the_panel_reads():
-    panel = _panel_override_properties()
-    picker = _picker_override_properties()
-    assert picker == panel, (
-        "the IDE's ui.* override list and the panel's have drifted.\n"
-        f"  offered but never read: {sorted(picker - panel) or 'none'}\n"
-        f"  read but never offered: {sorted(panel - picker) or 'none'}\n"
-        "Update both, and the docs that list them."
+def test_the_panel_draws_each_property_the_table_lists_and_no_other():
+    rows = _panel_drawing_rows()
+    assert rows == set(NAMES), (
+        "overrides.js's DRAWING and the override table (openavc/ui/overrides.py) have drifted.\n"
+        f"  in the table, never drawn: {sorted(set(NAMES) - rows) or 'none'}\n"
+        f"  drawn, not in the table: {sorted(rows - set(NAMES)) or 'none'}"
     )
 
 
-def test_every_property_the_panel_reads_is_documented():
-    """The scripting reference is where these were documented first, and was
-    the only place they appeared when an integrator concluded macros couldn't
-    reach the panel. It has to keep naming all of them."""
-    doc = (REPO / "docs" / "scripting-api-reference.md").read_text(encoding="utf-8")
-    for prop in _panel_override_properties():
-        assert f"ui.<element_id>.{prop}" in doc, (
-            f"ui.<element_id>.{prop} is read by the panel but not in "
-            f"docs/scripting-api-reference.md"
-        )
+def test_the_panel_draws_only_what_the_generated_names_list():
+    src = OVERRIDES_JS.read_text(encoding="utf-8")
+    assert "import { OVERRIDE_NAMES } from './override_properties.gen.js';" in src
+    assert re.search(r"export const OVERRIDES = [^;]*OVERRIDE_NAMES\.includes\(name\)", src)
+
+
+def test_the_ide_takes_the_table_and_writes_no_list_of_its_own():
+    src = PICKER_TS.read_text(encoding="utf-8")
+    assert 'from "../../api/uiOverrides.gen"' in src
+    assert not re.search(r"""\bname:\s*["']""", src), (
+        "uiOverrideProperties.ts lists properties itself; they belong in openavc/ui/overrides.py"
+    )
+
+
+def _string_lists(src: str) -> list[list[str]]:
+    """Every array literal of quoted words in a TypeScript file."""
+    return [re.findall(r"""["']([a-z_]+)["']""", body)
+            for body in re.findall(r"""\[((?:\s*["'][a-z_]+["']\s*,?)+)\]""", src)]
+
+
+def test_the_script_editor_reads_the_table():
+    src = COMPLETIONS_TS.read_text(encoding="utf-8")
+    assert re.search(r'import \{[^}]*\buiOverridesFor\b[^}]*\} from "\.\./shared/uiOverrideProperties"', src)
+    lists = [words for words in _string_lists(src) if len(set(words) & set(NAMES)) > 1]
+    assert not lists, f"scriptCompletions.ts keeps its own list of override properties: {lists}"
+
+
+def test_the_scripting_reference_gives_each_key_its_type():
+    doc = (DOCS / "scripting-api-reference.md").read_text(encoding="utf-8")
+    rows = dict(re.findall(r"^\| `ui\.<element_id>\.([a-z_]+)` \| `([a-z]+)` \|", doc, flags=re.M))
+    assert rows, "found no ui.<element_id>.* rows in scripting-api-reference.md -- the regex is stale"
+    assert rows == {p.name: PYTHON_TYPE[p.kind] for p in OVERRIDE_PROPERTIES}
+
+
+def _property_tables(doc: str) -> list[dict[str, str]]:
+    """Each `| Property | Value | Effect |` table in a doc, as its rows' Property -> Value."""
+    tables = []
+    for block in re.findall(r"^\| Property \| Value \| Effect \|\n\|[-| ]+\|\n((?:\|.*\n)+)", doc, flags=re.M):
+        tables.append(dict(re.findall(r"^\| \*\*(.+?)\*\* \| (.+?) \|", block, flags=re.M)))
+    return tables
+
+
+@pytest.mark.parametrize("name", ["macros-and-triggers.md", "ui-builder.md"])
+def test_each_guide_s_table_names_every_property_by_its_label(name):
+    tables = _property_tables((DOCS / name).read_text(encoding="utf-8"))
+    assert tables, f"found no Property | Value | Effect table in {name} -- the regex is stale"
+    for table in tables:
+        assert set(table) == {p.label for p in OVERRIDE_PROPERTIES}, name
+        for p in OVERRIDE_PROPERTIES:
+            assert (table[p.label] == BOOLEAN_VALUE) == (p.kind == "boolean"), (name, p.label)
+
+
+def test_the_scripting_guide_names_each_key_and_where_it_applies():
+    doc = (DOCS / "scripting-guide.md").read_text(encoding="utf-8")
+    line = next((x for x in doc.splitlines() if x.startswith("Available override keys for any element:")), None)
+    assert line, "the scripting guide no longer says which override keys there are -- the regex is stale"
+    every, _, some = line.partition(";")
+    assert re.findall(r"`([a-z_]+)`", every) == [p.name for p in OVERRIDE_PROPERTIES if not p.applies_to]
+    assert set(re.findall(r"`([a-z_]+)`", some.split(".", 1)[0])) == {
+        p.name for p in OVERRIDE_PROPERTIES if p.applies_to}
+
+
+def test_the_ui_builder_example_sets_each_property():
+    doc = (DOCS / "ui-builder.md").read_text(encoding="utf-8")
+    block = _between(doc, "### Direct UI Control from Macros and Scripts", "\n```\n\n")
+    found = re.findall(r"^state\.set → ui\.[a-z_]+\.([a-z_]+) →", block, flags=re.M)
+    assert found, "found no state.set lines under Direct UI Control -- the regex is stale"
+    assert sorted(found) == sorted(NAMES)

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PluginScriptMethod } from "../../api/pluginClient";
 import { SCRIPT_API, SCRIPT_EVENTS } from "../../api/scriptApi.gen";
 import type { ProjectConfig } from "../../api/types";
+import { uiOverridesFor } from "../shared/uiOverrideProperties";
 import { scriptCompletions, type ScriptCompletion } from "./scriptCompletions";
 
 const PROJECT = {
@@ -103,6 +104,24 @@ describe("script editor completions", () => {
       "ui.vol.label", "ui.vol.visible", "ui.vol.bg_color", "ui.vol.text_color", "ui.vol.opacity",
       "device.proj1.power", "system.version", "device.proj1.asleep",
     ]);
+  });
+
+  it("offers each control the overrides the panel draws on it, masters included", () => {
+    const project = {
+      ui: {
+        pages: [{ id: "main", elements: [{ id: "cam", type: "web", label: "Camera" }] }],
+        master_elements: [{ id: "home", type: "button", label: "Home" }],
+      },
+    } as unknown as ProjectConfig;
+    const keys = scriptCompletions('state.set("', { project, liveState: {}, pluginMethods: [] })
+      .map((c) => c.label);
+    expect(keys).toEqual([
+      ...uiOverridesFor("web").map((p) => `ui.cam.${p.name}`),
+      ...uiOverridesFor("button").map((p) => `ui.home.${p.name}`),
+    ]);
+    expect(keys).toContain("ui.cam.url");
+    expect(keys).toContain("ui.home.visible");
+    expect(keys).not.toContain("ui.home.url");
   });
 
   it("offers a press for each button and a change for each slider", () => {

@@ -19,6 +19,7 @@ import {
   type ScriptApiName,
 } from "../../api/scriptApi.gen";
 import type { ProjectConfig } from "../../api/types";
+import { uiOverridesFor } from "../shared/uiOverrideProperties";
 import { groupByPlugin } from "./pluginScriptApiCache";
 
 export type CompletionKind =
@@ -206,12 +207,12 @@ function variableKeys(project: ProjectConfig | null): ScriptCompletion[] {
   return (project?.variables ?? []).map((v) => variable(`var.${v.id}`, `${v.label} (${v.type})`));
 }
 
-/** The keys a script sets to override how an element looks. */
-const OVERRIDE_PROPS = ["label", "visible", "bg_color", "text_color", "opacity"];
-
+/** The keys a script sets to override how a control looks: each property the
+ *  panel draws on that control's type, for the pages' controls and the masters. */
 function overrideKeys(project: ProjectConfig | null): ScriptCompletion[] {
-  return projectElements(project).flatMap((el) =>
-    OVERRIDE_PROPS.map((prop) => variable(`ui.${el.id}.${prop}`, `${el.label || el.type}: ${prop}`)),
+  const controls = [...projectElements(project), ...(project?.ui?.master_elements ?? [])];
+  return controls.flatMap((el) =>
+    uiOverridesFor(el.type).map((p) => variable(`ui.${el.id}.${p.name}`, `${el.label || el.type}: ${p.name}`)),
   );
 }
 

@@ -2,13 +2,13 @@
  * ui.<element id>.* overrides: what a script or macro sets on a control while
  * the program runs, drawn over whatever the control's own bindings drew.
  *
- * OVERRIDES is the list: the six properties a script can set, the order they
- * are put back and drawn in, and for each what it keeps of the control as first
- * drawn, how it draws and how it is put back. The Programmer's key picker offers
- * the same six from `uiOverrideProperties.ts`, and
- * tests/test_ui_override_properties_mirror.py holds the two lists equal, so a
- * seventh property is a row here, a row there and a line in the scripting
- * reference.
+ * The properties a script can set are the override table's
+ * (openavc/ui/overrides.py, generated into override_properties.gen.js), the
+ * same ones the Programmer offers. DRAWING has a row for each: what it keeps
+ * of the control as first drawn, how it draws and how it is put back.
+ * OVERRIDES is the rows the table names, in DRAWING's order, the order they
+ * are put back and drawn in. A new property is a row in the table, then a row
+ * here; tests/test_ui_override_properties_mirror.py fails until both exist.
  *
  * The rule worth knowing before changing anything here: a cleared override
  * gives the control back what it would show had the override never been set.
@@ -31,6 +31,7 @@
 
 import { labelSpan, nameAfterWords } from './words.js';
 import { richText } from './label.js';
+import { OVERRIDE_NAMES } from './override_properties.gen.js';
 
 /** Words that came from no authored field: an override's own. */
 const NO_SOURCE = null;
@@ -48,14 +49,13 @@ function styleOverride(property) {
 }
 
 /**
- * The six, in the order they are put back and drawn. `capture` is what a
+ * How each property is drawn, by its name in the table. `capture` is what a
  * row keeps of the control as first drawn, which is all its `putBack` reads;
  * `draw` answers whether it drew anything: a control with no words to
  * replace takes no label.
  */
-export const OVERRIDES = [
-    {
-        name: 'label',
+const DRAWING = {
+    label: {
         capture: (el, elementDef) => wordsAsDrawn(el, elementDef),
         putBack: (el, base, ui) => ui.writeWords(el, base.words, { text: base.label, path: base.labelPath, rich: base.labelRich }),
         // Runtime words with no authored home. The editor refuses these and
@@ -68,11 +68,10 @@ export const OVERRIDES = [
             return true;
         },
     },
-    { name: 'bg_color', ...styleOverride('backgroundColor') },
-    { name: 'text_color', ...styleOverride('color') },
-    { name: 'opacity', ...styleOverride('opacity') },
-    {
-        name: 'visible',
+    bg_color: styleOverride('backgroundColor'),
+    text_color: styleOverride('color'),
+    opacity: styleOverride('opacity'),
+    visible: {
         capture: (el) => ({ display: el.style.display }),
         // Hand display back to a visible_when binding if one governs this
         // element (the redraw after a clear re-asserts it); otherwise restore
@@ -85,17 +84,21 @@ export const OVERRIDES = [
             return true;
         },
     },
-    {
-        // The page a Web Page element shows, and no other control's. Which
-        // address shows is the element's own answer from current state
-        // (modules/web.js: this key, else its binding's, else its own url),
-        // so drawing and putting back both ask it to show that again.
-        name: 'url',
+    // The page a Web Page element shows, and no other control's. Which
+    // address shows is the element's own answer from current state
+    // (modules/web.js: this key, else its binding's, else its own url),
+    // so drawing and putting back both ask it to show that again.
+    url: {
         capture: () => ({}),
         putBack: (el, base, ui) => { ui.showAddress(el); },
         draw: (el, value, base, ui) => ui.showAddress(el),
     },
-];
+};
+
+/** Each property the table names, with how it is drawn, in the order above. */
+export const OVERRIDES = Object.entries(DRAWING)
+    .filter(([name]) => OVERRIDE_NAMES.includes(name))
+    .map(([name, row]) => ({ name, ...row }));
 
 /** Controls whose words are the control itself rather than a caption. */
 const OWN_WORDS_TYPES = new Set(['button', 'page_nav', 'camera_preset', 'label']);
