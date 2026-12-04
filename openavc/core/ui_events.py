@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import asyncio
 import itertools
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from openavc.core.condition_eval import match_key, same_value
@@ -28,8 +29,8 @@ from openavc.core.state_store import coerce_flat_primitive
 from openavc.core.value_resolver import resolve_ref
 from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
-from openavc.ui.matrix_model import destination_for
-from openavc.ui.press_settings import actions_run
+from openavc.ui.matrix_model import destination_for, resolve_axis
+from openavc.ui.press_settings import action_places, actions_run
 from openavc.ui.reading_offline import reading_offline, reporting_device
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -56,6 +57,146 @@ DISPATCHED_ACTIONS = frozenset({
     "device.command", "event.emit", "macro", "script.call", "state.set",
     "ui.navigate", "ui.subpage", "value_map",
 })
+
+
+# --- Where a control holds actions -------------------------------------------
+#
+# THE places a control holds actions, and what runs each. ``action_slots`` is
+# the one walk of them and ``handle`` runs what it hands out, so a reader that
+# asks it walks exactly what a press can run (tests/test_ui_action_slots.py
+# holds the dispatch to it both ways, and every other reader's copy of a slot
+# name to the table):
+#
+# - ``do.<interaction>``: a list (or one action) per interaction in
+#   ``DISPATCHED_INTERACTIONS``, run by that interaction;
+# - a press action's ``PRESS_HELD_ACTIONS`` field, run by its interaction;
+# - a matrix destination's ``DESTINATION_ROUTE``, run by a route to it;
+# - a ``value_map`` action's ``VALUE_MAP_ENTRIES``: the one the interaction's
+#   value picks runs (``execute_action``).
+
+#: The interactions the server runs a control's ``do`` lists for, each the
+#: name of the list it runs (``api/ws.py`` passes it as the event; one matrix
+#: touch arrives as one of the four route kinds, by its flags). ``toggle_off``
+#: is a toggle pressed while it is on. It runs a ``do.toggle_off`` list when
+#: the control has one; the Builder never writes one, so the lists it authors
+#: (``ACTION_SLOTS``) are the other ten.
+DISPATCHED_INTERACTIONS = (
+    "press", "release", "hold", "toggle_off", "change", "select", "submit",
+    "route", "audio_route", "mute_route", "audio_mute_route",
+)
+
+#: The actions a press action holds for another interaction, by the field each
+#: is written in: a toggle's Off action runs on ``toggle_off``, a Long Press
+#: action on ``hold``. Each is read from the first ``do.press`` action that has
+#: the field, whatever its value, and only when the control has no ``do`` list
+#: of its own for that interaction.
+PRESS_HELD_ACTIONS = {"off_action": "toggle_off", "hold_action": "hold"}
+
+#: A matrix destination's own action list. A ``route`` to that destination
+#: runs it instead of ``do.route``; an empty one is a destination made inert.
+#: The destination is the first whose value matches what the panel sent
+#: (``matrix_model.destination_for``), so a later one with the same value is
+#: never routed to.
+DESTINATION_ROUTE = "route"
+
+#: A ``value_map`` action's one action per value.
+VALUE_MAP_ENTRIES = "map"
+
+
+@dataclass(frozen=True)
+class ActionSlot:
+    """One place on a control that holds actions (``action_slots``).
+
+    ``kind`` is ``"do"`` for a ``do.<interaction>`` list, else the field the
+    slot is written in: a ``PRESS_HELD_ACTIONS`` field, ``DESTINATION_ROUTE``
+    or ``VALUE_MAP_ENTRIES``. ``interaction`` runs it. ``entries`` are what it
+    holds as written, each with its place in its list (a press list's first
+    entry that holds the press's settings alone is not one); ``actions`` are
+    the ones a run executes. A slot inside an action names that action's slot
+    and place in ``held_by``; a destination's route names the destination; a
+    ``value_map`` entry, the value it is for in ``key``.
+    """
+
+    kind: str
+    interaction: str
+    entries: tuple[tuple[int, Any], ...]
+    held_by: tuple[ActionSlot, int] | None = None
+    destination: Mapping[str, Any] | None = None
+    key: Any = None
+
+    @property
+    def actions(self) -> list[Mapping[str, Any]]:
+        """The entries a run executes, in order: the ones that are actions."""
+        return [entry for _, entry in self.entries if isinstance(entry, Mapping)]
+
+
+def _field(element: Any, name: str) -> Any:
+    """A field of a control, whether it is the project's model or a dict."""
+    return element.get(name) if isinstance(element, Mapping) else getattr(element, name, None)
+
+
+def action_slots(element: Any) -> list[ActionSlot]:
+    """THE places ``element`` holds actions, each with what runs it.
+
+    The ``do`` lists in ``DISPATCHED_INTERACTIONS`` order, then the press
+    action's held actions, then each matrix destination's own route, then every
+    ``value_map``'s entries, wherever the ``value_map`` sits. Only a place a
+    run can reach is one: a held action the control's own ``do`` list for its
+    interaction stands in front of, or a destination another with the same
+    value comes before, is not. ``element`` is the project's model or a dict.
+    """
+    bindings = _field(element, "bindings")
+    do = bindings.get("do") if isinstance(bindings, Mapping) else None
+    do = do if isinstance(do, Mapping) else {}
+    slots = [_listed("do", name, do.get(name)) for name in DISPATCHED_INTERACTIONS if do.get(name)]
+    slots += _held_slots(do, slots) + _destination_slots(element)
+    for slot in slots:  # grows as it goes: a value_map inside a value_map's entry
+        slots += _map_slots(slot)
+    return slots
+
+
+def _listed(kind: str, interaction: str, listed: Any, **where: Any) -> ActionSlot:
+    """A slot holding a list of actions, or one action written alone."""
+    entries = listed if isinstance(listed, list) else [listed]
+    return ActionSlot(kind, interaction, tuple(action_places(interaction, entries)), **where)
+
+
+def _held_slots(do: Mapping[str, Any], slots: list[ActionSlot]) -> list[ActionSlot]:
+    """The press action's held actions a run can reach."""
+    press = do.get("press")
+    entries = press if isinstance(press, list) else [press]
+    holder = next((s for s in slots if s.kind == "do" and s.interaction == "press"), None)
+    found = []
+    for field, interaction in PRESS_HELD_ACTIONS.items():
+        place = next((i for i, e in enumerate(entries) if isinstance(e, Mapping) and field in e), None)
+        if place is not None and not do.get(interaction):
+            held = entries[place][field]
+            found.append(ActionSlot(field, interaction, ((0, held),), held_by=(holder, place)))
+    return found
+
+
+def _destination_slots(element: Any) -> list[ActionSlot]:
+    """Each matrix destination's own route a route can reach."""
+    if _field(element, "type") != "matrix":
+        return []
+    config = _field(element, "matrix_config")
+    return [
+        _listed(DESTINATION_ROUTE, "route", entry[DESTINATION_ROUTE], destination=entry)
+        for entry in resolve_axis(config, "destinations")
+        if isinstance(entry.get(DESTINATION_ROUTE), list)
+        and destination_for(config, entry.get("value")) == entry
+    ]
+
+
+def _map_slots(slot: ActionSlot) -> list[ActionSlot]:
+    """The entries of each ``value_map`` action ``slot`` holds."""
+    return [
+        ActionSlot(VALUE_MAP_ENTRIES, slot.interaction, ((0, inner),), held_by=(slot, place), key=key)
+        for place, action in slot.entries
+        if isinstance(action, Mapping) and action.get("action") == "value_map"
+        and isinstance(action.get(VALUE_MAP_ENTRIES), Mapping)
+        for key, inner in action[VALUE_MAP_ENTRIES].items()
+    ]
 
 
 def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
