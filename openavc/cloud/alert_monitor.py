@@ -11,15 +11,10 @@ rule's answer (``core/monitors.alert_answer``), which asks the comparison
 rule's equality itself (``core/condition_eval``); this module owns when a
 rule is judged, its hold, and what is sent.
 
-It runs across connections: started once alerts are on, it keeps judging while
-the connection to the cloud is down, and holds what it raises in its outbox
-(``cloud/alert_outbox.py``) until the cloud acknowledges it, so an alert raised
-offline goes on the reconnect with the time it was raised, and one that also
-cleared goes as history. ``connected`` is each connection's work: the
-manifest, the sweep, what was held, and the set of open alerts, last. A host
-reading (``system.cpu_percent`` and the others the heartbeat writes) stops with
-the connection that feeds it, so an armed hold on one is not fired while it is
-down.
+It runs across connections, judging while the connection is down, and holds
+what it raises in its outbox (``cloud/alert_outbox.py``) until the cloud
+acknowledges it; ``connected`` is each connection's work. A host reading the
+heartbeat writes stops with the connection, so its armed hold waits for it.
 """
 
 from __future__ import annotations
@@ -34,7 +29,7 @@ from typing import Any, TYPE_CHECKING
 from openavc.cloud.alert_outbox import AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
 from openavc.cloud.protocol import (
-    ACTIVE_ALERTS, ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
+    ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
     build_active_alerts_payload, build_alert_payload,
     build_alert_resolved_payload, build_monitors_payload,
 )
@@ -114,8 +109,10 @@ class AlertMonitor:
         # Device activity tracking for absence rules
         self._last_state_times: dict[str, float] = {}
 
-        # What it raised and the cloud has not acknowledged (the one holder).
-        self._outbox = AlertOutbox(self._active_set_payload)
+        # What it raised and the cloud has not acknowledged (the one holder);
+        # the set of open alerts is read as it goes.
+        self._outbox = AlertOutbox(
+            lambda: build_active_alerts_payload(sorted(self._active_alerts.values())))
 
         # Subsystem state
         self._sub_id: str | None = None
@@ -131,13 +128,11 @@ class AlertMonitor:
 
     @property
     def outbox(self) -> AlertOutbox:
-        """What it holds until the cloud acknowledges it: the agent hands it
-        every ack, every not_taken and the end of every connection."""
+        """What it holds; the agent hands it every ack, not_taken and connection end."""
         return self._outbox
 
     async def start(self) -> None:
-        """Start judging readings. Once, while alerts are on: it runs across
-        connections, and ``connected`` is each one's work."""
+        """Start judging readings, once while alerts are on, across connections."""
         if self._running:
             return
 
@@ -166,25 +161,17 @@ class AlertMonitor:
             )
 
     def connected(self) -> None:
-        """A connection's work, in order: the monitors manifest; the sweep of
-        both rule sets (the project's recompiled, the cloud's held from the
-        last session); then what was held goes; and the set of open alerts
-        last.
-
-        The sweep comes BEFORE the set, and that order is the whole of it: the
-        set has to say what is wrong now, or the cloud resolves a fault that is
-        still happening. The set is read as it goes, after what was held.
-        """
+        """A connection's work: the manifest, the sweep of both rule sets, what
+        was held, and the set of open alerts last. The sweep comes BEFORE the
+        set, or the cloud resolves a fault that is still happening."""
         self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
         self._reload_project_rules()
         self._raise_what_is_already_wrong(self._rules)
         self._send_active_alert_set()
 
     async def stop(self) -> None:
-        """Stop the alert monitor: alerts are off, or the agent stops. What is
-        held is dropped (the cloud asked for none), and an alert whose raise
-        the cloud never had is forgotten, so it is raised again once they are
-        back on."""
+        """Stop (alerts off, or the agent stops): drop what is held, forgetting
+        an alert the cloud never had so it is raised again once they are on."""
         self._running = False
         self._forget(self._outbox.clear())
 
@@ -266,11 +253,7 @@ class AlertMonitor:
         named here, so a room whose fault survived the reboot comes back with
         one alert rather than none.
         """
-        self._queue_send(ACTIVE_ALERTS, {})
-
-    def _active_set_payload(self) -> dict[str, Any]:
-        """The set of alerts open here, read as it goes."""
-        return build_active_alerts_payload(sorted(self._active_alerts.values()))
+        self._outbox.active_set()
 
     # --- State Change Handler (synchronous) ---
 
@@ -516,8 +499,7 @@ class AlertMonitor:
                 await self._check_absence(rule, now)
 
     def _fire_what_has_held(self, now: float) -> None:
-        """Raise each armed hold, a threshold or a pattern that has been wrong
-        since it armed, once it has held long enough."""
+        """Raise each armed hold once it has held long enough."""
         for alert_key, start_time in list(self._pattern_timers.items()):
             if alert_key in self._active_alerts:
                 continue  # Already fired
@@ -538,9 +520,7 @@ class AlertMonitor:
                 self._pattern_timers.pop(alert_key, None)
                 continue
             if key in BUILTIN_ALERT_KEYS and not self._agent.connected:
-                # The heartbeat writes it, and stops with the connection: the
-                # reading is stale until it is back. The hold stays armed.
-                continue
+                continue  # the heartbeat writes it: stale until the connection is back
             value = self._state.get(key)
             self._queue_send(ALERT, self._condition_alert(rule, key, value, duration))
 
@@ -606,8 +586,7 @@ class AlertMonitor:
             return
 
     async def _drain(self) -> None:
-        """Send what the outbox has due; an alert it dropped as too large for
-        the wire is forgotten, so its reading raises it again."""
+        """Send what is due; forget an alert dropped as too large to send."""
         self._forget(await self._outbox.send(self._agent.send_owned))
 
     def _forget(self, alert_ids: list[str]) -> None:
@@ -746,8 +725,7 @@ class AlertMonitor:
 
     def _queue_send(self, msg_type: str, payload: dict[str, Any]) -> None:
         """Hand a built message to the outbox, which holds it until the cloud
-        acknowledges it (safe from sync code). The set of open alerts is read
-        as it goes, so its payload here is none.
+        acknowledges it (safe from sync code).
 
         **The payload is BUILT by the caller, here, at the moment it observed
         the thing — never later by the send loop.** That is what makes the
