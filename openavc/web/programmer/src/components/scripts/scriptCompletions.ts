@@ -210,8 +210,7 @@ function variableKeys(project: ProjectConfig | null): ScriptCompletion[] {
 /** The keys a script sets to override how a control looks: each property the
  *  panel draws on that control's type, for the pages' controls and the masters. */
 function overrideKeys(project: ProjectConfig | null): ScriptCompletion[] {
-  const controls = [...projectElements(project), ...(project?.ui?.master_elements ?? [])];
-  return controls.flatMap((el) =>
+  return projectElements(project).flatMap((el) =>
     uiOverridesFor(el.type).map((p) => variable(`ui.${el.id}.${p.name}`, `${el.label || el.type}: ${p.name}`)),
   );
 }
@@ -231,8 +230,13 @@ function asleepKeys(project: ProjectConfig | null, liveState: Record<string, unk
     .map((d) => variable(`device.${d.id}.asleep`, `${d.name}: asleep`));
 }
 
+/** Every control a script can reach by id: the pages' and the masters', as
+ *  the server finds a pressed or changed control (`core/ui_events.py`). */
 function projectElements(project: ProjectConfig | null) {
-  return (project?.ui?.pages ?? []).flatMap((page) => page.elements ?? []);
+  return [
+    ...(project?.ui?.pages ?? []).flatMap((page) => page.elements ?? []),
+    ...(project?.ui?.master_elements ?? []),
+  ];
 }
 
 /** Event names inside `@on_event("`. */

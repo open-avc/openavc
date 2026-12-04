@@ -130,6 +130,23 @@ describe("script editor completions", () => {
     expect(events.find((c) => c.label === "ui.change.vol")?.detail).toBe("Value change: slider");
   });
 
+  it("offers a master control's press and change, as the server raises them", () => {
+    const project = {
+      devices: [],
+      macros: [],
+      ui: {
+        pages: [{ id: "main", elements: [] }],
+        master_elements: [
+          { id: "home", type: "button", label: "Home" },
+          { id: "room_vol", type: "slider", label: "Room" },
+        ],
+      },
+    } as unknown as ProjectConfig;
+    const events = scriptCompletions('@on_event("', { project, liveState: {}, pluginMethods: [] });
+    expect(events.find((c) => c.label === "ui.press.home")?.detail).toBe("Button press: Home");
+    expect(events.find((c) => c.label === "ui.change.room_vol")?.detail).toBe("Value change: Room");
+  });
+
   it("offers a running plugin's methods", () => {
     expect(labels("plugins.")).toEqual(["acme_player"]);
     expect(labels("plugins.acme_player.")).toEqual(["play"]);
