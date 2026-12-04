@@ -103,6 +103,12 @@ PAGES = {
     "/grid": GRID,
     "/app": APP,
     "/other": "<!DOCTYPE html><title>Other</title><body>other page</body>",
+    # Takes the focus from the panel over and over, with nobody touching it.
+    "/focus": (
+        "<!DOCTYPE html><body><input id=scan><script>setInterval(() => {"
+        " try { parent.focus(); } catch (e) {} window.focus(); document.getElementById('scan').focus();"
+        " }, 200)</script></body>"
+    ),
 }
 
 
@@ -686,6 +692,26 @@ def test_presses_inside_the_page_keep_the_panel_from_going_idle(server_factory, 
     assert went_idle[0] - last_press >= IDLE_SECONDS * 1000 - 500, (
         "the panel went idle sooner after the last press than its timeout"
     )
+
+
+def test_a_page_that_takes_the_focus_by_itself_does_not_hold_the_panel(
+    server_factory, elsewhere, page: Page,
+) -> None:
+    """The window losing focus to the frame is a sign of somebody only while
+    the browser also says somebody touched something: a page can move the
+    focus by itself, and one that keeps doing it would hold the panel awake
+    and unlocked for ever."""
+    handle = server_factory(project_overrides=_project(
+        {"url": f"{elsewhere.base}/focus"},
+        settings={"idle_timeout_seconds": IDLE_SECONDS, "idle_page": "home"},
+    ))
+    page.add_init_script(RECORD_THE_PAGE_SHOWN)
+    _open_panel(page, handle.base_url)
+    _shown(page, f"{elsewhere.base}/focus")
+    # Opening the panel counts as use for about five seconds; then nobody.
+    page.wait_for_timeout((5 + 2 + IDLE_SECONDS + 3) * 1000)
+    record = page.evaluate("() => window.__shown")
+    assert [where for _at, where in record if where == "home"], "the page held the panel awake"
 
 
 # ---------------------------------------------------------------------------

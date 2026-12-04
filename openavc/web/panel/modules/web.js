@@ -57,7 +57,9 @@
  *   things: the window loses focus to the frame at the first touch, and
  *   `navigator.userActivation.isActive` reads true for a few seconds after
  *   each tap, click or key inside any frame of the page, which a page cannot
- *   fake. Both are asked only while a Web Page frame is on screen.
+ *   fake. A page can move the focus itself, so the focus counts only with the
+ *   second (where the browser has it). Both are asked only while a Web Page
+ *   frame is on screen.
  *
  * - A REDRAW DOES NOT LOAD THE PAGE AGAIN, where the browser can help it
  *   (`KeptFrames`). The panel draws the page on screen again on a save, a
@@ -240,8 +242,13 @@ export class WebFrameWatch {
         this._onPerson = onPerson;
         this._frames = new Set();
         this._timer = null;
+        // A page can move the focus by itself, so the window losing it to a
+        // frame counts only while the browser also says somebody touched
+        // something; a browser that cannot say has the focus alone to go by.
         this._onBlur = () => {
-            if (this._frames.has(win.document.activeElement)) onPerson();
+            if (!this._frames.has(win.document.activeElement)) return;
+            const activation = win.navigator.userActivation;
+            if (!activation || activation.isActive) onPerson();
         };
     }
 
