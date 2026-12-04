@@ -646,6 +646,25 @@ check("a_master_keeps_its_page_across_a_page_move_that_draws_it", () => withMove
   assert(!first.isConnected, "the master's frame outlived a move to a page that does not draw it");
 }));
 
+check("the_idle_return_loads_a_used_page_afresh_and_keeps_an_untouched_one", () => withMoveBefore(async () => {
+  const app = panel([web(), web({ id: "box2", url: OTHER })]);
+  const [used, untouched] = [frame(), frame("box2")];
+  // Nobody used either: nothing is drawn again.
+  app._returnToIdlePage("main");
+  await tick();
+  assert(frame() === used && frame("box2") === untouched, "an idle return with nothing to put back loaded a page");
+  // Somebody used the first: the window lost its focus to that frame.
+  Object.defineProperty(document, "activeElement", { configurable: true, get: () => used });
+  window.dispatchEvent(new window.Event("blur"));
+  delete document.activeElement;
+  app._returnToIdlePage("main");
+  await tick();
+  assert(frame() && frame() !== used && !used.isConnected, "the page somebody used was not loaded afresh");
+  same(address(), CAMERA, "the used page's frame after the idle return");
+  assert(frame("box2") === untouched, "the page nobody used was loaded again");
+  assert(!app._webWatch.anyUsed(), "the page loaded afresh still counts as used");
+}));
+
 check("leaving_the_page_keeps_nothing", () => withMoveBefore(async () => {
   const app = panel([web()], { pages: [page("plain", [{ id: "lbl", type: "label", text: "x" }])] });
   const first = frame();

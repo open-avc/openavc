@@ -185,6 +185,8 @@ Drag **Web Page** onto the page and type its **URL**, an address that starts wit
 
 The page is separate from the project. It sees no state and sends no commands.
 
+When the panel goes idle, a Web Page somebody used loads its own URL again, so the next person finds it as you set it. A Web Page nobody touched keeps running.
+
 ### Showing part of a page
 
 With nothing else set, the page is drawn at the size of the box, as a browser window that size would show it. **Part of the page shown** changes that:
@@ -307,7 +309,7 @@ To build one:
 2. On the page that will show it, add a **Sub-page Container** from the palette and set its **Default Sub-page**, the one it shows when a panel first opens. With none set, the container starts empty. On the canvas a dashed outline marks the container's box.
 3. Give each button that changes the area a **Show Sub-page** action: pick the container, then the sub-page.
 
-A Show Sub-page action switches the container on every panel showing it, as Navigate Page moves every panel. A panel keeps the sub-page last shown in a container, on that page and when it comes back to it, until the panel reloads. A macro does the same with a [Show Sub-page step](macros-and-triggers.md#show-sub-page).
+A Show Sub-page action switches the container on every panel showing it, as Navigate Page moves every panel. A panel keeps the sub-page last shown in a container, on that page and when it comes back to it, until the panel goes idle: then every container goes back to its Default Sub-page. A change to the container in the project does the same on a panel that is open. A macro does the same with a [Show Sub-page step](macros-and-triggers.md#show-sub-page).
 
 **Fit** sets how the sub-page is drawn in the container's box:
 
@@ -703,6 +705,10 @@ unlock it, then leave the panel untouched to test its idle return and relock.
 Exit Preview to continue designing; the design canvas stays unlocked and does
 not change pages when idle.
 
+With a sub-page's tab selected, Preview opens the page whose Sub-page Container
+shows it, with that container showing it. A sub-page that no container shows
+is not previewed, and Preview shows the first page.
+
 The preview never waits for panel approval; it opens as part of your Programmer
 session. A tablet or phone opening the panel from the network waits once, until
 you approve it from the notice or the Dashboard's **Panels** card (see
@@ -714,7 +720,7 @@ Click the gear icon in the UI Builder toolbar to open Panel Settings:
 - **Accent Color**: primary color used for buttons and highlights, and in the built-in themes for gauge fills, the selected row of a list and connected routes in a matrix. Leave it blank to use the theme's accent, which the field then shows.
 - **Font Family**: the panel's font. **Theme font** uses the theme's, named beside it.
 - **Lock Code**: optional PIN of up to 6 digits, required when the panel opens and after its idle timeout
-- **Idle Timeout**: seconds of inactivity before the panel returns to the idle page, up to 86400 (one day); 0 turns it off
+- **Idle Timeout**: seconds of inactivity before the panel returns to the idle page, up to 86400 (one day); 0 turns it off. At the same moment every Sub-page Container goes back to its Default Sub-page, and a Web Page somebody used loads its own URL again
 - **Idle Page**: which page to display when the idle timeout triggers. If no page has that name, the panel goes to the first regular page
 - **Show a message when a control fails**: on unless you turn it off
 

@@ -234,13 +234,16 @@ const ASK_EVERY_MS = 2000;
 /**
  * THE panel's word that somebody is using a Web Page frame (the module
  * docstring says how it can tell). `onPerson` is called for each sign of one;
- * nothing is listened to or asked while no frame is watched.
+ * nothing is listened to or asked while no frame is watched. The frame that
+ * has the focus at a sign is the one being used (`used`), which the idle
+ * return loads again at its own address.
  */
 export class WebFrameWatch {
     constructor(win, onPerson) {
         this._win = win;
         this._onPerson = onPerson;
         this._frames = new Set();
+        this._used = new Set();
         this._timer = null;
         // A page can move the focus by itself, so the window losing it to a
         // frame counts only while the browser also says somebody touched
@@ -248,7 +251,7 @@ export class WebFrameWatch {
         this._onBlur = () => {
             if (!this._frames.has(win.document.activeElement)) return;
             const activation = win.navigator.userActivation;
-            if (!activation || activation.isActive) onPerson();
+            if (!activation || activation.isActive) this._sawPerson();
         };
     }
 
@@ -257,14 +260,36 @@ export class WebFrameWatch {
         this._frames.add(iframe);
         if (this._frames.size === 1) this._start();
         return () => {
+            this._used.delete(iframe);
             if (this._frames.delete(iframe) && !this._frames.size) this._stop();
         };
+    }
+
+    /** Whether somebody used `iframe` since it was last forgotten (`forgetUse`). */
+    used(iframe) {
+        return this._used.has(iframe);
+    }
+
+    /** Whether somebody used any frame on screen. */
+    anyUsed() {
+        return this._used.size > 0;
+    }
+
+    /** Every frame counts as unused again: each was loaded afresh or kept untouched. */
+    forgetUse() {
+        this._used.clear();
+    }
+
+    _sawPerson() {
+        const active = this._win.document.activeElement;
+        if (this._frames.has(active)) this._used.add(active);
+        this._onPerson();
     }
 
     _start() {
         this._win.addEventListener('blur', this._onBlur);
         this._timer = this._win.setInterval(() => {
-            if (this._win.navigator.userActivation?.isActive) this._onPerson();
+            if (this._win.navigator.userActivation?.isActive) this._sawPerson();
         }, ASK_EVERY_MS);
     }
 
@@ -511,10 +536,11 @@ class WebPage {
     }
 
     /** The surface this element is drawn on ended. For a redraw, the frame is
-     *  set aside for the element's next draw rather than thrown away. */
+     *  set aside for the element's next draw rather than thrown away, unless
+     *  the panel is starting over and somebody used the page (`keeps`). */
     _end() {
         const iframe = this.iframe;
-        const kept = iframe && this.host.redrawing() && keptFrames.keep(this.element.id, this._made, iframe);
+        const kept = iframe && this.host.keeps(iframe) && keptFrames.keep(this.element.id, this._made, iframe);
         for (const stop of this._stops.splice(0)) stop();
         this.iframe = null;
         if (!kept) this.node.textContent = '';
@@ -533,11 +559,22 @@ function seesInside(iframe) {
 }
 
 /**
+ * Whether a frame outlasts the surface it is on ending: when what ends is
+ * drawn again at once (`redrawing`), unless the panel is starting over (its
+ * idle return) and somebody used the page, which then loads afresh at its
+ * own address.
+ */
+export function keepsFrame(redrawing, startingOver, used) {
+    if (!redrawing) return false;
+    return !(startingOver && used);
+}
+
+/**
  * A Web Page element drawn: its node. The `host` is the panel, asked when the
  * element needs it: `state()`, `pageAddress()`, `themedStyle(type, style)`,
- * `watch(iframe)` (a WebFrameWatch's), `redrawing()` (whether the surface is
- * ending only to be drawn again) and `onEnd(fn)` for the surface it is drawn
- * on.
+ * `watch(iframe)` (a WebFrameWatch's), `keeps(iframe)` (whether the frame
+ * outlasts the surface ending, `keepsFrame`) and `onEnd(fn)` for the surface
+ * it is drawn on.
  */
 export function drawWebPage(host, element) {
     return new WebPage(host, element).node;

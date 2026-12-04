@@ -319,6 +319,61 @@ check("a_switch_that_comes_while_the_container_is_off_screen_is_kept", () => {
   assert(showing(app, "box").join() === "sub_b" && drawn("lbl_b"), `the container opened on ${showing(app, "box")}`);
 });
 
+check("the_idle_return_puts_every_container_back_on_its_default", () => {
+  const app = panel(twoSubpages([page("other", [label("lbl_other")])]));
+  // Already on the idle page: drawn again, on the default.
+  switchTo(app, "box", "sub_b");
+  app._returnToIdlePage("main");
+  assert(showing(app, "box").join() === "sub_a", `after the idle return the container shows ${showing(app, "box")}`);
+  assert(drawn("lbl_a") && !drawn("lbl_b"), "the default sub-page is not what is drawn");
+  // Off screen when the panel went idle: forgotten all the same.
+  switchTo(app, "box", "sub_b");
+  app._returnToIdlePage("other");
+  app.handleMessage({ type: "ui.navigate", page_id: "main" });
+  assert(showing(app, "box").join() === "sub_a", `coming back after the idle return the container shows ${showing(app, "box")}`);
+});
+
+check("an_idle_return_with_nothing_to_put_back_draws_nothing", () => {
+  const app = panel(twoSubpages());
+  const before = app._surfaces.page;
+  app._returnToIdlePage("main");
+  assert(app._surfaces.page === before, "a panel already on its idle page, as the project set it, was drawn again");
+});
+
+check("a_new_definition_forgets_the_switch_of_a_container_it_changed", () => {
+  const project = ui([
+    page("main", [container("box", "sub_a"), container("box2", "sub_a")]),
+    subpage("sub_a", [label("lbl_a")]),
+    subpage("sub_b", [label("lbl_b")]),
+  ]);
+  const app = panel(project);
+  switchTo(app, "box", "sub_b");
+  switchTo(app, "box2", "sub_b");
+  const changed = JSON.parse(JSON.stringify(project));
+  changed.pages[0].elements[0].subpage_fit = "contain";
+  app._takeDefinition({ type: "ui.definition", ui: changed });
+  app.renderCurrentPage({ inPlace: true });
+  assert(showing(app, "box").join() === "sub_a", `the changed container shows ${showing(app, "box")}`);
+  assert(showing(app, "box2").join() === "sub_b", `the container left as it was shows ${showing(app, "box2")}`);
+});
+
+check("preview_shows_a_sub_page_in_the_container_the_builder_names", () => {
+  const app = panel(twoSubpages());
+  app._showPageAsRuntimeWould("main", [["box", "sub_b"]]);
+  assert(showing(app, "box").join() === "sub_b", `previewing sub_b the container shows ${showing(app, "box")}`);
+  // An edit keeps what a press switched it to: the same place again.
+  switchTo(app, "box", "sub_a");
+  app._showPageAsRuntimeWould("main", [["box", "sub_b"]]);
+  assert(showing(app, "box").join() === "sub_a", "an edit undid a switch made in Preview");
+  // Another tab: every container on its default again.
+  switchTo(app, "box", "sub_b");
+  app._reshowPreviewPage("main", false, []);
+  assert(showing(app, "box").join() === "sub_a", `on the page's own tab the container shows ${showing(app, "box")}`);
+  // A pair that names nothing is passed over.
+  app._reshowPreviewPage("main", false, [["box", "main"], "junk", [7, "sub_b"]]);
+  assert(showing(app, "box").join() === "sub_a", `after switches naming nothing the container shows ${showing(app, "box")}`);
+});
+
 check("stale_memory_falls_back_to_default", () => {
   const app = panel(twoSubpages());
   switchTo(app, "box", "sub_b");

@@ -161,6 +161,7 @@ SCENARIOS = [
     "a_redraw_moves_the_view_without_a_new_frame",
     "a_redraw_with_another_address_or_permission_loads_anew",
     "a_master_keeps_its_page_across_a_page_move_that_draws_it",
+    "the_idle_return_loads_a_used_page_afresh_and_keeps_an_untouched_one",
     "leaving_the_page_keeps_nothing",
     "a_redraw_loads_anew_where_the_browser_cannot_move_a_frame",
 ]

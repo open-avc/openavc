@@ -733,6 +733,28 @@ def test_a_master_keeps_its_page_running_across_page_moves(server_factory, elsew
     assert elsewhere.asked["/grid"] == 1, "a page move loaded the master's page again"
 
 
+def test_a_page_somebody_left_is_back_at_its_own_address_after_the_idle_return(
+    server_factory, elsewhere, page: Page,
+) -> None:
+    """Somebody follows a link inside the box, and walks away: when the panel
+    goes idle the box loads its own address again, though the panel was
+    already on its idle page."""
+    start = elsewhere.via("link", f"{elsewhere.base}/other")
+    handle = server_factory(project_overrides=_project(
+        {"url": start}, settings={"idle_timeout_seconds": IDLE_SECONDS, "idle_page": "main"},
+    ))
+    _open_panel(page, handle.base_url)
+    _shown(page, start)
+    box = _box(page)
+    page.mouse.click(box["x"] + 20, box["y"] + 20)
+    _shown(page, f"{elsewhere.base}/other")
+    assert elsewhere.asked["/link"] == 1
+    # Nothing read from the panel while nobody is there: a read counts as use.
+    page.wait_for_timeout((5 + 2 + IDLE_SECONDS + 3) * 1000)
+    assert elsewhere.asked["/link"] == 2, "the box was not loaded at its own address again"
+    assert [f.url for f in page.frames if f.url.startswith(elsewhere.base)] == [start]
+
+
 # ---------------------------------------------------------------------------
 # The Builder: the fields, and the canvas showing the result
 # ---------------------------------------------------------------------------

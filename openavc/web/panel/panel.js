@@ -21,7 +21,7 @@ import {
     FrameStatusWatch, drawFrame, fetchExtToken, framePlaceholder, loadPanelElementExtensions,
     pluginNamespace, pushToFrames, retellTheme,
 } from './modules/frames.js';
-import { WebFrameWatch, drawWebPage, showCurrentAddress } from './modules/web.js';
+import { WebFrameWatch, drawWebPage, keepsFrame, showCurrentAddress } from './modules/web.js';
 import { ListControl, rowsFromState, showListSelection } from './modules/list.js';
 import { GaugeControl } from './modules/gauge.js';
 import { LevelMeterControl } from './modules/meter.js';
@@ -181,6 +181,8 @@ class PanelApp {
         // page drawn next while it ends (_clearScreen).
         this._redrawing = false;
         this._nextPageId = null;
+        // Whether the draw under way is the idle return's (_returnToIdlePage).
+        this._startingOver = false;
         // Whether what a control shows can be believed and whether a press on
         // it can land, and Preview's copy of what each press reaches
         // (modules/availability.js).
@@ -476,7 +478,7 @@ class PanelApp {
             // navigation path or it draws as a flat page. The page the
             // message names is not written first: a dialog opens over the
             // page on screen.
-            this._showPageAsRuntimeWould(msg.pageId || this.currentPage);
+            this._showPageAsRuntimeWould(msg.pageId || this.currentPage, msg.shows);
             this.lock.reconcile();
             this.resetIdleTimer();
         }
@@ -509,7 +511,7 @@ class PanelApp {
         const repinned = carries(msg, 'vmin');
         if (repinned) applyVminOverride(msg.vmin);
         if (!this.editMode) {
-            this._reshowPreviewPage(msg.pageId, repinned);
+            this._reshowPreviewPage(msg.pageId, repinned, msg.shows);
             return;
         }
         const moved = !!msg.pageId && msg.pageId !== this.currentPage;
@@ -523,9 +525,10 @@ class PanelApp {
      * down: that function opens by dismissing every overlay, so a bare vmin
      * nudge used to close an open dialog.
      */
-    _reshowPreviewPage(pageId, repinned) {
+    _reshowPreviewPage(pageId, repinned, shows) {
         const want = pageId || this._previewPageId || this.currentPage;
-        if (repinned || want !== this._previewPageId) this._showPageAsRuntimeWould(want);
+        const moved = this._subpages.previewAt(want, shows) || want !== this._previewPageId;
+        if (repinned || moved) this._showPageAsRuntimeWould(want, shows);
     }
 
     // --- WebSocket ---
@@ -807,6 +810,7 @@ class PanelApp {
             this.loadServedCode();
             return;
         }
+        this._subpages.takeDefinition(this.uiDef, msg.ui);
         this.uiDef = msg.ui;
         this.uiSettings = msg.ui?.settings || {};
         this._setupViewportListener();
@@ -1183,7 +1187,10 @@ class PanelApp {
      * Edit mode keeps the flat render: authoring a dialog means seeing its
      * contents, not a backdrop.
      */
-    _showPageAsRuntimeWould(pageId) {
+    _showPageAsRuntimeWould(pageId, shows) {
+        // A sub-page is previewed in the container that shows it: the Builder
+        // names the page holding it and the switches (ui-builder/previewPlace.ts).
+        this._subpages.previewAt(pageId, shows);
         const pages = this.uiDef?.pages || [];
         const target = pages.find(p => p.id === pageId);
         // What the embedder last asked for, which is NOT `currentPage` once an
@@ -2465,7 +2472,10 @@ class PanelApp {
             pageAddress: () => location.href,
             themedStyle: (type, style) => app.theme.styleFor(type, style),
             watch: (iframe) => app._webWatch.watch(iframe),
-            redrawing: () => app._redrawing === true || drawnAgainOn(app.uiDef, element, app._nextPageId),
+            keeps: (iframe) => keepsFrame(
+                app._redrawing === true || drawnAgainOn(app.uiDef, element, app._nextPageId),
+                app._startingOver === true, app._webWatch.used(iframe),
+            ),
         };
     }
 
@@ -3006,14 +3016,25 @@ class PanelApp {
     }
 
     /** Back to the idle page, overlays closed and the history of the last
-     *  person's navigation forgotten -- unless the panel is already there.
-     *  An idle page that is a dialog opens over the home page (`pageOpening`). */
+     *  person's navigation forgotten, every Sub-page Container on its Default
+     *  Sub-page and a Web Page somebody used loaded afresh at its own address
+     *  -- unless the panel is already there with nothing to put back. An idle
+     *  page that is a dialog opens over the home page (`pageOpening`). */
     _returnToIdlePage(idlePage) {
-        if (showsOpening(this.uiDef?.pages || [], idlePage, this.currentPage, this.overlayStack)) return;
+        const untouched = !this._subpages.backToDefaults() && !this._webWatch.anyUsed();
+        const pages = this.uiDef?.pages || [];
+        if (untouched && showsOpening(pages, idlePage, this.currentPage, this.overlayStack)) return;
+        const stays = idlePage === this.currentPage;
         this.dismissAllOverlays();
         this.currentPage = idlePage;
         this.pageHistory = [];
-        this.renderCurrentPage();
+        this._startingOver = true;
+        try {
+            this.renderCurrentPage({ inPlace: stays });
+        } finally {
+            this._startingOver = false;
+            this._webWatch.forgetUse();
+        }
     }
 
     // --- Helpers ---

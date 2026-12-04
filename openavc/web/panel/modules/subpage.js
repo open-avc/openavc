@@ -12,10 +12,13 @@
  *
  * Which sub-page a container shows: the one it was last switched to
  * (`show`, the `ui.subpage` frame), else its default, else nothing. The
- * switch is remembered per container id for as long as this panel is open,
- * whether or not the container was on screen when it came, so a page drawn
- * again, or drawn for the first time after a macro switched it, shows what
- * was asked for. A panel opened afresh starts on the defaults.
+ * switch is remembered per container id while this panel is open, whether or
+ * not the container was on screen when it came, so a page drawn again, or
+ * drawn for the first time after a macro switched it, shows what was asked
+ * for. It is forgotten when the panel goes idle (`backToDefaults`), when a
+ * new definition changes, moves or takes away the container
+ * (`takeDefinition`), and when Preview moves to another page (`showOnly`). A
+ * panel opened afresh starts on the defaults.
  *
  * A sub-page never draws inside itself. Each container knows the sub-pages
  * it is drawn under (`under`); one of those is not drawn in it again, as its
@@ -36,7 +39,21 @@
  */
 
 import { isSubpage } from './pages.js';
+import { PAGE_RULES } from './project_values.gen.js';
 import { Surface } from './surface.js';
+
+/** Each Sub-page Container of a definition by id, as the text of the element
+ *  and the page holding it (none for a master element): what a new
+ *  definition is compared by. */
+function containersIn(ui) {
+    const held = [
+        ...(ui?.pages || []).flatMap((page) => (page?.elements || []).map((element) => [element, page.id])),
+        ...(ui?.master_elements || []).map((element) => [element, null]),
+    ];
+    return new Map(held
+        .filter(([element]) => element?.type === PAGE_RULES.subpage_container)
+        .map(([element, pageId]) => [element.id, JSON.stringify([pageId, element])]));
+}
 
 /**
  * Keep `content` the shape of the screen inside its box, as large as fits
@@ -69,6 +86,8 @@ export class SubpageContainers {
         this._open = new Map();
         // The sub-pages being drawn, outermost first.
         this._drawing = [];
+        // Where Preview last showed, as previewAt compares it.
+        this._previewed = null;
     }
 
     /**
@@ -97,6 +116,56 @@ export class SubpageContainers {
         this._switchedTo.set(containerId, pageId);
         const boxes = able.filter((copy) => this._switch(copy, page)).map((copy) => copy.box);
         if (boxes.length) this._host.switched(boxes);
+    }
+
+    /**
+     * Every container back on its Default Sub-page, as the panel's idle return
+     * asks: the switches are forgotten. True when a container on screen shows
+     * another sub-page than it now would, which the page drawn next puts right.
+     */
+    backToDefaults() {
+        this._switchedTo.clear();
+        const copies = [...this._open.values()].flat();
+        return copies.some((copy) => (this._pageFor(copy)?.id ?? null) !== copy.surface.pageId);
+    }
+
+    /**
+     * A new definition: a container it changes, moves to another page or
+     * takes away starts again from its Default Sub-page. `before` and `after`
+     * are the definitions.
+     */
+    takeDefinition(before, after) {
+        const was = containersIn(before);
+        const now = containersIn(after);
+        for (const id of [...this._switchedTo.keys()]) {
+            if (now.get(id) !== was.get(id)) this._switchedTo.delete(id);
+        }
+    }
+
+    /**
+     * Only these switches, each `[container id, sub-page id]`, and every
+     * other container on its default: what Preview asks to show a sub-page
+     * where it is used. Drawn by the page draw that follows.
+     */
+    showOnly(shows) {
+        this._switchedTo.clear();
+        for (const pair of Array.isArray(shows) ? shows : []) {
+            const [containerId, pageId] = Array.isArray(pair) ? pair : [];
+            if (typeof containerId === 'string' && this._subpage(pageId)) this._switchedTo.set(containerId, pageId);
+        }
+    }
+
+    /**
+     * Preview shows `pageId` with these switches (`showOnly`'s): true when
+     * that is another place than it showed last, for which the switches are
+     * set afresh before the page is drawn.
+     */
+    previewAt(pageId, shows) {
+        const place = JSON.stringify([pageId, Array.isArray(shows) ? shows : []]);
+        if (place === this._previewed) return false;
+        this._previewed = place;
+        this.showOnly(shows);
+        return true;
     }
 
     /** The sub-page `pageId` names in the definition, if it names one. */

@@ -202,6 +202,36 @@ def test_a_container_is_built_and_a_button_switches_it(server_factory, page: Pag
     assert panel.evaluate("() => window.__openavcPanel.currentPage") == "main"
 
 
+def _panel_showing(page: Page, selector: str) -> Frame:
+    """The Builder's panel once it shows `selector`: a tab change in Preview
+    puts a new frame in the old one's place."""
+    deadline = time.monotonic() + EXPECT_TIMEOUT / 1000
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            if "/panel/" in frame.url and not frame.is_detached() and frame.locator(selector).count():
+                return frame
+        page.wait_for_timeout(100)
+    raise AssertionError(f"The Builder's panel never showed {selector}.")
+
+
+def test_preview_shows_a_sub_page_in_the_container_that_shows_it(server_factory, page: Page) -> None:
+    handle = server_factory(project_overrides=_project(BUILT_ELEMENTS, BUILT_PLACEMENTS))
+    _open_ide(page, handle.base_url, "UI Builder")
+    page.locator('[data-canvas-element="media_box"]').wait_for(state="visible", timeout=RAIL_TIMEOUT)
+
+    # On Lighting's tab, Preview opens the page holding the container, which
+    # a button switches to Lighting, and shows Lighting in it.
+    page.locator('div[title^="Lighting (sub-page)"]').click()
+    page.get_by_role("button", name="Preview").click()
+    page.get_by_role("button", name="Stop").wait_for(state="visible", timeout=EXPECT_TIMEOUT)
+    panel = _panel_showing(page, _inside("media_box", "lit_title"))
+    assert panel.evaluate("() => window.__openavcPanel.currentPage") == "main"
+
+    # On the page's own tab the container is on its Default Sub-page again.
+    page.locator('div[title^="Main:"]').click()
+    _panel_showing(page, _inside("media_box", "cam_title"))
+
+
 def test_a_rename_and_a_delete_carry_into_what_names_them(server_factory, page: Page) -> None:
     handle = server_factory(project_overrides=_project(BUILT_ELEMENTS, BUILT_PLACEMENTS))
     _open_ide(page, handle.base_url, "UI Builder")

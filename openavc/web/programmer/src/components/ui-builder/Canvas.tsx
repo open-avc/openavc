@@ -42,6 +42,7 @@ import { useConnectionStore } from "../../store/connectionStore";
 import { useUiFilesStore } from "../../store/uiFilesStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
 import { isCustomPage } from "./customPage";
+import { usePreviewPlace } from "./previewPlace";
 import { opensOver, pageTypeOf } from "../shared/pageType";
 import { showError, showInfo } from "../../store/toastStore";
 
@@ -112,9 +113,10 @@ export function Canvas({
 
   // Ref-based read of current project/page so the onLoad handler closure stays stable.
   const projectRef = useRef(project);
-  const pageIdRef = useRef(page.id);
+  const shown = usePreviewPlace(page, project, previewMode);
+  const shownRef = useRef(shown);
   useEffect(() => { projectRef.current = project; }, [project]);
-  useEffect(() => { pageIdRef.current = page.id; }, [page.id]);
+  useEffect(() => { shownRef.current = shown; }, [shown]);
 
   // Seed the iframe when it finishes loading. Panel.js has a parallel fetch fallback
   // for the initial render, so missing this message only costs a minor render.
@@ -148,7 +150,7 @@ export function Canvas({
         {
           type: "openavc:editor-init",
           project: resolved,
-          pageId: pageIdRef.current,
+          ...shownRef.current,
           showGrid,
           vmin: vminRef.current,
           demoState: sampleState(),
@@ -175,7 +177,7 @@ export function Canvas({
           {
             type: "openavc:editor-project",
             project: resolved,
-            pageId: page.id,
+            ...shown,
             showGrid,
             vmin: vminRef.current,
             demoState: sampleState(),
@@ -186,7 +188,7 @@ export function Canvas({
       });
     }, 50);
     return () => { live = false; clearTimeout(timer); };
-  }, [project, page.id, showGrid, uiFilesVersion, themesVersion]);
+  }, [project, shown, showGrid, uiFilesVersion, themesVersion]);
 
   // Double-click on the overlay: ask the panel to make that element's own text
   // node editable. The element goes over by id because the iframe takes no
@@ -870,10 +872,10 @@ export function Canvas({
   useEffect(() => {
     vminRef.current = previewVmin;
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "openavc:editor-page", pageId: page.id, vmin: previewVmin },
+      { type: "openavc:editor-page", ...shown, vmin: previewVmin },
       window.location.origin,
     );
-  }, [previewVmin, page.id]);
+  }, [previewVmin, shown]);
 
   const tunnelPrefix = getTunnelPrefix();
   // Trailing slash on /panel/ so the StaticFiles mount serves index.html
@@ -881,7 +883,7 @@ export function Canvas({
   // redirect's absolute localhost Location does not survive the cloud tunnel
   // (the iframe ends up pointing at http://localhost and fails to load).
   const iframeSrc = previewMode
-    ? `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(page.id)}`
+    ? `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(shown.pageId)}`
     : `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(page.id)}&edit=1`;
 
   // dnd-kit reads the bounding rect of the element carrying data-canvas-grid for drop math.
