@@ -133,7 +133,7 @@ export function UIBuilderView() {
 
       <PaletteDragOverlay ghost={palette.ghost} />
 
-      <BuilderContextMenu edits={edits} />
+      <BuilderContextMenu edits={edits} page={currentPage} />
 
       <BuilderDialogs
         dialogs={dialogs}

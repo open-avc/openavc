@@ -16,6 +16,7 @@
  * page's, and a rename is refused onto either.
  */
 import type { MasterElement, Placement, ProjectConfig, UIElement, UIPage } from "../../api/types";
+import { isRegularPage } from "../../components/shared/pageType";
 import { showError, showInfo, showSuccess } from "../../store/toastStore";
 import { useUIBuilderStore, type UndoScope } from "../../store/uiBuilderStore";
 import {
@@ -229,9 +230,13 @@ export function editMaster({ project, masters, run }: OnProject, id: string, pat
 
 // --- The masters ---
 
-/** A control made a master leaves the page; nothing is selected after. */
+/**
+ * A control made a master leaves the page; nothing is selected after. Only a
+ * regular page's control is promoted: a master is drawn on regular pages alone.
+ */
 export function promote({ project, masters, run, page }: OnProject & { page: UIPage | null }, id: string): void {
   if (!project || !page) return;
+  if (!isRegularPage(page)) return;
   const result = promoteToMaster(project.ui.pages, masters, page.id, id);
   run.commit(projectEdit(project, { pages: result.pages, master_elements: result.masterElements }, "Promote to master"));
   store().selectElement(null);

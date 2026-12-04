@@ -7,17 +7,26 @@
  * not select. The rows for a selection of several, which the menu shows while
  * more than one control is selected (ContextMenu.tsx), act on the selection,
  * and so does Copy then, whatever the menu hands it.
+ *
+ * Make Master Element is offered on a regular page only: a master is drawn
+ * on regular pages alone, so a control promoted from an overlay, a sidebar or
+ * a sub-page would leave the page it was on.
  */
+import type { UIPage } from "../../api/types";
 import { ContextMenu } from "../../components/ui-builder/ContextMenu";
+import { isRegularPage } from "../../components/shared/pageType";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import type { ElementEdits } from "./useElementEdits";
+
+export const MASTER_ON_REGULAR_PAGES_ONLY =
+  "Master elements show on regular pages only, not on an overlay, a sidebar or a sub-page.";
 
 type MenuEdits = Pick<
   ElementEdits,
   "remove" | "duplicate" | "copy" | "paste" | "bringToFront" | "sendToBack" | "promote" | "demote" | "deleteMaster"
 >;
 
-export function BuilderContextMenu({ edits }: { edits: MenuEdits }) {
+export function BuilderContextMenu({ edits, page }: { edits: MenuEdits; page: UIPage | null }) {
   const menu = useUIBuilderStore((s) => s.contextMenu);
   const setContextMenu = useUIBuilderStore((s) => s.setContextMenu);
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
@@ -43,6 +52,7 @@ export function BuilderContextMenu({ edits }: { edits: MenuEdits }) {
       onPromoteToMaster={edits.promote}
       onDemoteFromMaster={edits.demote}
       onDeleteMaster={edits.deleteMaster}
+      promoteRefusal={page && isRegularPage(page) ? undefined : MASTER_ON_REGULAR_PAGES_ONLY}
       hasClipboard={hasClipboard}
     />
   );

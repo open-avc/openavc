@@ -20,29 +20,71 @@ interface ContextMenuProps {
   onPromoteToMaster?: (elementId: string) => void;
   onDemoteFromMaster?: (elementId: string) => void;
   onDeleteMaster?: (elementId: string) => void;
+  /** Why Make Master Element is not offered here; unset offers it. */
+  promoteRefusal?: string;
   hasClipboard: boolean;
 }
 
-export function ContextMenu({
-  x,
-  y,
-  elementId,
-  isMaster,
-  multiSelectCount,
-  onClose,
-  onDuplicate,
-  onDelete,
-  onDeleteAll,
-  onDuplicateAll,
-  onCopy,
-  onPaste,
-  onBringToFront,
-  onSendToBack,
-  onPromoteToMaster,
-  onDemoteFromMaster,
-  onDeleteMaster,
-  hasClipboard,
-}: ContextMenuProps) {
+/** One row of the menu. */
+interface MenuItem {
+  label: string;
+  icon: React.ReactNode;
+  shortcut?: string;
+  /** What the row does; the menu closes after it. */
+  act: () => void;
+  disabled?: boolean;
+  title?: string;
+  danger?: boolean;
+  separator?: boolean;
+}
+
+/** The rows for a master element. */
+function masterItems(p: ContextMenuProps): MenuItem[] {
+  return [
+    { label: "Move to Page", icon: <Undo2 size={14} />, act: () => p.onDemoteFromMaster?.(p.elementId) },
+    { label: "Delete Master", icon: <Trash2 size={14} />, act: () => p.onDeleteMaster?.(p.elementId), danger: true },
+  ];
+}
+
+/** The rows for a selection of `count` controls. */
+function selectionItems(p: ContextMenuProps, count: number): MenuItem[] {
+  return [
+    { label: `Duplicate All (${count})`, icon: <CopyPlus size={14} />, act: () => p.onDuplicateAll?.() },
+    { label: `Copy All (${count})`, icon: <Copy size={14} />, shortcut: "Ctrl+C", act: () => p.onCopy([p.elementId]) },
+    { label: "Paste", icon: <Clipboard size={14} />, shortcut: "Ctrl+V", act: p.onPaste, disabled: !p.hasClipboard },
+    {
+      label: `Delete All (${count})`, icon: <Trash2 size={14} />, shortcut: "Del",
+      act: () => p.onDeleteAll?.(), danger: true,
+    },
+  ];
+}
+
+/** The rows for one control. */
+function controlItems(p: ContextMenuProps): MenuItem[] {
+  const id = p.elementId;
+  return [
+    { label: "Duplicate", icon: <CopyPlus size={14} />, shortcut: "Ctrl+D", act: () => p.onDuplicate(id) },
+    { label: "Copy", icon: <Copy size={14} />, shortcut: "Ctrl+C", act: () => p.onCopy([id]) },
+    { label: "Paste", icon: <Clipboard size={14} />, shortcut: "Ctrl+V", act: p.onPaste, disabled: !p.hasClipboard },
+    { label: "Bring to Front", icon: <ArrowUpToLine size={14} />, act: () => p.onBringToFront(id) },
+    { label: "Send to Back", icon: <ArrowDownToLine size={14} />, act: () => p.onSendToBack(id) },
+    {
+      label: "Make Master Element", icon: <Globe size={14} />, act: () => p.onPromoteToMaster?.(id),
+      disabled: !!p.promoteRefusal, title: p.promoteRefusal, separator: true,
+    },
+    { label: "Delete", icon: <Trash2 size={14} />, shortcut: "Del", act: () => p.onDelete(id), danger: true },
+  ];
+}
+
+/** The rows the menu shows: a master's, a selection's while several are selected, else one control's. */
+function menuItems(p: ContextMenuProps): MenuItem[] {
+  if (p.isMaster) return masterItems(p);
+  const count = p.multiSelectCount ?? 0;
+  return count > 1 ? selectionItems(p, count) : controlItems(p);
+}
+
+export function ContextMenu(props: ContextMenuProps) {
+  const { x, y, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
 
   // Clamp menu position to viewport on mount
@@ -75,100 +117,7 @@ export function ContextMenu({
     };
   }, [onClose]);
 
-  const items: {
-    label: string;
-    icon: React.ReactNode;
-    shortcut?: string;
-    onClick: () => void;
-    disabled?: boolean;
-    danger?: boolean;
-    separator?: boolean;
-  }[] = isMaster
-    ? [
-        {
-          label: "Move to Page",
-          icon: <Undo2 size={14} />,
-          onClick: () => { onDemoteFromMaster?.(elementId); onClose(); },
-        },
-        {
-          label: "Delete Master",
-          icon: <Trash2 size={14} />,
-          onClick: () => { onDeleteMaster?.(elementId); onClose(); },
-          danger: true,
-        },
-      ]
-    : multiSelectCount && multiSelectCount > 1
-    ? [
-        {
-          label: `Duplicate All (${multiSelectCount})`,
-          icon: <CopyPlus size={14} />,
-          onClick: () => { onDuplicateAll?.(); onClose(); },
-        },
-        {
-          label: `Copy All (${multiSelectCount})`,
-          icon: <Copy size={14} />,
-          shortcut: "Ctrl+C",
-          onClick: () => { onCopy([elementId]); onClose(); },
-        },
-        {
-          label: "Paste",
-          icon: <Clipboard size={14} />,
-          shortcut: "Ctrl+V",
-          onClick: () => { onPaste(); onClose(); },
-          disabled: !hasClipboard,
-        },
-        {
-          label: `Delete All (${multiSelectCount})`,
-          icon: <Trash2 size={14} />,
-          shortcut: "Del",
-          onClick: () => { onDeleteAll?.(); onClose(); },
-          danger: true,
-        },
-      ]
-    : [
-        {
-          label: "Duplicate",
-          icon: <CopyPlus size={14} />,
-          shortcut: "Ctrl+D",
-          onClick: () => { onDuplicate(elementId); onClose(); },
-        },
-        {
-          label: "Copy",
-          icon: <Copy size={14} />,
-          shortcut: "Ctrl+C",
-          onClick: () => { onCopy([elementId]); onClose(); },
-        },
-        {
-          label: "Paste",
-          icon: <Clipboard size={14} />,
-          shortcut: "Ctrl+V",
-          onClick: () => { onPaste(); onClose(); },
-          disabled: !hasClipboard,
-        },
-        {
-          label: "Bring to Front",
-          icon: <ArrowUpToLine size={14} />,
-          onClick: () => { onBringToFront(elementId); onClose(); },
-        },
-        {
-          label: "Send to Back",
-          icon: <ArrowDownToLine size={14} />,
-          onClick: () => { onSendToBack(elementId); onClose(); },
-        },
-        {
-          label: "Make Master Element",
-          icon: <Globe size={14} />,
-          onClick: () => { onPromoteToMaster?.(elementId); onClose(); },
-          separator: true,
-        },
-        {
-          label: "Delete",
-          icon: <Trash2 size={14} />,
-          shortcut: "Del",
-          onClick: () => { onDelete(elementId); onClose(); },
-          danger: true,
-        },
-      ];
+  const items = menuItems(props);
 
   return (
     <div
@@ -187,12 +136,12 @@ export function ContextMenu({
       }}
     >
       {items.map((item, i) => (
-        <div key={i}>
+        <div key={i} title={item.title}>
         {item.separator && (
           <div style={{ borderTop: "1px solid var(--border-color)", margin: "4px 0" }} />
         )}
         <button
-          onClick={item.onClick}
+          onClick={() => { item.act(); onClose(); }}
           disabled={item.disabled}
           style={{
             display: "flex",
