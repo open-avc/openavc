@@ -8,13 +8,14 @@ device holds, or, when it moves the device to another driver, every section
 the device keeps. A device that already holds one, saved before this rule or
 brought in by an import, keeps it and runs as it did: an edit that leaves it
 as it is (a new address, a rename, the same section sent back) is not
-refused. Only a YAML driver merges a protocol of its own, so a device on a
-Python driver, or on a driver this system does not have, is not judged.
+refused. A YAML driver's sections are read as its merge reads them; a
+Python driver merges nothing of a device's own, so on one any section held
+as written is refused; a driver this system does not have is not judged.
 
 The refusal names the flag the driver does not set and both ways on: copy
 the driver and change the copy (the model's own driver tools, or the Driver
-Builder's copy button), or, for a device with no driver of its own, a
-Generic driver.
+Builder's copy button; a Python driver's commands are in its code), or,
+for a device with no driver of its own, a Generic driver.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from openavc.cloud.tools import ToolEditError
-from openavc.drivers.inline_merge import SECTION_FLAGS, merges_own_protocol, sections_not_taken
+from openavc.drivers.inline_merge import SECTION_FLAGS, merges_own_protocol, sections_not_taken, takes_section
 from openavc.drivers.registry import get_driver_class
 
 # The drivers a device with no driver of its own takes each flag's sections on.
@@ -48,12 +49,21 @@ def refuse_own_protocol(
     take and the edit ``brought`` it; ``moved`` when the edit put the device
     on this driver, so the answer says how to leave the section behind."""
     driver_class = get_driver_class(driver_id)
-    if not merges_own_protocol(driver_class):
+    if driver_class is None:
         return
-    definition = getattr(driver_class, "_definition", None) or {}
-    refused = [s for s in sections_not_taken(definition, config) if brought(s)]
+    merged = merges_own_protocol(driver_class)
+    refused = [s for s in _not_taken(driver_class, merged, config) if brought(s)]
     if refused:
-        raise ToolEditError({"error": _refusal(driver_id, refused, moved), "refused_config": refused})
+        raise ToolEditError({"error": _refusal(driver_id, refused, moved, merged), "refused_config": refused})
+
+
+def _not_taken(driver_class: Any, merged: bool, config: Mapping[str, Any]) -> tuple[str, ...]:
+    """The sections ``config`` holds that the driver does not take: as its
+    merge reads them, or, for a Python driver, every one held as written."""
+    if merged:
+        return sections_not_taken(getattr(driver_class, "_definition", None) or {}, config)
+    info = getattr(driver_class, "DRIVER_INFO", None) or {}
+    return tuple(s for s in SECTION_FLAGS if config.get(s) and not takes_section(info, s))
 
 
 def refuse_own_protocol_edit(existing: Any, driver_id: str, sent: Mapping[str, Any], config: Mapping[str, Any]) -> None:
@@ -70,7 +80,7 @@ def refuse_own_protocol_edit(existing: Any, driver_id: str, sent: Mapping[str, A
     )
 
 
-def _refusal(driver_id: str, refused: list[str], moved: bool) -> str:
+def _refusal(driver_id: str, refused: list[str], moved: bool, copied: bool) -> str:
     flags = list(dict.fromkeys(SECTION_FLAGS[s] for s in refused))
     lines = [
         f"Driver '{driver_id}' does not take a device's own "
@@ -82,6 +92,7 @@ def _refusal(driver_id: str, refused: list[str], moved: bool) -> str:
         f"'{driver_id}', create_driver_definition with a new id and your change, then "
         "update_device with the copy as the device's driver. In the Programmer, the Driver "
         "Builder's copy button makes the same copy."
+        if copied else "It is a Python driver: what it sends is in its code."
     )
     lines.extend(
         f"A device with no driver of its own takes {_joined([s for s in refused if SECTION_FLAGS[s] == flag])} "

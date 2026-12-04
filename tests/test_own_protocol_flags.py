@@ -37,6 +37,7 @@ from openavc.core.project_loader import (
     save_project,
 )
 from openavc.core.state_store import StateStore
+from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.inline_merge import own_protocol, sections_not_taken
 from openavc.drivers.registry import register_driver, unregister_driver
@@ -262,6 +263,41 @@ async def test_add_device_takes_one_its_driver_takes(ai):
     )
     assert result["status"] == "created"
     assert _saved(engine, "new").config == OWN_POWER_ON
+
+
+class _AcmeRelay(BaseDriver):
+    """A Python driver: it merges nothing of a device's own."""
+
+    DRIVER_INFO = {
+        "id": "acme_relay", "name": "Acme Relay", "manufacturer": "Acme", "category": "power",
+        "transport": "tcp", "default_config": {"host": "", "port": 23},
+        "commands": {"open": {"label": "Open", "params": {}}},
+    }
+
+    async def send_command(self, command, params=None):
+        return None
+
+
+async def test_add_device_refuses_a_command_a_python_driver_would_never_send(ai):
+    handler, engine = ai
+    register_driver(_AcmeRelay)
+    try:
+        result = await handler._add_device({"id": "new", "driver": "acme_relay", "config": dict(OWN_POWER_ON)})
+        # A device holding none of the four moves to it as before.
+        update = await handler._update_device({"device_id": "plain", "driver": "acme_relay"})
+    finally:
+        unregister_driver("acme_relay")
+    assert result == {
+        "error": (
+            "Driver 'acme_relay' does not take a device's own commands (it does not set "
+            "inline_protocol). It is a Python driver: what it sends is in its code. A device with "
+            "no driver of its own takes commands on a Generic driver (generic_tcp, generic_serial "
+            "or generic_http)."
+        ),
+        "refused_config": ["commands"],
+    }
+    assert all(d.id != "new" for d in load_project(engine.project_path).devices)
+    assert update["status"] == "updated", update
 
 
 async def test_add_device_on_a_driver_this_system_does_not_have_is_not_judged(ai):
