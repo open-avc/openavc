@@ -157,6 +157,7 @@ SCENARIOS = [
     "nothing_is_asked_with_no_frame_on_screen",
     # A redraw of the page the element is on.
     "a_redraw_keeps_the_frame_where_the_browser_can_move_it",
+    "two_redraws_in_one_go_keep_the_frame",
     "a_redraw_moves_the_view_without_a_new_frame",
     "a_redraw_with_another_address_or_permission_loads_anew",
     "leaving_the_page_keeps_nothing",

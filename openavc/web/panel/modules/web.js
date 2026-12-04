@@ -309,6 +309,11 @@ class KeptFrames {
         return true;
     }
 
+    /** Whether `iframe` is set aside now, waiting for an element to take it. */
+    holds(iframe) {
+        return this._kept.some((kept) => kept.iframe === iframe);
+    }
+
     /** The frame set aside for the element `id` showing what `made` describes, or null. */
     take(id, made) {
         const at = this._kept.findIndex((kept) => kept.id === id && kept.made === made);
@@ -330,6 +335,9 @@ class KeptFrames {
 }
 
 const keptFrames = new KeptFrames();
+
+/** Each frame's element: the one that held it last. */
+const frameHolder = new WeakMap();
 
 // --- The element --------------------------------------------------------------
 
@@ -426,7 +434,9 @@ class WebPage {
         this._hold(iframe);
         queueMicrotask(() => {
             if (this.iframe !== iframe) {
-                iframe.remove();
+                // Let go before it was put back. Set aside again by a redraw
+                // that followed, or taken by its draw, it is not this one's.
+                if (frameHolder.get(iframe) === this && !keptFrames.holds(iframe)) iframe.remove();
                 return;
             }
             if (this.node.isConnected && iframe.isConnected) {
@@ -450,6 +460,7 @@ class WebPage {
         iframe.addEventListener('load', loaded);
         this._stops.push(() => iframe.removeEventListener('load', loaded), this.host.watch(iframe));
         this.iframe = iframe;
+        frameHolder.set(iframe, this);
     }
 
     /** The permissions ticked on the element that a frame is given: the ones

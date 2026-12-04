@@ -584,6 +584,18 @@ check("a_redraw_keeps_the_frame_where_the_browser_can_move_it", () => withMoveBe
   assert(!box().querySelector(".web-loading"), "a page that never left says it is loading");
 }));
 
+check("two_redraws_in_one_go_keep_the_frame", () => withMoveBefore(async () => {
+  // The second redraw sets the frame aside again before the first has put it
+  // back: it is the second's to put back, and nobody else's to throw away.
+  const app = panel([web()]);
+  const first = frame();
+  app.renderCurrentPage({ inPlace: true });
+  app.renderCurrentPage({ inPlace: true });
+  await tick();
+  assert(frame() === first, "the page was given a new frame by two redraws in a row");
+  assert(first.isConnected && box().contains(first), "the kept frame is not in the element's new box");
+}));
+
 check("a_redraw_moves_the_view_without_a_new_frame", () => withMoveBefore(async () => {
   const app = panel([web({ web_page_width: 1200 })]);
   const first = frame();
