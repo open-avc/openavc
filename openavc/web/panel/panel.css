@@ -192,11 +192,14 @@ button.panel-element {
 }
 
 /* Elements paint above the page's background layers (the image sits at
-   z-index 0, the gradient at 1) and above the design-time snap overlay.
+   z-index 0, the gradient at 1) and above the design-time snap overlay, on a
+   page and on a sub-page drawn in a Sub-page Container.
    Nothing else supplies this: drop it and every element renders *behind* the
    page background, silently, with no error and no visible clue where it went.
-   tests/test_panel_js.py pins it. */
-.panel-page > :not(.panel-page-bg-image):not(.panel-page-bg-gradient):not(.panel-page-snap-overlay) {
+   tests/test_panel_js.py pins it, and tests/e2e/test_subpage_container.py for
+   a sub-page. */
+.panel-page > :not(.panel-page-bg-image):not(.panel-page-bg-gradient):not(.panel-page-snap-overlay),
+.subpage-content > :not(.panel-page-bg-image):not(.panel-page-bg-gradient) {
     z-index: 2;
 }
 

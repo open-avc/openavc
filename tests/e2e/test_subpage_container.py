@@ -94,6 +94,13 @@ UI_DEF = {
             "layouts": _landscape({"cam_title": {"x": 0, "y": 0, "w": 100, "h": 50}}),
         },
         {
+            # An opaque gradient: a control drawn under it could not be seen.
+            "id": "shaded", "name": "Shaded", "page_type": "subpage",
+            "background": {"gradient": {"from": "rgb(0, 0, 0)", "to": "rgb(0, 0, 0)"}},
+            "elements": [{"id": "shaded_title", "type": "label", "text": "Shaded"}],
+            "layouts": _landscape({"shaded_title": {"x": 0, "y": 0, "w": 50, "h": 50}}),
+        },
+        {
             "id": "lighting", "name": "Lighting", "page_type": "subpage",
             "background": {"color": "rgb(124, 45, 18)"},
             "elements": [{"id": "lit_title", "type": "label", "text": "Lighting"}],
@@ -327,6 +334,27 @@ def test_a_sub_pages_own_background_covers_the_screens_shape_and_no_more(glass) 
     assert _box(glass, _inside("tall_box", "lit_title")) == {
         "x": shown["x"], "y": shown["y"] + shown_h / 2, "w": shown["w"], "h": shown_h / 2,
     }
+
+
+def test_a_sub_pages_gradient_is_drawn_behind_its_controls(glass) -> None:
+    """The control is what is on top at its own centre, as on a page. The
+    gradient lets touches through, so it is made to catch them here: a hit
+    test then follows the order the two are painted in."""
+    _broadcast(glass, {"type": "ui.subpage", "container_id": "wide_box", "page_id": "shaded"})
+    glass.wait_for_selector(_inside("wide_box", "shaded_title"), timeout=5000)
+    title = _box(glass, _inside("wide_box", "shaded_title"))
+    on_top = glass.evaluate(
+        """([x, y]) => {
+            const layers = document.querySelectorAll('[data-element-id="wide_box"] .panel-page-bg-gradient');
+            if (layers.length !== 1) return `${layers.length} gradient layers`;
+            layers[0].style.pointerEvents = 'auto';
+            const hit = document.elementFromPoint(x, y);
+            return hit.closest('[data-element-id]') === hit.closest('.panel-subpage')
+                ? hit.className : hit.closest('[data-element-id]').dataset.elementId;
+        }""",
+        [title["x"] + title["w"] / 2, title["y"] + title["h"] / 2],
+    )
+    assert on_top == "shaded_title"
 
 
 def test_a_page_move_aimed_at_a_sub_page_moves_nothing(glass) -> None:
