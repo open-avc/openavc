@@ -76,7 +76,10 @@ DISPATCHED_ACTIONS = frozenset({
 # still names a device or a page (the delete dialog, a page delete) to finding
 # every place it holds, and every other reader's copy of a slot name to the
 # table. The Builder's copy of the walk is ``actionSlots`` in
-# ``bindingActions.ts``, over the table ``ui/review_gen`` generates:
+# ``bindingActions.ts`` (its page review, Validate and command list read it),
+# and the panel's is ``web/panel/modules/action_slots.js`` (the macro runs'
+# claims and busy mark), each over the table ``ui/review_gen`` generates; the
+# same test holds those readers to it, run in Node:
 #
 # - ``do.<interaction>``: a list (or one action) per interaction in
 #   ``DISPATCHED_INTERACTIONS``, run by that interaction;

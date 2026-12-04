@@ -183,7 +183,7 @@ describe("validateProject: what a control's actions name", () => {
     expect(checked(project({ elements: [el] }))).toEqual([]);
   });
 
-  it("walks the slots in one fixed order, whatever order they were written in", () => {
+  it("walks the slots in the order the press itself does, whatever order they were written in", () => {
     const el = {
       id: "m1", type: "matrix",
       bindings: {
@@ -210,8 +210,8 @@ describe("validateProject: what a control's actions name", () => {
       ["Main > m1 > release", 'Macro "m_release" not found'],
       ["Main > m1 > hold", 'Macro "m_hold" not found'],
       ["Main > m1 > change", 'Macro "m_change" not found'],
-      ["Main > m1 > submit", 'Macro "m_submit" not found'],
       ["Main > m1 > select", 'Macro "m_select" not found'],
+      ["Main > m1 > submit", 'Macro "m_submit" not found'],
       ["Main > m1 > route", 'Macro "m_route" not found'],
       ["Main > m1 > audio_route", 'Macro "m_ar" not found'],
       ["Main > m1 > mute_route", 'Macro "m_mr" not found'],
@@ -276,6 +276,39 @@ describe("validateProject: what a control's actions name", () => {
       { severity: "error", message: "second refusal", ...at("f1", " > change") },
       { severity: "error", message: "refused in the map", ...at("f1", ' > change > "a"') },
     ]);
+  });
+
+  it("says nothing about an action written where no press runs it", () => {
+    // The press reads an Off Action and a Long Press Action from its first
+    // action that has one, never from inside another or from a release or an
+    // option, and a route reaches the first row with its value. Each of these
+    // is written somewhere else, so it never runs and is not asked about.
+    const gone = (macro: string) => ({ action: "macro", macro });
+    const el = {
+      id: "b1", type: "button", label: "B",
+      bindings: {
+        do: {
+          press: [
+            {
+              ...gone("all_on"), mode: "toggle", toggle_key: "var.t", toggle_value: "on",
+              off_action: { ...gone("all_on"), off_action: gone("off_in_off") }, hold_action: gone("all_on"),
+            },
+            { ...gone("all_on"), hold_action: gone("second_hold") },
+          ],
+          release: [{ ...gone("all_on"), off_action: gone("off_on_release") }],
+          change: [{ action: "value_map", map: { a: { ...gone("all_on"), off_action: gone("off_in_option") } } }],
+        },
+      },
+    };
+    const mx = {
+      id: "mx", type: "matrix",
+      matrix_config: {
+        sources: [{ value: 1 }],
+        destinations: [{ value: 1, label: "One" }, { value: "1", label: "One again", route: [gone("behind_another")] }],
+      },
+      bindings: { do: { route: [gone("all_on")] } },
+    };
+    expect(checked(project({ elements: [el, mx] }))).toEqual([]);
   });
 
   it("asks the platform's answers of any action, not only a command", () => {
@@ -428,6 +461,15 @@ describe("validateProject: an interactive control that does nothing", () => {
       { id: "b3", type: "button", label: "x", bindings: { do: { not_a_slot: [{ action: "macro", macro: "all_on" }] } } },
     ];
     expect(checked(project({ elements }))).toEqual([noAction("b1"), noAction("b2"), noAction("b3")]);
+  });
+
+  it("is satisfied by a matrix whose rows route on their own", () => {
+    const el = {
+      id: "mx", type: "matrix",
+      matrix_config: { sources: [{ value: 1 }], destinations: [{ value: 1, route: [{ action: "macro", macro: "all_on" }] }] },
+      bindings: {},
+    };
+    expect(checked(project({ elements: [el] }))).toEqual([]);
   });
 
   it("is not asked of a display", () => {

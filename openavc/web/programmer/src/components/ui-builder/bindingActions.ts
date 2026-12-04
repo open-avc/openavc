@@ -1,20 +1,21 @@
 /**
  * What a control's binding actions name and need, as the IDE checks them.
  *
- * The slots an element's `do` map holds actions in; what a value_map runs, as
- * the binding card reads it; the device, macro or page an action names (a
- * sub-page switch's container and sub-page too) and whether it is there; the
- * fields an action cannot run without; and the device
- * commands the platform is asked about, on controls and in macro steps. The
- * binding card's badges, the Builder's Validate, page delete and the command
- * check all read these, so a new action, or a new spelling of one, is a row
- * here. So is a new place an action can sit (`NESTED_ACTION_FIELDS`, and a
- * matrix row's own route, `rowRoutes`).
+ * Where a control holds actions; what a value_map runs, as the binding card
+ * reads it; the device, macro or page an action names (a sub-page switch's
+ * container and sub-page too) and whether it is there; the fields an action
+ * cannot run without; and the device commands the platform is asked about, on
+ * controls and in macro steps. The binding card's badges, the Builder's
+ * Validate and the command check all read these, so a new action, or a new
+ * spelling of one, is a row here.
  *
  * Where a control holds actions, as the press itself walks them, is
  * `actionSlots` (and `actionsInPlace`, the order a reader lists them in): the
  * server's walk (`action_slots` in core/ui_events.py), over its generated
- * table. The page review reads it.
+ * table, so a new place an action can sit is a row there. The page review,
+ * Validate and the command list read it, and tests/test_ui_action_slots.py
+ * holds them to the server's walk. Page delete (projectRewrites.ts) reads
+ * every place a page is written, which is more.
  *
  * Nothing here knows about geometry, the page review or the canvas: it reads
  * the project's types, the matrix model, the press settings, the page rules'
@@ -31,32 +32,6 @@ import {
 import { settingsFirst } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isSubpage } from "../shared/pageType";
 import { matrixDestinationPlace, resolveMatrixAxis, type MatrixEntry } from "./matrixModel";
-
-/** The `do.<interaction>` keys that hold action lists. Authored as arrays of
- *  action objects; legacy projects may carry a single object. Matrix sends one
- *  ui.route event the server demuxes into the four route slots — all four are
- *  author-time interactions. */
-export const ACTION_SLOTS = [
-  "press", "release", "hold", "change", "submit", "select",
-  "route", "audio_route", "mute_route", "audio_mute_route",
-] as const;
-
-/** The fields inside an action that hold another action: a toggle's off
- *  action and a long press's action, both carried by the first press action.
- *  The panel runs each in its turn, so every reader of a control's actions
- *  looks inside them. The fields of `PRESS_HELD_ACTIONS` (core/ui_events.py),
- *  which `actionSlots` reads from the generated table. */
-export const NESTED_ACTION_FIELDS = ["off_action", "hold_action"] as const;
-
-/** The actions this action carries under `NESTED_ACTION_FIELDS`, in that order. */
-export function nestedActions(a: Record<string, unknown>): [(typeof NESTED_ACTION_FIELDS)[number], Record<string, unknown>][] {
-  return NESTED_ACTION_FIELDS.flatMap((field) => {
-    const nested = a[field];
-    return nested && typeof nested === "object" && !Array.isArray(nested)
-      ? [[field, nested as Record<string, unknown>] as [(typeof NESTED_ACTION_FIELDS)[number], Record<string, unknown>]]
-      : [];
-  });
-}
 
 // --- Where a control holds actions, as the press walks them ------------------
 
@@ -189,19 +164,6 @@ export function actionsInPlace(el: UIElement): [ActionSlot, number, Record<strin
     });
   };
   return slots.filter((slot) => !slot.heldBy).flatMap(inPlace);
-}
-
-/** Each matrix row that carries its own route, with that route's actions. The
- *  panel runs a row's route instead of the element's `do.route` for that row. */
-export function rowRoutes(el: UIElement): [MatrixEntry, Record<string, unknown>[]][] {
-  if (el.type !== "matrix") return [];
-  const config = (el as unknown as Record<string, unknown>).matrix_config;
-  return resolveMatrixAxis(config, "destinations").flatMap((row) => {
-    const route = row.route;
-    if (!Array.isArray(route)) return [];
-    const actions = route.filter((a) => a && typeof a === "object" && !Array.isArray(a)) as Record<string, unknown>[];
-    return [[row, actions] as [MatrixEntry, Record<string, unknown>[]]];
-  });
 }
 
 /**
@@ -421,26 +383,27 @@ export function actionIncompleteCheck(a: Record<string, unknown>): boolean {
  * identity (`api/commandIssues.ts`), which is what keeps a walker and a
  * validator from inventing two spellings of the same path.
  *
+ * Read where the press itself finds actions (`actionsInPlace`): each `do`
+ * list, a toggle's off action, a long press's action and a matrix row's own
+ * route, so a command written where nothing runs it is not asked about. A
+ * value_map's options are read as the binding card reads them
+ * (`valueMapActions`), each right after the value_map, since the card's
+ * badges ask about these same commands.
+ *
  * An action still missing its device or its command is left out. There is
  * nothing to ask about it yet, and `actionIncompleteCheck` already says so.
  */
 export function elementCommandActions(el: UIElement): Record<string, unknown>[] {
-  const doMap = ((el.bindings || {}) as Record<string, unknown>).do as
-    | Record<string, unknown>
-    | undefined;
   const found: Record<string, unknown>[] = [];
   const collect = (a: Record<string, unknown>) => {
     if (a.action === "device.command" && a.device && a.command) found.push(a);
     // The engine runs each mapped entry as an action of its own, so a select's
-    // per-option commands are as real as any other; so are a toggle's off
-    // action and a long press's action.
+    // per-option commands are as real as any other.
     valueMapActions(a).forEach(collect);
-    for (const [, nested] of nestedActions(a)) collect(nested);
   };
-  for (const slot of ACTION_SLOTS) {
-    for (const a of slotActions(doMap, slot)) collect(a);
+  for (const [slot, , action] of actionsInPlace(el)) {
+    if (slot.kind !== VALUE_MAP_ENTRIES) collect(action);
   }
-  for (const [, route] of rowRoutes(el)) route.forEach(collect);
   return found;
 }
 

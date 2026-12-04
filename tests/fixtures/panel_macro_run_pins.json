@@ -313,42 +313,10 @@
     }
    },
    {},
-   {
-    "band": {
-     "r@": "div id role class",
-     "r@id": "panel-failure-message",
-     "r@role": "alert",
-     "r@class": "visible",
-     "r#": "From m2"
-    }
-   },
-   {
-    "band": {
-     "r@": "div id role class",
-     "r@id": "panel-failure-message",
-     "r@role": "alert",
-     "r@class": "visible",
-     "r#": "From m3"
-    }
-   },
-   {
-    "band": {
-     "r@": "div id role class",
-     "r@id": "panel-failure-message",
-     "r@role": "alert",
-     "r@class": "visible",
-     "r#": "From 4"
-    }
-   },
-   {
-    "band": {
-     "r@": "div id role class",
-     "r@id": "panel-failure-message",
-     "r@role": "alert",
-     "r@class": "visible",
-     "r#": "From m6"
-    }
-   },
+   {},
+   {},
+   {},
+   {},
    {},
    {},
    {
@@ -357,7 +325,7 @@
      "r@id": "panel-failure-message",
      "r@role": "alert",
      "r@class": "",
-     "r#": "From m6"
+     "r#": "Projector unreachable"
     }
    },
    {
@@ -365,15 +333,7 @@
      "{\"type\":\"ui.hold\",\"element_id\":\"c_btn\"}"
     ]
    },
-   {
-    "band": {
-     "r@": "div id role class",
-     "r@id": "panel-failure-message",
-     "r@role": "alert",
-     "r@class": "visible",
-     "r#": "Inside m2"
-    }
-   },
+   {},
    {
     "s": [
      "{\"type\":\"ui.press\",\"element_id\":\"c_btn\"}"

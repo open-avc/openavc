@@ -344,3 +344,26 @@ export function sendAtRelease(press, element, heldMs, host) {
     }
     host.send(frame('ui.release', element));
 }
+
+/** The modes `frameAtPress` and `sendAtRelease` send a press in. */
+const PRESS_MODES = new Set(['tap', 'hold_repeat', 'toggle', 'tap_hold']);
+
+/** The interactions a press sends in one mode only, each with its mode. */
+const MODE_ONLY_INTERACTIONS = new Map([['toggle_off', 'toggle'], ['hold', 'tap_hold']]);
+
+/**
+ * Whether this panel ever sends `interaction` for `element`, by its press
+ * mode, as `frameAtPress` and `sendAtRelease` send: a press in a mode they
+ * know, a toggle's Off only from a toggle with a value to be lit by, a hold
+ * only from a tap-and-hold, every other interaction always. The macro runs'
+ * claims and busy mark ask it (macro_runs.js). The server's copy is
+ * `panel_sends` (core/press_rule.py); tests/test_press_parity.py holds both
+ * to the frames.
+ */
+export function panelSends(element, interaction) {
+    const press = pressOf(element);
+    if (interaction === 'press') return PRESS_MODES.has(press.mode);
+    const only = MODE_ONLY_INTERACTIONS.get(interaction);
+    if (only === undefined) return true;
+    return press.mode === only && (only !== 'toggle' || press.binding.toggle_value != null);
+}

@@ -11,11 +11,14 @@ reaches is exactly what the walk hands out.
 Every reader that asks what a press can do (``READERS``) is held to the walk
 through its own door, the corpus written the way that reader sees a marked
 action: it reaches nothing the walk does not hold, and exactly what it should
-of what the walk does (``EXPECTED``). A reader that asks what still NAMES a
-device or a page (``NAMERS``) looks wider, at every place one is written, and
-is held the other way: it finds every place the walk holds. Every other
-reader's own copy of a slot name is held to the table, so a reader cannot
-learn a slot the table does not have.
+of what the walk does (``EXPECTED``). The panel's readers (the macro runs'
+claims and busy mark, over its copy of the walk, ``modules/action_slots.js``)
+and the Builder's (Validate and the command list, over ``bindingActions.ts``
+``actionSlots``) are run in Node (``fixtures/action_slot_readers_harness.cjs``).
+A reader that asks what still NAMES a device or a page (``NAMERS``) looks
+wider, at every place one is written, and is held the other way: it finds
+every place the walk holds. Every other reader's own copy of a slot name is
+held to the table, so a reader cannot learn a slot the table does not have.
 
 Every control here is invented. This tests a platform capability.
 """
@@ -23,8 +26,13 @@ Every control here is invented. This tests a platform capability.
 from __future__ import annotations
 
 import copy
+import functools
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -48,11 +56,13 @@ from openavc.core.ui_events import (
 from openavc.ui.page_references import ACTION_SLOTS, reference_findings
 from openavc.ui.page_review import do_action_findings
 from openavc.ui.press_settings import MODE_ACTION_FIELDS, PRESS_SETTING_FIELDS
+from tests import gates
 
-BINDING_ACTIONS_TS = (
-    Path(__file__).resolve().parents[1] / "openavc" / "web" / "programmer" / "src"
-    / "components" / "ui-builder" / "bindingActions.ts"
-)
+OPENAVC_ROOT = Path(__file__).resolve().parents[1]
+UI_BUILDER = OPENAVC_ROOT / "openavc" / "web" / "programmer" / "src" / "components" / "ui-builder"
+VALIDATE_TS = UI_BUILDER / "validateProject.ts"
+NODE_MODULES = OPENAVC_ROOT / "openavc" / "web" / "programmer" / "node_modules"
+HARNESS = OPENAVC_ROOT / "tests" / "fixtures" / "action_slot_readers_harness.cjs"
 
 #: The values and outputs the corpus maps or routes, each sent with every
 #: interaction, plus ones nothing maps or routes.
@@ -258,6 +268,70 @@ async def _simulated(tmp_path: Path, element_id: str) -> set[str]:
     return reached
 
 
+def _as_macro(mark: str) -> dict[str, Any]:
+    return {"action": "macro", "macro": mark}
+
+
+def _elements(project: Any) -> list[dict[str, Any]]:
+    return project.model_dump(mode="json")["ui"]["pages"][0]["elements"]
+
+
+@functools.cache
+def _js_readers() -> dict[str, Any]:
+    """What the panel's and the Builder's readers reach, each through its own
+    door (``action_slot_readers_harness.cjs``), run once for every element."""
+    if shutil.which("node") is None:
+        gates.skip_or_fail(gates.NODE, "node not installed")
+    if not (NODE_MODULES / "esbuild").is_dir():
+        gates.skip_or_fail(gates.NODE, "esbuild not installed (run `npm ci` in openavc/web/programmer)")
+    with tempfile.TemporaryDirectory() as tmp:
+        engines = {name: Path(tmp, name) for name in ("served", "validate", "commands", "pages")}
+        for folder in engines.values():
+            folder.mkdir()
+        unmarked = _engine(engines["pages"]).project
+        corpus = {
+            # The panel is served each control as Engine.panel_ui hands it out.
+            "served": _engine(engines["served"], _as_macro).panel_ui()["pages"][0]["elements"],
+            "validate": _engine(engines["validate"], _as_macro).project.model_dump(mode="json"),
+            "commands": _elements(_engine(engines["commands"], _a_command).project),
+            "page_delete": {
+                "pages": unmarked.model_dump(mode="json")["ui"]["pages"],
+                "marks": {
+                    el: sorted({page for _, page in _walked(find_element(unmarked, el))}) for el in CORPUS_IDS
+                },
+            },
+        }
+        cases = Path(tmp, "corpus.json")
+        cases.write_text(json.dumps(corpus), encoding="utf-8")
+        proc = subprocess.run(
+            ["node", str(HARNESS), str(OPENAVC_ROOT), str(cases)],
+            capture_output=True, text=True, encoding="utf-8", timeout=180,
+            env={**os.environ, "NODE_PATH": str(NODE_MODULES)},
+        )
+    assert proc.returncode == 0, f"the readers' harness crashed (rc={proc.returncode}):\n{proc.stderr}"
+    return json.loads(proc.stdout)
+
+
+async def _claimed(tmp_path: Path, element_id: str) -> set[str]:
+    """The macros a press on the control claims, as the panel's runs hold them."""
+    return set(_js_readers()["claims"][element_id])
+
+
+async def _busy(tmp_path: Path, element_id: str) -> set[str]:
+    """The macros whose run marks the control busy on the panel."""
+    return set(_js_readers()["busy"][element_id])
+
+
+async def _validated(tmp_path: Path, element_id: str) -> set[str]:
+    """Each marked action written as a run of a macro that is not there, as the Builder's Validate says it."""
+    return set(_js_readers()["validate"].get(element_id, []))
+
+
+async def _commands_asked(tmp_path: Path, element_id: str) -> set[str]:
+    """Each marked action written as a command, as the Builder asks the platform about it."""
+    return set(_js_readers()["commands"][element_id])
+
+
 #: Every reader that asks what a press can do, through its own door: the
 #: marks it reaches.
 READERS: dict[str, Callable[[Path, str], Awaitable[set[str]]]] = {
@@ -266,11 +340,20 @@ READERS: dict[str, Callable[[Path, str], Awaitable[set[str]]]] = {
     "the page review": _reviewed,
     "the page references": _referenced,
     "the AI's simulated press": _simulated,
+    "the panel's failure claims": _claimed,
+    "the panel's busy mark": _busy,
+    "the Builder's Validate": _validated,
+    "the Builder's command list": _commands_asked,
 }
 
 #: The interactions the AI's simulated press sends, a toggle's Off resolved
 #: from a press the way the panel resolves it.
 SIMULATED = {"press", "release", "hold", "toggle_off", "change", "submit"}
+
+#: The interactions a press of a control runs, its release apart: its press,
+#: and the Off action and Long Press action its mode sends. The panel's busy
+#: mark is drawn for the macros these run.
+PRESS_RUNS = {"press", "toggle_off", "hold"}
 
 #: What each reader should reach of what the walk holds, by the element and
 #: its walk. The action-offline mark, and the AI's simulated press, count
@@ -286,6 +369,15 @@ EXPECTED: dict[str, Callable[[Any, set[tuple[str, str]]], set[str]]] = {
         page for interaction, page in walked
         if interaction in SIMULATED and panel_sends(element, interaction)
     },
+    "the panel's failure claims": lambda element, walked: {
+        page for interaction, page in walked if panel_sends(element, interaction)
+    },
+    "the panel's busy mark": lambda element, walked: {
+        page for interaction, page in walked
+        if interaction in PRESS_RUNS and panel_sends(element, interaction)
+    },
+    "the Builder's Validate": lambda element, walked: {page for _, page in walked},
+    "the Builder's command list": lambda element, walked: {page for _, page in walked},
 }
 
 
@@ -316,6 +408,7 @@ def _named_page(project: Any, element_id: str, mark: str) -> bool:
 NAMERS: dict[str, tuple[Callable[[str], dict[str, Any]] | None, Callable[[Any, str, str], bool]]] = {
     "the device delete dialog": (_a_command, _named_device),
     "a page delete": (None, _named_page),
+    "the Builder's page delete": (None, lambda project, element_id, mark: _js_readers()["page_delete"][element_id][mark]),
 }
 
 CORPUS_IDS = [el["id"] for el in CORPUS]
@@ -423,21 +516,77 @@ def test_a_control_with_no_actions_has_no_slots() -> None:
 # --- Each reader's own copy of a slot name -----------------------------------
 
 
-def _ts_list(name: str) -> tuple[str, ...]:
-    source = BINDING_ACTIONS_TS.read_text(encoding="utf-8")
-    block = re.search(rf"export const {name} = \[(.*?)\] as const;", source, re.S)
-    assert block, f"bindingActions.ts no longer declares {name}: teach this test where it went"
-    return tuple(re.findall(r'"([\w_]+)"', block.group(1)))
+def _ts_record_keys(source: Path, name: str) -> set[str]:
+    block = re.search(rf"const {name}: Record<string, string> = \{{(.*?)\}};", source.read_text(encoding="utf-8"), re.S)
+    assert block, f"{source.name} no longer declares {name}: teach this test where it went"
+    return set(re.findall(r"^\s*(\w+):", block.group(1), re.M))
 
 
 def test_the_interactions_the_builder_authors_are_the_ones_dispatched_less_toggle_off() -> None:
-    authored = set(DISPATCHED_INTERACTIONS) - {"toggle_off"}
-    assert set(ACTION_SLOTS) == authored
-    assert set(_ts_list("ACTION_SLOTS")) == authored
+    assert set(ACTION_SLOTS) == set(DISPATCHED_INTERACTIONS) - {"toggle_off"}
 
 
 def test_the_held_action_fields_every_reader_names_are_the_tables() -> None:
-    assert set(_ts_list("NESTED_ACTION_FIELDS")) == set(PRESS_HELD_ACTIONS)
+    # Validate says where a held action sits in its own words, one per field.
+    assert _ts_record_keys(VALIDATE_TS, "HELD_ACTION_SAID") == set(PRESS_HELD_ACTIONS)
     # They are the press's settings, and each is the action a press mode runs.
     assert set(PRESS_HELD_ACTIONS) <= set(PRESS_SETTING_FIELDS)
     assert set(MODE_ACTION_FIELDS.values()) == set(PRESS_HELD_ACTIONS)
+
+
+# --- How the panel's readers name a macro ------------------------------------
+
+_MACRO_NAMES_SCRIPT = """
+const { MacroRuns } = await import(process.argv[1]);
+const def = JSON.parse(process.argv[2]);
+const classes = new Set();
+const el = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+             setAttribute() {}, removeAttribute() {} };
+const runs = new MacroRuns({
+    controls: () => [[def.id, { elementDef: def, el }]], controlsOf: () => [{ elementDef: def, el }],
+    bindings: () => [], recordSource() {}, showFailure() {}, revert() {},
+});
+runs.claimFrom({ type: 'ui.press', element_id: def.id });
+const claims = Object.keys(runs._claims).sort();
+const busy = [];
+for (const macro of ['5', '6']) {
+    runs.started({ macro_id: macro, total_steps: 1 });
+    if (classes.has('macro-busy')) busy.push(macro);
+    runs.ended({ macro_id: macro });
+}
+console.log(JSON.stringify({ claims, busy }));
+"""
+
+
+@pytest.mark.asyncio
+async def test_the_panel_names_a_macro_the_way_the_server_runs_it(tmp_path) -> None:
+    """A macro written as the number 5 runs nothing on the server (no macro
+    is named 5), so the panel neither claims it nor marks the control busy for
+    the macro "5"; the one written as text it does both for."""
+    if shutil.which("node") is None:
+        gates.skip_or_fail(gates.NODE, "node not installed")
+    press = [{"action": "macro", "macro": 5}, {"action": "macro", "macro": "6"}]
+    path = tmp_path / "project.avc"
+    path.write_text(json.dumps({
+        "openavc_version": "0.19.0",
+        "project": {"id": "names", "name": "Names", "description": ""},
+        "devices": [], "variables": [],
+        "macros": [{"id": "5", "name": "Five", "steps": []}, {"id": "6", "name": "Six", "steps": []}],
+        "ui": {"settings": {}, "pages": [{"id": "main", "name": "Main", "layouts": [], "elements": [
+            button("b", {"press": press}),
+        ]}]},
+    }), encoding="utf-8")
+    engine = Engine(path)
+    engine.project = load_project(path)
+    engine.macros.load_macros([m.model_dump() for m in engine.project.macros])
+    records = await engine.handle_ui_event("press", "b", {}, dry_run=True)
+    assert [(r["macro"], "error" in r) for r in records] == [(5, True), ("6", False)]
+
+    served = engine.panel_ui()["pages"][0]["elements"][0]
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", _MACRO_NAMES_SCRIPT,
+         (OPENAVC_ROOT / "openavc" / "web" / "panel" / "modules" / "macro_runs.js").as_uri(), json.dumps(served)],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {"claims": ["6"], "busy": ["6"]}

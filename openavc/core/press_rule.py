@@ -75,7 +75,8 @@ def panel_sends(element: Any, interaction: str) -> bool:
     and the ``MODE_ONLY_INTERACTIONS``, each only in its own mode. A toggle
     with no ``toggle_value`` matches no reading, so it is never lit and never
     sends its Off. ``tests/test_press_parity.py`` holds it to the panel's
-    frames.
+    frames, and to the panel's own copy (``modules/press.js``
+    ``panelSends``, which its macro runs ask).
 
     ``action_slots`` is blind to the mode, as the dispatch is, since the
     server runs whatever arrives (the AI's simulated press can send a Long

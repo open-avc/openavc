@@ -202,6 +202,26 @@ describe("elementCommandActions and projectCommandActions: what the platform is 
     expect(elementCommandActions(matrix)[1]).toBe(row);
   });
 
+  it("leaves out a command written where no press runs it", () => {
+    // An Off action on a release, a Long Press on a press action after the
+    // first that has one, an Off action inside another: the press never reads
+    // any of them. What it does read follows the action holding it.
+    const a = cmd("a"), r = cmd("r");
+    const el = {
+      id: "b1", type: "button",
+      bindings: {
+        do: {
+          press: [
+            { ...a, off_action: { ...cmd("off"), off_action: cmd("off_in_off") }, hold_action: cmd("hold") },
+            { ...cmd("b"), hold_action: cmd("second") },
+          ],
+          release: [{ ...r, off_action: cmd("off_on_release") }],
+        },
+      },
+    } as unknown as UIElement;
+    expect(elementCommandActions(el).map((found) => found.command)).toEqual(["a", "off", "hold", "b", "r"]);
+  });
+
   it("leaves out a control's command with no device chosen yet, unlike a macro step's", () => {
     const el = { id: "b1", type: "button", bindings: { do: { press: [{ action: "device.command", command: "on" }] } } } as unknown as UIElement;
     expect(elementCommandActions(el)).toEqual([]);

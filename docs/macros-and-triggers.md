@@ -281,7 +281,7 @@ If both a trigger and its macro carry a guard, both apply: the trigger's setting
 
 When a macro is running, the panel provides two forms of feedback:
 
-**Button busy state (automatic).** If a button triggers a macro and that macro is currently running, the button automatically shows a pulsing animation and blocks re-presses. This prevents users from accidentally triggering the same macro twice. No configuration needed.
+**Button busy state (automatic).** If a button's press runs a macro and that macro is currently running, the button automatically shows a pulsing animation and blocks re-presses. A Toggle's Off Action and a Tap / Long Press button's Long Press Action count as its press. This prevents users from accidentally triggering the same macro twice. No configuration needed.
 
 **Progress label (opt-in).** You can bind a label's text to "Macro Progress" in its **Shows > Text** card. Select the macro to track and set the idle text (what shows when the macro is not running). While the macro runs, the label shows the current step's description. Add descriptions to each macro step in the step editor to control what users see (e.g., "Powering on projector", "Waiting for warmup"). If no description is set, the system generates one from the action type.
 

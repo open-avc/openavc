@@ -12,7 +12,8 @@ Executed rather than read: Node runs the panel's own `pressOf` and
 `frameAtPress` over one corpus, and the answers are compared with the
 server's over the same corpus. So are the frames a press of each shape can
 send at all, at the press and at the release (`sendAtRelease`), with the
-server's `panel_sends`, which says what a press on a panel can run.
+server's `panel_sends`, which says what a press on a panel can run, and so
+is the panel's own copy of that rule (`panelSends`), which its macro runs ask.
 
 Both ask the platform's one comparison (`core/condition_eval.py` on the
 server, its copy `modules/compare.js` on the panel), so they reach the same
@@ -39,6 +40,7 @@ from types import SimpleNamespace
 import pytest
 
 from openavc.core.press_rule import TAP_ONLY_TYPES, panel_sends, press_mode, resolve_press
+from openavc.core.ui_events import DISPATCHED_INTERACTIONS
 from tests import gates
 
 PANEL_MODULES = Path(__file__).resolve().parents[1] / "openavc" / "web" / "panel" / "modules"
@@ -87,10 +89,11 @@ const press = await import(process.argv[1]);
 const { Availability } = await import(process.argv[2]);
 const { readFileSync } = await import('node:fs');
 const corpus = JSON.parse(readFileSync(0, 'utf8'));
-const out = { modes: [], frames: [], toggles: [], away: [] };
+const out = { modes: [], frames: [], sends: [], toggles: [], away: [] };
 for (const { type, bindings } of corpus.shapes) {
     const p = press.pressOf({ type, bindings: { do: { press: bindings } } });
     out.modes.push(p.mode);
+    out.sends.push(corpus.interactions.filter((i) => press.panelSends({ type, bindings: { do: { press: bindings } } }, i)));
     // Every frame a press of it can send: at the press, whatever its key
     // reads, and at a release let go at once and held for long.
     const sent = new Set();
@@ -151,6 +154,7 @@ def panel_answers() -> dict:
     corpus = json.dumps({
         "shapes": [{"type": kind, "bindings": shape} for kind, shape in SHAPED],
         "readings": [r for r in READINGS if r is not _MISSING],
+        "interactions": list(DISPATCHED_INTERACTIONS),
         "toggles": [{"type": k, "action": _toggle_action(v), "state": _state(r)} for k, v, r in TOGGLES],
         "away": [{"action": _away_action(k), "state": _away_state(k, w), "wakes": list(wakes)} for k, w, wakes in AWAY],
     })
@@ -188,6 +192,13 @@ def test_a_press_sends_only_what_the_server_says_a_panel_sends(panel_answers: di
     for (kind, shape), got in zip(SHAPED, panel_answers["frames"], strict=True):
         sends = sorted(f"ui.{i}" for i in PRESS_FRAMES if panel_sends(_element(shape, kind), i))
         assert got == sends, (kind, shape)
+
+
+def test_the_panel_says_what_it_sends_the_way_the_server_does(panel_answers: dict) -> None:
+    """The panel's own copy of ``panel_sends`` (``panelSends``), which its
+    macro runs ask, over every interaction the server runs."""
+    for (kind, shape), got in zip(SHAPED, panel_answers["sends"], strict=True):
+        assert got == [i for i in DISPATCHED_INTERACTIONS if panel_sends(_element(shape, kind), i)], (kind, shape)
 
 
 def test_the_corpus_sends_every_press_frame_and_leaves_each_out(panel_answers: dict) -> None:

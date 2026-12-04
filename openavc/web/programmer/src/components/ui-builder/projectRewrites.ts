@@ -21,7 +21,10 @@
  * Deleting a page empties a page nav's target on it, drops the moves to it
  * from every place a control or a master keeps actions (each `do` slot, the
  * off and long press actions an action carries, a value_map's options, a
- * matrix row's own route: the places the page review walks), takes it out of
+ * matrix row's own route: every place one is written, which is more than the
+ * places a press runs, `actionSlots` in bindingActions.ts, so nothing left
+ * behind names the page; tests/test_ui_action_slots.py holds it to finding
+ * every place the walk holds), takes it out of
  * each master's page list, drops the macro steps that move to it, and drops
  * the trigger conditions that matched on it being the current page
  * (`removePageAndScrubRefs`). A sub-page deleted empties the default of each
@@ -60,10 +63,10 @@ import type {
   VariableConfig,
 } from "../../api/types";
 import { ELEMENT_ID_RULE } from "../../api/projectValues.gen";
+import { PRESS_HELD_ACTIONS } from "../../api/uiBindingReach.gen";
 import { PRESS_CONFIG_KEYS, pressSettingsAlone, withoutPressConfig } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isDestination, isRegularPage } from "../shared/pageType";
 import { isPlainObject, own } from "./authoredValues";
-import { NESTED_ACTION_FIELDS } from "./bindingActions";
 import { isElementId } from "./elementId";
 import { takenElementIds } from "./takenElementIds";
 
@@ -355,7 +358,7 @@ function actionsWithoutMoves(actions: unknown[], gone: Gone): unknown[] {
 function actionWithoutMoves(action: unknown, gone: Gone): unknown {
   if (!isPlainObject(action)) return action;
   let next = action;
-  for (const field of NESTED_ACTION_FIELDS) {
+  for (const field of Object.keys(PRESS_HELD_ACTIONS)) {
     const carried = own(next, field);
     if (carried === undefined) continue;
     if (isMoveTo(carried, gone)) {

@@ -26,6 +26,12 @@
  * A dropped connection forgets every run (`forgetRuns`): the ends it cannot
  * hear would otherwise leave buttons busy for good.
  *
+ * Which macros a control runs is read from where the press itself finds its
+ * actions (action_slots.js, the server's walk) and what this panel sends for
+ * the control (press.js `panelSends`), `macrosRun`: a press claims all of
+ * them, and its busy state is drawn for those its press, its Off action and
+ * its Long Press action run.
+ *
  * The panel lends `host`: `controls()` (every control on screen as
  * `[element id, control]`, each copy of one drawn twice), `controlsOf(id)`
  * (every copy of one control) and `bindings()`, read at call time (all are
@@ -34,32 +40,39 @@
  * and `revert()`, which say a failure and put the control last touched back.
  */
 
+import { actionSlots } from './action_slots.js';
+import { panelSends } from './press.js';
+
 // Where a progress label's idle words come from, for the in-place editor.
 const IDLE_TEXT_PATH = ['bindings', 'show', 'value', 'idle_text'];
 
-/** Every macro id a binding tree can run, as strings, wherever it sits in the tree. */
-function macrosReachableFrom(node, found = new Set()) {
-    if (Array.isArray(node)) {
-        for (const entry of node) macrosReachableFrom(entry, found);
-    } else if (node && typeof node === 'object') {
-        macrosInObject(node, found);
+/** The interactions a press of a control runs, its release apart: its press,
+ *  and the Off action and Long Press action its mode sends. */
+const PRESS_RUNS = new Set(['press', 'toggle_off', 'hold']);
+
+/**
+ * The macros a control can run from this panel, as the server runs them:
+ * each macro action in a place the press walks (action_slots.js), run by an
+ * interaction this panel sends for the control (press.js `panelSends`) that
+ * `runs` takes. A macro is named by its id written as text, which is how the
+ * server finds it: a number names none.
+ */
+function macrosRun(elementDef, runs = () => true) {
+    const found = new Set();
+    for (const slot of actionSlots(elementDef)) {
+        if (!runs(slot.interaction) || !panelSends(elementDef, slot.interaction)) continue;
+        for (const action of slot.actions) {
+            if (action.action === 'macro' && typeof action.macro === 'string' && action.macro) found.add(action.macro);
+        }
     }
     return found;
 }
 
-function macrosInObject(node, found) {
-    if (node.action === 'macro' && node.macro) found.add(String(node.macro));
-    for (const value of Object.values(node)) {
-        if (value && typeof value === 'object') macrosReachableFrom(value, found);
-    }
-}
-
-/** Whether a control's PRESS runs this macro: the busy state reads the press alone. */
+/** Whether a control's PRESS runs this macro: the busy state reads the press
+ *  alone, with the Off action and Long Press action its mode sends. */
 function pressRuns(elementDef, macroId) {
-    const pressActions = elementDef?.bindings?.do?.press;
-    if (!pressActions) return false;
-    const actions = Array.isArray(pressActions) ? pressActions : [pressActions];
-    return actions.some(a => a.action === 'macro' && a.macro === macroId);
+    if (!elementDef) return false;
+    return macrosRun(elementDef, (interaction) => PRESS_RUNS.has(interaction)).has(macroId);
 }
 
 /**
@@ -118,22 +131,18 @@ export class MacroRuns {
     }
 
     /**
-     * Every macro the control a press landed on can run, not just the one this
-     * interaction would have reached: a finger landed on it, so a failure from
-     * any macro it runs is that person's. Which slot fired is the server's
-     * business and it is not worth a second copy of the dispatch rules here --
-     * an off_action, a hold and a value_map entry are all reachable and all
-     * theirs.
-     *
-     * matrix_config as well as the do bindings, because a destination row may
-     * carry its OWN route action list that runs instead of the element's.
-     * Nothing under `show` is walked: a label bound to a macro's progress is
-     * WATCHING it, which is not the same as having started it.
+     * Every macro the control a press landed on can run from this panel, not
+     * just the one this interaction would have reached: a finger landed on it,
+     * so a failure from any macro it runs is that person's. An Off action, a
+     * Long Press action, a value_map's entry and a matrix row's own route are
+     * all reachable and all theirs; an action written where no press runs it
+     * is not (`macrosRun`). Nothing under `show` is walked: a label bound to a
+     * macro's progress is WATCHING it, which is not the same as having started it.
      */
     _controlMacros(elementId) {
         // Any copy on screen: each is drawn from the one definition.
         const def = elementId ? this._host.controlsOf(elementId)[0]?.elementDef : null;
-        return def ? macrosReachableFrom([def.bindings?.do, def.matrix_config]) : [];
+        return def ? [...macrosRun(def)] : [];
     }
 
     _claim(macroId) {

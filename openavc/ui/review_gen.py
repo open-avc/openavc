@@ -16,17 +16,19 @@ warning about a binding that works, or silence about one that does nothing.
 It also carries the table of where a control holds actions
 (``core/ui_events.py``: ``DISPATCHED_INTERACTIONS``, ``PRESS_HELD_ACTIONS``,
 ``DESTINATION_ROUTE``, ``VALUE_MAP_ENTRIES``), which the Builder's walk of a
-control's actions (``bindingActions.ts`` ``actionSlots``) reads.
+control's actions (``bindingActions.ts`` ``actionSlots``) reads, and writes
+the same table on its own for the panel
+(``openavc/web/panel/modules/action_slots.gen.js``), whose walk
+(``modules/action_slots.js``) the macro runs' claims and busy mark read.
 
 Run:  python -m openavc.ui.review_gen
-A test compares the committed file against a fresh render, so editing the
-tables without regenerating (or hand-editing the artifact) fails CI.
+A test compares each committed file against a fresh render, so editing the
+tables without regenerating (or hand-editing an artifact) fails CI.
 """
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from openavc.ui.page_references import NAVIGATION_SENTINELS
 from openavc.ui.matrix_model import PANEL_WRITABLE_PREFIXES
@@ -47,8 +49,13 @@ from openavc.core.ui_events import (
     PRESS_HELD_ACTIONS,
     VALUE_MAP_ENTRIES,
 )
+from openavc.utils.generated import write_artifacts
 
 ARTIFACT = "openavc/web/programmer/src/api/uiBindingReach.gen.ts"
+PANEL_ARTIFACT = "openavc/web/panel/modules/action_slots.gen.js"
+
+#: The committed files.
+ARTIFACTS = (ARTIFACT, PANEL_ARTIFACT)
 
 BANNER = """\
 // GENERATED FILE - DO NOT EDIT.
@@ -184,7 +191,40 @@ export const VALUE_MAP_ENTRIES = %(value_map_entries)s;
 """
 
 
-def render() -> str:
+PANEL_SLOTS = """\
+// GENERATED FILE - DO NOT EDIT.
+// Rendered from where a control holds actions (openavc/core/ui_events.py).
+// Regenerate with:  python -m openavc.ui.review_gen
+// A test compares this file against a fresh render, so hand edits fail CI.
+//
+// The interactions the server runs a `do` list for, in the order the walk
+// hands their lists out; the fields a press action holds an action in, each
+// with the interaction that runs it; the field a matrix destination's own
+// route is written in; and the field a value_map's entries are. The panel's
+// walk of a control's actions (modules/action_slots.js) reads them.
+
+export const DISPATCHED_INTERACTIONS = %(interactions)s;
+export const PRESS_HELD_ACTIONS = %(held)s;
+export const DESTINATION_ROUTE = %(destination_route)s;
+export const VALUE_MAP_ENTRIES = %(value_map_entries)s;
+"""
+
+
+def _slot_table() -> dict[str, str]:
+    """Where a control holds actions, written for either file."""
+    return {
+        "interactions": json.dumps(list(DISPATCHED_INTERACTIONS), ensure_ascii=False),
+        "held": json.dumps(PRESS_HELD_ACTIONS, ensure_ascii=False),
+        "destination_route": json.dumps(DESTINATION_ROUTE),
+        "value_map_entries": json.dumps(VALUE_MAP_ENTRIES),
+    }
+
+
+def render(artifact: str = ARTIFACT) -> str:
+    """One committed file: the Builder's tables, or the panel's slot table."""
+    if artifact == PANEL_ARTIFACT:
+        return PANEL_SLOTS % _slot_table()
+    assert artifact == ARTIFACT, artifact
     honored = json.dumps(
         {name: sorted(slots) for name, slots in HONORED_SHOW_SLOTS.items()},
         indent=2,
@@ -206,20 +246,12 @@ def render() -> str:
         "sentinels": json.dumps(sorted(NAVIGATION_SENTINELS), ensure_ascii=False),
         "actions": json.dumps(sorted(DISPATCHED_ACTIONS), ensure_ascii=False),
         "macro_only": json.dumps(sorted(MACRO_ONLY_ACTIONS), ensure_ascii=False),
-        "interactions": json.dumps(list(DISPATCHED_INTERACTIONS), ensure_ascii=False),
-        "held": json.dumps(PRESS_HELD_ACTIONS, ensure_ascii=False),
-        "destination_route": json.dumps(DESTINATION_ROUTE),
-        "value_map_entries": json.dumps(VALUE_MAP_ENTRIES),
+        **_slot_table(),
     }
 
 
 def main() -> int:
-    repo_root = Path(__file__).resolve().parents[2]
-    path = repo_root / ARTIFACT
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(), encoding="utf-8", newline="\n")
-    print(f"wrote {ARTIFACT}")
-    return 0
+    return write_artifacts(ARTIFACTS, render)
 
 
 if __name__ == "__main__":

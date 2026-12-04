@@ -11604,6 +11604,9 @@ Object.assign(tests, {
             m.frame({ type: 'macro.step_error', macro_id: 'm1', message: 'Still reported' });
             m.frame({ type: 'macro.completed', macro_id: 'm1' });
             m.frame({ type: 'macro.step_error', macro_id: 'm1', message: 'Claim gone' });
+            // None of these runs from a press of it (a hold list on a tap, an
+            // Off action on a release, a map with no value_map action, a route
+            // on a control that is no matrix), so none is claimed or said.
             for (const id of ['m2', 'm3', '4', 'm6']) m.frame({ type: 'macro.step_error', macro_id: id, message: `From ${id}` });
             m.frame({ type: 'macro.step_error', macro_id: 'm5', message: 'Only watched' });
             m.frame({ type: 'macro.step_error', macro_id: '', message: 'Empty id' });

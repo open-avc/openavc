@@ -15,6 +15,11 @@
  * and binding reach come from the page review (pageReview.ts), so Validate
  * and the AI write path reach the same verdict about the same page.
  *
+ * The actions a control's checks read are the ones a press can run, where the
+ * press itself finds them (`actionsInPlace` in bindingActions.ts, the server's
+ * walk), so an action written where nothing runs it is not asked about;
+ * tests/test_ui_action_slots.py holds Validate to the server's walk.
+ *
  * The AI door's counterpart is openavc/ui/page_references.py, which asks most
  * of the same questions of a page's controls in its own sentences, and one
  * this cannot (a value_map against a select's options); the two are not
@@ -36,17 +41,17 @@ import type {
 } from "../../api/types";
 import { blockConditions, readsNoValue, referencedKey, type BlockCondition } from "../../api/conditionEval";
 import type { MissingPage, PageIssue } from "../../api/pageIssues";
+import { DESTINATION_ROUTE, VALUE_MAP_ENTRIES } from "../../api/uiBindingReach.gen";
 import {
-  ACTION_SLOTS,
   REFERENCE_NOUNS,
   actionsCommandDevice,
+  actionsInPlace,
   bindingRefIds,
   brokenReference,
-  nestedActions,
   pageExists,
   placedSteps,
-  rowRoutes,
   slotActions,
+  type ActionSlot,
   type BindingRefIds,
   type BrokenReference,
 } from "./bindingActions";
@@ -214,18 +219,29 @@ function grantIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   return issues;
 }
 
-/** What Validate calls the place an action carries another one under. */
-const NESTED_SAID: Record<ReturnType<typeof nestedActions>[number][0], string> = {
+/** What Validate calls each field a press action holds another action in
+ *  (`PRESS_HELD_ACTIONS`). */
+const HELD_ACTION_SAID: Record<string, string> = {
   off_action: "Off Action",
   hold_action: "Long Press Action",
 };
 
+/** Where an action sits, as Validate words it after the control: the
+ *  interaction it runs on, then each place inside the action holding it (a
+ *  value_map's option by its value, an Off Action, a Long Press Action), or a
+ *  matrix row's own route by the row's name. */
+function placeSaid(slot: ActionSlot): string {
+  if (slot.kind === "do") return ` > ${slot.interaction}`;
+  if (slot.kind === DESTINATION_ROUTE) return ` > route for "${matrixEntryName(slot.destination ?? { value: "" })}"`;
+  const holder = slot.heldBy ? placeSaid(slot.heldBy[0]) : "";
+  return slot.kind === VALUE_MAP_ENTRIES ? `${holder} > "${slot.key}"` : `${holder} > ${HELD_ACTION_SAID[slot.kind]}`;
+}
+
 /**
- * One action, the value_map options under it and the actions it carries (a
- * toggle's off action, a long press's action): what it names that is not
- * there, then what the platform said about it. Reads one action per option, as
- * the runtime runs it; the binding card's checks read a list option as well
- * (`valueMapActions` in bindingActions.ts).
+ * One action: what it names that is not there, then what the platform said
+ * about it. A value_map's option is read as one action, as the runtime runs
+ * it; the binding card's checks read a list option as well (`valueMapActions`
+ * in bindingActions.ts).
  */
 function actionIssuesAt(a: Record<string, unknown>, where: string, refs: ProjectRefs): ControlIssue[] {
   const broken = brokenReference(a, refs);
@@ -236,33 +252,15 @@ function actionIssuesAt(a: Record<string, unknown>, where: string, refs: Project
   // The sentence is the platform's, so this warning and the refusal on the
   // wall are the same words.
   for (const message of refs.commandIssues?.get(a) ?? []) issues.push({ severity: "error", message, where });
-  return [...issues, ...carriedIssues(a, where, refs)];
+  return issues;
 }
 
-/** What the actions an action runs in its turn name: a value_map's options,
- *  then its Off Action and Long Press Action. */
-function carriedIssues(a: Record<string, unknown>, where: string, refs: ProjectRefs): ControlIssue[] {
-  const options = a.action === "value_map" && isPlainObject(a.map) ? Object.entries(a.map) : [];
-  return [
-    ...options.flatMap(([option, mapped]) => (
-      isPlainObject(mapped) ? actionIssuesAt(mapped, `${where} > "${option}"`, refs) : []
-    )),
-    ...nestedActions(a).flatMap(([field, nested]) => actionIssuesAt(nested, `${where} > ${NESTED_SAID[field]}`, refs)),
-  ];
-}
-
-/** Every action in every interaction, the slots in their own order (an
- *  interaction written as one object rather than a list is read the same),
- *  then each matrix row's own route. */
+/** Every action a press of the control can run, where the press itself finds
+ *  it (`actionsInPlace`): each `do` list in the walk's order, each action
+ *  followed by the actions it holds, then each matrix row's own route. An
+ *  action written where nothing runs it is not asked about. */
 function actionIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
-  const doMap = doMapOf(el);
-  const slots = ACTION_SLOTS.flatMap((slot) =>
-    slotActions(doMap, slot).flatMap((a) => actionIssuesAt(a, ` > ${slot}`, refs)),
-  );
-  const rows = rowRoutes(el).flatMap(([row, route]) =>
-    route.flatMap((a) => actionIssuesAt(a, ` > route for "${matrixEntryName(row)}"`, refs)),
-  );
-  return [...slots, ...rows];
+  return actionsInPlace(el).flatMap(([slot, , action]) => actionIssuesAt(action, placeSaid(slot), refs));
 }
 
 /** The value and the appearance read a device that is not in the project. */
@@ -360,12 +358,11 @@ function conditionValueIssues(
 /** The types a touch is meant to do something on. */
 const INTERACTIVE_TYPES = ["button", "slider", "fader", "select", "text_input", "keypad", "matrix", "list"];
 
-/** An interactive control with no action and no two-way value does nothing
- *  when touched. */
+/** An interactive control with no action anywhere a touch runs one (a matrix
+ *  row's own route among them) and no two-way value does nothing when touched. */
 function noActionIssues(el: UIElement): ControlIssue[] {
   if (!INTERACTIVE_TYPES.includes(el.type)) return [];
-  const doMap = doMapOf(el);
-  const acts = ACTION_SLOTS.some((slot) => slotActions(doMap, slot).length > 0);
+  const acts = actionsInPlace(el).length > 0;
   const writesBack = !!shownBinding(el, "value")?.write_back;
   return acts || writesBack ? [] : [{ severity: "warning", message: "Interactive element has no action" }];
 }
