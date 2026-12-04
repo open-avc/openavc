@@ -160,6 +160,7 @@ SCENARIOS = [
     "two_redraws_in_one_go_keep_the_frame",
     "a_redraw_moves_the_view_without_a_new_frame",
     "a_redraw_with_another_address_or_permission_loads_anew",
+    "a_master_keeps_its_page_across_a_page_move_that_draws_it",
     "leaving_the_page_keeps_nothing",
     "a_redraw_loads_anew_where_the_browser_cannot_move_a_frame",
 ]

@@ -628,6 +628,24 @@ check("a_redraw_with_another_address_or_permission_loads_anew", () => withMoveBe
   assert(!first.isConnected && !second.isConnected, "a frame nobody took back is still in the document");
 }));
 
+check("a_master_keeps_its_page_across_a_page_move_that_draws_it", () => withMoveBefore(async () => {
+  const app = panel([{ id: "lbl", type: "label", text: "x" }], {
+    pages: [page("plain", [{ id: "lbl2", type: "label", text: "y" }])],
+  });
+  app.uiDef.master_elements = [{ ...web(), id: "cam_master", pages: "*", placement: { x: 0, y: 0, w: 20, h: 20 } }];
+  app.renderCurrentPage({ inPlace: true });
+  await tick();
+  const first = frame("cam_master");
+  assert(first, "the master drew no frame");
+  app.handleMessage({ type: "ui.navigate", page_id: "plain" });
+  await tick();
+  assert(frame("cam_master") === first && first.isConnected, "a page move loaded the master's page anew");
+  app.uiDef.master_elements[0].pages = ["plain"];
+  app.handleMessage({ type: "ui.navigate", page_id: "main" });
+  await tick();
+  assert(!first.isConnected, "the master's frame outlived a move to a page that does not draw it");
+}));
+
 check("leaving_the_page_keeps_nothing", () => withMoveBefore(async () => {
   const app = panel([web()], { pages: [page("plain", [{ id: "lbl", type: "label", text: "x" }])] });
   const first = frame();

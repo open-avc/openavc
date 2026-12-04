@@ -55,7 +55,7 @@ import {
     masterOrientation, masterPlacement, placeElement, selectLayout, viewportOrientation,
 } from './modules/layout.js';
 import {
-    BACK, DISMISS, closeOverlayFrame, drawOverlayFrame, isCustomPage, isSubpage, masterDrawsOn, opensOver,
+    BACK, DISMISS, closeOverlayFrame, drawOverlayFrame, drawnAgainOn, isCustomPage, isSubpage, masterDrawsOn, opensOver,
     pageBehind, pageDrawsNothing, pageOnCanvas, pageOpening, pageRunsAuthorMarkup, rememberPage, showsOpening,
 } from './modules/pages.js';
 import {
@@ -177,8 +177,10 @@ class PanelApp {
         // The page draw under way, if any, and whether another was asked for
         // while it ran (renderCurrentPage).
         this._pageDraw = null;
-        // Whether what is on screen is ending only to be drawn again (_clearScreen).
+        // Whether what is on screen is ending only to be drawn again, and the
+        // page drawn next while it ends (_clearScreen).
         this._redrawing = false;
+        this._nextPageId = null;
         // Whether what a control shows can be believed and whether a press on
         // it can land, and Preview's copy of what each press reaches
         // (modules/availability.js).
@@ -1333,13 +1335,16 @@ class PanelApp {
     /** What is on screen ends, whatever is drawn next (`nextPageId`, if any): every overlay, the page (going with `motion`), a matrix's drag line and chooser. */
     _clearScreen(motion, nextPageId = null) {
         // Drawing the page that is already on screen: what can outlast its
-        // draw (the page in a Web Page element) is kept for the next one.
+        // draw (the page in a Web Page element) is kept for the next one, as
+        // is a master's that the next page draws too (`drawnAgainOn`).
         this._redrawing = nextPageId !== null && nextPageId === this._surfaces.page.pageId;
+        this._nextPageId = nextPageId;
         try {
             this.dismissAllOverlays();
             this._leavePage(motion, nextPageId);
         } finally {
             this._redrawing = false;
+            this._nextPageId = null;
         }
         clearMatrixOverlays();
     }
@@ -2432,7 +2437,7 @@ class PanelApp {
     // --- Web Page: a page from another address, in a frame with no bridge (modules/web.js) ---
 
     renderWebElement(element) {
-        const el = drawWebPage(this._webHost(), element);
+        const el = drawWebPage(this._webHost(element), element);
         if (element.bindings?.show?.value) {
             this.bindings.push({
                 type: 'web_url',
@@ -2451,7 +2456,7 @@ class PanelApp {
 
     /** What a Web Page element asks of the panel (modules/web.js), read when
      *  it asks, and the surface it is drawn on, which ends it. */
-    _webHost() {
+    _webHost(element) {
         const app = this;
         const surface = this._surfaces.drawing;
         return {
@@ -2460,7 +2465,7 @@ class PanelApp {
             pageAddress: () => location.href,
             themedStyle: (type, style) => app.theme.styleFor(type, style),
             watch: (iframe) => app._webWatch.watch(iframe),
-            redrawing: () => app._redrawing === true,
+            redrawing: () => app._redrawing === true || drawnAgainOn(app.uiDef, element, app._nextPageId),
         };
     }
 

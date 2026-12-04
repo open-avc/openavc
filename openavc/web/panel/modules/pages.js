@@ -169,6 +169,18 @@ export function masterDrawsOn(master, page) {
         && (master.pages === undefined || namesPage(master, page));
 }
 
+/**
+ * Whether `master`, one of `ui`'s master elements, is drawn on the page
+ * `nextId` too: asked while the page on screen ends for that one, so what
+ * the master shows can outlast the move.
+ */
+export function drawnAgainOn(ui, master, nextId) {
+    if (nextId == null) return false;
+    if (!(ui?.master_elements || []).includes(master)) return false;
+    const next = (ui.pages || []).find((page) => page.id === nextId);
+    return !!next && masterDrawsOn(master, next);
+}
+
 /** A page that is the author's own markup filling the screen. */
 export function isCustomPage(page) {
     return !!page && page.render_mode === 'custom' && !!page.custom_file;
