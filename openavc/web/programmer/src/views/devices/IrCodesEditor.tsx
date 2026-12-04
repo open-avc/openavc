@@ -16,76 +16,28 @@ import {
 import { useProjectStore, syncDeviceConfig } from "../../store/projectStore";
 import * as api from "../../api/restClient";
 import { IrLearnSession, type IrLearnMode } from "../../api/irLearn";
+import { IR_REPEAT_MAX, IR_REPEAT_MIN } from "../../api/types.gen";
 import { IrDbSearch } from "./IrDbSearch";
 import { parseApiError } from "../../api/errors";
+import {
+  type IrRow,
+  buildIrCodes,
+  irRowsFromServer,
+  needsCode,
+  newIrRow,
+  repeatProblem,
+} from "./irCodeRows";
 
 // An IR device's code-set is a map name -> {label, pronto, repeat} stored in
 // device.config.ir_codes. Each code becomes a device command that emits through
 // the bound bridge's IR port. This editor is the parallel of the inline-protocol
-// Commands & Responses editor: it reads/writes device.config, gated on
-// driver_info.ir_codes === true.
-
-type IrRow = {
-  key: string;
-  name: string;
-  label: string;
-  pronto: string;
-  repeat: number;
-};
+// Commands & Responses editor: the server reads the codes (irCodeRows.ts says
+// how they are written back), and the editor mounts on driver_info.ir_codes.
 
 type Capture = { key: string; pronto: string; name: string };
 
-let _keySeq = 0;
-const nextKey = () => `ir${++_keySeq}`;
-
-function slugify(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 48) || "code"
-  );
-}
-
-function parseIrCodes(raw: unknown): IrRow[] {
-  if (!raw || typeof raw !== "object") return [];
-  const out: IrRow[] = [];
-  for (const [name, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!val || typeof val !== "object") continue;
-    const v = val as Record<string, unknown>;
-    out.push({
-      key: nextKey(),
-      name,
-      label: typeof v.label === "string" ? v.label : name,
-      pronto: typeof v.pronto === "string" ? v.pronto : "",
-      repeat: Number.isFinite(Number(v.repeat)) ? Math.max(1, Number(v.repeat)) : 1,
-    });
-  }
-  return out;
-}
-
-function buildIrCodes(rows: IrRow[]): Record<string, unknown> {
-  const map: Record<string, unknown> = {};
-  const used = new Set<string>();
-  for (const r of rows) {
-    if (!r.pronto.trim()) continue;
-    let name = slugify(r.name || r.label);
-    if (used.has(name)) {
-      let n = 2;
-      while (used.has(`${name}_${n}`)) n++;
-      name = `${name}_${n}`;
-    }
-    used.add(name);
-    map[name] = {
-      label: r.label || r.name,
-      pronto: r.pronto.trim(),
-      repeat: Math.max(1, r.repeat || 1),
-    };
-  }
-  return map;
-}
+let _captureSeq = 0;
+const nextCaptureKey = () => `capture${++_captureSeq}`;
 
 // ── styles (match InlineProtocolEditor conventions) ──────────────────────────
 const inputStyle: React.CSSProperties = {
@@ -118,6 +70,26 @@ const card: React.CSSProperties = {
   padding: "var(--space-md)",
   marginBottom: "var(--space-md)",
 };
+
+/** What the form and the server say of a code, under its row: a repeat the
+ *  rule does not take, then the server's reasons for the code as saved (a
+ *  code with nothing to send is marked in its Code cell instead). */
+function IrRowNotes({ row }: { row: IrRow }) {
+  const repeat = repeatProblem(row.repeat);
+  const said = row.edited || needsCode(row) ? [] : row.problems;
+  const lines = [...(repeat ? [repeat] : []), ...said];
+  if (lines.length === 0) return null;
+  return (
+    <div
+      data-testid="ir-code-notes"
+      style={{ marginTop: "var(--space-xs)", fontSize: 11, color: "var(--color-warning, #d69e2e)" }}
+    >
+      {lines.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    </div>
+  );
+}
 
 function prontoPreview(pronto: string): string {
   const t = pronto.trim();
@@ -153,6 +125,7 @@ export function IrCodesEditor({
   const canBridge = Boolean(bridgeId && bridgePort);
 
   const [rows, setRows] = useState<IrRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -178,12 +151,27 @@ export function IrCodesEditor({
   const [captures, setCaptures] = useState<Capture[]>([]);
   const sessionRef = useRef<IrLearnSession | null>(null);
 
+  /** The codes the server reads from `config` (the device's settings as the
+   *  project holds them here), in place of the editor's. */
+  const loadRows = useCallback(
+    async (config: Record<string, unknown>) => {
+      try {
+        const read = await api.readOwnProtocol(deviceId, config);
+        setRows(irRowsFromServer(read.ir_codes ?? []));
+        setLoadError(null);
+      } catch (e) {
+        setLoadError(parseApiError(e));
+      }
+    },
+    [deviceId],
+  );
+
   // (Re)load rows from the saved config. A device switch always resets. For the
   // SAME device it also ADOPTS saved codes that arrive later — a project that
   // hydrates after this editor mounts used to leave it stuck empty (the load
   // keyed on deviceId alone). Adoption is gated on a pristine editor (no unsaved
   // edits, not freshly saved) so a late store update never clobbers in-progress
-  // work; the codes-JSON ref keeps a churny store from re-parsing (and remounting
+  // work; the codes-JSON ref keeps a churny store from re-reading (and remounting
   // the row inputs) when the actual codes haven't changed.
   const loadedDeviceRef = useRef<string | null>(null);
   const loadedCodesRef = useRef<string>("");
@@ -194,7 +182,8 @@ export function IrCodesEditor({
     loadedDeviceRef.current = deviceId;
     loadedCodesRef.current = codesJson;
     if (deviceChanged) {
-      setRows(parseIrCodes(savedConfig.ir_codes));
+      setRows([]);
+      void loadRows(savedConfig);
       setDirty(false);
       setSaved(false);
       setSaveError(null);
@@ -204,7 +193,7 @@ export function IrCodesEditor({
       return;
     }
     if (codesChanged && !dirty && !saved) {
-      setRows(parseIrCodes(savedConfig.ir_codes));
+      void loadRows(savedConfig);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceId, savedConfig, dirty, saved]);
@@ -224,15 +213,12 @@ export function IrCodesEditor({
   };
 
   const setRow = (key: string, patch: Partial<IrRow>) => {
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, edited: true } : r)));
     markDirty();
   };
 
   const addRow = () => {
-    setRows((rs) => [
-      ...rs,
-      { key: nextKey(), name: "", label: "", pronto: "", repeat: 1 },
-    ]);
+    setRows((rs) => [...rs, newIrRow()]);
     markDirty();
   };
 
@@ -254,16 +240,16 @@ export function IrCodesEditor({
   };
 
   // Rows that carry an identity (a name/label the user typed) but no captured
-  // code. buildIrCodes drops these on save, so persisting silently would lose
-  // the row while the editor still reads "Saved" — block the save and point at
-  // them instead. A blank placeholder row (nothing typed yet) is not flagged.
+  // code, which the device cannot use: block the save and point at them. A
+  // blank placeholder row (nothing typed yet) is not flagged; saving leaves it
+  // out.
   const incompleteKeys = useMemo(
-    () =>
-      new Set(
-        rows
-          .filter((r) => (r.label || r.name).trim() && !r.pronto.trim())
-          .map((r) => r.key),
-      ),
+    () => new Set(rows.filter(needsCode).map((r) => r.key)),
+    [rows],
+  );
+  // Rows whose repeat the rule does not take (a whole number in the range).
+  const badRepeatKeys = useMemo(
+    () => new Set(rows.filter((r) => repeatProblem(r.repeat)).map((r) => r.key)),
     [rows],
   );
 
@@ -277,15 +263,24 @@ export function IrCodesEditor({
       );
       return;
     }
+    if (badRepeatKeys.size > 0) {
+      setSaved(false);
+      setSaveError(
+        `A repeat is a whole number from ${IR_REPEAT_MIN} to ${IR_REPEAT_MAX}. ` +
+          `Correct the marked ${badRepeatKeys.size === 1 ? "code" : "codes"}.`,
+      );
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
-      const map = buildIrCodes(rows);
-      const newConfig = { ...savedConfig, ir_codes: map };
+      const newConfig = { ...savedConfig, ir_codes: buildIrCodes(rows).codes };
       await api.updateDevice(deviceId, { config: newConfig });
       // The endpoint persisted + bumped the revision — re-sync the store
       // (fresh ETag when clean, mirror when unsaved edits are in flight).
       await syncDeviceConfig(deviceId, newConfig);
+      // The codes as saved, with what the server says of each.
+      await loadRows(newConfig);
       setDirty(false);
       setSaved(true);
       onSaved();
@@ -341,7 +336,7 @@ export function IrCodesEditor({
 
   // ── test emit (fires through the bound bridge, saved or not) ────────────────
   const testCode = async (rowKey: string, pronto: string, repeat: number) => {
-    if (!canBridge || !pronto.trim()) return;
+    if (!canBridge || !pronto.trim() || repeatProblem(String(repeat))) return;
     setTestStatus((s) => ({ ...s, [rowKey]: "sending" }));
     try {
       await api.irEmit(bridgeId, { port: bridgePort, pronto: pronto.trim(), repeat });
@@ -381,7 +376,7 @@ export function IrCodesEditor({
           } else {
             setCaptures((c) => [
               ...c,
-              { key: nextKey(), pronto, name: "" },
+              { key: nextCaptureKey(), pronto, name: "" },
             ]);
           }
         },
@@ -411,24 +406,12 @@ export function IrCodesEditor({
 
   // ── database search ──────────────────────────────────────────────────────
   const addFromSearch = (label: string, pronto: string) => {
-    setRows((rs) => [
-      ...rs,
-      { key: nextKey(), name: label, label, pronto, repeat: 1 },
-    ]);
+    setRows((rs) => [...rs, newIrRow({ label, pronto })]);
     markDirty();
   };
 
   const addCaptureAsRow = (cap: Capture) => {
-    setRows((rs) => [
-      ...rs,
-      {
-        key: nextKey(),
-        name: cap.name || "",
-        label: cap.name || "",
-        pronto: cap.pronto,
-        repeat: 1,
-      },
-    ]);
+    setRows((rs) => [...rs, newIrRow({ label: cap.name || "", pronto: cap.pronto })]);
     setCaptures((c) => c.filter((x) => x.key !== cap.key));
     markDirty();
   };
@@ -445,7 +428,7 @@ export function IrCodesEditor({
       >
         <h3 style={{ margin: 0, fontSize: "var(--font-size-md)" }}>IR Codes</h3>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
-          {saveError && (
+          {(saveError || loadError) && (
             <span
               style={{
                 color: "var(--color-danger)",
@@ -455,7 +438,7 @@ export function IrCodesEditor({
                 gap: 4,
               }}
             >
-              <AlertCircle size={14} /> {saveError}
+              <AlertCircle size={14} /> {saveError || loadError}
             </span>
           )}
           {saved && !dirty && (
@@ -643,7 +626,7 @@ export function IrCodesEditor({
             <div
               key={r.key}
               style={
-                incompleteKeys.has(r.key)
+                incompleteKeys.has(r.key) || badRepeatKeys.has(r.key)
                   ? { ...card, border: "1px solid var(--color-warning, #d69e2e)" }
                   : card
               }
@@ -653,20 +636,23 @@ export function IrCodesEditor({
                   <div style={cellLabel}>Name</div>
                   <input
                     style={inputStyle}
-                    value={r.label || r.name}
+                    value={r.label}
                     placeholder="Power On"
-                    onChange={(e) => setRow(r.key, { label: e.target.value, name: e.target.value })}
+                    onChange={(e) => setRow(r.key, { label: e.target.value })}
                   />
                 </div>
                 <div style={{ flex: "0 0 90px" }}>
                   <div style={cellLabel}>Repeat</div>
                   <input
                     type="number"
-                    min={1}
-                    max={50}
+                    min={IR_REPEAT_MIN}
+                    max={IR_REPEAT_MAX}
+                    step={1}
+                    aria-label="Repeat"
+                    aria-invalid={badRepeatKeys.has(r.key)}
                     style={inputStyle}
                     value={r.repeat}
-                    onChange={(e) => setRow(r.key, { repeat: Math.max(1, Number(e.target.value) || 1) })}
+                    onChange={(e) => setRow(r.key, { repeat: e.target.value })}
                   />
                 </div>
                 <div style={{ flex: "2 1 220px" }}>
@@ -727,9 +713,9 @@ export function IrCodesEditor({
                 <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 4, paddingTop: 16 }}>
                   <div style={{ display: "flex", gap: 4 }}>
                     <button
-                      style={{ ...iconBtn, opacity: canBridge && connected && r.pronto ? 1 : 0.5 }}
-                      onClick={() => testCode(r.key, r.pronto, r.repeat)}
-                      disabled={!canBridge || !connected || !r.pronto}
+                      style={{ ...iconBtn, opacity: canBridge && connected && r.pronto && !badRepeatKeys.has(r.key) ? 1 : 0.5 }}
+                      onClick={() => testCode(r.key, r.pronto, Number(r.repeat))}
+                      disabled={!canBridge || !connected || !r.pronto || badRepeatKeys.has(r.key)}
                       title="Fire this code through the bridge now"
                     >
                       <Zap size={14} /> Test
@@ -767,6 +753,7 @@ export function IrCodesEditor({
                   </div>
                 </div>
               </div>
+              <IrRowNotes row={r} />
             </div>
           ))}
         </div>

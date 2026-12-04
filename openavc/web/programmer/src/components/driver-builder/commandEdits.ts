@@ -35,6 +35,10 @@ function seed(transport: string | undefined): DriverCommandDef {
   if (transport === "osc") {
     return { label: "New Command", send: "", address: "/", args: [], params: {} };
   }
+  if (transport === "bridge") {
+    // No connection of its own: a command sends an IR code.
+    return { label: "New Command", ir: { pronto: "" }, params: {} };
+  }
   return { label: "New Command", send: "", params: {} };
 }
 

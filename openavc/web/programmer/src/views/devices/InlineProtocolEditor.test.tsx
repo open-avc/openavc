@@ -44,6 +44,7 @@ const ROWS: OwnProtocolRows = {
   }],
   responses: [{ key: 0, written: CONFIG.responses[0], form: null, fields: {}, kept: CONFIG.responses[0], problems: [] }],
   state_variables: [],
+  ir_codes: [],
   problems: [],
 };
 

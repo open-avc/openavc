@@ -645,18 +645,6 @@ export function validateDriver(
     }
   }
 
-  // An IR code-set device emits through a bridge's IR port. The platform
-  // accepts any transport; the pairing is advice the field doc gives.
-  if (draft.ir_codes === true && draft.transport !== "bridge") {
-    issues.push({
-      severity: "warning",
-      section: "general",
-      field: "ir_codes",
-      message:
-        "An IR code-set device emits through an IR bridge port and has no address of its own. Set the transport to Bridge so it's added from a bridge's IR port.",
-    });
-  }
-
   // Link URLs and the web_ui template are filled from the running driver's
   // config ({host}, {port} and declared config fields among it; actions.py
   // _substitute_url); an unknown token is left verbatim in the opened URL.

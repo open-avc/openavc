@@ -1,17 +1,21 @@
 /** How a command is sent, as its card in the Driver Builder edits it: the form
  *  for the driver's transport (a line of the device's protocol, an OSC
- *  message, an HTTP request) or, on any transport, a UDP datagram beside it.
+ *  message, an HTTP request, or on the bridge transport an IR code) or, on any
+ *  transport, a UDP datagram beside it.
  *
- *  The card picks the form by the driver's transport and the udp block, where
- *  the runtime picks by the command's own fields (an address is OSC, a path or
- *  method HTTP), as `commandRoute` in validateDriver.ts does. Ticking Send over
- *  UDP swaps the form rather than adding to it, because the runtime takes a
- *  udp block before it looks at the other shapes. */
+ *  The card picks the form by the driver's transport and the ir and udp
+ *  blocks, where the runtime picks by the command's own fields (an address is
+ *  OSC, a path or method HTTP), as `commandRoute` in validateDriver.ts does.
+ *  Ticking Send over UDP swaps the form rather than adding to it, because the
+ *  runtime takes a udp block before it looks at the other shapes; it takes an
+ *  ir block before that. A driver on the bridge transport has no connection of
+ *  its own, so its commands send an IR code (or a datagram). */
 
 import type { DriverCommandDef, DriverDefinition } from "../../api/types";
 import { type CommandUpdate } from "./commandEdits";
 import { FIELD_HINT, FIELD_LABEL, FlagField } from "./commandFieldParts";
 import { HttpCommandFields } from "./HttpCommandFields";
+import { IrSendFields } from "./IrSendFields";
 import { OscArgsEditor } from "./OscArgsEditor";
 import { UdpSendFields } from "./UdpSendFields";
 import { oscArgsAsText } from "./fieldText";
@@ -96,6 +100,9 @@ export function CommandSendFields({
   draft: DriverDefinition;
   onUpdate: CommandUpdate;
 }) {
+  if (cmd.ir || (draft.transport === "bridge" && !cmd.udp)) {
+    return <IrSendFields ir={cmd.ir} onChange={(ir) => onUpdate({ ir })} />;
+  }
   if (cmd.udp) {
     return <UdpSendFields udp={cmd.udp} draft={draft} onChange={(udp) => onUpdate({ udp })} />;
   }
@@ -111,11 +118,14 @@ export function CommandSendFields({
 }
 
 /** What ticking Send over UDP writes: a udp block in place of every other way
- *  of sending, the command's params kept; unticking puts a send string back. */
-function sendOverUdp(on: boolean): Partial<DriverCommandDef> {
-  if (!on) return { udp: undefined, send: "" };
+ *  of sending, the command's params kept; unticking puts back what the
+ *  driver's transport sends (an IR code on the bridge transport, else a send
+ *  string). */
+function sendOverUdp(on: boolean, transport: string | undefined): Partial<DriverCommandDef> {
+  if (!on) return transport === "bridge" ? { udp: undefined, ir: { pronto: "" } } : { udp: undefined, send: "" };
   return {
     udp: { payload: "" },
+    ir: undefined,
     send: undefined,
     method: undefined,
     path: undefined,
@@ -126,11 +136,19 @@ function sendOverUdp(on: boolean): Partial<DriverCommandDef> {
 }
 
 /** The Send over UDP box. */
-export function UdpToggle({ on, onUpdate }: { on: boolean; onUpdate: CommandUpdate }) {
+export function UdpToggle({
+  on,
+  transport,
+  onUpdate,
+}: {
+  on: boolean;
+  transport: string | undefined;
+  onUpdate: CommandUpdate;
+}) {
   return (
     <FlagField
       checked={on}
-      onChange={(checked) => onUpdate(sendOverUdp(checked))}
+      onChange={(checked) => onUpdate(sendOverUdp(checked, transport))}
       title="Send over UDP instead of the device connection"
       style={{ marginBottom: "var(--space-md)" }}
     >

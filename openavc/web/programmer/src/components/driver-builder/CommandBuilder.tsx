@@ -158,7 +158,7 @@ function CommandCard({
     >
       <CommandNaming name={name} cmd={cmd} onUpdate={onUpdate} onRename={onRename} />
       <CommandSendFields cmd={cmd} draft={draft} onUpdate={onUpdate} />
-      <UdpToggle on={!!cmd.udp} onUpdate={onUpdate} />
+      <UdpToggle on={!!cmd.udp} transport={draft.transport} onUpdate={onUpdate} />
       <OfflineFlag
         value={cmd.available_offline}
         onChange={(available_offline) => onUpdate({ available_offline })}
@@ -184,7 +184,7 @@ function CommandCard({
         }
       />
       <CommandSemanticsEditor cmd={cmd} draft={draft} onUpdate={onUpdate} />
-      {!cmd.udp && (
+      {!cmd.udp && !cmd.ir && draft.transport !== "bridge" && (
         <ReadBackField
           commandId={name}
           value={cmd.read_back}
