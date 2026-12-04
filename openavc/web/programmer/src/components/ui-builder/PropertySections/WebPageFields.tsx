@@ -42,7 +42,7 @@ export function WebPageFields({ element, onChange }: FieldProps) {
 /** The page's address, written when the field is left. */
 function UrlField({ element, onChange }: FieldProps) {
   const url = element.url ?? "";
-  const { draft, setDraft, inputProps } = useDraftText(url, (typed) => {
+  const { draft, setDraft, inputProps } = useDraftText(url, element.id, (typed) => {
     const trimmed = typed.trim();
     setDraft(trimmed);
     if (trimmed !== url) onChange({ url: trimmed });

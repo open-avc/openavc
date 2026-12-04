@@ -54,6 +54,26 @@ describe("a Web Page element's URL", () => {
     expect(url.value).toBe("https://camera.local/ui");
   });
 
+  it("typed for one element is never written into the next one selected", () => {
+    // The canvas selects the other element before the field is blurred, and
+    // the panel draws that element's fields in place.
+    const { onChange, row, rerender } = fields({ id: "web_a", url: "https://a.example/" });
+    const url = row("URL");
+    fireEvent.focus(url);
+    fireEvent.change(url, { target: { value: "https://typed.example/" } });
+    const toB = vi.fn<(patch: Patch) => void>();
+    rerender(<WebPageFields element={{ id: "web_b", type: "web", url: "https://b.example/" } as UIElement} onChange={toB} />);
+    expect(url.value).toBe("https://b.example/");
+    fireEvent.blur(url);
+    expect(toB).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    // Typing on is an edit of the element now shown.
+    fireEvent.focus(url);
+    fireEvent.change(url, { target: { value: "https://b2.example/" } });
+    fireEvent.blur(url);
+    expect(toB).toHaveBeenCalledWith({ url: "https://b2.example/" });
+  });
+
   it("writes nothing when it was not changed", () => {
     const { onChange, row } = fields({ url: "https://camera.local/ui" });
     const url = row("URL");

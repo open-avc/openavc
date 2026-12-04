@@ -756,7 +756,7 @@ function ElementIdField({
   id: string;
   onRename?: (newId: string) => void;
 }) {
-  const { setDraft, inputProps } = useDraftText(id, (draft) => {
+  const { setDraft, inputProps } = useDraftText(id, id, (draft) => {
     if (!onRename) return;
     const trimmed = draft.trim();
     if (trimmed === id) return;
