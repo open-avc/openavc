@@ -104,44 +104,54 @@ def ir_code_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]
     """Each IR code a driver file declares that the author's doors refuse,
     as its place and the words said there: a command's ``ir:`` block, then
     each code of ``default_config.ir_codes``."""
-    commands = definition.get("commands")
-    for name, block in commands.items() if isinstance(commands, Mapping) else ():
-        if isinstance(block, Mapping) and isinstance(block.get("ir"), Mapping):
-            yield from _code_problems(f"commands.{name}.ir", block["ir"])
-    defaults = definition.get("default_config")
-    codes = defaults.get("ir_codes") if isinstance(defaults, Mapping) else None
-    for name, code in codes.items() if isinstance(codes, Mapping) else ():
-        if isinstance(code, Mapping):
-            yield from _code_problems(f"default_config.ir_codes.{name}", code)
+    for place, code in _declared_codes(definition):
+        pronto, repeat = code.get("pronto"), code.get("repeat")
+        if isinstance(pronto, str) and not pronto.strip():
+            yield f"{place}.pronto", "is empty; write the code as Pronto hex, or remove it"
+        if repeat is not None and not _whole_in_a_file(repeat):
+            yield f"{place}.repeat", f"must be a whole number from {IR_REPEAT_MIN} to {IR_REPEAT_MAX}, not {_shown(repeat)}"
 
 
-def _code_problems(place: str, code: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
-    pronto = code.get("pronto")
-    if isinstance(pronto, str) and not pronto.strip():
-        yield f"{place}.pronto", "is empty; write the code as Pronto hex, or remove it"
-    repeat = code.get("repeat")
-    number = number_value(repeat)
-    whole = number is not None and number.is_integer() and IR_REPEAT_MIN <= number <= IR_REPEAT_MAX
-    if repeat is not None and not whole:
-        yield f"{place}.repeat", f"must be a whole number from {IR_REPEAT_MIN} to {IR_REPEAT_MAX}, not {_shown(repeat)}"
+def _declared_codes(definition: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """Each IR code a driver file declares as a mapping, with its place."""
+    commands = _mapping(definition.get("commands"))
+    blocks = [(f"commands.{name}.ir", _mapping(block).get("ir")) for name, block in commands.items()]
+    shipped = _mapping(_mapping(definition.get("default_config")).get("ir_codes"))
+    codes = [(f"default_config.ir_codes.{name}", code) for name, code in shipped.items()]
+    return [(place, code) for place, code in blocks + codes if isinstance(code, Mapping)]
+
+
+def _whole_in_a_file(raw: Any) -> bool:
+    """Whether a driver file's repeat is a whole number in the range, written
+    as a number (text is not one in a file)."""
+    number = number_value(raw)
+    return number is not None and number.is_integer() and IR_REPEAT_MIN <= number <= IR_REPEAT_MAX
 
 
 def bridge_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
     """What a driver riding a bridge declares that needs a connection of its
     own (the module's rule), as each place and the words said there."""
     transport = definition.get("transport")
-    traits = transport_traits(transport)
-    if traits is None or traits.line_form is not None:
+    if not _rides_a_bridge(transport):
         return
     rides = f"a driver on the '{transport}' transport has no connection of its own"
-    commands = definition.get("commands")
-    for name, block in commands.items() if isinstance(commands, Mapping) else ():
+    for name, block in _mapping(definition.get("commands")).items():
         form = command_form(block)
         if form in _FORM_WORDS:
             yield f"commands.{name}", f"{rides}, so a command sends an 'ir' code or a 'udp' datagram, not {_FORM_WORDS[form]}"
-    polling = definition.get("polling")
-    if isinstance(polling, Mapping) and polling.get("queries"):
+    if _mapping(definition.get("polling")).get("queries"):
         yield "polling.queries", f"{rides} to poll over; remove the queries"
+
+
+def _rides_a_bridge(transport: Any) -> bool:
+    """Whether ``transport`` is one on which a driver sends no lines of its
+    own (``line_form`` None)."""
+    traits = transport_traits(transport)
+    return traits is not None and traits.line_form is None
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
 
 
 def _shown(raw: Any) -> str:

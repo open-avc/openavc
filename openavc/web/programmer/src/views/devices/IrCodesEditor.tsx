@@ -336,7 +336,8 @@ export function IrCodesEditor({
 
   // ── test emit (fires through the bound bridge, saved or not) ────────────────
   const testCode = async (rowKey: string, pronto: string, repeat: number) => {
-    if (!canBridge || !pronto.trim() || repeatProblem(String(repeat))) return;
+    if (!canBridge || !pronto.trim()) return;
+    if (repeatProblem(String(repeat))) return;
     setTestStatus((s) => ({ ...s, [rowKey]: "sending" }));
     try {
       await api.irEmit(bridgeId, { port: bridgePort, pronto: pronto.trim(), repeat });

@@ -114,22 +114,27 @@ def _scalar_ts(type_name: str, node: dict[str, Any]) -> str:
         item_ts = _mechanical_ts(item) if item else "unknown"
         return f"({item_ts})[]" if "|" in item_ts else f"{item_ts}[]"
     if type_name == "object":
-        fields = node.get("fields")
-        if fields:
-            members = []
-            required = set(node.get("required", ()))
-            for name, sub in fields.items():
-                opt = "" if name in required else "?"
-                members.append(f"{name}{opt}: {_mechanical_ts(sub)}")
-            # Open to keys it does not declare (default_config's fields).
-            if node.get("extra") is True:
-                members.append("[key: string]: unknown")
-            return "{ " + "; ".join(members) + " }"
-        extra = node.get("extra")
-        if isinstance(extra, dict) and extra.get("any") is not True:
-            return f"Record<string, {_mechanical_ts(extra)}>"
-        return "Record<string, unknown>"
+        return _object_ts(node)
     raise ValueError(f"unmapped scalar type: {type_name!r}")
+
+
+def _object_ts(node: dict[str, Any]) -> str:
+    """An object node: its declared fields, open to any other key when its
+    ``extra`` is true (default_config's fields); else a map of its ``extra``."""
+    fields = node.get("fields")
+    if fields:
+        required = set(node.get("required", ()))
+        members = [
+            f"{name}{'' if name in required else '?'}: {_mechanical_ts(sub)}"
+            for name, sub in fields.items()
+        ]
+        if node.get("extra") is True:
+            members.append("[key: string]: unknown")
+        return "{ " + "; ".join(members) + " }"
+    extra = node.get("extra")
+    if isinstance(extra, dict) and extra.get("any") is not True:
+        return f"Record<string, {_mechanical_ts(extra)}>"
+    return "Record<string, unknown>"
 
 
 def _mechanical_ts(node: dict[str, Any]) -> str:

@@ -69,11 +69,10 @@ export function irRowsFromServer(rows: OwnProtocolRow[]): IrRow[] {
 /** What the form says of a repeat typed as `typed`, or null when the rule
  *  takes it: a whole number from IR_REPEAT_MIN to IR_REPEAT_MAX. */
 export function repeatProblem(typed: string): string | null {
-  const n = Number(typed.trim());
-  if (typed.trim() !== "" && Number.isInteger(n) && n >= IR_REPEAT_MIN && n <= IR_REPEAT_MAX) {
-    return null;
-  }
-  return `A repeat is a whole number from ${IR_REPEAT_MIN} to ${IR_REPEAT_MAX}.`;
+  // An empty box is no number (Number("") would read it as 0).
+  const n = Number(typed.trim() || NaN);
+  const whole = Number.isInteger(n) && n >= IR_REPEAT_MIN;
+  return whole && n <= IR_REPEAT_MAX ? null : `A repeat is a whole number from ${IR_REPEAT_MIN} to ${IR_REPEAT_MAX}.`;
 }
 
 /** A code with a name but nothing to send yet, which Save waits on. A blank

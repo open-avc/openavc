@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { OfflineFlag, RestartWindowField, SleepsDeviceField } from "./CommandAwayFields";
 import { CommandConfirmField } from "./CommandConfirmField";
 import { ReadBackField, readBackForm } from "./ReadBackField";
-import { CommandSendFields, UdpToggle } from "./CommandSendFields";
+import { CommandSendFields, UdpToggle, sendsOverConnection } from "./CommandSendFields";
 import { FIELD_HINT, FIELD_LABEL } from "./commandFieldParts";
 import { CommandSemanticsEditor } from "./CommandSemanticsEditor";
 import { ParamEditor } from "./ParamEditor";
@@ -184,7 +184,7 @@ function CommandCard({
         }
       />
       <CommandSemanticsEditor cmd={cmd} draft={draft} onUpdate={onUpdate} />
-      {!cmd.udp && !cmd.ir && draft.transport !== "bridge" && (
+      {sendsOverConnection(cmd, draft.transport) && (
         <ReadBackField
           commandId={name}
           value={cmd.read_back}

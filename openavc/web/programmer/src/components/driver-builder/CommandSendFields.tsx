@@ -90,6 +90,21 @@ function LineSendFields({
   );
 }
 
+/** Whether `cmd` goes out as an IR code: it carries one (the runtime sends
+ *  an ir block first), or it rides a bridge and sends no datagram. */
+export function sendsIrCode(cmd: DriverCommandDef, transport: string | undefined): boolean {
+  if (cmd.ir) return true;
+  if (cmd.udp) return false;
+  return transport === "bridge";
+}
+
+/** Whether `cmd` goes out over the device's own connection: not an IR code,
+ *  not a datagram beside it. Only such a command can be read back. */
+export function sendsOverConnection(cmd: DriverCommandDef, transport: string | undefined): boolean {
+  if (cmd.udp) return false;
+  return !sendsIrCode(cmd, transport);
+}
+
 /** The fields that say how `cmd` goes out, for the form it is sent in. */
 export function CommandSendFields({
   cmd,
@@ -100,7 +115,7 @@ export function CommandSendFields({
   draft: DriverDefinition;
   onUpdate: CommandUpdate;
 }) {
-  if (cmd.ir || (draft.transport === "bridge" && !cmd.udp)) {
+  if (sendsIrCode(cmd, draft.transport)) {
     return <IrSendFields ir={cmd.ir} onChange={(ir) => onUpdate({ ir })} />;
   }
   if (cmd.udp) {
