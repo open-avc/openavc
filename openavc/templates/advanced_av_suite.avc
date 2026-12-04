@@ -89,7 +89,13 @@
             "state": "occupied",
             "type": "boolean"
           }
-        ]
+        ],
+        "state_variables": {
+          "occupied": {
+            "type": "boolean",
+            "label": "Occupied"
+          }
+        }
       },
       "child_entities": {}
     }
