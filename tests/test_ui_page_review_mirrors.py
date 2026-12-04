@@ -48,6 +48,7 @@ from openavc.ui.page_review import (
     TOUCH_MIN_MM,
     TOUCH_PX_PER_INCH,
     TOUCHABLE_TYPES,
+    look_carried,
 )
 from openavc.ui.control_minimums import (
     PORTRAIT_HEIGHT_PX,
@@ -435,11 +436,18 @@ for (const beside of [true, false]) {
     }
 }
 const state = looks.pickLook({ [table.states]: { on: { [words]: 'on words' } } }, 'on');
+// Both forms on one look: the on/off words, beside and inside, are never read.
+const both = { ...onOff(true), [table.states]: { on: {} } };
+const bothLook = looks.pickLook(both, 'on');
 const pictures = { [table.states]: { lit: { [picture]: 'lit picture' } } };
 for (const half of table.halves) pictures[half.entry] = { [picture]: `${half.name} picture` };
 console.log(JSON.stringify({
     drawn,
     state: [state.appearance.label, state.wordsPath],
+    both: [
+        looks.withTwoStateWords(both, bothLook).appearance.label ?? null,
+        button.lookWords({}, both, bothLook, { ...bothLook.appearance }),
+    ],
     pictures: looks.lookPictures(pictures),
 }));
 """
@@ -459,7 +467,7 @@ def test_the_look_table_is_where_the_panel_reads_a_look(
     condition; its words beside the entry are drawn over the entry's own, on a
     label and on a button alike, and an edit of either goes back where it was
     written; a state's words are read from its entry under the ``states``
-    map; and every picture is read from the states' entries and the two
+    map, and a look with one is read in that form alone; and every picture is read from the states' entries and the two
     halves', in the order the review names them. The icon field is read where
     the panel swaps a control's icon for a look's.
     """
@@ -480,6 +488,11 @@ def test_the_look_table_is_where_the_panel_reads_a_look(
             })
     assert read["drawn"] == expected
     assert read["state"] == ["on words", [*look, LOOK_FORMS.states, "on", words]]
+    # A look with a states map is in that form alone: the panel draws no on/off
+    # words from it, and the review reads none.
+    assert read["both"] == [None, None]
+    both = {**{h.words: h.words for h in LOOK_FORMS.halves}, LOOK_FORMS.states: {"on": {}}}
+    assert look_carried(both, "words") == []
     assert read["pictures"] == ["lit picture", *(f"{h.name} picture" for h in LOOK_FORMS.halves)]
     assert _LOOK_ICON_READ.findall(panel_method_bodies["_withLookIcon"]) == [
         LOOK_FORMS.carries["icon"],
