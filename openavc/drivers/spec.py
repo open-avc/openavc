@@ -1260,6 +1260,25 @@ def _control_form(name: str, declared: dict) -> dict:
     }
 
 
+def _ir_code_fields() -> dict:
+    """An IR code's two fields, as a command's ``ir:`` block and one code of
+    an ``ir_codes`` map each hold them. The repeat's range is the one rule's
+    (drivers/ir_code.py reads it here)."""
+    return {
+        'pronto': {
+            'type': 'string',
+            'min_len': 1,
+            'doc': 'The code as Pronto hex: space-separated four-digit hex words (a learned code starts 0000). The bridge driver converts it to its own wire format when it sends.',
+        },
+        'repeat': {
+            'type': 'integer',
+            'min': 1,
+            'max': 50,
+            'doc': 'How many times the code is sent, a whole number from 1 to 50. Default 1. A device whose saved repeat is outside the range sends the nearest the range allows, a fraction rounded down, and its page says so.',
+        },
+    }
+
+
 # Why a query line is written as a mapping rather than a string: a ``{send}``
 # entry carries at least one of these (``queryEntry``'s any_of is built from
 # it). The one reading of an entry's form is drivers/query_entry.py.
@@ -1450,6 +1469,16 @@ FIELDS = {
     'default_config': {
         'type': 'object',
         'doc': 'Default values for config fields (e.g. host, port, poll_interval, inter_command_delay).',
+        'fields': {
+            'ir_codes': {
+                'type': 'object',
+                'doc': "An IR code-set driver's shipped codes (with ir_codes: true), keyed by command name. Each device of the driver gets them as commands, and a device's own code of the same name replaces one.",
+                'extra': {
+                    'ref': 'irCodeEntry',
+                },
+            },
+        },
+        'extra': True,
     },
     'config_derived': {
         'type': 'object',
@@ -2357,6 +2386,26 @@ DEFS = {
         },
         'extra': False,
     },
+    'irSendEntry': {
+        'type': 'object',
+        'doc': "Send this command as an IR code through the IR bridge port the device is bound to, never over a connection of the device's own. A driver that ships a code-set for its devices to edit declares it in default_config.ir_codes instead.",
+        'fields': _ir_code_fields(),
+        'required': ('pronto',),
+        'extra': False,
+    },
+    'irCodeEntry': {
+        'type': 'object',
+        'doc': "One code of an IR code-set (default_config.ir_codes, or a device's own): a device command of the same name that sends the code through the bound bridge.",
+        'fields': {
+            'label': {
+                'type': 'string',
+                'doc': "The command's name as people see it. Defaults to the code's name.",
+            },
+            **_ir_code_fields(),
+        },
+        'required': ('pronto',),
+        'extra': False,
+    },
     'udpSendEntry': {
         'type': 'object',
         'doc': "Send this command as one UDP datagram beside the driver's main transport, from a socket opened for the send and closed after it. Needs no connection, so with available_offline it runs while the device is unreachable: the wake a display in standby needs, or a message to a signage presentation's UDP receiver. Declare payload or magic_packet, never both. The datagram is not framed by command_prefix / command_suffix or send_frame; the side channel speaks its own protocol.",
@@ -2386,7 +2435,7 @@ DEFS = {
     },
     'commandEntry': {
         'type': 'object',
-        'doc': 'A command must declare one of: send (TCP/serial/UDP), path/method (HTTP), address (OSC), or udp (a datagram beside the main transport).',
+        'doc': 'A command must declare one of: send (TCP/serial/UDP), path/method (HTTP), address (OSC), udp (a datagram beside the main transport), or ir (an IR code through the bound bridge).',
         'fields': {
             'label': {
                 'type': 'string',
@@ -2460,6 +2509,10 @@ DEFS = {
                 'ref': 'udpSendEntry',
                 'since': '0.34.0',
             },
+            'ir': {
+                'ref': 'irSendEntry',
+                'since': '0.41.1',
+            },
             'restarts_device_for': {
                 'type': 'integer',
                 'min': 1,
@@ -2499,6 +2552,9 @@ DEFS = {
             },
             {
                 'required': ('udp',),
+            },
+            {
+                'required': ('ir',),
             },
         ),
     },

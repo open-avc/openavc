@@ -47,6 +47,7 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.core.connection_fault import bridge_port_missing
+from openavc.core.device_config import layered_config
 from openavc.drivers.registry import get_driver_class, get_driver_default_config
 from openavc.drivers.transport_choice import configured_transport, declared_transport
 
@@ -157,9 +158,7 @@ def gaps_an_edit_makes(
 def merged_device_config(
     driver_id: str, device_config: dict[str, Any], connection: dict[str, Any],
 ) -> dict[str, Any]:
-    """Driver defaults, then ``device.config``, then the connections row."""
-    return {
-        **get_driver_default_config(driver_id),
-        **(device_config or {}),
-        **(connection or {}),
-    }
+    """Driver defaults, then ``device.config``, then the connections row, as
+    the running driver is handed them (``device_config.layered_config``: a
+    device's IR codes over the codes its driver ships, code by code)."""
+    return layered_config(get_driver_default_config(driver_id), device_config or {}, connection or {})

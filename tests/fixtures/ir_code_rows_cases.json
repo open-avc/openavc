@@ -1,0 +1,318 @@
+{
+  "about": "A device's own IR codes read code by code. Each case is a device's settings (the codes it authors, on an IR driver that ships none), the rows the server reads from them (drivers/own_protocol_rows.py: each code with its form, the fields the IR Codes editor edits, its repeat as the one rule reads it (drivers/ir_code.py), every other key it keeps, and why the device cannot use it as written), every such reason in order ('problems'), and the code-set the editor writes back when it saves those rows with none edited ('saved': nothing lost, a code-set written as JSON text saved as its value). tests/test_ir_code_rule.py holds the server to 'rows' and 'problems'; the editor's irCodeRows.test.ts holds its write-back to 'saved'.",
+  "cases": [
+    {
+      "name": "codes the form builds",
+      "config": {
+        "ir_codes": {
+          "power_on": {
+            "label": "Power On",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "vol_up": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3
+          }
+        }
+      },
+      "rows": [
+        {
+          "key": "power_on",
+          "written": {
+            "label": "Power On",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Power On",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "kept": {},
+          "problems": []
+        },
+        {
+          "key": "vol_up",
+          "written": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3
+          },
+          "kept": {},
+          "problems": []
+        }
+      ],
+      "problems": [],
+      "saved": {
+        "power_on": {
+          "label": "Power On",
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 1
+        },
+        "vol_up": {
+          "label": "Volume Up",
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 3
+        }
+      }
+    },
+    {
+      "name": "written by hand or by the AI, beyond what the form shows",
+      "config": {
+        "ir_codes": {
+          "PowerOn": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "note": "front panel"
+          },
+          "input_hdmi": {
+            "label": "HDMI",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": "2"
+          },
+          "mute": {
+            "label": "Mute",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3.0
+          }
+        }
+      },
+      "rows": [
+        {
+          "key": "PowerOn",
+          "written": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "note": "front panel"
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "PowerOn",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "kept": {
+            "note": "front panel"
+          },
+          "problems": []
+        },
+        {
+          "key": "input_hdmi",
+          "written": {
+            "label": "HDMI",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": "2"
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "HDMI",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 2
+          },
+          "kept": {},
+          "problems": []
+        },
+        {
+          "key": "mute",
+          "written": {
+            "label": "Mute",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3.0
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Mute",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 3
+          },
+          "kept": {},
+          "problems": []
+        }
+      ],
+      "problems": [],
+      "saved": {
+        "PowerOn": {
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "note": "front panel"
+        },
+        "input_hdmi": {
+          "label": "HDMI",
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": "2"
+        },
+        "mute": {
+          "label": "Mute",
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 3.0
+        }
+      }
+    },
+    {
+      "name": "codes the device cannot use as written",
+      "config": {
+        "ir_codes": {
+          "vol_up": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 2.5
+          },
+          "many": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 80
+          },
+          "none": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 0
+          },
+          "mute": {
+            "label": "Mute"
+          },
+          "odd": "0000 006D"
+        }
+      },
+      "rows": [
+        {
+          "key": "vol_up",
+          "written": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 2.5
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Volume Up",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 2
+          },
+          "kept": {},
+          "problems": [
+            "IR code 'vol_up' has a repeat of 2.5, but a repeat is a whole number from 1 to 50, so it is read as 2."
+          ]
+        },
+        {
+          "key": "many",
+          "written": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 80
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "many",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 50
+          },
+          "kept": {},
+          "problems": [
+            "IR code 'many' has a repeat of 80, but a repeat is a whole number from 1 to 50, so it is read as 50."
+          ]
+        },
+        {
+          "key": "none",
+          "written": {
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 0
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "none",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "kept": {},
+          "problems": [
+            "IR code 'none' has a repeat of 0, but a repeat is a whole number from 1 to 50, so it is read as 1."
+          ]
+        },
+        {
+          "key": "mute",
+          "written": {
+            "label": "Mute"
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Mute",
+            "pronto": "",
+            "repeat": 1
+          },
+          "kept": {},
+          "problems": [
+            "IR code 'mute' has no code to send; learn or paste its code, or remove it."
+          ]
+        },
+        {
+          "key": "odd",
+          "written": "0000 006D",
+          "form": null,
+          "fields": {},
+          "kept": {},
+          "problems": [
+            "IR code 'odd' is not a code's settings (its label, code and repeat)."
+          ]
+        }
+      ],
+      "problems": [
+        "IR code 'vol_up' has a repeat of 2.5, but a repeat is a whole number from 1 to 50, so it is read as 2.",
+        "IR code 'many' has a repeat of 80, but a repeat is a whole number from 1 to 50, so it is read as 50.",
+        "IR code 'none' has a repeat of 0, but a repeat is a whole number from 1 to 50, so it is read as 1.",
+        "IR code 'mute' has no code to send; learn or paste its code, or remove it.",
+        "IR code 'odd' is not a code's settings (its label, code and repeat)."
+      ],
+      "saved": {
+        "vol_up": {
+          "label": "Volume Up",
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 2.5
+        },
+        "many": {
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 80
+        },
+        "none": {
+          "pronto": "0000 006D 0000 0001 0060 0018",
+          "repeat": 0
+        },
+        "mute": {
+          "label": "Mute"
+        },
+        "odd": "0000 006D"
+      }
+    },
+    {
+      "name": "codes written as JSON text",
+      "config": {
+        "ir_codes": "{\"power\": {\"label\": \"Power\", \"pronto\": \"0000 006D 0000 0001 0060 0018\"}}"
+      },
+      "rows": [
+        {
+          "key": "power",
+          "written": {
+            "label": "Power",
+            "pronto": "0000 006D 0000 0001 0060 0018"
+          },
+          "form": "ir_code",
+          "fields": {
+            "label": "Power",
+            "pronto": "0000 006D 0000 0001 0060 0018",
+            "repeat": 1
+          },
+          "kept": {},
+          "problems": []
+        }
+      ],
+      "problems": [],
+      "saved": {
+        "power": {
+          "label": "Power",
+          "pronto": "0000 006D 0000 0001 0060 0018"
+        }
+      }
+    }
+  ]
+}

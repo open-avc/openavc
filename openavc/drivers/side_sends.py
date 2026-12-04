@@ -12,7 +12,8 @@ The rules worth knowing before changing anything here:
   Builder's dry run asks too. A block that is not a mapping has nothing to
   send, and the command is refused as not sent.
 * **An ``ir:`` code** goes to the bound bridge's emitter as its Pronto text
-  and repeat count (one when absent); the bridge driver converts and
+  and repeat count, read by the one rule (``ir_code.ir_repeat``: one when
+  absent, a whole number from 1 to 50); the bridge driver converts and
   confirms it.
 * **A ``udp:`` block's parameters** are checked and wire-mapped as on the
   transport's own route, and filled with the device's config and the
@@ -45,6 +46,7 @@ from typing import Any, Callable
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.command_outcome import not_sent
+from openavc.drivers.ir_code import ir_repeat
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.udp_side import WAKE_ON_LAN_PORT, WakeAddressError, normalize_mac
 from openavc.utils.logger import get_logger
@@ -112,7 +114,7 @@ class SideSends:
         """An IR code-set command, emitted through the bound bridge."""
         ir = _side_block(command, cmd_def, "ir")
         return await self.emit_via_bridge(
-            "ir", {"pronto": ir.get("pronto", ""), "repeat": ir.get("repeat", 1)},
+            "ir", {"pronto": ir.get("pronto", ""), "repeat": ir_repeat(ir.get("repeat"))},
         )
 
     async def _send_udp_side(

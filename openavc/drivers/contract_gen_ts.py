@@ -27,7 +27,7 @@ import textwrap
 from dataclasses import dataclass
 from typing import Any, Callable, NamedTuple
 
-from openavc.drivers import restart_window, serial_line, spec, truth_words, ts_type_check
+from openavc.drivers import ir_code, restart_window, serial_line, spec, truth_words, ts_type_check
 from openavc.simulator import reply_delay
 
 BANNER = """\
@@ -121,6 +121,9 @@ def _scalar_ts(type_name: str, node: dict[str, Any]) -> str:
             for name, sub in fields.items():
                 opt = "" if name in required else "?"
                 members.append(f"{name}{opt}: {_mechanical_ts(sub)}")
+            # Open to keys it does not declare (default_config's fields).
+            if node.get("extra") is True:
+                members.append("[key: string]: unknown")
             return "{ " + "; ".join(members) + " }"
         extra = node.get("extra")
         if isinstance(extra, dict) and extra.get("any") is not True:
@@ -712,6 +715,12 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "The most whole seconds a command's restarts_device_for may say, and "
      "the longest window the platform opens for one "
      "(drivers/restart_window.py; restartWindow.ts reads it)."),
+    ("IR_REPEAT_MIN", _NUMBER, lambda: ir_code.IR_REPEAT_MIN,
+     "The fewest times an IR code is sent: its repeat is a whole number from "
+     "this to IR_REPEAT_MAX (drivers/ir_code.py; the IR Codes editor reads it)."),
+    ("IR_REPEAT_MAX", _NUMBER, lambda: ir_code.IR_REPEAT_MAX,
+     "The most times an IR code is sent (drivers/ir_code.py; the IR Codes "
+     "editor reads it)."),
     ("SIMULATOR_OVERFLOW_ACTIONS", _LIST, lambda: spec.SIMULATOR_OVERFLOW_ACTIONS,
      "What a simulated device does when its buffer is full "
      "(simulator.capacity.on_overflow), the default first."),

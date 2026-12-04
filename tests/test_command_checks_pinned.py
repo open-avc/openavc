@@ -548,27 +548,32 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'commands_not_a_mapping': [('comma
                            ('commands.c', "Command 'c': must be a dict")],
  'send_shapes': [('commands.none',
                   "Command 'none': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
-                  "or 'udp' (a datagram beside the main transport)"),
+                  "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "
+                  "bridge)"),
                  ('commands.empty_send',
                   "Command 'empty_send': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                  "(OSC), or 'udp' (a datagram beside the main transport)"),
+                  "(OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the "
+                  "bound bridge)"),
                  ('commands.null_address',
                   "Command 'null_address': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                  "(OSC), or 'udp' (a datagram beside the main transport)"),
+                  "(OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the "
+                  "bound bridge)"),
                  ('commands.null_udp',
                   "Command 'null_udp': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                  "(OSC), or 'udp' (a datagram beside the main transport)"),
+                  "(OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the "
+                  "bound bridge)"),
                  ('commands.two',
                   "Command 'two': declares send and path/method, but a command sends one way. Keep one of "
-                  "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside "
-                  'the main transport)'),
+                  "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside "
+                  "the main transport), or 'ir' (an IR code through the bound bridge)"),
                  ('commands.all',
-                  "Command 'all': declares send and path/method and address and ir, but a command sends "
-                  "one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or "
-                  "'udp' (a datagram beside the main transport)"),
+                  "Command 'all': declares send and path/method and address and ir, but a command sends one "
+                  "way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a "
+                  "datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"),
                  ('commands.false_send',
                   "Command 'false_send': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                  "(OSC), or 'udp' (a datagram beside the main transport)")],
+                  "(OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the "
+                  "bound bridge)")],
  'an_empty_address_is_no_osc_command': [],
  'osc_args': [('commands.not_a_list', "Command 'not_a_list': args must be a list"),
               ('commands.items', "Command 'items': args[1] must be a mapping"),
@@ -595,7 +600,9 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'commands_not_a_mapping': [('comma
                       ('commands.neither',
                        "Command 'neither': 'udp' needs a 'payload' (the datagram) or a 'magic_packet' (the "
                        'field holding the MAC to wake)'),
-                      ('commands.empty', "Command 'empty': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)"),
+                      ('commands.empty', "Command 'empty': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
+                                         "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "
+                                         "bridge)"),
                       ('commands.host', "Command 'host': 'udp.host' must be a string"),
                       ('commands.broadcast', "Command 'broadcast': 'udp.broadcast' must be true or false")],
  'udp_ports': [('commands.missing',
@@ -868,9 +875,9 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'commands_not_a_mapping': [('comma
                         ('commands.e', "Command 'e': 'returns_file' requires a Python driver"),
                         ('commands.f', "Command 'f': 'returns_file' must be true or false")],
  'every_check_on_one_command': [('commands.a',
-                                 "Command 'a': declares send and address and udp, but a command sends one "
-                                 "way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                                 "(OSC), or 'udp' (a datagram beside the main transport)"),
+                                 "Command 'a': declares send and address and udp, but a command sends one way. Keep one of "
+                                 "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside "
+                                 "the main transport), or 'ir' (an IR code through the bound bridge)"),
                                 ('commands.a',
                                  "Command 'a': args[0] unknown OSC type 'x' (expected one of "
                                  'f/i/s/h/d/T/F/N)'),
@@ -904,9 +911,9 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'commands_not_a_mapping': [('comma
                                 ('commands.a', "Command 'a': 'returns_file' requires a Python driver")],
  'commands_after_responses_before_settings': [('responses[0]', 'Response 0: must be a mapping'),
                                               ('commands.a',
-                                               "Command 'a': must have 'send' (TCP/serial), 'path'/'method' "
-                                               "(HTTP), 'address' (OSC), or 'udp' (a datagram beside the "
-                                               'main transport)'),
+                                               "Command 'a': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
+                                               "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "
+                                               "bridge)"),
                                               ('device_settings.s', "Device setting 's': must be a mapping")]}
 
 
@@ -937,9 +944,9 @@ EXPECTED.update({'a_config_field_name_that_is_not_text': [('commands.a.send',
                                                       "Command 'b': 'read_back' must be true, a query, or a "
                                                       'list of queries')],
  'read_back_on_a_udp_and_ir_command': [('commands.a',
-                                        "Command 'a': declares udp and ir, but a command sends one way. Keep "
-                                        "one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' "
-                                        "(OSC), or 'udp' (a datagram beside the main transport)"),
+                                        "Command 'a': declares udp and ir, but a command sends one way. Keep one of 'send' "
+                                        "(TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main "
+                                        "transport), or 'ir' (an IR code through the bound bridge)"),
                                        ('commands.a',
                                         "Command 'a': 'read_back' reads a value back over the device's "
                                         "connection, and a 'udp' command is sent beside it, so nothing would "

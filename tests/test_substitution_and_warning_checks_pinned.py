@@ -645,9 +645,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                       'to the device as written')],
  'cmd_each_field': [('error',
                      'commands.set',
-                     "Command 'set': declares send and path/method and address, but a command "
-                     "sends one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), "
-                     "'address' (OSC), or 'udp' (a datagram beside the main transport)"),
+                     "Command 'set': declares send and path/method and address, but a command sends one way. "
+                     "Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a "
+                     "datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"),
                     ('error',
                      'commands.set.send',
                      "commands.set.send: '{s1}' resolves to nothing. It names no parameter of this "
@@ -667,10 +667,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                      'written')],
  'cmd_every_place_in_order': [('error',
                                'commands.set',
-                               "Command 'set': declares send and path/method and address and udp, "
-                               "but a command sends one way. Keep one of 'send' (TCP/serial), "
-                               "'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram "
-                               'beside the main transport)'),
+                               "Command 'set': declares send and path/method and address and udp, but a command sends "
+                               "one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' "
+                               "(a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"),
                               ('error',
                                'commands.set',
                                "Command 'set': 'udp.port' is required with a payload (a number, or "
@@ -722,9 +721,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                                'to the device as written')],
  'cmd_fields_not_text': [('error',
                           'commands.set',
-                          "Command 'set': declares send and path/method and address, but a command "
-                          "sends one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), "
-                          "'address' (OSC), or 'udp' (a datagram beside the main transport)")],
+                          "Command 'set': declares send and path/method and address, but a command sends one way. "
+                          "Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a "
+                          "datagram beside the main transport), or 'ir' (an IR code through the bound bridge)")],
  'cmd_headers': [('error',
                   'commands.set.headers.X-A',
                   "commands.set.headers.X-A: '{tokn}' resolves to nothing. It names no parameter "
@@ -742,8 +741,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
  'cmd_headers_not_mapping': [],
  'cmd_json_body': [('error',
                     'commands.set',
-                    "Command 'set': must have 'send' (TCP/serial), 'path'/'method' (HTTP), "
-                    "'address' (OSC), or 'udp' (a datagram beside the main transport)")],
+                    "Command 'set': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
+                    "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "
+                    "bridge)")],
  'cmd_name_with_colon': [('error',
                           'commands.a:b.send',
                           "commands.a:b.send: '{q}' resolves to nothing. It names no parameter of "
@@ -830,9 +830,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                'device as written')],
  'cmd_udp': [('error',
               'commands.set',
-              "Command 'set': declares send and udp, but a command sends one way. Keep one of "
-              "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram "
-              'beside the main transport)'),
+              "Command 'set': declares send and udp, but a command sends one way. Keep one of 'send' "
+              "(TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main "
+              "transport), or 'ir' (an IR code through the bound bridge)"),
              ('error',
               'commands.set',
               "Command 'set': 'udp.port' names config field 'prt', which the driver does not "
@@ -852,18 +852,18 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
               'command and no config field, so it would be sent to the device as written')],
  'cmd_udp_not_mapping': [('error',
                           'commands.set',
-                          "Command 'set': declares send and udp, but a command sends one way. Keep "
-                          "one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or "
-                          "'udp' (a datagram beside the main transport)"),
+                          "Command 'set': declares send and udp, but a command sends one way. Keep one of 'send' "
+                          "(TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main "
+                          "transport), or 'ir' (an IR code through the bound bridge)"),
                          ('error',
                           'commands.set',
                           "Command 'set': 'udp' must be a mapping (host, port, payload or "
                           'magic_packet)')],
  'cmd_udp_port_number': [('error',
                           'commands.set',
-                          "Command 'set': declares send and udp, but a command sends one way. Keep "
-                          "one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or "
-                          "'udp' (a datagram beside the main transport)")],
+                          "Command 'set': declares send and udp, but a command sends one way. Keep one of 'send' "
+                          "(TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main "
+                          "transport), or 'ir' (an IR code through the bound bridge)")],
  'cmd_udp_port_with_a_spec': [('error',
                                'commands.u',
                                "Command 'u': 'udp.port' '{zone:02d}' is neither a number nor a "
@@ -1558,10 +1558,9 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                         'block that asks something the device answers in every state.')]}
 STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'cmd_every_place_in_order': [('error',
                                'commands.set',
-                               "Command 'set': declares send and path/method and address and udp, "
-                               "but a command sends one way. Keep one of 'send' (TCP/serial), "
-                               "'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram "
-                               'beside the main transport)'),
+                               "Command 'set': declares send and path/method and address and udp, but a command sends "
+                               "one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' "
+                               "(a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"),
                               ('error',
                                'commands.set',
                                "Command 'set': 'udp.port' is required with a payload (a number, or "

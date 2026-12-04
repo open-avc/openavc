@@ -53,6 +53,7 @@ ALLOWED = {
     "openavc.drivers.driver_warnings",
     "openavc.drivers.enum_options",
     "openavc.drivers.framing_checks",
+    "openavc.drivers.ir_code",
     "openavc.drivers.json_value_spec",
     "openavc.drivers.liveness_checks",
     "openavc.drivers.param_aid_checks",

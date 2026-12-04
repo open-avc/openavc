@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from openavc.cloud.address import DEFAULT_CLOUD_API_URL
 from openavc.core.project_loader import PanelPin
+from openavc.drivers.ir_code import IR_REPEAT_MAX, IR_REPEAT_MIN
 from openavc.utils.paths import is_safe_script_filename
 
 
@@ -76,13 +77,15 @@ class IRImportRequest(BaseModel):
 
 class IREmitRequest(BaseModel):
     """Body for ``POST /api/devices/{bridge_id}/ir-emit`` — the bridge card's
-    raw IR-emit diagnostic. Fires an arbitrary Pronto code out one of the
-    bridge's emitter ports, independent of any device's code-set. ``port`` is
-    the bridge port id (e.g. ``ir:1``); ``repeat`` is the emit repeat count."""
+    raw IR-emit diagnostic and the IR Codes editor's Test. Fires an arbitrary
+    Pronto code out one of the bridge's emitter ports, independent of any
+    device's code-set. ``port`` is the bridge port id (e.g. ``ir:1``);
+    ``repeat`` is the emit repeat count, a whole number from 1 to 50
+    (``drivers/ir_code``), anything else refused."""
 
     port: str
     pronto: str
-    repeat: int = 1
+    repeat: int = Field(1, ge=IR_REPEAT_MIN, le=IR_REPEAT_MAX, strict=True)
 
 
 class ActionInvokeRequest(BaseModel):

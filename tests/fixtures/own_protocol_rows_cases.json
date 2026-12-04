@@ -1,5 +1,5 @@
 {
-  "about": "A device's own protocol read row by row. Each case is a device's settings (the sections it authors, on a driver of the transport named that takes them), the rows the server reads from them (drivers/own_protocol_rows.py: each command, reply rule and state variable with its form, the fields the device page's editor edits, every other key it keeps, and each reason the device cannot use it), and the sections the editor writes back when it saves those rows with none edited ('saved': nothing lost, a section written as JSON text saved as its value). tests/test_own_protocol_rows.py holds the server to 'rows'; the editor's ownProtocolRows.test.ts holds its write-back to 'saved'.",
+  "about": "A device's own protocol read row by row. Each case is a device's settings (the sections it authors, on a driver of the transport named that takes them), the rows the server reads from them (drivers/own_protocol_rows.py: each command, reply rule and state variable with its form, and its IR codes, none here (ir_code_rows_cases.json holds those), the fields the device page's editor edits, every other key it keeps, and each reason the device cannot use it), and the sections the editor writes back when it saves those rows with none edited ('saved': nothing lost, a section written as JSON text saved as its value). tests/test_own_protocol_rows.py holds the server to 'rows'; the editor's ownProtocolRows.test.ts holds its write-back to 'saved'.",
   "cases": [
     {
       "name": "every row the form builds, on a line protocol",
@@ -194,6 +194,7 @@
           }
         ],
         "state_variables": [],
+        "ir_codes": [],
         "problems": []
       },
       "saved": {
@@ -334,6 +335,7 @@
           }
         ],
         "state_variables": [],
+        "ir_codes": [],
         "problems": []
       },
       "saved": {
@@ -639,6 +641,7 @@
             "problems": []
           }
         ],
+        "ir_codes": [],
         "problems": []
       },
       "saved": {
@@ -763,6 +766,7 @@
           }
         ],
         "state_variables": [],
+        "ir_codes": [],
         "problems": []
       },
       "saved": {
@@ -1037,6 +1041,7 @@
             ]
           }
         ],
+        "ir_codes": [],
         "problems": [
           "Command 'broken' is neither text to send nor a command's settings.",
           "Command 'volume_poll' is polled, but a poll has no value for {level}; turn off Poll or send it from a macro.",

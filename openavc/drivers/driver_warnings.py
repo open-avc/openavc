@@ -11,6 +11,9 @@ warnings beside the errors. One function per rule, in the order they report:
 * ``masked_default_warnings``: a masked config field with a default
 * ``port_open_warnings``: a ``discovery.port_open`` hint the TCP scan can
   never match
+* ``ir_code_set_warnings``: an IR code-set driver (``ir_codes: true``) on a
+  transport with a connection of its own, where an IR device rides a
+  bridge (``ir_code``'s rule says what a bridge-riding driver may declare)
 * ``unlabeled_param_warnings``: a command parameter with no label
 * ``credential_name_warnings``: a parameter or config field named like a
   credential (``spec.CREDENTIAL_NAME_ENDINGS``) that is not marked secret;
@@ -113,6 +116,26 @@ def port_open_warnings(driver_def: dict[str, Any]) -> list[str]:
         f"this driver's transport is "
         f"{', '.join(sorted(transports))}, so the hint can never fire. "
         f"Drop it, or add a transport that listens on TCP."
+    ]
+
+
+def ir_code_set_warnings(driver_def: dict[str, Any]) -> list[str]:
+    """An IR code-set driver whose transport opens a connection of its own.
+
+    Its codes go out through the IR bridge port a device is bound to, and an
+    IR device has no address of its own, so the transport is ``bridge``
+    (one on which a driver sends no lines, ``spec.TransportTraits``). A
+    nudge rather than a refusal: the platform runs it, and binding a device
+    of it to an IR port makes it ride the bridge."""
+    if driver_def.get("ir_codes") is not True:
+        return []
+    # One that is no transport is the transport refusal's to name.
+    traits = transport_traits(declared_transport(driver_def))
+    if traits is None or traits.line_form is None:
+        return []
+    return [
+        "An IR code-set device (ir_codes: true) emits through an IR bridge port and has no "
+        "address of its own. Set the transport to bridge so it is added from a bridge's IR port."
     ]
 
 

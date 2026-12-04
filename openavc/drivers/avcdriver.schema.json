@@ -279,7 +279,17 @@
         "object",
         "null"
       ],
-      "description": "Default values for config fields (e.g. host, port, poll_interval, inter_command_delay)."
+      "description": "Default values for config fields (e.g. host, port, poll_interval, inter_command_delay).",
+      "properties": {
+        "ir_codes": {
+          "type": "object",
+          "description": "An IR code-set driver's shipped codes (with ir_codes: true), keyed by command name. Each device of the driver gets them as commands, and a device's own code of the same name replaces one.",
+          "additionalProperties": {
+            "$ref": "#/$defs/irCodeEntry"
+          }
+        }
+      },
+      "additionalProperties": true
     },
     "config_derived": {
       "type": [
@@ -1509,6 +1519,52 @@
       },
       "additionalProperties": false
     },
+    "irSendEntry": {
+      "type": "object",
+      "description": "Send this command as an IR code through the IR bridge port the device is bound to, never over a connection of the device's own. A driver that ships a code-set for its devices to edit declares it in default_config.ir_codes instead.",
+      "required": [
+        "pronto"
+      ],
+      "properties": {
+        "pronto": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The code as Pronto hex: space-separated four-digit hex words (a learned code starts 0000). The bridge driver converts it to its own wire format when it sends."
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "How many times the code is sent, a whole number from 1 to 50. Default 1. A device whose saved repeat is outside the range sends the nearest the range allows, a fraction rounded down, and its page says so."
+        }
+      },
+      "additionalProperties": false
+    },
+    "irCodeEntry": {
+      "type": "object",
+      "description": "One code of an IR code-set (default_config.ir_codes, or a device's own): a device command of the same name that sends the code through the bound bridge.",
+      "required": [
+        "pronto"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "The command's name as people see it. Defaults to the code's name."
+        },
+        "pronto": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The code as Pronto hex: space-separated four-digit hex words (a learned code starts 0000). The bridge driver converts it to its own wire format when it sends."
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "How many times the code is sent, a whole number from 1 to 50. Default 1. A device whose saved repeat is outside the range sends the nearest the range allows, a fraction rounded down, and its page says so."
+        }
+      },
+      "additionalProperties": false
+    },
     "udpSendEntry": {
       "type": "object",
       "description": "Send this command as one UDP datagram beside the driver's main transport, from a socket opened for the send and closed after it. Needs no connection, so with available_offline it runs while the device is unreachable: the wake a display in standby needs, or a message to a signage presentation's UDP receiver. Declare payload or magic_packet, never both. The datagram is not framed by command_prefix / command_suffix or send_frame; the side channel speaks its own protocol.",
@@ -1541,7 +1597,7 @@
     },
     "commandEntry": {
       "type": "object",
-      "description": "A command must declare one of: send (TCP/serial/UDP), path/method (HTTP), address (OSC), or udp (a datagram beside the main transport).",
+      "description": "A command must declare one of: send (TCP/serial/UDP), path/method (HTTP), address (OSC), udp (a datagram beside the main transport), or ir (an IR code through the bound bridge).",
       "properties": {
         "label": {
           "type": "string"
@@ -1640,6 +1696,10 @@
           "$ref": "#/$defs/udpSendEntry",
           "description": "Requires platform 0.34.0."
         },
+        "ir": {
+          "$ref": "#/$defs/irSendEntry",
+          "description": "Requires platform 0.41.1."
+        },
         "restarts_device_for": {
           "type": "integer",
           "minimum": 1,
@@ -1687,6 +1747,11 @@
         {
           "required": [
             "udp"
+          ]
+        },
+        {
+          "required": [
+            "ir"
           ]
         }
       ]

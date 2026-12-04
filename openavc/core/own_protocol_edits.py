@@ -1,7 +1,8 @@
 """THE edit rule for a device's own protocol: a row an edit adds to a
-device's own commands, replies or state variables that the device cannot
-use (``drivers/own_protocol_rows``) is refused, naming the device and the
-row; and the rows of one device, as the device page's editor reads them.
+device's own commands, replies, state variables or IR codes that the device
+cannot use (``drivers/own_protocol_rows``) is refused, naming the device and
+the row; and the rows of one device, as the device page's editors read
+them.
 
 The take-in (``core/project_changes._take_in``) asks it of every edit
 (``refuse_rows_an_edit_makes``, raising ``OwnProtocolRowError``), so the
@@ -29,6 +30,7 @@ from typing import Any
 
 from openavc.core.required_config import merged_device_config
 from openavc.drivers.inline_merge import merges_own_protocol, own_rows
+from openavc.drivers.inline_protocol import own_section
 from openavc.drivers.own_protocol_rows import ROW_SECTIONS, OwnRow, problems, read_rows
 from openavc.drivers.registry import get_driver_class
 
@@ -43,12 +45,28 @@ def device_rows(
 ) -> tuple[OwnRow, ...]:
     """The rows of the protocol ``device_config`` authors on ``driver_id``,
     each with every reason the device cannot use it; read but not judged on
-    a driver that merges none in or that this system does not have."""
-    settings = merged_device_config(driver_id, dict(device_config or {}), dict(connection or {}))
+    a driver that merges none in or that this system does not have. Judged
+    as the running driver reads them, over the codes its driver ships, but
+    only the device's own: a code the driver ships is never the device's
+    to edit or the edit's."""
+    own = dict(device_config or {})
+    settings = merged_device_config(driver_id, own, dict(connection or {}))
     driver_class = get_driver_class(driver_id)
     if driver_class is None or not merges_own_protocol(driver_class):
-        return read_rows(settings)
-    return own_rows(getattr(driver_class, "_definition", None) or {}, settings)
+        return _authored_by(read_rows(settings), own)
+    return _authored_by(own_rows(getattr(driver_class, "_definition", None) or {}, settings), own)
+
+
+def _authored_by(rows: tuple[OwnRow, ...], device_config: Mapping[str, Any]) -> tuple[OwnRow, ...]:
+    """``rows`` less those the device's own ``device_config`` does not
+    author: a row of a section it does not hold, or an IR code only its
+    driver ships."""
+    return tuple(row for row in rows if _authors(device_config, row))
+
+
+def _authors(device_config: Mapping[str, Any], row: OwnRow) -> bool:
+    held = own_section(device_config, row.section)
+    return bool(held) and (row.section == "responses" or row.key in held)
 
 
 def rows_an_edit_makes(running: Any, proposed: Any) -> list[tuple[Any, list[OwnRow]]]:

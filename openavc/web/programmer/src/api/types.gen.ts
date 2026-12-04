@@ -180,6 +180,18 @@ export const RESTART_SECONDS_MIN = 1;
 export const RESTART_SECONDS_MAX = 600;
 
 /**
+ * The fewest times an IR code is sent: its repeat is a whole number from this
+ * to IR_REPEAT_MAX (drivers/ir_code.py; the IR Codes editor reads it).
+ */
+export const IR_REPEAT_MIN = 1;
+
+/**
+ * The most times an IR code is sent (drivers/ir_code.py; the IR Codes editor
+ * reads it).
+ */
+export const IR_REPEAT_MAX = 50;
+
+/**
  * What a simulated device does when its buffer is full
  * (simulator.capacity.on_overflow), the default first.
  */
@@ -357,7 +369,7 @@ export type DriverChildSetIdSpec = { group?: number | string; segment?: number; 
  * An extract: rule — a static literal, or a regex capture against the probe
  * response.
  */
-export type DriverDiscoveryExtractRule = string | { regex: string; group?: number };
+export type DriverDiscoveryExtractRule = string | { regex: string; group?: number; [key: string]: unknown };
 
 /**
  * A state condition: a single {key, operator, value}, or an {any:[...]} (OR) /
@@ -623,7 +635,8 @@ export interface DriverUdpSend {
 
 /**
  * A command must declare one of: send (TCP/serial/UDP), path/method (HTTP),
- * address (OSC), or udp (a datagram beside the main transport).
+ * address (OSC), udp (a datagram beside the main transport), or ir (an IR code
+ * through the bound bridge).
  */
 export interface DriverCommandDef {
   label?: string;
@@ -715,6 +728,8 @@ export interface DriverCommandDef {
   available_offline?: boolean;
   /** Requires platform 0.34.0. */
   udp?: DriverUdpSend;
+  /** Requires platform 0.41.1. */
+  ir?: { pronto: string; repeat?: number };
   /**
    * Seconds this command takes the device's control channel away for, because
    * sending it restarts the device. The mirror of available_offline: that one
@@ -2126,7 +2141,7 @@ export interface DriverDefinition {
    * Default values for config fields (e.g. host, port, poll_interval,
    * inter_command_delay).
    */
-  default_config?: Record<string, unknown>;
+  default_config?: { ir_codes?: Record<string, { label?: string; pronto: string; repeat?: number }>; [key: string]: unknown };
   /**
    * Computed config values, each a template substituted from other config
    * fields, e.g. {"ws": "/workspace/{workspace_id}"}. If any {field} the

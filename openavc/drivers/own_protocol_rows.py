@@ -1,11 +1,13 @@
-"""A device's own protocol row by row: each command, reply rule and state
-variable a device's config authors, read once (``inline_protocol``'s
-readers), and THE verdict on which of them the device cannot use.
+"""A device's own protocol row by row: each command, reply rule, state
+variable and IR code a device's config authors, read once
+(``inline_protocol``'s readers), and THE verdict on which of them the device
+cannot use.
 
 Three readers ask it:
 
-* **The device page's editor** edits the rows it returns
-  (``POST /api/devices/{id}/own-protocol``): a row's ``fields`` are what the
+* **The device page's editors** edit the rows it returns
+  (``POST /api/devices/{id}/own-protocol``; Commands & Responses its
+  commands and replies, IR Codes its codes): a row's ``fields`` are what the
   form shows, ``kept`` every other key, which the editor writes back
   untouched, and ``written`` the row as the config holds it, which a row the
   editor cannot show (a reply in the engine's own form, a row the device
@@ -27,8 +29,11 @@ checker judges the merged definition (``inline_merge.own_protocol``), and
 each message it places on a row the device wrote is that row's. A state
 variable a device writes needs no label: the checker asks one of a driver
 file, not of a device's row, so the merged variables are judged with their
-names as labels. IR codes are not rows here (their reader is
-``normalize_ir_codes``).
+names as labels. An IR code the device cannot use is one with no code to
+send; one whose repeat the rule does not take as written (``ir_code``) is
+sent as the rule reads it, and listed and refused here all the same, as a
+row that does not say what the device sends. The checker places nothing on
+an IR code: the merge has already read it.
 """
 
 from __future__ import annotations
@@ -44,6 +49,7 @@ from openavc.drivers.inline_protocol import (
     STATE_VARIABLE_UNREAD,
     own_section,
     read_command,
+    read_ir_code,
     read_response,
     read_state_variable,
 )
@@ -51,7 +57,10 @@ from openavc.drivers.spec import placeholder_names
 
 #: The sections of a device's own protocol read row by row, in the order the
 #: rows are listed.
-ROW_SECTIONS = ("commands", "responses", "state_variables")
+ROW_SECTIONS = ("commands", "responses", "state_variables", "ir_codes")
+
+# How a sentence names a row of each section keyed by name.
+_ROW_WORDS = {"commands": "Command", "state_variables": "State variable", "ir_codes": "IR code"}
 
 # The fields of a command a placeholder can sit in.
 _TEMPLATED = ("send", "path", "body")
@@ -60,10 +69,11 @@ _TEMPLATED = ("send", "path", "body")
 @dataclass(frozen=True)
 class OwnRow:
     """One row of a device's own protocol as read: its ``section``, its
-    ``key`` (a command's or variable's name, a reply's place in the list from
-    0), the row as ``written``, its ``form`` (``command``, a reply's friendly
-    mode, ``variable``; None for a row the editor keeps whole: a reply in the
-    engine's own form, or a row the readers cannot read), the ``fields`` the
+    ``key`` (a command's, variable's or IR code's name, a reply's place in
+    the list from 0), the row as ``written``, its ``form`` (``command``, a
+    reply's friendly mode, ``variable``, ``ir_code``; None for a row the
+    editor keeps whole: a reply in the engine's own form, or a row the
+    readers cannot read), the ``fields`` the
     editor edits and every other key it keeps, and ``problems``: each reason
     the device cannot use it, as a sentence naming the row."""
 
@@ -80,7 +90,7 @@ class OwnRow:
         """How a sentence names the row: a reply by its place counting from 1."""
         if self.section == "responses":
             return f"Response {int(self.key) + 1}"
-        return f"{'Command' if self.section == 'commands' else 'State variable'} '{self.key}'"
+        return f"{_ROW_WORDS[self.section]} '{self.key}'"
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -96,6 +106,7 @@ def read_rows(config: Mapping[str, Any]) -> tuple[OwnRow, ...]:
         *(_command_row(name, value, config) for name, value in own_section(config, "commands").items()),
         *(_reply_row(place, entry) for place, entry in enumerate(own_section(config, "responses"))),
         *(_variable_row(name, value) for name, value in own_section(config, "state_variables").items()),
+        *(_ir_row(name, value) for name, value in own_section(config, "ir_codes").items()),
     )
 
 
@@ -137,6 +148,13 @@ def _variable_row(name: Any, value: Any) -> OwnRow:
     declared = read_state_variable(value)
     row = OwnRow("state_variables", str(name), value, "variable" if declared is not None else None, {}, {})
     return _with(row, [] if declared is not None else [f"{row.name} {STATE_VARIABLE_UNREAD}."])
+
+
+def _ir_row(name: Any, value: Any) -> OwnRow:
+    reading = read_ir_code(str(name), value)
+    form = "ir_code" if isinstance(value, dict) else None
+    row = OwnRow("ir_codes", str(name), value, form, reading.fields, reading.kept)
+    return _with(row, [f"{row.name} {reading.problem}."] if reading.problem else [])
 
 
 def _with(row: OwnRow, problems: list[str]) -> OwnRow:

@@ -12,17 +12,18 @@ the device simulator both ask, reads the config through these, so they must
 not pull in the driver runtime or transport stack.
 
 Each row of a device's own protocol is read once, here: ``read_command``,
-``read_response`` and ``read_state_variable`` are THE readings, which the
-normalisers build the engine's forms from and the device page's editor edits
-(through ``own_protocol_rows``), so the two never read a row two ways. A
-reader never raises: a row the device cannot use says why, and a normaliser
-skips it with a warning naming it.
+``read_response``, ``read_state_variable`` and ``read_ir_code`` are THE
+readings, which the normalisers build the engine's forms from and the device
+page's editors edit (through ``own_protocol_rows``), so the two never read a
+row two ways. A reader never raises: a row the device cannot use says why,
+and a normaliser skips it with a warning naming it. An IR code's repeat is
+read by the one rule (``ir_code.ir_repeat``).
 
 The public names below are that shared surface — the readers and what they
-read with (``own_section``, ``COMMAND_FIELDS``, ``RESPONSE_FIELDS``),
-``canonical_response``, ``normalize_config_*``, ``derive_command_params``,
-``declare_command_params``, ``derive_state_vars_from_responses`` and
-``normalize_ir_codes``. Everything underscore-prefixed is internal to this
+read with (``own_section``, ``COMMAND_FIELDS``, ``RESPONSE_FIELDS``,
+``IR_CODE_FIELDS``), ``canonical_response``, ``normalize_config_*``,
+``derive_command_params``, ``declare_command_params``,
+``derive_state_vars_from_responses`` and ``normalize_ir_codes``. Everything underscore-prefixed is internal to this
 module and free to change: sharing is the whole reason this file exists, so
 "private" has to mean something narrower here than "not imported yet".
 """
@@ -33,6 +34,7 @@ import json
 import re
 from typing import Any, NamedTuple
 
+from openavc.drivers.ir_code import ir_repeat, ir_repeat_problem
 from openavc.drivers.spec import placeholder_names
 from openavc.utils.logger import get_logger
 
@@ -166,44 +168,64 @@ def declare_command_params(
             cmd["params"] = derive_command_params(source, config_keys, cmd.get("params"))
 
 
+#: The fields of one of a device's IR codes the IR Codes editor edits; a
+#: code's other keys are kept as written.
+IR_CODE_FIELDS = ("label", "pronto", "repeat")
+
+
+class IrCodeReading(NamedTuple):
+    """One of a device's IR codes as read: the command it becomes
+    (``command``, None when the device cannot use it), the editor's fields
+    of it (``IR_CODE_FIELDS``: its label, defaulting to its name, its code,
+    and its repeat as the rule reads it) and every other key (``kept``), and
+    what the device page says of it (``problem``): why the device cannot use
+    it, or how the rule reads a repeat it does not take as written."""
+
+    command: dict[str, Any] | None
+    fields: dict[str, Any]
+    kept: dict[str, Any]
+    problem: str | None
+
+
+def read_ir_code(name: str, value: Any) -> IrCodeReading:
+    """THE reading of one of a device's IR codes, ``name`` its command name:
+    a mapping of its label, its code as Pronto text and its repeat
+    (``ir_code.ir_repeat``). One with no code to send, or that is not a
+    mapping, the device cannot use. The bridge driver judges the Pronto text
+    when it sends."""
+    if not isinstance(value, dict):
+        return IrCodeReading(None, {}, {}, "is not a code's settings (its label, code and repeat)")
+    pronto = value.get("pronto")
+    pronto = pronto if isinstance(pronto, str) else ""
+    repeat = ir_repeat(value.get("repeat"))
+    fields = {"label": value.get("label", name), "pronto": pronto, "repeat": repeat}
+    kept = {k: v for k, v in value.items() if k not in IR_CODE_FIELDS}
+    if not pronto.strip():
+        return IrCodeReading(None, fields, kept, "has no code to send; learn or paste its code, or remove it")
+    command = {"label": fields["label"], "params": {}, "ir": {"pronto": pronto, "repeat": repeat}}
+    return IrCodeReading(command, fields, kept, ir_repeat_problem(value.get("repeat")))
+
+
 def normalize_ir_codes(raw: Any) -> dict[str, Any]:
     """Normalize an ``ir_codes`` map into canonical IR command definitions.
 
     An IR device's code-set is a map of ``{name: {label, pronto, repeat}}``
     (authored per-device in the device config, or shipped as a community IR
-    driver's ``default_config.ir_codes``). Each entry becomes a command with an
-    ``ir`` payload the runtime emits through the bound bridge — the same command
-    surface as any other device command, so panel buttons and macros bind to it
-    via ``do: device.command`` with no IR-specific UI.
-
-    The canonical stored form is Pronto hex plus a per-command repeat count.
-    Pronto validity is checked at emit time by the bridge driver (this stays
-    pure/stdlib and tolerant of hand- or AI-authored config); an entry missing a
-    ``pronto`` string is skipped with a warning rather than crashing driver init.
+    driver's ``default_config.ir_codes``). Each entry, read by
+    ``read_ir_code``, becomes a command with an ``ir`` payload the runtime
+    emits through the bound bridge: the same command surface as any other
+    device command, so panel buttons and macros bind to it via
+    ``do: device.command`` with no IR-specific UI. One the device cannot use
+    is skipped with a warning; a repeat the rule does not take as written is
+    sent as the rule reads it, with a warning.
     """
     out: dict[str, Any] = {}
     for name, val in _as_dict(raw).items():
-        if not isinstance(val, dict):
-            log.warning(
-                "ir_codes entry %r has an unsupported shape (%s); skipped",
-                name, type(val).__name__,
-            )
-            continue
-        pronto = val.get("pronto")
-        if not isinstance(pronto, str) or not pronto.strip():
-            log.warning("ir_codes entry %r has no 'pronto' string; skipped", name)
-            continue
-        try:
-            repeat = int(val.get("repeat", 1))
-        except (TypeError, ValueError):
-            repeat = 1
-        if repeat < 1:
-            repeat = 1
-        out[str(name)] = {
-            "label": val.get("label", name),
-            "params": {},
-            "ir": {"pronto": pronto, "repeat": repeat},
-        }
+        reading = read_ir_code(str(name), val)
+        if reading.problem:
+            log.warning("IR code %r %s%s", name, reading.problem, "" if reading.command else "; skipped")
+        if reading.command is not None:
+            out[str(name)] = reading.command
     return out
 
 

@@ -276,7 +276,7 @@
   "Command 'up' param 'image': type 'file' requires a Python driver"
  ],
  "command_legacy_string_alias": [
-  "Command 'noop': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)",
+  "Command 'noop': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)",
   "commands.noop: unknown key 'string'"
  ],
  "command_not_dict": [
@@ -358,7 +358,7 @@
   "command_suffix: must be a string"
  ],
  "command_two_shapes": [
-  "Command 'wake': declares send and udp, but a command sends one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)"
+  "Command 'wake': declares send and udp, but a command sends one way. Keep one of 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"
  ],
  "command_udp_broadcast_not_bool": [
   "Command 'say': 'udp.broadcast' must be true or false"
@@ -394,7 +394,7 @@
   "Command 'say': 'udp.port' names config field 'udp_port', which the driver does not declare"
  ],
  "command_without_send_path_address": [
-  "Command 'noop': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)"
+  "Command 'noop': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)"
  ],
  "commands_not_mapping": [
   "commands: must be a mapping"

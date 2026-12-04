@@ -70,8 +70,9 @@ _FORM_WORDS = {
 _SIDE_FORMS = {"udp": "a 'udp'", "ir": "an 'ir'"}
 
 _ONE_FORM = (
-    "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' "
-    "(a datagram beside the main transport)"
+    "'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' "
+    "(a datagram beside the main transport), or 'ir' (an IR code through the "
+    "bound bridge)"
 )
 
 
