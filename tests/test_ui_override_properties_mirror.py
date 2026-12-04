@@ -25,6 +25,7 @@ fails here rather than passing on nothing.
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -83,10 +84,34 @@ def test_the_ide_takes_the_table_and_writes_no_list_of_its_own():
     )
 
 
+QUOTED_WORD = r"""["']([a-z_]+)["']"""
+
+
 def _string_lists(src: str) -> list[list[str]]:
-    """Every array literal of quoted words in a TypeScript file."""
-    return [re.findall(r"""["']([a-z_]+)["']""", body)
-            for body in re.findall(r"""\[((?:\s*["'][a-z_]+["']\s*,?)+)\]""", src)]
+    """Every array literal of quoted words in a TypeScript file, on one line or several.
+
+    Each bracketed run is read, then kept when nothing but commas and whitespace sits
+    between its words. One pattern that matched the words and their separators in a
+    single pass backtracked in time doubling with each word on a run that never closed.
+    """
+    lists = []
+    for body in re.findall(r"\[([^\[\]]*)\]", src):
+        words = re.findall(QUOTED_WORD, body)
+        if words and not re.sub(QUOTED_WORD, "", body).strip(", \t\r\n"):
+            lists.append(words)
+    return lists
+
+
+def test_the_list_reader_reads_a_list_written_over_several_lines():
+    src = 'const A = [\n  "label",\n  "visible",\n];\nconst B = ["x", \'y\'];\nconst C = [a, "b"];\nconst D = [];'
+    assert _string_lists(src) == [["label", "visible"], ["x", "y"]]
+
+
+def test_the_list_reader_takes_time_in_proportion_to_its_input():
+    src = '["_"' + ' "_"' * 25
+    started = time.perf_counter()
+    assert _string_lists(src) == []
+    assert time.perf_counter() - started < 0.5
 
 
 def test_the_script_editor_reads_the_table():
