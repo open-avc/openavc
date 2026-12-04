@@ -273,3 +273,41 @@ def test_the_stored_sheet_is_the_authors_text_verbatim(panel) -> None:
         "() => document.getElementById('panel-custom-css').textContent",
     )
     assert stored == css
+
+
+def test_a_class_that_sets_display_does_not_keep_a_hidden_control_on_screen(panel) -> None:
+    """Hiding a control outranks the stylesheet: the one place the author's CSS loses.
+
+    A class that sets ``display`` (a grid or flex layout for what is inside) is
+    raised to important like every other declaration, and an important rule
+    beats a plain inline ``display: none``. So a control whose visible_when or
+    ui.<id>.visible override hid it stayed on screen. Shown again, it takes the
+    class's display.
+    """
+    ui = _ui_def(".brand { display: grid; }")
+    ui["pages"][0]["elements"][0]["bindings"] = {
+        "show": {"visible_when": {"key": "var.show", "operator": "eq", "value": True}},
+    }
+    page, child = panel
+    page.evaluate(
+        "(ui) => window.postToPanel("
+        "  {type: 'openavc:editor-project', project: {ui}, pageId: 'main', showGrid: false})",
+        ui,
+    )
+    child.wait_for_selector('[data-element-id="btn_on"]', state="attached", timeout=5000)
+
+    def show(changes: dict) -> str:
+        # A state change is drawn on the next animation frame; wait for it.
+        child.evaluate(
+            "(changes) => new Promise((done) => {"
+            "  window.__openavcPanel.handleMessage({type: 'state.update', changes});"
+            "  requestAnimationFrame(() => requestAnimationFrame(done));"
+            "})",
+            changes,
+        )
+        return _computed(panel, "display")
+
+    assert show({"var.show": False}) == "none", "its visible_when hides it"
+    assert show({"var.show": True}) == "grid", "shown, it takes its class's display"
+    assert show({"ui.btn_on.visible": False}) == "none", "its override hides it"
+    assert show({"ui.btn_on.visible": None}) == "grid", "cleared, it shows with its class's display"

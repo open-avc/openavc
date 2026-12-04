@@ -82,8 +82,12 @@ export function shownNow(override, visibility, state) {
  * Show or hide a control: the one writer of whether it shows. `node` is the
  * one its visible_when is registered on, the placement box of an
  * aspect-locked control (placedNodeOf in modules/layout.js), else the control
- * itself. Shown is no display of its own, so the stylesheet's stands.
+ * itself. Shown is no display of its own, so the stylesheet's stands. Hidden
+ * is an important none: the project stylesheet is raised to important
+ * (modules/stylesheet.js), and a class that sets display would otherwise keep
+ * a hidden control on screen.
  */
 export function drawShown(node, override, visibility, state) {
-    node.style.display = shownNow(override, visibility, state) ? '' : 'none';
+    if (shownNow(override, visibility, state)) node.style.removeProperty('display');
+    else node.style.setProperty('display', 'none', 'important');
 }

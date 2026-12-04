@@ -1608,7 +1608,7 @@
       {
         "c": {
           "vw": {
-            "r@style": "position: absolute; left: 2%; top: 2%; width: 22%; height: 16%; display: none; opacity: 0.5;"
+            "r@style": "position: absolute; left: 2%; top: 2%; width: 22%; height: 16%; display: none !important; opacity: 0.5;"
           }
         }
       },
