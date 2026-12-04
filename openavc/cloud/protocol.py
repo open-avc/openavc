@@ -152,6 +152,9 @@ CONFIG_UPDATE = "config_update"
 CAPABILITIES_UPDATE = "capabilities_update"
 THROTTLE = "throttle"
 ERROR = "error"
+# The cloud did not take an alert message; it waits, then goes again
+# (cloud/alert_outbox.py). Sent only to a release that announced alert_redelivery.
+NOT_TAKEN = "not_taken"
 COMMAND = "command"
 CONFIG_PUSH = "config_push"
 DIAGNOSTIC = "diagnostic"

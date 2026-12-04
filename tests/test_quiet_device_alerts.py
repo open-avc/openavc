@@ -95,11 +95,9 @@ class _Mixer(BaseDriver):
 
 
 class _Agent:
-    def __init__(self) -> None:
-        self.sent: list[tuple[str, dict]] = []
+    """The monitor's agent; what it raises is read from ``_queue_send``."""
 
-    async def send_message(self, msg_type: str, payload: dict) -> None:
-        self.sent.append((msg_type, payload))
+    connected = True
 
 
 CONFIG = {"id": "mixer", "driver": MIXER, "name": "Mixer",
@@ -146,7 +144,7 @@ async def _alerts(mon: AlertMonitor) -> list[tuple[str, str]]:
     await asyncio.sleep(0)
     return sorted(
         (p["rule_id"], p["detail"].get("key", p.get("device_id")))
-        for t, p in mon._queued + mon._agent.sent if t == "alert"
+        for t, p in mon._queued if t == "alert"
     )
 
 
@@ -358,7 +356,7 @@ async def test_past_the_hour_an_absence_rule_names_the_pause(dm):
     mon._last_state_times["mixer"] = time.time() - 600
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
     await mon._run_periodic_checks(time.time())
-    absence = [p for t, p in mon._agent.sent if p["rule_id"] == "silent"]
+    absence = [p for t, p in mon._queued if p["rule_id"] == "silent"]
     assert [p["message"] for p in absence] == [
         f"Not reporting: mixer not reporting for 600s, paused for a Device Audit since {_since(dm)}"
     ]

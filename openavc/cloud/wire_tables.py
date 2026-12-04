@@ -404,6 +404,12 @@ MESSAGES: tuple[Message, ...] = (
               "What the rule saw."),
         Field("fired_at", "string", "2026-11-17T15:46:00.000Z",
               "When this instance saw it fire.", required=False, default=None, since="0.33.0"),
+        Field("resolved_at", "string", "2026-11-17T15:52:00.000Z",
+              "When this instance saw it end, on a raise sent after its alert cleared: the "
+              "cloud stores it as history, and the clear is not sent apart.",
+              required=False, default=None, since="0.41.1"),
+        Field("resolved_reason", "string", "recovered", "Why it ended, beside resolved_at.",
+              required=False, vocabulary="alert_resolved_reasons", default=None, since="0.41.1"),
     ), priority=4),
     Message("alert_resolved", "up", "session", "An alert ended.", (
         Field("alert_id", "string", "rule:3c0e8d6a:system.cpu_percent", "The firing that ended."),
@@ -558,6 +564,14 @@ MESSAGES: tuple[Message, ...] = (
         Field("limit", "string", "state_batch", "The type, or global.", default=""),
         Field("retry_after_seconds", "number", 30, "How long to wait.", default=30),
     ), priority=3),
+    Message("not_taken", "down", "session",
+            "The cloud did not take the alert message sent under this sequence; it may be "
+            "sent again after the wait. The acknowledgement goes on past it.", (
+                Field("seq", "integer", 4, "The upstream sequence it was sent under.",
+                      default=0),
+                Field("retry_after_seconds", "number", 10, "How long to wait before "
+                      "sending it again.", default=10),
+            ), priority=3, announced_by="alert_redelivery", since="0.41.1"),
     Message("error", "down", "session", "The cloud could not take an upstream message.", (
         Field("code", "string", "message_too_large", "What went wrong.", default="unknown"),
         Field("message", "string", "Message exceeds 1048576 bytes", "A sentence for the log.",
@@ -824,6 +838,9 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "This release's alert rules compare a reading as a macro's condition does: words "
               "apart from case, and 1 and 1.0 as one number (=, !=, in and not_in, a project "
               "monitor's named states among them).", since="0.41.1"),
+        Entry("alert_redelivery",
+              "This release keeps a raised alert until the cloud acknowledges it, and sends "
+              "again one the cloud says it did not take (not_taken).", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

@@ -91,7 +91,7 @@ class MockEventBus:
 
 
 class MockAgent:
-    """Minimal CloudAgent mock that records sent messages."""
+    """Minimal CloudAgent mock that records what the monitor sends."""
 
     def __init__(self):
         self.state = MockStateStore()
@@ -101,11 +101,21 @@ class MockAgent:
             "features": {"alerts": True},
         }
 
-    async def send_message(self, msg_type, payload):
+    connected = True
+
+    async def send_owned(self, msg_type, payload):
         self.sent_messages.append((msg_type, payload))
+        return len(self.sent_messages)
 
 
 # --- Helper ---
+
+
+async def _connect(monitor):
+    """Start the monitor and do a connection's work, as the agent does on
+    connecting with alerts on."""
+    await monitor.start()
+    monitor.connected()
 
 
 def _make_rule(
@@ -221,7 +231,7 @@ async def _fired_on(rule, reading, *, before_the_rule: bool = False):
     monitor = AlertMonitor(agent, state, MockEventBus())
     if before_the_rule:
         state.set(rule["condition"]["key"], reading)
-    await monitor.start()
+    await _connect(monitor)
     monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [rule]})
     if not before_the_rule:
         state.set(rule["condition"]["key"], reading)
@@ -342,7 +352,7 @@ async def test_a_threshold_holding_a_list_names_its_values_in_words():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(name="Input", condition={
             "key": "device.acme1.input", "operator": "in", "value": ["HDMI 1", 2],
@@ -351,11 +361,7 @@ async def test_a_threshold_holding_a_list_names_its_values_in_words():
 
     async def flush():
         await asyncio.sleep(0)
-        async with monitor._pending_lock:
-            batch = monitor._pending_sends[:]
-            monitor._pending_sends.clear()
-        for msg_type, payload in batch:
-            await agent.send_message(msg_type, payload)
+        await monitor._drain()
 
     state.set("device.acme1.input", "hdmi 1")
     await flush()
@@ -378,7 +384,7 @@ async def test_threshold_rule_fires_alert():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     # Push a threshold rule
     rule_id = str(uuid.uuid4())
@@ -394,11 +400,7 @@ async def test_threshold_rule_fires_alert():
 
     # Process pending sends
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 1
     msg_type, payload = alerts(agent)[0]
@@ -424,7 +426,7 @@ async def test_pattern_alert_includes_rule_id():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -451,9 +453,10 @@ async def test_pattern_alert_includes_rule_id():
 
     import time as _t
     await monitor._run_periodic_checks(now=_t.time())
+    await monitor._drain()
 
     assert len(alerts(agent)) == 1
-    msg_type, payload = agent.sent_messages[0]
+    msg_type, payload = alerts(agent)[0]
     assert msg_type == "alert"
     assert payload["rule_id"] == rule_id
 
@@ -467,7 +470,7 @@ async def test_absence_alert_includes_rule_id():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -487,9 +490,10 @@ async def test_absence_alert_includes_rule_id():
     monitor._last_state_times["projector1"] = now - 120  # 2 minutes stale
 
     await monitor._run_periodic_checks(now=now)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 1
-    msg_type, payload = agent.sent_messages[0]
+    msg_type, payload = alerts(agent)[0]
     assert msg_type == "alert"
     assert payload["rule_id"] == rule_id
     assert payload["device_id"] == "projector1"
@@ -515,7 +519,7 @@ async def test_threshold_rule_resolves():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -530,11 +534,7 @@ async def test_threshold_rule_resolves():
 
     # Process sends
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 1
 
@@ -542,11 +542,7 @@ async def test_threshold_rule_resolves():
     state.set("device.projector1.lamp_hours", 1400)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 2
     assert alerts(agent)[1][0] == "alert_resolved"
@@ -561,7 +557,7 @@ async def test_threshold_no_duplicate_fire():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -576,9 +572,8 @@ async def test_threshold_no_duplicate_fire():
     state.set("device.proj.lamp", 200)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
+    await monitor._drain()
+    batch = list(agent.sent_messages)
 
     # Should only fire once
     alerts = [b for b in batch if b[0] == "alert"]
@@ -594,7 +589,7 @@ async def test_builtin_cpu_alert():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     # Push a CPU threshold rule (as the cloud would)
     events._handlers.get("cloud.alert_rules_update", [None])[0](
@@ -614,9 +609,8 @@ async def test_builtin_cpu_alert():
     state.set("system.cpu_percent", 97.0)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
+    await monitor._drain()
+    batch = list(agent.sent_messages)
 
     alerts = [b for b in batch if b[0] == "alert"]
     assert len(alerts) == 1
@@ -632,7 +626,7 @@ async def test_rules_update_resolves_deleted_rules():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -646,11 +640,7 @@ async def test_rules_update_resolves_deleted_rules():
     state.set("device.proj.temp", 90)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 1
 
@@ -659,11 +649,7 @@ async def test_rules_update_resolves_deleted_rules():
 
     # Process the resolve
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
     assert len(alerts(agent)) == 2
     assert alerts(agent)[1][0] == "alert_resolved"
@@ -678,7 +664,7 @@ async def test_glob_pattern_matching():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -692,9 +678,8 @@ async def test_glob_pattern_matching():
     state.set("device.display2.temp", 90)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
+    await monitor._drain()
+    batch = list(agent.sent_messages)
 
     alerts = [b for b in batch if b[0] == "alert"]
     assert len(alerts) == 2
@@ -709,7 +694,7 @@ async def test_disabled_rule_not_evaluated():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -723,8 +708,8 @@ async def test_disabled_rule_not_evaluated():
     state.set("device.proj.temp", 90)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
+    await monitor._drain()
+    batch = list(agent.sent_messages)
 
     alerts = [b for b in batch if b[0] == "alert"]
     assert len(alerts) == 0
@@ -745,7 +730,7 @@ async def test_absence_default_key_prefix_fires():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -760,6 +745,7 @@ async def test_absence_default_key_prefix_fires():
     monitor._last_state_times["projector1"] = now - 120  # 2 min stale
 
     await monitor._run_periodic_checks(now=now)
+    await monitor._drain()
 
     alerts = [m for m in agent.sent_messages if m[0] == "alert"]
     assert len(alerts) == 1
@@ -777,7 +763,7 @@ async def test_absence_threshold_beyond_24h_fires():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -794,6 +780,7 @@ async def test_absence_threshold_beyond_24h_fires():
     monitor._last_state_times["projector1"] = now - 90030
 
     await monitor._run_periodic_checks(now=now)
+    await monitor._drain()
 
     alerts = [m for m in agent.sent_messages if m[0] == "alert"]
     assert len(alerts) == 1
@@ -898,7 +885,7 @@ async def test_alert_message_truncated_to_column_limit():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -911,9 +898,8 @@ async def test_alert_message_truncated_to_column_limit():
     state.set("device.d.msg", "X" * 5000)
 
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
+    await monitor._drain()
+    batch = list(agent.sent_messages)
 
     fired = [b for b in batch if b[0] == "alert"]
     assert len(fired) == 1
@@ -933,11 +919,7 @@ async def test_alert_message_truncated_to_column_limit():
 async def _drain(monitor, agent):
     """Push whatever the sync callbacks queued through the agent."""
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
 
 @pytest.mark.asyncio
@@ -950,7 +932,7 @@ async def test_the_manifest_is_sent_on_connect():
     monitor = AlertMonitor(
         agent, MockStateStore(), MockEventBus(), monitors_provider=lambda: monitors
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     sent = [(t, p) for t, p in agent.sent_messages if t == "monitors"]
@@ -967,7 +949,7 @@ async def test_a_project_save_re_sends_the_manifest_and_recompiles():
     monitor = AlertMonitor(
         agent, MockStateStore(), MockEventBus(), monitors_provider=lambda: monitors
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
     assert monitor._project_rules == []
 
@@ -999,7 +981,7 @@ async def test_a_project_limit_fires_through_the_ordinary_alert_path():
             "unit": "hours", "normal_max": 2000,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("device.proj.lamp_hours", 2400)
     await _drain(monitor, agent)
@@ -1028,7 +1010,7 @@ async def test_a_cloud_push_does_not_delete_what_the_project_declared():
         monitors_provider=lambda: [{"key": "var.occupied",
                                     "states": {"true": {"normal": True}}}],
     )
-    await monitor.start()
+    await _connect(monitor)
     assert len(monitor._project_rules) == 1
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -1061,7 +1043,7 @@ async def test_a_value_leaving_the_normal_set_fires_after_the_duration():
             "duration_seconds": 600,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("device.amp.fault", True)
     await _drain(monitor, agent)
@@ -1070,10 +1052,12 @@ async def test_a_value_leaving_the_normal_set_fires_after_the_duration():
 
     # Not long enough yet...
     await monitor._run_periodic_checks(time.time() + 60)
+    await monitor._drain()
     assert alerts(agent) == []
 
     # ...and now it has held.
     await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._drain()
     assert len(alerts(agent)) == 1
     assert alerts(agent)[0][1]["rule_id"] == "monitor.device.amp.fault"
 
@@ -1098,13 +1082,14 @@ async def test_a_number_outside_its_range_also_honours_the_duration():
             "normal_max": 45, "duration_seconds": 300,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("device.dsp.temp_c", 61)
     await _drain(monitor, agent)
     assert alerts(agent) == []
 
     await monitor._run_periodic_checks(time.time() + 400)
+    await monitor._drain()
     assert len(alerts(agent)) == 1
     # The value is read live at fire time, so the alert states what is true now.
     assert "61" in alerts(agent)[0][1]["message"]
@@ -1130,7 +1115,7 @@ async def test_a_reading_that_has_never_reported_does_not_fire():
             "states": {"false": {"normal": True}},
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("device.amp.fault", None)
     await _drain(monitor, agent)
@@ -1170,7 +1155,7 @@ async def test_a_monitor_naming_a_whole_number_raises_nothing_on_a_float_reading
             "states": {"1": {"normal": True}, "2": {"label": "Cooling"}},
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("var.mode", 1.0)
     await _drain(monitor, agent)
@@ -1193,7 +1178,7 @@ async def test_a_monitors_alert_writes_its_limit_as_the_author_did():
             "key": "var.lamp", "label": "Lamp Hours", "unit": "hours", "normal_max": 2000,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("var.lamp", 2400.0)
     await _drain(monitor, agent)
@@ -1211,7 +1196,7 @@ async def _alert_open_after(monitor_decl, readings):
     monitor = AlertMonitor(
         agent, state, MockEventBus(), monitors_provider=lambda: [monitor_decl],
     )
-    await monitor.start()
+    await _connect(monitor)
     open_after = []
     for value in readings:
         state.set(monitor_decl["key"], value)
@@ -1281,7 +1266,7 @@ async def test_a_restarted_instance_says_nothing_is_firing():
     clear what that process can no longer speak for."""
     agent = MockAgent()
     monitor = AlertMonitor(agent, MockStateStore(), MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     assert active_alert_sets(agent) == [{"alert_ids": []}]
@@ -1302,16 +1287,17 @@ async def test_the_set_names_what_is_actually_firing():
             "key": "device.dsp.temp_c", "label": "DSP Temp", "normal_max": 45,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
     state.set("device.dsp.temp_c", 61)
     await _drain(monitor, agent)
 
     fired = [p for t, p in agent.sent_messages if t == "alert"]
     assert len(fired) == 1
 
-    # The connection drops and comes back; the process did not.
-    await monitor.stop()
-    await monitor.start()
+    # The connection drops and comes back; the process did not, and the
+    # monitor ran on through it.
+    monitor.connection_ended()
+    monitor.connected()
     await _drain(monitor, agent)
 
     assert active_alert_sets(agent)[-1] == {"alert_ids": [fired[0]["alert_id"]]}
@@ -1331,14 +1317,14 @@ async def test_a_recovered_reading_leaves_the_set():
             "key": "device.dsp.temp_c", "label": "DSP Temp", "normal_max": 45,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
     state.set("device.dsp.temp_c", 61)
     await _drain(monitor, agent)
     state.set("device.dsp.temp_c", 20)
     await _drain(monitor, agent)
 
     await monitor.stop()
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     assert active_alert_sets(agent)[-1] == {"alert_ids": []}
@@ -1353,7 +1339,7 @@ async def test_the_set_is_sent_on_every_connect():
     agent = MockAgent()
     monitor = AlertMonitor(agent, MockStateStore(), MockEventBus())
     for _ in range(3):
-        await monitor.start()
+        await _connect(monitor)
         await _drain(monitor, agent)
         await monitor.stop()
 
@@ -1401,7 +1387,7 @@ async def test_a_fault_that_survives_a_restart_is_raised_again():
             "key": "var.volume", "label": "Volume", "normal_min": 0, "normal_max": 80,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     fired = [p for t, p in agent.sent_messages if t == "alert"]
@@ -1426,7 +1412,7 @@ async def test_a_reading_that_is_fine_at_startup_raises_nothing():
             "key": "var.volume", "normal_min": 0, "normal_max": 80,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     assert alerts(agent) == []
@@ -1445,7 +1431,7 @@ async def test_a_cloud_rule_pushed_onto_a_wrong_reading_fires_at_once():
     state.set("system.disk_percent", 92.3)
 
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
     assert alerts(agent) == []
 
@@ -1473,7 +1459,7 @@ async def test_tagging_a_reading_that_is_already_wrong_fires_at_once():
     monitor = AlertMonitor(
         agent, state, MockEventBus(), monitors_provider=lambda: monitors,
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
     assert alerts(agent) == []
 
@@ -1500,13 +1486,14 @@ async def test_the_sweep_arms_a_duration_rather_than_firing_through_it():
             "key": "device.dsp.temp_c", "normal_max": 45, "duration_seconds": 300,
         }],
     )
-    await monitor.start()
+    await _connect(monitor)
     await _drain(monitor, agent)
 
     assert alerts(agent) == []
     assert active_alert_sets(agent)[-1] == {"alert_ids": []}
 
     await monitor._run_periodic_checks(time.time() + 400)
+    await monitor._drain()
     assert len(alerts(agent)) == 1
 
     await monitor.stop()
@@ -1521,13 +1508,14 @@ async def test_the_sweep_does_not_re_fire_what_is_already_firing():
         agent, state, MockEventBus(),
         monitors_provider=lambda: [{"key": "var.volume", "normal_max": 80}],
     )
-    await monitor.start()
+    await _connect(monitor)
     state.set("var.volume", 92)
     await _drain(monitor, agent)
     assert len(alerts(agent)) == 1
+    monitor.acknowledged(len(agent.sent_messages))
 
-    await monitor.stop()
-    await monitor.start()
+    monitor.connection_ended()
+    monitor.connected()
     await _drain(monitor, agent)
 
     assert len(alerts(agent)) == 1
@@ -1584,7 +1572,7 @@ async def test_an_alert_is_stamped_when_the_reading_went_wrong(wire_clock):
         agent, state, MockEventBus(),
         monitors_provider=lambda: [{"key": "var.volume", "normal_max": 80}],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     went_wrong = wire_clock.iso()
     state.set("var.volume", 92)
@@ -1608,7 +1596,7 @@ async def test_a_resolve_is_stamped_when_the_reading_came_back(wire_clock):
         agent, state, MockEventBus(),
         monitors_provider=lambda: [{"key": "var.volume", "normal_max": 80}],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("var.volume", 92)
     await _drain(monitor, agent)
@@ -1628,17 +1616,17 @@ async def test_a_resolve_is_stamped_when_the_reading_came_back(wire_clock):
 
 @pytest.mark.asyncio
 async def test_a_fault_that_heals_inside_one_flush_keeps_its_real_duration(wire_clock):
-    """The case seen in the wild: both messages leave in the same batch,
-    milliseconds apart, for a fault that lasted half a second. Read off the
-    cloud's clock that is a millisecond-long repair; read off the room's it is
-    what actually happened."""
+    """The case seen in the wild: a fault that lasted half a second is over
+    before its raise leaves. Read off the cloud's clock it would be a
+    millisecond-long repair; read off the room's it is what actually happened,
+    and the raise carries its clear in one message."""
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(
         agent, state, MockEventBus(),
         monitors_provider=lambda: [{"key": "var.volume", "normal_max": 80}],
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("var.volume", 92)
     wire_clock.advance(0.5)
@@ -1646,9 +1634,11 @@ async def test_a_fault_that_heals_inside_one_flush_keeps_its_real_duration(wire_
     wire_clock.advance(0.5)
     await _drain(monitor, agent)
 
-    fired = dict(alerts(agent))["alert"]["fired_at"]
-    resolved = dict(alerts(agent))["alert_resolved"]["resolved_at"]
-    assert _instant(resolved) - _instant(fired) == pytest.approx(0.5, abs=0.01)
+    # The cloud never had the raise before it cleared, so the raise carries
+    # its clear: one message, both times from the room's clock.
+    [(msg_type, raised)] = alerts(agent)
+    assert msg_type == "alert"
+    assert _instant(raised["resolved_at"]) - _instant(raised["fired_at"]) == pytest.approx(0.5, abs=0.01)
 
     await monitor.stop()
 
@@ -1661,7 +1651,7 @@ async def test_a_duration_rule_is_stamped_when_it_fired_not_when_it_armed(wire_c
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -1682,6 +1672,7 @@ async def test_a_duration_rule_is_stamped_when_it_fired_not_when_it_armed(wire_c
     wire_clock.advance(400.0)
     held_long_enough = wire_clock.iso()
     await monitor._run_periodic_checks(armed + 400)
+    await monitor._drain()
 
     msg_type, payload = alerts(agent)[0]
     assert msg_type == "alert"
@@ -1706,7 +1697,7 @@ async def test_a_reading_coming_back_is_a_recovery():
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -1732,7 +1723,7 @@ async def test_a_device_reporting_again_is_a_recovery():
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
@@ -1742,10 +1733,12 @@ async def test_a_device_reporting_again_is_a_recovery():
     })
     state.set("device.proj.power", "on")
     await monitor._run_periodic_checks(time.time() + 120)
+    await monitor._drain()
     assert alerts(agent)[-1][0] == "alert"
 
     state.set("device.proj.power", "off")
     await monitor._run_periodic_checks(time.time())
+    await monitor._drain()
 
     msg_type, payload = alerts(agent)[-1]
     assert msg_type == "alert_resolved"
@@ -1761,7 +1754,7 @@ async def test_a_rule_leaving_the_pushed_set_is_not_a_repair():
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
 
     rule_id = str(uuid.uuid4())
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
@@ -1797,7 +1790,7 @@ async def test_a_monitor_removed_from_the_project_is_not_a_repair():
     monitor = AlertMonitor(
         agent, state, MockEventBus(), monitors_provider=lambda: monitors,
     )
-    await monitor.start()
+    await _connect(monitor)
 
     state.set("device.proj.lamp_hours", 2400)
     await _drain(monitor, agent)
@@ -1878,7 +1871,7 @@ async def _open_after(rule, readings):
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
     monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [rule]})
     open_after = []
     for key, value in readings:
@@ -1934,7 +1927,7 @@ async def test_an_empty_reading_disarms_an_armed_hold():
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
     monitor._on_rules_update_sync("cloud.alert_rules_update", {"rules": [_make_rule(
         rule_type="pattern",
         condition={"key": "device.proj.power", "operator": "=", "value": "off",
@@ -1944,12 +1937,15 @@ async def test_an_empty_reading_disarms_an_armed_hold():
     assert len(monitor._pattern_timers) == 1
     state.set("device.proj.power", None)
     await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._drain()
     assert alerts(agent) == []
 
     state.set("device.proj.power", "off")
     await monitor._run_periodic_checks(time.time() + 60)
+    await monitor._drain()
     assert alerts(agent) == []
     await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._drain()
     assert [t for t, _ in alerts(agent)] == ["alert"]
     await monitor.stop()
 
@@ -1988,11 +1984,7 @@ def test_a_rule_whose_operator_is_unknown_is_set_aside_and_said(caplog):
 
 async def _flush_pending(monitor, agent):
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
 
 
 @pytest.mark.asyncio
@@ -2005,7 +1997,7 @@ async def test_an_alert_on_an_address_hides_its_password(rule_type):
     agent = MockAgent()
     state = MockStateStore()
     monitor = AlertMonitor(agent, state, MockEventBus())
-    await monitor.start()
+    await _connect(monitor)
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [_make_rule(
             name="Stream moved",
@@ -2037,7 +2029,7 @@ async def test_an_absence_rule_whose_timeout_is_no_number_is_set_aside():
     state = MockStateStore()
     events = MockEventBus()
     monitor = AlertMonitor(agent, state, events)
-    await monitor.start()
+    await _connect(monitor)
 
     monitor._on_rules_update_sync("cloud.alert_rules_update", {
         "rules": [
@@ -2056,6 +2048,7 @@ async def test_an_absence_rule_whose_timeout_is_no_number_is_set_aside():
     monitor._last_state_times["projector1"] = now - 120
 
     await monitor._run_periodic_checks(now=now)
+    await monitor._drain()
 
     fired = [m[1]["rule_id"] for m in agent.sent_messages if m[0] == "alert"]
     assert fired == ["spelled"]

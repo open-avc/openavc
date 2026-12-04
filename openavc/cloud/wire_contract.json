@@ -185,7 +185,8 @@
                 "saved_command_params",
                 "panel_software_update",
                 "person_here",
-                "alert_comparison"
+                "alert_comparison",
+                "alert_redelivery"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -511,7 +512,8 @@
                 "saved_command_params",
                 "panel_software_update",
                 "person_here",
-                "alert_comparison"
+                "alert_comparison",
+                "alert_redelivery"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -557,7 +559,8 @@
                     "saved_command_params",
                     "panel_software_update",
                     "person_here",
-                    "alert_comparison"
+                    "alert_comparison",
+                    "alert_redelivery"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -1039,6 +1042,23 @@
             "description": "When this instance saw it fire.",
             "default": null,
             "x-since": "0.33.0"
+          },
+          "resolved_at": {
+            "type": "string",
+            "description": "When this instance saw it end, on a raise sent after its alert cleared: the cloud stores it as history, and the clear is not sent apart.",
+            "default": null,
+            "x-since": "0.41.1"
+          },
+          "resolved_reason": {
+            "type": "string",
+            "x-vocabulary": "alert_resolved_reasons",
+            "enum": [
+              "recovered",
+              "rule_removed"
+            ],
+            "description": "Why it ended, beside resolved_at.",
+            "default": null,
+            "x-since": "0.41.1"
           }
         },
         "required": [
@@ -1069,9 +1089,11 @@
             "value": 97,
             "threshold": 95
           },
-          "fired_at": "2026-11-17T15:46:00.000Z"
+          "fired_at": "2026-11-17T15:46:00.000Z",
+          "resolved_at": "2026-11-17T15:52:00.000Z",
+          "resolved_reason": "recovered"
         },
-        "sig": "4127640a51e2e1ce6bdb91a40faffa636bb3c2e84cb069300633387cfe82c669"
+        "sig": "2df893dbf3a6c76fd4501425a341cad37f604e5b96e6c54569599b78b2ba81c3"
       }
     },
     "alert_resolved": {
@@ -2087,7 +2109,8 @@
                 "saved_command_params",
                 "panel_software_update",
                 "person_here",
-                "alert_comparison"
+                "alert_comparison",
+                "alert_redelivery"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -2153,6 +2176,47 @@
           "retry_after_seconds": 30
         },
         "sig": "9e426f0520bb9afc032644943248831992042ef127c1e58aa047db5458f0b4e6"
+      }
+    },
+    "not_taken": {
+      "direction": "down",
+      "phase": "session",
+      "since": "0.41.1",
+      "description": "The cloud did not take the alert message sent under this sequence; it may be sent again after the wait. The acknowledgement goes on past it.",
+      "priority": 3,
+      "announced_by": "alert_redelivery",
+      "payload": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "The upstream sequence it was sent under.",
+            "default": 0,
+            "x-since": "0.41.1"
+          },
+          "retry_after_seconds": {
+            "type": "number",
+            "description": "How long to wait before sending it again.",
+            "default": 10,
+            "x-since": "0.41.1"
+          }
+        },
+        "required": [
+          "seq",
+          "retry_after_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "type": "not_taken",
+        "ts": "2026-11-17T15:46:00.000Z",
+        "seq": 1,
+        "session": "st_7c1e9a3b5d",
+        "payload": {
+          "seq": 4,
+          "retry_after_seconds": 10
+        },
+        "sig": "64832b1a81ca3c09822860e741a5b1c310cc44dbd05473e9f5d0e18299eea6a3"
       }
     },
     "error": {
@@ -3731,6 +3795,11 @@
         "value": "alert_comparison",
         "since": "0.41.1",
         "description": "This release's alert rules compare a reading as a macro's condition does: words apart from case, and 1 and 1.0 as one number (=, !=, in and not_in, a project monitor's named states among them)."
+      },
+      {
+        "value": "alert_redelivery",
+        "since": "0.41.1",
+        "description": "This release keeps a raised alert until the cloud acknowledges it, and sends again one the cloud says it did not take (not_taken)."
       }
     ],
     "deployment_modes": [

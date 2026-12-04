@@ -289,8 +289,9 @@ class _RecordingAgent:
         self.sent_messages: list[tuple[str, dict]] = []
         self._config = {"features": {"alerts": True}}
 
-    async def send_message(self, msg_type: str, payload: dict) -> None:
+    async def send_owned(self, msg_type: str, payload: dict) -> int:
         self.sent_messages.append((msg_type, payload))
+        return len(self.sent_messages)
 
     def get_config(self, key: str, default: Any = None) -> Any:
         return self._config.get(key, default)
@@ -303,11 +304,7 @@ class _RecordingAgent:
 async def _drain(monitor: AlertMonitor, agent: _RecordingAgent) -> list:
     """Flush the monitor's pending sends and return the alert traffic."""
     await asyncio.sleep(0)
-    async with monitor._pending_lock:
-        batch = monitor._pending_sends[:]
-        monitor._pending_sends.clear()
-    for msg_type, payload in batch:
-        await agent.send_message(msg_type, payload)
+    await monitor._drain()
     out = [
         (t, p) for t, p in agent.sent_messages
         if t in ("alert", "alert_resolved")

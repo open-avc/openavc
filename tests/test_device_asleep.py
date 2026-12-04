@@ -284,11 +284,9 @@ def test_away_on_purpose_covers_the_arm_and_the_sleep(book_path):
 
 
 class _Agent:
-    def __init__(self) -> None:
-        self.sent: list[tuple[str, dict]] = []
+    """The monitor's agent; what it raises is read from ``_queue_send``."""
 
-    async def send_message(self, msg_type: str, payload: dict) -> None:
-        self.sent.append((msg_type, payload))
+    connected = True
 
 
 def _monitor(state: StateStore) -> AlertMonitor:

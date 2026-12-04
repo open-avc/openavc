@@ -9,6 +9,11 @@ are wired through the agent.
 A refusal that means the cloud no longer accepts the key unpairs the system
 through ``cloud/unpair.py``.
 
+The alert monitor keeps what it raises until the cloud acknowledges it
+(``cloud/alert_outbox.py``): its messages go through ``send_owned``, which
+buffers nothing, and the agent hands it every ack, every ``not_taken`` and the
+end of every connection. It runs on while the connection is down.
+
 The receive loop awaits no handler that can take long: each request from the
 cloud runs as its own task (``cloud/in_flight.py``), and a tunnel opens in a
 task of its own (``cloud/tunnel.py``), so pings, acks and session messages
@@ -31,6 +36,7 @@ import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
 from openavc.cloud.address import endpoint_is_encrypted
+from openavc.cloud.alert_outbox import LATER, NEVER, Refused
 from openavc.cloud.config import (
     CONNECTING_SENTENCE, KEY_REFUSED, UNPAIRED_WORDS, pairing_lock, stop_sentence,
     system_key_bytes,
@@ -44,7 +50,7 @@ from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC,
     SOFTWARE_UPDATE, PANEL_SOFTWARE_UPDATE, TUNNEL_OPEN, TUNNEL_CLOSE, ALERT_RULES_UPDATE,
     AI_TOOL_CALL, GAP_REPORT, GET_PROJECT, GET_DEVICE_COMMANDS,
-    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED,
+    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED, NOT_TAKEN, ALERT,
     TUNNEL_FAILED, HEARTBEAT, PONG,
     UPSTREAM_PAYLOAD_BUILDERS, CAPABILITIES, CAPABILITY_GATED, REQUEST_ANSWERS,
     FATAL_REFUSAL_REASONS, BUILTIN_ALERT_KEYS, RECONNECT_BACKOFF_MAX,
@@ -117,6 +123,29 @@ def _version_facts(cause: HandshakeError) -> dict[str, Any]:
         "supported": SUPPORTED_PROTOCOL_VERSIONS,
         "required": cause.detail_versions or "a newer version",
     }
+
+
+def _wait_seconds(raw: Any) -> float:
+    """A wait the cloud gave (a throttle's, a not_taken's) in seconds. It
+    crosses the trust boundary, so it is coerced and clamped: a bad value can
+    neither crash the sleep nor pin a message off forever."""
+    try:
+        wait = float(raw)
+    except (TypeError, ValueError):
+        wait = 30.0
+    if wait != wait:  # NaN
+        wait = 30.0
+    return max(0.0, min(wait, THROTTLE_MAX_SECONDS))
+
+
+def _help_request_of(msg: dict[str, Any]) -> str | None:
+    """The help request a buffered message carries (an alert ``help:<id>``), or None."""
+    if msg.get("type") != ALERT:
+        return None
+    alert_id = extract_payload(msg).get("alert_id")
+    if isinstance(alert_id, str) and alert_id.startswith("help:"):
+        return alert_id.removeprefix("help:")
+    return None
 
 # How long the agent tolerates total downstream silence before declaring the
 # connection dead and reconnecting. Under traffic the cloud acks every ~5s;
@@ -730,7 +759,7 @@ class CloudAgent:
             # Start the push subsystems the feature switchboard enables
             # (state relay / alert monitor) — same sync used mid-session
             # when a config_update flips a flag.
-            await self._sync_feature_subsystems()
+            await self._sync_feature_subsystems(new_connection=True)
 
             # Trusted-certificate connect-time self-check (renews certs for
             # instances that were offline through their renewal window), and
@@ -746,19 +775,24 @@ class CloudAgent:
             )
 
         finally:
-            # Clean up on disconnect — stop subsystems so they re-initialize
-            # (and re-send initial state snapshot) on the next connection.
-            # Every tunnel ends with the connection, its secret with it.
-            for subsystem in filter(None, (
-                self._tunnel_handler, self._state_relay, self._alert_monitor, self._cert_manager,
-            )):
-                await subsystem.stop()
-            if self._ws:
-                try:
-                    await self._ws.close()
-                except (ConnectionClosed, OSError):
-                    pass  # Best-effort close during disconnect cleanup
-                self._ws = None
+            await self._connection_over()
+
+    async def _connection_over(self) -> None:
+        """Clean up after a connection: stop the subsystems that start again
+        (and re-send their initial state) on the next one, and end every
+        tunnel, its secret with it. The alert monitor runs on, judging what
+        happens while there is no connection; what it sent on this one and
+        the cloud never acknowledged waits for the next."""
+        for subsystem in filter(None, (self._tunnel_handler, self._state_relay, self._cert_manager)):
+            await subsystem.stop()
+        if self._alert_monitor:
+            self._alert_monitor.connection_ended()
+        if self._ws:
+            try:
+                await self._ws.close()
+            except (ConnectionClosed, OSError):
+                pass  # Best-effort close during disconnect cleanup
+            self._ws = None
 
     @staticmethod
     async def _await_steady_state(*tasks: asyncio.Task) -> None:
@@ -815,6 +849,28 @@ class CloudAgent:
         if not self._can_send() or self._throttled(msg_type):
             return False
         return await self._send_signed(msg_type, payload)
+
+    async def send_owned(self, msg_type: str, payload: dict[str, Any]) -> int | Refused:
+        """Send a message its owner keeps until the cloud acknowledges it
+        (the alert monitor's, ``cloud/alert_outbox.py``): numbered and signed,
+        buffered nowhere here, so it is never held twice.
+
+        Answers the sequence it went under; ``LATER`` when there is no
+        connection, the cloud has the type backing off, or the connection
+        closed under the send; ``NEVER`` when it is too large for the wire.
+        """
+        if not self._can_send() or self._throttled(msg_type):
+            return LATER
+        msg = self._envelope(msg_type, payload)
+        if msg is None:
+            return NEVER
+        seq = self._sequencer.number(msg)
+        self._session.sign_outgoing(msg)
+        try:
+            await self._send_raw_str(json.dumps(msg))
+        except ConnectionClosed:
+            return LATER
+        return seq
 
     async def _send_answer(self, msg_type: str, payload: dict[str, Any]) -> bool:
         """A request's answer (``send_message``): held for the next connection
@@ -880,26 +936,8 @@ class CloudAgent:
         """
         if not self._session:
             return False
-
-        msg = {
-            "type": msg_type,
-            "ts": _now_iso(),
-            "payload": payload,
-        }
-
-        # Size backstop BEFORE the sequencer touches the message: an oversize
-        # frame would be rejected by the cloud's 1 MB inbound cap, but once
-        # buffered it replays and is re-rejected on every reconnect forever
-        # (high-priority types are near-immune to eviction). Callers that can
-        # legitimately produce big payloads (project embeds) pre-check against
-        # MAX_EMBED_BYTES and reply with a typed error instead; this guard is
-        # the last resort for everything else, so it drops rather than raises.
-        if len(json.dumps(msg)) + MESSAGE_SIZE_MARGIN > MAX_MESSAGE_BYTES:
-            log.error(
-                "Cloud agent: refusing to send oversize %s message "
-                "(payload exceeds the %d-byte wire limit)",
-                msg_type, MAX_MESSAGE_BYTES,
-            )
+        msg = self._envelope(msg_type, payload)
+        if msg is None:
             return False
 
         # Assign sequence number and buffer
@@ -914,6 +952,28 @@ class CloudAgent:
         # Send pre-serialized string
         await self._send_raw_str(raw)
         return True
+
+    @staticmethod
+    def _envelope(msg_type: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """The message around a payload, or None when it is too large to send.
+
+        The size backstop comes BEFORE the sequencer touches the message: an
+        oversize frame would be rejected by the cloud's 1 MB inbound cap, but
+        once buffered it replays and is re-rejected on every reconnect forever
+        (high-priority types are near-immune to eviction). Callers that can
+        legitimately produce big payloads (project embeds) pre-check against
+        MAX_EMBED_BYTES and reply with a typed error instead; this guard is
+        the last resort for everything else, so it drops rather than raises.
+        """
+        msg = {"type": msg_type, "ts": _now_iso(), "payload": payload}
+        if len(json.dumps(msg)) + MESSAGE_SIZE_MARGIN > MAX_MESSAGE_BYTES:
+            log.error(
+                "Cloud agent: refusing to send oversize %s message "
+                "(payload exceeds the %d-byte wire limit)",
+                msg_type, MAX_MESSAGE_BYTES,
+            )
+            return None
+        return msg
 
     async def _send_raw(self, msg: dict[str, Any]) -> None:
         """Send a raw message dict over the WebSocket."""
@@ -1042,6 +1102,14 @@ class CloudAgent:
             await self._handle_ping(msg)
         elif msg_type == ACK:
             self._sequencer.handle_ack(msg)
+            # Every ack, even one the sequencer has already seen: the monitor
+            # keeps its own messages (cloud/alert_outbox.py).
+            if self._alert_monitor:
+                self._alert_monitor.acknowledged(read_as(ACK, msg)["last_seq"])
+        elif msg_type == NOT_TAKEN:
+            # In line, never handed off: the cumulative ack that follows it
+            # must find the message already waiting again.
+            self._handle_not_taken(msg)
         elif msg_type == SESSION_ROTATE:
             if self._session:
                 self._session.handle_session_rotate(msg)
@@ -1171,7 +1239,7 @@ class CloudAgent:
         if isinstance(payload, dict) and isinstance(payload.get("features"), dict):
             await self._sync_feature_subsystems()
 
-    async def _sync_feature_subsystems(self) -> None:
+    async def _sync_feature_subsystems(self, *, new_connection: bool = False) -> None:
         """Start/stop the push subsystems to match the feature switchboard.
 
         `features.state_forwarding` owns the state relay and `features.alerts`
@@ -1179,6 +1247,11 @@ class CloudAgent:
         idempotent, so re-syncing on a no-change update is harmless. Re-enabling
         the relay re-sends a full state snapshot (its normal start behavior),
         which is what the cloud needs after a forwarding gap.
+
+        The alert monitor runs across connections, so its per-connection work
+        (``connected``: the manifest, the sweep, the active set) runs on each
+        new connection and when alerts turn on, never on a config push that
+        leaves them on.
         """
         if not self._connected:
             return
@@ -1190,7 +1263,10 @@ class CloudAgent:
                 await self._state_relay.stop()
         if self._alert_monitor:
             if features.get("alerts"):
+                turning_on = not self._alert_monitor.running
                 await self._alert_monitor.start()
+                if turning_on or new_connection:
+                    self._alert_monitor.connected()
             else:
                 await self._alert_monitor.stop()
 
@@ -1218,13 +1294,7 @@ class CloudAgent:
         """Handle a throttle directive from the server."""
         payload = read_as(THROTTLE, msg)
         limit_type = payload["limit"]
-        # retry_after crosses the trust boundary — coerce and clamp it so a bad
-        # value can't crash the sleep or pin the type off forever.
-        try:
-            retry_after = float(payload["retry_after_seconds"])
-        except (TypeError, ValueError):
-            retry_after = 30.0
-        retry_after = max(0.0, min(retry_after, THROTTLE_MAX_SECONDS))
+        retry_after = _wait_seconds(payload["retry_after_seconds"])
         log.warning(
             f"Cloud agent: throttled on '{limit_type}' — "
             f"backing off for {retry_after}s"
@@ -1254,6 +1324,29 @@ class CloudAgent:
             "Cloud agent: a throttle timer failed",
         )
         self._throttle_tasks[limit_type] = task
+
+    def _handle_not_taken(self, msg: dict[str, Any]) -> None:
+        """The cloud did not take the alert message sent under a sequence.
+
+        The alert monitor's goes back to waiting in its outbox, to go again
+        after the wait. Anything else under that sequence is in the
+        sequencer's buffer, which drops it, as the cumulative ack that follows
+        would; a help request among them is told to the help subsystem, which
+        says so on the panel, since nothing is queued for a help request.
+        """
+        payload = read_as(NOT_TAKEN, msg)
+        seq, wait = payload["seq"], _wait_seconds(payload["retry_after_seconds"])
+        if self._alert_monitor and self._alert_monitor.not_taken(seq, wait):
+            log.info(f"Cloud agent: the cloud did not take alert message {seq}; it goes again in {wait:g}s")
+            return
+        dropped = self._sequencer.take(seq) if isinstance(seq, int) else None
+        if dropped is None:
+            log.debug(f"Cloud agent: not_taken for message {seq}, which is no longer held")
+            return
+        help_id = _help_request_of(dropped)
+        log.warning(f"Cloud agent: the cloud did not take {dropped.get('type')} message {seq}")
+        if help_id and self._help_requests is not None:
+            self._help_requests.not_taken(help_id)
 
     async def _unthrottle(self, limit_type: str, delay: float) -> None:
         """Release a throttle after the specified delay, then clean up."""

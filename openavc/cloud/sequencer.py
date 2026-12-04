@@ -102,6 +102,23 @@ class Sequencer:
 
         return seq
 
+    def number(self, msg: dict[str, Any]) -> int:
+        """Assign the next upstream sequence number to a message whose owner
+        keeps it until it is acked (``cloud/alert_outbox.py``): nothing is
+        buffered here, so it is never held twice."""
+        with self._lock:
+            seq = self._next_seq
+            self._next_seq += 1
+            msg["seq"] = seq
+        return seq
+
+    def take(self, seq: int) -> dict[str, Any] | None:
+        """Remove the buffered message sent under ``seq``, which the cloud
+        did not take, and answer it; None when none is buffered under it."""
+        with self._lock:
+            entry = self._send_buffer.pop(seq, None)
+        return entry[0] if entry else None
+
     def handle_ack(self, msg: dict[str, Any]) -> None:
         """
         Process an ack message from the server.

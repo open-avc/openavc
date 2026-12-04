@@ -2530,6 +2530,9 @@ class _FakeSubsystem:
         self.running = False
         self.calls.append("stop")
 
+    def connected(self):
+        self.calls.append("connected")
+
 
 class TestFeatureSwitchboard:
     def _make_agent(self, features: dict):
@@ -2604,6 +2607,26 @@ class TestFeatureSwitchboard:
 
         assert agent._state_relay.calls == []
         assert agent._alert_monitor.calls == []
+
+    @pytest.mark.asyncio
+    async def test_the_alert_monitor_does_a_connections_work_once_per_connection(self):
+        """It runs across connections: each new one, and alerts turning on,
+        runs its connection work (manifest, sweep, active set); a config push
+        that leaves alerts on does not."""
+        agent = self._make_agent({"state_forwarding": True, "alerts": True})
+
+        await agent._sync_feature_subsystems(new_connection=True)
+        assert agent._alert_monitor.calls == ["start", "connected"]
+
+        await agent._handle_config_update({"payload": {"features": {"alerts": True}}})
+        assert agent._alert_monitor.calls == ["start", "connected"]
+
+        await agent._sync_feature_subsystems(new_connection=True)
+        assert agent._alert_monitor.calls == ["start", "connected", "connected"]
+
+        await agent._handle_config_update({"payload": {"features": {"alerts": False}}})
+        await agent._handle_config_update({"payload": {"features": {"alerts": True}}})
+        assert agent._alert_monitor.calls[-3:] == ["stop", "start", "connected"]
 
     @pytest.mark.asyncio
     async def test_sync_is_a_noop_while_disconnected(self):

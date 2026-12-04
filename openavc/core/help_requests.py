@@ -213,6 +213,20 @@ class HelpRequests:
             )
             return False
 
+    def not_taken(self, help_id: str) -> None:
+        """The cloud did not take this request: it had more alerts from this
+        system than it takes at once. Nothing is queued for a help request, so
+        the panel says nobody outside the room was told, as it does for a
+        request the agent could not send. Only the current request, and only
+        while it still reads requested."""
+        state = self._engine.state
+        if help_id and help_id == self._current_id and state.get(KEY_STATE) == REQUESTED:
+            log.warning(
+                "Help request %s did not reach the cloud, so nobody outside the room has been told.",
+                help_id,
+            )
+            state.set(KEY_STATE, UNREACHABLE)
+
     async def handle_acknowledged(self, payload: dict[str, Any]) -> None:
         """A person in the cloud said they are on it. Tell the room.
 

@@ -10,6 +10,16 @@ What a reading does to a threshold or pattern rule's alert is the monitor
 rule's answer (``core/monitors.alert_answer``), which asks the comparison
 rule's equality itself (``core/condition_eval``); this module owns when a
 rule is judged, its hold, and what is sent.
+
+It runs across connections: started once alerts are on, it keeps judging while
+the connection to the cloud is down, and holds what it raises in its outbox
+(``cloud/alert_outbox.py``) until the cloud acknowledges it, so an alert raised
+offline goes on the reconnect with the time it was raised, and one that also
+cleared goes as history. ``connected`` is each connection's work: the
+manifest, the sweep, what was held, and the set of open alerts, last. A host
+reading (``system.cpu_percent`` and the others the heartbeat writes) stops with
+the connection that feeds it, so an armed hold on one is not fired while it is
+down.
 """
 
 from __future__ import annotations
@@ -21,9 +31,10 @@ from collections.abc import Callable
 from fnmatch import fnmatch
 from typing import Any, TYPE_CHECKING
 
+from openavc.cloud.alert_outbox import LATER, NEVER, AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
 from openavc.cloud.protocol import (
-    ACTIVE_ALERTS, ALERT, ALERT_RESOLVED, MONITORS, RESOLVED_RULE_REMOVED,
+    ACTIVE_ALERTS, ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
     build_active_alerts_payload, build_alert_payload,
     build_alert_resolved_payload, build_monitors_payload,
 )
@@ -103,9 +114,8 @@ class AlertMonitor:
         # Device activity tracking for absence rules
         self._last_state_times: dict[str, float] = {}
 
-        # Pending alert sends (from sync callback, processed async)
-        self._pending_sends: list[tuple[str, dict[str, Any]]] = []
-        self._pending_lock = asyncio.Lock()
+        # What it raised and the cloud has not acknowledged (the one holder).
+        self._outbox = AlertOutbox(self._active_set_payload)
 
         # Subsystem state
         self._sub_id: str | None = None
@@ -114,8 +124,14 @@ class AlertMonitor:
         self._send_task: asyncio.Task | None = None
         self._running = False
 
+    @property
+    def running(self) -> bool:
+        """Whether it is judging readings (alerts are on)."""
+        return self._running
+
     async def start(self) -> None:
-        """Start monitoring state changes and evaluating alert rules."""
+        """Start judging readings. Once, while alerts are on: it runs across
+        connections, and ``connected`` is each one's work."""
         if self._running:
             return
 
@@ -135,13 +151,6 @@ class AlertMonitor:
         )
         self._send_task = in_background(self._send_loop(), log, "Alert monitor: sending stopped")
         self._reload_project_rules()
-        self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
-        # _reload_project_rules has already swept the project's; these are the
-        # cloud's, held in memory across a reconnect. Both happen BEFORE the set
-        # is sent, and that order is the whole of it: the set has to say what is
-        # wrong now, or the cloud resolves a fault that is still happening.
-        self._raise_what_is_already_wrong(self._rules)
-        self._send_active_alert_set()
         if not self._rules and not self._project_rules:
             log.info("Alert monitor: started (no rules loaded, waiting for cloud push)")
         else:
@@ -150,9 +159,45 @@ class AlertMonitor:
                 len(self._rules), len(self._project_rules),
             )
 
+    def connected(self) -> None:
+        """A connection's work, in order: the monitors manifest; the sweep of
+        both rule sets (the project's recompiled, the cloud's held from the
+        last session); then what was held goes; and the set of open alerts
+        last.
+
+        The sweep comes BEFORE the set, and that order is the whole of it: the
+        set has to say what is wrong now, or the cloud resolves a fault that is
+        still happening. The set is read as it goes, after what was held.
+        """
+        self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
+        self._reload_project_rules()
+        self._raise_what_is_already_wrong(self._rules)
+        self._send_active_alert_set()
+
+    # --- What the cloud says of what was sent ---
+
+    def acknowledged(self, last_seq: int) -> None:
+        """The cloud holds every message at or below ``last_seq``."""
+        self._outbox.acknowledged(last_seq)
+
+    def not_taken(self, seq: int, wait: float) -> bool:
+        """The cloud did not take the message sent under ``seq``; it goes again
+        after ``wait`` seconds. False when it was none of this monitor's."""
+        return self._outbox.not_taken(seq, wait, time.monotonic())
+
+    def connection_ended(self) -> None:
+        """What went on the connection that ended and was never acknowledged
+        goes again on the next."""
+        self._outbox.connection_ended()
+
     async def stop(self) -> None:
-        """Stop the alert monitor."""
+        """Stop the alert monitor: alerts are off, or the agent stops. What is
+        held is dropped (the cloud asked for none), and an alert whose raise
+        the cloud never had is forgotten, so it is raised again once they are
+        back on."""
         self._running = False
+        for alert_id in self._outbox.clear():
+            self._forget(alert_id)
 
         if self._sub_id:
             self._state.unsubscribe(self._sub_id)
@@ -232,10 +277,11 @@ class AlertMonitor:
         named here, so a room whose fault survived the reboot comes back with
         one alert rather than none.
         """
-        self._queue_send(
-            ACTIVE_ALERTS,
-            build_active_alerts_payload(sorted(self._active_alerts.values())),
-        )
+        self._queue_send(ACTIVE_ALERTS, {})
+
+    def _active_set_payload(self) -> dict[str, Any]:
+        """The set of alerts open here, read as it goes."""
+        return build_active_alerts_payload(sorted(self._active_alerts.values()))
 
     # --- State Change Handler (synchronous) ---
 
@@ -480,10 +526,12 @@ class AlertMonitor:
             if self._quiet_presence_key(key):
                 self._pattern_timers.pop(alert_key, None)
                 continue
+            if key in BUILTIN_ALERT_KEYS and not self._agent.connected:
+                # The heartbeat writes it, and stops with the connection: the
+                # reading is stale until it is back. The hold stays armed.
+                continue
             value = self._state.get(key)
-            await self._agent.send_message(
-                ALERT, self._condition_alert(rule, key, value, duration),
-            )
+            self._queue_send(ALERT, self._condition_alert(rule, key, value, duration))
 
         # Prune stale device entries. The horizon must outlast the largest
         # absence threshold, or a device would be evicted before its absence
@@ -526,12 +574,12 @@ class AlertMonitor:
         alert_key = f"rule:{rule['id']}:{device_id}"
         is_open = alert_key in self._active_alerts
         if quiet_for > threshold_secs and not is_open:
-            await self._agent.send_message(ALERT, self._absence_alert(
+            self._queue_send(ALERT, self._absence_alert(
                 rule, device_id, int(quiet_for), threshold_secs,
             ))
         elif quiet_for <= threshold_secs and is_open:
             resolved_id = self._active_alerts.pop(alert_key)
-            await self._agent.send_message(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
+            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
 
     def _absence_alert(
         self, rule: dict, device_id: str, elapsed: int, threshold_secs: Any,
@@ -554,30 +602,41 @@ class AlertMonitor:
             detail=detail,
         )
 
-    # --- Send Loop (processes queued sends from sync callback) ---
+    # --- Send Loop (sends what the outbox has due) ---
 
     async def _send_loop(self) -> None:
-        """Process pending alert sends queued by the sync state callback."""
+        """Every second, send what the outbox has due."""
         try:
             while self._running:
                 await asyncio.sleep(1)
-
-                if not self._pending_sends:
-                    continue
-
-                async with self._pending_lock:
-                    batch = self._pending_sends[:]
-                    self._pending_sends.clear()
-
-                for msg_type, payload in batch:
-                    try:
-                        await self._agent.send_message(msg_type, payload)
-                    except Exception:
-                        # Catch-all: isolates send failures so remaining alerts are still delivered
-                        log.exception("Alert monitor: failed to send %s", msg_type)
-
+                await self._drain()
         except asyncio.CancelledError:
             return
+
+    async def _drain(self) -> None:
+        """Send what is due, in order, until the agent answers ``LATER`` (no
+        connection, or the cloud has the type backing off). A message too large
+        for the wire (``NEVER``) drops its record, and its alert is forgotten,
+        so its reading raises it again."""
+        for item in self._outbox.due(time.monotonic()):
+            try:
+                answer = await self._agent.send_owned(item.msg_type, item.payload)
+            except Exception:
+                # Catch-all: it goes again in its turn; the loop must not die.
+                log.exception("Alert monitor: failed to send %s", item.msg_type)
+                return
+            if answer is LATER:
+                return
+            if answer is NEVER:
+                self._forget(self._outbox.never(item))
+                continue
+            self._outbox.sent(item, answer, time.monotonic())
+
+    def _forget(self, alert_id: str | None) -> None:
+        """Forget that this alert is open, so its reading raises it again."""
+        for alert_key, open_id in list(self._active_alerts.items()):
+            if open_id == alert_id:
+                del self._active_alerts[alert_key]
 
     # --- Rules Update ---
 
@@ -708,21 +767,29 @@ class AlertMonitor:
         return valid
 
     def _queue_send(self, msg_type: str, payload: dict[str, Any]) -> None:
-        """Queue a built message to be sent asynchronously (safe from sync code).
+        """Hand a built message to the outbox, which holds it until the cloud
+        acknowledges it (safe from sync code). The set of open alerts is read
+        as it goes, so its payload here is none.
 
         **The payload is BUILT by the caller, here, at the moment it observed
         the thing — never later by the send loop.** That is what makes the
-        ``fired_at`` / ``resolved_at`` stamps on an alert mean anything: this
-        queue holds a message for up to a second, and the sequencer can hold it
-        across a whole reconnect, so a payload assembled at send time would
-        carry the delay as part of the fault. Pass a built payload, not the
-        ingredients for one.
+        ``fired_at`` / ``resolved_at`` stamps on an alert mean anything: the
+        outbox holds a message for at least a second, and across a whole
+        outage, so a payload assembled at send time would carry the delay as
+        part of the fault. Pass a built payload, not the ingredients for one.
         """
-        max_pending = 100
-        if len(self._pending_sends) >= max_pending:
-            # Drop oldest to prevent unbounded growth
-            self._pending_sends.pop(0)
-        self._pending_sends.append((msg_type, payload))
+        if msg_type == ALERT:
+            dropped = self._outbox.raised(payload)
+        elif msg_type == ALERT_RESOLVED:
+            dropped = self._outbox.cleared(str(payload.get("alert_id", "")), payload)
+        elif msg_type == MONITORS:
+            self._outbox.manifest(payload)
+            return
+        else:
+            self._outbox.active_set()
+            return
+        for alert_id in dropped:
+            self._forget(alert_id)
 
     def _find_rule_from_key(self, alert_key: str) -> dict | None:
         """Extract rule ID from alert_key and look up the rule."""
