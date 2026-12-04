@@ -126,3 +126,27 @@ describe("a device's own protocol over a driver that does not take it", () => {
     expect(screen.queryByTestId("own-protocol-banner")).toBeNull();
   });
 });
+
+describe("the rows of a device's own protocol it cannot use", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useProjectStore.setState({ project: PROJECT as never, dirty: false });
+    mocks.getProject.mockResolvedValue(PROJECT);
+  });
+
+  it("lists each in the server's sentence", async () => {
+    const problems = ["Response 2 sets no variable.", "Command 'x' is neither text to send nor a command's settings."];
+    mocks.getDevice.mockResolvedValue({ ...device(), own_protocol_problems: problems });
+    showPage();
+    const banner = await screen.findByTestId("own-protocol-problems");
+    for (const line of problems) expect(within(banner).getByText(line)).toBeTruthy();
+    expect(within(banner).getByText(/runs without these rows/)).toBeTruthy();
+  });
+
+  it("shows nothing when the device can use every row", async () => {
+    mocks.getDevice.mockResolvedValue(device());
+    showPage();
+    expect(await screen.findAllByText("Display")).toBeTruthy();
+    expect(screen.queryByTestId("own-protocol-problems")).toBeNull();
+  });
+});

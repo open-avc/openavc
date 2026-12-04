@@ -6,6 +6,7 @@ import type {
   DeviceConnectionTest,
   DeviceInfo,
   DeviceSettingValue,
+  OwnProtocolRows,
 } from "./types";
 import { request } from "./base";
 
@@ -151,6 +152,19 @@ export async function updateDevice(
   return request(`/devices/${deviceId}`, {
     method: "PATCH",
     body: JSON.stringify(data),
+  });
+}
+
+/** The rows of a device's own protocol as the server reads them, each with
+ *  every reason the device cannot use it: `config` is the page's copy of the
+ *  device's settings, or left out for the saved ones. */
+export async function readOwnProtocol(
+  deviceId: string,
+  config?: Record<string, unknown>
+): Promise<OwnProtocolRows> {
+  return request(`/devices/${encodeURIComponent(deviceId)}/own-protocol`, {
+    method: "POST",
+    body: JSON.stringify(config ? { config } : {}),
   });
 }
 

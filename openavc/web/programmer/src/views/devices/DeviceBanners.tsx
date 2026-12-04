@@ -23,6 +23,7 @@ import { ChildTroubleBanner } from "./ChildTroubleBanner";
 import { InstalledEquipment } from "./InstalledEquipment";
 import { ModelNoticesBanner } from "./ModelNoticesBanner";
 import { OwnProtocolBanner } from "./OwnProtocolBanner";
+import { DeviceNoteBanner } from "./DeviceNoteBanner";
 
 /** What any away banner may need to draw itself. */
 interface BannerContext {
@@ -122,6 +123,11 @@ export function DeviceBanners({
         notes={info?.own_protocol_notes}
         sections={info?.own_protocol_sections}
         onRemoved={context.onOwnProtocolRemoved}
+      />
+      <DeviceNoteBanner
+        testId="own-protocol-problems"
+        lines={info?.own_protocol_problems}
+        footer="The device runs without these rows until they are corrected or removed."
       />
       {installed && (
         <InstalledEquipment

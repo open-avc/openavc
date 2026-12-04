@@ -803,6 +803,38 @@ export interface DeviceInfo {
    *  state_variables, ir_codes): what the note's Remove takes out of the
    *  device's settings. Present with the notes. */
   own_protocol_sections?: string[];
+  /** Each row of the device's own protocol (a command, a reply rule, a
+   *  state variable) the device cannot use, in the server's sentence naming
+   *  the row. The device runs without them; absent when there are none. */
+  own_protocol_problems?: string[];
+}
+
+/** One row of a device's own protocol as the server reads it
+ *  (`POST /api/devices/{id}/own-protocol`, drivers/own_protocol_rows.py).
+ *  The device page's editor edits these and writes them back. */
+export interface OwnProtocolRow {
+  /** A command's or state variable's name; a reply's place in its list, from 0. */
+  key: string | number;
+  /** The row as the device's settings hold it. */
+  written: unknown;
+  /** "command", a reply's mode ("contains", "prefix_number", "prefix_text",
+   *  "regex", "json") or "variable"; null for a row the editor keeps whole:
+   *  a reply written in the driver format, or a row the server cannot read. */
+  form: string | null;
+  /** The fields the editor's form edits. */
+  fields: Record<string, unknown>;
+  /** Every other key of the row, written back as it is. */
+  kept: Record<string, unknown>;
+  /** Each reason the device cannot use the row, as a sentence naming it. */
+  problems: string[];
+}
+
+export interface OwnProtocolRows {
+  commands: OwnProtocolRow[];
+  responses: OwnProtocolRow[];
+  state_variables: OwnProtocolRow[];
+  /** Every reason the device cannot use one of the rows, in order. */
+  problems: string[];
 }
 
 /** A device that waits for its login to be entered, as the doors that bring a
