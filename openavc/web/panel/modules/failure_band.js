@@ -14,12 +14,41 @@
  *
  * The panel lends `host`: `settings()`, the project's ui settings, and
  * `touchedNode()`, the node of the control last pressed (or nothing), both
- * read when a message is drawn.
+ * read when a message is drawn. Which node, when one control is on screen
+ * twice, is `pressedCopy`'s answer.
  */
 
 import { panelSetting } from './project_values.js';
 
 const READ_FOR_MS = 5000;
+
+/** What a finger landing fires first, before a control's own handler takes the press. */
+const LANDINGS = ['pointerdown', 'touchstart', 'mousedown'];
+
+/**
+ * Remember the node a finger last landed on in `target` (the document), as
+ * `.node`: which copy of a control a press was on. Heard on the way down,
+ * before the control's own handler sends the press. A custom control's
+ * bridge, whose touches land inside its frame, sets `.node` to its own node.
+ */
+export function watchLandings(target) {
+    const landed = { node: null };
+    const options = { capture: true, passive: true };
+    for (const type of LANDINGS) {
+        target.addEventListener(type, (event) => { landed.node = event.target; }, options);
+    }
+    return landed;
+}
+
+/**
+ * Of the nodes of one control on screen (`copies`, the one opened last
+ * last), the one `landed` is inside, else the one opened last. A sub-page
+ * shown in two Sub-page Containers draws its controls twice under the same
+ * ids, and a press names the control, not the copy.
+ */
+export function pressedCopy(copies, landed) {
+    return copies.find((el) => landed && el.contains(landed)) || copies[copies.length - 1];
+}
 
 /** The one band (`#panel-failure-message`), drawn on the document's body (held as `app._failureBand`). */
 export class FailureBand {

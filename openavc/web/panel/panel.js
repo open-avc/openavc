@@ -34,7 +34,7 @@ import { SoundPlayer } from './modules/sound.js';
 import { PanelTheme, ThemeStudioPicker } from './modules/theme.js';
 import { UiOverrides } from './modules/overrides.js';
 import { Availability, changeReaches, devicesFlipped } from './modules/availability.js';
-import { FailureBand } from './modules/failure_band.js';
+import { FailureBand, pressedCopy, watchLandings } from './modules/failure_band.js';
 import { MacroRuns } from './modules/macro_runs.js';
 import { ProjectStylesheet } from './modules/stylesheet.js';
 import { attachPress, pressOf } from './modules/press.js';
@@ -210,6 +210,7 @@ class PanelApp {
         this.reconnectAttempts = 0;
         this._offline = false;           // true while the WS is disconnected
         this._lastTouchedElementId = null; // control the next failure is about
+        this._landedOn = watchLandings(document); // and which copy of it was pressed
         // Why the last press did not work (modules/failure_band.js).
         this._failureBand = new FailureBand(this._failureBandHost());
         // The PIN lock and the idle timer (modules/lock.js).
@@ -278,14 +279,12 @@ class PanelApp {
     _failureBandHost() {
         return {
             settings: () => this.uiSettings,
-            // Of two copies of the control on screen, the one opened last:
-            // a press says which control, not which copy.
+            // Of two copies of the control on screen, the one pressed.
             touchedNode: () => {
                 const copies = this._lastTouchedElementId
                     ? this._surfaces.controlsOf(this._lastTouchedElementId)
                     : [];
-                const entry = copies[copies.length - 1];
-                return entry && entry.el;
+                return pressedCopy(copies.map((entry) => entry && entry.el).filter(Boolean), this._landedOn.node);
             },
         };
     }
@@ -2542,7 +2541,10 @@ class PanelApp {
             get handlers() { return app._pluginMessageHandlers; },
             get frameStatus() { return app._frameStatus; },
             send: (msg) => app.send(msg),
-            touched: (elementId) => { app._lastTouchedElementId = elementId; },
+            touched: (elementId, node) => {
+                app._lastTouchedElementId = elementId;
+                app._landedOn.node = node;
+            },
             noteActivity: (iframe) => {
                 if (app._frameHasFocus(iframe)) app._personIsHere();
             },

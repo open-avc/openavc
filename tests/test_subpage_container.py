@@ -98,6 +98,7 @@ SCENARIOS = [
     "the_unavailable_marks_show_on_both_copies_and_clear_on_both",
     "a_running_macro_marks_both_copies_busy_and_clears_both",
     "a_frame_in_each_copy_is_told_what_changed",
+    "a_refused_press_keeps_its_message_clear_of_the_copy_pressed",
     "a_copy_that_went_is_told_nothing_more",
     # What a switch draws that a page draw draws.
     "a_switched_in_sub_page_is_drawn_as_a_page_draw_draws_it",

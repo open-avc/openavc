@@ -485,7 +485,7 @@ class PanelFrame {
     act(msg, grant) {
         // A failure coming back is about the control that asked, the same as
         // a finger on a button; this is the only place that knows which one.
-        this.host.touched(this.node.dataset.elementId);
+        this.host.touched(this.node.dataset.elementId, this.node);
         const request = bridgeRequest(msg);
         if (!request) return;
         if (!request.allowed(grant, this.node._ownNamespace)) {

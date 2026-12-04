@@ -498,6 +498,27 @@ check("a_frame_in_each_copy_is_told_what_changed", () => {
   });
 });
 
+check("a_refused_press_keeps_its_message_clear_of_the_copy_pressed", () => {
+  const press = { action: "macro", macro: "warm_up" };
+  const app = panel(twins([{ id: "btn", type: "button", label: "Warm Up", bindings: { do: { press: [press] } } }]));
+  const [first, second] = bothCopies("btn").nodes;
+  // jsdom lays nothing out: the first copy sits low on the screen, the second high.
+  first.getBoundingClientRect = () => ({ top: 600, height: 80, width: 200 });
+  second.getBoundingClientRect = () => ({ top: 40, height: 80, width: 200 });
+  const pressAndRefuse = (node) => {
+    node.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true }));
+    node.dispatchEvent(new window.MouseEvent("mouseup", { bubbles: true }));
+    assert(app._lastTouchedElementId === "btn", `the press named ${app._lastTouchedElementId}`);
+    app.handleMessage({ type: "error", source_type: "ui", message: "Amp refused", element_id: "btn" });
+    return document.getElementById("panel-failure-message").classList.contains("at-top");
+  };
+  assert(pressAndRefuse(first), "the message sat at the bottom, over the low copy that was pressed");
+  assert(!pressAndRefuse(second), "the message moved to the top, away from the high copy that was pressed");
+  // A custom control's bridge names its own node: its touches land inside its frame.
+  app._frameHost().touched("btn", first);
+  assert(app._failureBand._host.touchedNode() === first, "the copy a frame's bridge named is not the one remembered");
+});
+
 check("a_copy_that_went_is_told_nothing_more", () => {
   const app = panel(ui([
     page("main", [container("twin_a", "sub_twin"), container("twin_b", "sub_twin")]),
