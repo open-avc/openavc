@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 from openavc.drivers.spec import placeholder_names
 from openavc.utils.logger import get_logger
@@ -69,28 +69,51 @@ def _as_list(raw: Any) -> list[Any]:
     return []
 
 
+#: The fields of a device's own command the device page's editor edits; a
+#: command's other keys (its params, headers, help) are kept as written.
+COMMAND_FIELDS = ("label", "send", "method", "path", "body", "poll")
+
+
+class CommandReading(NamedTuple):
+    """One of a device's own commands as read: the command's settings
+    (``command``, a copy, a text value promoted to ``{"send": ...}``), the
+    editor's fields of it and every other key (``kept``), and why the device
+    cannot use it (``problem``, the command then None)."""
+
+    command: dict[str, Any] | None
+    fields: dict[str, Any]
+    kept: dict[str, Any]
+    problem: str | None
+
+
+def read_command(value: Any) -> CommandReading:
+    """THE reading of one of a device's own commands: a text value is the
+    line it sends (the legacy Generic TCP shape), a mapping is the command's
+    settings; anything else the device cannot use."""
+    if isinstance(value, str):
+        return CommandReading({"send": value}, {"send": value}, {}, None)
+    if not isinstance(value, dict):
+        return CommandReading(None, {}, {}, "is neither text to send nor a command's settings")
+    fields = {k: value[k] for k in COMMAND_FIELDS if k in value}
+    kept = {k: v for k, v in value.items() if k not in COMMAND_FIELDS}
+    return CommandReading(dict(value), fields, kept, None)
+
+
 def normalize_config_commands(raw: Any) -> dict[str, Any]:
     """Normalize device-config ``commands`` into the canonical command map.
 
-    Tolerates the flat ``{name: "raw string"}`` shape (what the legacy Generic
-    TCP driver used) by promoting a string value to ``{"send": <string>}``, so
-    a migrated config and the friendly editor produce identical runtime
-    behavior. Each is a copy, as written: how a device's own command is
-    framed is ``send_framing.framed_commands``.
+    Each command is read by ``read_command``, so a migrated config and the
+    friendly editor produce identical runtime behavior; one the device
+    cannot use is skipped with a warning. Each is a copy, as written: how a
+    device's own command is framed is ``send_framing.framed_commands``.
     """
     out: dict[str, Any] = {}
     for name, val in _as_dict(raw).items():
-        if isinstance(val, str):
-            cmd: dict[str, Any] = {"send": val}
-        elif isinstance(val, dict):
-            cmd = dict(val)  # a copy, so nothing done to it reaches the config
-        else:
-            log.warning(
-                "inline command %r has an unsupported shape (%s); skipped",
-                name, type(val).__name__,
-            )
+        reading = read_command(val)
+        if reading.command is None:
+            log.warning("inline command %r %s; skipped", name, reading.problem)
             continue
-        out[str(name)] = cmd
+        out[str(name)] = reading.command
     return out
 
 
@@ -168,117 +191,218 @@ def normalize_ir_codes(raw: Any) -> dict[str, Any]:
     return out
 
 
-def normalize_config_state_vars(raw: Any) -> dict[str, Any]:
-    """Normalize device-config ``state_variables`` into the canonical schema.
-
-    Accepts a ``{name: {type: ...}}`` map or a ``{name: "type"}`` shorthand.
-    """
-    out: dict[str, Any] = {}
-    for name, val in _as_dict(raw).items():
-        if isinstance(val, dict):
-            out[str(name)] = val
-        elif isinstance(val, str):
-            out[str(name)] = {"type": val}
-    return out
-
-
-def _normalize_one_response(entry: dict[str, Any]) -> dict[str, Any] | None:
-    """Translate one friendly response row into the engine's canonical
-    ``{match, mappings}`` shape.
-
-    Regex-free modes, keyed by ``mode``:
-      - ``contains``:      reply contains ``text`` → set ``state`` = ``value``
-      - ``prefix_number``: number after ``prefix`` → ``state`` (numeric)
-      - ``prefix_text``:   text after ``prefix`` (rest of line) → ``state``
-      - ``regex``:         raw ``pattern`` + capture ``group`` → ``state``
-
-    A row already in canonical form (carrying ``mappings`` or set-shorthand
-    ``set``) passes straight through, so hand- or AI-authored configs and the
-    file definition keep working unchanged. Returns ``None`` for an
-    unrecognized / incomplete row (skipped by the caller).
-    """
-    # Already canonical (detailed mappings or set-shorthand) — trust the engine.
-    if "mappings" in entry or "set" in entry:
-        return entry
-
-    mode = entry.get("mode")
-    state = entry.get("state")
-    vtype = entry.get("type") or "string"
-
-    # Infer the mode when omitted (hand/AI-authored rows) from whichever
-    # friendly field is present. The frontend always writes an explicit mode.
-    if not mode:
-        if "contains" in entry or "text" in entry:
-            mode = "contains"
-        elif "after" in entry or "prefix" in entry:
-            mode = "prefix_number" if entry.get("number") else "prefix_text"
-        elif "json" in entry or "field" in entry:
-            mode = "json"
-        elif "pattern" in entry or "match" in entry:
-            mode = "regex"
-
-    if mode == "contains":
-        text = entry.get("text") or entry.get("contains")
-        if not text or not state:
-            return None
-        return {
-            "match": re.escape(str(text)),
-            "mappings": [
-                {"state": str(state), "value": entry.get("value", ""), "type": vtype}
-            ],
-        }
-
-    if mode in ("prefix_number", "prefix_text"):
-        prefix = entry.get("prefix", entry.get("after", ""))
-        if not state:
-            return None
-        if mode == "prefix_number":
-            capture = _NUMBER_CAPTURE
-            rtype = entry.get("type") or "number"
-        else:
-            capture = r"(.+)"
-            rtype = entry.get("type") or "string"
-        return {
-            "match": re.escape(str(prefix)) + capture,
-            "mappings": [{"group": 1, "state": str(state), "type": rtype}],
-        }
-
-    if mode == "regex":
-        pattern = entry.get("pattern") or entry.get("match")
-        if not pattern or not state:
-            return None
-        mapping: dict[str, Any] = {
-            "group": int(entry.get("group", 1)), "state": str(state), "type": vtype,
-        }
-        if isinstance(entry.get("map"), dict):
-            mapping["map"] = entry["map"]
-        return {"match": str(pattern), "mappings": [mapping]}
-
-    if mode == "json":
-        # Pull one field out of a JSON-object body by key (dot path allowed).
-        # One row = one field; multiple json rows are additive at runtime, so
-        # several fields from the same response body each populate. The engine
-        # parses the whole body once and never stops at the first match.
-        key = entry.get("key") or entry.get("field")
-        if not key or not state:
-            return None
-        spec: dict[str, Any] = {"key": str(key), "type": vtype}
-        if isinstance(entry.get("map"), dict):
-            spec["map"] = entry["map"]
-        return {"json": True, "set": {str(state): spec}}
-
+def read_state_variable(value: Any) -> dict[str, Any] | None:
+    """THE reading of one of a device's own state variables: a mapping is
+    its declaration, a text value its type (``{name: "integer"}``); None
+    for anything else, which the device cannot use."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        return {"type": value}
     return None
 
 
-def normalize_config_responses(raw: Any) -> list[dict[str, Any]]:
-    """Normalize a device-config ``responses`` list into canonical entries."""
-    out: list[dict[str, Any]] = []
-    for entry in _as_list(raw):
-        if not isinstance(entry, dict):
+#: Why the device cannot use a state variable ``read_state_variable`` reads
+#: as None.
+STATE_VARIABLE_UNREAD = "is neither a type nor a variable's settings"
+
+
+def normalize_config_state_vars(raw: Any) -> dict[str, Any]:
+    """Normalize device-config ``state_variables`` into the canonical schema,
+    each read by ``read_state_variable``; one the device cannot use is
+    skipped with a warning."""
+    out: dict[str, Any] = {}
+    for name, val in _as_dict(raw).items():
+        declared = read_state_variable(val)
+        if declared is None:
+            log.warning("inline state variable %r %s; skipped", name, STATE_VARIABLE_UNREAD)
             continue
-        canon = _normalize_one_response(entry)
-        if canon is not None:
-            out.append(canon)
+        out[str(name)] = declared
+    return out
+
+
+#: The friendly ways to read a reply, each with the fields it reads, in the
+#: order the device page's editor shows them: what ``read_response`` returns
+#: in ``fields`` for a row in that mode, and all the editor writes back.
+#:   - ``contains``:      reply contains ``text`` -> set ``state`` = ``value``
+#:   - ``prefix_number``: number after ``prefix`` -> ``state`` (numeric)
+#:   - ``prefix_text``:   text after ``prefix`` (rest of line) -> ``state``
+#:   - ``regex``:         raw ``pattern`` + capture ``group`` -> ``state``
+#:   - ``json``:          one ``field`` of a JSON body (dot path allowed)
+RESPONSE_FIELDS: dict[str, tuple[str, ...]] = {
+    "contains": ("text", "state", "value", "type"),
+    "prefix_number": ("prefix", "state", "type"),
+    "prefix_text": ("prefix", "state", "type"),
+    "regex": ("pattern", "group", "state", "type"),
+    "json": ("field", "state", "type"),
+}
+
+# Each field's other spellings, which a hand- or AI-authored row may use;
+# read once, so the editor writes the field by its own name.
+_SPELLINGS: dict[str, tuple[str, ...]] = {
+    "text": ("contains",),
+    "prefix": ("after",),
+    "pattern": ("match",),
+    "field": ("key",),
+}
+
+# The keys that say which mode a row is in when it names none.
+_MODE_HINTS = ("mode", "number", "json")
+
+
+class ResponseReading(NamedTuple):
+    """One of a device's own reply rules as read: its friendly ``mode`` and
+    that mode's ``fields`` (``RESPONSE_FIELDS``, other spellings read), or
+    no mode for a rule written in the engine's own form (``mappings`` or
+    ``set``), which is kept whole; every other key (``kept``, a ``map`` among
+    them); and why the device cannot use it (``problem``)."""
+
+    mode: str | None
+    fields: dict[str, Any]
+    kept: dict[str, Any]
+    problem: str | None
+
+
+def _inferred_mode(entry: dict[str, Any]) -> str | None:
+    """The mode of a hand- or AI-authored row that names none, from whichever
+    friendly field it holds. The editor always writes one."""
+    if "contains" in entry or "text" in entry:
+        return "contains"
+    if "after" in entry or "prefix" in entry:
+        return "prefix_number" if entry.get("number") else "prefix_text"
+    if "json" in entry or "field" in entry:
+        return "json"
+    if "pattern" in entry or "match" in entry:
+        return "regex"
+    return None
+
+
+def _field_value(entry: dict[str, Any], field: str) -> Any:
+    """``field`` as the reply reader has always read it from ``entry``: the
+    text, pattern and JSON field by the first spelling that is filled in
+    (the JSON field's ``key`` first), the prefix by the first one written."""
+    if field == "prefix":
+        return entry.get("prefix", entry.get("after", ""))
+    if field == "field":
+        return entry.get("key") or entry.get("field") or ""
+    if field in _SPELLINGS:
+        return entry.get(field) or entry.get(_SPELLINGS[field][0]) or ""
+    return entry.get(field)
+
+
+def _whole_group(value: Any) -> int | None:
+    """A capture group as a whole number from 0 up, or None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def _mode_fields(mode: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """The fields of ``mode`` read from ``entry``, each defaulted as the
+    reader has always defaulted it."""
+    fields = {f: _field_value(entry, f) for f in RESPONSE_FIELDS[mode]}
+    fields["state"] = "" if fields["state"] is None else str(fields["state"])
+    fields["type"] = fields["type"] or ("number" if mode == "prefix_number" else "string")
+    if "value" in fields:
+        fields["value"] = entry.get("value", "")
+    if "group" in fields:
+        fields["group"] = entry.get("group", 1)
+    return fields
+
+
+def _mode_problem(mode: str, fields: dict[str, Any]) -> str | None:
+    """Why a row in ``mode`` with ``fields`` cannot be used, or None."""
+    blank = {f for f in ("text", "pattern", "field") if f in fields and not str(fields[f])}
+    if blank:
+        return {
+            "text": "has no text to look for",
+            "pattern": "has no pattern to match",
+            "field": "names no JSON field",
+        }[blank.pop()]
+    if not fields["state"].strip():
+        return "sets no variable"
+    if "group" in fields and _whole_group(fields["group"]) is None:
+        return "names a capture group that is not a whole number"
+    return None
+
+
+def read_response(entry: Any) -> ResponseReading:
+    """THE reading of one of a device's own reply rules (``ResponseReading``):
+    the runtime builds the engine's rule from it (``canonical_response``) and
+    the device page's editor edits it, so the two never read a row two ways.
+    Never raises: a row the device cannot use says why."""
+    if not isinstance(entry, dict):
+        return ResponseReading(None, {}, {}, "is not a reply rule")
+    if "mappings" in entry or "set" in entry:
+        return ResponseReading(None, {}, dict(entry), None)
+    mode = entry.get("mode") or _inferred_mode(entry)
+    if mode not in RESPONSE_FIELDS:
+        problem = f"reads a reply as {mode!r}, which is not a way to read one" if mode else "says nothing to look for"
+        return ResponseReading(None, {}, dict(entry), problem)
+    fields = _mode_fields(mode, entry)
+    read = set(_MODE_HINTS) | set(RESPONSE_FIELDS[mode])
+    read.update(s for f in RESPONSE_FIELDS[mode] for s in _SPELLINGS.get(f, ()))
+    kept = {k: v for k, v in entry.items() if k not in read}
+    return ResponseReading(mode, fields, kept, _mode_problem(mode, fields))
+
+
+def canonical_response(reading: ResponseReading) -> dict[str, Any] | None:
+    """The engine's rule for a row ``read_response`` read: one in the
+    engine's own form as written, a friendly one translated (``match`` and
+    ``mappings``, or a ``json: true`` set-rule); None for one the device
+    cannot use."""
+    if reading.problem is not None:
+        return None
+    if reading.mode is None:
+        return reading.kept
+    f, state = reading.fields, reading.fields["state"]
+    if reading.mode == "contains":
+        return {
+            "match": re.escape(str(f["text"])),
+            "mappings": [{"state": state, "value": f["value"], "type": f["type"]}],
+        }
+    if reading.mode in ("prefix_number", "prefix_text"):
+        capture = _NUMBER_CAPTURE if reading.mode == "prefix_number" else r"(.+)"
+        return {
+            "match": re.escape(str(f["prefix"])) + capture,
+            "mappings": [{"group": 1, "state": state, "type": f["type"]}],
+        }
+    value_map = reading.kept.get("map")
+    if reading.mode == "regex":
+        mapping: dict[str, Any] = {"group": _whole_group(f["group"]), "state": state, "type": f["type"]}
+        if isinstance(value_map, dict):
+            mapping["map"] = value_map
+        return {"match": str(f["pattern"]), "mappings": [mapping]}
+    # json: one field of a JSON-object body by key (dot path allowed). One
+    # row = one field; json rows are additive at runtime, so several fields
+    # from the same body each populate.
+    spec: dict[str, Any] = {"key": str(f["field"]), "type": f["type"]}
+    if isinstance(value_map, dict):
+        spec["map"] = value_map
+    return {"json": True, "set": {state: spec}}
+
+
+def _normalize_one_response(entry: Any) -> dict[str, Any] | None:
+    """One row's engine rule (``read_response``, then ``canonical_response``)."""
+    return canonical_response(read_response(entry))
+
+
+def normalize_config_responses(raw: Any) -> list[dict[str, Any]]:
+    """Normalize a device-config ``responses`` list into canonical entries,
+    each row read by ``read_response``; one the device cannot use is
+    skipped with a warning naming it by its place (counting from 1)."""
+    out: list[dict[str, Any]] = []
+    for place, entry in enumerate(_as_list(raw), start=1):
+        reading = read_response(entry)
+        canon = canonical_response(reading)
+        if canon is None:
+            log.warning("inline response %d %s; skipped", place, reading.problem)
+            continue
+        out.append(canon)
     return out
 
 
