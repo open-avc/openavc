@@ -35,6 +35,7 @@ from openavc.core.command_params import (
 from openavc.core.device_info import PLATFORM_DEVICE_KEYS
 from openavc.drivers.child_ids import coerce_child_local_id, declared_child_ids
 from openavc.ui.page_references import first_device_of, ids_longest_first
+from openavc.ui.overrides import override_notes
 from openavc.ui.page_rules import subpage_container_ids, subpage_ids
 from openavc.ui.subpage_shows import SubpageShows
 from openavc.utils.logger import get_logger
@@ -371,4 +372,5 @@ def reference_lookups(
         "required_sentence": required_refusal_check(devices, project),
         "ui_files": project_ui_files(engine),
         "file_command": file_command_check(devices, project),
+        "override_note": override_notes(project),
     }

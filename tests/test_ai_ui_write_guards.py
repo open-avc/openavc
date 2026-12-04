@@ -195,6 +195,41 @@ async def test_a_starved_control_is_created_and_reported(handler, mock_engine, m
 
 
 @pytest.mark.asyncio
+async def test_a_set_variable_action_on_a_control_no_panel_draws_is_reported(
+    handler, mock_engine, mock_agent,
+):
+    """A press that sets a ui. key naming no control, or a property the panel
+    does not draw, changes nothing on a panel: the write says which. A control
+    added in the same write is one the key may name."""
+    def press(key):
+        return {"do": {"press": [{"action": "state.set", "key": key, "value": False}]}}
+
+    payload = await _run(handler, mock_engine, mock_agent, "add_ui_elements", {
+        "page_id": "main",
+        "elements": [
+            {"id": "banner", "type": "label", "text": "Welcome",
+             "placement": {"x": 40, "y": 20, "w": 30, "h": 10}},
+            {"id": "hide_banner", "type": "button", "label": "Hide",
+             "bindings": press("ui.banner.visible"),
+             "placement": {"x": 40, "y": 40, "w": 20, "h": 10}},
+            {"id": "hide_ghost", "type": "button", "label": "Ghost",
+             "bindings": press("ui.ghost.visible"),
+             "placement": {"x": 40, "y": 60, "w": 20, "h": 10}},
+            {"id": "dim_title", "type": "button", "label": "Dim",
+             "bindings": press("ui.title.value"),
+             "placement": {"x": 70, "y": 60, "w": 20, "h": 10}},
+        ],
+    })
+    warnings = _result(payload)["warnings"]
+
+    drawn = [w for w in warnings if "changes nothing on a panel" in w]
+    assert len(drawn) == 2, warnings
+    assert any("hide_ghost" in w and "'ghost'" in w for w in drawn)
+    assert any("dim_title" in w and "'ui.title.value'" in w and "opacity" in w for w in drawn)
+    assert not any("hide_banner" in w for w in drawn)
+
+
+@pytest.mark.asyncio
 async def test_a_control_added_to_a_custom_page_is_told_it_will_not_draw(
     handler, mock_engine, mock_agent,
 ):

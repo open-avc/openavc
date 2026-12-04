@@ -26,7 +26,10 @@ mirrored byte for byte in ``reviewPage`` and pinned by
 ``validateProject`` on the other side, in the Validate panel, in its own words.
 
 One of these the Builder cannot do at all: nothing there compares a
-``value_map`` against the select's own options. A second one it could not
+``value_map`` against the select's own options. Nor does it judge a Set
+Variable action's ``ui.`` key (``ui/overrides``): its picker offers only the
+project's controls and the properties the panel draws on each, so a key it
+writes names a control that was there. A second one it could not
 either -- it has no driver command list in ``validateProject``, so a command
 name is unchecked there -- and the half of that which matters most, whether a
 named command has the parameters its driver requires, it now ASKS for
@@ -167,6 +170,7 @@ class _Project:
     required_sentence: Callable[[Mapping[str, Any], str], str] | None = None
     file_command: Callable[[Mapping[str, Any]], str | None] | None = None
     ui_files: set[str] | None = None
+    override_note: Callable[[str], str | None] | None = None
 
     @property
     def names(self) -> PageNames:
@@ -541,6 +545,7 @@ def reference_findings(
     required_sentence: Callable[[Mapping[str, Any], str], str] | None = None,
     ui_files: set[str] | None = None,
     file_command: Callable[[Mapping[str, Any]], str | None] | None = None,
+    override_note: Callable[[str], str | None] | None = None,
 ) -> list[Finding]:
     """Every binding on this page that names something that is not there.
 
@@ -571,6 +576,10 @@ def reference_findings(
     that press, quoted in the finding. ``file_command`` answers the case no press can
     run: a command that takes or hands back a file, which runs only from the
     device page. See ``core/command_params``.
+
+    ``override_note`` says when a ``ui.`` key a Set Variable action writes
+    changes nothing on a panel (``ui/overrides.override_notes``), or None for
+    no opinion.
     """
     project = _Project(
         page_ids=page_ids, device_ids=device_ids, macro_ids=macro_ids,
@@ -578,7 +587,7 @@ def reference_findings(
         device_commands=device_commands, plugin_elements=plugin_elements,
         undeclared_property=undeclared_property, unknown_child_id=unknown_child_id,
         missing_params=missing_params, required_sentence=required_sentence,
-        file_command=file_command, ui_files=ui_files,
+        file_command=file_command, ui_files=ui_files, override_note=override_note,
     )
     page_id = str(getattr(page, "id", "?"))
     # What the page itself names is not scoped by `touched`: the page is not one
@@ -1001,6 +1010,19 @@ def _stray_findings(mapped: Mapping[Any, Any], site: _Site) -> list[Finding]:
     )]
 
 
+def _override_findings(
+    action: Mapping[str, Any], site: _Site, project: _Project,
+) -> list[Finding]:
+    """A Set Variable action on a ``ui.`` key that changes nothing on a panel:
+    the control is not in the project, or the panel does not draw that
+    property on it."""
+    key = action.get("key")
+    if project.override_note is None or not isinstance(key, str):
+        return []
+    note = project.override_note(key)
+    return [site.finding("override_draws_nothing", f"sets '{key}'. {note}", "key")] if note else []
+
+
 #: The check for each action that names something, by the action's name. An
 #: action not listed here names nothing this module can look up.
 _ACTION_CHECKS: dict[
@@ -1011,6 +1033,7 @@ _ACTION_CHECKS: dict[
     "macro": _macro_findings,
     "device.command": _command_findings,
     "value_map": _value_map_findings,
+    "state.set": _override_findings,
 }
 
 
