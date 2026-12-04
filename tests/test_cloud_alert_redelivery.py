@@ -120,8 +120,8 @@ async def test_send_owned_answers_later_when_the_connection_closes_under_it():
 # --- What the agent hands the monitor ---
 
 
-class _RecordingMonitor:
-    def __init__(self, owns: set[int] = frozenset()):
+class _RecordingOutbox:
+    def __init__(self, owns: set[int]):
         self.owns = set(owns)
         self.calls: list[tuple] = []
 
@@ -134,6 +134,17 @@ class _RecordingMonitor:
 
     def connection_ended(self):
         self.calls.append(("connection_ended",))
+
+
+class _RecordingMonitor:
+    """A monitor whose outbox records what the agent hands it."""
+
+    def __init__(self, owns: set[int] = frozenset()):
+        self.outbox = _RecordingOutbox(owns)
+
+    @property
+    def calls(self) -> list[tuple]:
+        return self.outbox.calls
 
 
 @pytest.mark.asyncio
@@ -371,10 +382,10 @@ async def test_the_monitor_acks_and_not_takens_through_its_outbox():
         state.set("device.acme1.lamp_hours", 1600)
         await monitor._drain()
         [(_, payload)] = agent.sent
-        assert monitor.not_taken(1, 0) is True
+        assert monitor.outbox.not_taken(1, 0) is True
         await monitor._drain()
         assert [p["alert_id"] for _, p in agent.sent] == [payload["alert_id"]] * 2
-        monitor.acknowledged(2)
+        monitor.outbox.acknowledged(2)
         assert len(monitor._outbox) == 0
     finally:
         await monitor.stop()
@@ -387,9 +398,9 @@ async def test_connected_runs_the_manifest_the_sweep_and_the_active_set_once_per
     try:
         state.set("device.acme1.lamp_hours", 1600)
         await monitor._drain()
-        monitor.acknowledged(len(agent.sent))
+        monitor.outbox.acknowledged(len(agent.sent))
         agent.sent.clear()
-        monitor.connection_ended()
+        monitor.outbox.connection_ended()
         monitor.connected()
         await monitor._drain()
         # Still firing, so the sweep raises nothing new; the set names it.

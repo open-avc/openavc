@@ -786,7 +786,7 @@ class CloudAgent:
         for subsystem in filter(None, (self._tunnel_handler, self._state_relay, self._cert_manager)):
             await subsystem.stop()
         if self._alert_monitor:
-            self._alert_monitor.connection_ended()
+            self._alert_monitor.outbox.connection_ended()
         if self._ws:
             try:
                 await self._ws.close()
@@ -1100,16 +1100,10 @@ class CloudAgent:
         # Dispatch by type
         if msg_type == PING:
             await self._handle_ping(msg)
-        elif msg_type == ACK:
-            self._sequencer.handle_ack(msg)
-            # Every ack, even one the sequencer has already seen: the monitor
-            # keeps its own messages (cloud/alert_outbox.py).
-            if self._alert_monitor:
-                self._alert_monitor.acknowledged(read_as(ACK, msg)["last_seq"])
-        elif msg_type == NOT_TAKEN:
-            # In line, never handed off: the cumulative ack that follows it
-            # must find the message already waiting again.
-            self._handle_not_taken(msg)
+        elif msg_type in (ACK, NOT_TAKEN):
+            # In line, never handed off: the cumulative ack that follows a
+            # not_taken must find its message already waiting again.
+            self._take_delivery_news(msg)
         elif msg_type == SESSION_ROTATE:
             if self._session:
                 self._session.handle_session_rotate(msg)
@@ -1262,13 +1256,19 @@ class CloudAgent:
             else:
                 await self._state_relay.stop()
         if self._alert_monitor:
-            if features.get("alerts"):
-                turning_on = not self._alert_monitor.running
-                await self._alert_monitor.start()
-                if turning_on or new_connection:
-                    self._alert_monitor.connected()
-            else:
-                await self._alert_monitor.stop()
+            await self._sync_alert_monitor(bool(features.get("alerts")), new_connection)
+
+    async def _sync_alert_monitor(self, alerts_on: bool, new_connection: bool) -> None:
+        """Start or stop the alert monitor; on a new connection, or as alerts
+        turn on, do that connection's work (``connected``)."""
+        monitor = self._alert_monitor
+        if not alerts_on:
+            await monitor.stop()
+            return
+        turning_on = not monitor.running
+        await monitor.start()
+        if turning_on or new_connection:
+            monitor.connected()
 
     def _handle_capabilities_update(self, msg: dict[str, Any]) -> None:
         """Update enabled capabilities mid-session (e.g. plan change)."""
@@ -1325,6 +1325,17 @@ class CloudAgent:
         )
         self._throttle_tasks[limit_type] = task
 
+    def _take_delivery_news(self, msg: dict[str, Any]) -> None:
+        """What the cloud says of what this agent sent: an ack, which reaches
+        the alert monitor's outbox every time, even one the sequencer has
+        already seen (cloud/alert_outbox.py), or a not_taken."""
+        if msg.get("type") == NOT_TAKEN:
+            self._handle_not_taken(msg)
+            return
+        self._sequencer.handle_ack(msg)
+        if self._alert_monitor:
+            self._alert_monitor.outbox.acknowledged(read_as(ACK, msg)["last_seq"])
+
     def _handle_not_taken(self, msg: dict[str, Any]) -> None:
         """The cloud did not take the alert message sent under a sequence.
 
@@ -1336,7 +1347,7 @@ class CloudAgent:
         """
         payload = read_as(NOT_TAKEN, msg)
         seq, wait = payload["seq"], _wait_seconds(payload["retry_after_seconds"])
-        if self._alert_monitor and self._alert_monitor.not_taken(seq, wait):
+        if self._alert_monitor and self._alert_monitor.outbox.not_taken(seq, wait):
             log.info(f"Cloud agent: the cloud did not take alert message {seq}; it goes again in {wait:g}s")
             return
         dropped = self._sequencer.take(seq) if isinstance(seq, int) else None

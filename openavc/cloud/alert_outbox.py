@@ -41,8 +41,9 @@ never spends the minute a help request needs, which goes outside this outbox.
 
 from __future__ import annotations
 
+import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
@@ -61,6 +62,9 @@ class Refused(Enum):
 
 LATER = Refused.LATER
 NEVER = Refused.NEVER
+
+#: What numbers, signs and sends one message: ``CloudAgent.send_owned``.
+SendOwned = Callable[[str, dict[str, Any]], Awaitable["int | Refused"]]
 
 #: How many raised alerts are held at most.
 MAX_RECORDS = 200
@@ -142,6 +146,18 @@ class AlertOutbox:
 
     # --- What the monitor hands over ---
 
+    def hold(self, msg_type: str, payload: dict[str, Any]) -> list[str]:
+        """Hold a message the monitor built; answer the open alerts the cap dropped."""
+        if msg_type == ALERT:
+            return self.raised(payload)
+        if msg_type == ALERT_RESOLVED:
+            return self.cleared(str(payload.get("alert_id", "")), payload)
+        if msg_type == MONITORS:
+            self.manifest(payload)
+        else:
+            self.active_set()
+        return []
+
     def raised(self, payload: dict[str, Any]) -> list[str]:
         """Hold an alert's raise; answer the open alerts the cap dropped."""
         self._records.append(_Record(str(payload.get("alert_id", "")), _Part(ALERT, payload)))
@@ -166,6 +182,27 @@ class AlertOutbox:
         self._active_set = _Part(ACTIVE_ALERTS, {})
 
     # --- Sending ---
+
+    async def send(self, send_owned: SendOwned) -> list[str]:
+        """Send what is due, in order, until the agent answers ``LATER`` (no
+        connection, or the cloud has the type backing off). A message too
+        large for the wire (``NEVER``) is dropped; answers the open alerts it
+        dropped, which the monitor raises again when their reading tells it to."""
+        dropped: list[str] = []
+        for item in self.due(time.monotonic()):
+            try:
+                answer = await send_owned(item.msg_type, item.payload)
+            except Exception:
+                # Catch-all: it goes again in its turn; the send loop must not die.
+                log.exception(f"Alert monitor: failed to send {item.msg_type}")
+                break
+            if answer is LATER:
+                break
+            if answer is NEVER:
+                dropped += filter(None, [self.never(item)])
+                continue
+            self.sent(item, answer, time.monotonic())
+        return dropped
 
     def due(self, now: float) -> list[Outgoing]:
         """The messages waiting to go, in order, as many as the pace allows."""
@@ -240,21 +277,18 @@ class AlertOutbox:
             if part.seq is not None and part.seq <= last_seq:
                 part.delivered = True
         self._records = [r for r in self._records if not r.done]
-        if self._manifest is not None and self._manifest.delivered:
-            self._manifest = None
-        if self._active_set is not None and self._active_set.delivered:
-            self._active_set = None
+        self._manifest = _undelivered(self._manifest)
+        self._active_set = _undelivered(self._active_set)
 
-    def not_taken(self, seq: int, wait: float, now: float) -> bool:
+    def not_taken(self, seq: int, wait: float, now: float | None = None) -> bool:
         """The cloud did not take the message sent under ``seq``: it waits
         ``wait`` seconds to go again. False when no held message went under it."""
-        found = False
-        for part in self._all_parts():
-            if part.seq == seq and not part.delivered:
-                part.seq = None
-                part.not_before = now + wait
-                found = True
-        return found
+        named = [part for part in self._all_parts() if part.seq == seq and not part.delivered]
+        until = (time.monotonic() if now is None else now) + wait
+        for part in named:
+            part.seq = None
+            part.not_before = until
+        return bool(named)
 
     def connection_ended(self) -> None:
         """Every message sent on the connection that ended and not acked waits again."""
@@ -295,3 +329,8 @@ class AlertOutbox:
                 f"dropped alert {victim.alert_id}"
             )
         return dropped
+
+
+def _undelivered(part: _Part | None) -> _Part | None:
+    """A slot's message until it is delivered, then none."""
+    return None if part is None or part.delivered else part

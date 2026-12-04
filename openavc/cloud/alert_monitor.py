@@ -31,7 +31,7 @@ from collections.abc import Callable
 from fnmatch import fnmatch
 from typing import Any, TYPE_CHECKING
 
-from openavc.cloud.alert_outbox import LATER, NEVER, AlertOutbox
+from openavc.cloud.alert_outbox import AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
 from openavc.cloud.protocol import (
     ACTIVE_ALERTS, ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
@@ -129,6 +129,12 @@ class AlertMonitor:
         """Whether it is judging readings (alerts are on)."""
         return self._running
 
+    @property
+    def outbox(self) -> AlertOutbox:
+        """What it holds until the cloud acknowledges it: the agent hands it
+        every ack, every not_taken and the end of every connection."""
+        return self._outbox
+
     async def start(self) -> None:
         """Start judging readings. Once, while alerts are on: it runs across
         connections, and ``connected`` is each one's work."""
@@ -174,30 +180,13 @@ class AlertMonitor:
         self._raise_what_is_already_wrong(self._rules)
         self._send_active_alert_set()
 
-    # --- What the cloud says of what was sent ---
-
-    def acknowledged(self, last_seq: int) -> None:
-        """The cloud holds every message at or below ``last_seq``."""
-        self._outbox.acknowledged(last_seq)
-
-    def not_taken(self, seq: int, wait: float) -> bool:
-        """The cloud did not take the message sent under ``seq``; it goes again
-        after ``wait`` seconds. False when it was none of this monitor's."""
-        return self._outbox.not_taken(seq, wait, time.monotonic())
-
-    def connection_ended(self) -> None:
-        """What went on the connection that ended and was never acknowledged
-        goes again on the next."""
-        self._outbox.connection_ended()
-
     async def stop(self) -> None:
         """Stop the alert monitor: alerts are off, or the agent stops. What is
         held is dropped (the cloud asked for none), and an alert whose raise
         the cloud never had is forgotten, so it is raised again once they are
         back on."""
         self._running = False
-        for alert_id in self._outbox.clear():
-            self._forget(alert_id)
+        self._forget(self._outbox.clear())
 
         if self._sub_id:
             self._state.unsubscribe(self._sub_id)
@@ -505,8 +494,30 @@ class AlertMonitor:
         evaluation without waiting on the 30-second sleep.
         """
         self._judge_what_is_due(now)
-        # Check armed timers — a threshold or a pattern that has been wrong
-        # since it armed and now has to have held long enough.
+        self._fire_what_has_held(now)
+
+        # Prune stale device entries. The horizon must outlast the largest
+        # absence threshold, or a device would be evicted before its absence
+        # rule can fire (the absence check below iterates _last_state_times).
+        # A hardcoded 24h floor made any threshold above 86400s unreachable.
+        max_absence = 0.0
+        for rule in self._all_rules():
+            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
+                max_absence = max(max_absence, _timeout_of(rule) or 0.0)
+        # +60s slack so at least one 30s tick runs after the threshold elapses
+        # but before the entry is pruned.
+        stale_cutoff = now - max(86400, max_absence + 60)
+        for dev_id in [k for k, t in self._last_state_times.items() if t < stale_cutoff]:
+            self._last_state_times.pop(dev_id, None)
+
+        # Check absence rules
+        for rule in self._all_rules():
+            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
+                await self._check_absence(rule, now)
+
+    def _fire_what_has_held(self, now: float) -> None:
+        """Raise each armed hold, a threshold or a pattern that has been wrong
+        since it armed, once it has held long enough."""
         for alert_key, start_time in list(self._pattern_timers.items()):
             if alert_key in self._active_alerts:
                 continue  # Already fired
@@ -532,25 +543,6 @@ class AlertMonitor:
                 continue
             value = self._state.get(key)
             self._queue_send(ALERT, self._condition_alert(rule, key, value, duration))
-
-        # Prune stale device entries. The horizon must outlast the largest
-        # absence threshold, or a device would be evicted before its absence
-        # rule can fire (the absence check below iterates _last_state_times).
-        # A hardcoded 24h floor made any threshold above 86400s unreachable.
-        max_absence = 0.0
-        for rule in self._all_rules():
-            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                max_absence = max(max_absence, _timeout_of(rule) or 0.0)
-        # +60s slack so at least one 30s tick runs after the threshold elapses
-        # but before the entry is pruned.
-        stale_cutoff = now - max(86400, max_absence + 60)
-        for dev_id in [k for k, t in self._last_state_times.items() if t < stale_cutoff]:
-            self._last_state_times.pop(dev_id, None)
-
-        # Check absence rules
-        for rule in self._all_rules():
-            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                await self._check_absence(rule, now)
 
     async def _check_absence(self, rule: dict[str, Any], now: float) -> None:
         """Raise or resolve one absence rule's alert for each device it watches."""
@@ -614,28 +606,14 @@ class AlertMonitor:
             return
 
     async def _drain(self) -> None:
-        """Send what is due, in order, until the agent answers ``LATER`` (no
-        connection, or the cloud has the type backing off). A message too large
-        for the wire (``NEVER``) drops its record, and its alert is forgotten,
-        so its reading raises it again."""
-        for item in self._outbox.due(time.monotonic()):
-            try:
-                answer = await self._agent.send_owned(item.msg_type, item.payload)
-            except Exception:
-                # Catch-all: it goes again in its turn; the loop must not die.
-                log.exception("Alert monitor: failed to send %s", item.msg_type)
-                return
-            if answer is LATER:
-                return
-            if answer is NEVER:
-                self._forget(self._outbox.never(item))
-                continue
-            self._outbox.sent(item, answer, time.monotonic())
+        """Send what the outbox has due; an alert it dropped as too large for
+        the wire is forgotten, so its reading raises it again."""
+        self._forget(await self._outbox.send(self._agent.send_owned))
 
-    def _forget(self, alert_id: str | None) -> None:
-        """Forget that this alert is open, so its reading raises it again."""
+    def _forget(self, alert_ids: list[str]) -> None:
+        """Forget that these alerts are open, so their readings raise them again."""
         for alert_key, open_id in list(self._active_alerts.items()):
-            if open_id == alert_id:
+            if open_id in alert_ids:
                 del self._active_alerts[alert_key]
 
     # --- Rules Update ---
@@ -778,18 +756,7 @@ class AlertMonitor:
         outage, so a payload assembled at send time would carry the delay as
         part of the fault. Pass a built payload, not the ingredients for one.
         """
-        if msg_type == ALERT:
-            dropped = self._outbox.raised(payload)
-        elif msg_type == ALERT_RESOLVED:
-            dropped = self._outbox.cleared(str(payload.get("alert_id", "")), payload)
-        elif msg_type == MONITORS:
-            self._outbox.manifest(payload)
-            return
-        else:
-            self._outbox.active_set()
-            return
-        for alert_id in dropped:
-            self._forget(alert_id)
+        self._forget(self._outbox.hold(msg_type, payload))
 
     def _find_rule_from_key(self, alert_key: str) -> dict | None:
         """Extract rule ID from alert_key and look up the rule."""

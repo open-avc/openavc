@@ -1296,7 +1296,7 @@ async def test_the_set_names_what_is_actually_firing():
 
     # The connection drops and comes back; the process did not, and the
     # monitor ran on through it.
-    monitor.connection_ended()
+    monitor.outbox.connection_ended()
     monitor.connected()
     await _drain(monitor, agent)
 
@@ -1512,9 +1512,9 @@ async def test_the_sweep_does_not_re_fire_what_is_already_firing():
     state.set("var.volume", 92)
     await _drain(monitor, agent)
     assert len(alerts(agent)) == 1
-    monitor.acknowledged(len(agent.sent_messages))
+    monitor.outbox.acknowledged(len(agent.sent_messages))
 
-    monitor.connection_ended()
+    monitor.outbox.connection_ended()
     monitor.connected()
     await _drain(monitor, agent)
 

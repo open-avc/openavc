@@ -156,10 +156,7 @@ class HelpRequests:
 
         delivered = await self._relay(request_id, text, severity, raised_at)
         if not delivered:
-            # Only downgrade if nothing has moved on since -- an acknowledgement
-            # that beat the relay's own reply must not be overwritten.
-            if state.get(KEY_STATE) == REQUESTED and self._current_id == request_id:
-                state.set(KEY_STATE, UNREACHABLE)
+            self._unreachable(request_id)
 
         return {"raised": True, "help_id": request_id, "delivered": delivered}
 
@@ -217,14 +214,19 @@ class HelpRequests:
         """The cloud did not take this request: it had more alerts from this
         system than it takes at once. Nothing is queued for a help request, so
         the panel says nobody outside the room was told, as it does for a
-        request the agent could not send. Only the current request, and only
-        while it still reads requested."""
+        request the agent could not send."""
+        log.warning(
+            "Help request %s did not reach the cloud, so nobody outside the room has been told.",
+            help_id,
+        )
+        self._unreachable(help_id)
+
+    def _unreachable(self, request_id: str) -> None:
+        """Say this request did not reach the cloud, if it is still the one
+        the room shows as requested: an acknowledgement that came first, or a
+        newer request, must not be overwritten."""
         state = self._engine.state
-        if help_id and help_id == self._current_id and state.get(KEY_STATE) == REQUESTED:
-            log.warning(
-                "Help request %s did not reach the cloud, so nobody outside the room has been told.",
-                help_id,
-            )
+        if state.get(KEY_STATE) == REQUESTED and self._current_id == request_id:
             state.set(KEY_STATE, UNREACHABLE)
 
     async def handle_acknowledged(self, payload: dict[str, Any]) -> None:
