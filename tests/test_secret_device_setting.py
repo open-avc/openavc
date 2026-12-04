@@ -37,7 +37,11 @@ class _AcmeLock(BaseDriver):
         "id": "acme_lock",
         "name": "Acme Lock",
         "transport": "tcp",
-        "state_variables": {},
+        # The variables two of its settings read back through.
+        "state_variables": {
+            "admin_pin": {"type": "string", "label": "Admin PIN"},
+            "room_name": {"type": "string", "label": "Room Name"},
+        },
         "commands": {},
         "device_settings": {
             "admin_pin": {

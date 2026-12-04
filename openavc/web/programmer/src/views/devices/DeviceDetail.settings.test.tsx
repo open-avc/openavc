@@ -180,6 +180,19 @@ describe("a setting's row", () => {
     expect(row("Serial").textContent).toContain("(not set)");
   });
 
+  it("reads no live value for a setting served with no state variable to read it back from", async () => {
+    // The server serves null when the driver declares no variable the
+    // setting reads back through: no value under any name is the device's.
+    mocks.getDeviceSettings.mockResolvedValue({
+      settings: { ...SETTINGS, mode: { label: "Mode", type: "string", state_key: null, current_value: null } },
+    });
+    setLive({ "device.amp.mode": "eco", "device.amp.null": "eco" });
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Mode").textContent).toContain("(not set)");
+    expect(row("Mode").textContent).not.toContain("eco");
+  });
+
   it("marks a value that is waiting, in words that depend on the connection", async () => {
     mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS, pending: { volume: 40 } });
     await showPage();

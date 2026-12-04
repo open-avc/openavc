@@ -612,10 +612,12 @@ export interface DeviceSettingDef {
 }
 
 /** A device setting as the device's settings answer serves it: its
- *  declaration, the state variable its value is read back from (never empty:
- *  the setting's own key when the driver names none) and the value there. */
-export interface DeviceSettingValue extends DeviceSettingDef {
-  state_key: string;
+ *  declaration, the state variable a write of it is read back through (the
+ *  declaration's, or the setting's own key when it names none; null when the
+ *  driver declares no such variable, so nothing reads it back) and the value
+ *  there (null with no variable). */
+export interface DeviceSettingValue extends Omit<DeviceSettingDef, "state_key"> {
+  state_key: string | null;
   current_value: unknown;
 }
 

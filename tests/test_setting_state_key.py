@@ -210,6 +210,49 @@ async def test_the_settings_answer_serves_each_settings_variable_and_its_value()
     }
 
 
+class _ToneWithAnUndeclaredReading(_Tone):
+    """One more setting, whose ``state_key`` names a variable the driver
+    does not declare (the checker refuses it where a driver is written)."""
+
+    DRIVER_INFO: dict[str, Any] = {
+        **_Tone.DRIVER_INFO,
+        "id": "acme_tone_undeclared",
+        "device_settings": {
+            **SETTINGS,
+            "mode": {
+                "type": "string", "label": "Mode", "state_key": "mode_now",
+                "write": {"send": "MODE {value}\\r"},
+            },
+        },
+    }
+
+
+async def test_the_settings_answer_serves_the_variable_the_read_back_waits_on() -> None:
+    """A setting the read-back wait has nothing to watch for is served with
+    no variable and no value, even when the driver writes that name anyway:
+    the device page shows what a write is confirmed by, nothing else."""
+    _DRIVER_REGISTRY["acme_tone_undeclared"] = _ToneWithAnUndeclaredReading
+    try:
+        state = StateStore()
+        events = EventBus()
+        state.set_event_bus(events)
+        manager = DeviceManager(state, events)
+        await manager.add_device({"id": "dev", "driver": "acme_tone_undeclared", "name": "Dev", "config": {}})
+        state.set("device.dev.mode_now", "eco")
+        state.set("device.dev.level", 10)
+
+        served = manager.get_device_settings("dev")
+        waited = await manager.await_setting_readback("dev", "mode", "eco")
+    finally:
+        _DRIVER_REGISTRY.pop("acme_tone_undeclared", None)
+
+    assert (served["mode"]["state_key"], served["mode"]["current_value"]) == (None, None)
+    assert waited == (False, None)
+    assert (served["level"]["state_key"], served["level"]["current_value"]) == ("level", 10)
+    # The declaration's own fields are served as written.
+    assert served["mode"]["label"] == "Mode"
+
+
 # -- the Device Audit -------------------------------------------------------------------
 
 

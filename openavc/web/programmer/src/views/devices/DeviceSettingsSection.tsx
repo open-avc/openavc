@@ -80,13 +80,15 @@ function useDeviceSettings(deviceId: string) {
 
 /** The value on the device now: the live state under the state variable the
  *  server serves for the setting when the device reports it, else what the
- *  last read of the settings said. */
+ *  last read of the settings said. A setting served with no variable has
+ *  nothing to read back, so no live value is its. */
 function currentValueOf(
   liveState: Record<string, unknown>,
   deviceId: string,
   def: DeviceSettingValue | undefined,
 ): unknown {
   if (!def) return undefined;
+  if (def.state_key == null) return def.current_value;
   const stateKey = `device.${deviceId}.${def.state_key}`;
   return stateKey in liveState ? liveState[stateKey] : def.current_value;
 }

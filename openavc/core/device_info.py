@@ -37,8 +37,8 @@ from openavc.core.device_errors import DeviceNotFoundError
 from openavc.core.device_logins import SAVED_LOGIN, login_fields, marked_fields
 from openavc.core.device_records import ORPHANED, RUNNING, DeviceRecord
 from openavc.core.installed_equipment import is_product_hardware_id, missing_driver_reason
+from openavc.core.setting_readback import readback_state_key
 from openavc.drivers.refused_files import refusal_for
-from openavc.drivers.setting_model import read_setting
 # The device.<id>.<key> keys the device manager writes for every device: the
 # driver contract's list, where a reply rule's gate reads it too. The AI's
 # property check and the device audit import it from here.
@@ -147,18 +147,21 @@ class DeviceInfoMixin:
 
     def get_device_settings(self, device_id: str) -> dict[str, Any]:
         """Each device setting's declaration, with the state variable its
-        value is read back from (``state_key``, as ``setting_model`` reads
-        it: never empty) and its current value there."""
+        value is read back from (``state_key``: ``readback_state_key``, the
+        variable a write's read-back waits on, so None when the driver
+        declares no such variable) and its current value there (None with
+        no variable)."""
         driver = self._live_driver(device_id)
 
         settings_def = driver.DRIVER_INFO.get("device_settings", {})
+        state_vars = driver.DRIVER_INFO.get("state_variables", {})
         result: dict[str, Any] = {}
         for key, setting in settings_def.items():
-            state_key = read_setting(key, setting).state_key
+            state_key = readback_state_key(key, setting, state_vars)
             result[key] = {
                 **setting,
                 "state_key": state_key,
-                "current_value": driver.get_state(state_key),
+                "current_value": None if state_key is None else driver.get_state(state_key),
             }
         return result
 

@@ -3,9 +3,11 @@
 THE read-back rule: ``readback_state_key`` names the state variable a setting
 reads back through, and ``readback_confirms`` decides whether the device's
 report agrees with the value written. A queued write's confirmation and a
-live write's wait (core/pending_settings.py) and every comparison the Device
-Audit makes on such a variable (audit/settings.py, audit/setting_reading.py)
-ask it. Pure: no state of its own.
+live write's wait (core/pending_settings.py), the device's settings answer
+(core/device_info.py), which serves that variable and its value to the
+device page and the cloud AI, and every comparison the Device Audit makes on
+such a variable (audit/settings.py, audit/setting_reading.py) ask it. Pure:
+no state of its own.
 """
 
 from __future__ import annotations
