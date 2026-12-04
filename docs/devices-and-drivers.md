@@ -104,6 +104,12 @@ A response turns a reply from the device into a live value you can show on a pan
 
 The variable appears on the device right away and is usable everywhere as `$device.<id>.<name>`: in macro steps, in triggers, and in UI Builder bindings (pick it from the `$` picker on a command parameter or a control's **Value** binding). See [Variables and State](variables-and-state.md) for how `$` references work.
 
+### Rows written outside the table
+
+Commands and responses written in the project file or by the AI can hold more than the table shows, such as a command's parameter limits or a response's value map. Saving keeps all of it: a row you did not change is saved exactly as it was, and a row you edit keeps everything the table does not show. A response written in the driver format appears as written, with only a remove button.
+
+A row the device cannot use is marked in red with the reason, for example a response with no variable to set or a pattern that is not a valid regular expression. The device runs without that row, and the top of the device page lists it until it is corrected or removed. Saving a new row the device cannot use is refused, and the message names the row.
+
 In simulation, a command with a value changes the simulated device when its ID or its placeholder names a response's variable, and the simulator answers with that response's reply. With the `volume` response above, `VOL {level}` with the ID `set_volume`, or `VOL {volume}`, sets `volume` to 42 and gets back `VOL=42`.
 
 ### Polling for live status
