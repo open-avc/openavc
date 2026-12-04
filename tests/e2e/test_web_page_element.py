@@ -714,6 +714,25 @@ def test_a_page_that_takes_the_focus_by_itself_does_not_hold_the_panel(
     assert [where for _at, where in record if where == "home"], "the page held the panel awake"
 
 
+def test_a_master_keeps_its_page_running_across_page_moves(server_factory, elsewhere, page: Page) -> None:
+    """A Web Page made a master element is drawn on every page, and moving
+    from one to the next leaves the page in it running: asked for once."""
+    project = _project({"url": f"{elsewhere.base}/other"})
+    project["ui"]["master_elements"] = [{
+        "id": "strip", "type": "web", "url": f"{elsewhere.base}/grid", "pages": "*",
+        "placements": {"landscape": {"x": 60, "y": 70, "w": 30, "h": 25}},
+    }]
+    handle = server_factory(project_overrides=project)
+    _open_panel(page, handle.base_url)
+    _shown(page, f"{elsewhere.base}/grid")
+    for to in ("home", "main", "home"):
+        page.evaluate("(to) => window.__openavcPanel.handleMessage({type: 'ui.navigate', page_id: to})", to)
+        _eventually(lambda: page.evaluate("() => window.__openavcPanel.currentPage") == to, f"the panel never went to {to}")
+        expect(page.locator('[data-element-id="strip"] iframe')).to_have_count(1, timeout=EXPECT_TIMEOUT)
+        page.wait_for_timeout(300)
+    assert elsewhere.asked["/grid"] == 1, "a page move loaded the master's page again"
+
+
 # ---------------------------------------------------------------------------
 # The Builder: the fields, and the canvas showing the result
 # ---------------------------------------------------------------------------
@@ -823,6 +842,50 @@ def test_a_web_page_is_placed_and_set_up_in_the_builder(server_factory, elsewher
         "web_page_width": 1200, "web_page_height": 1600, "web_zoom": 200, "web_left": 300, "web_top": 500,
         "web_scroll_lock": True, "sandbox_permissions": ["allow-same-origin"],
     })
+
+
+def _two_on_a_page(server_factory, first: dict, second: dict):
+    """A Builder open on a page of two controls, ``first`` and ``second``."""
+    return server_factory(project_overrides={
+        "openavc_version": "0.19.0", "devices": [], "macros": [],
+        "ui": {
+            "settings": {"theme_id": "dark-default"}, "master_elements": [], "page_groups": [],
+            "pages": [{
+                "id": "main", "name": "Main", "page_type": "page",
+                "layouts": _landscape({
+                    "first": {"x": 5, "y": 5, "w": 40, "h": 40}, "second": {"x": 55, "y": 5, "w": 40, "h": 40},
+                }),
+                "elements": [{"id": "first", **first}, {"id": "second", **second}],
+            }],
+        },
+    })
+
+
+@pytest.mark.parametrize("field", ["ID", "URL"])
+def test_what_is_typed_for_one_control_is_never_given_to_the_next(server_factory, elsewhere, page: Page, field) -> None:
+    """Typing into a field, then clicking another control on the canvas: the
+    canvas selects that control before the field is left, and what was typed
+    goes to neither."""
+    handle = _two_on_a_page(
+        server_factory,
+        {"type": "web", "url": f"{elsewhere.base}/grid"},
+        {"type": "web", "url": f"{elsewhere.base}/other"},
+    )
+    _open_builder(page, handle.base_url)
+    page.locator('[data-canvas-element="first"]').click()
+    typed = "typed_id" if field == "ID" else "http://typed.invalid/"
+    _field(page, field).fill(typed)
+    page.locator('[data-canvas-element="second"]').click()
+    shows = {"ID": "second", "URL": f"{elsewhere.base}/other"}[field]
+    expect(_field(page, field)).to_have_value(shows)
+    # Leaving the field: a click on its label, which takes no focus itself.
+    page.locator("label", has_text=re.compile(f"^{field}$")).click()
+    canvas_ids = page.locator("[data-canvas-element]").evaluate_all("els => els.map(e => e.dataset.canvasElement)")
+    assert canvas_ids == ["first", "second"]
+    for element_id, url in (("first", f"{elsewhere.base}/grid"), ("second", f"{elsewhere.base}/other")):
+        page.locator(f'[data-canvas-element="{element_id}"]').click()
+        expect(_field(page, "ID")).to_have_value(element_id)
+        expect(_field(page, "URL")).to_have_value(url)
 
 
 def test_the_builder_says_why_an_address_will_not_be_shown(server_factory, elsewhere, page: Page) -> None:
