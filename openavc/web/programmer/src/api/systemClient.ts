@@ -81,6 +81,25 @@ export async function getRecentLogs(
   return (await request<{ logs: LogEntryResponse[] }>(`/logs/recent?${params}`)).logs;
 }
 
+// --- Simulation ---
+
+/** The simulation's state (`GET /api/simulation/status`). */
+export interface SimulationStatus {
+  active: boolean;
+  starting: boolean;
+  ui_url: string | null;
+  /** Each device running on a simulator of its own, with that simulator's port. */
+  devices: Record<string, number>;
+  /** Each IR device in the project, with the bridge it is simulated with:
+   *  choosing either chooses both. */
+  simulated_with: Record<string, string>;
+  process_alive: boolean;
+}
+
+export async function getSimulationStatus(): Promise<SimulationStatus> {
+  return request<SimulationStatus>("/simulation/status");
+}
+
 // --- System Updates ---
 
 export interface UpdateStatus {

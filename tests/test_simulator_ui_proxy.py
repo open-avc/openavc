@@ -9,6 +9,7 @@ simulator that stays bound to loopback -- and the rule that keeps it fixed.
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -83,6 +84,7 @@ def test_every_published_ui_url_is_a_path():
     from openavc.core.simulation import SimulationManager, _Run
 
     mgr = object.__new__(SimulationManager)
+    mgr.engine = SimpleNamespace(devices=SimpleNamespace(get_device_configs=dict))
     mgr._run = _Run(redirected=True)
     mgr._sim_ui_url = "http://127.0.0.1:19500"  # correct for internal polling
     mgr._sim_ports = {}

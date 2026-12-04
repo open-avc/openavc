@@ -26,9 +26,15 @@ import { SimulationBar } from "./SimulationBar";
 
 const fetchMock = vi.fn();
 
+/** Every call gets a fresh answer, so the start dialog's read of the
+ *  simulation status leaves the buttons' answers unread. */
+function answering(status: number, body: string) {
+  fetchMock.mockImplementation(() => Promise.resolve(new Response(body, { status })));
+}
+
 beforeEach(() => {
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+  answering(200, "{}");
   window.fetch = fetchMock as typeof window.fetch;
   useConnectionStore.setState({ liveState: {} });
 });
@@ -37,8 +43,13 @@ afterEach(() => {
   useConnectionStore.setState({ liveState: {} });
 });
 
+/** The buttons' requests, leaving out the start dialog's status read. */
+function postedCalls() {
+  return fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+}
+
 function posted(): string[] {
-  return fetchMock.mock.calls.map(([url]) => String(url));
+  return postedCalls().map(([url]) => String(url));
 }
 
 describe("SimulationBar", () => {
@@ -83,15 +94,13 @@ describe("SimulationBar", () => {
     const dialog = screen.getByRole("dialog", { name: "Start Device Simulation" });
     await userEvent.click(within(dialog).getByRole("checkbox", { name: /Test Controller/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start Simulation" }));
-    expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ device_ids: ["display"] }));
+    expect(postedCalls()[0][1].body).toBe(JSON.stringify({ device_ids: ["display"] }));
     await userEvent.click(screen.getByRole("button", { name: "Turn Off Simulation" }));
     expect(posted()).toEqual(["/api/simulation/start", "/api/simulation/stop"]);
   });
 
   it("shows the server's refusal when a button fails", async () => {
-    fetchMock.mockResolvedValue(
-      new Response('{"detail":"No project loaded"}', { status: 400 }),
-    );
+    answering(400, '{"detail":"No project loaded"}');
     useConnectionStore.setState({
       liveState: { "system.simulation_error": "The simulator stopped, so the devices are connecting to the real equipment." },
     });

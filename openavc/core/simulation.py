@@ -16,6 +16,15 @@ included:** its connection is redirected to the simulator's TCP stand-in for
 it. A serial port typed as ``SIM:<name>`` is refused rather than simulated
 (``transport/serial_transport.serial_port_refusal``).
 
+**An IR device is simulated exactly when the bridge it sends through is**
+(``core/simulation_partners.py``, THE rule): every start, comeback and sync
+chooses the two together, and the bridge's other IR devices with them. An IR
+device has no connection of its own, so it gets no simulator, port or redirect
+of its own: its codes go through the bridge, and it counts as simulated while
+the bridge does (:meth:`SimulationManager.is_redirected`). A serial device on
+a bridge's pass-through port dials the pass-through itself, so it keeps a
+simulator of its own and is chosen on its own.
+
 **Simulation that is on stays on across a restart, until somebody stops it.**
 A run that starts writes ``simulation.json`` in the data directory (per box,
 not per project: a project switch keeps simulating), and only Stop Simulation
@@ -77,6 +86,7 @@ from openavc.core.connection_fault import (
     SimulatorGap,
     simulator_error_text,
 )
+from openavc.core.simulation_partners import choose, simulated_with
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, simulator_stand_in
 from openavc.drivers.transport_choice import effective_transport
 from openavc.drivers import plugin_drivers
@@ -554,6 +564,11 @@ class SimulationManager:
         # Simulation reconnects it to its own address (is_redirected).
         self._handing_back: dict[str, Any] = {}
         self._sim_ports: dict[str, int] = {}  # device_id → sim port
+        # IR device id -> the bridge it is simulated with, for the IR devices
+        # this run simulates (core/simulation_partners.py). They have no port
+        # and no redirect of their own: they count as simulated exactly while
+        # their bridge does (is_redirected).
+        self._partners: dict[str, str] = {}
         # device_id → whether that simulator terminates TLS. Decides whether an
         # https device keeps its scheme while redirected (see
         # _apply_sim_redirect).
@@ -653,7 +668,13 @@ class SimulationManager:
         than at its own address. Whatever it reports then is the simulator's,
         not the equipment's (a learned config value is never saved from it).
         When simulation stops it lasts until the simulator connection closes,
-        so what the equipment reports on its first connection counts."""
+        so what the equipment reports on its first connection counts.
+
+        An IR device the run simulates with its bridge is redirected exactly
+        while that bridge is: its codes go where the bridge's connection goes."""
+        bridge = self._partners.get(device_id)
+        if bridge is not None:
+            return self.is_redirected(bridge)
         if device_id in self._original_configs:
             return True
         transport = self._handing_back.get(device_id)
@@ -746,7 +767,9 @@ class SimulationManager:
             # Clean up any zombie process from a previous failed start
             await self._cleanup_process()
             self._carry_on()
-            result = await self._do_start(device_ids, allow_empty=allow_empty)
+            choice = choose(device_ids, self.engine.devices.get_device_configs())
+            self._partners = choice.partners
+            result = await self._do_start(choice.own, allow_empty=allow_empty)
         except BaseException as exc:
             try:
                 if not run.give_up:
@@ -760,8 +783,11 @@ class SimulationManager:
         run.phase = RunPhase.ACTIVE
         run.starter = None
         run.settled.set()
-        self._selection = device_ids
-        _write_record(device_ids)
+        # An explicit selection is kept as chosen, each IR device with its
+        # bridge, so what was simulated stays simulated through later saves,
+        # and an id with no device now still joins when one comes.
+        self._selection = choice.recorded
+        _write_record(choice.recorded)
         self._set_error("")
         log.info(
             "Simulation started: %d devices, UI at %s",
@@ -800,6 +826,7 @@ class SimulationManager:
         is not simulated."""
         return list(self.engine.devices.get_device_configs())
 
+
     def _device_sim_payload(self, device_id: str, cfg: dict) -> dict:
         """Build the launch/sync payload for one device.
 
@@ -835,7 +862,7 @@ class SimulationManager:
         }
 
     async def _do_start(
-        self, device_ids: list[str] | None, *, allow_empty: bool = False
+        self, device_ids: list[str], *, allow_empty: bool = False
     ) -> dict:
         dm = self.engine.devices
         project = self.engine.project
@@ -851,14 +878,11 @@ class SimulationManager:
                 "package is installed (it should be included with OpenAVC)."
             )
 
-        # Determine which devices to simulate
-        if device_ids is None:
-            device_ids = self._project_device_ids()
-
         if not device_ids and not allow_empty:
             raise RuntimeError("No devices in project to simulate")
 
-        # Build simulator config
+        # Build simulator config: the devices with a simulator of their own
+        # (an IR device is simulated with its bridge, simulation_partners).
         devices_config = []
         for device_id in device_ids:
             cfg = dm.get_device_config(device_id)
@@ -1286,6 +1310,7 @@ class SimulationManager:
         await self._cleanup_process()
 
         self._sim_ports.clear()
+        self._partners.clear()
         self._sim_payloads.clear()
         self._driver_restarts.clear()
         self._refusals.clear()
@@ -1606,9 +1631,11 @@ class SimulationManager:
             return
 
         dm = self.engine.devices
-        current_device_ids = set(self._project_device_ids())
-        if self._selection is not None:
-            current_device_ids.intersection_update(self._selection)
+        # The devices given a simulator of their own: an IR device, chosen
+        # with its bridge, is simulated through it (simulation_partners).
+        choice = choose(self._selection, dm.get_device_configs())
+        self._partners = choice.partners
+        current_device_ids = set(choice.own)
         simulated_ids = set(self._sim_ports.keys())
 
         # New devices that need simulators
@@ -1915,6 +1942,9 @@ class SimulationManager:
             "starting": self._run.phase is RunPhase.STARTING,
             "ui_url": _browser_ui_path() if self.active else None,
             "devices": dict(self._sim_ports),
+            # Each IR device in the project, with the bridge it is simulated
+            # with: the start dialog chooses them together.
+            "simulated_with": simulated_with(self.engine.devices.get_device_configs()),
             "process_alive": (
                 self._process is not None
                 and self._process.returncode is None

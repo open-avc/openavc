@@ -129,7 +129,8 @@ describe("Sidebar: the Simulator UI tab", () => {
     vi.spyOn(window, "open").mockReturnValue(null);
     render(<Sidebar activeView="dashboard" onViewChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Simulate Devices" }));
-    expect(fetchMock).not.toHaveBeenCalled();
+    // The dialog reads which devices go together; nothing starts before it.
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/simulation/start", expect.anything());
     await userEvent.click(screen.getByRole("checkbox", { name: /Test Controller/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start Simulation" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/simulation/start", expect.objectContaining({
