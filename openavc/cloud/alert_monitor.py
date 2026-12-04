@@ -15,6 +15,8 @@ It runs across connections, judging while the connection is down, and holds
 what it raises in its outbox (``cloud/alert_outbox.py``) until the cloud
 acknowledges it; ``connected`` is each connection's work. A host reading the
 heartbeat writes stops with the connection, so its armed hold waits for it.
+An alert somebody marked resolved in the cloud (``alert_forget``) is
+forgotten and its rule judged again at once (``forget``).
 """
 
 from __future__ import annotations
@@ -33,9 +35,9 @@ from openavc.cloud.alert_rule_shapes import (
     swept_key, timeout_of,
 )
 from openavc.cloud.protocol import (
-    ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
-    build_active_alerts_payload, build_alert_payload,
-    build_alert_resolved_payload, build_monitors_payload,
+    ALERT, ALERT_FORGET, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
+    ProtocolError, build_active_alerts_payload, build_alert_payload,
+    build_alert_resolved_payload, build_monitors_payload, read_as,
 )
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.core.monitors import (
@@ -605,6 +607,40 @@ class AlertMonitor:
             if open_id in alert_ids:
                 del self._active_alerts[alert_key]
 
+    # --- A person's resolve (alert_forget) ---
+
+    def forget(self, alert_ids: list[str]) -> None:
+        """Somebody in the cloud marked these alerts resolved.
+
+        Each one still open here is forgotten, with its armed hold and what
+        the outbox holds of it (the cloud has it already), and its rule is
+        judged again at once against the reading as it stands: a reading
+        still outside the rule raises a new alert, under a new id, and a hold
+        starts again. Judged now because the state store tells the monitor
+        only of a change, so a reading that stays wrong would never be judged
+        again. An absence rule is judged at the next periodic check. An id
+        not open here (already cleared, or never this monitor's) changes
+        nothing."""
+        named = set(alert_ids)
+        for alert_key, open_id in list(self._active_alerts.items()):
+            if open_id not in named:
+                continue
+            del self._active_alerts[alert_key]
+            self._pattern_timers.pop(alert_key, None)
+            self._outbox.drop(open_id)
+            log.info("Alert monitor: alert %s was marked resolved in OpenAVC Cloud; judging it again", open_id)
+            self._judge_again(alert_key)
+
+    def _judge_again(self, alert_key: str) -> None:
+        """Judge a threshold or pattern rule's key again with its current value,
+        through the same guards as a change (the rule enabled, a quiet device
+        left alone)."""
+        rule = self._find_rule_from_key(alert_key)
+        if rule is None or rule.get("rule_type", "") not in CONDITION_RULES:
+            return
+        key = alert_key.split(":", 2)[-1]
+        self._evaluate(key, self._state.get(key))
+
     # --- Rules Update ---
 
     def _on_rules_update_sync(self, event: str, data: Any) -> None:
@@ -800,6 +836,15 @@ def _clip_message(message: str) -> str:
 PRESENCE_PROPS = frozenset({
     "connected", "online", "presence", "offline_reason", "offline_detail", "reconnect_attempt",
 })
+
+
+def read_alert_forget(msg: dict[str, Any]) -> list[str]:
+    """The alert ids an ``alert_forget`` names: its strings, in order.
+    Raises ProtocolError for one whose ``alert_ids`` is not a list."""
+    named = read_as(ALERT_FORGET, msg)["alert_ids"]
+    if not isinstance(named, list):
+        raise ProtocolError(f"alert_forget's alert_ids is {type(named).__name__}, not a list")
+    return [a for a in named if isinstance(a, str) and a]
 
 
 def _extract_device_id(key: str) -> str | None:

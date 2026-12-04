@@ -155,6 +155,8 @@ ERROR = "error"
 # The cloud did not take an alert message; it waits, then goes again
 # (cloud/alert_outbox.py). Sent only to a release that announced alert_redelivery.
 NOT_TAKEN = "not_taken"
+# A person closed these alerts in the cloud (cloud/alert_monitor.py forget).
+ALERT_FORGET = "alert_forget"
 COMMAND = "command"
 CONFIG_PUSH = "config_push"
 DIAGNOSTIC = "diagnostic"

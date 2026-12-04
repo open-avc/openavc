@@ -42,6 +42,7 @@ from openavc.cloud.config import (
     system_key_bytes,
 )
 from openavc.cloud.handshake import Handshake, HandshakeError
+from openavc.cloud.alert_monitor import read_alert_forget
 from openavc.cloud.answer import STOPPED
 from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight
 from openavc.cloud.protocol import (
@@ -50,7 +51,7 @@ from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC,
     SOFTWARE_UPDATE, PANEL_SOFTWARE_UPDATE, TUNNEL_OPEN, TUNNEL_CLOSE, ALERT_RULES_UPDATE,
     AI_TOOL_CALL, GAP_REPORT, GET_PROJECT, GET_DEVICE_COMMANDS,
-    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED, NOT_TAKEN, ALERT,
+    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED, NOT_TAKEN, ALERT, ALERT_FORGET,
     TUNNEL_FAILED, HEARTBEAT, PONG,
     UPSTREAM_PAYLOAD_BUILDERS, CAPABILITIES, CAPABILITY_GATED, REQUEST_ANSWERS,
     FATAL_REFUSAL_REASONS, BUILTIN_ALERT_KEYS, RECONNECT_BACKOFF_MAX,
@@ -200,6 +201,15 @@ _CAPABILITY_GATED: dict[str, str] = CAPABILITY_GATED
 # dropped. Types absent here (cert_renew_due, tunnel_close, config/alert
 # updates) have no cloud-side future waiting; dropping them stays silent.
 _DROP_NACK_TYPES: dict[str, str] = REQUEST_ANSWERS
+
+# Messages a subsystem handles whole: the agent's attribute that holds it, the
+# method that takes the message, and its name for the log line when it is not
+# running.
+_SUBSYSTEM_HANDLERS: dict[str, tuple[str, str, str]] = {
+    TUNNEL_CLOSE: ("_tunnel_handler", "handle_tunnel_close", "tunnel handler"),
+    CERT_RESULT: ("_cert_manager", "handle_cert_result", "certificate manager"),
+    CERT_RENEW_DUE: ("_cert_manager", "handle_renew_due", "certificate manager"),
+}
 
 
 async def _cancel_and_wait(task: asyncio.Task | None) -> None:
@@ -1133,27 +1143,16 @@ class CloudAgent:
                 await self._nack_undispatched(msg, "subsystem_unavailable: AI tool handler not running")
         elif msg_type == ALERT_RULES_UPDATE:
             await self._hand_off(msg, self._handle_alert_rules_update)
+        elif msg_type == ALERT_FORGET:
+            self._forget_alerts(msg)
         elif msg_type == TUNNEL_OPEN:
             if self._tunnel_handler:
                 self._tunnel_handler.start_open(msg)
             else:
                 log.info("Cloud agent: received tunnel_open but no tunnel handler")
                 await self._nack_undispatched(msg, "subsystem_unavailable: tunnel handler not running")
-        elif msg_type == TUNNEL_CLOSE:
-            if self._tunnel_handler:
-                await self._tunnel_handler.handle_tunnel_close(msg)
-            else:
-                log.info("Cloud agent: received tunnel_close but no tunnel handler")
-        elif msg_type == CERT_RESULT:
-            if self._cert_manager:
-                await self._cert_manager.handle_cert_result(msg)
-            else:
-                log.info("Cloud agent: received cert_result but no certificate manager")
-        elif msg_type == CERT_RENEW_DUE:
-            if self._cert_manager:
-                await self._cert_manager.handle_renew_due(msg)
-            else:
-                log.info("Cloud agent: received cert_renew_due but no certificate manager")
+        elif msg_type in _SUBSYSTEM_HANDLERS:
+            await self._hand_to_subsystem(msg_type, msg)
         elif msg_type == HELP_ACKNOWLEDGED:
             # Deliberately ungated: it writes a state key the panel reads and
             # drives nothing, so refusing it would only leave a room believing
@@ -1177,6 +1176,16 @@ class CloudAgent:
         elif not self._in_flight.start(msg, handler):
             log.warning(f"Cloud agent: not running {msg.get('type')}: too many requests running")
             await self._nack_undispatched(msg, BUSY)
+
+    async def _hand_to_subsystem(self, msg_type: str, msg: dict[str, Any]) -> None:
+        """Hand a message to the subsystem that owns it (``_SUBSYSTEM_HANDLERS``);
+        one that comes while that subsystem is not running is logged."""
+        attr, method, name = _SUBSYSTEM_HANDLERS[msg_type]
+        subsystem = getattr(self, attr)
+        if subsystem:
+            await getattr(subsystem, method)(msg)
+        else:
+            log.info(f"Cloud agent: received {msg_type} but no {name}")
 
     async def _nack_undispatched(self, msg: dict[str, Any], error: str) -> None:
         """Answer a request the agent refuses to dispatch with its typed
@@ -1372,6 +1381,14 @@ class CloudAgent:
         if event:
             event.set()
             log.info(f"Cloud agent: throttle on '{limit_type}' released")
+
+    def _forget_alerts(self, msg: dict[str, Any]) -> None:
+        """Somebody in the cloud marked alerts this system raised resolved:
+        the alert monitor forgets them and judges their rules again."""
+        if self._alert_monitor is None or not self._alert_monitor.running:
+            log.info("Cloud agent: received alert_forget but no alert monitor running")
+            return
+        self._alert_monitor.forget(read_alert_forget(msg))
 
     def _handle_error(self, msg: dict[str, Any]) -> None:
         """Log a server error response."""

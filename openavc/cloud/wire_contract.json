@@ -186,7 +186,8 @@
                 "panel_software_update",
                 "person_here",
                 "alert_comparison",
-                "alert_redelivery"
+                "alert_redelivery",
+                "alert_forget"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -513,7 +514,8 @@
                 "panel_software_update",
                 "person_here",
                 "alert_comparison",
-                "alert_redelivery"
+                "alert_redelivery",
+                "alert_forget"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -560,7 +562,8 @@
                     "panel_software_update",
                     "person_here",
                     "alert_comparison",
-                    "alert_redelivery"
+                    "alert_redelivery",
+                    "alert_forget"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -2110,7 +2113,8 @@
                 "panel_software_update",
                 "person_here",
                 "alert_comparison",
-                "alert_redelivery"
+                "alert_redelivery",
+                "alert_forget"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -2217,6 +2221,44 @@
           "retry_after_seconds": 10
         },
         "sig": "64832b1a81ca3c09822860e741a5b1c310cc44dbd05473e9f5d0e18299eea6a3"
+      }
+    },
+    "alert_forget": {
+      "direction": "down",
+      "phase": "session",
+      "since": "0.41.1",
+      "description": "Somebody in the cloud marked these alerts the system raised resolved. The system forgets each one it holds open and judges its rule again at once, so a reading still outside it raises a new alert. An id it does not hold changes nothing.",
+      "priority": 4,
+      "announced_by": "alert_forget",
+      "payload": {
+        "type": "object",
+        "properties": {
+          "alert_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The system's own ids of the alerts that were closed.",
+            "default": [],
+            "x-since": "0.41.1"
+          }
+        },
+        "required": [
+          "alert_ids"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "type": "alert_forget",
+        "ts": "2026-11-17T15:46:00.000Z",
+        "seq": 1,
+        "session": "st_7c1e9a3b5d",
+        "payload": {
+          "alert_ids": [
+            "9b2f6c1e-4d0a-4e57-9a3c-2f1d8e7b6a50"
+          ]
+        },
+        "sig": "7b5c919124cb2d97a479c2cf0fe272e81ed7203b53ef7b8afee053d07afd2752"
       }
     },
     "error": {
@@ -3800,6 +3842,11 @@
         "value": "alert_redelivery",
         "since": "0.41.1",
         "description": "This release keeps a raised alert until the cloud acknowledges it, and sends again one the cloud says it did not take (not_taken)."
+      },
+      {
+        "value": "alert_forget",
+        "since": "0.41.1",
+        "description": "This release forgets an alert somebody marked resolved in the cloud (alert_forget) and raises it again while its reading is still outside the rule."
       }
     ],
     "deployment_modes": [

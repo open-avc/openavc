@@ -22,7 +22,9 @@ When a message leaves:
   (``resolved_at`` and ``resolved_reason``), and the clear is not sent apart,
   so the cloud can store it as history when it first sees it;
 * **too large for the wire** (``never``) drops the record; the monitor raises
-  that alert again when its reading next tells it to.
+  that alert again when its reading next tells it to;
+* **a person's resolve in the cloud** (``drop``, from ``alert_forget``) drops
+  the record of an alert still open here: the cloud has its raise already.
 
 The cap is ``MAX_RECORDS``, newest kept: over it, the oldest record whose alert
 has cleared goes first, since history is worth the least, and only when none
@@ -296,6 +298,13 @@ class AlertOutbox:
         for part in self._all_parts():
             if part.seq is not None and not part.delivered:
                 part.seq = None
+
+    def drop(self, alert_id: str) -> None:
+        """Let go of what is held for an alert the cloud has closed (a
+        person's resolve, ``alert_forget``): it already has the raise."""
+        record = self._find(alert_id)
+        if record is not None:
+            self._records.remove(record)
 
     def clear(self) -> list[str]:
         """Drop everything held (the cloud asked for no alerts); answer the open

@@ -572,6 +572,13 @@ MESSAGES: tuple[Message, ...] = (
                 Field("retry_after_seconds", "number", 10, "How long to wait before "
                       "sending it again.", default=10),
             ), priority=3, announced_by="alert_redelivery", since="0.41.1"),
+    Message("alert_forget", "down", "session",
+            "Somebody in the cloud marked these alerts the system raised resolved. The system "
+            "forgets each one it holds open and judges its rule again at once, so a reading "
+            "still outside it raises a new alert. An id it does not hold changes nothing.", (
+                Field("alert_ids", "array<string>", ["9b2f6c1e-4d0a-4e57-9a3c-2f1d8e7b6a50"],
+                      "The system's own ids of the alerts that were closed.", default=[]),
+            ), priority=4, announced_by="alert_forget", since="0.41.1"),
     Message("error", "down", "session", "The cloud could not take an upstream message.", (
         Field("code", "string", "message_too_large", "What went wrong.", default="unknown"),
         Field("message", "string", "Message exceeds 1048576 bytes", "A sentence for the log.",
@@ -841,6 +848,9 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("alert_redelivery",
               "This release keeps a raised alert until the cloud acknowledges it, and sends "
               "again one the cloud says it did not take (not_taken).", since="0.41.1"),
+        Entry("alert_forget",
+              "This release forgets an alert somebody marked resolved in the cloud (alert_forget) "
+              "and raises it again while its reading is still outside the rule.", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

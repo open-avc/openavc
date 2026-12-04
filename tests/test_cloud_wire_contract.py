@@ -49,7 +49,7 @@ def test_message_sets_are_the_agents_own():
         "diagnostic", "software_update", "panel_software_update", "tunnel_open",
         "tunnel_close", "restart", "ping", "alert_rules_update", "ai_tool_call",
         "get_project", "get_device_commands", "cert_result", "cert_renew_due",
-        "help_acknowledged", "not_taken",
+        "help_acknowledged", "not_taken", "alert_forget",
     }
     assert protocol.TUNNEL_DATA_TYPES == {
         "http_request", "http_cancel", "http_response", "http_response_start",
@@ -76,7 +76,7 @@ def test_buffer_priorities_are_unchanged():
         "restart": 8, "ping": 6, "tunnel_open": 5, "tunnel_close": 5, "diagnostic": 4,
         "software_update": 4, "panel_software_update": 4, "alert_rules_update": 4,
         "ai_tool_call": 5, "get_project": 5, "cert_result": 5, "cert_renew_due": 4,
-        "help_acknowledged": 6, "throttle": 3, "not_taken": 3, "error": 3,
+        "help_acknowledged": 6, "throttle": 3, "not_taken": 3, "alert_forget": 4, "error": 3,
     }
 
 
@@ -111,6 +111,7 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
         "monitoring", "remote_access", "fleet_update", "diagnostics", "tunnel",
         "trusted_certs", "tunnel_video", "saved_logins", "saved_command_params",
         "panel_software_update", "person_here", "alert_comparison", "alert_redelivery",
+        "alert_forget",
     ]
     for capability in CAPABILITY_GATED.values():
         assert capability in DEFAULT_CAPABILITIES
