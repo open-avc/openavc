@@ -46,6 +46,10 @@ ALLOWED = {
     # model names among its problems. Standard library, spec and
     # usable_number only.
     "openavc.drivers.restart_window",
+    # THE IR code rule, whose file-code shape and bridge rule the driver model
+    # names among its problems. Standard library, spec, usable_number,
+    # command_form and transport_choice only.
+    "openavc.drivers.ir_code",
     # The driver contract's constant tables. Stdlib-only (ipaddress + re) and
     # already vendored into openavc-drivers, so it travels everywhere this
     # module does. compiled_protocol needs it for the reserved child props:
@@ -208,6 +212,7 @@ def test_the_reread_queries_stay_within_the_protocol_closure():
         "openavc.drivers.enum_options",
         "openavc.drivers.declared_names",
         "openavc.drivers.tagged_errors",
+        "openavc.drivers.transport_choice",
         "openavc.simulator",
         "openavc.simulator.send_templates",
         "openavc.simulator.reread_queries",

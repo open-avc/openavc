@@ -46,7 +46,7 @@ for an ``ir:`` command in a driver file (``side_sends``); and the bridge's
 IR test (``api/models.IREmitRequest``).
 
 Purity contract, as ``spec``: standard library plus ``spec``,
-``usable_number`` and ``command_form``, no logger. Vendored with the driver
+``usable_number``, ``command_form`` and ``transport_choice``, no logger. Vendored with the driver
 contract.
 """
 
@@ -58,6 +58,7 @@ from typing import Any
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.spec import DEFS, transport_traits
+from openavc.drivers.transport_choice import declared_transport
 from openavc.drivers.usable_number import number_value, usable_number
 
 _FIELD = DEFS["irSendEntry"]["fields"]["repeat"]
@@ -131,7 +132,7 @@ def _whole_in_a_file(raw: Any) -> bool:
 def bridge_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
     """What a driver riding a bridge declares that needs a connection of its
     own (the module's rule), as each place and the words said there."""
-    transport = definition.get("transport")
+    transport = declared_transport(definition)
     if not _rides_a_bridge(transport):
         return
     rides = f"a driver on the '{transport}' transport has no connection of its own"
@@ -143,7 +144,7 @@ def bridge_problems(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
         yield "polling.queries", f"{rides} to poll over; remove the queries"
 
 
-def _rides_a_bridge(transport: Any) -> bool:
+def _rides_a_bridge(transport: str) -> bool:
     """Whether ``transport`` is one on which a driver sends no lines of its
     own (``line_form`` None)."""
     traits = transport_traits(transport)

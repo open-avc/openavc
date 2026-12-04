@@ -339,4 +339,5 @@ def test_the_driver_model_stays_pure() -> None:
         "openavc.drivers.reply_rule", "openavc.drivers.capture_ref", "openavc.drivers.json_value_spec",
         "openavc.drivers.pattern_fill", "openavc.drivers.enum_options", "openavc.drivers.declared_names",
         "openavc.drivers.tagged_errors", "openavc.drivers.restart_window",
+        "openavc.drivers.ir_code", "openavc.drivers.transport_choice",
     }

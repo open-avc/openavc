@@ -513,16 +513,13 @@ const errorsOf = (issues) => issues.filter((i) => i.severity === "error");
   };
 }
 {
-  // The field doc says use transport "bridge" with ir_codes; the platform
-  // doesn't enforce it, so a mismatch is advice.
+  // An IR code-set driver on a transport of its own is the server's warning
+  // (driver_warnings.ir_code_set_warnings, through the validate route), so
+  // the Builder adds none of its own.
   const issues = validate(baseDraft("tcp", {}, { ir_codes: true }));
-  const hits = irIssues(issues);
-  results.ir_codes_non_bridge_warning = {
-    pass:
-      hits.length === 1 &&
-      hits[0].severity === "warning" &&
-      /bridge/i.test(hits[0].message),
-    detail: hits,
+  results.ir_codes_non_bridge_is_the_servers = {
+    pass: irIssues(issues).length === 0,
+    detail: irIssues(issues),
   };
 }
 {

@@ -120,7 +120,7 @@ SCENARIOS = [
     "config_derived_unknown_placeholder_warning",
     "config_derived_name_collision_warning",
     "config_derived_valid_ok",
-    "ir_codes_non_bridge_warning",
+    "ir_codes_non_bridge_is_the_servers",
     "ir_bridge_driver_ok",
     "command_placeholders_are_the_platforms",
     "link_url_unknown_placeholder_warning",

@@ -725,7 +725,11 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                     'ir_codes',
                     'ir_codes: must be a boolean (the code-set lives in default_config.ir_codes / '
                     'the device config)')],
- 'ir_codes_true': [],
+ 'ir_codes_true': [('warning',
+                    'ir_codes',
+                    'An IR code-set device (ir_codes: true) emits through an IR bridge port and '
+                    "has no address of its own. Set the transport to bridge so it is added from a "
+                    "bridge's IR port.")],
  'liveness_bad': [('error',
                    'liveness',
                    "liveness: missing required 'send' (the probe payload: a raw protocol string, "
@@ -1031,7 +1035,10 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                              'quotes')],
  'transport_a_list': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not ['tcp']")],
  'transport_a_mapping': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not {'tcp': 1}")],
- 'transport_bridge': [],
+ 'transport_bridge': [('notice',
+                       'commands.noop',
+                       "commands.noop: a driver on the 'bridge' transport has no connection of its "
+                       "own, so a command sends an 'ir' code or a 'udp' datagram, not a 'send' line")],
  'transport_empty': [('notice',
                       'transport',
                       "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not "
@@ -1477,7 +1484,11 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                     'ir_codes',
                     'ir_codes: must be a boolean (the code-set lives in default_config.ir_codes / '
                     'the device config)')],
- 'ir_codes_true': [],
+ 'ir_codes_true': [('warning',
+                    'ir_codes',
+                    'An IR code-set device (ir_codes: true) emits through an IR bridge port and '
+                    "has no address of its own. Set the transport to bridge so it is added from a "
+                    "bridge's IR port.")],
  'liveness_bad': [('error',
                    'liveness',
                    "liveness: missing required 'send' (the probe payload: a raw protocol string, "
@@ -1785,7 +1796,10 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                              'state.')],
  'transport_a_list': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not ['tcp']")],
  'transport_a_mapping': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not {'tcp': 1}")],
- 'transport_bridge': [],
+ 'transport_bridge': [('error',
+                       'commands.noop',
+                       "commands.noop: a driver on the 'bridge' transport has no connection of its "
+                       "own, so a command sends an 'ir' code or a 'udp' datagram, not a 'send' line")],
  'transport_empty': [('error',
                       'transport',
                       "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not "

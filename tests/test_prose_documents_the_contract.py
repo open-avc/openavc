@@ -161,7 +161,9 @@ def _walk_example(value: object, node: object, path: str, unknown: list, seen: s
                     _walk_example(child, fields[key], f"{path}.{key}", unknown, seen)
                 elif isinstance(extra, dict):
                     _walk_example(child, extra, f"{path}.*", unknown, seen)
-                else:
+                elif extra is not True:
+                    # A block with declared fields that is still open to
+                    # author-chosen keys (default_config) places any key.
                     unknown.append(f"{path}.{key}".lstrip("."))
             elif isinstance(extra, dict):
                 _walk_example(child, extra, f"{path}.*", unknown, seen)
