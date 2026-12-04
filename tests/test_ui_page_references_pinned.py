@@ -95,7 +95,8 @@ _EVERYTHING = [
      },
      "bindings": {
          "show": {"value": {"key": "device.ghost.level"}},
-         # Written route first: the report follows ACTION_SLOTS, not the page.
+         # Written route first: the report follows the order the server runs
+         # the lists in (ui_events.action_slots), not the page.
          "do": {
              "route": {"action": "macro", "macro": "nope"},
              "press": [{"action": "ui.navigate", "page": "nowhere"}],
@@ -142,7 +143,7 @@ def test_a_write_answers_for_its_page_and_what_it_touched() -> None:
 # --- value_map ---
 
 
-def test_a_value_map_reports_its_strays_then_each_entry_in_written_order() -> None:
+def test_a_value_map_reports_its_strays_then_each_entry_by_its_value() -> None:
     page = _raw_page([{
         "id": "sel", "type": "select",
         "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}, "x",
@@ -390,7 +391,7 @@ def test_each_granted_device_that_is_missing_is_its_own_finding() -> None:
 # --- Shape of an action list ---
 
 
-def test_an_object_shaped_slot_is_said_once_and_still_checked() -> None:
+def test_an_object_shaped_slot_is_said_once_before_the_actions_and_still_checked() -> None:
     page = _raw_page([{"id": "t", "type": "toggle", "bindings": {"do": {
         "release": [{"action": "macro", "macro": "nope"}],
         "press": {"action": "macro", "macro": "nope2"},
@@ -486,17 +487,17 @@ EXPECTED_EVERYTHING = [('main',
   'project. The devices are: acme, acme.sw, acme_amp.',
   ('dangling_reference', 'mx', 'show.value')),
  ('mx',
-  'dangling_reference',
-  "mx (matrix) do.press[0] navigates to page 'nowhere', which does not exist. The pages are: "
-  'audio, main.',
-  ('dangling_reference', 'mx', 'do.press[0]', 'page')),
- ('mx',
   'object_action_list',
   'mx (matrix) writes do.route as an object, not an array. The panel does run it -- a single '
   'action is wrapped before it executes -- but an object holds exactly one, so a second cannot '
   'be added without rewriting it, and the Builder stores the array form on the next edit '
   'anyway. Write do.route as [{...}].',
   ('object_action_list', 'mx', 'route')),
+ ('mx',
+  'dangling_reference',
+  "mx (matrix) do.press[0] navigates to page 'nowhere', which does not exist. The pages are: "
+  'audio, main.',
+  ('dangling_reference', 'mx', 'do.press[0]', 'page')),
  ('mx',
   'dangling_reference',
   "mx (matrix) do.route[0] runs macro 'nope', which does not exist. The macros are: system_on.",
@@ -555,9 +556,9 @@ EXPECTED_VALUE_MAP = [('sel',
   ('dangling_reference', 'sel', 'do.change[0]', 'value_map')),
  ('sel',
   'dangling_reference',
-  "sel (select) do.change[0]['x'] runs macro 'nope', which does not exist. The macros are: "
-  'system_on.',
-  ('dangling_reference', 'sel', "do.change[0]['x']", 'macro')),
+  "sel (select) do.change[0]['a'] navigates to page 'nowhere', which does not exist. The pages "
+  'are: audio, main.',
+  ('dangling_reference', 'sel', "do.change[0]['a']", 'page')),
  ('sel',
   'dangling_reference',
   "sel (select) do.change[0]['b']['zz'] commands device 'ghost', which is not in this project. "
@@ -565,9 +566,9 @@ EXPECTED_VALUE_MAP = [('sel',
   ('dangling_reference', 'sel', "do.change[0]['b']['zz']", 'device')),
  ('sel',
   'dangling_reference',
-  "sel (select) do.change[0]['a'] navigates to page 'nowhere', which does not exist. The pages "
-  'are: audio, main.',
-  ('dangling_reference', 'sel', "do.change[0]['a']", 'page'))]
+  "sel (select) do.change[0]['x'] runs macro 'nope', which does not exist. The macros are: "
+  'system_on.',
+  ('dangling_reference', 'sel', "do.change[0]['x']", 'macro'))]
 
 EXPECTED_EMPTY_COMMANDS = [('btn',
   'dangling_reference',
@@ -709,6 +710,13 @@ EXPECTED_OBJECT_SHAPE = [('t',
   'anyway. Write do.press as [{...}].',
   ('object_action_list', 't', 'press')),
  ('t',
+  'object_action_list',
+  't (toggle) writes do.hold as an object, not an array. The panel does run it -- a single '
+  'action is wrapped before it executes -- but an object holds exactly one, so a second cannot '
+  'be added without rewriting it, and the Builder stores the array form on the next edit '
+  'anyway. Write do.hold as [{...}].',
+  ('object_action_list', 't', 'hold')),
+ ('t',
   'dangling_reference',
   "t (toggle) do.press[0] runs macro 'nope2', which does not exist. The macros are: system_on.",
   ('dangling_reference', 't', 'do.press[0]', 'macro')),
@@ -716,14 +724,7 @@ EXPECTED_OBJECT_SHAPE = [('t',
   'dangling_reference',
   "t (toggle) do.release[0] runs macro 'nope', which does not exist. The macros are: "
   'system_on.',
-  ('dangling_reference', 't', 'do.release[0]', 'macro')),
- ('t',
-  'object_action_list',
-  't (toggle) writes do.hold as an object, not an array. The panel does run it -- a single '
-  'action is wrapped before it executes -- but an object holds exactly one, so a second cannot '
-  'be added without rewriting it, and the Builder stores the array form on the next edit '
-  'anyway. Write do.hold as [{...}].',
-  ('object_action_list', 't', 'hold'))]
+  ('dangling_reference', 't', 'do.release[0]', 'macro'))]
 
 EXPECTED_PLUGIN_FIRST = [('plg',
   'plugin_element_unconfigured',

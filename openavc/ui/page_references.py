@@ -70,11 +70,13 @@ reads is a ``_Read``, judged by ``_read_finding`` whether it is written under
 field, its keyword on ``reference_findings`` and the line there that passes it
 in; a new element check, or a new
 action that names something, is one entry in its table. Which actions are
-walked is ``_do_findings``: each ``do`` slot's own list and each matrix row's
-own route, then, under every action, the off action and long-press action it
-carries and a value_map's entries, at every depth (``_action_findings``). The
-places are the page review's (``do_action_dicts``), and a test holds the two to
-one list.
+walked is ``_do_findings``: the places the press itself runs
+(``ui_events.action_slots``), in the order ``ui_events.actions_in_place``
+lists them: each ``do`` list, the off action and long-press action a press
+action holds, each matrix row's own route, and every value_map's entries. An
+action written where nothing runs it is not asked about. The page review
+walks the same places (``do_action_dicts``), and
+``tests/test_ui_action_slots.py`` holds both to the walk.
 
 A page named outside the pages' controls (the idle page, a master's
 ``pages``, a macro's page move) is ``ui/missing_pages.py``'s, which the
@@ -88,10 +90,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from openavc.core.plugin_extension_rules import is_panel_element_name
+from openavc.core.ui_events import (
+    DESTINATION_ROUTE,
+    VALUE_MAP_ENTRIES,
+    ActionSlot,
+    action_slots,
+    actions_in_place,
+)
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
-from openavc.ui.matrix_model import resolve_axis
-from openavc.ui.page_review import _NESTED_ACTION_FIELDS, Finding, _entry_name
+from openavc.ui.page_review import Finding, _entry_name
 from openavc.ui.missing_pages import (
     PageNames,
     no_such_container,
@@ -201,31 +209,28 @@ class _Site:
         """A finding about the action here: its path is in the sentence and the key."""
         return self.control.finding(kind, f"{self.where} {said}", self.where, *key)
 
-    def entry(self, value: Any) -> _Site:
-        """A value_map entry, run as an action of its own.
 
-        It answers to no options: the select's options choose WHICH entry runs,
-        and the entry itself is not picked from them.
-        """
-        return _Site(self.control, f"{self.where}['{value}']", None)
+def _where(slot: ActionSlot, place: int) -> str:
+    """The path to the action at ``place`` in ``slot``: ``do.press[0]``, the
+    off action that press action holds as ``do.press[0].off_action``, a
+    value_map's entry as ``do.change[0]['hdmi']``, a matrix row's own route as
+    ``matrix_config.destinations['Hall'].route[0]``. A ``do`` list written as
+    one action is a list of one here, as it is at runtime."""
+    if slot.kind == "do":
+        return f"do.{slot.interaction}[{place}]"
+    if slot.kind == DESTINATION_ROUTE:
+        return f"matrix_config.destinations['{_entry_name(slot.destination or {})}'].route[{place}]"
+    holder = _where(*slot.held_by) if slot.held_by else "do"
+    if slot.kind == VALUE_MAP_ENTRIES:
+        return f"{holder}['{slot.key}']"
+    return f"{holder}.{slot.kind}"
 
-    def nested(self, field: str) -> _Site:
-        """The action carried under ``field``, which answers to no options either."""
-        return _Site(self.control, f"{self.where}.{field}", None)
 
-
-def _actions(do_map: Mapping[str, Any], slot: str) -> list[Mapping[str, Any]]:
-    """The action list under one slot, whichever shape it was written in.
-
-    A bare object is a one-element list here exactly as it is at runtime
-    (``ui_events.py`` wraps a non-list before executing it), so an author who
-    wrote the object form gets the same checking as one who wrote the array.
-    """
-    raw = do_map.get(slot)
-    if raw is None:
-        return []
-    items = raw if isinstance(raw, list) else [raw]
-    return [item for item in items if isinstance(item, Mapping)]
+def _site(control: _Control, slot: ActionSlot, place: int, options: set[str] | None) -> _Site:
+    """Where one action sits. Only an action of a ``do`` list answers to the
+    select's options: they choose WHICH value_map entry runs, and an entry, or
+    an action another holds, is not picked from them."""
+    return _Site(control, _where(slot, place), options if slot.kind == "do" else None)
 
 
 def _shape_finding(do_map: Mapping[str, Any], slot: str, control: _Control) -> Finding | None:
@@ -811,42 +816,18 @@ def _control_grant_findings(control: _Control, project: _Project) -> list[Findin
 
 
 def _do_findings(control: _Control, project: _Project) -> list[Finding]:
-    """Every action under the control's ``do`` slots, in ``ACTION_SLOTS`` order,
-    then each matrix row's own route; what nests inside each one is
-    ``_action_findings``'s."""
+    """Each ``do`` list written as one action, then every action a press can
+    run (``ui_events.actions_in_place``), each asked about at its own path."""
     do_map = _bindings(control.dump, "do")
     options = _option_values(control.dump)
-    findings: list[Finding] = []
-    for slot in ACTION_SLOTS:
-        findings.extend(_found(_shape_finding(do_map, slot, control)))
-        for index, action in enumerate(_actions(do_map, slot)):
-            findings.extend(_action_findings(
-                action, _Site(control, f"do.{slot}[{index}]", options), project,
-            ))
-    return findings + _row_route_findings(control, project)
-
-
-def _row_route_findings(control: _Control, project: _Project) -> list[Finding]:
-    """A matrix row's own route, which the panel runs instead of ``do.route``
-    for that row. The row is called what the page review calls it."""
-    rows = control.what == "matrix" and resolve_axis(
-        _mapping(control.dump.get("matrix_config")), "destinations",
-    )
-    return [
+    findings = [
         finding
-        for row in rows or []
-        for index, action in enumerate(_list_of(row.get("route")))
-        for finding in _action_findings(action, _Site(
-            control, f"matrix_config.destinations['{_entry_name(row)}'].route[{index}]", None,
-        ), project)
+        for slot in action_slots(control.dump) if slot.kind == "do"
+        for finding in _found(_shape_finding(do_map, slot.interaction, control))
     ]
-
-
-def _list_of(actions: Any) -> list[Mapping[str, Any]]:
-    """Each action in a list, the whole list's positions kept; anything else, none."""
-    if not isinstance(actions, list):
-        return []
-    return [_mapping(a) or {} for a in actions]
+    for slot, place, action in actions_in_place(control.dump):
+        findings.extend(_action_findings(action, _site(control, slot, place, options), project))
+    return findings
 
 
 #: What is checked on each element, in the order it is reported.
@@ -881,9 +862,9 @@ def _option_values(dump: Mapping[str, Any]) -> set[str] | None:
 def _action_findings(
     action: Mapping[str, Any], site: _Site, project: _Project,
 ) -> list[Finding]:
-    """What one action names that is not there, asked of the check for its kind,
-    then the same of each action it carries (a toggle's off action, a long
-    press's action), which the panel runs in its turn.
+    """What one action names that is not there, asked of the check for its kind.
+    What it holds (an off action, a long press's action, a value_map's
+    entries) is a place of its own, asked about in its turn (``_do_findings``).
 
     Only a string is looked up. A nested action object written where the name
     goes (``{"action": {"action": ...}}``) is a shape that does arrive, and it
@@ -892,12 +873,7 @@ def _action_findings(
     """
     name = action.get("action")
     check = _ACTION_CHECKS.get(name) if isinstance(name, str) else None
-    findings = check(action, site, project) if check else []
-    for field in _NESTED_ACTION_FIELDS:
-        nested = _mapping(action.get(field))
-        if nested is not None:
-            findings.extend(_action_findings(nested, site.nested(field), project))
-    return findings
+    return check(action, site, project) if check else []
 
 
 def _navigate_findings(
@@ -1001,16 +977,10 @@ def _refusal(action: Mapping[str, Any], site: _Site, project: _Project) -> Findi
 def _value_map_findings(
     action: Mapping[str, Any], site: _Site, project: _Project,
 ) -> list[Finding]:
-    mapped = _mapping(action.get("map")) or {}
-    findings = _stray_findings(mapped, site)
-    # The engine executes each mapped entry as an action of its own, so the
-    # same checks apply one level down. This is where the AI's unreachable
-    # device command was hiding.
-    for value, inner in mapped.items():
-        nested = _mapping(inner)
-        if nested is not None:
-            findings.extend(_action_findings(nested, site.entry(value), project))
-    return findings
+    """The map's values the select cannot pick. Each entry is run as an action
+    of its own, so it is asked about at its own place (``_do_findings``):
+    that is where the AI's unreachable device command was hiding."""
+    return _stray_findings(_mapping(action.get("map")) or {}, site)
 
 
 def _stray_findings(mapped: Mapping[Any, Any], site: _Site) -> list[Finding]:

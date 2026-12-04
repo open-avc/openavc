@@ -637,7 +637,8 @@ def test_every_action_the_page_review_walks_is_asked_about_its_references() -> N
 
     Each macro action here names a macro that is not there, so the check owes
     one finding per macro action the walk hands out. A place added to the walk
-    and not to the check fails this count.
+    and not to the check fails this count. An off action inside a value_map's
+    entry is run by nothing, so neither walks it.
     """
     gone = {"action": "macro", "macro": "gone"}
     elements = [
@@ -660,5 +661,5 @@ def test_every_action_the_page_review_walks_is_asked_about_its_references() -> N
         if action.get("action") == "macro"
     ]
     findings = reference_findings(page, page_ids=PAGES, device_ids=DEVICES, macro_ids=MACROS)
-    assert len(walked) == 9
+    assert len(walked) == 8
     assert [f.kind for f in findings] == ["dangling_reference"] * len(walked)

@@ -6,7 +6,7 @@ and the state changes heard while it ran. Three things a panel does that the
 server never sees are done here instead. A navigate is broadcast as well as
 emitted, since panels switch page only on the broadcast. A press on a toggle
 is resolved against its bound key the way the browser resolves it
-(``ui_events.resolve_press``, a device that is away reading as off unless the
+(``press_rule.resolve_press``, a device that is away reading as off unless the
 press wakes it from sleep), or a working toggle reports its on branch every
 time. And a silence is explained, against the element the runtime reached
 (``ui_events.find_element``).
@@ -24,7 +24,8 @@ from typing import Any
 from openavc.api.error_messages import describe_press_failure
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.event_bus import emit_page_move
-from openavc.core.ui_events import find_element, press_mode, resolve_press
+from openavc.core.press_rule import press_mode, resolve_press
+from openavc.core.ui_events import PRESS_HELD_ACTIONS, action_slots, find_element, slot_run_by
 from openavc.ui.action_devices import WAKE_DEVICES_KEY
 from openavc.ui.missing_pages import PageNames, wrong_move
 from openavc.utils.logger import get_logger
@@ -195,10 +196,12 @@ def _nothing_ran_note(engine: Any, element_id: str, action: str, dispatched: Any
     ``{"success": true, "state_changes": []}`` is what a working device command
     looks like AND what a button with no binding at all looks like. The
     dispatched records separate those two; the silence that is left is worth a
-    sentence, about the element the event actually reached and the event it was
-    sent as: a toggle pressed while on is sent as ``toggle_off``, which runs a
-    ``do.toggle_off`` binding, else the off_action inside the press action
-    (``ui_events.handle``), so that is what the sentence names.
+    sentence, about the element the event actually reached, the event it was
+    sent as and the place that event runs (``ui_events.slot_run_by``, the
+    dispatch's own answer): a toggle pressed while on is sent as
+    ``toggle_off``, which runs a ``do.toggle_off`` binding, else the off_action
+    inside the press action; a hold runs a ``do.hold`` binding, else the
+    hold_action inside it.
     """
     if dispatched:
         return {}
@@ -208,29 +211,24 @@ def _nothing_ran_note(engine: Any, element_id: str, action: str, dispatched: Any
             "note": f"No element '{element_id}' is on any page or in the master "
                     f"elements, so nothing ran."
         }
-    bindings = element.bindings if isinstance(element.bindings, dict) else {}
-    do_map = bindings.get("do") if isinstance(bindings.get("do"), dict) else {}
-    if action == "toggle_off" and not do_map.get("toggle_off"):
-        return {"note": _off_branch_note(element_id, do_map.get("press"))}
-    if not do_map.get(action):
-        slots = sorted(slot for slot, actions in do_map.items() if actions)
-        has = f" It has: {', '.join(slots)}." if slots else " It has no do bindings at all."
-        return {"note": f"'{element_id}' has nothing bound to {action}.{has}"}
-    return {"note": f"'{element_id}' has a do.{action} binding, but no action in it ran."}
+    slot = slot_run_by(element, action)
+    if slot is not None and slot.kind in PRESS_HELD_ACTIONS:
+        return {"note": f"{_held_branch(element_id, slot.kind)}, but no action in it ran."}
+    if slot is not None:
+        return {"note": f"'{element_id}' has a do.{action} binding, but no action in it ran."}
+    if action == "toggle_off":
+        return {"note": (
+            f"'{element_id}' is toggled on, so this press dispatched off_action, and its "
+            f"press action has no off_action: nothing ran. Add one to the press action "
+            f"to turn it off."
+        )}
+    run = sorted({s.interaction for s in action_slots(element) if s.kind in ("do", *PRESS_HELD_ACTIONS)})
+    has = f" It has: {', '.join(run)}." if run else " It has no do bindings at all."
+    return {"note": f"'{element_id}' has nothing bound to {action}.{has}"}
 
 
-def _off_branch_note(element_id: str, press_actions: Any) -> str:
-    """Why a toggle pressed while on ran nothing: its press action has no
-    off_action, or the one it has dispatched nothing. Read the way the runtime
-    finds it: the press binding as one action or a list, the first with one."""
-    actions = press_actions if isinstance(press_actions, list) else [press_actions]
-    if any(isinstance(act, dict) and "off_action" in act for act in actions):
-        return (
-            f"'{element_id}' is toggled on, so this press dispatched the off_action "
-            f"in its press action, but no action in it ran."
-        )
-    return (
-        f"'{element_id}' is toggled on, so this press dispatched off_action, and its "
-        f"press action has no off_action: nothing ran. Add one to the press action "
-        f"to turn it off."
-    )
+def _held_branch(element_id: str, field: str) -> str:
+    """What dispatched the action a press action holds in ``field``."""
+    if field == "off_action":
+        return f"'{element_id}' is toggled on, so this press dispatched the off_action in its press action"
+    return f"'{element_id}' was held, so this dispatched the hold_action in its press action"

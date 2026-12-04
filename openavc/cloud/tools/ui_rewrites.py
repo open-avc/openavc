@@ -3,7 +3,8 @@
 A page is named by a page nav's target, by the ``ui.navigate`` actions a
 control or a master keeps (in every ``do`` slot, in the off and long press
 actions an action carries, in a value_map's options and in a matrix row's own
-route: the places the page review walks, ``do_action_dicts``), by each master's
+route: every place one is written, which is more than the places a press runs,
+``core/ui_events.action_slots``, so nothing left behind names the page), by each master's
 page list, by a macro's ``ui.navigate`` steps, by trigger conditions that match
 on it being the current page, by the idle page and by each page group. A
 sub-page is named by a Sub-page Container's default and by the ``ui.subpage``
@@ -32,7 +33,7 @@ AI delete and a Builder delete leave the same project
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
-from openavc.ui.page_review import _NESTED_ACTION_FIELDS
+from openavc.core.ui_events import PRESS_HELD_ACTIONS
 from openavc.ui.page_rules import SUBPAGE_CONTAINER, fallback_page
 from openavc.ui.press_settings import PRESS_SETTING_FIELDS, press_settings_alone, without_press_settings
 
@@ -185,8 +186,9 @@ def _carried_without_moves(action: Any, gone: _Gone) -> None:
 
 
 def _nested_without_moves(action: dict, gone: _Gone) -> None:
-    """Its off and long press actions, each removed when it moved to the page."""
-    for field in _NESTED_ACTION_FIELDS:
+    """Its off and long press actions (``ui_events.PRESS_HELD_ACTIONS``),
+    each removed when it moved to the page."""
+    for field in PRESS_HELD_ACTIONS:
         if _moves_to(action.get(field), gone):
             del action[field]
         else:

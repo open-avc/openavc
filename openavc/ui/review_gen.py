@@ -13,6 +13,11 @@ renderer itself. A hand-written TypeScript copy would be a third version of a
 fact that already has two, and the failure it produces is silent -- a confident
 warning about a binding that works, or silence about one that does nothing.
 
+It also carries the table of where a control holds actions
+(``core/ui_events.py``: ``DISPATCHED_INTERACTIONS``, ``PRESS_HELD_ACTIONS``,
+``DESTINATION_ROUTE``, ``VALUE_MAP_ENTRIES``), which the Builder's walk of a
+control's actions (``bindingActions.ts`` ``actionSlots``) reads.
+
 Run:  python -m openavc.ui.review_gen
 A test compares the committed file against a fresh render, so editing the
 tables without regenerating (or hand-editing the artifact) fails CI.
@@ -35,7 +40,13 @@ from openavc.ui.page_review import (
     STATE_LABEL_TYPES,
     STRUCTURAL_PROPERTIES,
 )
-from openavc.core.ui_events import DISPATCHED_ACTIONS
+from openavc.core.ui_events import (
+    DESTINATION_ROUTE,
+    DISPATCHED_ACTIONS,
+    DISPATCHED_INTERACTIONS,
+    PRESS_HELD_ACTIONS,
+    VALUE_MAP_ENTRIES,
+)
 
 ARTIFACT = "openavc/web/programmer/src/api/uiBindingReach.gen.ts"
 
@@ -157,6 +168,19 @@ export const DISPATCHED_ACTIONS: string[] = %(actions)s;
  * put it in a macro" is a fix and "no such action" is not.
  */
 export const MACRO_ONLY_ACTIONS: string[] = %(macro_only)s;
+
+/**
+ * Where a control holds actions (openavc/core/ui_events.py `action_slots`).
+ *
+ * The interactions the server runs a `do` list for, in the order the walk
+ * hands their lists out; the fields a press action holds an action in, each
+ * with the interaction that runs it; the field a matrix destination's own
+ * route is written in; and the field a value_map's entries are.
+ */
+export const DISPATCHED_INTERACTIONS: string[] = %(interactions)s;
+export const PRESS_HELD_ACTIONS: Record<string, string> = %(held)s;
+export const DESTINATION_ROUTE = %(destination_route)s;
+export const VALUE_MAP_ENTRIES = %(value_map_entries)s;
 """
 
 
@@ -182,6 +206,10 @@ def render() -> str:
         "sentinels": json.dumps(sorted(NAVIGATION_SENTINELS), ensure_ascii=False),
         "actions": json.dumps(sorted(DISPATCHED_ACTIONS), ensure_ascii=False),
         "macro_only": json.dumps(sorted(MACRO_ONLY_ACTIONS), ensure_ascii=False),
+        "interactions": json.dumps(list(DISPATCHED_INTERACTIONS), ensure_ascii=False),
+        "held": json.dumps(PRESS_HELD_ACTIONS, ensure_ascii=False),
+        "destination_route": json.dumps(DESTINATION_ROUTE),
+        "value_map_entries": json.dumps(VALUE_MAP_ENTRIES),
     }
 
 

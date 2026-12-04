@@ -6,23 +6,36 @@ a corpus that puts one marked action in every slot and more in places that
 look like slots and are not (an Off action on a release, a second press
 action's Long Press, an Off action inside another, a ``do`` list no panel
 sends, a destination another with the same value comes before): what a run
-reaches is exactly what the walk hands out. Every other reader's own copy of a
-slot name is held to the table, so a reader cannot learn a slot the table does
-not have.
+reaches is exactly what the walk hands out.
+
+Every reader that asks what a press can do (``READERS``) is held to the walk
+through its own door, the corpus written the way that reader sees a marked
+action: it reaches nothing the walk does not hold, and exactly what it should
+of what the walk does (``EXPECTED``). A reader that asks what still NAMES a
+device or a page (``NAMERS``) looks wider, at every place one is written, and
+is held the other way: it finds every place the walk holds. Every other
+reader's own copy of a slot name is held to the table, so a reader cannot
+learn a slot the table does not have.
 
 Every control here is invented. This tests a platform capability.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from openavc.cloud.tools.ui_rewrites import scrub_page_references
+from openavc.cloud.tools.ui_simulate import simulate_ui_action
+from openavc.core.device_references import find_device_references
 from openavc.core.engine import Engine
+from openavc.core.press_rule import panel_sends
 from openavc.core.project_loader import load_project
 from openavc.core.ui_events import (
     DESTINATION_ROUTE,
@@ -32,8 +45,8 @@ from openavc.core.ui_events import (
     action_slots,
     find_element,
 )
-from openavc.ui import page_review
-from openavc.ui.page_references import ACTION_SLOTS
+from openavc.ui.page_references import ACTION_SLOTS, reference_findings
+from openavc.ui.page_review import do_action_findings
 from openavc.ui.press_settings import MODE_ACTION_FIELDS, PRESS_SETTING_FIELDS
 
 BINDING_ACTIONS_TS = (
@@ -86,7 +99,7 @@ CORPUS = [
     button(
         "own_lists_first",
         {
-            "press": [go("own_press", mode="toggle", toggle_key="var.on",
+            "press": [go("own_press", mode="toggle", toggle_key="var.on", toggle_value="on",
                          off_action=go("decoy_off_behind_own_list"),
                          hold_action=go("decoy_hold_behind_own_list"))],
             "toggle_off": [go("own_toggle_off")],
@@ -105,6 +118,12 @@ CORPUS = [
     button(
         "settings_alone",
         {"press": [{"mode": "tap_hold", "hold_action": go("sa_held")}, go("sa_tap")]},
+    ),
+    # A tap carrying an Off and a Long Press action its mode never sends: the
+    # server runs them when they arrive, a panel never sends them.
+    button(
+        "tap_leftovers",
+        {"press": [go("tl_tap", off_action=go("tl_off"), hold_action=go("tl_held"))]},
     ),
     {
         "id": "matrix", "type": "matrix", "label": "Matrix",
@@ -130,15 +149,31 @@ CORPUS = [
 ]
 
 
-def _engine(tmp_path: Path) -> Engine:
+def _marked(value: Any, written: Callable[[str], dict[str, Any]]) -> Any:
+    """``value`` with every marked action written as ``written`` writes its
+    mark, the rest of the action (its mode, what it holds) kept."""
+    if isinstance(value, list):
+        return [_marked(item, written) for item in value]
+    if not isinstance(value, dict):
+        return value
+    kept = {key: _marked(item, written) for key, item in value.items()}
+    if kept.get("action") != "ui.navigate":
+        return kept
+    mark = kept.pop("page")
+    kept.pop("action")
+    return {**written(mark), **kept}
+
+
+def _engine(tmp_path: Path, written: Callable[[str], dict[str, Any]] | None = None) -> Engine:
     path = tmp_path / "project.avc"
+    elements = CORPUS if written is None else _marked(CORPUS, written)
     path.write_text(json.dumps({
         "openavc_version": "0.11.0",
         "project": {"id": "slots", "name": "Slots", "description": ""},
         "devices": [],
         "macros": [],
         "variables": [],
-        "ui": {"settings": {}, "pages": [{"id": "main", "name": "Main", "elements": CORPUS, "layouts": []}]},
+        "ui": {"settings": {}, "pages": [{"id": "main", "name": "Main", "elements": elements, "layouts": []}]},
     }), encoding="utf-8")
     engine = Engine(path)
     engine.project = load_project(engine.project_path)
@@ -155,7 +190,7 @@ def _walked(element: Any) -> set[tuple[str, str]]:
     }
 
 
-async def _dispatched(engine: Engine, element_id: str) -> set[tuple[str, str]]:
+async def _dispatched_pairs(engine: Engine, element_id: str) -> set[tuple[str, str]]:
     """(interaction, marked action) for every marked action a run reaches, over
     every interaction, value and output a panel can send."""
     sent = [{}] + [{"value": v} for v in SENT_VALUES] + [
@@ -169,9 +204,120 @@ async def _dispatched(engine: Engine, element_id: str) -> set[tuple[str, str]]:
     return reached
 
 
-#: Every reader that walks a control's actions through ``action_slots``, by
-#: what it is: what it reaches, as (interaction, marked action).
-READERS = {"the dispatch": _dispatched}
+# --- Each reader through its own door, as the marks it reaches ----------------
+
+
+def _a_command(mark: str) -> dict[str, Any]:
+    return {"action": "device.command", "device": mark, "command": "go"}
+
+
+async def _dispatched(tmp_path: Path, element_id: str) -> set[str]:
+    return {page for _, page in await _dispatched_pairs(_engine(tmp_path), element_id)}
+
+
+async def _marked_offline(tmp_path: Path, element_id: str) -> set[str]:
+    """The devices the served definition says a press commands (``Engine.panel_ui``)."""
+    ui = _engine(tmp_path, _a_command).panel_ui()
+    element = next(el for el in ui["pages"][0]["elements"] if el["id"] == element_id)
+    return {*element.get("action_devices", ()), *element.get("wake_devices", ())}
+
+
+async def _reviewed(tmp_path: Path, element_id: str) -> set[str]:
+    """Each marked action written as an action nothing dispatches, as the page review reports it."""
+    element = find_element(_engine(tmp_path, lambda mark: {"action": mark}).project, element_id)
+    return {
+        finding.key[3] for finding in do_action_findings(element.model_dump())
+        if finding.kind == "binding_not_dispatched"
+    }
+
+
+async def _referenced(tmp_path: Path, element_id: str) -> set[str]:
+    """Each marked action written as a run of a macro that is not there, as the reference check reports it."""
+    project = _engine(tmp_path, lambda mark: {"action": "macro", "macro": mark}).project
+    findings = reference_findings(project.ui.pages[0], page_ids={"main"}, device_ids=set(), macro_ids=set())
+    return {
+        found.group(1) for finding in findings if finding.element_id == element_id
+        for found in [re.search(r"runs macro '([^']+)'", finding.message)] if found
+    }
+
+
+async def _simulated(tmp_path: Path, element_id: str) -> set[str]:
+    """What the AI's simulated touches reach, with the toggles off and then on."""
+    engine = _engine(tmp_path)
+    touches = [{"action": a} for a in ("press", "release", "hold")] + [
+        {"action": a, "value": v} for a in ("change", "submit") for v in SENT_VALUES
+    ]
+    reached = set()
+    for lit in (None, "on"):
+        engine.state.set("var.on", lit)
+        for touch in touches:
+            result = await simulate_ui_action(
+                engine, engine.state, {**touch, "element_id": element_id, "dry_run": True},
+            )
+            reached |= {r["page"] for r in result.get("dispatched", []) if r["action"] == "ui.navigate"}
+    return reached
+
+
+#: Every reader that asks what a press can do, through its own door: the
+#: marks it reaches.
+READERS: dict[str, Callable[[Path, str], Awaitable[set[str]]]] = {
+    "the dispatch": _dispatched,
+    "the panel's action-offline mark": _marked_offline,
+    "the page review": _reviewed,
+    "the page references": _referenced,
+    "the AI's simulated press": _simulated,
+}
+
+#: The interactions the AI's simulated press sends, a toggle's Off resolved
+#: from a press the way the panel resolves it.
+SIMULATED = {"press", "release", "hold", "toggle_off", "change", "submit"}
+
+#: What each reader should reach of what the walk holds, by the element and
+#: its walk. The action-offline mark counts only what a panel sends the
+#: interaction for, and the AI's simulated press a toggle's Off only when the
+#: toggle can be lit.
+EXPECTED: dict[str, Callable[[Any, set[tuple[str, str]]], set[str]]] = {
+    "the dispatch": lambda element, walked: {page for _, page in walked},
+    "the panel's action-offline mark": lambda element, walked: {
+        page for interaction, page in walked if panel_sends(element, interaction)
+    },
+    "the page review": lambda element, walked: {page for _, page in walked},
+    "the page references": lambda element, walked: {page for _, page in walked},
+    "the AI's simulated press": lambda element, walked: {
+        page for interaction, page in walked
+        if interaction in SIMULATED and (interaction != "toggle_off" or panel_sends(element, interaction))
+    },
+}
+
+
+def _named_device(project: Any, element_id: str, mark: str) -> bool:
+    """Whether the delete dialog for device ``mark`` lists the element."""
+    return any(ref.where.get("element_id") == element_id for ref in find_device_references(project, mark))
+
+
+def _navigates_to(value: Any, page: str) -> bool:
+    if isinstance(value, list):
+        return any(_navigates_to(item, page) for item in value)
+    if not isinstance(value, dict):
+        return False
+    if value.get("action") == "ui.navigate" and value.get("page") == page:
+        return True
+    return any(_navigates_to(item, page) for item in value.values())
+
+
+def _named_page(project: Any, element_id: str, mark: str) -> bool:
+    """Whether deleting page ``mark`` takes the moves to it off the element."""
+    project = copy.deepcopy(project)
+    scrub_page_references(project, mark)
+    return not _navigates_to(find_element(project, element_id).model_dump(), mark)
+
+
+#: Every reader that asks what still names a device or a page, by the corpus
+#: it reads and whether it names a mark on an element.
+NAMERS: dict[str, tuple[Callable[[str], dict[str, Any]] | None, Callable[[Any, str, str], bool]]] = {
+    "the device delete dialog": (_a_command, _named_device),
+    "a page delete": (None, _named_page),
+}
 
 CORPUS_IDS = [el["id"] for el in CORPUS]
 
@@ -180,11 +326,30 @@ CORPUS_IDS = [el["id"] for el in CORPUS]
 @pytest.mark.parametrize("reader", READERS)
 @pytest.mark.parametrize("element_id", CORPUS_IDS)
 async def test_a_reader_walks_no_slot_the_table_does_not_hold(tmp_path, reader, element_id) -> None:
-    engine = _engine(tmp_path)
-    reached = await READERS[reader](engine, element_id)
-    walked = _walked(find_element(engine.project, element_id))
-    assert reached, f"{reader} reached nothing on {element_id}: the corpus no longer exercises it"
-    assert reached <= walked, f"{reader} reaches what the table does not hold: {sorted(reached - walked)}"
+    reached = await READERS[reader](tmp_path, element_id)
+    element = find_element(_engine(tmp_path).project, element_id)
+    walked = _walked(element)
+    held = {page for _, page in walked}
+    assert reached <= held, f"{reader} reaches what the table does not hold: {sorted(reached - held)}"
+    assert reached == EXPECTED[reader](element, walked)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reader", READERS)
+async def test_the_corpus_exercises_every_reader(tmp_path, reader) -> None:
+    project = _engine(tmp_path).project
+    expected = {el: EXPECTED[reader](find_element(project, el), _walked(find_element(project, el))) for el in CORPUS_IDS}
+    assert sum(1 for marks in expected.values() if marks) >= len(CORPUS_IDS) - 1, expected
+
+
+@pytest.mark.parametrize("namer", NAMERS)
+@pytest.mark.parametrize("element_id", CORPUS_IDS)
+def test_a_reader_of_names_finds_every_slot_the_table_holds(tmp_path, namer, element_id) -> None:
+    written, names = NAMERS[namer]
+    walked = {page for _, page in _walked(find_element(_engine(tmp_path).project, element_id))}
+    project = _engine(tmp_path, written).project
+    missed = {mark for mark in walked if not names(project, element_id, mark)}
+    assert not missed, f"{namer} misses what the table holds: {sorted(missed)}"
 
 
 @pytest.mark.asyncio
@@ -192,8 +357,18 @@ async def test_a_reader_walks_no_slot_the_table_does_not_hold(tmp_path, reader, 
 async def test_the_table_holds_only_what_a_run_reaches(tmp_path, element_id) -> None:
     engine = _engine(tmp_path)
     walked = _walked(find_element(engine.project, element_id))
-    reached = await _dispatched(engine, element_id)
+    reached = await _dispatched_pairs(engine, element_id)
     assert walked == reached
+
+
+def test_the_offline_mark_leaves_out_what_the_mode_never_sends(tmp_path) -> None:
+    """The corpus reaches both sides of ``panel_sends``, so the mark's filter is exercised."""
+    project = _engine(tmp_path).project
+    left_out = {
+        page for el in CORPUS_IDS for interaction, page in _walked(find_element(project, el))
+        if not panel_sends(find_element(project, el), interaction)
+    }
+    assert left_out == {"hold_held", "own_hold", "tl_off", "tl_held"}
 
 
 @pytest.mark.asyncio
@@ -263,7 +438,6 @@ def test_the_interactions_the_builder_authors_are_the_ones_dispatched_less_toggl
 
 
 def test_the_held_action_fields_every_reader_names_are_the_tables() -> None:
-    assert set(page_review._NESTED_ACTION_FIELDS) == set(PRESS_HELD_ACTIONS)
     assert set(_ts_list("NESTED_ACTION_FIELDS")) == set(PRESS_HELD_ACTIONS)
     # They are the press's settings, and each is the action a press mode runs.
     assert set(PRESS_HELD_ACTIONS) <= set(PRESS_SETTING_FIELDS)

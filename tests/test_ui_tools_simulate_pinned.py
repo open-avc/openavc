@@ -406,6 +406,47 @@ async def test_a_toggle_pressed_while_on_with_no_off_action_says_so(dry_run):
     )
 
 
+def _with_long_press(project: dict, held: dict, own_hold: list | None = None) -> dict:
+    """The page with a tap-and-hold button holding ``held`` as its Long Press action."""
+    do = {"press": [{"mode": "tap_hold", "hold_action": held}, {"action": "ui.navigate", "page": "other"}]}
+    if own_hold is not None:
+        do["hold"] = own_hold
+    project["ui"]["pages"][0]["elements"].append(
+        {"id": "held", "type": "button", "label": "Held", "bindings": {"do": do}},
+    )
+    return project
+
+
+@pytest.mark.asyncio
+async def test_a_long_press_action_that_ran_nothing_is_named():
+    rec = _Recorder(StateStore(), returns=[])
+    engine = _engine(rec, _with_long_press(_project(), {"action": "ui.navigate", "page": "other"}))
+    result, _, _ = await _simulate({"action": "hold", "element_id": "held"}, engine=engine)
+    assert rec.calls == [("handle_ui_event", ("hold", "held"), {"dry_run": False})]
+    assert result["note"] == (
+        "'held' was held, so this dispatched the hold_action in its press action, "
+        "but no action in it ran."
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_hold_binding_of_its_own_stands_in_front_of_the_long_press_action():
+    rec = _Recorder(StateStore(), returns=[])
+    project = _with_long_press(_project(), {"action": "ui.navigate", "page": "other"}, own_hold=[
+        {"action": "ui.navigate", "page": "other"},
+    ])
+    result, _, _ = await _simulate({"action": "hold", "element_id": "held"}, engine=_engine(rec, project))
+    assert result["note"] == "'held' has a do.hold binding, but no action in it ran."
+
+
+@pytest.mark.asyncio
+async def test_what_an_element_has_bound_names_the_actions_its_press_holds():
+    rec = _Recorder(StateStore(), returns=[])
+    engine = _engine(rec, _with_long_press(_project(), {"action": "ui.navigate", "page": "other"}))
+    result, _, _ = await _simulate({"action": "release", "element_id": "held"}, engine=engine)
+    assert result["note"] == "'held' has nothing bound to release. It has: hold, press."
+
+
 @pytest.mark.asyncio
 async def test_a_toggle_off_binding_of_its_own_is_named_when_nothing_in_it_ran():
     project = _without_off_action(_project())

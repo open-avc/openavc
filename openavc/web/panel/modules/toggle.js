@@ -9,7 +9,7 @@
  * `toggleLit` is THE verdict whether a toggle is on: its press
  * (modules/press.js `frameAtPress`) asks it too, with the same offline
  * judgment, so a press always goes by what the light shows, and
- * core/ui_events.py `resolve_press` is the server's copy.
+ * core/press_rule.py `resolve_press` is the server's copy.
  *
  * The page review's renderer scan credits all of this text to the button,
  * the one control that hands it a definition.

@@ -15,10 +15,9 @@ there (``web/panel/modules/press.js``) and so does the server
   what a button keeps when its only tap action is removed in the Builder
   (``pressAfterActionEdit``) or goes with a deleted page.
 - **Which entries of a list are actions** (``settings_first``,
-  ``action_places``): the structure check (``ui/page_structure.py``), the
-  action review (``ui/page_review.py``) and the press itself
-  (``core/ui_events.action_slots``) ask, so none of them reads the settings as
-  an action with no name.
+  ``action_places``): the structure check (``ui/page_structure.py``) and the
+  press itself (``core/ui_events.action_slots``, which the action reviews
+  walk) ask, so none of them reads the settings as an action with no name.
 - **What an action sheds when an edit makes it the first**
   (``without_press_settings``), which a page delete asks
   (``cloud/tools/ui_rewrites.py``).

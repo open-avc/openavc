@@ -133,14 +133,14 @@ def test_a_macro_step_inside_a_conditional_branch_emits_it():
 
 def test_a_control_binding_emits_it():
     project = _project(elements=[
-        _button({"tap": [{"action": "event.emit", "event": "custom.select_source"}]})
+        _button({"press": [{"action": "event.emit", "event": "custom.select_source"}]})
     ])
     assert _events({"router": DEAD_HANDLER}, project) == []
 
 
 def test_a_toggles_off_action_emits_it():
     """The half of a toggle that turns the room off is not a lesser case."""
-    project = _project(elements=[_button({"tap": [{
+    project = _project(elements=[_button({"press": [{
         "action": "state.set",
         "key": "var.on",
         "off_action": {"action": "event.emit", "event": "custom.select_source"},
@@ -154,6 +154,15 @@ def test_a_value_maps_entry_emits_it():
         "map": {"1": {"action": "event.emit", "event": "custom.select_source"}},
     }]})])
     assert _events({"router": DEAD_HANDLER}, project) == []
+
+
+def test_an_emit_under_an_interaction_no_panel_sends_is_no_sender():
+    """A `do` list under a name the server never runs (`tap` is a press)
+    emits nothing, so the listener waiting for it is dead."""
+    project = _project(elements=[
+        _button({"tap": [{"action": "event.emit", "event": "custom.select_source"}]})
+    ])
+    assert _events({"router": DEAD_HANDLER}, project) == ["custom.select_source"]
 
 
 def test_a_matrix_destinations_own_route_override_emits_it():
@@ -179,7 +188,7 @@ def test_a_master_element_emits_it():
     """A master draws on every page and carries bindings like any element."""
     project = _project(masters=[
         {"id": "help", "type": "button", "pages": "*",
-         "bindings": {"do": {"tap": [{"action": "event.emit", "event": "custom.select_source"}]}}}
+         "bindings": {"do": {"press": [{"action": "event.emit", "event": "custom.select_source"}]}}}
     ])
     assert _events({"router": DEAD_HANDLER}, project) == []
 
@@ -315,7 +324,7 @@ async def handler(event):
 def test_project_emitters_reads_both_halves_of_a_project():
     project = _project(
         macros=[{"id": "m", "steps": [{"action": "event.emit", "event": "custom.a"}]}],
-        elements=[_button({"tap": [{"action": "event.emit", "event": "custom.b"}]})],
+        elements=[_button({"press": [{"action": "event.emit", "event": "custom.b"}]})],
     )
     assert project_emitters(project) == {"custom.a", "custom.b"}
 
@@ -323,7 +332,7 @@ def test_project_emitters_reads_both_halves_of_a_project():
 def test_a_step_or_action_that_is_not_an_emit_contributes_nothing():
     project = _project(
         macros=[{"id": "m", "steps": [{"action": "macro", "macro": "custom.a"}]}],
-        elements=[_button({"tap": [{"action": "script.call", "function": "custom.b"}]})],
+        elements=[_button({"press": [{"action": "script.call", "function": "custom.b"}]})],
     )
     assert project_emitters(project) == set()
 

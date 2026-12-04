@@ -1,4 +1,4 @@
-"""Which devices a control's ``do`` actions can actually reach.
+"""Which devices a control's actions can actually reach.
 
 The panel dims a control whose device is unreachable, and until this existed it
 could only do that for controls that DISPLAY something: the mark is driven by
@@ -16,16 +16,20 @@ The panel reads a list and does no walking of its own. That is the same call
 and the Builder canvas are one renderer in two places, so a copy each would be
 two copies of one translation, drifting.
 
-Relationship to the other two walks over this material
-------------------------------------------------------
+Where a control holds actions
+-----------------------------
+Asked of ``core/ui_events.action_slots``, the walk the press itself runs: the
+``do`` lists, a toggle's Off action and a Long Press action, a matrix
+destination's own route, and every ``value_map``'s entries. Of those, only the
+ones a panel sends the interaction for count (``press_rule.panel_sends``): a
+tap's leftover Off action never runs, so a device it names cannot make the
+press fail. ``tests/test_ui_action_slots.py`` holds this to the walk.
+
 ``core/device_references.py`` asks the REVERSE question -- given a device, what
 still points at it -- for the delete dialog. It therefore visits every macro
 independently and never needs to follow a ``macro`` step into another macro.
 This one starts from one element and must, so the recursion (and its cycle
-guard) lives here rather than being shared. ``ui/page_references.py`` walks the
-same ``do`` slots to ask whether what they name EXISTS; this asks what they
-reach. Three questions, three answers, one traversal shape -- kept together in
-the comments below so a fourth is not invented by accident.
+guard) lives here rather than being shared.
 
 What is deliberately NOT resolved
 ---------------------------------
@@ -57,6 +61,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from openavc.core.press_rule import panel_sends
+from openavc.core.ui_events import action_slots
+
 #: The per-element key the resolved definition carries. Derived, not authored:
 #: ``/api/project`` does not go through ``panel_ui``, so this never reaches the
 #: Builder's save path and cannot be written back into a project file.
@@ -80,11 +87,10 @@ def _mapping(value: Any) -> Mapping[str, Any] | None:
 
 
 def _actions(container: Any) -> list[Mapping[str, Any]]:
-    """Normalise an action slot to a list.
+    """Normalise a macro's step list to a list of steps.
 
-    An action list written as a single object rather than an array is legal in
-    the wild (``page_references`` reports it as a shape finding but the engine
-    still runs it), so both forms are walked here.
+    A list written as a single object rather than an array is walked as a list
+    of one, the way the runtime reads one.
     """
     if isinstance(container, Mapping):
         return [container]
@@ -194,14 +200,6 @@ def _devices_in_action(
         _devices_in_macro(
             action.get("macro"), macros, groups, set(), 0, out, offline_out, works_offline,
         )
-    elif name == "value_map":
-        # The engine runs each mapped entry as an action of its own, so the
-        # same question applies one level down. A select whose options command
-        # three switchers reaches all three.
-        for inner in (_mapping(action.get("map")) or {}).values():
-            nested = _mapping(inner)
-            if nested is not None:
-                _devices_in_action(nested, macros, groups, out, offline_out, works_offline)
 
 
 def element_action_reach(
@@ -210,23 +208,23 @@ def element_action_reach(
     groups: Mapping[str, Iterable[str]],
     works_offline: WorksOffline | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Sorted device ids every ``do`` slot on ``element`` reaches: those that
-    need a connection, and those reached through a command that works while
-    the device is offline (one device can be in both).
+    """Sorted device ids a press of ``element`` on the panel reaches, through
+    every place it holds actions (``ui_events.action_slots``) whose
+    interaction a panel sends (``press_rule.panel_sends``): those that need a
+    connection, and those reached through a command that works while the
+    device is offline (one device can be in both). A ``value_map``'s entries
+    are places of their own, so each mapped action is one action here.
 
     Sorted rather than insertion-ordered so the resolved definition is stable
     between builds: it is compared and cached, and a set's iteration order
     would make an unchanged page look changed.
     """
-    bindings = _mapping(element.get("bindings"))
-    do_map = _mapping(bindings.get("do")) if bindings else None
-    if not do_map:
-        return [], []
     out: set[str] = set()
     offline_out: set[str] = set()
-    for slot in do_map.values():
-        for action in _actions(slot):
-            _devices_in_action(action, macros, groups, out, offline_out, works_offline)
+    for slot in action_slots(element):
+        if panel_sends(element, slot.interaction):
+            for action in slot.actions:
+                _devices_in_action(action, macros, groups, out, offline_out, works_offline)
     return sorted(out), sorted(offline_out)
 
 
@@ -236,7 +234,7 @@ def element_action_devices(
     groups: Mapping[str, Iterable[str]],
     works_offline: WorksOffline | None = None,
 ) -> list[str]:
-    """Sorted device ids every ``do`` slot on ``element`` can reach and needs a
+    """Sorted device ids a press of ``element`` can reach and needs a
     connection for (:func:`element_action_reach`)."""
     return element_action_reach(element, macros, groups, works_offline)[0]
 

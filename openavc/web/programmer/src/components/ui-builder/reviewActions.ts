@@ -5,11 +5,13 @@
  */
 
 import type { UIElement } from "../../api/types";
-import { DISPATCHED_ACTIONS, MACRO_ONLY_ACTIONS } from "../../api/uiBindingReach.gen";
-import { settingsFirst } from "../shared/buttonBindingHelpers";
-import { isPlainObject } from "./authoredValues";
-import { NESTED_ACTION_FIELDS } from "./bindingActions";
-import { resolveMatrixAxis } from "./matrixModel";
+import {
+  DESTINATION_ROUTE,
+  DISPATCHED_ACTIONS,
+  MACRO_ONLY_ACTIONS,
+  VALUE_MAP_ENTRIES,
+} from "../../api/uiBindingReach.gen";
+import { actionsInPlace, type ActionSlot } from "./bindingActions";
 import type { ReviewFinding } from "./reviewFinding";
 import { matrixEntryName } from "./reviewMatrix";
 
@@ -21,66 +23,26 @@ import { matrixEntryName } from "./reviewMatrix";
 
 type ActionEntry = [string, Record<string, unknown>];
 
-/** One action and everything nested inside it, each with its own path. */
-function walkAction(path: string, action: unknown): ActionEntry[] {
-  if (!isPlainObject(action)) return [];
-  const found: ActionEntry[] = [[path, action]];
-  for (const field of NESTED_ACTION_FIELDS) {
-    found.push(...walkAction(`${path}.${field}`, action[field]));
-  }
-  const mapped = action.map;
-  if (action.action === "value_map" && isPlainObject(mapped)) {
-    // Sorted, because this side hoists integer-like keys to the front of an
-    // object whatever the order they were written in, and the Python side
-    // walks them as authored. See the comment on the Python twin.
-    for (const value of Object.keys(mapped).sort()) {
-      found.push(...walkAction(`${path}.map.${value}`, mapped[value]));
-    }
-  }
-  return found;
-}
-
-/** Every action dict under `do`, with the path a reader can go and edit. A
- *  press's first entry that holds the press's settings alone
- *  (`settingsFirst`) is no action: the runtime runs what it holds and not
- *  the entry, so only what it holds is handed out. */
-function actionEntries(do_: Record<string, unknown>): ActionEntry[] {
-  const found: ActionEntry[] = [];
-  for (const [interaction, binding] of Object.entries(do_)) {
-    const entries: unknown[] = Array.isArray(binding) ? binding : [binding];
-    const walked = entries.map((entry) => walkAction(`do.${interaction}`, entry));
-    if (settingsFirst(interaction, entries)) walked[0] = walked[0].slice(1);
-    found.push(...walked.flat());
-  }
-  return found;
-}
-
-/** The same walk over a matrix row that overrides the element's do.route. */
-function destinationRouteEntries(el: UIElement): ActionEntry[] {
-  if (el.type !== "matrix") return [];
-  const config = (el as unknown as Record<string, unknown>).matrix_config;
-  if (!isPlainObject(config)) return [];
-  const found: ActionEntry[] = [];
-  for (const entry of resolveMatrixAxis(config, "destinations")) {
-    if (!Array.isArray(entry.route)) continue;
-    const named = matrixEntryName(entry);
-    for (const action of entry.route) {
-      found.push(...walkAction(`do.route for '${named}'`, action));
-    }
-  }
-  return found;
+/** Where a slot of `actionSlots` is, as a reader goes and edits it:
+ *  `do.press`, the Off action the press holds as `do.press.off_action`, a
+ *  matrix row's own route as `do.route for 'Hall'`, a value_map's entry as
+ *  `do.change.map.hdmi`. Mirrors `_slot_path` in page_review.py. */
+function slotPath(slot: ActionSlot): string {
+  if (slot.kind === "do") return `do.${slot.interaction}`;
+  if (slot.kind === DESTINATION_ROUTE) return `do.route for '${matrixEntryName(slot.destination ?? { value: "" })}'`;
+  const holder = slot.heldBy ? slotPath(slot.heldBy[0]) : "do";
+  if (slot.kind === VALUE_MAP_ENTRIES) return `${holder}.map.${slot.key}`;
+  return `${holder}.${slot.kind}`;
 }
 
 /**
  * Every action this element can run, each with the path a reader can go and
- * edit: its own `do` first, then each matrix row's override of `do.route`. A new
- * place an action lives is added here. Mirrors `_element_actions` in
- * page_review.py.
+ * edit: the places the press itself runs (`actionsInPlace`), in that order.
+ * An action written where nothing runs it is not one. Mirrors
+ * `_element_actions` in page_review.py.
  */
 export function elementActions(el: UIElement): ActionEntry[] {
-  const do_ = ((el.bindings ?? {}) as Record<string, unknown>).do;
-  const entries = isPlainObject(do_) ? actionEntries(do_) : [];
-  return [...entries, ...destinationRouteEntries(el)];
+  return actionsInPlace(el).map(([slot, , action]) => [slotPath(slot), action] as ActionEntry);
 }
 
 /** The names a binding action can have, as a sentence lists them. */

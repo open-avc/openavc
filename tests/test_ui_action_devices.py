@@ -146,6 +146,90 @@ def test_value_map_entries_are_walked():
     ]}}) == ["dock", "switcher"]
 
 
+# --- the actions a press holds for another interaction, and a matrix row's --
+
+
+def _cmd(device):
+    return {"action": "device.command", "device": device, "command": "go"}
+
+
+def test_a_toggles_off_action_counts():
+    assert _devices({"press": [dict(
+        _cmd("amp"), mode="toggle", toggle_key="var.on", toggle_value=True, off_action=_cmd("dsp"),
+    )]}) == ["amp", "dsp"]
+
+
+def test_a_long_press_action_counts():
+    assert _devices({"press": [dict(_cmd("amp"), mode="tap_hold", hold_action=_cmd("camera"))]}) == [
+        "amp", "camera",
+    ]
+
+
+def test_a_long_press_action_held_alone_counts():
+    # The first entry holds the press's settings and no action of its own.
+    assert _devices({"press": [{"mode": "tap_hold", "hold_action": _cmd("camera")}, _cmd("amp")]}) == [
+        "amp", "camera",
+    ]
+
+
+def test_a_matrix_destinations_own_route_counts():
+    element = {
+        "id": "mx", "type": "matrix", "bindings": {"do": {"route": [_cmd("switcher")]}},
+        "matrix_config": {"destinations": [
+            {"value": 1, "label": "Hall"},
+            {"value": 2, "label": "Stream", "route": [_cmd("encoder")]},
+        ]},
+    }
+    assert element_action_devices(element, {}, {}) == ["encoder", "switcher"]
+
+
+def test_a_destination_another_with_its_value_comes_before_is_never_routed_to():
+    element = {
+        "id": "mx", "type": "matrix", "bindings": {"do": {}},
+        "matrix_config": {"destinations": [
+            {"value": 1, "label": "Hall", "route": [_cmd("switcher")]},
+            {"value": 1, "label": "Hall again", "route": [_cmd("encoder")]},
+        ]},
+    }
+    assert element_action_devices(element, {}, {}) == ["switcher"]
+
+
+def test_an_off_action_a_tap_never_runs_does_not_count():
+    # The panel sends a toggle's Off only for a toggle with a key to watch and
+    # a value to light at, so a tap's leftover Off action, or a toggle's whose
+    # key or value was cleared, never runs: a device it names cannot make the
+    # press fail.
+    for first in (
+        dict(_cmd("amp"), off_action=_cmd("dsp")),
+        dict(_cmd("amp"), mode="toggle", off_action=_cmd("dsp")),
+        dict(_cmd("amp"), mode="toggle", toggle_key="var.on", off_action=_cmd("dsp")),
+        dict(_cmd("amp"), mode="tap_hold", off_action=_cmd("dsp")),
+    ):
+        assert _devices({"press": [first]}) == ["amp"], first
+
+
+def test_a_long_press_the_mode_never_sends_does_not_count():
+    for mode in ("tap", "hold_repeat", "toggle"):
+        first = dict(_cmd("amp"), mode=mode, toggle_key="var.on", toggle_value=True, hold_action=_cmd("camera"))
+        assert _devices({"press": [first], "hold": [_cmd("dock")]}) == ["amp"], mode
+
+
+def test_a_camera_preset_is_a_tap_whatever_its_first_action_says():
+    element = {"id": "cp", "type": "camera_preset", "bindings": {"do": {"press": [dict(
+        _cmd("camera"), mode="toggle", toggle_key="var.on", off_action=_cmd("dsp"),
+    )]}}}
+    assert element_action_devices(element, {}, {}) == ["camera"]
+
+
+def test_a_do_list_no_panel_sends_does_not_count():
+    assert _devices({"press": [_cmd("amp")], "pres": [_cmd("typo")]}) == ["amp"]
+
+
+def test_a_press_in_a_mode_the_panel_does_not_know_does_not_count():
+    # The panel sends nothing for it but the release.
+    assert _devices({"press": [dict(_cmd("amp"), mode="double")], "release": [_cmd("dsp")]}) == ["dsp"]
+
+
 # --- what is deliberately not resolved -------------------------------------
 
 

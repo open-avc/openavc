@@ -253,6 +253,32 @@ _case("binding_element_without_label", _project(ui={"pages": [_page("home", "Hom
      "bindings": {"show.state": {"key": "device.probe.connected"}}},
 ])]}))
 
+# A matrix row's own route is a do binding kept in matrix_config: the panel
+# runs it instead of do.route for that row. Every row's is read, a row another
+# with the same value comes before included: it still names the device.
+_case("matrix_row_route", _project(ui={"pages": [_page("home", "Home", [
+    {"id": "mx", "type": "matrix", "label": "Routing",
+     "bindings": {"do": {"route": [{"action": "state.set", "key": "var.last", "value": 1}]}},
+     "matrix_config": {"sources": [{"value": 1}], "destinations": [
+         {"value": 1, "label": "Hall"},
+         {"value": 2, "label": "Stream",
+          "route": [{"action": "device.command", "device": "probe", "command": "start"}]},
+     ]}},
+    {"id": "mx2", "type": "matrix", "label": "Shadowed",
+     "matrix_config": {"sources": [{"value": 1}], "destinations": [
+         {"value": 1, "label": "Hall", "route": []},
+         {"value": 1, "label": "Hall again", "route": ["device.probe.output"]},
+     ]}},
+    {"id": "mx3", "type": "matrix", "label": "Elsewhere",
+     "matrix_config": {"destinations": [
+         {"value": 1, "route": [{"action": "device.command", "device": "other"}]},
+     ]}},
+    {"id": "btn", "type": "button", "label": "Not a matrix",
+     "matrix_config": {"destinations": [
+         {"value": 1, "route": [{"action": "device.command", "device": "probe"}]},
+     ]}},
+])]}))
+
 # Master elements are repeated across pages and were invisible to every scanner
 # before this module existed.
 _case("master_element_binding", _project(ui={
@@ -402,11 +428,17 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
         'UI page "Home" element "Volume"',
         'UI page "Home" element "led7"',          # unlabelled falls back to id
         'UI master element "Room Status"',
+        'UI page "Home" element "Routing"',       # a matrix row's own route
     ):
         assert any(fragment in s for s in server_sentences), (
             f"no case in the corpus produces {fragment!r} -- the branch that emits it "
             "is untested on both sides at once"
         )
+
+
+def test_a_matrix_row_route_is_read_on_a_matrix_only(verdicts) -> None:
+    server, _ = verdicts["matrix_row_route"]
+    assert server == ['UI page "Home" element "Routing"', 'UI page "Home" element "Shadowed"']
 
 
 def test_the_corpus_also_produces_silence(verdicts) -> None:

@@ -22,7 +22,7 @@
  * button already held is not its press.
  *
  * The rule worth knowing before changing anything here: the toggle's verdict
- * is copied on the server (`resolve_press` in core/ui_events.py), which
+ * is copied on the server (`resolve_press` in core/press_rule.py), which
  * checks a toggle without pressing it, and tests/test_press_parity.py runs
  * both over one corpus, a device away and a device asleep included. A change
  * to `pressOf` or `frameAtPress` goes there too.
@@ -174,7 +174,7 @@ function ownsTouchEvent(e, touchId) {
 
 /**
  * Controls whose press is a tap whatever their first action says: a camera
- * preset's editor offers actions and no mode. core/ui_events.py
+ * preset's editor offers actions and no mode. core/press_rule.py
  * `TAP_ONLY_TYPES` is the server's copy.
  */
 const TAP_ONLY_TYPES = new Set(['camera_preset']);
@@ -331,8 +331,12 @@ function sendAtPress(press, element, host) {
     }
 }
 
-/** What the release sends after `heldMs`: the hold ended or decided, then the release. */
-function sendAtRelease(press, element, heldMs, host) {
+/**
+ * What the release sends after `heldMs`: the hold ended or decided, then the
+ * release. With `frameAtPress`, every frame a press sends, which the server's
+ * `panel_sends` (core/press_rule.py) is held to by tests/test_press_parity.py.
+ */
+export function sendAtRelease(press, element, heldMs, host) {
     if (press.mode === 'hold_repeat') {
         host.endHold(element.id);
     } else if (press.mode === 'tap_hold') {

@@ -6738,7 +6738,7 @@
       "expected": []
     },
     {
-      "name": "off_action and hold_action nested under the first press",
+      "name": "off_action and hold_action held by the first press; an off_action inside the hold_action runs nowhere",
       "element": {
         "id": "b1",
         "type": "button",
@@ -6775,12 +6775,6 @@
           "kind": "binding_not_dispatched",
           "message": "b1 (button) has do.press.hold_action action 'delay', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
           "key": "binding_not_dispatched|b1|do.press.hold_action|delay"
-        },
-        {
-          "element_id": "b1",
-          "kind": "binding_not_dispatched",
-          "message": "b1 (button) has do.press.hold_action.off_action action 'nope', which nothing dispatches, so nothing runs when it fires. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
-          "key": "binding_not_dispatched|b1|do.press.hold_action.off_action|nope"
         }
       ]
     },
@@ -6906,7 +6900,7 @@
       "expected": []
     },
     {
-      "name": "a value_map entry nests its own off_action",
+      "name": "an off_action inside a value_map entry runs nowhere",
       "element": {
         "id": "s1",
         "type": "select",
@@ -6928,17 +6922,10 @@
           }
         }
       },
-      "expected": [
-        {
-          "element_id": "s1",
-          "kind": "binding_not_dispatched",
-          "message": "s1 (select) has do.change.map.on.off_action action 'delay', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
-          "key": "binding_not_dispatched|s1|do.change.map.on.off_action|delay"
-        }
-      ]
+      "expected": []
     },
     {
-      "name": "a matrix destination's own route, named by label then value",
+      "name": "a matrix destination's own route, named by label then value; an off_action inside it runs nowhere",
       "element": {
         "id": "mx",
         "type": "matrix",
@@ -7019,12 +7006,6 @@
           "kind": "binding_not_dispatched",
           "message": "mx (matrix) has do.route for 'Out 2' action 'group.command', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
           "key": "binding_not_dispatched|mx|do.route for 'Out 2'|group.command"
-        },
-        {
-          "element_id": "mx",
-          "kind": "binding_not_dispatched",
-          "message": "mx (matrix) has do.route for 'Out 2'.off_action action 'zzz', which nothing dispatches, so nothing runs when it fires. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
-          "key": "binding_not_dispatched|mx|do.route for 'Out 2'.off_action|zzz"
         }
       ]
     },
@@ -7124,7 +7105,7 @@
       ]
     },
     {
-      "name": "do and a destination route, do first",
+      "name": "do lists in the order the server runs them, then a destination route",
       "element": {
         "id": "mx",
         "type": "matrix",
@@ -7158,14 +7139,14 @@
         {
           "element_id": "mx",
           "kind": "binding_not_dispatched",
-          "message": "mx (matrix) has do.route action 'delay', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
-          "key": "binding_not_dispatched|mx|do.route|delay"
+          "message": "mx (matrix) has do.press action 'wait_until', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
+          "key": "binding_not_dispatched|mx|do.press|wait_until"
         },
         {
           "element_id": "mx",
           "kind": "binding_not_dispatched",
-          "message": "mx (matrix) has do.press action 'wait_until', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
-          "key": "binding_not_dispatched|mx|do.press|wait_until"
+          "message": "mx (matrix) has do.route action 'delay', which is a macro step and not a binding action, so nothing runs when it fires. Put it in a macro and call that one with action 'macro'. A binding action is one of: device.command, event.emit, macro, script.call, state.set, ui.navigate, ui.subpage, value_map.",
+          "key": "binding_not_dispatched|mx|do.route|delay"
         },
         {
           "element_id": "mx",

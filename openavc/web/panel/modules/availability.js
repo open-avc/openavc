@@ -62,7 +62,7 @@
  *
  * `readingOffline` and `deviceIdForKey` are copied on the server
  * (ui/reading_offline.py), for its account of what a toggle's press sends
- * (core/ui_events.py `resolve_press`): a toggle presses the way its light is
+ * (core/press_rule.py `resolve_press`): a toggle presses the way its light is
  * drawn. tests/test_press_parity.py holds the two to one corpus.
  */
 

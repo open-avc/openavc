@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core.project_loader import ProjectConfig
-from openavc.core.ui_events import press_mode
+from openavc.core.press_rule import press_mode
 from openavc.ui.page_review import do_action_dicts
 from openavc.ui.page_rules import fallback_page
 from openavc.ui.press_settings import PRESS_SETTING_FIELDS

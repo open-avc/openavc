@@ -5,7 +5,7 @@ The panel draws a reading from a device that is away as no reading at all,
 and a toggle on one presses the way its light is drawn: off. That judgment is
 the panel's (``web/panel/modules/availability.js`` ``readingOffline`` and
 ``deviceIdForKey``); this is its copy, for the server's own account of what a
-press would send without a panel (``core/ui_events.resolve_press``, the AI's
+press would send without a panel (``core/press_rule.resolve_press``, the AI's
 simulated press). ``tests/test_press_parity.py`` runs both over one corpus.
 
 The rule:

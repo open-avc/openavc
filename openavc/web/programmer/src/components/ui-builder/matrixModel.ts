@@ -209,6 +209,15 @@ function normaliseMatrixEntry(
   return withDefaultLabel(entry, axis, position);
 }
 
+/** Where among the resolved destinations `rows` the one a route with `value`
+ *  reaches is: the first whose value matches, or null. A later row with the
+ *  same value is never routed to. Mirrors `destination_place` in
+ *  matrix_model.py. */
+export function matrixDestinationPlace(rows: readonly MatrixEntry[], value: unknown): number | null {
+  const place = rows.findIndex((row) => matrixRouteMatches(row.value, value));
+  return place < 0 ? null : place;
+}
+
 /** One axis of a matrix, as the list the renderer draws. */
 export function resolveMatrixAxis(config: unknown, axis: MatrixAxisName): MatrixEntry[] {
   if (!isPlainObject(config)) return [];

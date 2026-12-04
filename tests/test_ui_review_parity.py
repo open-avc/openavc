@@ -656,6 +656,43 @@ CASES["do_actions"] = _project([
              "bindings": {"do": {"press": [
                  {"action": "macro", "macro": "power_on"},
                  {"mode": "tap_hold", "hold_action": {"action": "macro", "macro": "power_on"}}]}}},
+            # Macro steps written where nothing runs them, which neither side
+            # says: an Off action behind the control's own toggle_off list, an
+            # Off action inside it, a second press action's Long Press, an Off
+            # action on a release and inside a value_map's entry, and a do
+            # list under a name no panel sends. The toggle_off list and the
+            # value_map's other entry do run, and are said.
+            {"id": "decoys", "type": "button", "label": "Decoys",
+             "bindings": {"do": {
+                 "press": [
+                     {"action": "macro", "macro": "power_on", "mode": "toggle",
+                      "toggle_key": "var.lights",
+                      "off_action": {"action": "delay", "off_action": {"action": "delay"}},
+                      "hold_action": {"action": "macro", "macro": "power_on"}},
+                     {"action": "macro", "macro": "power_on", "hold_action": {"action": "delay"}},
+                 ],
+                 "release": [{"action": "macro", "macro": "power_on",
+                              "off_action": {"action": "delay"}}],
+                 "pres": [{"action": "delay"}],
+                 "change": [{"action": "value_map", "map": {
+                     "10": {"action": "macro", "macro": "power_on",
+                            "off_action": {"action": "delay"}},
+                     "2": {"action": "wait_until"},
+                 }}],
+                 "toggle_off": [{"action": "help.clear"}],
+             }}},
+            # A route to a destination reaches the first row its value
+            # matches, so a later row with the same value (a number written as
+            # text, a port named with its number) never runs its own route.
+            {"id": "mtx_shadow", "type": "matrix", "matrix_config": {
+                "sources": [{"value": 1, "label": "PC"}],
+                "destinations": [
+                    {"value": "1", "label": "Main"},
+                    {"value": 1, "label": "Main again", "route": [{"action": "delay"}]},
+                    {"value": "IN2", "label": "Two",
+                     "route": [{"action": "help.request"}]},
+                    {"value": 2, "label": "Two again", "route": [{"action": "delay"}]},
+                ]}},
         ],
         [_landscape({
             "nav_wrong": _pct_box(0, 0, 20, 12),
@@ -673,6 +710,8 @@ CASES["do_actions"] = _project([
             "off_only_step": _pct_box(25, 72, 20, 12),
             "mode_only": _pct_box(50, 72, 20, 12),
             "settings_second": _pct_box(75, 72, 20, 12),
+            "decoys": _pct_box(0, 86, 20, 12),
+            "mtx_shadow": _pct_box(50, 86, 45, 13),
         })],
     ),
 ])

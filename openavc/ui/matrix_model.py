@@ -640,10 +640,19 @@ def destination_for(config: Mapping[str, Any] | None, value: Any) -> dict[str, A
     that read ``"2"`` off a dropdown and a project that wrote ``2`` are naming
     one destination.
     """
-    for entry in resolve_axis(config, "destinations"):
-        if route_matches(entry.get("value"), value):
-            return entry
-    return None
+    rows = resolve_axis(config, "destinations")
+    place = destination_place(rows, value)
+    return None if place is None else rows[place]
+
+
+def destination_place(rows: Sequence[Mapping[str, Any]], value: Any) -> int | None:
+    """Where among the resolved destinations ``rows`` the one a route with
+    ``value`` reaches is: the first whose value matches (``destination_for``).
+    A later row with the same value is never routed to. The Builder's twin is
+    ``matrixDestinationPlace`` (``matrixModel.ts``)."""
+    return next(
+        (place for place, entry in enumerate(rows) if route_matches(entry.get("value"), value)), None,
+    )
 
 
 def resolve_element(element: Any) -> None:

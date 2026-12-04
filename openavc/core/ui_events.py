@@ -12,18 +12,21 @@ the engine because a reload replaces it wholesale.
 
 THE rule for where a control holds actions and what runs each is here too:
 ``action_slots`` walks them and the dispatch runs what it hands out
-(``slot_run_by``), so a reader that asks it walks what a press can run.
+(``slot_run_by``), so a reader that asks it walks what a press can run;
+``actions_in_place`` lists them in the order a reader reports them. Which of
+those a press on a panel can reach is ``core/press_rule.panel_sends``, by the
+press mode.
 """
 
 from __future__ import annotations
 
 import asyncio
 import itertools
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
-from openavc.core.condition_eval import match_key, same_value
+from openavc.core.condition_eval import match_key
 from openavc.core.device_manager import failed_command
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.macro_text import no_such_macro
@@ -33,9 +36,8 @@ from openavc.core.state_store import coerce_flat_primitive
 from openavc.core.value_resolver import resolve_ref
 from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
-from openavc.ui.matrix_model import destination_for, resolve_axis
+from openavc.ui.matrix_model import destination_for, destination_place, resolve_axis
 from openavc.ui.press_settings import action_places
-from openavc.ui.reading_offline import reading_offline, reporting_device
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
@@ -67,9 +69,14 @@ DISPATCHED_ACTIONS = frozenset({
 #
 # THE places a control holds actions, and what runs each. ``action_slots`` is
 # the one walk of them and ``handle`` runs what it hands out, so a reader that
-# asks it walks exactly what a press can run (tests/test_ui_action_slots.py
-# holds the dispatch to it both ways, and every other reader's copy of a slot
-# name to the table):
+# asks it walks exactly what a press can run: the panel's action-offline mark
+# (``ui/action_devices``), the page review, the reference check and the AI's
+# simulated press. tests/test_ui_action_slots.py holds the dispatch to it both
+# ways, each of those readers to it through its own door, the readers of what
+# still names a device or a page (the delete dialog, a page delete) to finding
+# every place it holds, and every other reader's copy of a slot name to the
+# table. The Builder's copy of the walk is ``actionSlots`` in
+# ``bindingActions.ts``, over the table ``ui/review_gen`` generates:
 #
 # - ``do.<interaction>``: a list (or one action) per interaction in
 #   ``DISPATCHED_INTERACTIONS``, run by that interaction;
@@ -134,7 +141,7 @@ class ActionSlot:
         return [entry for _, entry in self.entries if isinstance(entry, Mapping)]
 
 
-def _field(element: Any, name: str) -> Any:
+def control_field(element: Any, name: str) -> Any:
     """A field of a control, whether it is the project's model or a dict."""
     return element.get(name) if isinstance(element, Mapping) else getattr(element, name, None)
 
@@ -149,7 +156,7 @@ def action_slots(element: Any) -> list[ActionSlot]:
     interaction stands in front of, or a destination another with the same
     value comes before, is not. ``element`` is the project's model or a dict.
     """
-    bindings = _field(element, "bindings")
+    bindings = control_field(element, "bindings")
     do = bindings.get("do") if isinstance(bindings, Mapping) else None
     do = do if isinstance(do, Mapping) else {}
     slots = [_listed("do", name, do.get(name)) for name in DISPATCHED_INTERACTIONS if do.get(name)]
@@ -180,27 +187,67 @@ def _held_slots(do: Mapping[str, Any], slots: list[ActionSlot]) -> list[ActionSl
 
 
 def _destination_slots(element: Any) -> list[ActionSlot]:
-    """Each matrix destination's own route a route can reach."""
-    if _field(element, "type") != "matrix":
+    """Each matrix destination's own route a route can reach: one on the
+    first row its value routes to (``matrix_model.destination_place``)."""
+    if control_field(element, "type") != "matrix":
         return []
-    config = _field(element, "matrix_config")
+    rows = resolve_axis(control_field(element, "matrix_config"), "destinations")
     return [
         _listed(DESTINATION_ROUTE, "route", entry[DESTINATION_ROUTE], destination=entry)
-        for entry in resolve_axis(config, "destinations")
+        for place, entry in enumerate(rows)
         if isinstance(entry.get(DESTINATION_ROUTE), list)
-        and destination_for(config, entry.get("value")) == entry
+        and destination_place(rows, entry.get("value")) == place
     ]
 
 
 def _map_slots(slot: ActionSlot) -> list[ActionSlot]:
-    """The entries of each ``value_map`` action ``slot`` holds."""
+    """The entries of each ``value_map`` action ``slot`` holds, by value as
+    text: the Builder reads the map out of JSON, where a value that looks like
+    a number comes first whatever order it was written in, so the order is
+    the text's on both sides."""
     return [
         ActionSlot(VALUE_MAP_ENTRIES, slot.interaction, ((0, inner),), held_by=(slot, place), key=key)
         for place, action in slot.entries
         if isinstance(action, Mapping) and action.get("action") == "value_map"
         and isinstance(action.get(VALUE_MAP_ENTRIES), Mapping)
-        for key, inner in action[VALUE_MAP_ENTRIES].items()
+        for key, inner in sorted(action[VALUE_MAP_ENTRIES].items(), key=lambda item: str(item[0]))
     ]
+
+
+def actions_in_place(element: Any) -> list[tuple[ActionSlot, int, Mapping[str, Any]]]:
+    """Every action ``action_slots`` hands out, each with its slot and its
+    place there, in the order a reader lists them: the slots that hold no
+    other's in ``action_slots`` order, and after each action the slots it
+    holds (a press action's Off and Long Press actions, a ``value_map``'s
+    entries), the same way down. What a press list's first entry holds when
+    it holds the press's settings alone comes before the entries after it.
+    The Builder's twin is ``actionsInPlace`` (``bindingActions.ts``)."""
+    slots = action_slots(element)
+    held = _held_by_place(slots)
+    return [found for slot in slots if slot.held_by is None for found in _in_place(slot, held)]
+
+
+def _held_by_place(slots: list[ActionSlot]) -> dict[tuple[int, int], list[ActionSlot]]:
+    """The slots each action holds, by its slot and its place there."""
+    held: dict[tuple[int, int], list[ActionSlot]] = {}
+    for slot in (s for s in slots if s.held_by is not None):
+        holder, place = slot.held_by
+        held.setdefault((id(holder), place), []).append(slot)
+    return held
+
+
+def _in_place(
+    slot: ActionSlot, held: dict[tuple[int, int], list[ActionSlot]],
+) -> list[tuple[ActionSlot, int, Mapping[str, Any]]]:
+    """``slot``'s actions, each followed by what it holds."""
+    entries = dict(slot.entries)
+    places = sorted(set(entries) | {place for holder, place in held if holder == id(slot)})
+    found = []
+    for place in places:
+        own = entries.get(place)
+        found += [(slot, place, own)] if isinstance(own, Mapping) else []
+        found += [inner for each in held.get((id(slot), place), []) for inner in _in_place(each, held)]
+    return found
 
 
 def slot_run_by(element: Any, interaction: str, output: Any = None) -> ActionSlot | None:
@@ -211,7 +258,7 @@ def slot_run_by(element: Any, interaction: str, output: Any = None) -> ActionSlo
     ``action_slots`` hands out only when there is no such list."""
     slots = action_slots(element)
     if interaction == "route":
-        live = destination_for(_field(element, "matrix_config"), output)
+        live = destination_for(control_field(element, "matrix_config"), output)
         own = next((s for s in slots if s.kind == DESTINATION_ROUTE and s.destination == live), None)
         if own is not None:
             return own
@@ -264,88 +311,6 @@ def find_element(project: Any, element_id: str) -> Any | None:
         (el for el in itertools.chain(on_pages, masters) if el.id == element_id), None,
     )
 
-
-#: Controls whose press is a tap whatever their first action says: a camera
-#: preset's editor offers actions and no mode. The panel's ``TAP_ONLY_TYPES``
-#: (``modules/press.js``) is the same set.
-TAP_ONLY_TYPES = frozenset({"camera_preset"})
-
-
-def press_mode(element: Any) -> tuple[str, dict[str, Any]]:
-    """A control's interaction mode, and the action carrying it.
-
-    Mirrors the panel's ``pressOf`` (``modules/press.js``): mode lives on the
-    FIRST action of ``do.press``, a toggle without a ``toggle_key`` has
-    nothing to compare, so it degrades to tap rather than doing nothing, and
-    a control in ``TAP_ONLY_TYPES`` is a tap.
-    """
-    bindings = getattr(element, "bindings", None)
-    do_map = bindings.get("do") if isinstance(bindings, dict) else None
-    actions = do_map.get("press") if isinstance(do_map, dict) else None
-    first = actions[0] if isinstance(actions, list) and actions else actions
-    first = first if isinstance(first, dict) else {}
-    mode = first.get("mode") or "tap"
-    if mode == "toggle" and not first.get("toggle_key"):
-        mode = "tap"
-    if getattr(element, "type", None) in TAP_ONLY_TYPES:
-        mode = "tap"
-    return mode, first
-
-
-def resolve_press(
-    element: Any, state: Any, wake_devices: Collection[str] = (),
-) -> tuple[str, str | None]:
-    """Which event a real press on this element would send, and why.
-
-    **The panel decides this, not the server.** A touch on a toggle button
-    compares the bound key against ``toggle_value`` in the browser and sends
-    either ``ui.press`` or ``ui.toggle_off``; the server only ever sees the
-    verdict. That is correct for the panel and wrong for anything trying to
-    *verify* a panel -- calling ``handle_ui_event("press", ...)`` directly fires
-    the on-branch no matter what the device is currently doing, so a toggle
-    checked twice reports the same command twice and there is no way to tell a
-    broken toggle from a simulation that cannot see one.
-
-    So this is a mirror, and it is a mirror of a few lines. The comparison is
-    the platform's one rule (``core/condition_eval.py``), which the panel's
-    ``modules/press.js`` asks through its copy -- that is what lets
-    ``toggle_value: true`` match a driver's boolean ``True``, or "on", which is
-    how nearly every toggle in a real project is written. A reading that has
-    not arrived is off, and so is one from a device that is away: the panel
-    presses a toggle the way its light is drawn, judged by
-    ``ui/reading_offline.py`` (``wake_devices`` are the devices the press
-    wakes, which keep their reading while asleep). ``tests/test_press_parity.py``
-    runs both over one corpus and holds them to the same verdict.
-
-    Returns the event type plus a sentence explaining the choice, or None when
-    the element is not a toggle and there was no choice to make.
-    """
-    mode, action = press_mode(element)
-    if mode != "toggle":
-        return "press", None
-    key = action.get("toggle_key")
-    if state is not None and reading_offline(key, state, wake_devices):
-        return "press", _away_note(key, state)
-    want = action.get("toggle_value")
-    current = state.get(key) if state is not None else None
-    active = same_value(current, want)
-    verdict = "==" if active else "!="
-    why = (
-        f"toggle_key '{key}' is {current!r} {verdict} toggle_value {want!r}, so a press "
-        f"here {'leaves' if active else 'reaches'} the toggled-on state -- dispatching "
-        f"{'off_action' if active else 'the press action'}."
-    )
-    return ("toggle_off" if active else "press"), why
-
-
-def _away_note(key: str, state: Any) -> str:
-    """Why a toggle whose device is away presses as off."""
-    device_id = reporting_device(key)
-    word = state.get(f"device.{device_id}.presence")
-    return (
-        f"toggle_key '{key}' reads from device '{device_id}', which is {word}, so the toggle "
-        f"reads as off and a press here reaches the toggled-on state -- dispatching the press action."
-    )
 
 #: The display range a slider or fader covers when its Min or Max is blank,
 #: the panel's own (``web/panel/modules/level.js``) and the Builder's placeholders.

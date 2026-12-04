@@ -567,7 +567,7 @@ def test_resolve_press_agrees_with_that_rule() -> None:
     The panel's own decision (`modules/press.js`) is run against this one over
     a wider corpus in tests/test_press_parity.py.
     """
-    from openavc.core.ui_events import resolve_press
+    from openavc.core.press_rule import resolve_press
 
     class _El:
         bindings = {"do": {"press": [{

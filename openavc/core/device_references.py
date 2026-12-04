@@ -63,7 +63,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from openavc.core.ui_events import DESTINATION_ROUTE
 from openavc.core.value_resolver import referenced_key
+from openavc.ui.matrix_model import resolve_axis
 
 log = logging.getLogger(__name__)
 
@@ -250,23 +252,44 @@ def _event_pattern_targets_device(pattern: Any, device_id: str) -> bool:
     return device_id in pattern.split(".")
 
 
+#: Where a reference kept in a matrix row's own route is said to be.
+ROW_ROUTES_SLOT = "matrix_config.destinations"
+
+
+def _row_routes_reference_device(element: Any, device_id: str, project: Any) -> bool:
+    """Whether a matrix row's own route names the device. The panel runs it
+    instead of the element's ``do.route`` for that row
+    (``ui_events.DESTINATION_ROUTE``), so it is a ``do`` binding kept in
+    ``matrix_config``: every row's is read, as written, whichever row a route
+    reaches."""
+    if getattr(element, "type", None) != "matrix":
+        return False
+    return any(
+        isinstance(row.get(DESTINATION_ROUTE), list)
+        and _tree_references_device(row[DESTINATION_ROUTE], device_id, project)
+        for row in resolve_axis(getattr(element, "matrix_config", None), "destinations")
+    )
+
+
 def _element_reference(
     element: Any, device_id: str, project: Any, message: str, where: dict[str, Any]
 ) -> DeviceReference | None:
     """One UI element's reference, with the binding slots that carry it.
 
     The verdict is taken over the whole ``bindings`` dict, which is the walk the
-    Builder makes; the per-slot pass only fills in WHICH slots so a caller can
-    go straight to them. It never changes the answer.
+    Builder makes, and a matrix's row routes (``ROW_ROUTES_SLOT``); the
+    per-slot pass only fills in WHICH slots so a caller can go straight to
+    them. It never changes the answer.
     """
     bindings = getattr(element, "bindings", None) or {}
-    if not _tree_references_device(bindings, device_id, project):
+    routed = _row_routes_reference_device(element, device_id, project)
+    if not routed and not _tree_references_device(bindings, device_id, project):
         return None
     slots = sorted(
         slot
         for slot, binding in bindings.items()
         if _tree_references_device(binding, device_id, project)
-    )
+    ) + ([ROW_ROUTES_SLOT] if routed else [])
     return DeviceReference(kind="binding", message=message, where={**where, "slots": slots})
 
 

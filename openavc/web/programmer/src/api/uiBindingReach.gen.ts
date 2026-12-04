@@ -338,3 +338,16 @@ export const DISPATCHED_ACTIONS: string[] = ["device.command", "event.emit", "ma
  * put it in a macro" is a fix and "no such action" is not.
  */
 export const MACRO_ONLY_ACTIONS: string[] = ["conditional", "delay", "group.command", "help.clear", "help.request", "wait_until"];
+
+/**
+ * Where a control holds actions (openavc/core/ui_events.py `action_slots`).
+ *
+ * The interactions the server runs a `do` list for, in the order the walk
+ * hands their lists out; the fields a press action holds an action in, each
+ * with the interaction that runs it; the field a matrix destination's own
+ * route is written in; and the field a value_map's entries are.
+ */
+export const DISPATCHED_INTERACTIONS: string[] = ["press", "release", "hold", "toggle_off", "change", "select", "submit", "route", "audio_route", "mute_route", "audio_mute_route"];
+export const PRESS_HELD_ACTIONS: Record<string, string> = {"off_action": "toggle_off", "hold_action": "hold"};
+export const DESTINATION_ROUTE = "route";
+export const VALUE_MAP_ENTRIES = "map";

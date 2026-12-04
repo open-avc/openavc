@@ -3,7 +3,7 @@ THE comparison of a reading with what an author wrote.
 
 Asked by every reader of a condition on the server: a macro's ``skip_if`` and
 conditional steps, a trigger's guards, a panel press the server resolves
-(``ui_events.resolve_press``), a select's value map, both page reviews, and
+(``press_rule.resolve_press``), a select's value map, both page reviews, and
 an alert rule's ``=`` and ``!=`` and a monitor's named states
 (``core/monitors``, which asks ``eval_operator`` in the deciding mode and
 ``match_key``). A value's words (``value_words``) and the number it reads as

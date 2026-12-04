@@ -1,5 +1,6 @@
-import type { MacroStep, ProjectConfig } from "../../api/types";
+import type { MacroStep, ProjectConfig, UIElement } from "../../api/types";
 import { referencedKey } from "../../api/conditionEval";
+import { resolveMatrixAxis } from "../../components/ui-builder/matrixModel";
 
 /**
  * True when `value` is a state key that targets device `deviceId` — i.e. it is
@@ -98,6 +99,18 @@ function eventPatternTargetsDevice(pattern: unknown, deviceId: string): boolean 
   return pattern.split(".").includes(deviceId);
 }
 
+/** What an element writes that can name a device: its bindings, and a
+ *  matrix's row routes. The panel runs a row's route instead of the element's
+ *  `do.route` for that row, so it is a `do` binding kept in `matrix_config`:
+ *  every row's is read, as written. Mirrors `_row_routes_reference_device` in
+ *  core/device_references.py. */
+function namingParts(el: UIElement): unknown[] {
+  if (el.type !== "matrix") return [el.bindings];
+  const config = (el as unknown as Record<string, unknown>).matrix_config;
+  const routes = resolveMatrixAxis(config, "destinations").filter((row) => Array.isArray(row.route));
+  return [el.bindings, ...routes.map((row) => row.route)];
+}
+
 export function findDeviceReferences(project: ProjectConfig, deviceId: string): string[] {
   const refs: string[] = [];
 
@@ -136,10 +149,11 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
   }
 
   // UI element bindings — show state keys and do-action device/group targets,
-  // matched with anchored keys instead of a stringified substring test.
+  // matched with anchored keys instead of a stringified substring test — and
+  // a matrix's row routes.
   for (const page of project.ui?.pages ?? []) {
     for (const el of page.elements) {
-      if (treeReferencesDevice(el.bindings, deviceId, project)) {
+      if (treeReferencesDevice(namingParts(el), deviceId, project)) {
         refs.push(`UI page "${page.name}" element "${el.label || el.id}"`);
       }
     }
@@ -148,7 +162,7 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
   // Master elements carry their own bindings and are repeated across pages, so
   // one of them naming the device binds it on every page it appears on.
   for (const master of project.ui?.master_elements ?? []) {
-    if (treeReferencesDevice(master.bindings, deviceId, project)) {
+    if (treeReferencesDevice(namingParts(master), deviceId, project)) {
       refs.push(`UI master element "${master.label || master.id}"`);
     }
   }

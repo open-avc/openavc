@@ -9,16 +9,28 @@
  * binding card's badges, the Builder's Validate, page delete and the command
  * check all read these, so a new action, or a new spelling of one, is a row
  * here. So is a new place an action can sit (`NESTED_ACTION_FIELDS`, and a
- * matrix row's own route, `rowRoutes`), which the page review walks too.
+ * matrix row's own route, `rowRoutes`).
+ *
+ * Where a control holds actions, as the press itself walks them, is
+ * `actionSlots` (and `actionsInPlace`, the order a reader lists them in): the
+ * server's walk (`action_slots` in core/ui_events.py), over its generated
+ * table. The page review reads it.
  *
  * Nothing here knows about geometry, the page review or the canvas: it reads
- * the project's types, the matrix model, the page rules' page types and the
- * panel's navigation sentinels only.
+ * the project's types, the matrix model, the press settings, the page rules'
+ * page types and the panel's generated tables only.
  */
 import type { MacroStep, ProjectConfig, UIElement } from "../../api/types";
-import { NAVIGATION_SENTINELS } from "../../api/uiBindingReach.gen";
+import {
+  DESTINATION_ROUTE,
+  DISPATCHED_INTERACTIONS,
+  NAVIGATION_SENTINELS,
+  PRESS_HELD_ACTIONS,
+  VALUE_MAP_ENTRIES,
+} from "../../api/uiBindingReach.gen";
+import { settingsFirst } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isSubpage } from "../shared/pageType";
-import { resolveMatrixAxis, type MatrixEntry } from "./matrixModel";
+import { matrixDestinationPlace, resolveMatrixAxis, type MatrixEntry } from "./matrixModel";
 
 /** The `do.<interaction>` keys that hold action lists. Authored as arrays of
  *  action objects; legacy projects may carry a single object. Matrix sends one
@@ -32,7 +44,8 @@ export const ACTION_SLOTS = [
 /** The fields inside an action that hold another action: a toggle's off
  *  action and a long press's action, both carried by the first press action.
  *  The panel runs each in its turn, so every reader of a control's actions
- *  looks inside them. Mirrors `_NESTED_ACTION_FIELDS` in page_review.py. */
+ *  looks inside them. The fields of `PRESS_HELD_ACTIONS` (core/ui_events.py),
+ *  which `actionSlots` reads from the generated table. */
 export const NESTED_ACTION_FIELDS = ["off_action", "hold_action"] as const;
 
 /** The actions this action carries under `NESTED_ACTION_FIELDS`, in that order. */
@@ -43,6 +56,139 @@ export function nestedActions(a: Record<string, unknown>): [(typeof NESTED_ACTIO
       ? [[field, nested as Record<string, unknown>] as [(typeof NESTED_ACTION_FIELDS)[number], Record<string, unknown>]]
       : [];
   });
+}
+
+// --- Where a control holds actions, as the press walks them ------------------
+
+/** One place on a control that holds actions. Mirrors `ActionSlot` in
+ *  core/ui_events.py: `kind` is "do" for a `do.<interaction>` list, else the
+ *  field the slot is written in; `interaction` runs it; `entries` are what it
+ *  holds with their places (a press list's first entry that holds the press's
+ *  settings alone is not one); a slot inside an action names that action's
+ *  slot and place in `heldBy`, a destination's route its `destination`, a
+ *  value_map's entry the value it is for in `key`. */
+export interface ActionSlot {
+  kind: string;
+  interaction: string;
+  entries: [number, unknown][];
+  heldBy?: [ActionSlot, number];
+  destination?: MatrixEntry;
+  key?: string;
+}
+
+/** Whether the server reads `value` as written: not null, false, 0 or empty
+ *  text, and not an empty list or object. */
+function written(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  if (value && typeof value === "object") return Object.keys(value).length > 0;
+  return !!value;
+}
+
+function isAction(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** A slot holding a list of actions, or one action written alone. */
+function listedSlot(kind: string, interaction: string, value: unknown, more: Partial<ActionSlot> = {}): ActionSlot {
+  const entries: unknown[] = Array.isArray(value) ? value : [value];
+  const places = entries.map((entry, place) => [place, entry] as [number, unknown]);
+  return { kind, interaction, entries: settingsFirst(interaction, entries) ? places.slice(1) : places, ...more };
+}
+
+/** The press action's held actions a run can reach: each read from the first
+ *  press action with the field, when the control has no list of its own for it. */
+function heldSlots(doMap: Record<string, unknown>, slots: ActionSlot[]): ActionSlot[] {
+  const press = doMap.press;
+  const entries: unknown[] = Array.isArray(press) ? press : [press];
+  const holder = slots.find((s) => s.kind === "do" && s.interaction === "press");
+  if (!holder) return [];
+  return Object.entries(PRESS_HELD_ACTIONS).flatMap(([field, interaction]) => {
+    const place = entries.findIndex((e) => isAction(e) && Object.prototype.hasOwnProperty.call(e, field));
+    // The control's own list for the interaction stands in front of it.
+    if (place < 0) return [];
+    if (written(doMap[interaction])) return [];
+    const held = (entries[place] as Record<string, unknown>)[field];
+    return [{ kind: field, interaction, entries: [[0, held]], heldBy: [holder, place] } as ActionSlot];
+  });
+}
+
+/** Each matrix destination's own route a route can reach: one on the first
+ *  row its value routes to. */
+function destinationSlots(el: UIElement): ActionSlot[] {
+  if (el.type !== "matrix") return [];
+  const rows = resolveMatrixAxis((el as unknown as Record<string, unknown>).matrix_config, "destinations");
+  return rows.flatMap((row, place) =>
+    Array.isArray(row[DESTINATION_ROUTE]) && matrixDestinationPlace(rows, row.value) === place
+      ? [listedSlot(DESTINATION_ROUTE, "route", row[DESTINATION_ROUTE], { destination: row })]
+      : [],
+  );
+}
+
+/** The map a value_map action holds its entries in, or null. */
+function valueMapEntries(action: unknown): Record<string, unknown> | null {
+  if (!isAction(action) || action.action !== "value_map") return null;
+  const mapped = action[VALUE_MAP_ENTRIES];
+  return isAction(mapped) ? mapped : null;
+}
+
+/** The entries of each value_map action `slot` holds, by value as text. */
+function mapSlots(slot: ActionSlot): ActionSlot[] {
+  return slot.entries.flatMap(([place, action]) => {
+    const mapped = valueMapEntries(action);
+    if (!mapped) return [];
+    return Object.keys(mapped).sort().map((key) => (
+      { kind: VALUE_MAP_ENTRIES, interaction: slot.interaction, entries: [[0, mapped[key]]], heldBy: [slot, place], key } as ActionSlot
+    ));
+  });
+}
+
+/**
+ * The places `el` holds actions, each with what runs it: the `do` lists in
+ * `DISPATCHED_INTERACTIONS` order, then the press action's held actions, then
+ * each matrix destination's own route, then every value_map's entries,
+ * wherever the value_map sits. Only a place a run can reach is one. Mirrors
+ * `action_slots` in core/ui_events.py, which the press itself runs.
+ */
+export function actionSlots(el: UIElement): ActionSlot[] {
+  const bindings = (el as unknown as Record<string, unknown>).bindings;
+  const doValue = isAction(bindings) ? bindings.do : undefined;
+  const doMap = isAction(doValue) ? doValue : {};
+  const slots = DISPATCHED_INTERACTIONS.filter((name) => written(doMap[name])).map((name) => listedSlot("do", name, doMap[name]));
+  slots.push(...heldSlots(doMap, slots), ...destinationSlots(el));
+  // Grows as it goes: a value_map inside a value_map's entry.
+  for (let i = 0; i < slots.length; i++) slots.push(...mapSlots(slots[i]));
+  return slots;
+}
+
+/**
+ * Every action `actionSlots` hands out, with its slot and its place there, in
+ * the order a reader lists them: the slots no other holds, and after each
+ * action the slots it holds, the same way down. Mirrors `actions_in_place` in
+ * core/ui_events.py.
+ */
+export function actionsInPlace(el: UIElement): [ActionSlot, number, Record<string, unknown>][] {
+  const slots = actionSlots(el);
+  const held = new Map<ActionSlot, Map<number, ActionSlot[]>>();
+  for (const slot of slots) {
+    if (!slot.heldBy) continue;
+    const [holder, place] = slot.heldBy;
+    const byPlace = held.get(holder) ?? new Map<number, ActionSlot[]>();
+    byPlace.set(place, [...(byPlace.get(place) ?? []), slot]);
+    held.set(holder, byPlace);
+  }
+  const inPlace = (slot: ActionSlot): [ActionSlot, number, Record<string, unknown>][] => {
+    const entries = new Map(slot.entries);
+    const inner = held.get(slot) ?? new Map<number, ActionSlot[]>();
+    const places = [...new Set([...entries.keys(), ...inner.keys()])].sort((a, b) => a - b);
+    return places.flatMap((place) => {
+      const entry = entries.get(place);
+      return [
+        ...(isAction(entry) ? [[slot, place, entry] as [ActionSlot, number, Record<string, unknown>]] : []),
+        ...(inner.get(place) ?? []).flatMap(inPlace),
+      ];
+    });
+  };
+  return slots.filter((slot) => !slot.heldBy).flatMap(inPlace);
 }
 
 /** Each matrix row that carries its own route, with that route's actions. The

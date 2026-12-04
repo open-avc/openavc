@@ -6,11 +6,13 @@ camera preset a tap whatever its action names, and a toggle's verdict -- `ui.tog
 compared apart from case, else `ui.press`. The server never sees that choice,
 only the frame, so anything that checks a toggle without pressing it (the
 AI's simulated press, a panel verification) asks `press_mode` and
-`resolve_press` in `core/ui_events.py`, a copy of those few lines.
+`resolve_press` in `core/press_rule.py`, a copy of those few lines.
 
 Executed rather than read: Node runs the panel's own `pressOf` and
 `frameAtPress` over one corpus, and the answers are compared with the
-server's over the same corpus.
+server's over the same corpus. So are the frames a press of each shape can
+send at all, at the press and at the release (`sendAtRelease`), with the
+server's `panel_sends`, which says what a press on a panel can run.
 
 Both ask the platform's one comparison (`core/condition_eval.py` on the
 server, its copy `modules/compare.js` on the panel), so they reach the same
@@ -36,7 +38,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from openavc.core.ui_events import TAP_ONLY_TYPES, press_mode, resolve_press
+from openavc.core.press_rule import TAP_ONLY_TYPES, panel_sends, press_mode, resolve_press
 from tests import gates
 
 PANEL_MODULES = Path(__file__).resolve().parents[1] / "openavc" / "web" / "panel" / "modules"
@@ -52,6 +54,8 @@ SHAPES = [
     [{**_MACRO, "mode": "toggle"}], [{**_MACRO, "mode": "toggle", "toggle_key": ""}],
     [{**_MACRO, "mode": "toggle", "toggle_key": "var.t", "toggle_value": "on"}],
     {**_MACRO, "mode": "toggle", "toggle_key": "var.t", "toggle_value": "on"},
+    [{**_MACRO, "mode": "toggle", "toggle_key": "var.t"}],
+    [{**_MACRO, "mode": "toggle", "toggle_key": "var.t", "toggle_value": None}],
     [{**_MACRO, "mode": "tap"}, {**_MACRO, "mode": "toggle", "toggle_key": "var.t"}],
 ]
 
@@ -83,9 +87,21 @@ const press = await import(process.argv[1]);
 const { Availability } = await import(process.argv[2]);
 const { readFileSync } = await import('node:fs');
 const corpus = JSON.parse(readFileSync(0, 'utf8'));
-const out = { modes: [], toggles: [], away: [] };
+const out = { modes: [], frames: [], toggles: [], away: [] };
 for (const { type, bindings } of corpus.shapes) {
-    out.modes.push(press.pressOf({ type, bindings: { do: { press: bindings } } }).mode);
+    const p = press.pressOf({ type, bindings: { do: { press: bindings } } });
+    out.modes.push(p.mode);
+    // Every frame a press of it can send: at the press, whatever its key
+    // reads, and at a release let go at once and held for long.
+    const sent = new Set();
+    for (const reading of corpus.readings) {
+        const type = press.frameAtPress(p, () => reading);
+        if (type) sent.add(type);
+    }
+    for (const heldMs of [0, 1e9]) {
+        press.sendAtRelease(p, { id: 'x' }, heldMs, { send: (f) => sent.add(f.type), endHold: () => {} });
+    }
+    out.frames.push([...sent].sort());
 }
 for (const { type, action, state } of corpus.toggles) {
     const p = press.pressOf({ type, bindings: { do: { press: [action] } } });
@@ -134,6 +150,7 @@ def panel_answers() -> dict:
         gates.skip_or_fail(gates.NODE, "node not installed")
     corpus = json.dumps({
         "shapes": [{"type": kind, "bindings": shape} for kind, shape in SHAPED],
+        "readings": [r for r in READINGS if r is not _MISSING],
         "toggles": [{"type": k, "action": _toggle_action(v), "state": _state(r)} for k, v, r in TOGGLES],
         "away": [{"action": _away_action(k), "state": _away_state(k, w), "wakes": list(wakes)} for k, w, wakes in AWAY],
     })
@@ -161,6 +178,23 @@ class _State:
 def test_the_panel_reads_a_press_mode_the_way_the_server_does(panel_answers: dict) -> None:
     for (kind, shape), got in zip(SHAPED, panel_answers["modes"], strict=True):
         assert got == press_mode(_element(shape, kind))[0], (kind, shape)
+
+
+#: The interactions a press itself sends, as their frames.
+PRESS_FRAMES = ("press", "release", "hold", "toggle_off")
+
+
+def test_a_press_sends_only_what_the_server_says_a_panel_sends(panel_answers: dict) -> None:
+    for (kind, shape), got in zip(SHAPED, panel_answers["frames"], strict=True):
+        sends = sorted(f"ui.{i}" for i in PRESS_FRAMES if panel_sends(_element(shape, kind), i))
+        assert got == sends, (kind, shape)
+
+
+def test_the_corpus_sends_every_press_frame_and_leaves_each_out(panel_answers: dict) -> None:
+    """Each frame is sent by some shape and not by another, so neither half of the rule goes unread."""
+    for frame in (f"ui.{i}" for i in PRESS_FRAMES if i != "release"):
+        sent = [frame in frames for frames in panel_answers["frames"]]
+        assert any(sent) and not all(sent), frame
 
 
 def test_the_panel_decides_a_toggle_the_way_the_server_does(panel_answers: dict) -> None:

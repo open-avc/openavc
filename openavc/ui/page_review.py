@@ -57,7 +57,13 @@ from typing import Any
 from openavc.core.condition_eval import SURFACE, block_parts, eval_operator
 from openavc.core.event_bus import check_project_emit
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS
-from openavc.core.ui_events import DISPATCHED_ACTIONS
+from openavc.core.ui_events import (
+    DESTINATION_ROUTE,
+    DISPATCHED_ACTIONS,
+    VALUE_MAP_ENTRIES,
+    ActionSlot,
+    actions_in_place,
+)
 from openavc.core.value_resolver import referenced_key
 from openavc.drivers.usable_number import is_number_value
 from openavc.ui.control_minimums import (
@@ -86,7 +92,6 @@ from openavc.ui.page_geometry import (
     resolved_placements,
 )
 from openavc.ui.page_rules import master_draws_on
-from openavc.ui.press_settings import settings_first
 from openavc.ui.review_finding import Finding
 from openavc.ui.review_icons import unknown_icon_findings
 
@@ -2371,105 +2376,36 @@ def _keyless_slot_findings(shown: _Shown) -> list[Finding]:
 #: a new step or a new action moves it without anyone remembering to.
 MACRO_ONLY_ACTIONS = frozenset(BUILTIN_STEP_ACTIONS) - DISPATCHED_ACTIONS
 
-#: Fields inside an action that hold another action. Both are on the FIRST
-#: press action by convention (project format: `mode`), and both are dispatched
-#: through the same chain, so a broken one is exactly as silent.
-_NESTED_ACTION_FIELDS = ("off_action", "hold_action")
 
-
-def _walk_action(path: str, action: Any) -> list[tuple[str, Mapping[str, Any]]]:
-    """One action and everything nested inside it, each with its own path."""
-    if not isinstance(action, Mapping):
-        return []
-    found = [(path, action)]
-    for field in _NESTED_ACTION_FIELDS:
-        found.extend(_walk_action(f"{path}.{field}", action.get(field)))
-    if action.get("action") == "value_map":
-        mapped = action.get("map")
-        if isinstance(mapped, Mapping):
-            # Sorted, not in authored order: the Builder's mirror reads the same
-            # object out of JSON, and JavaScript hoists integer-like keys to the
-            # front of an object regardless of how they were written. A select
-            # mapping "1" and "2" to two commands would otherwise report its two
-            # findings in a different order on each side, and the parity suite
-            # compares them in order.
-            for value in sorted(mapped, key=str):
-                found.extend(_walk_action(f"{path}.map.{value}", mapped[value]))
-    return found
-
-
-def _action_entries(
-    do: Mapping[str, Any],
-) -> list[tuple[str, Mapping[str, Any]]]:
-    """Every action dict under ``do``, with the path a reader can go and edit.
-
-    Walks what the runtime walks: an interaction's list (or the single dict it
-    accepts as a one-element list), the off_action / hold_action a press mode
-    hangs off its first action, and the per-option actions a ``value_map``
-    routes to. A nested one is not a lesser case -- an off_action is the half of
-    a toggle that turns the room OFF.
-
-    A press's first entry that holds the press's settings alone
-    (``press_settings.settings_first``) is no action: the runtime runs what it
-    holds and not the entry, so only what it holds is handed out.
-    """
-    found: list[tuple[str, Mapping[str, Any]]] = []
-    for interaction, binding in do.items():
-        found.extend(_interaction_entries(interaction, binding))
-    return found
-
-
-def _interaction_entries(interaction: str, binding: Any) -> list[tuple[str, Mapping[str, Any]]]:
-    """One interaction's share of ``_action_entries``."""
-    entries = binding if isinstance(binding, list) else [binding]
-    walked = [_walk_action(f"do.{interaction}", entry) for entry in entries]
-    if settings_first(interaction, entries):
-        walked[0] = walked[0][1:]
-    return [action for of_entry in walked for action in of_entry]
-
-
-def _destination_route_entries(
-    element: Mapping[str, Any],
-) -> list[tuple[str, Mapping[str, Any]]]:
-    """The same walk over a matrix row that overrides the element's do.route.
-
-    A destination can carry its own action list, and the runtime runs it
-    INSTEAD of ``do.route`` for that row (``ui_events.slot_run_by``) --
-    which is how one matrix covers a frame's eight outputs plus a "Stream"
-    destination that starts an encoder. It is a do binding living somewhere
-    else, so it goes silent in exactly the same way, and it is hand-authored
-    more often than the element's own default is.
-    """
-    if str(element.get("type", "")) != "matrix":
-        return []
-    config = element.get("matrix_config")
-    if not isinstance(config, Mapping):
-        return []
-    found: list[tuple[str, Mapping[str, Any]]] = []
-    for entry in resolve_axis(config, "destinations"):
-        route = entry.get("route")
-        if not isinstance(route, list):
-            continue
-        named = _entry_name(entry)
-        for action in route:
-            found.extend(
-                _walk_action(f"do.route for '{named}'", action)
-            )
-    return found
+def _slot_path(slot: ActionSlot) -> str:
+    """Where a slot of ``ui_events.action_slots`` is, as a reader goes and
+    edits it: ``do.press``, the Off action the press holds as
+    ``do.press.off_action``, a matrix row's own route as
+    ``do.route for 'Hall'``, a value_map's entry as ``do.change.map.hdmi``."""
+    if slot.kind == "do":
+        return f"do.{slot.interaction}"
+    if slot.kind == DESTINATION_ROUTE:
+        return f"do.route for '{_entry_name(slot.destination or {})}'"
+    holder = _slot_path(slot.held_by[0]) if slot.held_by else "do"
+    if slot.kind == VALUE_MAP_ENTRIES:
+        return f"{holder}.map.{slot.key}"
+    return f"{holder}.{slot.kind}"
 
 
 def _element_actions(element: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
     """Every action this element can run, each with the path a reader can go and edit.
 
-    Its own ``do`` first, then each matrix row's override of ``do.route``: the
-    two places a control keeps actions. ``do_action_findings`` judges them and
-    ``do_action_dicts`` hands them out, so a new place an action lives is added
-    here once for both. The Builder's twin is ``elementActions``.
+    The places are the press's own (``ui_events.action_slots``): each ``do``
+    list the server runs, the Off and Long Press actions a press action holds,
+    each matrix row's own route, and a value_map's entries, in the order
+    ``ui_events.actions_in_place`` lists them. An action written where nothing
+    runs it (an Off action on a release, a second press action's Long Press)
+    is not one. A press list's first entry that holds the press's settings
+    alone is no action either, though what it holds is.
+    ``do_action_findings`` judges them and ``do_action_dicts`` hands them out.
+    The Builder's twin is ``elementActions``.
     """
-    bindings = element.get("bindings")
-    do = bindings.get("do") if isinstance(bindings, Mapping) else None
-    entries = _action_entries(do) if isinstance(do, Mapping) else []
-    return entries + _destination_route_entries(element)
+    return [(_slot_path(slot), action) for slot, _place, action in actions_in_place(element)]
 
 
 def do_action_dicts(element: Mapping[str, Any]) -> list[Mapping[str, Any]]:
