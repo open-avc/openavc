@@ -220,8 +220,10 @@ _GENERIC = {"id": "acme_generic", "name": "Acme Generic", "transport": "tcp",
 @pytest.mark.parametrize("config", [None, {}, {"commands": {}, "responses": [], "state_variables": []},
                                     {"delimiter": "\n"}])
 def test_a_config_with_no_protocol_leaves_the_definition_as_it_is(config):
-    merged, had = _merge_inline_protocol(_GENERIC, config)
-    assert merged is _GENERIC and had is False
+    own = _merge_inline_protocol(_GENERIC, config)
+    assert own.definition is _GENERIC and own.inline is False and own.authored == frozenset()
+    sim = YAMLAutoSimulator("g1", config, driver_def=_GENERIC)
+    assert sim._inline_protocol is False and sim._driver_def == _GENERIC
 
 
 def test_the_inline_protocol_merges_over_the_file_in_its_order():
@@ -237,8 +239,10 @@ def test_the_inline_protocol_merges_over_the_file_in_its_order():
         ],
         "state_variables": {"power": {"type": "enum", "values": ["ON", "OFF"]}, "spare": "integer"},
     }
-    merged, had = _merge_inline_protocol(_GENERIC, config)
-    assert had is True and merged is not _GENERIC
+    own = _merge_inline_protocol(_GENERIC, config)
+    merged = own.definition
+    assert merged is not _GENERIC
+    assert own.authored == {"pwr"} and own.inline is True
     # The device's line ending stays in its config, where the simulator reads
     # it as the driver does (drivers/line_ending.py), under the file's.
     assert "delimiter" not in merged
@@ -248,28 +252,44 @@ def test_the_inline_protocol_merges_over_the_file_in_its_order():
     # ending is the device's delimiter.
     assert merged["commands"]["pwr"]["send"] == "PWR {value} Z{zone}\n"
     assert merged["commands"]["pwr"]["params"] == {"value": {"type": "string"}}
-    assert merged["responses"][0] == {"match": "FILE", "set": {"power": "file"}}
-    assert [sorted(r) for r in merged["responses"][1:]] == [
-        ["match", "set"], ["json", "set"], ["match", "set"]]
-    assert merged["responses"][1]["set"] == {"power": "$1"}
-    assert merged["responses"][2] == {"json": True, "set": {"level": {"key": "data.level", "type": "integer"}}}
-    assert merged["responses"][3]["match"] == "BUSY"
+    # The device's rules after the file's, as the driver holds them: a rule
+    # with no pattern is kept, and read by neither (the driver's compile
+    # skips it, and the simulator's table for it answers nothing).
+    assert merged["responses"] == [
+        {"match": "FILE", "set": {"power": "file"}},
+        {"match": r"PWR (\w+)", "mappings": [{"group": 1, "state": "power", "type": "string"}]},
+        {"json": True, "set": {"level": {"key": "data.level", "type": "integer"}}},
+        {"match": "BUSY", "mappings": [{"state": "busy", "value": "yes", "type": "string"}]},
+        {"mappings": [{"state": "nothing", "value": 1}]},
+    ]
     assert list(merged["state_variables"]) == MERGED_VARS
     assert merged["state_variables"]["power"]["type"] == "enum"
     assert _GENERIC["commands"]["pwr"] == {"send": "OLD"}
 
 
 def test_a_delimiter_that_is_not_text_is_not_merged():
-    merged, had = _merge_inline_protocol(_GENERIC, {"delimiter": 13, "commands": {"a": {"send": "A"}}})
-    assert had is True and "delimiter" not in merged
+    own = _merge_inline_protocol(_GENERIC, {"delimiter": 13, "commands": {"a": {"send": "A"}}})
+    assert own.inline is True and "delimiter" not in own.definition
 
 
 def test_only_state_variables_still_count_as_an_inline_protocol():
-    merged, had = _merge_inline_protocol(
+    own = _merge_inline_protocol(
         _GENERIC, {"state_variables": {"level": "integer"}})
-    assert had is True
-    assert list(merged["state_variables"]) == ["power", "level"]
-    assert merged["responses"] == _GENERIC["responses"]
+    assert own.inline is True
+    assert list(own.definition["state_variables"]) == ["power", "level"]
+    assert own.definition["responses"] == _GENERIC["responses"]
+
+
+def test_ir_codes_alone_are_merged_and_leave_the_device_out_of_inline_mode():
+    # IR codes go out through the device's bridge, never its own link, so
+    # the simulator holds them as the driver does and answers nothing new.
+    config = {"ir_codes": {"power": {"pronto": "0000 006D 0001", "repeat": 2}}}
+    own = _merge_inline_protocol(_GENERIC, config)
+    assert own.inline is False and own.authored == frozenset()
+    assert own.definition["commands"]["power"]["ir"] == {"pronto": "0000 006D 0001", "repeat": 2}
+    sim = YAMLAutoSimulator("g1", config, driver_def=_GENERIC)
+    assert sim._inline_protocol is False and sim._push_state is False
+    assert [h.name for h in sim._command_handlers] == ["keep", "pwr"]
 
 
 # ── The inline protocol: response patterns answered as commands ──

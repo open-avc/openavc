@@ -92,7 +92,6 @@ from openavc.simulator.http_request_line import (
 )
 from openavc.simulator.http_simulator import HTTPServerMixin
 from openavc.simulator.inline_device import (
-    authored_names,
     json_body,
     json_fields,
     json_polls,
@@ -233,10 +232,9 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         # A Generic device's inline protocol is merged first: it is the
         # definition every stage reads (inline_device.py).
         # A null top-level section is read as absent, as the driver reads it.
-        driver_def, self._inline_protocol = _merge_inline_protocol(
+        driver_def, self._inline_protocol, self._authored_commands = _merge_inline_protocol(
             without_null_sections(driver_def), config
         )
-        self._authored_commands = authored_names(config)
         # What set_state holds a number to, before anything is written.
         self.declare_driver_state(
             driver_def.get("state_variables"), driver_def.get("child_entity_types"),

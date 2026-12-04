@@ -19,7 +19,7 @@ from openavc.drivers.driver_loader import validate_driver_definition
 from openavc.drivers.send_framing import framed_commands, framed_send
 from openavc.simulator import send_coverage
 from openavc.simulator.driver_sends import command_sample, effective_config
-from openavc.simulator.inline_device import authored_names, merge_inline_protocol
+from openavc.simulator.inline_device import merge_inline_protocol
 from openavc.transport.binary_helpers import encode_escape_sequences
 
 # Invented text-protocol receiver: a constant "!1" packet header and a "\r"
@@ -277,9 +277,9 @@ def test_a_device_command_is_framed_once_the_same_way_by_the_driver_and_the_simu
     device = {**config, "commands": {"go": command}}
     driver = _make_driver(definition, {"host": "127.0.0.1", "port": 60128, **device})
     assert driver._definition["commands"]["go"]["send"] == framed
-    merged, _ = merge_inline_protocol(definition, device)
-    assert merged["commands"]["go"]["send"] == framed
-    assert authored_names(device) == {"go"}
+    own = merge_inline_protocol(definition, device)
+    assert own.definition["commands"]["go"]["send"] == framed
+    assert own.authored == {"go"}
 
 
 def test_a_device_command_with_no_send_is_kept_as_it_is():

@@ -899,15 +899,15 @@ def test_the_inline_protocol_gets_its_own_driver_info() -> None:
     assert "device.dev1.temp" in drv.state.snapshot()
 
 
-def test_inline_state_variables_layer_file_then_derived_then_config() -> None:
+def test_inline_state_variables_are_the_files_then_the_undeclared_derived_then_the_configs() -> None:
     drv = _driver(LINE_UNIT, Capture(),
                   responses=[{"match": r"^MODE=(\w+)$", "mappings": [{"group": 1, "state": "mode", "type": "string"}]},
                              {"match": r"^LEVEL=(\d+)$", "mappings": [{"group": 1, "state": "level", "type": "integer"}]}],
                   state_variables={"level": {"type": "integer", "label": "Config Level"}})
     vars_ = drv._definition["state_variables"]
     assert vars_["level"] == {"type": "integer", "label": "Config Level"}
-    # A file variable a rule writes is replaced by the derived default (filed).
-    assert vars_["mode"] == {"type": "string"}
+    # A file variable a device rule writes keeps the file's declaration.
+    assert vars_["mode"] == {"type": "string", "label": "Mode"}
     assert vars_["standby"] == {"type": "boolean", "label": "Standby"}
     assert drv._definition["responses"][0] == LINE_UNIT["responses"][0]
     assert len(drv._definition["responses"]) == 3

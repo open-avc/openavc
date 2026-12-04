@@ -160,8 +160,8 @@ def test_mappings_to_set_literal_and_capture():
 
 
 def test_merge_returns_false_when_no_inline_keys():
-    merged, had = _merge_inline_protocol(GENERIC_DEF, {"host": "1.2.3.4"})
-    assert had is False
+    merged, had, authored = _merge_inline_protocol(GENERIC_DEF, {"host": "1.2.3.4"})
+    assert had is False and authored == frozenset()
     assert merged is GENERIC_DEF
 
 

@@ -2,19 +2,23 @@
 replies, state variables and IR codes the device authored in its project
 config, merged into a per-instance definition and ``DRIVER_INFO``.
 
-The rules worth knowing before changing anything here:
+``own_protocol`` is THE merge: the running driver (``InlineMerge``, below)
+and the generated simulator (``simulator/inline_device.py``) both ask it,
+so a device's protocol is the same wherever it is read. The rules worth
+knowing before changing anything here:
 
 * **Config extends and overrides the file.** Commands merge by name, the
   device's winning over the file's and an IR code over a command of the
   same name; replies go after the file's, so a file driver's own rules
   still match first; poll lines the device flagged go after the file's
   queries.
-* **State variables layer three ways**: the file's, then those derived from
-  the reply rules, then the device's explicit ones. The derived set is taken
-  from the file's rules and the device's together, so it replaces a file
-  variable a file rule writes, its label and values with it; the
-  simulator's own merge (``merge_inline_protocol`` in
-  ``simulator/inline_device.py``) derives from the device's rules only.
+* **A declared state variable keeps its declaration.** The variables are
+  the file's, then one the device's own reply rules write that neither the
+  file nor the device declares (a bare ``{type}``, so it is seeded before
+  the first reply), then the device's explicit ones, which win by name. A
+  reply rule never replaces a declaration, so a label, an enum's values and
+  the type a reply is stored as survive the device adding a protocol of its
+  own; a variable only the file's rules write is left as the file leaves it.
 * **A device whose config holds none of the four shares the class
   definition**, untouched. A driver's shipped ``default_config.ir_codes``
   are layered into every device's config, so each device of such a driver
@@ -26,14 +30,15 @@ The rules worth knowing before changing anything here:
   device's own appear on the device card before the first reply.
 * **The device's commands are framed once, here**, as ``send_framing``
   frames a command the device authored (``framed_commands``), and their
-  names are kept (``_inline_command_names``, which ``send_framing`` reads)
-  so a send does not frame them again. Their
+  names are kept (``OwnProtocol.authored``; the driver's
+  ``_inline_command_names``, which ``send_framing`` reads) so a send does
+  not frame them again. Their
   ``{placeholder}`` tokens become declared params so the Send Command card
   prompts for them; a token naming a config field is left to the config.
-* **What a device declares is worked out by one function** (``own_commands``),
-  which the running driver's merge calls and ``declared_commands`` calls for
-  a project's device with no driver running, so the save and the send judge
-  a command on the same declaration (``drivers/secret_params``).
+* **What a device's commands declare is worked out by one function**
+  (``own_commands``), which the merge calls, and so ``declared_commands``
+  for a project's device with no driver running, so the save and the send
+  judge a command on the same declaration (``drivers/secret_params``).
 * **The IR codes** are the driver's shipped ``default_config.ir_codes``
   overlaid with the device's own (already layered into the config); each
   becomes a command sent through the bound bridge (``side_sends``).
@@ -47,7 +52,8 @@ The parsers are ``inline_protocol``'s, shared with the simulator.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable, Mapping
+from typing import Any, NamedTuple
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.inline_protocol import (
@@ -63,7 +69,7 @@ from openavc.drivers.yaml_driver_info import build_commands_meta
 
 
 def own_commands(
-    definition: dict[str, Any], config: dict[str, Any],
+    definition: Mapping[str, Any], config: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The commands a device's ``config`` authors over its driver: its own
     commands, framed once (``send_framing.framed_commands``) and given a
@@ -78,11 +84,70 @@ def own_commands(
     return commands, normalize_ir_codes(config.get("ir_codes"))
 
 
+class OwnProtocol(NamedTuple):
+    """A device's own protocol merged over its driver's file: the merged
+    ``definition`` (a new mapping, the file's left as it was), the names of
+    the commands the device authored (``authored``), already framed, so a
+    send does not frame them again, and whether all it authors is IR codes
+    (``ir_only``), which go out through its bridge, never its own link."""
+
+    definition: dict[str, Any]
+    authored: frozenset[str]
+    ir_only: bool
+
+
+def own_protocol(definition: Mapping[str, Any], config: Mapping[str, Any]) -> OwnProtocol | None:
+    """THE merge of the protocol a device's ``config`` authors over its
+    driver's ``definition`` (the module's rules), or None when it authors
+    none of the four. ``config`` is the device's settings as its driver is
+    handed them: the driver's ``default_config`` under the device's own."""
+    commands, ir_commands = own_commands(definition, config)
+    responses = normalize_config_responses(config.get("responses"))
+    state_vars = normalize_config_state_vars(config.get("state_variables"))
+    if not any((commands, responses, state_vars, ir_commands)):
+        return None
+    merged = dict(definition)
+    merged["commands"] = {**(definition.get("commands") or {}), **commands, **ir_commands}
+    merged["responses"] = list(definition.get("responses") or []) + responses
+    _add_poll_queries(merged, _inline_poll_queries(commands))
+    merged["state_variables"] = _layered_state_variables(
+        definition.get("state_variables") or {}, responses, state_vars,
+    )
+    ir_only = not any((commands, responses, state_vars))
+    return OwnProtocol(merged, frozenset(commands), ir_only)
+
+
+def _add_poll_queries(merged: dict[str, Any], poll_queries: list[str]) -> None:
+    """The device's poll lines after the file's queries, in ``merged`` (a
+    copy of the file's definition); its polling left as it was for none."""
+    if not poll_queries:
+        return
+    file_polling = merged.get("polling") or {}
+    merged["polling"] = {
+        **file_polling,
+        "queries": list(file_polling.get("queries", [])) + poll_queries,
+    }
+
+
+def _layered_state_variables(
+    file_vars: Mapping[str, Any], responses: list[dict[str, Any]], own_vars: dict[str, Any],
+) -> dict[str, Any]:
+    """The file's variables, then each one the device's own reply rules
+    (``responses``) write that neither declares, then the device's own,
+    which win by name: a reply rule never replaces a declaration."""
+    derived = derive_state_vars_from_responses(responses)
+    undeclared = {
+        name: var for name, var in derived.items()
+        if name not in file_vars and name not in own_vars
+    }
+    return {**file_vars, **undeclared, **own_vars}
+
+
 def declared_commands(driver_class: Any, config: dict[str, Any]) -> dict[str, Any]:
     """The ``commands`` of ``DRIVER_INFO`` a device of ``driver_class`` with
     ``config`` declares, worked out with no driver running: the class's, with
     a YAML driver's device commands and IR codes merged over them by name, as
-    ``_merge_config_protocol`` merges them into the running driver. ``config``
+    ``own_protocol`` merges them into the running driver. ``config``
     is the device's settings as its driver is handed them (the driver's
     defaults, the device's config, its connection row), since a placeholder
     naming any of them is not a param. A Python driver's are its class's: it
@@ -101,11 +166,8 @@ def _merges_own_protocol(driver_class: Any) -> bool:
 def _own_over_file(driver_class: Any, config: dict[str, Any]) -> dict[str, Any] | None:
     """The file's commands with the device's own over them, as the running
     driver's ``DRIVER_INFO`` holds them; None when the device authors none."""
-    definition = getattr(driver_class, "_definition", None) or {}
-    own, ir = own_commands(definition, config)
-    if not own and not ir:
-        return None
-    return build_commands_meta({**(definition.get("commands") or {}), **own, **ir})
+    own = own_protocol(getattr(driver_class, "_definition", None) or {}, config)
+    return None if own is None else build_commands_meta(own.definition["commands"])
 
 
 def _inline_poll_queries(commands: dict[str, Any]) -> list[str]:
@@ -135,24 +197,16 @@ class InlineMerge:
 
     def _merge_config_protocol(self) -> None:
         """Merge the device-authored ``commands`` / ``responses`` /
-        ``state_variables`` / ``ir_codes`` over the file definition, into a
-        per-instance ``_definition`` and ``DRIVER_INFO``; a no-op when the
-        device authors none of them."""
-        norm_commands, ir_commands = own_commands(self._definition, self.config)
+        ``state_variables`` / ``ir_codes`` over the file definition
+        (``own_protocol``), into a per-instance ``_definition`` and
+        ``DRIVER_INFO``; a no-op when the device authors none of them."""
+        own = own_protocol(self._definition, self.config)
         # File commands (not in this set) are the ones send_command frames.
-        self._inline_command_names: set[str] = set(norm_commands)
-        norm_responses = normalize_config_responses(self.config.get("responses"))
-        norm_state_vars = normalize_config_state_vars(
-            self.config.get("state_variables")
-        )
-
-        if not any((norm_commands, norm_responses, norm_state_vars, ir_commands)):
+        self._inline_command_names: set[str] = set(own.authored) if own else set()
+        if own is None:
             return
 
-        self._definition = self._merged_definition(
-            {**norm_commands, **ir_commands}, norm_responses, norm_state_vars,
-            _inline_poll_queries(norm_commands),
-        )
+        self._definition = own.definition
         info = dict(self.DRIVER_INFO)
         info["commands"] = build_commands_meta(self._definition["commands"])
         info["state_variables"] = self._definition["state_variables"]
@@ -161,29 +215,3 @@ class InlineMerge:
         # super().__init__() already seeded the file vars; seeding again
         # before the first poll is harmless (same defaults).
         self._init_state_variables()
-
-    def _merged_definition(
-        self,
-        commands: dict[str, Any],
-        responses: list[dict[str, Any]],
-        state_vars: dict[str, Any],
-        poll_queries: list[str],
-    ) -> dict[str, Any]:
-        """The file definition with the device's own protocol over it: a new
-        mapping, the class's left as it was."""
-        merged = dict(self._definition)
-        merged_responses = list(merged.get("responses") or []) + responses
-        if poll_queries:
-            file_polling = merged.get("polling") or {}
-            merged["polling"] = {
-                **file_polling,
-                "queries": list(file_polling.get("queries", [])) + poll_queries,
-            }
-        merged["commands"] = {**(merged.get("commands") or {}), **commands}
-        merged["responses"] = merged_responses
-        merged["state_variables"] = {
-            **(merged.get("state_variables") or {}),
-            **derive_state_vars_from_responses(merged_responses),
-            **state_vars,
-        }
-        return merged

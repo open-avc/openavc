@@ -6,10 +6,10 @@ A Generic device can carry its own ``commands`` / ``responses`` /
 engine runs a config-authored protocol. The helpers here coerce the friendly,
 possibly hand- or AI-authored config shapes into the engine's canonical forms.
 
-Pure and stdlib-only on purpose: both the driver runtime
-(``openavc.drivers.configurable``) and the device simulator
-(``openavc.simulator.yaml_auto``) import these, so they must not pull in the driver
-runtime or transport stack.
+Pure and stdlib-only on purpose: the one merge of a device's own protocol
+(``openavc.drivers.inline_merge.own_protocol``), which the driver runtime and
+the device simulator both ask, reads the config through these, so they must
+not pull in the driver runtime or transport stack.
 
 The seven public names below are that shared surface — ``normalize_config_*``,
 ``derive_command_params``, ``declare_command_params``,
@@ -288,8 +288,9 @@ def derive_state_vars_from_responses(
     """Auto-declare a state variable for every ``state`` a response writes.
 
     So the var seeds an initial value and shows on the device card before the
-    first matching reply arrives. Explicit ``state_variables`` config wins over
-    these derived defaults.
+    first matching reply arrives. The merge (``inline_merge``) keeps only
+    those no declaration names: a variable the file or the device declares
+    keeps its declaration.
     """
     out: dict[str, Any] = {}
     for resp in responses:
