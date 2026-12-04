@@ -2434,7 +2434,7 @@ def _destination_route_entries(
     """The same walk over a matrix row that overrides the element's do.route.
 
     A destination can carry its own action list, and the runtime runs it
-    INSTEAD of ``do.route`` for that row (``ui_events._destination_route``) --
+    INSTEAD of ``do.route`` for that row (``ui_events.slot_run_by``) --
     which is how one matrix covers a frame's eight outputs plus a "Stream"
     destination that starts an encoder. It is a do binding living somewhere
     else, so it goes silent in exactly the same way, and it is hand-authored

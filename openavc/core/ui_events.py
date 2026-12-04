@@ -9,6 +9,10 @@ control drive the state key it reflects.
 Owned by the engine (``engine.ui_events``), which forwards every panel
 event through ``Engine.handle_ui_event``. Reads the live project through
 the engine because a reload replaces it wholesale.
+
+THE rule for where a control holds actions and what runs each is here too:
+``action_slots`` walks them and the dispatch runs what it hands out
+(``slot_run_by``), so a reader that asks it walks what a press can run.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from openavc.core.value_resolver import resolve_ref
 from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
 from openavc.ui.matrix_model import destination_for, resolve_axis
-from openavc.ui.press_settings import action_places, actions_run
+from openavc.ui.press_settings import action_places
 from openavc.ui.reading_offline import reading_offline, reporting_device
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -199,6 +203,23 @@ def _map_slots(slot: ActionSlot) -> list[ActionSlot]:
     ]
 
 
+def slot_run_by(element: Any, interaction: str, output: Any = None) -> ActionSlot | None:
+    """The slot an ``interaction`` on ``element`` runs, or None when it runs
+    nothing: a route to a destination with its own route runs that (the panel
+    sends the destination's value, ``output``); else the control's ``do`` list
+    for the interaction, else the press action's held action for it, which
+    ``action_slots`` hands out only when there is no such list."""
+    slots = action_slots(element)
+    if interaction == "route":
+        live = destination_for(_field(element, "matrix_config"), output)
+        own = next((s for s in slots if s.kind == DESTINATION_ROUTE and s.destination == live), None)
+        if own is not None:
+            return own
+    return next(
+        (s for s in slots if s.interaction == interaction and s.kind in ("do", *PRESS_HELD_ACTIONS)), None,
+    )
+
+
 def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
     """What a macro run from a control can read about the press.
 
@@ -326,27 +347,6 @@ def _away_note(key: str, state: Any) -> str:
         f"reads as off and a press here reaches the toggled-on state -- dispatching the press action."
     )
 
-def _destination_route(element: Any, output: Any) -> list[Any] | None:
-    """The action list this matrix destination overrides ``do.route`` with.
-
-    The panel sends the destination's own opaque value rather than a row number,
-    so the destination is found by value -- through the same comparison the
-    crosspoints light by, because a dropdown reads ``"2"`` out of the DOM where
-    the project wrote ``2``.
-
-    None means "no override", which is not the same as an empty list: an
-    override authored as ``[]`` is a destination somebody deliberately made
-    inert, and falling back to the element default would route it anyway.
-    """
-    if getattr(element, "type", "") != "matrix":
-        return None
-    destination = destination_for(getattr(element, "matrix_config", None), output)
-    if destination is None:
-        return None
-    route = destination.get("route")
-    return route if isinstance(route, list) else None
-
-
 #: The display range a slider or fader covers when its Min or Max is blank,
 #: the panel's own (``web/panel/modules/level.js``) and the Builder's placeholders.
 _LEVEL_DEFAULT_MIN = 0.0
@@ -430,7 +430,6 @@ class UIEventRuntime:
 
         bindings = element.bindings
         show = bindings.get("show") if isinstance(bindings.get("show"), dict) else {}
-        do = bindings.get("do") if isinstance(bindings.get("do"), dict) else {}
 
         # Two-way LINK: a control whose value is bound with write_back drives the
         # state key it reflects. Only writable keys round-trip this way; a
@@ -459,54 +458,10 @@ class UIEventRuntime:
                 elif event_type == "select":
                     engine.state.set(link_key, data.get("value"), source="ui")
 
-        # Look up the action list for this interaction (always a list of actions)
-        binding = do.get(event_type)
-
-        # A matrix destination may carry its own action list. The element's
-        # do.route is the default -- what almost every row does -- and a single
-        # row can override it, which is how one control covers a frame's eight
-        # outputs plus a "Stream" destination that starts an encoder instead.
-        if event_type == "route":
-            override = _destination_route(element, data.get("output"))
-            if override is not None:
-                binding = override
-
-        # Toggle off: look for off_action inside the first press action that has one
-        if not binding and event_type == "toggle_off":
-            press_actions = do.get("press")
-            if isinstance(press_actions, dict) and "off_action" in press_actions:
-                binding = [press_actions["off_action"]]
-            elif isinstance(press_actions, list):
-                for act in press_actions:
-                    if isinstance(act, dict) and "off_action" in act:
-                        binding = [act["off_action"]]
-                        break
-
-        # Hold: look for hold_action inside the first press action that has one
-        if not binding and event_type == "hold":
-            press_actions = do.get("press")
-            if isinstance(press_actions, dict) and "hold_action" in press_actions:
-                binding = [press_actions["hold_action"]]
-            elif isinstance(press_actions, list):
-                for act in press_actions:
-                    if isinstance(act, dict) and "hold_action" in act:
-                        binding = [act["hold_action"]]
-                        break
-
-        if not binding:
-            return dispatched
-
-        # Binding is a list of actions — execute sequentially
-        if not isinstance(binding, list):
-            binding = [binding]
-        # A first entry that holds the press's settings and no action of its
-        # own (a button with only a long press or an off action) is not run:
-        # a tap runs what follows it.
-        for action_item in actions_run(event_type, binding):
-            if isinstance(action_item, dict):
-                await self.execute_action(
-                    action_item, data, element, dispatched, dry_run=dry_run,
-                )
+        # The one place this interaction runs actions from, in order.
+        slot = slot_run_by(element, event_type, data.get("output"))
+        for action_item in slot.actions if slot else ():
+            await self.execute_action(action_item, data, element, dispatched, dry_run=dry_run)
         return dispatched
 
     async def execute_action(

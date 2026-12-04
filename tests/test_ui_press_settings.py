@@ -55,13 +55,6 @@ def test_the_actions_of_a_list_keep_their_places_and_leave_the_settings_out():
     assert pset.action_places("press", []) == []
 
 
-def test_a_press_runs_what_follows_the_settings_and_any_other_list_runs_whole():
-    assert pset.actions_run("press", [HOLD_ONLY, KEEP, KEEP]) == [KEEP, KEEP]
-    assert pset.actions_run("press", [HOLD_ONLY]) == []
-    assert pset.actions_run("press", [KEEP]) == [KEEP]
-    assert pset.actions_run("change", [HOLD_ONLY, KEEP]) == [HOLD_ONLY, KEEP]
-
-
 def test_an_action_sheds_the_press_settings_and_keeps_the_rest():
     carried = {field: 1 for field in pset.PRESS_SETTING_FIELDS}
     assert pset.without_press_settings({**KEEP, **carried}) == KEEP

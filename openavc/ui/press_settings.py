@@ -15,10 +15,10 @@ there (``web/panel/modules/press.js``) and so does the server
   what a button keeps when its only tap action is removed in the Builder
   (``pressAfterActionEdit``) or goes with a deleted page.
 - **Which entries of a list are actions** (``settings_first``,
-  ``action_places``, ``actions_run``): the structure check
-  (``ui/page_structure.py``), the action review (``ui/page_review.py``) and the
-  press itself (``core/ui_events.py``) ask, so none of them reads the settings
-  as an action with no name.
+  ``action_places``): the structure check (``ui/page_structure.py``), the
+  action review (``ui/page_review.py``) and the press itself
+  (``core/ui_events.action_slots``) ask, so none of them reads the settings as
+  an action with no name.
 - **What an action sheds when an edit makes it the first**
   (``without_press_settings``), which a page delete asks
   (``cloud/tools/ui_rewrites.py``).
@@ -97,12 +97,6 @@ def action_places(interaction: str, entries: Sequence[Any]) -> list[tuple[int, A
     place in the list: every entry, less a first that holds the press's
     settings alone."""
     return list(enumerate(entries))[1 if settings_first(interaction, entries) else 0:]
-
-
-def actions_run(interaction: str, entries: Sequence[Any]) -> list[Any]:
-    """The entries of a ``do.<interaction>`` list a ``<interaction>`` runs, in
-    order."""
-    return [entry for _, entry in action_places(interaction, entries)]
 
 
 def without_press_settings(action: Mapping[str, Any]) -> dict[str, Any]:
