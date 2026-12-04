@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getDevice: vi.fn(),
   getDeviceSettings: vi.fn(),
   setDeviceSetting: vi.fn(),
+  removePendingSetting: vi.fn(),
   getProject: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ vi.mock("../../api/restClient", () => ({
   getProject: mocks.getProject,
   getDeviceSettings: mocks.getDeviceSettings,
   setDeviceSetting: mocks.setDeviceSetting,
+  removePendingSetting: mocks.removePendingSetting,
   deleteDevice: vi.fn(),
   installCommunityDriver: vi.fn(),
   listMissingDrivers: vi.fn(async () => []),
@@ -227,6 +229,87 @@ describe("a setting's row", () => {
     expect(edit.disabled).toBe(false);
     expect(edit.title).toBe("Edit setting");
     expect(edit.style.opacity).toBe("1");
+  });
+});
+
+describe("a queued value that did not land", () => {
+  const AGAIN = "It will be sent again on the next connection.";
+
+  function serve(pending: Record<string, unknown>, failures: Record<string, unknown>) {
+    mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS, pending, pending_failures: failures });
+  }
+
+  it("says what the device reported instead, in place of the wait", async () => {
+    serve({ volume: 40 }, { volume: { reported: 20, error: null } });
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Volume").textContent).toContain(`Sent 40, but the device reported 20. ${AGAIN}`);
+    expect(screen.getByText("pending").title).toBe("Pending: 40");
+  });
+
+  it("names a choice by its label", async () => {
+    serve({ input: "hdmi1" }, { input: { reported: "hdmi2", error: null } });
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Input").textContent).toContain(`Sent HDMI 1, but the device reported HDMI 2. ${AGAIN}`);
+  });
+
+  it("says when the device reported nothing back", async () => {
+    serve({ volume: 40 }, { volume: { reported: null, error: null } });
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Volume").textContent).toContain(`Sent 40, but the device reported nothing back. ${AGAIN}`);
+  });
+
+  it("gives the server's sentence for a send that failed, while the device is away too", async () => {
+    serve({ volume: 40 }, { volume: { reported: null, error: "Volume is locked on this model" } });
+    setLive({ "device.amp.connected": false });
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Volume").textContent).toContain(`Volume is locked on this model. ${AGAIN}`);
+  });
+
+  it("says nothing more for a value still waiting", async () => {
+    serve({ volume: 40 }, {});
+    await showPage();
+    await screen.findByText("Device Settings");
+    expect(row("Volume").textContent).not.toContain(AGAIN);
+  });
+});
+
+describe("taking a value off the queue", () => {
+  it("removes it, reads the settings again and brings the tab to the saved project", async () => {
+    mocks.getDeviceSettings.mockResolvedValue({
+      settings: SETTINGS, pending: { volume: 40 }, pending_failures: { volume: { reported: 20, error: null } },
+    });
+    mocks.removePendingSetting.mockResolvedValue({ device_id: "amp", key: "volume", removed: true, pending: {} });
+    await showPage();
+    await screen.findByText("Device Settings");
+    mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS, pending: {}, pending_failures: {} });
+    fireEvent.click(screen.getByRole("button", { name: "Remove queued value" }));
+    await waitFor(() => expect(mocks.removePendingSetting).toHaveBeenCalledWith("amp", "volume"));
+    await waitFor(() => expect(screen.queryByText("pending")).toBeNull());
+    expect(row("Volume").textContent).not.toContain("Sent 40");
+    await waitFor(() => expect(mocks.getProject).toHaveBeenCalled());
+  });
+
+  it("is offered for a value still waiting too, and leaves Edit the row's last button", async () => {
+    mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS, pending: { volume: 40 } });
+    await showPage();
+    await screen.findByText("Device Settings");
+    const buttons = row("Volume").querySelectorAll("button");
+    expect(buttons[0].getAttribute("aria-label")).toBe("Remove queued value");
+    expect(buttons[buttons.length - 1].title).toBe("Edit setting");
+  });
+
+  it("says why a removal failed and keeps the value marked", async () => {
+    mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS, pending: { volume: 40 } });
+    mocks.removePendingSetting.mockRejectedValue(new ApiError(500, JSON.stringify({ detail: "The project could not be saved" })));
+    await showPage();
+    await screen.findByText("Device Settings");
+    fireEvent.click(screen.getByRole("button", { name: "Remove queued value" }));
+    expect(await screen.findByText("Error: The project could not be saved")).toBeTruthy();
+    expect(screen.getByText("pending")).toBeTruthy();
   });
 });
 

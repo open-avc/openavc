@@ -183,6 +183,44 @@ def test_a_setting_edited_while_the_device_is_offline_is_queued_and_sent_on_reco
         widget.server_close()
 
 
+def test_a_value_queued_while_the_device_is_offline_can_be_taken_off_the_queue(
+    server_factory, widget_port, page: Page,
+):
+    """Remove queued value takes the value off the queue and out of the
+    project, and the device is never sent it."""
+    handle = server_factory(
+        project_overrides={"devices": [{
+            "id": "widget", "driver": "e2e_level_widget", "name": "Rack Widget",
+            "config": {"host": "127.0.0.1", "port": widget_port, "poll_interval": 0},
+            "enabled": True, "pending_settings": {"volume": 55}, "child_entities": {},
+        }]},
+        drivers={DRIVER_FILE: DRIVER_SOURCE},
+    )
+
+    page.goto(f"{handle.base_url}/programmer/", wait_until="domcontentloaded")
+    page.locator('button[aria-label="Devices"]').click(timeout=EXPECT_TIMEOUT)
+    page.locator('button:has-text("Rack Widget")').first.click(timeout=EXPECT_TIMEOUT)
+    expect(page.get_by_text("pending", exact=True)).to_be_visible(timeout=EXPECT_TIMEOUT)
+
+    _setting_row(page, "Volume").get_by_role("button", name="Remove queued value").click()
+
+    expect(page.get_by_text("pending", exact=True)).to_have_count(0, timeout=EXPECT_TIMEOUT)
+    assert page.request.get(f"{handle.base_url}/api/devices/widget/settings").json()["pending"] == {}
+    widget = _start_widget(widget_port)
+    try:
+        page.get_by_role("button", name="Reconnect").click(timeout=EXPECT_TIMEOUT)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not page.request.get(
+            f"{handle.base_url}/api/devices/widget",
+        ).json().get("connected"):
+            time.sleep(0.1)
+        page.wait_for_timeout(1000)
+        assert not any(line.startswith("VOL ") for line in widget.heard)
+    finally:
+        widget.shutdown()
+        widget.server_close()
+
+
 def test_the_device_setup_dialog_queues_a_setting_for_a_device_that_is_offline(
     server_factory, widget_port, page: Page,
 ):

@@ -186,16 +186,35 @@ export async function resumeDevice(
 
 // --- Device Settings ---
 
-/** The device's settings with their current values, and the values queued
- *  for it that have not landed yet (`pending`, key -> value). */
+/** Why a queued value did not land when it was last sent: the send failed
+ *  (`error`, a sentence to show), else the device reported `reported`
+ *  instead (null: nothing). */
+export interface PendingFailure {
+  reported: unknown;
+  error: string | null;
+}
+
+/** The device's settings with their current values, the values queued for
+ *  it that have not landed yet (`pending`, key -> value), and why each sent
+ *  one did not (`pending_failures`). */
 export async function getDeviceSettings(
   deviceId: string
 ): Promise<{
   device_id: string;
   settings: Record<string, DeviceSettingValue>;
   pending?: Record<string, unknown>;
+  pending_failures?: Record<string, PendingFailure>;
 }> {
   return request(`/devices/${deviceId}/settings`);
+}
+
+/** Take one setting's value off the device's queue, unsent; the project is
+ *  saved without it. */
+export async function removePendingSetting(
+  deviceId: string,
+  settingKey: string
+): Promise<{ device_id: string; key: string; removed: boolean; pending: Record<string, unknown> }> {
+  return request(`/devices/${deviceId}/settings/pending/${settingKey}`, { method: "DELETE" });
 }
 
 /** Write one setting through the server's setting door: sent to the device

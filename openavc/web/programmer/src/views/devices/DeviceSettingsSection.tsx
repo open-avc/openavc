@@ -12,8 +12,10 @@
  * device is away and says "Queued: sent when the device reconnects", and the
  * tab is brought to the project the queue was saved in. A value queued for
  * the device that has not landed is marked pending, as the server's queue
- * holds it; the server sends it again on the next connection. The list and the
- * queue are read again every five seconds and a second after a save, and the
+ * holds it, with why when it was sent and did not land and a button that takes
+ * it off the queue (PendingSetting.tsx); the server sends it again on the next
+ * connection. The list, the queue and the reasons are read again every five
+ * seconds and a second after a save, and the
  * value shown is the live one when the device reports it. A setting the driver
  * marks secret (a login) reads masked and is edited in a password box; it is
  * never queued, so it waits for the device to be connected.
@@ -21,6 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Settings, X } from "lucide-react";
 import * as api from "../../api/restClient";
+import type { PendingFailure } from "../../api/deviceClient";
 import type { DeviceSettingValue } from "../../api/types";
 import { settingValueText } from "../../components/shared/paramOptions";
 import { isSecretSetting } from "../../components/shared/secretSetting";
@@ -30,6 +33,7 @@ import { QUEUED_FOR_RECONNECT, writeSetting } from "../../components/shared/sett
 import { useConnectionStore } from "../../store/connectionStore";
 import { syncDeviceFromServer } from "../../store/projectStore";
 import { sectionTitleStyle, surfaceStyle } from "./deviceSectionStyles";
+import { PendingFailureLine, PendingMark, queuedValueRemover } from "./PendingSetting";
 
 type SaveResult = { key: string; success: boolean; queued?: boolean; error?: string };
 
@@ -37,15 +41,18 @@ type SaveResult = { key: string; success: boolean; queued?: boolean; error?: str
 const LOGIN_WAITS = "Device must be connected to enter a login";
 
 const NOTHING_QUEUED: Record<string, unknown> = {};
+const NOTHING_FAILED: Record<string, PendingFailure> = {};
 
 /** How a secret setting's value reads: masked, whatever it is. */
 const MASKED_VALUE = "••••••••";
 
-/** The device's settings and its queue as the server last read them, polled
- *  while shown. `reloadSoon` reads them again a second after a save. */
+/** The device's settings, its queue and why a queued value did not land, as
+ *  the server last read them, polled while shown. `reloadSoon` reads them
+ *  again a second after a save, `reload` at once. */
 function useDeviceSettings(deviceId: string) {
   const [settings, setSettings] = useState<Record<string, DeviceSettingValue>>({});
   const [pending, setPending] = useState<Record<string, unknown>>(NOTHING_QUEUED);
+  const [failures, setFailures] = useState<Record<string, PendingFailure>>(NOTHING_FAILED);
   const [loaded, setLoaded] = useState(false);
   const mounted = useRef(false);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,6 +63,7 @@ function useDeviceSettings(deviceId: string) {
       if (!mounted.current) return;
       setSettings(data.settings);
       setPending(data.pending ?? NOTHING_QUEUED);
+      setFailures(data.pending_failures ?? NOTHING_FAILED);
       setLoaded(true);
     }).catch(() => { if (mounted.current) setLoaded(true); });
   }, [deviceId]);
@@ -75,7 +83,7 @@ function useDeviceSettings(deviceId: string) {
     if (mounted.current) refreshTimer.current = setTimeout(loadSettings, 1000);
   };
 
-  return { settings, pending, loaded, reloadSoon };
+  return { settings, pending, failures, loaded, reloadSoon, reload: loadSettings };
 }
 
 /** The value on the device now: the live state under the state variable the
@@ -95,7 +103,7 @@ function currentValueOf(
 
 export function DeviceSettingsSection({ deviceId, connected }: { deviceId: string; connected: boolean }) {
   const liveState = useConnectionStore((s) => s.liveState);
-  const { settings, pending: pendingSettings, loaded, reloadSoon } = useDeviceSettings(deviceId);
+  const { settings, pending: pendingSettings, failures, loaded, reloadSoon, reload } = useDeviceSettings(deviceId);
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -142,6 +150,8 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
     if (queued) await syncDeviceFromServer(deviceId);
   };
 
+  const handleRemove = queuedValueRemover(deviceId, reload, setSaveResult);
+
   const handleCancel = () => {
     setEditingKey(null);
     setSaveResult(null);
@@ -161,6 +171,7 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
             currentValue={currentValueOf(liveState, deviceId, settings[key])}
             pending={key in pendingSettings}
             pendingValue={pendingSettings[key]}
+            failure={failures[key]}
             connected={connected}
             editor={
               editingKey === key
@@ -175,6 +186,7 @@ export function DeviceSettingsSection({ deviceId, connected }: { deviceId: strin
             }
             result={saveResult?.key === key ? saveResult : null}
             onStartEdit={() => handleStartEdit(key)}
+            onRemove={() => handleRemove(key)}
           />
         ))}
       </div>
@@ -196,21 +208,26 @@ function SettingRow({
   currentValue,
   pending,
   pendingValue,
+  failure,
   connected,
   editor,
   result,
   onStartEdit,
+  onRemove,
 }: {
   settingKey: string;
   def: DeviceSettingValue | undefined;
   currentValue: unknown;
   pending: boolean;
   pendingValue: unknown;
+  /** Why the queued value did not land when last sent, if it did not. */
+  failure: PendingFailure | undefined;
   connected: boolean;
   /** The edit box's state while this row is being edited, else null. */
   editor: EditorProps | null;
   result: SaveResult | null;
   onStartEdit: () => void;
+  onRemove: () => void;
 }) {
   const help = String(def?.help ?? "");
   const secret = isSecretSetting(settingKey, def);
@@ -228,8 +245,12 @@ function SettingRow({
             into Cancel and back, and keyboard focus stays on it. */}
         {editor
           ? settingEditor(def, secret, editor)
-          : settingReading({ def, secret, currentValue, pending, pendingValue, connected, onStartEdit })}
+          : settingReading({
+              def, secret, currentValue, pending, pendingValue, connected, onStartEdit, onRemove,
+              failed: failure !== undefined,
+            })}
       </div>
+      {pending && failure && <PendingFailureLine def={def} value={pendingValue} failure={failure} />}
       {result && <SaveResultLine result={result} />}
     </div>
   );
@@ -243,16 +264,21 @@ function settingReading({
   currentValue,
   pending,
   pendingValue,
+  failed,
   connected,
   onStartEdit,
+  onRemove,
 }: {
   def: DeviceSettingValue | undefined;
   secret: boolean;
   currentValue: unknown;
   pending: boolean;
   pendingValue: unknown;
+  /** The row says why the queued value did not land. */
+  failed: boolean;
   connected: boolean;
   onStartEdit: () => void;
+  onRemove: () => void;
 }) {
   const known = currentValue != null;
   const editable = connected || !secret;
@@ -267,7 +293,7 @@ function settingReading({
       >
         {!known ? "(not set)" : secret ? MASKED_VALUE : settingValueText(def, currentValue)}
       </span>
-      {pending && <PendingMark def={def} value={pendingValue} connected={connected} />}
+      {pending && <PendingMark def={def} value={pendingValue} connected={connected} failed={failed} onRemove={onRemove} />}
       <button
         onClick={onStartEdit}
         disabled={!editable}
@@ -297,29 +323,6 @@ function SaveResultLine({ result }: { result: SaveResult }) {
     >
       {result.success ? (result.queued ? QUEUED_FOR_RECONNECT : "Setting saved successfully") : `Error: ${result.error}`}
     </div>
-  );
-}
-
-/** A value sent but not yet reported back by the device. */
-function PendingMark({ def, value, connected }: { def: DeviceSettingValue | undefined; value: unknown; connected: boolean }) {
-  const text = settingValueText(def, value);
-  return (
-    <span
-      style={{
-        fontSize: 10,
-        color: "var(--accent)",
-        padding: "1px 6px",
-        borderRadius: "var(--border-radius)",
-        background: "var(--accent-dim)",
-      }}
-      title={
-        connected
-          ? `Pending: ${text}. Sent, but the device has not reported it back yet. It will be sent again on the next connection.`
-          : `Queued: ${text}, sent when the device reconnects`
-      }
-    >
-      pending
-    </span>
   );
 }
 
