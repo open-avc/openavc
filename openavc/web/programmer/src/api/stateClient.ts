@@ -31,10 +31,13 @@ export async function getStateHistory(
   ).history;
 }
 
+/** Set a state value. `warning`, when a `ui.` key changes nothing on a panel,
+ *  names the control the project does not have or the properties the panel
+ *  draws on it; the value is stored either way. */
 export async function setStateValue(
   key: string,
   value: unknown
-): Promise<{ key: string; value: unknown }> {
+): Promise<{ key: string; value: unknown; warning?: string }> {
   return request(`/state/${key}`, {
     method: "PUT",
     body: JSON.stringify({ value }),
@@ -178,7 +181,11 @@ export async function validateMacros(
  *  - `not_one_value`: a `state.set` whose value is written as a list, a dict, a
  *    set or a tuple, which is refused when it runs. `event` is the key.
  *  - `device_key`: a `state.set` of a `device.` key, which runs and lasts until
- *    the device's next report. `event` is the key. */
+ *    the device's next report. `event` is the key.
+ *  - `ui_key`: a `state.set` of a `ui.` key that changes nothing on a panel:
+ *    the project has no control with that id, or the panel does not draw that
+ *    property on it. `event` is the key, and `message` names the control or
+ *    the properties the panel draws on it. */
 export interface ScriptIssue {
   kind:
     | "no_emitter"
@@ -186,7 +193,8 @@ export interface ScriptIssue {
     | "platform_event"
     | "platform_key"
     | "not_one_value"
-    | "device_key";
+    | "device_key"
+    | "ui_key";
   line: number;
   event: string;
   message: string;

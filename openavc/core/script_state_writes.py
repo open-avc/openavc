@@ -5,8 +5,12 @@ The script check's half of the authored-writer rule
 ``state.delete`` on a ``system.`` or ``isc.`` key, and a ``state.set`` whose
 value is written as a list, a dict, a set or a tuple, are refused when they
 run. This finds those lines, each with the runtime's own sentence, so the
-editor marks them while the script is written. And a ``state.set`` on a
-``device.`` key, which runs, but lasts only until the device's next report.
+editor marks them while the script is written. And two writes that run but
+do less than they say: a ``state.set`` on a ``device.`` key, which lasts only
+until the device's next report, and one on a ``ui.`` key that changes nothing
+on a panel, the control not in the project or the property not one the panel
+draws on it (``ui/overrides.override_key_note``, judged only when the caller
+hands in its note for the project's controls).
 
 Read statically, as ``core/event_references`` reads a script: only a key the
 line spells out (a literal, or an f-string's literal start) and a value
@@ -21,6 +25,7 @@ adds them to the script check.
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 from typing import Any
 
 from openavc.core.state_store import (
@@ -34,6 +39,11 @@ from openavc.core.state_store import (
 PLATFORM_KEY = "platform_key"
 NOT_ONE_VALUE = "not_one_value"
 DEVICE_KEY = "device_key"
+UI_KEY = "ui_key"
+
+#: What a caller says of a key written: the sentence when it does less than it
+#: says (``ui/overrides.override_notes``), or None.
+KeyNote = Callable[[str], "str | None"]
 
 #: What a literal that is not one value is written as, with an example of each.
 _NOT_ONE_VALUE = {
@@ -88,7 +98,7 @@ def _issue(kind: str, line: int, key: str, message: str) -> dict[str, Any]:
     return {"kind": kind, "line": line, "event": key, "message": message}
 
 
-def _issue_at(node: ast.Call, call: str) -> dict[str, Any] | None:
+def _issue_at(node: ast.Call, call: str, ui_note: KeyNote) -> dict[str, Any] | None:
     key = _written_key(_argument(node, 0, "key"))
     if not key:
         return None
@@ -97,18 +107,30 @@ def _issue_at(node: ast.Call, call: str) -> dict[str, Any] | None:
         return _issue(PLATFORM_KEY, node.lineno, key, refused)
     if call != "set":
         return None
-    value = _argument(node, 1, "value")
-    shape = _NOT_ONE_VALUE.get(type(value))
+    return _set_issue(node, key, ui_note)
+
+
+def _set_issue(node: ast.Call, key: str, ui_note: KeyNote) -> dict[str, Any] | None:
+    """A ``state.set`` of a key no platform owns: a value that is not one
+    value, else a device's key, else a ``ui.`` key no panel draws."""
+    shape = _NOT_ONE_VALUE.get(type(_argument(node, 1, "value")))
     if shape is not None:
         return _issue(NOT_ONE_VALUE, node.lineno, key, flat_value_sentence(shape) or "")
     if key.startswith(DEVICE_PREFIX):
         return _issue(DEVICE_KEY, node.lineno, key, DEVICE_WRITE_NOTE.format(key=key))
+    note = ui_note(key)
+    return _issue(UI_KEY, node.lineno, key, note) if note else None
+
+
+def _no_note(_key: str) -> None:
     return None
 
 
-def state_write_issues(source: str) -> list[dict[str, Any]]:
+def state_write_issues(source: str, ui_note: KeyNote = _no_note) -> list[dict[str, Any]]:
     """Every line of ``source`` that writes a key or value the runtime refuses,
-    or a device's key: each ``{kind, line, event, message}``, in line order."""
+    a device's key, or a ``ui.`` key ``ui_note`` says changes nothing on a
+    panel (``ui/overrides.override_notes``; none by default): each ``{kind,
+    line, event, message}``, in line order."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
@@ -116,7 +138,7 @@ def state_write_issues(source: str) -> list[dict[str, Any]]:
     found = []
     for node in ast.walk(tree):
         call = _state_call(node)
-        issue = _issue_at(node, call) if call else None
+        issue = _issue_at(node, call, ui_note) if call else None
         if issue:
             found.append(issue)
     return sorted(found, key=lambda issue: issue["line"])

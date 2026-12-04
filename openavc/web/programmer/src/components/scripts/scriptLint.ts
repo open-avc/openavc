@@ -98,6 +98,13 @@ const BADGE_WORDS: Record<ScriptIssue["kind"], { one: string; many: string; titl
     many: "device values set by hand",
     title: "The device's next report replaces a value set here. Open the script to see which line.",
   },
+  ui_key: {
+    one: "control change no panel draws",
+    many: "control changes no panel draws",
+    title:
+      "The control is not in this project, or the panel does not draw that property on it. " +
+      "Open the script to see which line and what to use.",
+  },
 };
 
 /** What the script list says about a script's issues, worded by their kind

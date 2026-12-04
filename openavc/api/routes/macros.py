@@ -15,6 +15,7 @@ from openavc.core.command_params import (
     unsaved_value_check,
 )
 from openavc.core.macro_validation import TriggerIds, macro_issues, trigger_holders
+from openavc.ui.overrides import override_notes
 
 router = APIRouter(route_class=ProgrammerRoute)
 
@@ -136,6 +137,10 @@ async def validate_macros(body: Any = Body(...)) -> dict[str, Any]:
         getattr(engine, "devices", None), getattr(engine, "project", None),
     )
 
+    # And a ui. key a Set Variable step writes that changes nothing on a panel,
+    # judged against the saved project's controls (the Builder saves as it goes).
+    override_note = override_notes(getattr(engine, "project", None))
+
     macros = _posted_macros(body)
     # A trigger's id names one trigger across every macro posted, in the order
     # posted, which is the project's: the one the engine keeps is the last.
@@ -153,6 +158,7 @@ async def validate_macros(body: Any = Body(...)) -> dict[str, Any]:
                 param_label=param_label,
                 required_sentence=required_sentence,
                 file_command=lambda step: file_command(step) or unsaved(step),
+                override_note=override_note,
             )
         }
     return {"macros": results}

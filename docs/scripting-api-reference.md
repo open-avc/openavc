@@ -151,6 +151,8 @@ Scripts can directly control UI element appearance by setting `ui.*` keys:
 
 Set a key to `None` to clear the override and revert to the Appearance binding or default.
 
+A key naming an element the project does not have, or a property the panel does not draw on that element, is stored but changes nothing on a panel. The script editor marks the line.
+
 ---
 
 ## events

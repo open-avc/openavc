@@ -355,6 +355,12 @@ toggle's on/off) and anything not in the table above. For those, bind the
 control to a variable and set the variable instead, which is also what makes
 the state survive a panel reconnect.
 
+A step that names a control the project does not have, or a property the panel
+does not draw on that control, still runs and stores the value, but nothing on
+the panel changes. The step is marked with the control's id, or with the
+properties the panel draws on it, and the macro list does not count it as a
+step that won't run.
+
 ## Macro Dependencies
 
 The macro detail panel shows a dependency tree listing which macros call this macro and which macros this macro calls (via "Run Macro" steps). If you create a circular dependency (macro A calls B, B calls A), the IDE warns you at save time.

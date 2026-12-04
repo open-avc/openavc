@@ -84,6 +84,10 @@ RequiredSentence = Callable[[Mapping[str, Any], str], str]
 #: None. See ``core/command_params.file_command_reason``.
 FileCommand = Callable[[Mapping[str, Any]], "str | None"]
 
+#: And what it says of a ``ui.`` key a step writes: the sentence when the key
+#: changes nothing on a panel, or None. See ``ui/overrides.override_notes``.
+OverrideNote = Callable[[str], "str | None"]
+
 
 BUILTIN_STEP_ACTIONS = frozenset((
     "device.command", "group.command", "delay", "state.set",
@@ -144,6 +148,9 @@ class _Lookups:
     ``param_label`` names the parameter as the step's form does.
     ``file_command`` answers for a command that takes or hands back a file,
     which cannot run from a macro. See ``core/command_params``.
+    ``override_note`` says when a ``ui.`` key a Set Variable step writes
+    changes nothing on a panel, judged against the project's controls
+    (``ui/overrides.override_notes``).
     """
 
     extra_actions: Collection[str] = ()
@@ -151,6 +158,7 @@ class _Lookups:
     param_label: ParamLabel | None = None
     required_sentence: RequiredSentence | None = None
     file_command: FileCommand | None = None
+    override_note: OverrideNote | None = None
 
 
 def _finding(path: str, message: str, **where: Any) -> dict[str, Any]:
@@ -195,7 +203,7 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
     if reason:
         found.append(_finding(path, reason, action=action, refused="file"))
 
-    found.extend(_refused_step_findings(step, path))
+    found.extend(_refused_step_findings(step, path, lookups.override_note))
 
     if action == "delay":
         seconds = step.get("seconds")
@@ -266,24 +274,34 @@ def _refused_emit_findings(step: dict, path: str) -> list[dict[str, Any]]:
     return [_finding(path, refused, action="event.emit", refused="platform_event")]
 
 
-def _refused_step_findings(step: dict, path: str) -> list[dict[str, Any]]:
+def _refused_step_findings(
+    step: dict, path: str, override_note: OverrideNote | None,
+) -> list[dict[str, Any]]:
     """What the runtime refuses or warns of when a step runs, in its words: an
     Emit Event step's platform name, and a Set Variable step's write."""
-    return _refused_emit_findings(step, path) + _state_write_findings(step, path)
+    return _refused_emit_findings(step, path) + _state_write_findings(step, path, override_note)
 
 
-def _state_write_findings(step: dict, path: str) -> list[dict[str, Any]]:
+def _state_write_findings(
+    step: dict, path: str, override_note: OverrideNote | None,
+) -> list[dict[str, Any]]:
     """A Set Variable step the runtime refuses (``state_store.check_authored_write``),
     in its words: a key OpenAVC owns (``refused: "platform_key"``) or a value
     written as a list or a dict (``refused: "value"``). A ``$`` reference is
-    only known when the step runs, and the runtime refuses it then. A device's
-    key is a warning: the write runs and lasts until the device's next report."""
+    only known when the step runs, and the runtime refuses it then. Two writes
+    are warnings, since they run: a device's key, which lasts until the
+    device's next report, and a ``ui.`` key that changes nothing on a panel
+    (``override_note``, when the caller can judge one)."""
     if step.get("action") != "state.set":
         return []
     key = step.get("key")
     if not isinstance(key, str):
         return []
-    return _refused_write_findings(step, path, key) or _device_write_findings(path, key)
+    return (
+        _refused_write_findings(step, path, key)
+        or _device_write_findings(path, key)
+        or _override_write_findings(path, key, override_note)
+    )
 
 
 def _refused_write_findings(step: dict, path: str, key: str) -> list[dict[str, Any]]:
@@ -301,6 +319,13 @@ def _device_write_findings(path: str, key: str) -> list[dict[str, Any]]:
     if not key.startswith(DEVICE_PREFIX):
         return []
     return [_finding(path, DEVICE_WRITE_NOTE.format(key=key), action="state.set", warning=True)]
+
+
+def _override_write_findings(
+    path: str, key: str, override_note: OverrideNote | None,
+) -> list[dict[str, Any]]:
+    note = override_note(key) if override_note is not None else None
+    return [_finding(path, note, action="state.set", warning=True)] if note else []
 
 
 def _event_trigger_findings(trigger: dict, path: str) -> list[dict[str, Any]]:
@@ -591,10 +616,12 @@ def macro_issues(
 
     Nothing here is a refusal, and every record but one kind means the step or
     trigger as written cannot do what it says. That kind carries
-    ``warning: true``: a Set Variable step on a device's key, which runs and
-    lasts until the device's next report. The editor does not count it as a
-    step that won't run, and ``validate_macro`` does not refuse on it.
-    Deliberately NOT
+    ``warning: true``: a Set Variable step whose write runs and does less than
+    it says, on a device's key, which lasts until the device's next report, or
+    on a ``ui.`` key that changes nothing on a panel (``override_note``, the
+    control not in the project or the property not one the panel draws on
+    it). The editor does not count it as a step that won't run, and
+    ``validate_macro`` does not refuse on it. Deliberately NOT
     included are ``validate_macro``'s soft reference checks (a device or macro
     id that no longer resolves) -- those are logged there rather than raised
     for a reason that still holds, that a macro may legitimately be authored

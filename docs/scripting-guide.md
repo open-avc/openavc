@@ -280,6 +280,8 @@ state.set("ui.btn_power.label", None)
 
 Available override keys for any element: `label`, `visible`, `bg_color`, `text_color`, `opacity`; on a Web Page element, also `url`, the page it shows. The element ID is the same ID shown in the UI Builder properties panel. `label` replaces a control's words, or its caption on a slider, dropdown or meter; an image, a clock or a control with no caption has none for it to replace.
 
+A `ui.` key naming an element the project does not have, or a key the panel does not draw on that element (a slider's `value`, say), is stored but changes nothing on a panel. The script editor marks the line and names the element, or the keys the panel draws on it.
+
 #### Comparing State Values
 
 Device state often arrives as strings (a projector reporting `"75"` for lamp hours, `"on"` for power). A plain Python comparison like `state.get("device.proj.lamp_hours") > 1000` raises `TypeError` on a string, and `"75" == 75` is simply `False`. The `compare()` helper applies the same type coercion macros and triggers use, so scripts behave like the rest of the system:
@@ -519,7 +521,7 @@ log.info(f"Cancelled {count} timers")
 | `device.<id>.<property>` | `device.projector_main.power` | Device state |
 | `device.<id>.<type>.<local_id>.<property>` | `device.matrix_main.encoder.005.signal_present` | Child-entity state (sub-units like encoders, zones, presets). Read it, subscribe with `@on_state_change`, and use it in conditions exactly like any other key. |
 | `var.<name>` | `var.room_active` | User-defined variable |
-| `ui.<id>.<property>` | `ui.vol_slider.value` | UI element state |
+| `ui.<id>.<property>` | `ui.vol_slider.visible` | Changes a control on every panel (see Controlling UI Elements from Scripts) |
 | `system.<property>` | `system.version` | System state |
 
 ## Event Types

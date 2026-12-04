@@ -43,6 +43,7 @@ from openavc.core.panel_devices import (
     CLOSE_REASON_NOT_APPROVED,
 )
 from openavc.core.state_store import check_state_write, is_flat_primitive
+from openavc.ui.overrides import override_write_note
 from openavc.middleware.startup_splash import turn_away_until_ready
 from openavc.utils.log_buffer import get_log_buffer, LogEntry
 from openavc.utils.logger import get_logger
@@ -832,11 +833,12 @@ async def _handle_message(
             return
         try:
             engine.state.set(key, value, source="ws")
-            await _send_ws(ws, {
-                "type": "state.set.ack",
-                "key": key,
-                "success": True,
-            })
+            ack: dict[str, Any] = {"type": "state.set.ack", "key": key, "success": True}
+            # Stored either way; a ui. key that changes nothing on a panel says why.
+            warning = override_write_note(key, engine.project)
+            if warning:
+                ack["warning"] = warning
+            await _send_ws(ws, ack)
         except Exception as e:
             # Catch-all: state listeners (scripts/triggers) can raise arbitrary exceptions
             log.error(f"state.set failed: {e}")

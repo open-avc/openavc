@@ -51,8 +51,9 @@ controls' `system.` events renamed (`core/event_migration.py`); a script is
 code and is not rewritten, so this is where it hears of it.
 
 **And what a script writes.** A `state.set` or `state.delete` the runtime
-refuses, and a `device.` key the device's next report replaces, are
-`core/script_state_writes`, whose issues join these.
+refuses, a `device.` key the device's next report replaces, and a `ui.` key
+that changes nothing on a panel (judged against the project's controls by
+`ui/overrides`), are `core/script_state_writes`, whose issues join these.
 
 `script_issues` is every check together, each issue tagged with its `kind`,
 and is what `POST /api/scripts/validate` and the AI's script tools ask.
@@ -79,6 +80,7 @@ from openavc.core.event_bus import (
     silent_platform_pattern,
 )
 from openavc.core.script_state_writes import state_write_issues
+from openavc.ui.overrides import override_notes
 from openavc.ui.page_review import do_action_dicts
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
@@ -456,13 +458,14 @@ def script_issues(
     ``dead_listeners`` needs): script id -> its issues in line order, each
     ``{kind, line, event, message}``. A clean script is absent."""
     issues = dead_listeners(sources, project)
+    ui_note = override_notes(project)
     for script_id, source in sources.items():
         timers = [
             {"kind": STARTUP_TIMER, "line": line, "event": STARTED_EVENT,
              "message": STARTUP_TIMER_MESSAGE}
             for line in startup_timers(source)
         ]
-        more = timers + platform_names(source) + state_write_issues(source)
+        more = timers + platform_names(source) + state_write_issues(source, ui_note)
         if more:
             merged = issues.get(script_id, []) + more
             issues[script_id] = sorted(merged, key=lambda issue: issue["line"])

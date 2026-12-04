@@ -86,6 +86,9 @@ describe("issueBadge", () => {
     expect(issueBadge([write("not_one_value")]).text).toBe("1 value that is not one value");
     expect(issueBadge([write("device_key")]).text).toBe("1 device value set by hand");
     expect(issueBadge([write("device_key")]).title).toContain("next report");
+    expect(issueBadge([write("ui_key")]).text).toBe("1 control change no panel draws");
+    expect(issueBadge([write("ui_key"), write("ui_key")]).text).toBe("2 control changes no panel draws");
+    expect(issueBadge([write("ui_key")]).title).toContain("not in this project");
   });
 
   it("counts both kinds together as warnings rather than misnaming one", () => {

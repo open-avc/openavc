@@ -7,7 +7,7 @@ user variable, and UI element value lives here.
 Keys follow a namespace convention:
     device.<device_id>.<property>    — e.g., "device.projector1.power"
     var.<variable_id>                — e.g., "var.room_active"
-    ui.<element_id>.<property>       — e.g., "ui.vol_slider.value"
+    ui.<element_id>.<property>       — e.g., "ui.vol_slider.visible"
     system.<property>                — e.g., "system.version"
     plugin.<plugin_id>.<property>    — e.g., "plugin.streamdeck.connected"
     isc.<instance_id>.<key>          — remote instance state

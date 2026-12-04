@@ -34,7 +34,8 @@ from openavc.core.event_references import (
     project_script_sources,
     script_issues,
 )
-from openavc.core.script_state_writes import DEVICE_KEY, NOT_ONE_VALUE, PLATFORM_KEY
+from openavc.core.script_state_writes import DEVICE_KEY, NOT_ONE_VALUE, PLATFORM_KEY, UI_KEY
+from openavc.ui.overrides import drawn_words
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
 
 #: Said once per reply that carries one, at the moment it is broken rather
@@ -67,6 +68,11 @@ _KIND_NOTES = {
     DEVICE_KEY: (
         "A device.* key is the device's report: a state.set() of one lasts until its next "
         "report. Send the device a command to change it."
+    ),
+    UI_KEY: (
+        "A state.set() of ui.<control id>.<property> changes a panel only when the project has "
+        f"that control and the panel draws the property on it: {drawn_words()}. Each warning "
+        "names the missing control or the properties to use."
     ),
 }
 
