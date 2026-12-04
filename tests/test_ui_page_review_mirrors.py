@@ -24,6 +24,7 @@ import json
 import re
 import shutil
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,7 @@ from openavc.ui.page_review import (
     HONORED_SHOW_SLOTS,
     KEYPAD_DIGITS_DEFAULT,
     KEYPAD_SEND_DELAY_DEFAULT_MS,
+    LOOK_FORMS,
     MATRIX_CONFIG_KEYS,
     MINIMUM_VISIBLE_PX,
     STATE_ICON_TYPES,
@@ -401,6 +403,87 @@ def test_only_the_state_image_types_can_draw_a_state_picture(
         )
     )
     assert derived == STATE_IMAGE_TYPES
+
+
+# --- The look table ----------------------------------------------------------
+
+_LOOK_FORMS_SCRIPT = """
+const looks = await import(process.argv[1]);
+const button = await import(new URL('./button.js', process.argv[1]).href);
+const table = JSON.parse(process.argv[2]);
+const { words, picture } = table.carries;
+// An on/off look whose every word is named after the field it is written in.
+const onOff = (beside) => {
+    const look = { condition: { equals: 'on' } };
+    for (const half of table.halves) {
+        look[half.entry] = { [words]: `${half.entry}.${words}` };
+        if (beside) look[half.words] = half.words;
+    }
+    return look;
+};
+const drawn = [];
+for (const beside of [true, false]) {
+    for (const reading of ['on', 'off']) {
+        const binding = onOff(beside);
+        const look = looks.pickLook(binding, reading);
+        const shown = looks.withTwoStateWords(binding, look);
+        drawn.push({
+            reading, beside, active: look.isActive,
+            words: [shown.appearance.label, shown.wordsPath],
+            button: button.lookWords({}, binding, look, { ...look.appearance }),
+        });
+    }
+}
+const state = looks.pickLook({ [table.states]: { on: { [words]: 'on words' } } }, 'on');
+const pictures = { [table.states]: { lit: { [picture]: 'lit picture' } } };
+for (const half of table.halves) pictures[half.entry] = { [picture]: `${half.name} picture` };
+console.log(JSON.stringify({
+    drawn,
+    state: [state.appearance.label, state.wordsPath],
+    pictures: looks.lookPictures(pictures),
+}));
+"""
+
+#: A read of a look entry's icon where the panel draws one (``_withLookIcon``).
+_LOOK_ICON_READ = re.compile(r"\bappearance\??\.(\w+)\s*\|\|\s*elementDef\??\.icon\b")
+
+
+def test_the_look_table_is_where_the_panel_reads_a_look(
+    panel_method_bodies: dict[str, str],
+) -> None:
+    """Each form of a look, and each field an entry carries, where the panel reads it.
+
+    Run under Node against the panel's own modules/looks.js and the button's
+    words (modules/button.js), with looks built from LOOK_FORMS alone: the
+    on/off half named ``active`` is the one drawn while the reading equals the
+    condition; its words beside the entry are drawn over the entry's own, on a
+    label and on a button alike, and an edit of either goes back where it was
+    written; a state's words are read from its entry under the ``states``
+    map; and every picture is read from the states' entries and the two
+    halves', in the order the review names them. The icon field is read where
+    the panel swaps a control's icon for a look's.
+    """
+    look = ["bindings", "show", "look"]
+    words = LOOK_FORMS.carries["words"]
+    read = _run_panel_module(_LOOK_FORMS_SCRIPT, "looks.js", json.dumps(asdict(LOOK_FORMS)))
+    half = {h.name: h for h in LOOK_FORMS.halves}
+    assert set(half) == {"active", "inactive"}
+    expected = []
+    for beside in (True, False):
+        for reading, name in (("on", "active"), ("off", "inactive")):
+            h = half[name]
+            at = [*look, h.words] if beside else [*look, h.entry, words]
+            said = h.words if beside else f"{h.entry}.{words}"
+            expected.append({
+                "reading": reading, "beside": beside, "active": name == "active",
+                "words": [said, at], "button": [said, at],
+            })
+    assert read["drawn"] == expected
+    assert read["state"] == ["on words", [*look, LOOK_FORMS.states, "on", words]]
+    assert read["pictures"] == ["lit picture", *(f"{h.name} picture" for h in LOOK_FORMS.halves)]
+    assert _LOOK_ICON_READ.findall(panel_method_bodies["_withLookIcon"]) == [
+        LOOK_FORMS.carries["icon"],
+    ]
 
 
 # --- The property table ----------------------------------------------------

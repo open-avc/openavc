@@ -19,6 +19,7 @@ import {
 } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
 import { joined, showOf, type ReviewFinding } from "./reviewFinding";
+import { lookCarried } from "./reviewLooks";
 
 /**
  * Controls that are inert without one particular thing, and what to set.
@@ -42,24 +43,13 @@ const INERT_WITHOUT: Record<string, [string, string | null, string]> = {
 };
 
 /**
- * Whether a `show.look` puts TEXT on screen, rather than only colour.
- *
- * Two shapes do: a `states` map with a `label` on any entry, and the binary
- * form's `label_active` / `label_inactive`. A look carrying only colours
- * supplies none. Mirrors look_supplies_text in page_review.py.
+ * Whether a `show.look` puts TEXT on screen, rather than only colour: whether
+ * any of its states carries words, in either form (reviewLooks.ts). A look
+ * carrying only colours supplies none. Mirrors look_supplies_text in
+ * page_review.py.
  */
 export function lookSuppliesText(look: unknown): boolean {
-  if (!isPlainObject(look)) return false;
-  return present(look.label_active) || present(look.label_inactive) || statesHaveWords(look.states);
-}
-
-/** Whether any state in a look's `states` carries words of its own. A list is
- *  read as states here, where the AI side reads none from it. */
-function statesHaveWords(states: unknown): boolean {
-  if (!states || typeof states !== "object") return false;
-  return Object.values(states as Record<string, unknown>).some(
-    (spec) => isPlainObject(spec) && present(spec.label),
-  );
+  return isPlainObject(look) && lookCarried(look, "words").length > 0;
 }
 
 /** Neither missing nor null: Python's `is not None`, for a field read off JSON. */

@@ -226,19 +226,7 @@ describe("bindingFindings: which states of a look name a field", () => {
   });
 });
 
-// The one shape the two sides answer differently, so it is pinned per side.
-// `states` is a map of value to appearance. Written as a list, this side reads
-// the list's entries as states and says nothing; the AI side reads no words
-// from it and says the label is empty.
-it("reads words from a look whose states are a list", () => {
-  const chip = {
-    id: "chip", type: "label",
-    bindings: { show: { look: { states: [{ label: "On" }] } } },
-  } as unknown as UIElement;
-  expect(contentFindings(chip)).toEqual([]);
-});
-
-// Two more shapes the sides answer differently, pinned per side. A Send Delay
+// Two shapes the sides answer differently, pinned per side. A Send Delay
 // written as true is no number here (the AI side counts it as one); an operator
 // named after a property every object inherits is read as a bound here (the AI
 // side, like the panel, does not know it).

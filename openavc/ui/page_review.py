@@ -212,6 +212,92 @@ STATE_ICON_TYPES = frozenset({"button", "camera_preset", "page_nav"})
 STATE_IMAGE_TYPES = frozenset({"button", "camera_preset", "group", "image", "subpage_container"})
 
 
+# --- What a look carries, form by form ---------------------------------------
+
+
+@dataclass(frozen=True)
+class LookHalf:
+    """One half of a look's on/off form."""
+
+    name: str
+    """What a finding calls it. ``active`` is drawn while the reading equals the
+    look's condition, ``inactive`` otherwise."""
+    entry: str
+    """The field holding its appearance, an entry like a state's."""
+    words: str
+    """The field beside the entry holding its words, drawn over the entry's own."""
+
+
+@dataclass(frozen=True)
+class LookForms:
+    """Where a look keeps what it draws for each state, in either of its two forms."""
+
+    states: str
+    """The field holding the states form: one entry per state, under its name."""
+    halves: tuple[LookHalf, ...]
+    """The on/off form, read when there is no states map, in the order a finding names them."""
+    carries: dict[str, str]
+    """What an entry (a state's, or a half's) carries, and the field it is written in."""
+
+
+#: THE look table: a ``show.look``'s two forms and what each carries. A
+#: ``states`` map, or, without one, the on/off form's two halves, whose words
+#: beside the entry (``label_active``) are drawn over the entry's own
+#: (``style_active.label``). Every reader of a look here asks ``look_carried``,
+#: which reads this; ``review_gen`` carries it to the Builder, whose
+#: ``reviewLooks.ts`` reads it the same way; and
+#: ``tests/test_ui_page_review_mirrors.py`` holds it to the panel's
+#: ``modules/looks.js`` and the button's words. A form or a field the panel
+#: learns is a change here.
+LOOK_FORMS = LookForms(
+    states="states",
+    halves=(
+        LookHalf("active", "style_active", "label_active"),
+        LookHalf("inactive", "style_inactive", "label_inactive"),
+    ),
+    carries={"words": "label", "icon": "icon", "picture": "button_image"},
+)
+
+
+def look_in_states_form(look: Mapping[str, Any]) -> bool:
+    """Whether a look keeps its states in a ``states`` map rather than in its on/off halves."""
+    return isinstance(look.get(LOOK_FORMS.states), Mapping)
+
+
+def look_carried(look: Mapping[str, Any], carried: str) -> list[tuple[str, Any]]:
+    """Each state of a look that carries ``carried`` (``words``, ``icon``,
+    ``picture``), with what it carries: the ``states`` map's, sorted by name,
+    else the on/off form's two halves, in order.
+
+    Words count when present, even empty: an empty label blanks the text. An
+    icon or a picture counts only when set, because an empty one draws the
+    control's own.
+    """
+    field = LOOK_FORMS.carries[carried]
+    if look_in_states_form(look):
+        sides = sorted(
+            ((str(name), _entry_field(entry, field)) for name, entry in look[LOOK_FORMS.states].items()),
+            key=lambda side: side[0],
+        )
+    else:
+        sides = [(half.name, _half_carries(look, half, carried)) for half in LOOK_FORMS.halves]
+    if carried == "words":
+        return [(name, value) for name, value in sides if value is not None]
+    return [(name, value) for name, value in sides if value]
+
+
+def _entry_field(entry: Any, field: str) -> Any:
+    return entry.get(field) if isinstance(entry, Mapping) else None
+
+
+def _half_carries(look: Mapping[str, Any], half: LookHalf, carried: str) -> Any:
+    """What one on/off half carries: its words beside the entry over the entry's own."""
+    beside = look.get(half.words) if carried == "words" else None
+    if beside is not None:
+        return beside
+    return _entry_field(look.get(half.entry), LOOK_FORMS.carries[carried])
+
+
 # --- What the panel reads off the element itself, per type -----------------
 #
 # The same problem as HONORED_SHOW_SLOTS, one level out. ``UIElement`` allows
@@ -1725,23 +1811,9 @@ INERT_WITHOUT: dict[str, tuple[str, str | None, str]] = {
 }
 
 
-def _look_states_naming(look: Mapping[str, Any], field: str) -> list[str]:
-    """Which states of a ``show.look`` name ``field`` (an icon, a picture), in both spellings.
-
-    The multi-state form carries one appearance per state; the binary form
-    carries two, ``style_active`` and ``style_inactive``. Both are offered by
-    the same editor, so both reach the file.
-    """
-    states = look.get("states")
-    if isinstance(states, Mapping):
-        return sorted(
-            str(name) for name, spec in states.items()
-            if isinstance(spec, Mapping) and spec.get(field)
-        )
-    return [
-        half for half, side in (("active", "style_active"), ("inactive", "style_inactive"))
-        if isinstance(look.get(side), Mapping) and look[side].get(field)
-    ]
+def _look_states_naming(look: Mapping[str, Any], carried: str) -> list[str]:
+    """Which states of a ``show.look`` carry ``carried``, in either form (``look_carried``)."""
+    return [name for name, _ in look_carried(look, carried)]
 
 
 def _look_takes(el_type: str) -> str:
@@ -1772,26 +1844,15 @@ _STATE_TEXT_REMEDY = {
 def look_supplies_text(look: Any) -> bool:
     """Whether a ``show.look`` puts TEXT on screen, rather than only colour.
 
-    Two shapes do: a ``states`` map with a ``label`` on any entry, and the binary
-    form's ``label_active`` / ``label_inactive``. A look carrying only colours
-    (``style_active``, a ``map``, ``states`` entries with just a ``bg_color``)
-    supplies none, which is the whole distinction -- the renderer only calls
-    ``_setLabelText`` when one of those four fields is present.
+    A look does when any of its states carries words, in either form
+    (``look_carried``). A look carrying only colours (a ``map``, entries with
+    just a ``bg_color``) supplies none, which is the whole distinction -- the
+    renderer only calls ``_setLabelText`` when a state has words.
 
     Only meaningful for a type in ``STATE_LABEL_TYPES``; the others take colour
     from a look and have nowhere to put text.
     """
-    if not isinstance(look, Mapping):
-        return False
-    if look.get("label_active") is not None or look.get("label_inactive") is not None:
-        return True
-    states = look.get("states")
-    if isinstance(states, Mapping):
-        return any(
-            isinstance(spec, Mapping) and spec.get("label") is not None
-            for spec in states.values()
-        )
-    return False
+    return isinstance(look, Mapping) and bool(look_carried(look, "words"))
 
 
 def content_findings(element: Mapping[str, Any]) -> list[Finding]:
@@ -2233,30 +2294,26 @@ def _look_label_findings(shown: _Shown) -> list[Finding]:
 
     A look binding can be honored for its colour while its state labels are
     not: a status LED tints its dot, a select styles its options, an image
-    swaps its picture, and none of them has anywhere to put text. A label that
-    is present counts even when it is empty: the renderer acts on the field.
+    swaps its picture, and none of them has anywhere to put text. Words count
+    in either form of the look, and even when empty: the renderer acts on the
+    field.
     """
     look = shown.look
     if look is None or shown.el_type in STATE_LABEL_TYPES:
         return []
-    states = look.get("states")
-    if not isinstance(states, Mapping):
-        return []
-    labelled = sorted(
-        str(name) for name, spec in states.items()
-        if isinstance(spec, Mapping) and spec.get("label") is not None
-    )
+    labelled = _look_states_naming(look, "words")
     if not labelled:
         return []
     remedy = _STATE_TEXT_REMEDY.get(
         shown.el_type,
         "Use the element's own label, or a label element bound to the same key.",
     )
+    where = ".states" if look_in_states_form(look) else ""
     return [Finding(
         shown.el_id,
         "binding_not_rendered",
-        shown.dropped(f".states sets a label for {', '.join(labelled)}", "text", remedy),
-        key=("binding_not_rendered", shown.el_id, "look.states.label"),
+        shown.dropped(f"{where} sets a label for {', '.join(labelled)}", "text", remedy),
+        key=("binding_not_rendered", shown.el_id, f"look{where}.label"),
     )]
 
 
@@ -2264,7 +2321,8 @@ def _look_label_findings(shown: _Shown) -> list[Finding]:
 class _LookField:
     """A per-state look field only some types draw, and what to say when one is dropped."""
 
-    field: str
+    carried: str
+    """What it is in ``LOOK_FORMS.carries``: ``icon``, ``picture``."""
     drawn_by: frozenset[str]
     named: str
     """How the sentence introduces one: ``an icon``."""
@@ -2286,12 +2344,12 @@ def _icon_remedy(el_type: str) -> str:
 #: evaluator rebuilds it; a per-state picture is drawn only by the types in
 #: STATE_IMAGE_TYPES, and a label, a status LED or a select stores one and never
 #: shows it. A new per-state field the panel draws for some types is a row here,
-#: beside its own STATE_* type set (which review_gen carries to the Builder) and
-#: its word in ``_look_takes``.
+#: beside its field in ``LOOK_FORMS.carries``, its own STATE_* type set (which
+#: review_gen carries to the Builder) and its word in ``_look_takes``.
 _LOOK_FIELDS = (
     _LookField("icon", STATE_ICON_TYPES, "an icon", "icon", _icon_remedy),
     _LookField(
-        "button_image", STATE_IMAGE_TYPES, "a picture (button_image)", "picture",
+        "picture", STATE_IMAGE_TYPES, "a picture (button_image)", "picture",
         lambda _el_type: "Use an image element bound to the same key.",
     ),
 )
@@ -2306,7 +2364,7 @@ def _look_field_findings(shown: _Shown) -> list[Finding]:
     for spec in _LOOK_FIELDS:
         if shown.el_type in spec.drawn_by:
             continue
-        names = _look_states_naming(look, spec.field)
+        names = _look_states_naming(look, spec.carried)
         if names:
             findings.append(Finding(
                 shown.el_id,
@@ -2315,7 +2373,7 @@ def _look_field_findings(shown: _Shown) -> list[Finding]:
                     f" sets {spec.named} for {', '.join(names)}", spec.noun,
                     spec.remedy(shown.el_type),
                 ),
-                key=("binding_not_rendered", shown.el_id, f"look.{spec.field}"),
+                key=("binding_not_rendered", shown.el_id, f"look.{LOOK_FORMS.carries[spec.carried]}"),
             ))
     return findings
 
@@ -2669,10 +2727,12 @@ def icon_findings(element: Mapping[str, Any]) -> list[Finding]:
     """An icon name the panel draws nothing for (ui/review_icons.py), where this
     type draws it: its own icon, and a look's per-state icons."""
     el_type = str(element.get("type", ""))
+    show = _show(element)
+    look = show.get("look") if show is not None and el_type in STATE_ICON_TYPES else None
     return unknown_icon_findings(
         element,
         own="icon" in HONORED_PROPERTIES.get(el_type, frozenset()),
-        per_state=el_type in STATE_ICON_TYPES,
+        state_icons=look_carried(look, "icon") if isinstance(look, Mapping) else [],
     )
 
 

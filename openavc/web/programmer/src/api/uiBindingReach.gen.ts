@@ -100,6 +100,36 @@ export const STATE_ICON_TYPES: string[] = ["button", "camera_preset", "page_nav"
  */
 export const STATE_IMAGE_TYPES: string[] = ["button", "camera_preset", "group", "image", "subpage_container"];
 
+/**
+ * Where a look keeps what it draws for each state, in either of its two forms.
+ *
+ * A `states` map holds one entry per state, under its name. Without one, the
+ * look is in its on/off form: two halves, each an entry (`style_active`) with
+ * its words beside it (`label_active`), drawn over the entry's own. `carries`
+ * is what an entry holds, and the field it is written in. The panel's
+ * modules/looks.js reads a look this way; reviewLooks.ts reads this table.
+ */
+export const LOOK_FORMS = {
+  "states": "states",
+  "halves": [
+    {
+      "name": "active",
+      "entry": "style_active",
+      "words": "label_active"
+    },
+    {
+      "name": "inactive",
+      "entry": "style_inactive",
+      "words": "label_inactive"
+    }
+  ],
+  "carries": {
+    "words": "label",
+    "icon": "icon",
+    "picture": "button_image"
+  }
+} as const;
+
 /** The slots worth naming in a message, in the order a reader expects them. */
 export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
 

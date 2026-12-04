@@ -9,8 +9,9 @@
  * by scripts/build-icons.mjs (spriteIconNames.ts).
  *
  * What is read is what `drawIcon` draws: the style's icon over the control's
- * own, and each state's icon in a `show.look`, in both of the look's forms,
- * where the type draws each. A value that is not text names no icon.
+ * own, and each state's icon in a `show.look`, in either of the look's forms
+ * (reviewLooks.ts), where the type draws each. A value that is not text names
+ * no icon.
  *
  * Mirrors openavc/ui/review_icons.py and `icon_findings` in page_review.py.
  */
@@ -19,6 +20,7 @@ import type { UIElement } from "../../api/types";
 import { HONORED_PROPERTIES, STATE_ICON_TYPES } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
 import { showOf, type ReviewFinding } from "./reviewFinding";
+import { lookCarried } from "./reviewLooks";
 import { OLD_ICON_NAMES, SPRITE_ICON_NAMES } from "./spriteIconNames";
 
 const UPLOADED_ICON = "assets://";
@@ -45,18 +47,6 @@ function drawnIcon(el: UIElement): unknown {
   return styleIcon || el.icon;
 }
 
-/** Each state of a look that names an icon, with it: the `states` map's, else
- *  the on/off form's two halves. */
-function stateIcons(look: Record<string, unknown>): [string, unknown][] {
-  const states = look.states;
-  const sides: [string, unknown][] = isPlainObject(states)
-    ? Object.entries(states).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    : [["active", look.style_active], ["inactive", look.style_inactive]];
-  return sides
-    .filter(([, spec]) => isPlainObject(spec) && !!spec.icon)
-    .map(([name, spec]) => [name, (spec as Record<string, unknown>).icon]);
-}
-
 /** An icon name the panel draws nothing for, where this type draws it: its own
  *  icon, and a look's per-state icons. */
 export function iconFindings(el: UIElement): ReviewFinding[] {
@@ -71,7 +61,7 @@ export function iconFindings(el: UIElement): ReviewFinding[] {
     });
   }
   const look = STATE_ICON_TYPES.includes(el.type) ? showOf(el)?.look : null;
-  const unknown = (isPlainObject(look) ? stateIcons(look) : [])
+  const unknown = (isPlainObject(look) ? lookCarried(look, "icon") : [])
     .filter(([, icon]) => drawsNothing(icon))
     .map(([name, icon]) => `${name} ('${icon}')`);
   if (unknown.length) {

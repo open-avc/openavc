@@ -21,10 +21,12 @@ import {
   REVIEWED_SHOW_SLOTS,
   STATE_ICON_TYPES,
   STATE_IMAGE_TYPES,
+  LOOK_FORMS,
   STATE_LABEL_TYPES,
 } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
 import { showOf, type ReviewFinding } from "./reviewFinding";
+import { lookInStatesForm, lookStatesCarrying, type LookCarried } from "./reviewLooks";
 
 /** Every type the panel has a renderer for.
  *
@@ -183,34 +185,31 @@ function unreadSlotFindings({ el, honored, show }: Shown): ReviewFinding[] {
  *
  * A look binding can be honored for its colour while its state labels are not:
  * a status LED tints its dot, a select styles its options, an image swaps its
- * picture, and none of them has anywhere to put text. A label that is present
- * counts even when it is empty: the renderer acts on the field.
+ * picture, and none of them has anywhere to put text. Words count in either
+ * form of the look, and even when empty: the renderer acts on the field.
  */
 function lookLabelFindings(shown: Shown): ReviewFinding[] {
   const look = shownLook(shown);
   const { el } = shown;
   if (!look || STATE_LABEL_TYPES.includes(el.type)) return [];
-  const states = look.states;
-  if (!isPlainObject(states)) return [];
-  const labelled = Object.entries(states)
-    .filter(([, spec]) => isPlainObject(spec) && (spec.label ?? null) !== null)
-    .map(([name]) => name)
-    .sort();
+  const labelled = lookStatesCarrying(look, "words");
   if (!labelled.length) return [];
   const remedy =
     own(STATE_TEXT_REMEDY, el.type) ??
     "Use the element's own label, or a label element bound to the same key.";
+  const where = lookInStatesForm(look) ? ".states" : "";
   return [{
     elementId: el.id,
     kind: "binding_not_rendered",
-    message: lookDropped(shown, `.states sets a label for ${labelled.join(", ")}`, "text", remedy),
-    key: `binding_not_rendered|${el.id}|look.states.label`,
+    message: lookDropped(shown, `${where} sets a label for ${labelled.join(", ")}`, "text", remedy),
+    key: `binding_not_rendered|${el.id}|look${where}.label`,
   }];
 }
 
 /** A per-state look field only some types draw, and what to say when one is dropped. */
 interface LookField {
-  field: string;
+  /** What it is in LOOK_FORMS.carries: `icon`, `picture`. */
+  carried: LookCarried;
   drawnBy: readonly string[];
   /** How the sentence introduces one: `an icon`. */
   named: string;
@@ -233,13 +232,13 @@ function iconRemedy(type: string): string {
  * evaluator rebuilds it; a per-state picture is drawn only by the types in
  * STATE_IMAGE_TYPES, and a label, a status LED or a select stores one and never
  * shows it. A new per-state field the panel draws for some types is a row here,
- * beside its own STATE_* type set (generated from page_review.py) and its word
- * in lookTakes.
+ * beside its field in LOOK_FORMS.carries and its own STATE_* type set (both
+ * generated from page_review.py) and its word in lookTakes.
  */
 const LOOK_FIELDS: readonly LookField[] = [
-  { field: "icon", drawnBy: STATE_ICON_TYPES, named: "an icon", noun: "icon", remedy: iconRemedy },
+  { carried: "icon", drawnBy: STATE_ICON_TYPES, named: "an icon", noun: "icon", remedy: iconRemedy },
   {
-    field: "button_image",
+    carried: "picture",
     drawnBy: STATE_IMAGE_TYPES,
     named: "a picture (button_image)",
     noun: "picture",
@@ -255,7 +254,7 @@ function lookFieldFindings(shown: Shown): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
   for (const spec of LOOK_FIELDS) {
     if (spec.drawnBy.includes(el.type)) continue;
-    const names = lookStatesNaming(look, spec.field);
+    const names = lookStatesCarrying(look, spec.carried);
     if (!names.length) continue;
     findings.push({
       elementId: el.id,
@@ -263,7 +262,7 @@ function lookFieldFindings(shown: Shown): ReviewFinding[] {
       message: lookDropped(
         shown, ` sets ${spec.named} for ${names.join(", ")}`, spec.noun, spec.remedy(el.type),
       ),
-      key: `binding_not_rendered|${el.id}|look.${spec.field}`,
+      key: `binding_not_rendered|${el.id}|look.${LOOK_FORMS.carries[spec.carried]}`,
     });
   }
   return findings;
@@ -303,29 +302,6 @@ function keylessSlotFindings({ el, honored, show }: Shown): ReviewFinding[] {
     });
   }
   return findings;
-}
-
-/**
- * Which states of a `show.look` name `field` (an icon, a picture), in both
- * spellings.
- *
- * The multi-state form carries one appearance per state; the binary form
- * carries two, `style_active` and `style_inactive`. Both are offered by the
- * same editor, so both reach the file. Mirrors _look_states_naming in
- * page_review.py.
- */
-function lookStatesNaming(look: Record<string, unknown>, field: string): string[] {
-  const names = (spec: unknown) => isPlainObject(spec) && !!spec[field];
-  const states = look.states;
-  if (isPlainObject(states)) {
-    return Object.entries(states)
-      .filter(([, spec]) => names(spec))
-      .map(([name]) => name)
-      .sort();
-  }
-  return ([["active", "style_active"], ["inactive", "style_inactive"]] as const)
-    .filter(([, side]) => names(look[side]))
-    .map(([half]) => half);
 }
 
 /** What a type draws from `show.look`, in words. Mirrors _look_takes in page_review.py. */

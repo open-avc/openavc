@@ -10,7 +10,9 @@
  * forms, `states` and the two halves, are read here (`pickLook`,
  * `lookPictures`, `withTwoStateWords`) and by a button's words (`lookWords`
  * in modules/button.js, which reads a two-state look's own word fields): a
- * new form is taught to both modules.
+ * new form is taught to both modules, and to the page review's look table
+ * (`LOOK_FORMS` in openavc/ui/page_review.py), which
+ * tests/test_ui_page_review_mirrors.py holds to them both.
  *
  * Every caller hands this module a look binding, never a control's
  * definition, and that has to stay so: the page review's renderer scan

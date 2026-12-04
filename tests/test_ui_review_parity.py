@@ -421,6 +421,27 @@ CASES["binding_reach"] = _project([
             {"id": "led_with_state_labels", "type": "status_led", "label": "Ok",
              "bindings": {"show": {"look": {"key": "device.acme.online",
                                             "states": {"on": {"color": "#0f0", "label": "UP"}}}}}},
+            # ...and the same words written in the on/off form: one beside the
+            # active half, one inside the inactive half. Neither appears either.
+            {"id": "led_with_binary_labels", "type": "status_led", "label": "Ok",
+             "bindings": {"show": {"look": {"key": "device.acme.online",
+                                            "condition": {"equals": "true"},
+                                            "label_active": "UP",
+                                            "style_active": {"color": "#0f0"},
+                                            "style_inactive": {"color": "#f00", "label": "DOWN"}}}}},
+            # An on/off LED that only colours its dot. Silent.
+            {"id": "led_binary_colours", "type": "status_led", "label": "Ok",
+             "bindings": {"show": {"look": {"key": "device.acme.online",
+                                            "condition": {"equals": "true"},
+                                            "style_active": {"color": "#0f0"},
+                                            "style_inactive": {"color": "#f00"}}}}},
+            # A label with no text of its own, whose words are in its look's
+            # on/off halves. The panel draws them, so it is not an empty box.
+            {"id": "lbl_look_half_words", "type": "label",
+             "bindings": {"show": {"look": {"key": "device.acme.online",
+                                            "condition": {"equals": "true"},
+                                            "style_active": {"label": "Live"},
+                                            "style_inactive": {"label": "Idle"}}}}},
             {"id": "sel_with_state_labels", "type": "select",
              "bindings": {"show": {"look": {"key": "device.acme.mode",
                                             "states": {"a": {"label": "A"}}},
@@ -487,6 +508,9 @@ CASES["binding_reach"] = _project([
             "text_with_look": _pct_box(0, 0, 20, 10),
             "led_with_value": _pct_box(25, 0, 8, 10),
             "led_with_state_labels": _pct_box(35, 0, 8, 10),
+            "led_with_binary_labels": _pct_box(75, 0, 8, 10),
+            "led_binary_colours": _pct_box(85, 0, 8, 10),
+            "lbl_look_half_words": _pct_box(0, 35, 20, 10),
             "sel_with_state_labels": _pct_box(45, 0, 20, 10),
             "btn_with_state_labels": _pct_box(0, 20, 20, 10),
             "pad_with_everything": _pct_box(25, 20, 20, 40),
@@ -2229,6 +2253,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "mtx_tiles_ok",                        # a tile wall whose locks are real variables
         "lbl_bound",                           # show.value supplies the text
         "lbl_look_states", "lbl_look_binary",  # ...and so does show.look's state text
+        "lbl_look_half_words", "led_binary_colours",  # on/off words a label draws; an LED's colours
         "img_look_ok",                         # an image draws a picture per state
         "nav_tab_ok",                          # a page nav lights, and draws state words and icons
         "grp_look_ok",                         # a container draws a colour and picture per state
@@ -2575,3 +2600,19 @@ def test_a_state_picture_is_warned_only_where_nothing_draws_it(verdicts) -> None
         "an image takes only color and a picture" in m and "label element" in m
         for m in by_element["img_look_label"]
     )
+
+
+def test_words_in_either_form_of_a_look_are_warned_where_nothing_draws_them(verdicts) -> None:
+    """A look keeps per-state words in its ``states`` map or in its on/off form,
+    beside a half (``label_active``) or inside one (``style_inactive.label``).
+    A status LED draws neither, and is told so for each state that sets them,
+    in either form. The kinds list above cannot see this go either.
+    """
+    python_side, _ = verdicts["binding_reach"]
+    said = {
+        finding["element_id"]: finding["message"]
+        for finding in python_side
+        if finding["kind"] == "binding_not_rendered"
+    }
+    assert "show.look.states sets a label for on" in said["led_with_state_labels"]
+    assert "show.look sets a label for active, inactive" in said["led_with_binary_labels"]

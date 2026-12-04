@@ -9,10 +9,12 @@ than the sprite has. ``PANEL_ICON_NAMES`` is every name the panel draws, written
 by the Builder's ``scripts/build-icons.mjs`` beside the sprite.
 
 What is read is what ``drawIcon`` draws: the style's icon over the control's
-own, and each state's icon in a ``show.look``, in both of the look's forms. A
+own, and each state's icon in a ``show.look``, in either of the look's forms. A
 value that is not text names no icon (``namesIcon``), so it is not a name to
-warn about. ``page_review.icon_findings`` lists this check and says which of the
-two a type draws; a type that draws neither is warned by the property and look
+warn about. ``page_review.icon_findings`` lists this check and hands it what a
+type draws: whether its own icon, and each state's icon as the look table
+(``page_review.look_carried``) reads it, so this module never reads a look's
+shape itself. A type that draws neither is warned by the property and look
 checks instead.
 
 Mirrored by the Builder's ``reviewIcons.ts``, message for message
@@ -21,7 +23,7 @@ Mirrored by the Builder's ``reviewIcons.ts``, message for message
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from openavc.ui.panel_icon_names import PANEL_ICON_NAMES
@@ -57,30 +59,12 @@ def _drawn_icon(element: Mapping[str, Any]) -> Any:
     return style_icon if _set(style_icon) else element.get("icon")
 
 
-def _look(element: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    bindings = element.get("bindings")
-    show = bindings.get("show") if isinstance(bindings, Mapping) else None
-    look = show.get("look") if isinstance(show, Mapping) else None
-    return look if isinstance(look, Mapping) else None
-
-
-def _state_icons(look: Mapping[str, Any]) -> list[tuple[str, Any]]:
-    """Each state of a look that names an icon, with it: the ``states`` map's,
-    else the on/off form's two halves."""
-    states = look.get("states")
-    if isinstance(states, Mapping):
-        sides = sorted(((str(name), spec) for name, spec in states.items()), key=lambda side: side[0])
-    else:
-        sides = [("active", look.get("style_active")), ("inactive", look.get("style_inactive"))]
-    return [
-        (name, spec["icon"]) for name, spec in sides
-        if isinstance(spec, Mapping) and spec.get("icon")
-    ]
-
-
-def unknown_icon_findings(element: Mapping[str, Any], *, own: bool, per_state: bool) -> list[Finding]:
+def unknown_icon_findings(
+    element: Mapping[str, Any], *, own: bool, state_icons: Sequence[tuple[str, Any]],
+) -> list[Finding]:
     """An icon name the panel draws nothing for: the control's own (``own``: its
-    type draws one) and each state's (``per_state``: its type draws those)."""
+    type draws one) and each state's (``state_icons``: the states its type draws
+    an icon for, each with the icon written there)."""
     el_id = str(element.get("id", ""))
     el_type = str(element.get("type", ""))
     findings: list[Finding] = []
@@ -92,11 +76,7 @@ def unknown_icon_findings(element: Mapping[str, Any], *, own: bool, per_state: b
             f"none. {_REMEDY}",
             key=(KIND, el_id, "icon"),
         ))
-    look = _look(element) if per_state else None
-    unknown = [
-        f"{name} ('{icon}')" for name, icon in (_state_icons(look) if look else [])
-        if draws_nothing(icon)
-    ]
+    unknown = [f"{name} ('{icon}')" for name, icon in state_icons if draws_nothing(icon)]
     if unknown:
         findings.append(Finding(
             el_id, KIND,

@@ -5353,6 +5353,77 @@
         }
       },
       "expected": []
+    },
+    {
+      "name": "a label whose look has words inside an on/off half",
+      "element": {
+        "id": "chip",
+        "type": "label",
+        "bindings": {
+          "show": {
+            "look": {
+              "style_active": {
+                "label": "Live",
+                "bg_color": "#0a0"
+              }
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "a label whose on/off words sit beside a states map",
+      "element": {
+        "id": "chip",
+        "type": "label",
+        "bindings": {
+          "show": {
+            "look": {
+              "states": {
+                "on": {
+                  "bg_color": "#0a0"
+                }
+              },
+              "label_active": "On"
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "chip",
+          "kind": "nothing_to_draw",
+          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "key": "nothing_to_draw|chip"
+        }
+      ]
+    },
+    {
+      "name": "a label whose look states are a list",
+      "element": {
+        "id": "chip",
+        "type": "label",
+        "bindings": {
+          "show": {
+            "look": {
+              "states": [
+                {
+                  "label": "On"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "chip",
+          "kind": "nothing_to_draw",
+          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "key": "nothing_to_draw|chip"
+        }
+      ]
     }
   ],
   "keypad_findings": [
@@ -8241,6 +8312,122 @@
                   "button_image": "assets://on.png"
                 }
               }
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "on/off words on a status LED, beside a half and in one",
+      "element": {
+        "id": "led",
+        "type": "status_led",
+        "label": "Ok",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.x",
+              "condition": {
+                "equals": "on"
+              },
+              "label_active": "ON",
+              "style_active": {
+                "color": "#0f0"
+              },
+              "style_inactive": {
+                "color": "#f00",
+                "label": "OFF"
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "led",
+          "kind": "binding_not_rendered",
+          "message": "led (status_led): show.look sets a label for active, inactive, but a status_led takes only color from show.look, so that text never appears. Use the element's own label, or a label element bound to the same key.",
+          "key": "binding_not_rendered|led|look.label"
+        }
+      ]
+    },
+    {
+      "name": "an empty on/off word still counts as words the type drops",
+      "element": {
+        "id": "led",
+        "type": "status_led",
+        "label": "Ok",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.x",
+              "label_inactive": ""
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "led",
+          "kind": "binding_not_rendered",
+          "message": "led (status_led): show.look sets a label for inactive, but a status_led takes only color from show.look, so that text never appears. Use the element's own label, or a label element bound to the same key.",
+          "key": "binding_not_rendered|led|look.label"
+        }
+      ]
+    },
+    {
+      "name": "on/off words that are null name nothing",
+      "element": {
+        "id": "led",
+        "type": "status_led",
+        "label": "Ok",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.x",
+              "label_active": null,
+              "style_inactive": {
+                "label": null
+              }
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "on/off words beside a states map are not the look's words",
+      "element": {
+        "id": "led",
+        "type": "status_led",
+        "label": "Ok",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.x",
+              "states": {
+                "on": {
+                  "color": "#0f0"
+                }
+              },
+              "label_active": "ON"
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "on/off words on a button, which draws them",
+      "element": {
+        "id": "b1",
+        "type": "button",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.x",
+              "label_active": "ON"
             }
           }
         }

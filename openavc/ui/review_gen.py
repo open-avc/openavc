@@ -1,7 +1,8 @@
 """Render the binding-reach tables into the Programmer IDE's types.
 
 Produces ``openavc/web/programmer/src/api/uiBindingReach.gen.ts`` from
-``HONORED_SHOW_SLOTS`` and the per-state tables in ``page_review.py``. Data
+``HONORED_SHOW_SLOTS``, the per-state tables and the look table (``LOOK_FORMS``)
+in ``page_review.py``. Data
 only -- the rows, not the arithmetic over them -- so the Builder and the AI door
 answer "does this element type's renderer read this binding" from one table.
 
@@ -29,12 +30,14 @@ tables without regenerating (or hand-editing an artifact) fails CI.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from openavc.ui.page_references import NAVIGATION_SENTINELS
 from openavc.ui.matrix_model import PANEL_WRITABLE_PREFIXES
 from openavc.ui.page_review import (
     HONORED_PROPERTIES,
     HONORED_SHOW_SLOTS,
+    LOOK_FORMS,
     MACRO_ONLY_ACTIONS,
     MATRIX_CONFIG_KEYS,
     STATE_ICON_TYPES,
@@ -103,6 +106,17 @@ export const STATE_ICON_TYPES: string[] = %(state_icons)s;
  * an image. Anywhere else one is stored and never seen.
  */
 export const STATE_IMAGE_TYPES: string[] = %(state_images)s;
+
+/**
+ * Where a look keeps what it draws for each state, in either of its two forms.
+ *
+ * A `states` map holds one entry per state, under its name. Without one, the
+ * look is in its on/off form: two halves, each an entry (`style_active`) with
+ * its words beside it (`label_active`), drawn over the entry's own. `carries`
+ * is what an entry holds, and the field it is written in. The panel's
+ * modules/looks.js reads a look this way; reviewLooks.ts reads this table.
+ */
+export const LOOK_FORMS = %(look_forms)s as const;
 
 /** The slots worth naming in a message, in the order a reader expects them. */
 export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
@@ -235,6 +249,7 @@ def render(artifact: str = ARTIFACT) -> str:
         "state_labels": json.dumps(sorted(STATE_LABEL_TYPES), ensure_ascii=False),
         "state_icons": json.dumps(sorted(STATE_ICON_TYPES), ensure_ascii=False),
         "state_images": json.dumps(sorted(STATE_IMAGE_TYPES), ensure_ascii=False),
+        "look_forms": json.dumps(asdict(LOOK_FORMS), indent=2, ensure_ascii=False),
         "properties": json.dumps(
             {name: sorted(props) for name, props in HONORED_PROPERTIES.items()},
             indent=2,

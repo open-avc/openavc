@@ -379,18 +379,6 @@ def test_rounding_set_or_a_value_that_is_not_a_float_says_nothing() -> None:
     assert precision_review({"id": "v1", "type": "label"}, None, KEY) is None
 
 
-def test_a_look_whose_states_are_a_list_supplies_no_words_here() -> None:
-    """The one shape the two sides answer differently, so it is pinned per side.
-
-    ``states`` is a map of value to appearance. Written as a list, this side
-    reads no words from it and says the label is empty; the Builder reads the
-    list's entries as states and says nothing.
-    """
-    chip = {"id": "chip", "type": "label",
-            "bindings": {"show": {"look": {"states": [{"label": "On"}]}}}}
-    assert [f.kind for f in content_findings(chip)] == ["nothing_to_draw"]
-
-
 def test_a_send_delay_written_as_true_reads_as_a_number_here() -> None:
     """Python counts a boolean as a number, so this side warns about a Send Delay
     of ``true`` and the Builder does not. The project model turns ``true`` into 1
