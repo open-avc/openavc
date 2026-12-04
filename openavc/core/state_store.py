@@ -263,6 +263,10 @@ def check_state_write(key: str, value: Any, *, panel: bool = False) -> str | Non
     script and a macro step are held to, so a write a door refuses for its key
     or its value is refused in the same words wherever it was written.
 
+    A ``ui.`` key that changes nothing on a panel is not refused here: the
+    doors store it and answer with ``ui/overrides.override_write_note``'s
+    warning beside the stored value.
+
     This is a pre-flight check, not the enforcement point. ``set()`` still
     drops a non-primitive on its own — that backstop covers the platform's own
     writers (drivers, plugins) that have no door to report through. What the

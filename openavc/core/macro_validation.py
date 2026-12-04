@@ -616,11 +616,9 @@ def macro_issues(
 
     Nothing here is a refusal, and every record but one kind means the step or
     trigger as written cannot do what it says. That kind carries
-    ``warning: true``: a Set Variable step whose write runs and does less than
-    it says, on a device's key, which lasts until the device's next report, or
-    on a ``ui.`` key that changes nothing on a panel (``override_note``, the
-    control not in the project or the property not one the panel draws on
-    it). The editor does not count it as a step that won't run, and
+    ``warning: true``: a Set Variable step that runs and does less than it
+    says (a device's key, or a ``ui.`` key no panel draws: ``override_note``).
+    The editor does not count it as a step that won't run, and
     ``validate_macro`` does not refuse on it. Deliberately NOT
     included are ``validate_macro``'s soft reference checks (a device or macro
     id that no longer resolves) -- those are logged there rather than raised

@@ -133,7 +133,9 @@ export interface MacroIssue {
    *  macro, that macro's id (`macro`). The editor fills in `macro_name`. */
   same_id_as?: { index: number; macro?: string; macro_name?: string };
   /** A warning, not a step that won't run: a Set Variable step on a
-   *  device's key, which runs and lasts until the device's next report. */
+   *  device's key, which runs and lasts until the device's next report, or on
+   *  a `ui.` key that changes nothing on a panel (no such control, or a
+   *  property the panel does not draw on it). */
   warning?: boolean;
 }
 

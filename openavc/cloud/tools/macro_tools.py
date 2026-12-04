@@ -7,7 +7,7 @@ from openavc.core.macro_engine import RunEnd
 from openavc.core.monitors import drop_monitors_for_variable
 from openavc.cloud.tools.key_reads import condition_reads, triggers_reading
 from openavc.core.value_resolver import embedded_refs
-from openavc.ui.overrides import override_write_note
+from openavc.ui.overrides import with_override_warning
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -546,14 +546,10 @@ class MacroToolsMixin:
         if err:
             return {"error": err}
         self._agent.state.set(key, value, source="ai")
-        result: dict[str, Any] = {"key": key, "value": value}
         # Stored either way; a ui. key that changes nothing on a panel is told
         # back, naming the control or the properties to use.
-        engine = self._get_engine()
-        warning = override_write_note(key, getattr(engine, "project", None))
-        if warning:
-            result["warning"] = warning
-        return result
+        project = getattr(self._get_engine(), "project", None)
+        return with_override_warning({"key": key, "value": value}, key, project)
 
     async def _test_trigger(self, input: dict) -> Any:
         trigger_id = input.get("trigger_id", "")

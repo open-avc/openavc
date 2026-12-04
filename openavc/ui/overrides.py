@@ -117,13 +117,18 @@ def drawn_words() -> str:
     return ", and ".join([f"{_and_listed(every)} on every control", *some])
 
 
+def _built_when_run(key: str) -> bool:
+    """A key as a script or step writes one it fills in when it runs."""
+    return "*" in key or "$" in key
+
+
 def override_key_note(key: str, controls: Mapping[str, str]) -> str | None:
     """Why a write of ``key`` changes nothing on a panel, judged against
     ``controls`` (:func:`project_controls`): the control it names is not in
     the project, or the panel does not draw that property on it. None for a
     key the panel draws, any key outside ``ui.``, and a key built when it runs
     (``*`` or ``$`` in it), which names no control to judge."""
-    if not key.startswith(OVERRIDE_PREFIX) or "*" in key or "$" in key:
+    if not key.startswith(OVERRIDE_PREFIX) or _built_when_run(key):
         return None
     element_id, _, prop = key[len(OVERRIDE_PREFIX):].partition(".")
     element_type = controls.get(element_id)
@@ -147,6 +152,13 @@ def override_write_note(key: str, project: Any) -> str | None:
     if project is None or not key.startswith(OVERRIDE_PREFIX):
         return None
     return override_key_note(key, project_controls(project))
+
+
+def with_override_warning(answer: dict[str, Any], key: str, project: Any) -> dict[str, Any]:
+    """``answer`` (a door's reply to a write it stored) with ``warning`` added
+    when :func:`override_write_note` has one for ``key``."""
+    warning = override_write_note(key, project)
+    return {**answer, "warning": warning} if warning else answer
 
 
 def override_notes(project: Any) -> Callable[[str], str | None]:

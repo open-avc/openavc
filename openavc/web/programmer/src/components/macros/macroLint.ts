@@ -164,8 +164,9 @@ function withMacroName(issue: MacroIssue, names: Map<string, string>): MacroIssu
 
 /**
  * The issues that mean a step or trigger won't run as built: every one but a
- * warning (a Set Variable step on a device's key, which runs and lasts until
- * the device's next report). A warning still marks its own step.
+ * warning (a Set Variable step that runs and does less than it says: on a
+ * device's key, which lasts until the device's next report, or on a `ui.` key
+ * that changes nothing on a panel). A warning still marks its own step.
  */
 export function blockingIssues(issues: MacroIssue[] | undefined): MacroIssue[] {
   return (issues ?? []).filter((i) => !i.warning);
