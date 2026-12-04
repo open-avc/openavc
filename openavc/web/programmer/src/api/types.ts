@@ -805,7 +805,7 @@ export interface DeviceInfo {
   own_protocol_sections?: string[];
   /** Each row of the device's own protocol (a command, a reply rule, a
    *  state variable) the device cannot use, in the server's sentence naming
-   *  the row. The device runs without them; absent when there are none. */
+   *  the row. Absent when there are none. */
   own_protocol_problems?: string[];
 }
 

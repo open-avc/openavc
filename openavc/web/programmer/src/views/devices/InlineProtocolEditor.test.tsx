@@ -120,3 +120,14 @@ describe("the Commands & Responses editor", () => {
     expect(marks.textContent).toContain("Command 'set_input': something is wrong.");
   });
 });
+
+describe("before the project has loaded here", () => {
+  it("reads the device's saved settings rather than none", async () => {
+    vi.clearAllMocks();
+    mocks.state.project = { devices: [] };
+    mocks.readOwnProtocol.mockResolvedValue(ROWS);
+    renderEditor();
+    await waitFor(() => expect(mocks.readOwnProtocol).toHaveBeenCalledWith("gen1", undefined));
+    expect(await screen.findByDisplayValue("Set Input")).toBeTruthy();
+  });
+});

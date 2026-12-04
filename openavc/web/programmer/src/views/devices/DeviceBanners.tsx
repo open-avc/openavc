@@ -127,7 +127,7 @@ export function DeviceBanners({
       <DeviceNoteBanner
         testId="own-protocol-problems"
         lines={info?.own_protocol_problems}
-        footer="The device runs without these rows until they are corrected or removed."
+        footer="The device cannot use these rows as written. Correct or remove them."
       />
       {installed && (
         <InstalledEquipment

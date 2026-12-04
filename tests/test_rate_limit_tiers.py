@@ -136,6 +136,10 @@ EXPECTED_CONTROL = {
     ("POST", "/api/devices/{device_id}/actions/{action_id}/files"),
     ("POST", "/api/devices/{device_id}/children/refresh"),
     ("POST", "/api/devices/{device_id}/command"),
+    # The Commands & Responses editor reads a device's own protocol from the
+    # server when it opens and after each save (a POST, as it carries the
+    # page's copy of the settings): device setup, like the edits around it.
+    ("POST", "/api/devices/{device_id}/own-protocol"),
     ("POST", "/api/devices/{device_id}/pause"),
     ("POST", "/api/devices/{device_id}/reconnect"),
     ("POST", "/api/devices/{device_id}/resume"),

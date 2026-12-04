@@ -10,8 +10,8 @@ A row is the edit's when the running project's device of that id does not
 hold it as written: a command or variable under the same name, a reply
 anywhere in its list. So a project that already holds a row its device
 cannot use, saved by an earlier release or brought in by an import (a load,
-which never refuses), takes every other edit: the row keeps running as it
-did (the merge leaves it out) and the device page lists it.
+which never refuses), takes every other edit: the device runs as it did,
+and the device page lists the row.
 
 Only a device on a driver that merges a protocol of its own in (a YAML
 driver, ``inline_merge.merges_own_protocol``) is judged here: a Python

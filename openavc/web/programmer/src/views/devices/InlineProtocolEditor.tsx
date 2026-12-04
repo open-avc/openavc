@@ -76,9 +76,10 @@ export function InlineProtocolEditor({
   const [rawSending, setRawSending] = useState(false);
   const [rawResult, setRawResult] = useState<string | null>(null);
 
-  /** The rows the server reads from `config`, in place of the editor's. */
+  /** The rows the server reads from `config` (the saved settings when the
+   *  project has not loaded here yet), in place of the editor's. */
   const loadRows = useCallback(
-    async (config: Record<string, unknown>) => {
+    async (config?: Record<string, unknown>) => {
       try {
         const rows = rowsFromServer(await api.readOwnProtocol(deviceId, config));
         setCommandRows(rows.commands);
@@ -97,7 +98,7 @@ export function InlineProtocolEditor({
     const cfg = (deviceConfig?.config ?? {}) as Record<string, unknown>;
     setCommandRows([]);
     setResponseRows([]);
-    void loadRows(cfg);
+    void loadRows(deviceConfig?.config as Record<string, unknown> | undefined);
     // Default the displayed line ending to the transport's convention (CR for
     // serial, CRLF otherwise) until the device has a saved delimiter.
     setDelimiter(

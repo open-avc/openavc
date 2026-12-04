@@ -16,13 +16,13 @@ Three readers ask it:
 * **The save doors** refuse a row the device cannot use that an edit adds
   (``core/own_protocol_edits``): the project save, the device's PATCH and the
   AI's tools. A project that already holds one, saved or imported, keeps it
-  and runs as it did, the row left out.
+  and runs as it did.
 
 A row the device cannot use is one the readers cannot read (a reply with no
-variable to set, a command that is neither text nor settings), a polled
-command that needs a value a poll cannot give, or one the driver checker
-refuses once the row is merged over its driver (an invalid pattern, a
-capture its pattern does not have, a command with nothing to send): the
+variable to set, a command that is neither text nor settings), a command
+with nothing to send, a polled command that needs a value a poll cannot
+give, or one the driver checker refuses once the row is merged over its
+driver (an invalid pattern, a capture its pattern does not have): the
 checker judges the merged definition (``inline_merge.own_protocol``), and
 each message it places on a row the device wrote is that row's. A state
 variable a device writes needs no label: the checker asks one of a driver
@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from openavc.drivers.avcdriver_semantic import check_driver_definition
+from openavc.drivers.command_form import command_form
 from openavc.drivers.inline_protocol import (
     STATE_VARIABLE_UNREAD,
     own_section,
@@ -101,8 +102,16 @@ def read_rows(config: Mapping[str, Any]) -> tuple[OwnRow, ...]:
 def _command_row(name: Any, value: Any, config: Mapping[str, Any]) -> OwnRow:
     reading = read_command(value)
     row = OwnRow("commands", str(name), value, "command" if reading.command else None, reading.fields, reading.kept)
-    problem = reading.problem or _poll_problem(reading.command, config)
+    problem = reading.problem or _send_problem(reading.command) or _poll_problem(reading.command, config)
     return _with(row, [f"{row.name} {problem}."] if problem else [])
+
+
+def _send_problem(command: dict[str, Any] | None) -> str | None:
+    """Why a command sends nothing: none of the fields that say what to send
+    is filled in (a line's ``send``, an HTTP request's ``method``/``path``)."""
+    if command is None or command_form(command) is not None:
+        return None
+    return "has nothing to send; fill in what it sends or remove it"
 
 
 def _poll_problem(command: dict[str, Any] | None, config: Mapping[str, Any]) -> str | None:

@@ -140,7 +140,7 @@ describe("the rows of a device's own protocol it cannot use", () => {
     showPage();
     const banner = await screen.findByTestId("own-protocol-problems");
     for (const line of problems) expect(within(banner).getByText(line)).toBeTruthy();
-    expect(within(banner).getByText(/runs without these rows/)).toBeTruthy();
+    expect(within(banner).getByText(/cannot use these rows as written/)).toBeTruthy();
   });
 
   it("shows nothing when the device can use every row", async () => {

@@ -795,6 +795,10 @@
           },
           "nothing": {
             "label": "Nothing"
+          },
+          "blank_send": {
+            "label": "Blank",
+            "send": ""
           }
         },
         "responses": [
@@ -877,7 +881,23 @@
             },
             "kept": {},
             "problems": [
-              "Command 'nothing': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)."
+              "Command 'nothing' has nothing to send; fill in what it sends or remove it."
+            ]
+          },
+          {
+            "key": "blank_send",
+            "written": {
+              "label": "Blank",
+              "send": ""
+            },
+            "form": "command",
+            "fields": {
+              "label": "Blank",
+              "send": ""
+            },
+            "kept": {},
+            "problems": [
+              "Command 'blank_send' has nothing to send; fill in what it sends or remove it."
             ]
           }
         ],
@@ -1020,7 +1040,8 @@
         "problems": [
           "Command 'broken' is neither text to send nor a command's settings.",
           "Command 'volume_poll' is polled, but a poll has no value for {level}; turn off Poll or send it from a macro.",
-          "Command 'nothing': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport).",
+          "Command 'nothing' has nothing to send; fill in what it sends or remove it.",
+          "Command 'blank_send' has nothing to send; fill in what it sends or remove it.",
           "Response 1 is not a reply rule.",
           "Response 2 sets no variable.",
           "Response 3 names a capture group that is not a whole number.",
@@ -1041,6 +1062,10 @@
           },
           "nothing": {
             "label": "Nothing"
+          },
+          "blank_send": {
+            "label": "Blank",
+            "send": ""
           }
         },
         "responses": [
