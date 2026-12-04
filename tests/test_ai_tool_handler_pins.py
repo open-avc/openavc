@@ -119,27 +119,36 @@ class TestValidateAction:
         err = _validate_action({"action": "value_map", "map": vmap}, "p")
         assert err == "p: value_map action requires 'map' to be an object"
 
-    def test_value_map_checks_each_mapped_action_with_its_path(self):
+    def test_value_map_checks_each_option_with_its_path(self):
         action = {"action": "value_map", "map": {
             "a": {"action": "macro", "macro": "go"},
-            "b": [{"action": "macro", "macro": "go"}, {"action": "state.set"}],
+            "b": {"action": "state.set"},
             "c": {"action": "bogus"},
         }}
-        assert _validate_action(action, "p") == "p.map[b][1]: state.set action requires 'key'; without it the action does nothing"
+        assert _validate_action(action, "p") == "p.map[b]: state.set action requires 'key'; without it the action does nothing"
 
-    def test_value_map_a_single_mapped_action_has_no_index(self):
-        action = {"action": "value_map", "map": {"a": {"action": "state.set"}}}
-        assert _validate_action(action, "p") == "p.map[a]: state.set action requires 'key'; without it the action does nothing"
+    @pytest.mark.parametrize(("option", "held"), [
+        ([{"action": "macro", "macro": "go"}], "a list of actions, and an option runs one"),
+        ([], "a list of actions, and an option runs one"),
+        ("macro", "no action"),
+        (3, "no action"),
+    ])
+    def test_value_map_an_option_that_holds_no_action_is_refused(self, option, held):
+        # An option runs one action, as the runtime runs it: anything else runs nothing.
+        action = {"action": "value_map", "map": {"a": {"action": "macro", "macro": "go"}, "b": option}}
+        assert _validate_action(action, "p") == (
+            f"p.map[b]: the option 'b' holds {held}, so choosing it runs nothing. "
+            "Write one action here; to run several, put them in a macro and run that."
+        )
 
-    def test_value_map_skips_what_is_not_an_action_object(self):
-        action = {"action": "value_map", "map": {"a": "macro", "b": ["x", 3, None], "c": None}}
-        assert _validate_action(action, "p") is None
+    def test_value_map_an_option_left_empty_is_no_option(self):
+        assert _validate_action({"action": "value_map", "map": {"a": None}}, "p") is None
 
     def test_value_map_nests(self):
         inner = {"action": "value_map", "map": {"z": {"action": "state.set", "key": "device.d.p"}}}
-        action = {"action": "value_map", "map": {"a": [inner]}}
+        action = {"action": "value_map", "map": {"a": inner}}
         err = _validate_action(action, "p")
-        assert err.startswith("p.map[a][0].map[z]: state.set cannot target a device key")
+        assert err.startswith("p.map[a].map[z]: state.set cannot target a device key")
 
     def test_a_valid_action(self):
         assert _validate_action(

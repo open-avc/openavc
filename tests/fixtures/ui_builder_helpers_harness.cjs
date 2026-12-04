@@ -1018,8 +1018,9 @@ statusScenario("l147_navigate_one_spelling", () => {
   };
 });
 statusScenario("l147_value_map_dangling_descends", () => {
-  // value_map branches run real actions — a dangling device ref inside an
-  // option branch (array or single-dict form) must surface.
+  // value_map options run real actions, one each — a dangling ref in an
+  // option's action must surface; an option written as a list runs nothing,
+  // and the badge says that rather than what the list names.
   const arr = H.actionDanglingRef(
     { action: "value_map", map: { hdmi1: [{ action: "device.command", device: "ghost_dev", command: "input" }] } },
     REF_IDS,
@@ -1029,7 +1030,8 @@ statusScenario("l147_value_map_dangling_descends", () => {
     REF_IDS,
   );
   return {
-    pass: !!arr && arr.includes("ghost_dev") && !!single && single.includes("ghost_macro"),
+    pass: !!arr && arr.includes('Option "hdmi1"') && arr.includes("runs nothing") && !arr.includes("ghost_dev")
+      && !!single && single.includes("ghost_macro"),
     detail: { arr, single },
   };
 });

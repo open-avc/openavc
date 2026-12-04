@@ -299,7 +299,9 @@ To reach one of those, put it in a macro and call that macro with
 
 The same list applies wherever an action can be nested: a toggle's `off_action`,
 a `tap_hold`'s `hold_action`, each entry of a `value_map`'s `map`, and a matrix
-destination's own `route` override.
+destination's own `route` override. A `value_map` entry is one action, never a
+list: an entry written as a list runs nothing, so to run several, put them in a
+macro and map the option to that macro.
 
 Two of them carry values the control chooses, and both resolve `$` references
 the same way a `device.command`'s `params` do:

@@ -242,8 +242,9 @@ describe("validateProject: what a control's actions name", () => {
   });
 
   it("does not look inside an option written as a list, or a map written as a list", () => {
-    // The runtime runs one action per option. Validate reads only that shape
-    // (the badge on the binding card reads more; see the badge's own pins).
+    // The runtime runs one action per option, and Validate reads only that
+    // shape, as the badge on the binding card does. That such an option runs
+    // nothing is the platform's to say, once, among what the pages hold.
     const el = {
       id: "sel1", type: "select",
       bindings: {
@@ -257,6 +258,13 @@ describe("validateProject: what a control's actions name", () => {
       },
     };
     expect(checked(project({ elements: [el] }))).toEqual([]);
+    const runsNothing =
+      "Element 'sel1': do.change[0].map[a]: the option 'a' holds a list of actions, and an option runs one, " +
+      "so choosing it runs nothing. Write one action here; to run several, put them in a macro and run that.";
+    const held: PageIssue[] = [{ code: "binding", message: runsNothing, page: "main", element: "sel1", layout: null }];
+    expect(checked(project({ elements: [el] }), undefined, held)).toEqual([
+      { severity: "error", message: runsNothing, ...at("sel1") },
+    ]);
   });
 
   it("places what the platform said about a command after the command's own reference", () => {

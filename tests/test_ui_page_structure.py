@@ -458,11 +458,28 @@ def test_every_code_left_to_the_review_has_a_case():
 
 def test_a_report_keeps_what_the_review_does_not_say():
     # The review reads one action per value_map option, as the runtime runs
-    # it, so an option written as a list is not read there; and it says
+    # it, so it says nothing of an option written as a list; and it says
     # nothing of the bindings of a type it does not know.
     listed_option = {"do": {"change": [{"action": "value_map", "map": {"1": [{"action": "launch_rocket"}]}}]}}
-    assert ps.ACTION_UNKNOWN in _reported_codes(listed_option)[1]
+    assert ps.BINDING in _reported_codes(listed_option)[1]
     assert ps.SHOW_WITHOUT_KEY in _reported_codes({"show": {"look": {}}}, "acme_widget")[1]
+
+
+def test_a_report_says_an_option_written_as_a_list_runs_nothing():
+    # An option runs one action. The Builder's Validate and the AI's review
+    # both list this report, so both say it, in the one sentence the runtime
+    # logs; what the list holds is not read.
+    project = copy.deepcopy(_project())
+    _binding({"do": {"change": [{"action": "value_map", "map": {
+        "1": {"action": "macro", "macro": "m"},
+        "2": [{"action": "launch_rocket"}],
+    }}]}})(project)
+    issues = pr.reported_issues(project["ui"]["pages"], project["ui"]["master_elements"])
+    assert [(issue.code, issue.element, issue.message) for issue in issues] == [(
+        ps.BINDING, "power",
+        "Element 'power': do.change[0].map[2]: the option '2' holds a list of actions, and an option runs "
+        "one, so choosing it runs nothing. Write one action here; to run several, put them in a macro and run that.",
+    )]
 
 
 def test_a_report_leaves_nothing_else_to_the_review():

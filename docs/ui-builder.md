@@ -577,7 +577,7 @@ The interaction also decides which "This control" value the action can read (see
 
 A keypad's **On submit** runs when Enter is pressed. With **Send without Enter** ticked, it also runs as soon as **Digits** keys are pressed, or after the **Send Delay** with no key press, which is how a shorter code is sent. The Phone layout has no Enter key, so it sends only that way.
 
-For a **Select**, the **On change** card lets every option run its own action ("different per choice"), so HDMI 1 routes input 1, HDMI 2 routes input 2, and so on. For a **Matrix**, the four routing interactions (video route, audio route, mute, audio mute) are separate cards but share the same crosspoint grid.
+For a **Select**, the **On change** card lets every option run its own action ("different per choice"), so HDMI 1 routes input 1, HDMI 2 routes input 2, and so on. Each option runs one action; to run several, choose a macro that runs them. For a **Matrix**, the four routing interactions (video route, audio route, mute, audio mute) are separate cards but share the same crosspoint grid.
 
 A stream key, password or PIN in a **Device Command** action is saved on this system, as it is in a macro step ([Macros and Triggers](macros-and-triggers.md)): type it and click **Save**, and it shows **Saved on this system** with **Change**. The project, and every touch panel, holds only a placeholder for it, and the control sends the real value when pressed. On a system that does not have it, **Validate** names the control until it is entered.
 

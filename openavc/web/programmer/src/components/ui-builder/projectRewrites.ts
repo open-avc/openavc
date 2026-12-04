@@ -67,6 +67,7 @@ import { PRESS_HELD_ACTIONS } from "../../api/uiBindingReach.gen";
 import { PRESS_CONFIG_KEYS, pressSettingsAlone, withoutPressConfig } from "../shared/buttonBindingHelpers";
 import { SUBPAGE_CONTAINER, isDestination, isRegularPage } from "../shared/pageType";
 import { isPlainObject, own } from "./authoredValues";
+import { optionAction } from "./bindingActions";
 import { isElementId } from "./elementId";
 import { takenElementIds } from "./takenElementIds";
 
@@ -374,14 +375,17 @@ function actionWithoutMoves(action: unknown, gone: Gone): unknown {
   return next;
 }
 
-/** A value_map's options without those that move to the deleted page. */
+/** A value_map's options without those whose action moves to the deleted
+ *  page. An option holds one action (`optionAction`): one that holds none, a
+ *  list of actions included, runs nothing and is left as written. */
 function mapWithoutMoves(map: Record<string, unknown>, gone: Gone): Record<string, unknown> {
   let changed = false;
   const next: Record<string, unknown> = {};
-  for (const [option, action] of Object.entries(map)) {
+  for (const [option, written] of Object.entries(map)) {
+    const action = optionAction(written);
     if (isMoveTo(action, gone)) { changed = true; continue; }
-    const kept = actionWithoutMoves(action, gone);
-    if (kept !== action) changed = true;
+    const kept = action ? actionWithoutMoves(action, gone) : written;
+    if (kept !== written) changed = true;
     next[option] = kept;
   }
   return changed ? next : map;

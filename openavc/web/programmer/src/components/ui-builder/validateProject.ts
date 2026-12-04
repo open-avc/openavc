@@ -240,8 +240,8 @@ function placeSaid(slot: ActionSlot): string {
 /**
  * One action: what it names that is not there, then what the platform said
  * about it. A value_map's option is read as one action, as the runtime runs
- * it; the binding card's checks read a list option as well (`valueMapActions`
- * in bindingActions.ts).
+ * it (`optionAction` in bindingActions.ts); an option that holds none is the
+ * platform's to say, among what the pages hold that they may not.
  */
 function actionIssuesAt(a: Record<string, unknown>, where: string, refs: ProjectRefs): ControlIssue[] {
   const broken = brokenReference(a, refs);

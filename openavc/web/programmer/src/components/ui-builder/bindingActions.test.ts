@@ -13,9 +13,9 @@ import type { ProjectConfig, UIElement } from "../../api/types";
 
 // The binding card's Broken and Incomplete badges, the "does this control reach
 // its device" check behind its Add-a-command button, and the walk that collects
-// every command for the platform to judge. These pin what each says today,
-// including where they read a value_map more loosely than Validate does (an
-// option written as a list): that difference is the code as it stands, kept.
+// every command for the platform to judge. These pin what each says today. Each
+// reads a value_map option as one action, as the runtime runs it and Validate
+// reads it; an option written as a list holds none, and the Broken badge says so.
 
 const IDS: BindingRefIds = {
   deviceIds: new Set(["amp"]),
@@ -82,13 +82,18 @@ describe("actionDanglingRef: the Broken badge", () => {
     expect(actionDanglingRef(map, IDS)).toBe('Device "ghost_deep" not found');
   });
 
-  it("looks inside an option written as a list, and a map written as a list", () => {
+  it("says an option written as a list, or as anything but an action, runs nothing, and does not look inside it", () => {
     expect(actionDanglingRef(
-      { action: "value_map", map: { a: [{ action: "macro", macro: "all_on" }, null, { action: "macro", macro: "ghost" }] } },
+      { action: "value_map", map: { a: { action: "macro", macro: "all_on" }, b: [{ action: "macro", macro: "ghost" }] } },
       IDS,
-    )).toBe('Macro "ghost" not found');
-    expect(actionDanglingRef({ action: "value_map", map: [{ action: "ui.navigate", page: "ghost" }] }, IDS))
-      .toBe('Page "ghost" not found');
+    )).toBe('Option "b" holds a list of actions, and an option runs one, so choosing it runs nothing. Choose one action for it');
+    expect(actionDanglingRef({ action: "value_map", map: { a: "macro" } }, IDS))
+      .toBe('Option "a" holds no action, so choosing it runs nothing. Choose one action for it');
+  });
+
+  it("takes an option left empty, and looks inside no map written as a list", () => {
+    expect(actionDanglingRef({ action: "value_map", map: { a: null } }, IDS)).toBeNull();
+    expect(actionDanglingRef({ action: "value_map", map: [{ action: "ui.navigate", page: "ghost" }] }, IDS)).toBeNull();
   });
 
   it("has nothing to say about a map that is not an object", () => {
@@ -122,19 +127,21 @@ describe("actionIncompleteCheck: the Incomplete badge", () => {
     }
   });
 
-  it("calls an empty or missing value_map incomplete", () => {
+  it("calls an empty or missing value_map incomplete, and one whose map is not an object", () => {
     expect(actionIncompleteCheck({ action: "value_map" })).toBe(true);
     expect(actionIncompleteCheck({ action: "value_map", map: {} })).toBe(true);
     expect(actionIncompleteCheck({ action: "value_map", map: 5 })).toBe(true);
+    // Text or a list where the map should be: the runtime picks no option from it.
+    expect(actionIncompleteCheck({ action: "value_map", map: "ab" })).toBe(true);
+    expect(actionIncompleteCheck({ action: "value_map", map: [{ action: "macro", macro: "m" }] })).toBe(true);
   });
 
-  it("looks into each option, a list, a nested map, and skips what is not an action", () => {
+  it("looks into each option's one action and a nested map, and not inside a list", () => {
     const done = { action: "macro", macro: "m" };
-    expect(actionIncompleteCheck({ action: "value_map", map: { a: done, b: [done, null, 7] } })).toBe(false);
-    expect(actionIncompleteCheck({ action: "value_map", map: { a: done, b: [done, { action: "macro" }] } })).toBe(true);
+    expect(actionIncompleteCheck({ action: "value_map", map: { a: done, b: { action: "macro" } } })).toBe(true);
     expect(actionIncompleteCheck({ action: "value_map", map: { a: { action: "value_map", map: {} } } })).toBe(true);
-    // Text where the map should be: it has keys, and none of them is an action.
-    expect(actionIncompleteCheck({ action: "value_map", map: "ab" })).toBe(false);
+    // A list option holds no action; the Broken badge says so, not this one.
+    expect(actionIncompleteCheck({ action: "value_map", map: { a: done, b: [{ action: "macro" }], c: null } })).toBe(false);
   });
 });
 
@@ -144,8 +151,11 @@ describe("actionsCommandDevice: does the control reach its device", () => {
   it("sees a command in the list, or as an option of a value_map", () => {
     expect(actionsCommandDevice([{ action: "macro" }, cmd])).toBe(true);
     expect(actionsCommandDevice([{ action: "value_map", map: { a: cmd } }])).toBe(true);
-    expect(actionsCommandDevice([{ action: "value_map", map: { a: [{ action: "macro" }, cmd] } }])).toBe(true);
-    expect(actionsCommandDevice([{ action: "value_map", map: [cmd] }])).toBe(true);
+  });
+
+  it("sees no command in an option written as a list, or a map written as one", () => {
+    expect(actionsCommandDevice([{ action: "value_map", map: { a: [{ action: "macro" }, cmd] } }])).toBe(false);
+    expect(actionsCommandDevice([{ action: "value_map", map: [cmd] }])).toBe(false);
   });
 
   it("counts a command with nothing filled in", () => {
@@ -167,13 +177,13 @@ describe("actionsCommandDevice: does the control reach its device", () => {
 describe("elementCommandActions and projectCommandActions: what the platform is asked about", () => {
   const cmd = (name: string) => ({ action: "device.command", device: "amp", command: name });
 
-  it("walks the slots in their fixed order, each action before its options, lists and nesting included", () => {
+  it("walks the slots in their fixed order, each action before its options by value, nesting included", () => {
     const a = cmd("a"), b = cmd("b"), c = cmd("c"), d = cmd("d"), e = cmd("e");
     const el = {
       id: "s1", type: "select",
       bindings: {
         do: {
-          change: [{ action: "value_map", map: { x: [b, { action: "value_map", map: { y: c } }], z: d } }],
+          change: [{ action: "value_map", map: { z: d, x: { action: "value_map", map: { y: c } }, w: b } }],
           press: [a],
           route: e,
         },
@@ -182,6 +192,14 @@ describe("elementCommandActions and projectCommandActions: what the platform is 
     const found = elementCommandActions(el);
     expect(found).toEqual([a, b, c, d, e]);
     found.forEach((f, i) => expect(f).toBe([a, b, c, d, e][i]));
+  });
+
+  it("asks about no command in an option written as a list", () => {
+    const el = {
+      id: "s1", type: "select",
+      bindings: { do: { change: [{ action: "value_map", map: { a: cmd("one"), b: [cmd("listed")] } }] } },
+    } as unknown as UIElement;
+    expect(elementCommandActions(el)).toEqual([cmd("one")]);
   });
 
   it("takes a toggle's off action, a long press's action and a matrix row's own route", () => {

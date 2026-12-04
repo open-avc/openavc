@@ -86,7 +86,8 @@ DISPATCHED_ACTIONS = frozenset({
 # - a press action's ``PRESS_HELD_ACTIONS`` field, run by its interaction;
 # - a matrix destination's ``DESTINATION_ROUTE``, run by a route to it;
 # - a ``value_map`` action's ``VALUE_MAP_ENTRIES``: the one the interaction's
-#   value picks runs (``execute_action``).
+#   value picks runs (``execute_action``), and an option holds one action
+#   (``option_action``), so one written as a list runs nothing.
 
 #: The interactions the server runs a control's ``do`` lists for, each the
 #: name of the list it runs (``api/ws.py`` passes it as the event; one matrix
@@ -115,6 +116,26 @@ DESTINATION_ROUTE = "route"
 
 #: A ``value_map`` action's one action per value.
 VALUE_MAP_ENTRIES = "map"
+
+
+def option_action(option: Any) -> Mapping[str, Any] | None:
+    """THE action a ``value_map`` option holds: the option itself, when it is
+    one action, else None. An option runs one action (``execute_action``);
+    one written as a list of actions, or as anything else, holds none, so
+    choosing it runs nothing. ``action_slots`` hands each option out as its
+    one entry, which is an action exactly when this says so. The Builder's
+    twin is ``optionAction`` (``bindingActions.ts``), and the AI's check and
+    Validate say an option that holds none (``ui/page_structure``)."""
+    return option if isinstance(option, Mapping) else None
+
+
+def option_runs_nothing(key: Any, option: Any) -> str | None:
+    """What choosing the option ``key`` does when it is written and holds no
+    action (``option_action``), or None when it holds one or none is written."""
+    if option is None or option_action(option) is not None:
+        return None
+    held = "a list of actions, and an option runs one" if isinstance(option, list) else "no action"
+    return f"the option '{key}' holds {held}, so choosing it runs nothing"
 
 
 @dataclass(frozen=True)
@@ -207,7 +228,8 @@ def _map_slots(slot: ActionSlot) -> list[ActionSlot]:
     """The entries of each ``value_map`` action ``slot`` holds, by value as
     text: the Builder reads the map out of JSON, where a value that looks like
     a number comes first whatever order it was written in, so the order is
-    the text's on both sides."""
+    the text's on both sides. Each option is its slot's one entry, as written,
+    so its ``actions`` are what ``option_action`` says it holds."""
     return [
         ActionSlot(VALUE_MAP_ENTRIES, slot.interaction, ((0, inner),), held_by=(slot, place), key=key)
         for place, action in slot.entries
@@ -468,18 +490,7 @@ class UIEventRuntime:
         }
 
         if action == "value_map":
-            # Per-option action map (used by select elements). The key is
-            # picked the way every authored map is (condition_eval.match_key):
-            # the exact key, then one apart from case, then one the value
-            # equals as a boolean or number.
-            sent = data.get("value")
-            element_value = "" if sent is None else str(sent)
-            action_map = action_def.get("map", {})
-            key = match_key(action_map, sent) if isinstance(action_map, dict) else None
-            mapped_action = action_map.get(key) if key is not None else None
-            # A value that matches no entry is the quiet failure this whole
-            # binding shape invites, so it is recorded either way.
-            record(value=element_value, matched=bool(mapped_action))
+            mapped_action = self._picked_option(action_def, data.get("value"), element, record)
             if mapped_action:
                 await self.execute_action(
                     mapped_action, data, element, dispatched, dry_run=dry_run,
@@ -712,6 +723,33 @@ class UIEventRuntime:
         if not dry_run:
             await self._engine.events.emit(event_name, payload)
         record(event=event_name, payload=payload)
+
+    def _picked_option(
+        self, action_def: dict[str, Any], sent: Any, element: Any, record: Callable[..., None],
+    ) -> Mapping[str, Any] | None:
+        """The action a ``value_map`` (a select's per-option actions) runs for
+        the value ``sent``: the one action the option it picks holds
+        (``option_action``), or None. The key is picked the way every authored
+        map is (``condition_eval.match_key``): the exact key, then one apart
+        from case, then one the value equals as a boolean or number. A value
+        that matches no entry is the quiet failure this binding shape invites,
+        so ``record`` says either way. An option that holds no action is
+        recorded as not run, with why, for the AI's simulated press, and logged
+        once; no ``error`` field, for the same reason as an action nothing
+        dispatches: the WS door puts one on the panel, and the room cannot act
+        on it. Validate and the AI's check mark the control."""
+        element_value = "" if sent is None else str(sent)
+        action_map = action_def.get("map", {})
+        key = match_key(action_map, sent) if isinstance(action_map, dict) else None
+        option = action_map.get(key) if key is not None else None
+        runs_nothing = option_runs_nothing(key, option)
+        if runs_nothing is not None:
+            self._warn_once(element, f"option:{key}", f"has a select action where {runs_nothing}")
+            record(value=element_value, matched=True, ran=False, refused=runs_nothing)
+            return None
+        mapped_action = option_action(option)
+        record(value=element_value, matched=bool(mapped_action))
+        return mapped_action
 
     def _warn_once(self, element: Any, key: str, what: str) -> bool:
         """Say something about one element's binding, once.

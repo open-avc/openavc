@@ -225,6 +225,30 @@ async def test_a_value_map_that_matched_nothing_says_so(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("option", "held"), [
+    ([{"action": "state.set", "key": "var.level", "value": 1}], "a list of actions, and an option runs one"),
+    ("state.set", "no action"),
+])
+async def test_an_option_that_holds_no_action_runs_nothing_and_says_so(tmp_path, option, held) -> None:
+    """An option runs one action. One written as a list, or as anything else,
+    runs nothing: the record says the value picked it and why nothing ran,
+    with no error for the panel to show the room."""
+    engine = _engine(tmp_path, [{
+        "id": "sel_src", "type": "select",
+        "options": [{"label": "A", "value": "a"}],
+        "bindings": {"do": {"change": [{"action": "value_map", "map": {"a": option}}]}},
+    }])
+
+    dispatched = await engine.handle_ui_event("change", "sel_src", {"value": "a"})
+
+    assert dispatched == [{
+        "action": "value_map", "value": "a", "matched": True, "ran": False,
+        "refused": f"the option 'a' holds {held}, so choosing it runs nothing",
+    }]
+    assert engine.state.get("var.level") is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("keys", "sent", "picks"), [
     (("HDMI1", "hdmi1 "), "hdmi1", "HDMI1"),  # apart from case, when no key is spelled the same
     (("HDMI1", "hdmi1"), "HDMI1", "HDMI1"),   # the exact key first

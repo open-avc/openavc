@@ -662,25 +662,31 @@ def _state_set_issue(action: Mapping[str, Any], path: str) -> Issue | None:
 
 
 def _value_map_issue(action: Mapping[str, Any], path: str) -> Issue | None:
-    """Each option maps to an action, or a list of them, each checked as one.
-    The first problem is the answer."""
+    """Each option holds one action (``ui_events.option_action``), checked as
+    one; an option written as a list of actions, or as anything else, holds
+    none and is an issue itself. An option left empty is no option. The first
+    problem is the answer."""
     vmap = action.get("map")
     if not isinstance(vmap, Mapping):
         return _shape(f"{path}: value_map action requires 'map' to be an object")
     for option, mapped in vmap.items():
-        for sub_path, sub in _mapped_actions(mapped, f"{path}.map[{option}]"):
-            issue = action_issue(sub, sub_path)
-            if issue is not None:
-                return issue
+        issue = _option_issue(option, mapped, f"{path}.map[{option}]")
+        if issue is not None:
+            return issue
     return None
 
 
-def _mapped_actions(mapped: Any, path: str) -> list[tuple[str, Mapping]]:
-    """The action objects one value_map option maps to, each with its path;
-    anything else is skipped."""
-    if isinstance(mapped, list):
-        return [(f"{path}[{j}]", sub) for j, sub in enumerate(mapped) if isinstance(sub, Mapping)]
-    return [(path, mapped)] if isinstance(mapped, Mapping) else []
+def _option_issue(option: Any, mapped: Any, path: str) -> Issue | None:
+    """What is wrong with one value_map option at ``path``, or None."""
+    from openavc.core.ui_events import option_action, option_runs_nothing
+
+    runs_nothing = option_runs_nothing(option, mapped)
+    if runs_nothing is not None:
+        return _shape(
+            f"{path}: {runs_nothing}. Write one action here; to run several, put them in a macro and run that."
+        )
+    held = option_action(mapped)
+    return action_issue(held, path) if held is not None else None
 
 
 #: What one action type is checked for beyond its required fields.

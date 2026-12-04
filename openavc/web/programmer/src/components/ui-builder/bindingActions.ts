@@ -1,8 +1,8 @@
 /**
  * What a control's binding actions name and need, as the IDE checks them.
  *
- * Where a control holds actions; what a value_map runs, as the binding card
- * reads it; the device, macro or page an action names (a sub-page switch's
+ * Where a control holds actions; what a value_map option holds (one action,
+ * `optionAction`); the device, macro or page an action names (a sub-page switch's
  * container and sub-page too) and whether it is there; the fields an action
  * cannot run without; and the device commands the platform is asked about, on
  * controls and in macro steps. The binding card's badges, the Builder's
@@ -99,6 +99,14 @@ function destinationSlots(el: UIElement): ActionSlot[] {
   );
 }
 
+/** The action a value_map option holds: the option itself, when it is one
+ *  action, else null. An option runs one action; one written as a list of
+ *  actions, or as anything else, holds none, so choosing it runs nothing.
+ *  Mirrors `option_action` in core/ui_events.py. */
+export function optionAction(option: unknown): Record<string, unknown> | null {
+  return isAction(option) ? option : null;
+}
+
 /** The map a value_map action holds its entries in, or null. */
 function valueMapEntries(action: unknown): Record<string, unknown> | null {
   if (!isAction(action) || action.action !== "value_map") return null;
@@ -106,7 +114,9 @@ function valueMapEntries(action: unknown): Record<string, unknown> | null {
   return isAction(mapped) ? mapped : null;
 }
 
-/** The entries of each value_map action `slot` holds, by value as text. */
+/** The entries of each value_map action `slot` holds, by value as text. Each
+ *  option is its slot's one entry, as written, so what a reader takes from it
+ *  is what `optionAction` says it holds. */
 function mapSlots(slot: ActionSlot): ActionSlot[] {
   return slot.entries.flatMap(([place, action]) => {
     const mapped = valueMapEntries(action);
@@ -186,20 +196,29 @@ export function slotActions(
 }
 
 /**
- * The actions a value_map runs, as the binding card's checks read it: each
- * option's action, an option written as a list read item by item, anything
- * that is not an object skipped. Nothing for any other action.
- *
- * Looser than the runtime, which runs one action per option, and than Validate
- * and the page review, which read only that shape. The badges, the "does it
- * reach the device" test and the command list sent to the platform share this
- * reading, so a change to it is made here.
+ * The actions a value_map runs: each option's one action (`optionAction`),
+ * as the runtime runs it and Validate and the page review read it. Nothing
+ * from an option that holds none, from a map that is not an object, or for
+ * any other action.
  */
 function valueMapActions(a: Record<string, unknown>): Record<string, unknown>[] {
-  if (a.action !== "value_map" || !a.map || typeof a.map !== "object") return [];
-  return Object.values(a.map as Record<string, unknown>)
-    .flatMap((option) => (Array.isArray(option) ? option : [option]))
-    .filter((sub): sub is Record<string, unknown> => !!sub && typeof sub === "object");
+  const mapped = valueMapEntries(a);
+  if (!mapped) return [];
+  return Object.values(mapped).flatMap((option): Record<string, unknown>[] => {
+    const held = optionAction(option);
+    return held ? [held] : [];
+  });
+}
+
+/** The Broken badge's words for the first option of a value_map that is
+ *  written and holds no action, or null when there is none. */
+function optionHoldingNone(a: Record<string, unknown>): string | null {
+  const mapped = valueMapEntries(a);
+  const found = Object.entries(mapped ?? {}).find(([, option]) => option != null && !optionAction(option));
+  if (!found) return null;
+  const [key, option] = found;
+  const held = Array.isArray(option) ? "a list of actions, and an option runs one" : "no action";
+  return `Option "${key}" holds ${held}, so choosing it runs nothing. Choose one action for it`;
 }
 
 /** True when any action in the list issues a `device.command` — including the
@@ -318,9 +337,9 @@ function badgeSays({ kind, id, wrongPageType }: BrokenReference): string {
 
 /**
  * The first id an action names that is not in the project, or null when each
- * field is empty or resolves. One action only: a value_map's options are each caller's to
- * walk, because the binding card's badge and Validate read them differently
- * (`valueMapActions`). Each caller words what it finds in its own place.
+ * field is empty or resolves. One action only: a value_map's options are each
+ * caller's to walk, the badge through `valueMapActions` and Validate where the
+ * press finds them (`actionsInPlace`). Each caller words what it finds in its own place.
  * Validate reads a macro step through this too, since a step names its device
  * or macro in the same field an action does.
  */
@@ -333,15 +352,18 @@ export function brokenReference(a: Record<string, unknown>, ids: BindingRefIds):
 }
 
 /** First broken reference in an action — a device/macro/page id that no
- *  longer exists. A value_map runs the per-option action branches, so those
- *  are checked here too — AI tools and imports emit them, and a Broken badge
- *  that misses them lets a dead reference look fine. */
+ *  longer exists — or a value_map option that runs nothing. A value_map runs
+ *  each option's one action, so those are checked here too — AI tools and
+ *  imports emit them, and a Broken badge that misses them lets a dead
+ *  reference look fine. */
 export function actionDanglingRef(
   a: Record<string, unknown>,
   ids: BindingRefIds,
 ): string | null {
   const found = brokenReference(a, ids);
   if (found) return badgeSays(found);
+  const holdingNone = optionHoldingNone(a);
+  if (holdingNone) return holdingNone;
   for (const sub of valueMapActions(a)) {
     const found = actionDanglingRef(sub, ids);
     if (found) return found;
@@ -363,14 +385,15 @@ const RUNS_ONLY_WITH = new Map<unknown, readonly string[]>([
 /** True when an action is missing the field it can't run without — the
  *  runtime silently skips these (e.g. script.call only fires when `function`
  *  is set), so the editor badges them Incomplete instead. Descends into a
- *  value_map's per-option branches like the runtime does. An action named
+ *  value_map's per-option actions like the runtime does; a value_map with no
+ *  options, or a map that is not an object, is incomplete. An action named
  *  something else is not judged; one with no name is incomplete. */
 export function actionIncompleteCheck(a: Record<string, unknown>): boolean {
   const needs = RUNS_ONLY_WITH.get(a.action);
   if (needs) return needs.some((field) => !a[field]);
   if (a.action === "value_map") {
-    const map = a.map as Record<string, unknown> | undefined;
-    if (!map || Object.keys(map).length === 0) return true;
+    const mapped = valueMapEntries(a);
+    if (!mapped || Object.keys(mapped).length === 0) return true;
     return valueMapActions(a).some(actionIncompleteCheck);
   }
   return !a.action;
@@ -384,27 +407,17 @@ export function actionIncompleteCheck(a: Record<string, unknown>): boolean {
  * validator from inventing two spellings of the same path.
  *
  * Read where the press itself finds actions (`actionsInPlace`): each `do`
- * list, a toggle's off action, a long press's action and a matrix row's own
- * route, so a command written where nothing runs it is not asked about. A
- * value_map's options are read as the binding card reads them
- * (`valueMapActions`), each right after the value_map, since the card's
- * badges ask about these same commands.
+ * list, a toggle's off action, a long press's action, a matrix row's own
+ * route and each value_map option's one action, right after the value_map,
+ * so a command written where nothing runs it is not asked about.
  *
  * An action still missing its device or its command is left out. There is
  * nothing to ask about it yet, and `actionIncompleteCheck` already says so.
  */
 export function elementCommandActions(el: UIElement): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = [];
-  const collect = (a: Record<string, unknown>) => {
-    if (a.action === "device.command" && a.device && a.command) found.push(a);
-    // The engine runs each mapped entry as an action of its own, so a select's
-    // per-option commands are as real as any other.
-    valueMapActions(a).forEach(collect);
-  };
-  for (const [slot, , action] of actionsInPlace(el)) {
-    if (slot.kind !== VALUE_MAP_ENTRIES) collect(action);
-  }
-  return found;
+  return actionsInPlace(el)
+    .map(([, , action]) => action)
+    .filter((a) => a.action === "device.command" && !!a.device && !!a.command);
 }
 
 /**

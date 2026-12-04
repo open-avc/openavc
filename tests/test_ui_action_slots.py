@@ -66,7 +66,7 @@ HARNESS = OPENAVC_ROOT / "tests" / "fixtures" / "action_slot_readers_harness.cjs
 
 #: The values and outputs the corpus maps or routes, each sent with every
 #: interaction, plus ones nothing maps or routes.
-SENT_VALUES = ("a", "b", "c", "x", "nothing mapped")
+SENT_VALUES = ("a", "b", "c", "d", "x", "nothing mapped")
 SENT_OUTPUTS = (1, 2, 3, 4, 99)
 
 
@@ -98,6 +98,8 @@ CORPUS = [
                     "a": go("map_a"),
                     "b": {"action": "value_map", VALUE_MAP_ENTRIES: {"b": go("map_b_b")}},
                     "c": go("map_c", off_action=go("decoy_off_in_map_entry")),
+                    # An option holds one action: one written as a list holds none.
+                    "d": [go("decoy_list_option")],
                 },
             }],
             "select": [go("select_0")],

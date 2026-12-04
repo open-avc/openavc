@@ -11,8 +11,8 @@ follows: an action with no name and one nothing dispatches
 reads the slot). Both reports list the page review too, so on a control the
 review says one of those of, the report leaves the issue to it
 (``SAID_BY_THE_REVIEW``), and one mistake is one sentence. Where the review is
-silent (a value_map option written as a list of actions, which it does not
-read; a type it does not know) the issue stays.
+silent (a value_map option that holds no action, so runs nothing; a type it
+does not know) the issue stays.
 
 A control is told apart by where an issue places it, its page and its id, so
 two controls sharing an id on one page (itself an issue) share what the

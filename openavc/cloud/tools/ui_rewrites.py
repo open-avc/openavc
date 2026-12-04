@@ -33,7 +33,7 @@ AI delete and a Builder delete leave the same project
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
-from openavc.core.ui_events import PRESS_HELD_ACTIONS
+from openavc.core.ui_events import PRESS_HELD_ACTIONS, option_action
 from openavc.ui.page_rules import SUBPAGE_CONTAINER, fallback_page
 from openavc.ui.press_settings import PRESS_SETTING_FIELDS, press_settings_alone, without_press_settings
 
@@ -196,14 +196,18 @@ def _nested_without_moves(action: dict, gone: _Gone) -> None:
 
 
 def _options_without_moves(action: dict, gone: _Gone) -> None:
-    """A value_map's options, each one that moved to the page removed."""
+    """A value_map's options, each one whose action moved to the page removed.
+    An option holds one action (``ui_events.option_action``): one that holds
+    none, a list of actions included, runs nothing and is left as written."""
     mapped = action.get("map") if action.get("action") == "value_map" else None
     if not isinstance(mapped, dict):
         return
-    for option in [o for o, a in mapped.items() if _moves_to(a, gone)]:
-        del mapped[option]
-    for option_action in mapped.values():
-        _carried_without_moves(option_action, gone)
+    for option, written in list(mapped.items()):
+        held = option_action(written)
+        if _moves_to(held, gone):
+            del mapped[option]
+        else:
+            _carried_without_moves(held, gone)
 
 
 def _rows_without_moves(el: Any, gone: _Gone) -> None:
