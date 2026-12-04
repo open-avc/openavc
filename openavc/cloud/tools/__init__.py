@@ -78,9 +78,10 @@ async def apply_tool_change(engine, mutate, *, files=None) -> tuple[dict | None,
         return e.result, None
     except ValueError as e:
         from openavc.core.installed_equipment import InstalledEquipmentError
+        from openavc.core.own_protocol_edits import OwnProtocolRowError
         from openavc.core.saved_values import UnknownWordError
         from openavc.ui.page_edits import PageIssueError
-        if isinstance(e, InstalledEquipmentError | UnknownWordError | PageIssueError):
+        if isinstance(e, InstalledEquipmentError | UnknownWordError | PageIssueError | OwnProtocolRowError):
             return {"error": str(e)}, None
         raise
     note_applied(outcome)

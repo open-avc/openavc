@@ -242,6 +242,11 @@ class DeviceInfoMixin:
         if own_protocol_notes:
             info["own_protocol_notes"] = list(own_protocol_notes)
             info["own_protocol_sections"] = list(driver.own_protocol_sections)
+        # The rows of its own protocol the device cannot use (drivers/
+        # own_protocol_rows), each a sentence naming the row.
+        own_protocol_problems = getattr(driver, "own_protocol_problems", ())
+        if own_protocol_problems:
+            info["own_protocol_problems"] = list(own_protocol_problems)
         return info
 
     def _link_config(self, device_id: str, driver: BaseDriver) -> dict[str, Any]:

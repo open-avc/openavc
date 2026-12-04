@@ -142,6 +142,13 @@ class DeviceUpdateRequest(BaseModel):
     child_entities: dict[str, Any] | None = None
 
 
+class OwnProtocolRowsRequest(BaseModel):
+    """The settings whose own protocol to read: the device page's copy of a
+    device's config; left out, the device's saved settings."""
+
+    config: dict[str, Any] | None = None
+
+
 _SCRIPT_ID_RE = re.compile(r"^[a-z0-9_]+$")
 
 

@@ -708,6 +708,7 @@ def describe_change_failure(exc: BaseException) -> ChangeFailure | None:
         ProjectRevisionConflictError,
     )
     from openavc.core.project_loader import ProjectSaveError
+    from openavc.core.own_protocol_edits import OwnProtocolRowError
     from openavc.core.saved_values import UnknownWordError
     from openavc.ui.page_edits import PageIssueError
 
@@ -715,7 +716,7 @@ def describe_change_failure(exc: BaseException) -> ChangeFailure | None:
         return ChangeFailure(409, "conflict", str(exc))
     if isinstance(exc, InstalledEquipmentError):
         return ChangeFailure(409, "refused", str(exc))
-    if isinstance(exc, UnknownWordError | PageIssueError):
+    if isinstance(exc, UnknownWordError | PageIssueError | OwnProtocolRowError):
         return ChangeFailure(422, "refused", str(exc))
     if isinstance(exc, ProjectInvalidError):
         return ChangeFailure(422, "refused", invalid_project(exc.cause))

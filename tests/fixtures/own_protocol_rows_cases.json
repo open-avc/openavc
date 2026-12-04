@@ -1,0 +1,1087 @@
+{
+  "about": "A device's own protocol read row by row. Each case is a device's settings (the sections it authors, on a driver of the transport named that takes them), the rows the server reads from them (drivers/own_protocol_rows.py: each command, reply rule and state variable with its form, the fields the device page's editor edits, every other key it keeps, and each reason the device cannot use it), and the sections the editor writes back when it saves those rows with none edited ('saved': nothing lost, a section written as JSON text saved as its value). tests/test_own_protocol_rows.py holds the server to 'rows'; the editor's ownProtocolRows.test.ts holds its write-back to 'saved'.",
+  "cases": [
+    {
+      "name": "every row the form builds, on a line protocol",
+      "transport": "tcp",
+      "config": {
+        "commands": {
+          "power_on": {
+            "label": "Power On",
+            "send": "PWR ON"
+          },
+          "set_volume": {
+            "label": "Set Volume",
+            "send": "VOL {level}"
+          },
+          "query_power": {
+            "label": "Query Power",
+            "send": "PWR?",
+            "poll": true
+          }
+        },
+        "responses": [
+          {
+            "mode": "contains",
+            "text": "PWR ON",
+            "state": "power",
+            "value": "on",
+            "type": "string"
+          },
+          {
+            "mode": "prefix_number",
+            "prefix": "VOL=",
+            "state": "volume",
+            "type": "number"
+          },
+          {
+            "mode": "prefix_text",
+            "prefix": "INPUT=",
+            "state": "input",
+            "type": "string"
+          },
+          {
+            "mode": "regex",
+            "pattern": "MUTE (\\d)",
+            "group": 1,
+            "state": "mute",
+            "type": "integer"
+          },
+          {
+            "mode": "json",
+            "field": "status.power",
+            "state": "power_json",
+            "type": "boolean"
+          }
+        ]
+      },
+      "rows": {
+        "commands": [
+          {
+            "key": "power_on",
+            "written": {
+              "label": "Power On",
+              "send": "PWR ON"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Power On",
+              "send": "PWR ON"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": "set_volume",
+            "written": {
+              "label": "Set Volume",
+              "send": "VOL {level}"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Set Volume",
+              "send": "VOL {level}"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": "query_power",
+            "written": {
+              "label": "Query Power",
+              "send": "PWR?",
+              "poll": true
+            },
+            "form": "command",
+            "fields": {
+              "label": "Query Power",
+              "send": "PWR?",
+              "poll": true
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "responses": [
+          {
+            "key": 0,
+            "written": {
+              "mode": "contains",
+              "text": "PWR ON",
+              "state": "power",
+              "value": "on",
+              "type": "string"
+            },
+            "form": "contains",
+            "fields": {
+              "text": "PWR ON",
+              "state": "power",
+              "value": "on",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 1,
+            "written": {
+              "mode": "prefix_number",
+              "prefix": "VOL=",
+              "state": "volume",
+              "type": "number"
+            },
+            "form": "prefix_number",
+            "fields": {
+              "prefix": "VOL=",
+              "state": "volume",
+              "type": "number"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 2,
+            "written": {
+              "mode": "prefix_text",
+              "prefix": "INPUT=",
+              "state": "input",
+              "type": "string"
+            },
+            "form": "prefix_text",
+            "fields": {
+              "prefix": "INPUT=",
+              "state": "input",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 3,
+            "written": {
+              "mode": "regex",
+              "pattern": "MUTE (\\d)",
+              "group": 1,
+              "state": "mute",
+              "type": "integer"
+            },
+            "form": "regex",
+            "fields": {
+              "pattern": "MUTE (\\d)",
+              "group": 1,
+              "state": "mute",
+              "type": "integer"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 4,
+            "written": {
+              "mode": "json",
+              "field": "status.power",
+              "state": "power_json",
+              "type": "boolean"
+            },
+            "form": "json",
+            "fields": {
+              "field": "status.power",
+              "state": "power_json",
+              "type": "boolean"
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "state_variables": [],
+        "problems": []
+      },
+      "saved": {
+        "commands": {
+          "power_on": {
+            "label": "Power On",
+            "send": "PWR ON"
+          },
+          "set_volume": {
+            "label": "Set Volume",
+            "send": "VOL {level}"
+          },
+          "query_power": {
+            "label": "Query Power",
+            "send": "PWR?",
+            "poll": true
+          }
+        },
+        "responses": [
+          {
+            "mode": "contains",
+            "text": "PWR ON",
+            "state": "power",
+            "value": "on",
+            "type": "string"
+          },
+          {
+            "mode": "prefix_number",
+            "prefix": "VOL=",
+            "state": "volume",
+            "type": "number"
+          },
+          {
+            "mode": "prefix_text",
+            "prefix": "INPUT=",
+            "state": "input",
+            "type": "string"
+          },
+          {
+            "mode": "regex",
+            "pattern": "MUTE (\\d)",
+            "group": 1,
+            "state": "mute",
+            "type": "integer"
+          },
+          {
+            "mode": "json",
+            "field": "status.power",
+            "state": "power_json",
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    {
+      "name": "every row the form builds, on HTTP",
+      "transport": "http",
+      "config": {
+        "commands": {
+          "get_status": {
+            "label": "Get Status",
+            "method": "GET",
+            "path": "/api/status",
+            "poll": true
+          },
+          "power_on": {
+            "label": "Power On",
+            "method": "POST",
+            "path": "/api/power",
+            "body": "{\"power\":\"on\"}"
+          }
+        },
+        "responses": [
+          {
+            "mode": "json",
+            "field": "occupied",
+            "state": "occupied",
+            "type": "boolean"
+          }
+        ]
+      },
+      "rows": {
+        "commands": [
+          {
+            "key": "get_status",
+            "written": {
+              "label": "Get Status",
+              "method": "GET",
+              "path": "/api/status",
+              "poll": true
+            },
+            "form": "command",
+            "fields": {
+              "label": "Get Status",
+              "method": "GET",
+              "path": "/api/status",
+              "poll": true
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": "power_on",
+            "written": {
+              "label": "Power On",
+              "method": "POST",
+              "path": "/api/power",
+              "body": "{\"power\":\"on\"}"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Power On",
+              "method": "POST",
+              "path": "/api/power",
+              "body": "{\"power\":\"on\"}"
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "responses": [
+          {
+            "key": 0,
+            "written": {
+              "mode": "json",
+              "field": "occupied",
+              "state": "occupied",
+              "type": "boolean"
+            },
+            "form": "json",
+            "fields": {
+              "field": "occupied",
+              "state": "occupied",
+              "type": "boolean"
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "state_variables": [],
+        "problems": []
+      },
+      "saved": {
+        "commands": {
+          "get_status": {
+            "label": "Get Status",
+            "method": "GET",
+            "path": "/api/status",
+            "poll": true
+          },
+          "power_on": {
+            "label": "Power On",
+            "method": "POST",
+            "path": "/api/power",
+            "body": "{\"power\":\"on\"}"
+          }
+        },
+        "responses": [
+          {
+            "mode": "json",
+            "field": "occupied",
+            "state": "occupied",
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    {
+      "name": "written by hand or by the AI, beyond what the form shows",
+      "transport": "tcp",
+      "config": {
+        "commands": {
+          "legacy": "PWR ON",
+          "set_input": {
+            "label": "Set Input",
+            "send": "IN {n}",
+            "params": {
+              "n": {
+                "type": "integer",
+                "min": 1,
+                "max": 4
+              }
+            },
+            "help": "Picks an input"
+          }
+        },
+        "responses": [
+          {
+            "mode": "json",
+            "key": "inUse",
+            "state": "in_use",
+            "type": "boolean",
+            "map": {
+              "1": true
+            }
+          },
+          {
+            "match": "LAMP (\\d+)",
+            "state": "lamp_hours",
+            "type": "integer"
+          },
+          {
+            "mode": "prefix_text",
+            "prefix": "LEVEL ",
+            "state": "level",
+            "type": "integer"
+          },
+          {
+            "contains": "READY",
+            "state": "ready",
+            "value": true,
+            "type": "boolean"
+          },
+          {
+            "match": "^PWR=(\\w+)$",
+            "mappings": [
+              {
+                "group": 1,
+                "state": "power",
+                "type": "string",
+                "map": {
+                  "1": "on",
+                  "0": "off"
+                }
+              }
+            ]
+          },
+          {
+            "match": "^IN=(\\d)$",
+            "set": {
+              "input": "$1"
+            }
+          }
+        ],
+        "state_variables": {
+          "power": {
+            "type": "enum",
+            "label": "Power",
+            "values": [
+              "off",
+              "on"
+            ]
+          },
+          "lamp_hours": "integer"
+        }
+      },
+      "rows": {
+        "commands": [
+          {
+            "key": "legacy",
+            "written": "PWR ON",
+            "form": "command",
+            "fields": {
+              "send": "PWR ON"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": "set_input",
+            "written": {
+              "label": "Set Input",
+              "send": "IN {n}",
+              "params": {
+                "n": {
+                  "type": "integer",
+                  "min": 1,
+                  "max": 4
+                }
+              },
+              "help": "Picks an input"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Set Input",
+              "send": "IN {n}"
+            },
+            "kept": {
+              "params": {
+                "n": {
+                  "type": "integer",
+                  "min": 1,
+                  "max": 4
+                }
+              },
+              "help": "Picks an input"
+            },
+            "problems": []
+          }
+        ],
+        "responses": [
+          {
+            "key": 0,
+            "written": {
+              "mode": "json",
+              "key": "inUse",
+              "state": "in_use",
+              "type": "boolean",
+              "map": {
+                "1": true
+              }
+            },
+            "form": "json",
+            "fields": {
+              "field": "inUse",
+              "state": "in_use",
+              "type": "boolean"
+            },
+            "kept": {
+              "map": {
+                "1": true
+              }
+            },
+            "problems": []
+          },
+          {
+            "key": 1,
+            "written": {
+              "match": "LAMP (\\d+)",
+              "state": "lamp_hours",
+              "type": "integer"
+            },
+            "form": "regex",
+            "fields": {
+              "pattern": "LAMP (\\d+)",
+              "group": 1,
+              "state": "lamp_hours",
+              "type": "integer"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 2,
+            "written": {
+              "mode": "prefix_text",
+              "prefix": "LEVEL ",
+              "state": "level",
+              "type": "integer"
+            },
+            "form": "prefix_text",
+            "fields": {
+              "prefix": "LEVEL ",
+              "state": "level",
+              "type": "integer"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 3,
+            "written": {
+              "contains": "READY",
+              "state": "ready",
+              "value": true,
+              "type": "boolean"
+            },
+            "form": "contains",
+            "fields": {
+              "text": "READY",
+              "state": "ready",
+              "value": true,
+              "type": "boolean"
+            },
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": 4,
+            "written": {
+              "match": "^PWR=(\\w+)$",
+              "mappings": [
+                {
+                  "group": 1,
+                  "state": "power",
+                  "type": "string",
+                  "map": {
+                    "1": "on",
+                    "0": "off"
+                  }
+                }
+              ]
+            },
+            "form": null,
+            "fields": {},
+            "kept": {
+              "match": "^PWR=(\\w+)$",
+              "mappings": [
+                {
+                  "group": 1,
+                  "state": "power",
+                  "type": "string",
+                  "map": {
+                    "1": "on",
+                    "0": "off"
+                  }
+                }
+              ]
+            },
+            "problems": []
+          },
+          {
+            "key": 5,
+            "written": {
+              "match": "^IN=(\\d)$",
+              "set": {
+                "input": "$1"
+              }
+            },
+            "form": null,
+            "fields": {},
+            "kept": {
+              "match": "^IN=(\\d)$",
+              "set": {
+                "input": "$1"
+              }
+            },
+            "problems": []
+          }
+        ],
+        "state_variables": [
+          {
+            "key": "power",
+            "written": {
+              "type": "enum",
+              "label": "Power",
+              "values": [
+                "off",
+                "on"
+              ]
+            },
+            "form": "variable",
+            "fields": {},
+            "kept": {},
+            "problems": []
+          },
+          {
+            "key": "lamp_hours",
+            "written": "integer",
+            "form": "variable",
+            "fields": {},
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "problems": []
+      },
+      "saved": {
+        "commands": {
+          "legacy": "PWR ON",
+          "set_input": {
+            "label": "Set Input",
+            "send": "IN {n}",
+            "params": {
+              "n": {
+                "type": "integer",
+                "min": 1,
+                "max": 4
+              }
+            },
+            "help": "Picks an input"
+          }
+        },
+        "responses": [
+          {
+            "mode": "json",
+            "key": "inUse",
+            "state": "in_use",
+            "type": "boolean",
+            "map": {
+              "1": true
+            }
+          },
+          {
+            "match": "LAMP (\\d+)",
+            "state": "lamp_hours",
+            "type": "integer"
+          },
+          {
+            "mode": "prefix_text",
+            "prefix": "LEVEL ",
+            "state": "level",
+            "type": "integer"
+          },
+          {
+            "contains": "READY",
+            "state": "ready",
+            "value": true,
+            "type": "boolean"
+          },
+          {
+            "match": "^PWR=(\\w+)$",
+            "mappings": [
+              {
+                "group": 1,
+                "state": "power",
+                "type": "string",
+                "map": {
+                  "1": "on",
+                  "0": "off"
+                }
+              }
+            ]
+          },
+          {
+            "match": "^IN=(\\d)$",
+            "set": {
+              "input": "$1"
+            }
+          }
+        ],
+        "state_variables": {
+          "power": {
+            "type": "enum",
+            "label": "Power",
+            "values": [
+              "off",
+              "on"
+            ]
+          },
+          "lamp_hours": "integer"
+        }
+      }
+    },
+    {
+      "name": "sections written as JSON text",
+      "transport": "tcp",
+      "config": {
+        "commands": "{\"power_on\": {\"label\": \"Power On\", \"send\": \"PWR ON\"}}",
+        "responses": "[{\"mode\": \"contains\", \"text\": \"PWR ON\", \"state\": \"power\", \"value\": \"on\"}]"
+      },
+      "rows": {
+        "commands": [
+          {
+            "key": "power_on",
+            "written": {
+              "label": "Power On",
+              "send": "PWR ON"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Power On",
+              "send": "PWR ON"
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "responses": [
+          {
+            "key": 0,
+            "written": {
+              "mode": "contains",
+              "text": "PWR ON",
+              "state": "power",
+              "value": "on"
+            },
+            "form": "contains",
+            "fields": {
+              "text": "PWR ON",
+              "state": "power",
+              "value": "on",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": []
+          }
+        ],
+        "state_variables": [],
+        "problems": []
+      },
+      "saved": {
+        "commands": {
+          "power_on": {
+            "label": "Power On",
+            "send": "PWR ON"
+          }
+        },
+        "responses": [
+          {
+            "mode": "contains",
+            "text": "PWR ON",
+            "state": "power",
+            "value": "on"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rows the device cannot use",
+      "transport": "tcp",
+      "config": {
+        "commands": {
+          "broken": 5,
+          "volume_poll": {
+            "label": "Volume",
+            "send": "VOL {level}",
+            "poll": true
+          },
+          "nothing": {
+            "label": "Nothing"
+          }
+        },
+        "responses": [
+          "PWR=1",
+          {
+            "mode": "contains",
+            "text": "PWR ON"
+          },
+          {
+            "mode": "regex",
+            "pattern": "P(\\d)",
+            "group": "x",
+            "state": "p"
+          },
+          {
+            "mode": "sideways",
+            "state": "x"
+          },
+          {
+            "mode": "regex",
+            "pattern": "PWR (\\d",
+            "state": "power"
+          },
+          {
+            "match": "V(\\d+)",
+            "mappings": [
+              {
+                "group": 3,
+                "state": "volume"
+              }
+            ]
+          }
+        ],
+        "state_variables": {
+          "odd": 7,
+          "shape": {
+            "type": "weird",
+            "label": "Shape"
+          }
+        }
+      },
+      "rows": {
+        "commands": [
+          {
+            "key": "broken",
+            "written": 5,
+            "form": null,
+            "fields": {},
+            "kept": {},
+            "problems": [
+              "Command 'broken' is neither text to send nor a command's settings."
+            ]
+          },
+          {
+            "key": "volume_poll",
+            "written": {
+              "label": "Volume",
+              "send": "VOL {level}",
+              "poll": true
+            },
+            "form": "command",
+            "fields": {
+              "label": "Volume",
+              "send": "VOL {level}",
+              "poll": true
+            },
+            "kept": {},
+            "problems": [
+              "Command 'volume_poll' is polled, but a poll has no value for {level}; turn off Poll or send it from a macro."
+            ]
+          },
+          {
+            "key": "nothing",
+            "written": {
+              "label": "Nothing"
+            },
+            "form": "command",
+            "fields": {
+              "label": "Nothing"
+            },
+            "kept": {},
+            "problems": [
+              "Command 'nothing': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport)."
+            ]
+          }
+        ],
+        "responses": [
+          {
+            "key": 0,
+            "written": "PWR=1",
+            "form": null,
+            "fields": {},
+            "kept": {},
+            "problems": [
+              "Response 1 is not a reply rule."
+            ]
+          },
+          {
+            "key": 1,
+            "written": {
+              "mode": "contains",
+              "text": "PWR ON"
+            },
+            "form": "contains",
+            "fields": {
+              "text": "PWR ON",
+              "state": "",
+              "value": "",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": [
+              "Response 2 sets no variable."
+            ]
+          },
+          {
+            "key": 2,
+            "written": {
+              "mode": "regex",
+              "pattern": "P(\\d)",
+              "group": "x",
+              "state": "p"
+            },
+            "form": "regex",
+            "fields": {
+              "pattern": "P(\\d)",
+              "group": "x",
+              "state": "p",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": [
+              "Response 3 names a capture group that is not a whole number."
+            ]
+          },
+          {
+            "key": 3,
+            "written": {
+              "mode": "sideways",
+              "state": "x"
+            },
+            "form": null,
+            "fields": {},
+            "kept": {
+              "mode": "sideways",
+              "state": "x"
+            },
+            "problems": [
+              "Response 4 reads a reply as 'sideways', which is not a way to read one."
+            ]
+          },
+          {
+            "key": 4,
+            "written": {
+              "mode": "regex",
+              "pattern": "PWR (\\d",
+              "state": "power"
+            },
+            "form": "regex",
+            "fields": {
+              "pattern": "PWR (\\d",
+              "group": 1,
+              "state": "power",
+              "type": "string"
+            },
+            "kept": {},
+            "problems": [
+              "Response 5: invalid regex 'PWR (\\d': missing ), unterminated subpattern at position 4."
+            ]
+          },
+          {
+            "key": 5,
+            "written": {
+              "match": "V(\\d+)",
+              "mappings": [
+                {
+                  "group": 3,
+                  "state": "volume"
+                }
+              ]
+            },
+            "form": null,
+            "fields": {},
+            "kept": {
+              "match": "V(\\d+)",
+              "mappings": [
+                {
+                  "group": 3,
+                  "state": "volume"
+                }
+              ]
+            },
+            "problems": [
+              "Response 6: mappings[0] group: capture ref $3 exceeds the pattern's 1 group(s)."
+            ]
+          }
+        ],
+        "state_variables": [
+          {
+            "key": "odd",
+            "written": 7,
+            "form": null,
+            "fields": {},
+            "kept": {},
+            "problems": [
+              "State variable 'odd' is neither a type nor a variable's settings."
+            ]
+          },
+          {
+            "key": "shape",
+            "written": {
+              "type": "weird",
+              "label": "Shape"
+            },
+            "form": "variable",
+            "fields": {},
+            "kept": {},
+            "problems": [
+              "State variable 'shape': unknown type 'weird'; use one of 'string', 'integer', 'number', 'boolean', 'enum', 'float'."
+            ]
+          }
+        ],
+        "problems": [
+          "Command 'broken' is neither text to send nor a command's settings.",
+          "Command 'volume_poll' is polled, but a poll has no value for {level}; turn off Poll or send it from a macro.",
+          "Command 'nothing': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), or 'udp' (a datagram beside the main transport).",
+          "Response 1 is not a reply rule.",
+          "Response 2 sets no variable.",
+          "Response 3 names a capture group that is not a whole number.",
+          "Response 4 reads a reply as 'sideways', which is not a way to read one.",
+          "Response 5: invalid regex 'PWR (\\d': missing ), unterminated subpattern at position 4.",
+          "Response 6: mappings[0] group: capture ref $3 exceeds the pattern's 1 group(s).",
+          "State variable 'odd' is neither a type nor a variable's settings.",
+          "State variable 'shape': unknown type 'weird'; use one of 'string', 'integer', 'number', 'boolean', 'enum', 'float'."
+        ]
+      },
+      "saved": {
+        "commands": {
+          "broken": 5,
+          "volume_poll": {
+            "label": "Volume",
+            "send": "VOL {level}",
+            "poll": true
+          },
+          "nothing": {
+            "label": "Nothing"
+          }
+        },
+        "responses": [
+          "PWR=1",
+          {
+            "mode": "contains",
+            "text": "PWR ON"
+          },
+          {
+            "mode": "regex",
+            "pattern": "P(\\d)",
+            "group": "x",
+            "state": "p"
+          },
+          {
+            "mode": "sideways",
+            "state": "x"
+          },
+          {
+            "mode": "regex",
+            "pattern": "PWR (\\d",
+            "state": "power"
+          },
+          {
+            "match": "V(\\d+)",
+            "mappings": [
+              {
+                "group": 3,
+                "state": "volume"
+              }
+            ]
+          }
+        ],
+        "state_variables": {
+          "odd": 7,
+          "shape": {
+            "type": "weird",
+            "label": "Shape"
+          }
+        }
+      }
+    }
+  ]
+}

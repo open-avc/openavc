@@ -106,6 +106,7 @@ from openavc.core.project_revision import (  # noqa: F401 -- ProjectRevisionConf
 from openavc.core.project_update import MigrationNotes
 from openavc.core.saved_values import refuse_new_words
 from openavc.core.typed_fields import trim_device_settings
+from openavc.core.own_protocol_edits import refuse_rows_an_edit_makes
 from openavc.ui.page_edits import refuse_issues_an_edit_makes
 from openavc.utils.logger import get_logger
 
@@ -607,6 +608,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             # A word a later release saved stays; one this edit adds is refused.
             refuse_new_words(self.project, new_project)
             refuse_issues_an_edit_makes(self.project, new_project)
+            # A row of a device's own protocol the device cannot use, when
+            # this edit adds it (core/own_protocol_edits.py).
+            refuse_rows_an_edit_makes(self.project, new_project)
             # An edit is still the project it edits, whatever stamp it names.
             project_identity.keep_running(self.project, new_project)
         as_given = self.installed_equipment.compose(new_project, for_load=origin is ProjectOrigin.LOAD)

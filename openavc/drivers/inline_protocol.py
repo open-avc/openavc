@@ -11,12 +11,20 @@ Pure and stdlib-only on purpose: the one merge of a device's own protocol
 the device simulator both ask, reads the config through these, so they must
 not pull in the driver runtime or transport stack.
 
-The seven public names below are that shared surface — ``normalize_config_*``,
-``derive_command_params``, ``declare_command_params``,
-``derive_state_vars_from_responses`` and ``normalize_ir_codes``. Everything
-underscore-prefixed is internal to this module and free to change: sharing is
-the whole reason this file exists, so "private" has to mean something narrower
-here than "not imported yet".
+Each row of a device's own protocol is read once, here: ``read_command``,
+``read_response`` and ``read_state_variable`` are THE readings, which the
+normalisers build the engine's forms from and the device page's editor edits
+(through ``own_protocol_rows``), so the two never read a row two ways. A
+reader never raises: a row the device cannot use says why, and a normaliser
+skips it with a warning naming it.
+
+The public names below are that shared surface — the readers and what they
+read with (``own_section``, ``COMMAND_FIELDS``, ``RESPONSE_FIELDS``),
+``canonical_response``, ``normalize_config_*``, ``derive_command_params``,
+``declare_command_params``, ``derive_state_vars_from_responses`` and
+``normalize_ir_codes``. Everything underscore-prefixed is internal to this
+module and free to change: sharing is the whole reason this file exists, so
+"private" has to mean something narrower here than "not imported yet".
 """
 
 from __future__ import annotations
@@ -67,6 +75,14 @@ def _as_list(raw: Any) -> list[Any]:
             return []
         return parsed if isinstance(parsed, list) else []
     return []
+
+
+def own_section(config: Any, section: str) -> Any:
+    """``section`` of a device's own protocol in ``config`` as its readers
+    take it: the replies a list, every other section a map; a JSON text read
+    as its value, anything else as empty."""
+    raw = config.get(section) if isinstance(config, dict) else None
+    return _as_list(raw) if section == "responses" else _as_dict(raw)
 
 
 #: The fields of a device's own command the device page's editor edits; a

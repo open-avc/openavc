@@ -73,6 +73,7 @@ from openavc.drivers.inline_protocol import (
     normalize_ir_codes,
 )
 from openavc.drivers.own_protocol_notes import own_protocol_notes
+from openavc.drivers.own_protocol_rows import OwnRow, judged_rows, problems, read_rows
 from openavc.drivers.send_framing import framed_commands
 from openavc.drivers.yaml_driver_info import build_commands_meta
 
@@ -192,6 +193,15 @@ def own_protocol(definition: Mapping[str, Any], config: Mapping[str, Any]) -> Ow
     return OwnProtocol(merged, frozenset(commands), ir_only, own, _not_taken(definition, own))
 
 
+def own_rows(definition: Mapping[str, Any], config: Mapping[str, Any]) -> tuple[OwnRow, ...]:
+    """Each row of the protocol a device's ``config`` authors over its
+    driver's ``definition``, with every reason the device cannot use it
+    (``own_protocol_rows``): the rows the device page's editor edits and the
+    save doors judge."""
+    own = own_protocol(definition, config)
+    return judged_rows(read_rows(config), definition, None if own is None else own.definition)
+
+
 def _add_poll_queries(merged: dict[str, Any], poll_queries: list[str]) -> None:
     """The device's poll lines after the file's queries, in ``merged`` (a
     copy of the file's definition); its polling left as it was for none."""
@@ -274,6 +284,9 @@ class InlineMerge:
     # its Remove takes out of the device's settings; none for most devices.
     own_protocol_notes: tuple[str, ...] = ()
     own_protocol_sections: tuple[str, ...] = ()
+    # Each row of its own protocol the device cannot use, as a sentence
+    # naming it (own_protocol_rows); none for most devices.
+    own_protocol_problems: tuple[str, ...] = ()
 
     def _merge_config_protocol(self) -> None:
         """Merge the device-authored ``commands`` / ``responses`` /
@@ -283,6 +296,11 @@ class InlineMerge:
         own = own_protocol(self._definition, self.config)
         # File commands (not in this set) are the ones send_command frames.
         self._inline_command_names: set[str] = set(own.authored) if own else set()
+        # The rows the device cannot use, for its page; a device whose every
+        # row is one authors nothing the merge reads, and still lists them.
+        self.own_protocol_problems = problems(
+            judged_rows(read_rows(self.config), self._definition, None if own is None else own.definition)
+        )
         if own is None:
             return
 

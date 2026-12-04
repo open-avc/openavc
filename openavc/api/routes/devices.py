@@ -19,6 +19,7 @@ from openavc.api.models import (
     InstallMissingDriversRequest,
     IREmitRequest,
     IRImportRequest,
+    OwnProtocolRowsRequest,
     PendingSettingsRequest,
     RawSendRequest,
 )
@@ -28,6 +29,8 @@ from openavc.core.pending_settings import SecretSettingNotQueued, shown_settings
 from openavc.reach_devices import AdapterUnavailable
 from openavc.core.project_loader import ChildEntityConfig, DeviceConfig
 from openavc.core.device_config import split_connection_fields
+from openavc.core.own_protocol_edits import device_rows
+from openavc.drivers.own_protocol_rows import rows_by_section
 from openavc.core.required_config import (
     gaps_an_edit_makes,
     merged_device_config,
@@ -393,6 +396,21 @@ async def update_device(device_id: str, body: DeviceUpdateRequest) -> dict[str, 
 
     await engine.apply_project_edit(mutate)
     return {"status": "updated", "device_id": device_id}
+
+
+@router.post("/devices/{device_id}/own-protocol")
+async def read_own_protocol(device_id: str, body: OwnProtocolRowsRequest) -> dict[str, Any]:
+    """The rows of a device's own protocol as the server reads them, each
+    with every reason the device cannot use it (drivers/own_protocol_rows):
+    the device page's editor edits these and writes them back."""
+    engine = _get_engine()
+    if not engine.project:
+        raise HTTPException(status_code=503, detail="No project loaded")
+    device = next((d for d in engine.project.devices if d.id == device_id), None)
+    if device is None:
+        raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
+    config = body.config if body.config is not None else device.config
+    return rows_by_section(device_rows(device.driver, config, engine.project.connections.get(device_id)))
 
 
 @router.delete("/devices/{device_id}")

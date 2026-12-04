@@ -110,13 +110,14 @@ def project_change_failures() -> tuple[type[Exception], ...]:
     revision conflict too, but only Save checks a revision, and catches it)."""
     from openavc.core.backup_manager import BackupFailed
     from openavc.core.installed_equipment import InstalledEquipmentError
+    from openavc.core.own_protocol_edits import OwnProtocolRowError
     from openavc.core.project_changes import ProjectInvalidError, ProjectNotAppliedError
     from openavc.core.saved_values import UnknownWordError
     from openavc.ui.page_edits import PageIssueError
 
     return (
-        InstalledEquipmentError, UnknownWordError, PageIssueError, ProjectInvalidError,
-        ProjectNotAppliedError, BackupFailed,
+        InstalledEquipmentError, UnknownWordError, PageIssueError, OwnProtocolRowError,
+        ProjectInvalidError, ProjectNotAppliedError, BackupFailed,
     )
 
 
