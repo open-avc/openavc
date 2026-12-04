@@ -594,7 +594,7 @@ class UIEventRuntime:
         if not page_id:
             return
         if not dry_run:
-            await emit_page_move(self._engine.events, page_id)
+            await emit_page_move(self._engine.events, page_id, self._engine.project)
             await self._engine.broadcast_ws({"type": "ui.navigate", "page_id": page_id})
         record(page=page_id)
 

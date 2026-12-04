@@ -507,6 +507,54 @@ async def test_a_macro_step_with_an_id_missing_sends_nothing() -> None:
     assert heard == []
 
 
+# --- A page move aimed at a sub-page --------------------------------------------
+# Every panel ignores it, so nothing says it happened: no page event (a
+# trigger on one would fire for a move no panel made), and the AI's simulated
+# move is refused in Validate's words.
+
+NAVIGATE_TO_SUB = {"action": "ui.navigate", "page": "media_sub"}
+
+
+async def test_a_press_moving_to_a_sub_page_raises_no_page_event(tmp_path) -> None:
+    events, _frames = await _run_press(tmp_path, NAVIGATE_TO_SUB)
+    assert not [name for name, _ in events if name.startswith("ui.page.")]
+    events, _frames = await _run_press(tmp_path, {"action": "ui.navigate", "page": "main"})
+    assert ("ui.page.main", None) in events
+
+
+async def test_a_macro_step_moving_to_a_sub_page_raises_no_page_event() -> None:
+    state, events = StateStore(), EventBus()
+    heard: list = []
+
+    async def _hear(event: str, payload: dict | None) -> None:
+        heard.append(event)
+
+    events.on("ui.page.*", _hear)
+    engine = MacroEngine(
+        state, events, DeviceManager(state, events), broadcast_ws=AsyncMock(),
+        project_provider=_project,
+    )
+    engine.load_macros([_macro(NAVIGATE_TO_SUB, {"action": "ui.navigate", "page": "main"})])
+    await engine.execute("show")
+    assert heard == ["ui.page.main"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_the_ai_s_simulated_move_to_a_sub_page_is_refused(dry_run) -> None:
+    from openavc.cloud.tools.ui_simulate import simulate_ui_action
+
+    engine = MagicMock(project=_project(), events=_Events(), broadcast_ws=AsyncMock())
+    result = await simulate_ui_action(
+        engine, None, {"action": "navigate", "page_id": "media_sub", "dry_run": dry_run},
+    )
+    assert result == {"error": (
+        "Cannot navigate to page 'media_sub', which is a sub-page. A sub-page is shown in a "
+        "Sub-page Container, by a Show Sub-page action."
+    )}
+    assert engine.events.emitted == []
+    engine.broadcast_ws.assert_not_awaited()
+
+
 # --- The AI's page delete -------------------------------------------------------
 
 

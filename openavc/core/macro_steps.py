@@ -14,7 +14,7 @@ otherwise. A step inside a conditional's branch counts toward the run that owns
 it, because every list in one run shares one ``StepRun``.
 
 Everything here reads the engine it is mixed into: ``state``, ``events``,
-``devices``, ``_help``, ``_broadcast_ws``, ``_project_device_ids``,
+``devices``, ``_help``, ``_broadcast_ws``, ``_project_device_ids``, ``_project_provider``,
 ``_plugin_actions``, ``_max_conditional_depth``, ``_wording``, ``_group_command``,
 ``starts`` (where a failed step's frame is kept for its run's caller) and
 ``execute`` (a ``macro`` step runs another macro through the engine's own
@@ -143,6 +143,7 @@ class MacroSteps:
         _help: Any
         _broadcast_ws: Callable[[dict[str, Any]], Awaitable[None]] | None
         _project_device_ids: Callable[[], set[str] | None] | None
+        _project_provider: Callable[[], Any] | None
         _plugin_actions: dict[str, tuple[Any, str, str]]
         _max_conditional_depth: int
         starts: RunStarts
@@ -477,7 +478,7 @@ class MacroSteps:
         if not page:
             raise ValueError(f"ui.navigate step requires a 'page' value (page id, '{BACK}', or '{DISMISS}')")
         log.debug(f"  Macro step: ui.navigate -> {page}")
-        await emit_page_move(self.events, page)
+        await emit_page_move(self.events, page, self._project_provider() if self._project_provider else None)
         if self._broadcast_ws is not None:
             await self._broadcast_ws({"type": "ui.navigate", "page_id": page})
         else:

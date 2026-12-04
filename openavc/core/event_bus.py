@@ -45,7 +45,7 @@ from fnmatch import fnmatch, fnmatchcase
 from typing import Any, Callable, NamedTuple
 
 from openavc.core.ws_hub import PANEL, PROGRAMMER, event_reach
-from openavc.ui.page_rules import is_navigation_word
+from openavc.ui.page_rules import is_navigation_word, subpage_ids
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -262,16 +262,25 @@ def check_project_emit(event: Any) -> str | None:
     )
 
 
-async def emit_page_move(bus: EventBus, target: str) -> None:
+async def emit_page_move(bus: EventBus, target: str, project: Any = None) -> None:
     """Tell ``bus`` a panel is going to page ``target``: ``ui.page.<page_id>``.
 
     The one emit every page move makes: a panel's ``ui.page``, a control's and
     a macro's ``ui.navigate``, and the AI's simulated navigate. ``$back`` and
     ``$dismiss`` (``ui/page_rules.py``) are the panel's own moves and name no
-    page, so they raise nothing; the move itself still goes to the panel.
+    page, so they raise nothing; the move itself still goes to the panel. Nor
+    does a move to one of ``project``'s sub-pages, which every panel ignores:
+    a sub-page is shown in a Sub-page Container, never moved to.
     """
-    if not is_navigation_word(target):
-        await bus.emit(f"ui.page.{target}")
+    if is_navigation_word(target) or _names_subpage(project, target):
+        return
+    await bus.emit(f"ui.page.{target}")
+
+
+def _names_subpage(project: Any, target: str) -> bool:
+    """Whether ``target`` is one of ``project``'s sub-pages; no project names none."""
+    ui = getattr(project, "ui", None)
+    return target in subpage_ids(getattr(ui, "pages", None) or ())
 
 
 async def emit_subpage_switch(bus: EventBus, container_id: str, page_id: str) -> None:

@@ -26,6 +26,7 @@ from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.event_bus import emit_page_move
 from openavc.core.ui_events import find_element, press_mode, resolve_press
 from openavc.ui.action_devices import WAKE_DEVICES_KEY
+from openavc.ui.missing_pages import PageNames, wrong_move
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -89,18 +90,32 @@ async def _navigate(engine: Any, page_id: Any, dry_run: bool) -> dict:
     """Every connected panel moved to a page, the way the runtime moves them:
     the page event emitted (none for ``$back`` or ``$dismiss``, which name no
     page) AND ``ui.navigate`` broadcast, since a panel switches page only on
-    the broadcast."""
+    the broadcast. A move no panel makes (to a sub-page, or to a page that is
+    not there) is refused in the words Validate uses."""
     if not page_id:
         return {"error": "page_id is required for navigate action"}
+    wrong = _lands_nowhere(engine, page_id)
+    if wrong:
+        return {"error": f"Cannot navigate to {wrong}"}
     if dry_run:
         return {
             "success": True, "action": "navigate", "page_id": page_id,
             "dry_run": True, "state_changes": [],
             "note": f"Would move every connected panel to '{page_id}'.",
         }
-    await emit_page_move(engine.events, page_id)
+    await emit_page_move(engine.events, page_id, engine.project)
     await engine.broadcast_ws({"type": "ui.navigate", "page_id": page_id})
     return {"success": True, "action": "navigate", "page_id": page_id, "state_changes": []}
+
+
+def _lands_nowhere(engine: Any, page_id: Any) -> str | None:
+    """Why a move to ``page_id`` moves no panel (a sub-page, or a page that is
+    not there), said as Validate says it; None when it lands or there is no
+    project to ask."""
+    project = getattr(engine, "project", None)
+    if project is None or not isinstance(page_id, str):
+        return None
+    return wrong_move(page_id, PageNames.of(project.ui))
 
 
 def _resolved(engine: Any, state: Any, action: str, element_id: str) -> tuple[str, str | None]:
