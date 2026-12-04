@@ -121,8 +121,8 @@ function codeWritten(r: IrRow, name: string): Record<string, unknown> {
 
 export type BuiltIrCodes = {
   codes: Record<string, unknown>;
-  /** Each row's code name in `codes`, by the row's key: where the server's
-   *  answer about the saved codes lands. */
+  /** Each row's code name in `codes`, by the row's key (none for a blank
+   *  row, which saving leaves out). */
   names: Record<string, string>;
 };
 
@@ -141,11 +141,4 @@ export function buildIrCodes(rows: IrRow[]): BuiltIrCodes {
     }
   }
   return { codes, names };
-}
-
-/** The rows with what the server said of the saved codes (`read`, the codes
- *  `built` saves, read back) in place of what each said before. */
-export function withIrProblems(rows: IrRow[], read: OwnProtocolRow[], names: Record<string, string>): IrRow[] {
-  const said = new Map(read.map((row) => [String(row.key), row.problems]));
-  return rows.map((r) => ({ ...r, problems: said.get(names[r.key] ?? "") ?? [] }));
 }

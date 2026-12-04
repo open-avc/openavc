@@ -66,6 +66,18 @@ describe("the Commands & Responses editor", () => {
     mocks.readOwnProtocol.mockResolvedValue(ROWS);
   });
 
+  it("holds its add buttons until the device's rows have been read, so none is saved in their place", async () => {
+    let release: (rows: OwnProtocolRows) => void = () => {};
+    mocks.readOwnProtocol.mockReturnValueOnce(new Promise<OwnProtocolRows>((resolve) => { release = resolve; }));
+    renderEditor();
+
+    expect(screen.getByRole("button", { name: /Add command/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Add response/ })).toBeDisabled();
+    release(ROWS);
+    expect(await screen.findByDisplayValue("Set Input")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Add command/ })).toBeEnabled();
+  });
+
   it("keeps a command's params and a reply in the driver format when a label is changed", async () => {
     mocks.updateDevice.mockResolvedValue({ status: "updated" });
     renderEditor();

@@ -17,7 +17,21 @@ const mocks = vi.hoisted(() => ({
   irImport: vi.fn(async () => ({ pronto: "0000 1111" })),
   // What the server says of a code, by name (drivers/own_protocol_rows.py).
   problems: {} as Record<string, string[]>,
+  // While set, the server's reading waits for it.
+  gate: null as Promise<void> | null,
 }));
+
+/** Hold the server's reading until the returned function is called. */
+function holdReads(): () => void {
+  let release = () => {};
+  mocks.gate = new Promise<void>((resolve) => {
+    release = () => {
+      mocks.gate = null;
+      resolve();
+    };
+  });
+  return release;
+}
 
 /** A stand-in for the server's reading of a device's own IR codes: the
  *  editor's fields of each code, its other keys kept, a repeat read as the
@@ -47,7 +61,10 @@ vi.mock("../../api/restClient", () => ({
   updateDevice: mocks.updateDevice,
   irEmit: mocks.irEmit,
   irImport: mocks.irImport,
-  readOwnProtocol: async (_id: string, config?: Record<string, unknown>) => serverRows(config),
+  readOwnProtocol: async (_id: string, config?: Record<string, unknown>) => {
+    await mocks.gate;
+    return serverRows(config);
+  },
 }));
 
 vi.mock("../../api/irLearn", () => ({
@@ -87,6 +104,7 @@ beforeEach(() => {
   mocks.updateDevice.mockClear();
   mocks.syncDeviceConfig.mockClear();
   mocks.problems = {};
+  mocks.gate = null;
   setProject([deviceWith(undefined)]);
 });
 
@@ -152,7 +170,7 @@ describe("IrCodesEditor — pre-hydration re-sync", () => {
     // Mount before the project has this device (empty devices list).
     setProject([]);
     const { rerender } = renderEditor();
-    expect(screen.getByText(/no codes yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no codes yet/i)).toBeInTheDocument();
 
     // Project hydrates: the device (with a saved code) appears in the store.
     setProject([deviceWith({ power: { label: "Power", pronto: VALID_PRONTO, repeat: 1 } })]);
@@ -235,5 +253,37 @@ describe("IrCodesEditor — the codes the server reads", () => {
     await user.type(repeat, "3");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
     expect(savedCodes()).toEqual({ power: { label: "Power", pronto: VALID_PRONTO, repeat: 3 } });
+  });
+});
+
+describe("IrCodesEditor — a reading that lands late", () => {
+  it("holds Add code until the device's codes have been read, so none is saved in their place", async () => {
+    const release = holdReads();
+    setProject([deviceWith({ power: { label: "Power", pronto: VALID_PRONTO, repeat: 1 } })]);
+    renderEditor();
+
+    expect(screen.getByText(/reading the codes/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add code/i })).toBeDisabled();
+    release();
+    expect(await screen.findByDisplayValue("Power")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add code/i })).toBeEnabled();
+  });
+
+  it("keeps an edit made while saving, unsaved", async () => {
+    const user = userEvent.setup();
+    setProject([deviceWith({ power: { label: "Power", pronto: VALID_PRONTO, repeat: 1 } })]);
+    renderEditor();
+    const name = await screen.findByDisplayValue("Power");
+    await user.type(name, " On");
+
+    const release = holdReads();
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+    // The save went out; its read-back is held while the person types on.
+    await user.type(name, " Now");
+    release();
+
+    expect(await screen.findByDisplayValue("Power On Now")).toBeInTheDocument();
+    expect(mocks.updateDevice).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled();
   });
 });

@@ -27,6 +27,7 @@ import {
   newIrRow,
   repeatProblem,
 } from "./irCodeRows";
+import { useGuardedRead } from "./useGuardedRead";
 
 // An IR device's code-set is a map name -> {label, pronto, repeat} stored in
 // device.config.ir_codes. Each code becomes a device command that emits through
@@ -126,6 +127,8 @@ export function IrCodesEditor({
 
   const [rows, setRows] = useState<IrRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const reads = useGuardedRead();
+  const { read } = reads;
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -152,18 +155,21 @@ export function IrCodesEditor({
   const sessionRef = useRef<IrLearnSession | null>(null);
 
   /** The codes the server reads from `config` (the device's settings as the
-   *  project holds them here), in place of the editor's. */
+   *  project holds them here), in place of the editor's unless the person
+   *  edited since `since` (useGuardedRead); true when they were put in. */
   const loadRows = useCallback(
-    async (config: Record<string, unknown>) => {
+    async (config: Record<string, unknown>, since?: number) => {
       try {
-        const read = await api.readOwnProtocol(deviceId, config);
-        setRows(irRowsFromServer(read.ir_codes ?? []));
+        const fetch = () => api.readOwnProtocol(deviceId, config);
+        const put = await read(fetch, (rows) => setRows(irRowsFromServer(rows.ir_codes ?? [])), since);
         setLoadError(null);
+        return put;
       } catch (e) {
         setLoadError(parseApiError(e));
+        return false;
       }
     },
-    [deviceId],
+    [deviceId, read],
   );
 
   // (Re)load rows from the saved config. A device switch always resets. For the
@@ -207,6 +213,7 @@ export function IrCodesEditor({
   }, []);
 
   const markDirty = () => {
+    reads.edited();
     setDirty(true);
     setSaved(false);
     setSaveError(null);
@@ -273,16 +280,19 @@ export function IrCodesEditor({
     }
     setSaving(true);
     setSaveError(null);
+    const since = reads.editsNow();
     try {
       const newConfig = { ...savedConfig, ir_codes: buildIrCodes(rows).codes };
       await api.updateDevice(deviceId, { config: newConfig });
       // The endpoint persisted + bumped the revision — re-sync the store
       // (fresh ETag when clean, mirror when unsaved edits are in flight).
       await syncDeviceConfig(deviceId, newConfig);
-      // The codes as saved, with what the server says of each.
-      await loadRows(newConfig);
-      setDirty(false);
-      setSaved(true);
+      // The codes as saved, with what the server says of each; an edit made
+      // while saving stays, unsaved.
+      if (await loadRows(newConfig, since)) {
+        setDirty(false);
+        setSaved(true);
+      }
       onSaved();
     } catch (e) {
       setSaveError(parseApiError(e) || "Save failed");
@@ -493,8 +503,12 @@ export function IrCodesEditor({
         </div>
       )}
 
-      {/* Toolbar */}
-      <div style={{ display: "flex", gap: "var(--space-sm)", marginBottom: "var(--space-md)" }}>
+      {/* Toolbar: held until the codes have been read, so a code added
+          first is never saved in place of the device's own. */}
+      <fieldset
+        disabled={reads.loading}
+        style={{ display: "flex", gap: "var(--space-sm)", border: 0, padding: 0, margin: 0, marginBottom: "var(--space-md)" }}
+      >
         <button style={iconBtn} onClick={addRow}>
           <Plus size={14} /> Add code
         </button>
@@ -522,7 +536,7 @@ export function IrCodesEditor({
         >
           <Search size={14} /> Search database
         </button>
-      </div>
+      </fieldset>
 
       {/* Database search panel */}
       {searchOpen && (
@@ -619,7 +633,7 @@ export function IrCodesEditor({
       {/* Code rows */}
       {rows.length === 0 ? (
         <div style={{ color: "var(--text-muted)", fontSize: "var(--font-size-sm)", padding: "var(--space-sm) 0" }}>
-          No codes yet. Add one, or learn from the remote.
+          {reads.loading ? "Reading the codes…" : "No codes yet. Add one, or learn from the remote."}
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>

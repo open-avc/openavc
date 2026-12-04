@@ -10,6 +10,7 @@ import {
 import { useProjectStore, syncDeviceConfig } from "../../store/projectStore";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
+import type { OwnProtocolRows } from "../../api/types";
 import { CommandRowEditor, ResponseRowEditor, iconBtn, inputStyle } from "./OwnProtocolRowEditors";
 import {
   type CommandRow,
@@ -21,6 +22,7 @@ import {
   slugify,
   withProblems,
 } from "./ownProtocolRows";
+import { useGuardedRead } from "./useGuardedRead";
 
 /**
  * The Commands & Responses editor: a device's own commands and reply rules,
@@ -64,6 +66,8 @@ export function InlineProtocolEditor({
   const [commandRows, setCommandRows] = useState<CommandRow[]>([]);
   const [responseRows, setResponseRows] = useState<ResponseRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const reads = useGuardedRead();
+  const { read } = reads;
   const [delimiter, setDelimiter] = useState<string>("\r\n");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -77,19 +81,25 @@ export function InlineProtocolEditor({
   const [rawResult, setRawResult] = useState<string | null>(null);
 
   /** The rows the server reads from `config` (the saved settings when the
-   *  project has not loaded here yet), in place of the editor's. */
+   *  project has not loaded here yet), in place of the editor's unless the
+   *  person edited since `since` (useGuardedRead); true when they were put in. */
   const loadRows = useCallback(
-    async (config?: Record<string, unknown>) => {
-      try {
-        const rows = rowsFromServer(await api.readOwnProtocol(deviceId, config));
+    async (config?: Record<string, unknown>, since?: number) => {
+      const put = (served: OwnProtocolRows) => {
+        const rows = rowsFromServer(served);
         setCommandRows(rows.commands);
         setResponseRows(rows.responses);
+      };
+      try {
+        const done = await read(() => api.readOwnProtocol(deviceId, config), put, since);
         setLoadError(null);
+        return done;
       } catch (e) {
         setLoadError(parseApiError(e));
+        return false;
       }
     },
-    [deviceId]
+    [deviceId, read]
   );
 
   // (Re)load editable rows from saved config when the device changes. Keyed on
@@ -115,9 +125,10 @@ export function InlineProtocolEditor({
   }, [deviceId]);
 
   const touch = useCallback(() => {
+    reads.edited();
     setDirty(true);
     setSaved(false);
-  }, []);
+  }, [reads]);
 
   // ── Command row ops ────────────────────────────────────────────────────────
   const addCommand = () => {
@@ -213,6 +224,7 @@ export function InlineProtocolEditor({
 
     setSaving(true);
     setSaveError(null);
+    const since = reads.editsNow();
     try {
       await api.updateDevice(deviceId, { config: newConfig });
       // The endpoint persisted + bumped the revision — re-sync the store
@@ -220,11 +232,13 @@ export function InlineProtocolEditor({
       // Never update() alone here: that marks the store dirty with nothing
       // armed to save it, which permanently kills the WS-driven refresh.
       await syncDeviceConfig(deviceId, newConfig);
-      await loadRows(newConfig);
-      setDirty(false);
-      setSaved(true);
+      // An edit made while saving stays, unsaved.
+      if (await loadRows(newConfig, since)) {
+        setDirty(false);
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2500);
+      }
       onSaved(); // refetch device info → Send Command card + Live State update
-      setTimeout(() => setSaved(false), 2500);
     } catch (e) {
       setSaveError(parseApiError(e));
       await markRows(newConfig, built);
@@ -326,13 +340,14 @@ export function InlineProtocolEditor({
             {!isHttp && (
               <button
                 onClick={() => setShowPaste((s) => !s)}
+                disabled={reads.loading}
                 style={iconBtn}
                 title="Paste a list of commands"
               >
                 <ClipboardPaste size={13} /> Paste
               </button>
             )}
-            <button onClick={addCommand} style={iconBtn}>
+            <button onClick={addCommand} disabled={reads.loading} style={iconBtn}>
               <Plus size={13} /> Add command
             </button>
           </div>
@@ -427,7 +442,7 @@ export function InlineProtocolEditor({
           }}
         >
           <strong style={{ fontSize: "var(--font-size-sm)" }}>Responses</strong>
-          <button onClick={addResponse} style={iconBtn}>
+          <button onClick={addResponse} disabled={reads.loading} style={iconBtn}>
             <Plus size={13} /> Add response
           </button>
         </div>

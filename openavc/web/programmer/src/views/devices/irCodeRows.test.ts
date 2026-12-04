@@ -9,7 +9,6 @@ import {
   needsCode,
   newIrRow,
   repeatProblem,
-  withIrProblems,
 } from "./irCodeRows";
 
 // The IR Codes editor's write-back, held to the same case file the server's
@@ -99,15 +98,5 @@ describe("IR code rows the form edits", () => {
     for (const bad of ["", "0", "51", "2.5", "-1", "a", "1e1000"]) {
       expect(repeatProblem(bad)).toBe("A repeat is a whole number from 1 to 50.");
     }
-  });
-
-  it("puts what the server says of the saved codes on each row", () => {
-    const rows = [newIrRow({ label: "Volume Up", pronto: PRONTO })];
-    const built = buildIrCodes(rows);
-    const read: OwnProtocolRow[] = [{
-      key: "volume_up", written: built.codes.volume_up, form: "ir_code",
-      fields: {}, kept: {}, problems: ["IR code 'volume_up' is odd."],
-    }];
-    expect(withIrProblems(rows, read, built.names)[0].problems).toEqual(["IR code 'volume_up' is odd."]);
   });
 });
