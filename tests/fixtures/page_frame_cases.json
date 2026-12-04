@@ -52,6 +52,34 @@
             "id": "big",
             "type": "subpage_container",
             "default_page": "sub_two"
+          },
+          {
+            "id": "framed",
+            "type": "subpage_container",
+            "default_page": "sub_framed",
+            "style": {
+              "border_width": 0.5,
+              "padding": 1
+            }
+          },
+          {
+            "id": "framed_fit",
+            "type": "subpage_container",
+            "default_page": "sub_framed_fit",
+            "subpage_fit": "contain",
+            "style": {
+              "border_width": 0.5,
+              "padding_horizontal": 2
+            }
+          },
+          {
+            "id": "framed_none",
+            "type": "subpage_container",
+            "default_page": "sub_framed_none",
+            "style": {
+              "border_width": 1,
+              "border_style": "none"
+            }
           }
         ],
         "layouts": [
@@ -107,6 +135,24 @@
                 "y": 0,
                 "w": 100,
                 "h": 100
+              },
+              "framed": {
+                "x": 0,
+                "y": 70,
+                "w": 50,
+                "h": 30
+              },
+              "framed_fit": {
+                "x": 50,
+                "y": 70,
+                "w": 25,
+                "h": 30
+              },
+              "framed_none": {
+                "x": 75,
+                "y": 70,
+                "w": 25,
+                "h": 30
               }
             },
             "hidden": [
@@ -159,6 +205,24 @@
                 "y": 0,
                 "w": 100,
                 "h": 100
+              },
+              "framed": {
+                "x": 0,
+                "y": 70,
+                "w": 50,
+                "h": 30
+              },
+              "framed_fit": {
+                "x": 50,
+                "y": 70,
+                "w": 25,
+                "h": 30
+              },
+              "framed_none": {
+                "x": 75,
+                "y": 70,
+                "w": 25,
+                "h": 30
               }
             },
             "hidden": [
@@ -317,6 +381,27 @@
       {
         "id": "sub_master_hidden",
         "name": "sub_master_hidden",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_framed",
+        "name": "sub_framed",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_framed_fit",
+        "name": "sub_framed_fit",
+        "page_type": "subpage",
+        "elements": [],
+        "layouts": []
+      },
+      {
+        "id": "sub_framed_none",
+        "name": "sub_framed_none",
         "page_type": "subpage",
         "elements": [],
         "layouts": []
@@ -722,6 +807,42 @@
         "width": 800.0,
         "height": 320.0,
         "said": " Measured at 800x320px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_framed": {
+      "landscape": {
+        "width": 626.0,
+        "height": 226.0,
+        "said": " Measured at 626x226px, as Sub-page Container 'framed' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 386.0,
+        "height": 370.0,
+        "said": " Measured at 386x370px, as Sub-page Container 'framed' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_framed_fit": {
+      "landscape": {
+        "width": 306.0,
+        "height": 191.25,
+        "said": " Measured at 306x191px, as Sub-page Container 'framed_fit' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 186.0,
+        "height": 297.6,
+        "said": " Measured at 186x298px, as Sub-page Container 'framed_fit' draws this sub-page (the smallest box that shows it)."
+      }
+    },
+    "sub_framed_none": {
+      "landscape": {
+        "width": 320.0,
+        "height": 240.0,
+        "said": " Measured at 320x240px, as Sub-page Container 'framed_none' draws this sub-page (the smallest box that shows it)."
+      },
+      "portrait": {
+        "width": 200.0,
+        "height": 384.0,
+        "said": " Measured at 200x384px, as Sub-page Container 'framed_none' draws this sub-page (the smallest box that shows it)."
       }
     }
   }

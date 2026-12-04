@@ -10,8 +10,10 @@
  * the first by id. A container's box is its share of the page holding it as
  * that page is drawn in turn, in the arrangement the panel picks for the way
  * the screen is turned; a master element's is its share of the screen. Under
- * "Keep the screen's shape" the sub-page keeps that shape inside the box. A
- * container's own border and padding are not taken off.
+ * "Keep the screen's shape" the sub-page keeps that shape inside the box. The
+ * sub-page is drawn inside the container's own border and over its padding,
+ * so the border is taken off the box and the padding is not. The border is the
+ * container's own style's; one a theme gives every container is not read.
  *
  * A sub-page no container shows, or shown only by containers that draw nothing
  * (hidden in the arrangement, no box, no size, or sitting on that same
@@ -26,6 +28,7 @@
  */
 
 import { PAGE_RULES } from "../../api/projectValues.gen";
+import { REM_BASE_PX } from "../../api/uiMinimums.gen";
 import type { Layout, MacroConfig, MasterElement, Placement, UIPage } from "../../api/types";
 import { isSubpage, opensOver, pageTypeOf } from "../shared/pageType";
 import { own } from "./authoredValues";
@@ -38,6 +41,20 @@ import { referenceBox } from "./touchTarget";
 
 /** The fit that keeps the screen's shape inside the container's box. */
 const KEEP_SCREEN_SHAPE = "contain";
+
+/** The border styles that draw no line, so a border width takes up no room. */
+const NO_LINE = new Set(["none", "hidden"]);
+
+/** The border the panel draws on each side of a container's box, in pixels:
+ *  `max(1px, border_width rem)` where the style names a width and draws a line
+ *  (web/panel/modules/paint.js `paintBorder`), else none. */
+export function borderPx(element: { style?: unknown }): number {
+  const style = element.style;
+  if (!style || typeof style !== "object") return 0;
+  const { border_style: line, border_width: width } = style as Record<string, unknown>;
+  if (typeof line === "string" && NO_LINE.has(line.trim().toLowerCase())) return 0;
+  return typeof width === "number" && width > 0 ? Math.max(1, width * REM_BASE_PX) : 0;
+}
 
 interface Size {
   width: number;
@@ -132,8 +149,9 @@ export function pageFrames(
     const outer = outerBox(held, containerId, orientation, inside);
     if (!outer) return null;
     const [box, outerPx] = outer;
-    const width = (box.w / 100) * outerPx.width;
-    const height = (box.h / 100) * outerPx.height;
+    const border = borderPx(held.element);
+    const width = (box.w / 100) * outerPx.width - 2 * border;
+    const height = (box.h / 100) * outerPx.height - 2 * border;
     if (!(width > 0 && height > 0)) return null;
     if (held.element.subpage_fit !== KEEP_SCREEN_SHAPE) return { width, height };
     const screen = referenceBox(orientation);

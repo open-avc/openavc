@@ -73,6 +73,12 @@ describe("pageFrames: the answers written out", () => {
     expect(size("sub_tall_fit")).toEqual([128, 80]);
   });
 
+  it("takes a container's border off its box and leaves its padding", () => {
+    expect(size("sub_framed")).toEqual([626, 226]);
+    expect(size("sub_framed_fit")).toEqual([306, 191.25]);
+    expect(size("sub_framed_none")).toEqual([320, 240]);
+  });
+
   it("measures a sub-page nothing draws against the screen", () => {
     for (const id of ["sub_unshown", "sub_hidden", "sub_no_box", "sub_zero", "sub_master_hidden", "sub_self"]) {
       expect(size(id), id).toEqual([1280, 800]);

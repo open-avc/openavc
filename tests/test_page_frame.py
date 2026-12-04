@@ -88,6 +88,18 @@ def test_a_container_that_keeps_the_screen_s_shape_draws_that_shape_inside_its_b
     assert _size("sub_fit", "portrait") == (200, 320)
 
 
+def test_a_container_s_border_is_taken_off_its_box_and_its_padding_is_not() -> None:
+    """The panel draws the sub-page inside the container's border and over its
+    padding (measured in Chromium, ``tests/e2e/test_subpage_container.py``)."""
+    # 640x240 of box, less a 7px border (0.5 rem) each side; 14px of padding stays.
+    assert _size("sub_framed") == (626, 226)
+    assert _frame("sub_framed").said.startswith(" Measured at 626x226px, as Sub-page Container 'framed'")
+    # 320x240 less the border is 306x226; the screen's shape inside it is 306 across.
+    assert _size("sub_framed_fit") == (306, 191.25)
+    # A border drawn as no line takes no room.
+    assert _size("sub_framed_none") == (320, 240)
+
+
 def test_of_several_containers_the_smallest_is_measured_and_of_two_as_small_the_first_by_id() -> None:
     # The whole screen on the main page, and a quarter of a dialog.
     assert _size("sub_two") == (320, 240)

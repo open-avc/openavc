@@ -14,8 +14,12 @@ are shares of, in reference pixels, for the page review.
   (``web/panel/modules/layout.js`` ``chosenLayout``); a master element's is
   its share of the screen. Under ``subpage_fit: contain`` the sub-page keeps
   the screen's shape inside the box, as the panel does
-  (``web/panel/modules/subpage.js`` ``keepScreenShape``). A container's own
-  border and padding are not taken off.
+  (``web/panel/modules/subpage.js`` ``keepScreenShape``). The sub-page is
+  drawn inside the container's own border and over its padding, so the
+  border is taken off the box and the padding is not (measured in Chromium:
+  ``tests/e2e/test_subpage_container.py``). The border is the container's own
+  style's, as the review's style check reads it; one a theme gives every
+  container is not read.
 
 A sub-page no container shows, or shown only by containers that draw nothing
 (hidden in the arrangement, no box, no size, or sitting on that same sub-page,
@@ -33,17 +37,20 @@ numbers.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from openavc.ui.control_minimums import reference_box
 from openavc.ui.page_geometry import absolute_placements, first_by_id, layout_chain
-from openavc.ui.page_review import PageFrame, _mapping, master_box, screen_frame
+from openavc.ui.page_review import PageFrame, _mapping, _style_measure, master_box, screen_frame
 from openavc.ui.page_rules import SIDEBAR, is_subpage, opens_over, overlay_box, page_type_of
 from openavc.ui.subpage_shows import Held, SubpageShows
 
 #: The fit that keeps the screen's shape inside the container's box.
 KEEP_SCREEN_SHAPE = "contain"
+
+#: The border styles that draw no line, so a border width takes up no room.
+NO_LINE = frozenset({"none", "hidden"})
 
 
 class PageFrames:
@@ -92,10 +99,13 @@ class PageFrames:
         if outer is None:
             return None
         box, (outer_width, outer_height) = outer
-        width, height = box["w"] / 100 * outer_width, box["h"] / 100 * outer_height
+        element = _mapping(held.element)
+        border = border_px(element)
+        width = box["w"] / 100 * outer_width - 2 * border
+        height = box["h"] / 100 * outer_height - 2 * border
         if not (width > 0 and height > 0):
             return None
-        if _mapping(held.element).get("subpage_fit") != KEEP_SCREEN_SHAPE:
+        if element.get("subpage_fit") != KEEP_SCREEN_SHAPE:
             return width, height
         screen = reference_box(orientation)
         shape = screen[0] / screen[1]
@@ -118,6 +128,20 @@ class PageFrames:
             return None
         frame = self._frame(held.page, orientation, inside)
         return box, (frame.width_px, frame.height_px)
+
+
+def border_px(element: Mapping[str, Any]) -> float:
+    """The border the panel draws on each side of a container's box, in
+    pixels: ``max(1px, border_width rem)`` where the style names a width and
+    draws a line (``web/panel/modules/paint.js`` ``paintBorder``), else none."""
+    style = element.get("style")
+    if not isinstance(style, Mapping):
+        return 0.0
+    line = style.get("border_style")
+    if isinstance(line, str) and line.strip().lower() in NO_LINE:
+        return 0.0
+    edge = _style_measure(style, "border_width")
+    return 0.0 if edge is None else max(1.0, edge.px)
 
 
 def _overlay_frame(page: Any, orientation: str) -> PageFrame:

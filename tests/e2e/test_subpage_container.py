@@ -42,6 +42,10 @@ def _landscape(placements: dict) -> list[dict]:
     }]
 
 
+#: A container's border and padding, in rem (14px each at the reference size).
+FRAME_STYLE = {"border_width": 0.5, "border_color": "#888888", "padding": 1}
+BORDER_PX = 7.0
+
 #: One page with two containers on the same sub-page: a wide one that fills,
 #: and a tall one that keeps the screen's shape. A master bar on every page.
 UI_DEF = {
@@ -62,6 +66,21 @@ UI_DEF = {
             "layouts": _landscape({
                 "wide_box": {"x": 5, "y": 5, "w": 60, "h": 30},
                 "tall_box": {"x": 70, "y": 5, "w": 25, "h": 80},
+            }),
+        },
+        {
+            # The same two boxes, each with a 7px border (0.5rem) and 14px of
+            # padding (1rem) all round.
+            "id": "framed", "name": "Framed", "page_type": "page",
+            "elements": [
+                {"id": "framed_fill", "type": "subpage_container", "default_page": "sources",
+                 "style": FRAME_STYLE},
+                {"id": "framed_contain", "type": "subpage_container", "default_page": "sources",
+                 "subpage_fit": "contain", "style": FRAME_STYLE},
+            ],
+            "layouts": _landscape({
+                "framed_fill": {"x": 5, "y": 5, "w": 60, "h": 30},
+                "framed_contain": {"x": 70, "y": 5, "w": 25, "h": 80},
             }),
         },
         {
@@ -240,6 +259,37 @@ def test_contain_keeps_the_screens_shape_centred_in_the_box(glass) -> None:
         "w": box["w"] / 2,
         "h": shown_h,
     }
+
+
+def test_a_containers_border_is_taken_off_the_box_and_its_padding_is_not(browser) -> None:
+    """The sub-page is drawn inside the container's border, over its padding:
+    the box the page review measures a sub-page in (ui/page_frame.py)."""
+    context, page, child = _open(browser, edit_mode=False)
+    try:
+        _show(page, "framed")
+        child.wait_for_selector(_inside("framed_contain", "src_right"), timeout=5000)
+        outer = _box(child, '[data-element-id="framed_fill"]')
+        assert outer == {"x": 64.0, "y": 40.0, "w": 768.0, "h": 240.0}
+        inner = {
+            "x": outer["x"] + BORDER_PX, "y": outer["y"] + BORDER_PX,
+            "w": outer["w"] - 2 * BORDER_PX, "h": outer["h"] - 2 * BORDER_PX,
+        }
+        assert _box(child, _inside("framed_fill", "src_right")) == {
+            **inner, "x": inner["x"] + inner["w"] / 2, "w": inner["w"] / 2,
+        }
+
+        outer = _box(child, '[data-element-id="framed_contain"]')
+        assert outer == {"x": 896.0, "y": 40.0, "w": 320.0, "h": 640.0}
+        inner_w, inner_h = outer["w"] - 2 * BORDER_PX, outer["h"] - 2 * BORDER_PX
+        shown_h = round(inner_w * REF_H / REF_W, 1)
+        assert _box(child, _inside("framed_contain", "src_right")) == {
+            "x": outer["x"] + BORDER_PX + inner_w / 2,
+            "y": round(outer["y"] + BORDER_PX + (inner_h - shown_h) / 2, 1),
+            "w": inner_w / 2,
+            "h": shown_h,
+        }
+    finally:
+        context.close()
 
 
 def test_a_switch_changes_the_container_it_names_and_no_other(glass) -> None:
