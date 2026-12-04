@@ -320,6 +320,41 @@
       "address": "http://[::1]:8080/",
       "page": "http://[fd00::10]:8080/panel",
       "refusal": null
+    },
+    {
+      "address": "http:/programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "http:programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "HTTP:/programmer",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": " http:/api/status ",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https:/programmer",
+      "page": "https://192.168.1.10:8443/panel",
+      "refusal": "own"
+    },
+    {
+      "address": "https:/camera.local",
+      "page": "http://192.168.1.10:8080/panel",
+      "refusal": null
+    },
+    {
+      "address": "http:/camera.local",
+      "page": "https://192.168.1.10:8443/panel",
+      "refusal": null
     }
   ]
 }

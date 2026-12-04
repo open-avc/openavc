@@ -45,6 +45,17 @@ function webAddress(text: string): URL | null {
 /** Whether `parsed` is an address of the system a panel open at `page` is
  *  on: the same port, at the same name or at another of a computer's names
  *  for itself. */
+/** Whether `text` lands on another address where the panel reads it, against
+ *  `page`, than read alone: an address written relative to the panel's own
+ *  (`http:/programmer` on an http panel), which is the panel's own address. */
+function readsAsPanels(text: string, parsed: URL, page: URL): boolean {
+  try {
+    return new URL(text, page).href !== parsed.href;
+  } catch {
+    return true;
+  }
+}
+
 function isOwnAddress(parsed: URL, page: URL): boolean {
   if (portOf(parsed) !== portOf(page)) return false;
   if (parsed.hostname === page.hostname) return true;
@@ -62,7 +73,7 @@ export function addressRefusal(address: unknown, pageAddress: string): AddressRe
   if (!parsed) return "not_web";
   const page = parsedOrNull(pageAddress);
   if (!page) return null;
-  return isOwnAddress(parsed, page) ? "own" : null;
+  return isOwnAddress(parsed, page) || readsAsPanels(text, parsed, page) ? "own" : null;
 }
 
 /** What the URL field says under an address that will not be shown. An empty

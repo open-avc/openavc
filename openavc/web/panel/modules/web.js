@@ -23,7 +23,8 @@
  *   at all: it can read and rewrite the panel, and inside the Programmer the
  *   sign-in kept for the tab. Own means the address this panel was opened at
  *   (same name and port, either scheme) and, for a panel open on the system
- *   itself, any of the names a computer has for itself on that port. Another
+ *   itself, any of the names a computer has for itself on that port, and an
+ *   address the panel reads as relative to its own (`readsAsPanels`). Another
  *   name or port of the same computer is another address to the browser, and
  *   a page there is boxed off like any other. The Builder's field refuses by
  *   the same rule (components/ui-builder/webAddress.ts); both run
@@ -124,6 +125,17 @@ function webAddress(text) {
 /** Whether `parsed` is an address of the system a panel open at `page` is
  *  on: the same port, at the same name or at another of a computer's names
  *  for itself. */
+/** Whether `text` lands on another address where the panel reads it, against
+ *  `page`, than read alone: an address written relative to the panel's own
+ *  (`http:/programmer` on an http panel), which is the panel's own address. */
+function readsAsPanels(text, parsed, page) {
+    try {
+        return new URL(text, page).href !== parsed.href;
+    } catch {
+        return true;
+    }
+}
+
 function isOwnAddress(parsed, page) {
     if (portOf(parsed) !== portOf(page)) return false;
     if (parsed.hostname === page.hostname) return true;
@@ -143,7 +155,7 @@ export function addressRefusal(address, pageAddress) {
     if (!parsed) return 'not_web';
     const page = parsedOrNull(pageAddress);
     if (!page) return null;
-    return isOwnAddress(parsed, page) ? 'own' : null;
+    return isOwnAddress(parsed, page) || readsAsPanels(text, parsed, page) ? 'own' : null;
 }
 
 /** What the box says for each refusal. */
