@@ -28,6 +28,10 @@ from typing import Any, TYPE_CHECKING
 
 from openavc.cloud.alert_outbox import AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
+from openavc.cloud.alert_rule_shapes import (
+    CONDITION_RULES, condition_problem, duration_of, matches_key_prefix, prefix_of,
+    swept_key, timeout_of,
+)
 from openavc.cloud.protocol import (
     ALERT, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
     build_active_alerts_payload, build_alert_payload,
@@ -35,12 +39,10 @@ from openavc.cloud.protocol import (
 )
 from openavc.cloud.state_relay import cloud_state_value
 from openavc.core.monitors import (
-    ALERT_OPERATORS, RAISE, CLEAR, alert_answer, alert_operator, as_number,
-    compile_alert_rules, monitor_reading, value_words,
+    RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules, monitor_reading, value_words,
 )
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
-from openavc.utils.regex_safety import regex_safety_error
 
 if TYPE_CHECKING:
     from openavc.cloud.agent import CloudAgent
@@ -226,7 +228,7 @@ class AlertMonitor:
         device away on purpose is not judged here either, as when it changes.
         """
         for rule in rules:
-            pattern = _swept_key(rule)
+            pattern = swept_key(rule)
             if pattern is None:
                 continue
             for key, value in self._state.get_matching(pattern).items():
@@ -299,7 +301,7 @@ class AlertMonitor:
         that the rule cannot judge, closes an open alert; one inside a
         threshold's resolve band keeps it open. Anything but a raise starts
         an armed hold again."""
-        if rule.get("rule_type", "") not in _CONDITION_RULES:
+        if rule.get("rule_type", "") not in CONDITION_RULES:
             return
         if not fnmatch(key, rule.get("condition", {}).get("key", "")):
             return
@@ -325,7 +327,7 @@ class AlertMonitor:
         """
         if alert_key in self._active_alerts:
             return
-        if _duration_of(rule) > 0:
+        if duration_of(rule) > 0:
             self._pattern_timers.setdefault(alert_key, time.time())
             return
         self._pattern_timers.pop(alert_key, None)
@@ -486,7 +488,7 @@ class AlertMonitor:
         max_absence = 0.0
         for rule in self._all_rules():
             if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                max_absence = max(max_absence, _timeout_of(rule) or 0.0)
+                max_absence = max(max_absence, timeout_of(rule) or 0.0)
         # +60s slack so at least one 30s tick runs after the threshold elapses
         # but before the entry is pruned.
         stale_cutoff = now - max(86400, max_absence + 60)
@@ -509,7 +511,7 @@ class AlertMonitor:
                 self._pattern_timers.pop(alert_key, None)
                 continue
 
-            duration = _duration_of(rule)
+            duration = duration_of(rule)
             if now - start_time < duration:
                 continue
 
@@ -526,18 +528,18 @@ class AlertMonitor:
 
     async def _check_absence(self, rule: dict[str, Any], now: float) -> None:
         """Raise or resolve one absence rule's alert for each device it watches."""
-        threshold_secs = _timeout_of(rule)
+        threshold_secs = timeout_of(rule)
         if threshold_secs is None:
             return
-        key_prefix = _prefix_of(rule)
+        key_prefix = prefix_of(rule)
         for device_id, last_time in list(self._last_state_times.items()):
             if self._watches(key_prefix, device_id):
                 await self._judge_absence(rule, device_id, now - last_time, threshold_secs)
 
     def _watches(self, key_prefix: str, device_id: str) -> bool:
         """Whether an absence rule on ``key_prefix`` watches this device: one it
-        matches (``_matches_key_prefix``) that is not away on purpose."""
-        return _matches_key_prefix(f"device.{device_id}", key_prefix) and not self._quiet_device(device_id)
+        matches (``matches_key_prefix``) that is not away on purpose."""
+        return matches_key_prefix(f"device.{device_id}", key_prefix) and not self._quiet_device(device_id)
 
     async def _judge_absence(
         self, rule: dict[str, Any], device_id: str, quiet_for: float, threshold_secs: float,
@@ -714,7 +716,7 @@ class AlertMonitor:
                     "Alert monitor: dropping rule with missing/invalid id: %r", rule
                 )
                 continue
-            err = _condition_problem(rule_id, rule)
+            err = condition_problem(rule_id, rule)
             if err:
                 log.warning("Alert monitor: dropping rule %s — %s", rule_id, err)
                 continue
@@ -785,84 +787,11 @@ def _clip_message(message: str) -> str:
     return message[: _MAX_MESSAGE_LEN - 1] + "…"
 
 
-def _matches_key_prefix(key: str, key_prefix: str) -> bool:
-    """Match a state key against an absence rule's ``key_prefix``.
-
-    Treat a glob (containing ``*``, ``?`` or ``[``) as fnmatch; otherwise treat
-    it as a literal prefix (startswith). A bare ``fnmatch`` matched the portal
-    default ``"device."`` against nothing, so every absence rule using the
-    default silently never fired.
-    """
-    if any(c in key_prefix for c in "*?["):
-        return fnmatch(key, key_prefix)
-    return key.startswith(key_prefix)
-
-
-def _prefix_of(rule: dict[str, Any]) -> str:
-    """The keys an absence rule watches: its ``key_prefix``, "device." when it names none."""
-    key_prefix = _absence_condition(rule).get("key_prefix") or "device."
-    return key_prefix if isinstance(key_prefix, str) else "device."
-
-
-def _absence_condition(rule: dict[str, Any]) -> dict[str, Any]:
-    """An absence rule's condition, or nothing for one that holds none."""
-    condition = rule.get("condition")
-    return condition if isinstance(condition, dict) else {}
-
-
-def _timeout_of(rule: dict[str, Any]) -> float | None:
-    """An absence rule's ``threshold_seconds`` through ``as_number`` ("60" is
-    60), 120 when it names none, None when it is no number ("1_000", "inf")."""
-    return as_number(_absence_condition(rule).get("threshold_seconds", 120))
-
-
-def _duration_of(rule: dict[str, Any]) -> float:
-    """How long a rule's condition must hold before it fires. 0 = at once."""
-    try:
-        return max(0.0, float(rule.get("condition", {}).get("duration_seconds") or 0))
-    except (TypeError, ValueError, AttributeError):
-        return 0.0
-
-
-#: The rule types judged by their condition against one reading
-#: (``core/monitors.alert_answer``); an absence rule is judged by time.
-_CONDITION_RULES = ("threshold", "pattern")
-
-
-def _condition_problem(rule_id: str, rule: dict[str, Any]) -> str | None:
-    """Why a rule cannot be evaluated, or None: an absence rule's timeout that
-    is no number; a threshold or pattern rule's operator outside the monitor
-    rule's table, which could never fire, or a ``matches`` pattern that is no
-    regex or is prone to catastrophic backtracking, which the monitor rule
-    would run with ``re.search`` on every state change."""
-    if rule.get("rule_type") == "absence":
-        if _timeout_of(rule) is None:
-            return f"its timeout {_absence_condition(rule).get('threshold_seconds')!r} is no number of seconds"
-        return None
-    if rule.get("rule_type") not in _CONDITION_RULES:
-        return None
-    operator_ = alert_operator(rule)
-    if operator_ not in ALERT_OPERATORS:
-        return f"{operator_!r} is no operator an alert rule may hold ({', '.join(ALERT_OPERATORS)})"
-    if operator_ != "matches":
-        return None
-    return regex_safety_error(f"alert rule {rule_id}", str(rule["condition"].get("value", "")))
-
-
 # The keys a device's (or a child's) reachability is published under. A rule
 # on one of these keys of a device away on purpose neither arms nor fires.
 PRESENCE_PROPS = frozenset({
     "connected", "online", "presence", "offline_reason", "offline_detail", "reconnect_attempt",
 })
-
-
-def _swept_key(rule: dict[str, Any]) -> str | None:
-    """The key pattern an enabled threshold or pattern rule watches, swept
-    against the state as it stands; None for any other rule."""
-    if not rule.get("enabled", True) or rule.get("rule_type", "") not in _CONDITION_RULES:
-        return None
-    pattern = rule.get("condition", {}).get("key", "")
-    return pattern if isinstance(pattern, str) and pattern else None
 
 
 def _extract_device_id(key: str) -> str | None:
