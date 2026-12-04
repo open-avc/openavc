@@ -1193,7 +1193,8 @@ async def test_simulate_says_why_nothing_ran(handler, mock_agent, mock_engine):
         })
 
     assert "No element 'not_a_thing' is on any page" in missing["note"]
-    assert "nothing bound to hold" in unbound["note"]
+    # A plain button: a panel never sends it a hold, so nothing is run.
+    assert "never sends a hold" in unbound["note"]
 
 
 # --- Simulating a toggle, and simulating without firing ---------------------

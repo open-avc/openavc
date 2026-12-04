@@ -8,7 +8,10 @@ emitted, since panels switch page only on the broadcast. A press on a toggle
 is resolved against its bound key the way the browser resolves it
 (``press_rule.resolve_press``, a device that is away reading as off unless the
 press wakes it from sleep), or a working toggle reports its on branch every
-time. And a silence is explained, against the element the runtime reached
+time. A touch no panel sends for the control (a hold on a button that is not
+a tap-and-hold, ``press_rule.panel_sends``) runs nothing and says so, rather
+than running a Long Press action no press of it reaches. And a silence is
+explained, against the element the runtime reached
 (``ui_events.find_element``).
 
 The capture hears everything the state store hears while the interaction runs,
@@ -24,7 +27,7 @@ from typing import Any
 from openavc.api.error_messages import describe_press_failure
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.event_bus import emit_page_move
-from openavc.core.press_rule import press_mode, resolve_press
+from openavc.core.press_rule import panel_sends, press_mode, resolve_press
 from openavc.core.ui_events import PRESS_HELD_ACTIONS, action_slots, find_element, slot_run_by
 from openavc.ui.action_devices import WAKE_DEVICES_KEY
 from openavc.ui.missing_pages import PageNames, wrong_move
@@ -42,6 +45,9 @@ _TOUCHES = ("press", "release", "hold")
 #: The interactions that carry a value.
 _VALUE_EVENTS = ("change", "submit")
 
+#: A press mode, in the words the Builder offers it in.
+_MODE_WORDS = {"tap": "Tap", "toggle": "Toggle", "hold_repeat": "Hold Repeat", "tap_hold": "Tap / Long Press"}
+
 
 async def simulate_ui_action(engine: Any, state: Any, input: dict) -> dict:
     """One interaction with one control, or a page move, and what it did."""
@@ -54,6 +60,17 @@ async def simulate_ui_action(engine: Any, state: Any, input: dict) -> dict:
         return {"error": "element_id is required for this action"}
 
     effective, toggle_note = _resolved(engine, state, action, element_id)
+    unsent = _not_sent(engine, element_id, action, effective)
+    if unsent is not None:
+        return {
+            "success": True,
+            "action": action,
+            **({"dry_run": True} if dry_run else {}),
+            "element_id": element_id,
+            "dispatched": [],
+            "state_changes": [],
+            "note": unsent,
+        }
     with _Capture(state) as capture:
         event = _event_args(action, effective, element_id, input.get("value"))
         if event is None:
@@ -131,6 +148,26 @@ def _resolved(engine: Any, state: Any, action: str, element_id: str) -> tuple[st
         if element is not None:
             return resolve_press(element, state, _wake_devices(engine, element))
     return action, None
+
+
+def _not_sent(engine: Any, element_id: str, action: str, effective: str) -> str | None:
+    """Why no panel sends this touch for the element, or None when one does:
+    a hold reaches only a tap-and-hold, and a control in a mode the panel does
+    not know sends nothing but its release (``press_rule.panel_sends``)."""
+    element = find_element(getattr(engine, "project", None), element_id) if action in _TOUCHES else None
+    if element is None or panel_sends(element, effective):
+        return None
+    mode = press_mode(element)[0]
+    if mode not in _MODE_WORDS:
+        return (
+            f"'{element_id}' has the press mode '{mode}', which a panel does not know, so it "
+            f"sends nothing for it but the release: nothing ran."
+        )
+    only = f" Only a button in {_MODE_WORDS['tap_hold']} mode sends one." if effective == "hold" else ""
+    return (
+        f"'{element_id}' presses as {_MODE_WORDS[mode]}, so a panel never sends a {effective} "
+        f"for it: nothing ran.{only}"
+    )
 
 
 def _wake_devices(engine: Any, element: Any) -> list[str]:

@@ -51,6 +51,9 @@ def _project() -> dict:
                         "hold": [],
                     }}},
                     {"id": "bare", "type": "button"},
+                    {"id": "long", "type": "button", "bindings": {"do": {"press": [
+                        {"action": "ui.navigate", "page": "main", "mode": "tap_hold"},
+                    ]}}},
                     {"id": "toggle", "type": "button",
                      "bindings": {"do": {"press": TOGGLE_PRESS}}},
                 ]},
@@ -209,14 +212,14 @@ async def test_an_unknown_action_is_refused_after_subscribing_and_unsubscribes()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["press", "release", "hold"])
+@pytest.mark.parametrize("action, element_id", [("press", "bare"), ("release", "bare"), ("hold", "long")])
 @pytest.mark.parametrize("dry_run", [False, True])
-async def test_a_touch_is_sent_as_its_event_with_no_data(action, dry_run):
+async def test_a_touch_is_sent_as_its_event_with_no_data(action, element_id, dry_run):
     result, rec, _ = await _simulate(
-        {"action": action, "element_id": "bare", "value": 5, "dry_run": dry_run},
+        {"action": action, "element_id": element_id, "value": 5, "dry_run": dry_run},
         returns=[{"action": "x"}],
     )
-    assert rec.calls == [("handle_ui_event", (action, "bare"), {"dry_run": dry_run})]
+    assert rec.calls == [("handle_ui_event", (action, element_id), {"dry_run": dry_run})]
     assert result["dispatched"] == [{"action": "x"}]
 
 
@@ -473,15 +476,68 @@ async def test_a_page_element_wins_an_id_a_master_also_has():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["release", "hold"])
-async def test_only_a_press_is_resolved_as_a_toggle(action):
+async def test_only_a_press_is_resolved_as_a_toggle():
     store = StateStore()
     store.set("device.amp.power", "on", source="device.amp")
     result, rec, _ = await _simulate(
-        {"action": action, "element_id": "toggle"}, store=store, returns=[],
+        {"action": "release", "element_id": "toggle"}, store=store, returns=[],
     )
-    assert rec.calls == [("handle_ui_event", (action, "toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("release", "toggle"), {"dry_run": False})]
     assert "dispatched_as" not in result
+
+
+def _with_leftover_long_press(project: dict) -> dict:
+    """The page's toggle, and a tap, each holding a Long Press action its mode never sends."""
+    elements = project["ui"]["pages"][0]["elements"]
+    toggle = next(e for e in elements if e["id"] == "toggle")
+    toggle["bindings"]["do"]["press"] = [{**TOGGLE_PRESS[0], "hold_action": {"action": "ui.navigate", "page": "other"}}]
+    elements.append({"id": "tap", "type": "button", "bindings": {"do": {"press": [
+        {"action": "ui.navigate", "page": "other", "hold_action": {"action": "ui.navigate", "page": "main"}},
+    ]}}})
+    return project
+
+
+@pytest.mark.asyncio
+async def test_a_press_in_a_mode_no_panel_knows_runs_nothing_and_says_why():
+    project = _project()
+    project["ui"]["pages"][0]["elements"].append({"id": "odd", "type": "button", "bindings": {"do": {
+        "press": [{"action": "ui.navigate", "page": "other", "mode": "double"}],
+        "release": [{"action": "ui.navigate", "page": "main"}],
+    }}})
+    rec = _Recorder(StateStore(), returns=[{"action": "ui.navigate", "page": "other"}])
+    engine = _engine(rec, project)
+    pressed, _, _ = await _simulate({"action": "press", "element_id": "odd"}, engine=engine)
+    released, _, _ = await _simulate({"action": "release", "element_id": "odd"}, engine=engine)
+    assert pressed["note"] == (
+        "'odd' has the press mode 'double', which a panel does not know, so it sends nothing "
+        "for it but the release: nothing ran."
+    )
+    assert rec.calls == [("handle_ui_event", ("release", "odd"), {"dry_run": False})]
+    assert "note" not in released
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("element_id, mode", [("toggle", "Toggle"), ("tap", "Tap")])
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_a_hold_a_panel_never_sends_runs_nothing_and_says_why(element_id, mode, dry_run):
+    rec = _Recorder(StateStore(), returns=[{"action": "ui.navigate", "page": "main"}])
+    result, _, _ = await _simulate(
+        {"action": "hold", "element_id": element_id, "dry_run": dry_run},
+        engine=_engine(rec, _with_leftover_long_press(_project())),
+    )
+    assert rec.calls == []
+    assert result == {
+        "success": True,
+        "action": "hold",
+        **({"dry_run": True} if dry_run else {}),
+        "element_id": element_id,
+        "dispatched": [],
+        "state_changes": [],
+        "note": (
+            f"'{element_id}' presses as {mode}, so a panel never sends a hold for it: nothing "
+            f"ran. Only a button in Tap / Long Press mode sends one."
+        ),
+    }
 
 
 @pytest.mark.asyncio
@@ -491,8 +547,10 @@ async def test_only_a_press_is_resolved_as_a_toggle(action):
     ("bare", "press", "'bare' has nothing bound to press. It has no do bindings at all."),
     ("twice", "change", "'twice' has nothing bound to change. It has: release."),
     ("twice", "release", "'twice' has a do.release binding, but no action in it ran."),
-    ("twice", "hold", "'twice' has nothing bound to hold. It has: release."),
-    ("m_plain", "hold", "'m_plain' has nothing bound to hold. It has no do bindings at all."),
+    ("twice", "hold", "'twice' presses as Tap, so a panel never sends a hold for it: nothing ran. "
+                      "Only a button in Tap / Long Press mode sends one."),
+    ("m_plain", "hold", "'m_plain' presses as Tap, so a panel never sends a hold for it: nothing "
+                        "ran. Only a button in Tap / Long Press mode sends one."),
 ])
 @pytest.mark.parametrize("returned", [None, []])
 async def test_when_nothing_ran_the_reply_says_why(element_id, action, note, returned):

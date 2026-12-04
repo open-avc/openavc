@@ -273,9 +273,8 @@ READERS: dict[str, Callable[[Path, str], Awaitable[set[str]]]] = {
 SIMULATED = {"press", "release", "hold", "toggle_off", "change", "submit"}
 
 #: What each reader should reach of what the walk holds, by the element and
-#: its walk. The action-offline mark counts only what a panel sends the
-#: interaction for, and the AI's simulated press a toggle's Off only when the
-#: toggle can be lit.
+#: its walk. The action-offline mark, and the AI's simulated press, count
+#: only what a panel sends the interaction for.
 EXPECTED: dict[str, Callable[[Any, set[tuple[str, str]]], set[str]]] = {
     "the dispatch": lambda element, walked: {page for _, page in walked},
     "the panel's action-offline mark": lambda element, walked: {
@@ -285,7 +284,7 @@ EXPECTED: dict[str, Callable[[Any, set[tuple[str, str]]], set[str]]] = {
     "the page references": lambda element, walked: {page for _, page in walked},
     "the AI's simulated press": lambda element, walked: {
         page for interaction, page in walked
-        if interaction in SIMULATED and (interaction != "toggle_off" or panel_sends(element, interaction))
+        if interaction in SIMULATED and panel_sends(element, interaction)
     },
 }
 
