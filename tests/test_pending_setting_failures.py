@@ -219,6 +219,53 @@ async def test_a_value_sent_again_waits_for_its_read_back_without_the_old_reason
     assert dm.queued_failures("lamp") == {"brightness": {"reported": 50, "error": None}}
 
 
+async def test_a_value_that_left_the_queue_and_is_queued_again_has_no_reason(dm):
+    """A live write settled the entry; the same value queued again later has
+    not been sent since, so the old send's reason says nothing of it."""
+    driver = await _device(dm)
+    driver.echo = False
+    driver.set_state("brightness", 50)
+    dm.take_pending("lamp", {"brightness": 70})
+    await _send_queue(dm)
+    assert dm.queued_failures("lamp")
+
+    await dm._clear_applied_pending("lamp", ["brightness"], {})
+    dm.take_pending("lamp", {"brightness": 70})
+
+    assert dm.queued_failures("lamp") == {}
+
+
+async def test_a_queue_that_comes_in_without_the_value_ends_its_reason(dm):
+    driver = await _device(dm)
+    driver.echo = False
+    driver.set_state("brightness", 50)
+    dm.take_pending("lamp", {"brightness": 70})
+    await _send_queue(dm)
+
+    dm.take_project_queue("lamp", {})
+    dm.take_pending("lamp", {"brightness": 70})
+
+    assert dm.queued_failures("lamp") == {}
+
+
+async def test_a_device_that_drops_during_the_send_is_away_not_failed(dm):
+    """The value is sent again when the device is back, as a write to an
+    away device is queued: nothing about it failed."""
+    driver = await _device(dm)
+
+    async def drops(key, value):
+        await driver.disconnect()
+        raise ConnectionError("connection reset by peer")
+
+    driver.set_device_setting = drops
+    dm.take_pending("lamp", {"brightness": 70})
+
+    await _send_queue(dm)
+
+    assert dm.queued_settings("lamp") == {"brightness": 70}
+    assert dm.queued_failures("lamp") == {}
+
+
 # ── Taking a value off the queue ────────────────────────────────────────────
 
 

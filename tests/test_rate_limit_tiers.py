@@ -142,6 +142,7 @@ EXPECTED_CONTROL = {
     ("POST", "/api/devices/{device_id}/retry"),
     ("POST", "/api/devices/{device_id}/send-raw"),
     ("POST", "/api/devices/{device_id}/settings/pending"),
+    ("DELETE", "/api/devices/{device_id}/settings/pending/{setting_key}"),
     ("POST", "/api/devices/{device_id}/test"),
     ("POST", "/api/discovery/add-device"),
     ("POST", "/api/discovery/clear"),

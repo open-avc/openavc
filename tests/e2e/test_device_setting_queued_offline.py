@@ -99,6 +99,17 @@ class _Widget(socketserver.BaseRequestHandler):
             return
 
 
+class _SilentWidget(socketserver.BaseRequestHandler):
+    """Records every line it is sent and answers none of them."""
+
+    def handle(self) -> None:
+        try:
+            while data := self.request.recv(1024):
+                self.server.heard.append(data.decode("ascii", "replace"))  # type: ignore[attr-defined]
+        except OSError:
+            return
+
+
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -116,8 +127,8 @@ def widget_port():
     return _free_port()
 
 
-def _start_widget(port: int) -> _Server:
-    server = _Server(("127.0.0.1", port), _Widget)
+def _start_widget(port: int, handler: type = _Widget) -> _Server:
+    server = _Server(("127.0.0.1", port), handler)
     server.heard = []  # type: ignore[attr-defined]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
@@ -216,6 +227,37 @@ def test_a_value_queued_while_the_device_is_offline_can_be_taken_off_the_queue(
             time.sleep(0.1)
         page.wait_for_timeout(1000)
         assert not any(line.startswith("VOL ") for line in widget.heard)
+    finally:
+        widget.shutdown()
+        widget.server_close()
+
+
+def test_a_queued_value_the_device_never_reports_back_says_so_on_its_row(
+    server_factory, widget_port, page: Page,
+):
+    """Sent on reconnect to a widget that answers nothing: once the device
+    has had its chance to report it, the row says why it is still pending."""
+    handle = server_factory(
+        project_overrides={"devices": [{
+            "id": "widget", "driver": "e2e_level_widget", "name": "Rack Widget",
+            "config": {"host": "127.0.0.1", "port": widget_port, "poll_interval": 0},
+            "enabled": True, "pending_settings": {"volume": 55}, "child_entities": {},
+        }]},
+        drivers={DRIVER_FILE: DRIVER_SOURCE},
+    )
+
+    page.goto(f"{handle.base_url}/programmer/", wait_until="domcontentloaded")
+    page.locator('button[aria-label="Devices"]').click(timeout=EXPECT_TIMEOUT)
+    page.locator('button:has-text("Rack Widget")').first.click(timeout=EXPECT_TIMEOUT)
+    expect(page.get_by_text("pending", exact=True)).to_be_visible(timeout=EXPECT_TIMEOUT)
+
+    widget = _start_widget(widget_port, _SilentWidget)
+    try:
+        page.get_by_role("button", name="Reconnect").click(timeout=EXPECT_TIMEOUT)
+        expect(page.get_by_text(
+            "Sent 55, but the device reported nothing back. It will be sent again on the next connection.",
+        )).to_be_visible(timeout=EXPECT_TIMEOUT)
+        assert any("VOL 55" in line for line in widget.heard)
     finally:
         widget.shutdown()
         widget.server_close()

@@ -9,8 +9,10 @@ sentence Change Setting answers a failed write with, so a driver's own text
 stays in the log). A failure is kept with the value as it sat in the queue
 and served (``queued_failures``) only while the queue still holds that value:
 once the value is sent again, a newer one is queued, or it leaves the queue,
-the reason no longer says how it stands. Kept while the server runs, never
-in the project; after a restart the next send says again.
+the reason no longer says how it stands (``keep_only`` after a clear or a
+queue that comes in). A device that dropped during the send is away, not
+failed. Kept while the server runs, never in the project; after a restart
+the next send says again.
 
 THE removal of one value from a device's queue, unsent, is
 ``remove_pending_setting``: through the queue keeper's ``remove``, which
@@ -75,6 +77,14 @@ class PendingFailures:
             if not held:
                 del self._kept[device_id]
 
+    def keep_only(self, device_id: str, queue: dict[str, Any]) -> None:
+        """Drop each failure whose value ``queue`` (the device's queue now)
+        no longer holds: it left the queue, or another value took its place."""
+        held = self._kept.pop(device_id, {})
+        kept = {key: f for key, f in held.items() if key in queue and queue[key] == f.queued}
+        if kept:
+            self._kept[device_id] = kept
+
     def served(self, device_id: str, queue: dict[str, Any]) -> dict[str, dict[str, Any]]:
         """Each failure whose value ``queue`` (the device's queue now) still
         holds: key -> ``{"reported", "error"}``."""
@@ -92,6 +102,7 @@ class PendingReviewMixin:
     _device_configs: dict[str, dict[str, Any]]
     _failures: PendingFailures
     _queue_keeper: Any
+    accepts_commands: Any
 
     def queued_settings(self, device_id: str) -> dict[str, Any]:
         """The device's queue as the running system holds it, a copy."""
@@ -128,8 +139,11 @@ class PendingReviewMixin:
     def _note_send_failure(self, run: Any, key: str, queued: Any, exc: Exception) -> None:
         """Keep why sending queued ``key`` failed in ``run`` (a pass over the
         queue), worded as Change Setting words a failed write (which logs a
-        driver's own text)."""
+        driver's own text). A device that dropped during the send is away,
+        as a write to an away device is queued: nothing failed, nothing kept."""
         from openavc.api.error_messages import describe_setting_failure
 
+        if not self.accepts_commands(run.device_id):
+            return
         sentence = describe_setting_failure(exc, run.device_id, key, state=self.state, driver=run.driver)
         self._failures.send_failed(run.device_id, key, queued, sentence)

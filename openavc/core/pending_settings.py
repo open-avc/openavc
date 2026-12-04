@@ -485,6 +485,7 @@ class PendingSettingsMixin(PendingReviewMixin):
         pending = config.get("pending_settings") if config is not None else None
         if isinstance(pending, dict):
             hold_queue(config, remaining_after(pending, clear.taken))
+            self._failures.keep_only(clear.device_id, self.queued_settings(clear.device_id))
 
     async def announce_cleared(self, clear: PendingClear) -> None:
         """Say on ``device.pending_settings_applied`` what a clear took and
@@ -504,6 +505,7 @@ class PendingSettingsMixin(PendingReviewMixin):
         if config is None:
             return
         held = hold_queue(config, queue)
+        self._failures.keep_only(device_id, queue)
         if _gains_an_entry(held, queue) and self.accepts_commands(device_id):
             self._handed_queues.add(device_id)
 
@@ -650,11 +652,11 @@ class PendingSettingsMixin(PendingReviewMixin):
             # queued and is retried on the next connect, but silently
             # retrying forever hid real problems (a firmware that
             # rejects the value, a bad queued write).
-            self._note_send_failure(run, key, queued, e)
             await self._report_pending_error(
                 device_id,
                 f"Pending setting '{key}' failed to apply: {device_error_text(e)}",
             )
+            self._note_send_failure(run, key, queued, e)
 
     async def _refuse_pending(
         self, run: _PendingPass, key: str, queued: Any, refusal: DeviceSettingValueError,
