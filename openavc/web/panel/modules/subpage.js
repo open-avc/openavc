@@ -104,6 +104,11 @@ export class SubpageContainers {
         return (this._host.pages() || []).find((page) => page.id === pageId && isSubpage(page));
     }
 
+    /** The id of each sub-page a container on screen is showing. */
+    shownPages() {
+        return [...this._open.values()].flat().map((copy) => copy.surface.pageId).filter(Boolean);
+    }
+
     /** The copies of a container on screen. */
     _copies(containerId) {
         return this._open.get(containerId) || [];

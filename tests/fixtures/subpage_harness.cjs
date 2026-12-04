@@ -618,6 +618,21 @@ check("a_container_takes_its_colour_from_state", () => {
   assert(drawn("lbl_a"), "drawing the box's colour took its sub-page away");
 });
 
+check("a_ui_file_change_redraws_a_sub_page_that_draws_one", () => {
+  const custom = { id: "map", type: "custom", custom_file: "room_map/index.html" };
+  const redraws = (project) => {
+    const app = panel(project);
+    app.embedded = false;
+    let drawn = 0;
+    app.renderCurrentPage = () => { drawn += 1; };
+    app._takeFilesVersion({ type: "ui.files", version: 2 });
+    return drawn;
+  };
+  const showing = (sub) => ui([page("main", [container("box", "sub_a")]), subpage("sub_a", sub)]);
+  assert(redraws(showing([custom])) === 1, "a custom control on a sub-page in a container kept its old file");
+  assert(redraws(showing([label("lbl_a")])) === 0, "a panel with no file from ui/ on screen was drawn again");
+});
+
 check("contain_keeps_the_screen_shape_and_fill_takes_the_box", () => {
   const real = window.HTMLElement.prototype.getBoundingClientRect;
   let size = { width: 400, height: 400 };

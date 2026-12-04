@@ -196,7 +196,8 @@ export function pageDrawsNothing(page, masters) {
 /**
  * Is anything on this page drawn from a file in `ui/`?
  *
- * Asked of the page showing and of each dialog open over it before
+ * Asked of the page showing, of each dialog open over it and of each sub-page
+ * a Sub-page Container on screen shows, before
  * re-rendering on a ui.files push, so a panel showing nothing with author
  * markup does not redraw -- a redraw is cheap but not free, and it is
  * visible: every frame on screen loads again and a control drops any

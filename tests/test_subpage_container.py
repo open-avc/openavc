@@ -105,6 +105,7 @@ SCENARIOS = [
     "a_sub_page_paints_its_own_background_and_only_its_own",
     "a_custom_sub_page_draws_its_frame_in_the_box",
     "a_container_takes_its_colour_from_state",
+    "a_ui_file_change_redraws_a_sub_page_that_draws_one",
     "contain_keeps_the_screen_shape_and_fill_takes_the_box",
     "the_arrangement_drawn_is_the_host_s_again_after_a_container",
 ]

@@ -828,7 +828,7 @@ class PanelApp {
     _takeFilesVersion(msg) {
         if (this.embedded) return;
         this._uiFilesVersion = msg.version;
-        const shown = [this.currentPage, ...this.overlayStack];
+        const shown = [this.currentPage, ...this.overlayStack, ...this._subpages.shownPages()];
         if (this.snapshotReceived && shown.some((id) => pageRunsAuthorMarkup(this.uiDef, id))) {
             this.renderCurrentPage({ inPlace: true });
         }
