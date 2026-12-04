@@ -110,8 +110,9 @@ def framed_commands(
     definition: Mapping[str, Any], config: Mapping[str, Any], commands: Mapping[str, Any],
 ) -> dict[str, Any]:
     """The commands a device authored, each with its send framed once
-    (``framed_send``), for the runtime's merge and the simulator's; a command
-    with no ``send`` (an HTTP or OSC row) is kept as it is."""
+    (``framed_send``), for the one merge of a device's own protocol
+    (``inline_merge.own_protocol``), which the runtime and the simulator both
+    ask; a command with no ``send`` (an HTTP or OSC row) is kept as it is."""
     return {
         name: {**cmd, "send": framed_send(definition, config, cmd, authored=True)}
         if "send" in cmd else cmd

@@ -292,6 +292,28 @@ def test_ir_codes_alone_are_merged_and_leave_the_device_out_of_inline_mode():
     assert [h.name for h in sim._command_handlers] == ["keep", "pwr"]
 
 
+POLLED = {
+    "a_query_and_its_reply_rule": ({"commands": {"status": {"send": "PWR?", "poll": True}},
+                                    "responses": [{"match": r"PWR (\w+)", "state": "power", "group": 1}]},
+                                   b"PWR?", None),
+    "a_prefix_reply": ({"commands": {"vol": {"send": "VOL?", "poll": True}},
+                        "responses": [{"mode": "prefix_number", "prefix": "VOL ", "state": "volume"}]},
+                       b"VOL?", b"VOL 12\r"),
+}
+
+
+@pytest.mark.parametrize("config, line, answer", POLLED.values(), ids=list(POLLED))
+def test_a_devices_poll_line_joins_the_poll_and_is_answered_by_its_command(config, line, answer):
+    # The device's poll line is on the simulator's poll list, as on the
+    # driver's; the answer is still its command's.
+    sim = YAMLAutoSimulator("g1", {"delimiter": "\r", **config},
+                            driver_def={**_GENERIC, "polling": {"interval": 5}})
+    assert sim._driver_def["polling"]["queries"] == [line.decode() + "\r"]
+    sim._state.update({"power": "ON", "volume": 12})
+    assert sim.handle_command(line) == answer
+
+
+
 # ── The inline protocol: response patterns answered as commands ──
 
 
