@@ -244,6 +244,25 @@ async def test_the_press_reports_that_it_ran_nothing(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_dry_run_says_an_action_that_does_not_run_would_not_run(tmp_path) -> None:
+    """The AI's simulated press runs as a dry run, and a record that says it
+    did not run must not also say it would."""
+    engine = _engine(tmp_path, [
+        _button("btn_nav", {"action": "navigate", "page": "av"}),
+        {
+            "id": "sel_src", "type": "select", "options": [{"label": "A", "value": "a"}],
+            "bindings": {"do": {"change": [{"action": "value_map", "map": {"a": [{"action": "ui.navigate", "page": "av"}]}}]}},
+        },
+    ])
+
+    unknown = await engine.handle_ui_event("press", "btn_nav", dry_run=True)
+    listed = await engine.handle_ui_event("change", "sel_src", {"value": "a"}, dry_run=True)
+
+    assert unknown == [{"action": "navigate", "ran": False, "would_run": False}]
+    assert [(r["ran"], r["would_run"]) for r in listed] == [(False, False)]
+
+
+@pytest.mark.asyncio
 async def test_an_action_the_chain_knows_says_nothing(tmp_path, caplog) -> None:
     engine = _engine(tmp_path, [_button("btn_ok", {"action": "ui.navigate", "page": "av"})])
 

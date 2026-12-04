@@ -472,8 +472,9 @@ class UIEventRuntime:
             if dispatched is not None:
                 dispatched.append({"action": action, **fields})
                 if dry_run:
-                    # An action that says it would not run says so itself.
-                    dispatched[-1].setdefault("would_run", True)
+                    # An action that says it would not run says so itself; one
+                    # recorded as not run (``ran=False``) would not run either.
+                    dispatched[-1].setdefault("would_run", fields.get("ran") is not False)
 
         # The UI-event tokens a binding can reference. Built once so the
         # device.command and state.set branches resolve them identically: $value
