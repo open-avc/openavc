@@ -376,6 +376,8 @@ step that won't run.
 
 The macro detail panel shows a dependency tree listing which macros call this macro and which macros this macro calls (via "Run Macro" steps). If you create a circular dependency (macro A calls B, B calls A), the IDE warns you at save time.
 
+Deleting a macro asks first and lists what still uses it: other macros' Run Macro steps, event triggers on its `macro.completed` or `macro.error` event, panel controls that run it or show its progress, custom controls whose code runs it, and scripts that name it. Each of those does nothing once the macro is gone, so point them at another macro first, or delete and fix them afterwards.
+
 ## Steps That Won't Run
 
 A step is not finished until every field it needs is filled in. A **Delay** with no number of seconds, a **Device Command** with no command chosen, or a schedule trigger with no time set will save without complaint and then do nothing when the macro runs.
