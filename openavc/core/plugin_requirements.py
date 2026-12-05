@@ -17,6 +17,8 @@ from PyPI and asks this module what each string means. The answers come from
 - ``dependencies`` reads an installed package's Requires-Dist for the extras
   asked of it: which of its requirements apply here, each marker evaluated
   with those extras as pip evaluates it.
+- ``met_by`` judges the version of a copy already installed against the
+  specifiers, as pip judges one: a pre-release counts.
 
 ``tests/fixtures/plugin_requirement_cases.json`` lists requirement strings and
 the release pip installs for each, and trees of packages that depend on
@@ -113,6 +115,22 @@ def _holds_for_any(requirement: Requirement, contexts: list[dict[str, str]]) -> 
     one of ``contexts``."""
     marker = requirement.marker
     return marker is None or any(marker.evaluate(context) for context in contexts)
+
+
+def met_by(requirement: Requirement, version: str | None) -> bool | None:
+    """Whether a copy already installed at ``version`` meets ``requirement``'s
+    version specifiers.
+
+    A pre-release counts, as it does when pip finds a copy installed: which
+    releases may be picked is a question only for the release fetched. None
+    when there is no version to judge, or it is not a version number.
+    """
+    if version is None:
+        return None
+    try:
+        return requirement.specifier.contains(Version(version), prereleases=True)
+    except InvalidVersion:
+        return None
 
 
 @lru_cache(maxsize=256)

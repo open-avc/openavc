@@ -13,9 +13,17 @@ asked of it) is ``plugin_requirements``', which asks ``packaging`` as pip
 does; this module adds wheel-tag compatibility scoring against the running
 interpreter and platform, and a breadth-first walk (``_InstallRun``) that
 installs each package once and queues its dependencies once per extra asked
-of it, read out of the wheel's METADATA, or out of the copy already in .deps.
+of it, read out of the wheel's METADATA, or out of the copy already here.
 It is deliberately simple — no dependency solver, no sdist builds — because
 the plugins that need it declare a handful of pure or wheel-shipped packages.
+
+A copy already here is never fetched again, whatever version is asked. It is
+found by its METADATA, so by its version too: the server's own copy, which a
+plugin imports ahead of anything in .deps, or else the one in the shared .deps
+folder, which another plugin may use. One whose version does not meet the
+requirement is kept, as pip keeps it in a checkout, and the log says so. Most
+of the frozen build's own packages carry no METADATA; one of those is found by
+the import name its name gives, and its version is not known.
 
 Requirement strings arrive from community plugin source and are untrusted:
 ``install_requirements`` runs every one through ``_is_safe_requirement``
@@ -23,15 +31,18 @@ before anything reaches pip's argv or a PyPI query.
 """
 
 import asyncio
+import csv
 import email
 import importlib.metadata
+import importlib.util
 import platform as platform_mod
 import re
 import sys
 import zipfile
 from email.message import Message
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 import httpx
 from packaging import tags as packaging_tags
@@ -157,9 +168,9 @@ class _InstallRun:
     Each package is installed once, and its dependencies are queued once for
     the package itself and once for each extra asked of it, however many
     requirements ask; so an extra asked of a package installed earlier, in
-    this run or by another plugin, still brings what that extra needs. What a
-    package depends on is read out of its METADATA, from the wheel just
-    installed or from the copy already in .deps.
+    this run or by another plugin, or of one the server carries, still brings
+    what that extra needs. What a package depends on is read out of its
+    METADATA, from the wheel just installed or from the copy already here.
     """
 
     def __init__(self, deps_dir: Path, plugin_id: str):
@@ -190,9 +201,9 @@ class _InstallRun:
         return self._dependencies(name, requirement.extras)
 
     async def _install(self, client: httpx.AsyncClient, requirement: Requirement, name: str) -> bool:
-        """Put ``requirement``'s package in .deps unless it is here already;
-        False when it could not be."""
-        if _package_already_available(name, self.deps_dir):
+        """Put ``requirement``'s package in .deps unless a copy is here
+        already; False when it could not be."""
+        if self._here_already(requirement, name):
             # What it depends on came with it.
             self._queued[name] = {""}
             return True
@@ -212,6 +223,38 @@ class _InstallRun:
         self._metadata[name] = metadata
         log.info(f"[{self.plugin_id}] Installed {wheel_name} to .deps/")
         return True
+
+    def _here_already(self, requirement: Requirement, name: str) -> bool:
+        """True when a copy of ``name`` is here already, whatever version
+        ``requirement`` asks: the server's own is the one a plugin imports,
+        and one in .deps may be another plugin's. The log says when its
+        version does not meet ``requirement``, or cannot be read."""
+        copy = _installed_copy(name, self.deps_dir)
+        if copy is None and not _found_by_import_name(name, self.deps_dir):
+            return False
+        self._metadata[name] = None if copy is None else copy.metadata
+        met = plugin_requirements.met_by(requirement, None if copy is None else copy.version)
+        if met is False:
+            self._kept(requirement, name, copy)
+        elif met is None and requirement.specifier:
+            log.info(
+                f"[{self.plugin_id}] '{requirement}' is not checked: the version of the "
+                f"{name} already installed cannot be read"
+            )
+        return True
+
+    def _kept(self, requirement: Requirement, name: str, copy: "_Copy") -> None:
+        """Say that ``copy``, which does not meet ``requirement``, stays."""
+        if copy.the_servers:
+            log.warning(
+                f"[{self.plugin_id}] '{requirement}' is not met by {name} {copy.version}, "
+                "which comes with OpenAVC; the plugin uses that copy"
+            )
+        else:
+            log.warning(
+                f"[{self.plugin_id}] '{requirement}' is not met by the {name} {copy.version} "
+                "installed for plugins, which is kept"
+            )
 
     def _dependencies(self, name: str, extras: set[str]) -> list[Requirement]:
         """What ``name`` depends on, for itself and the ``extras`` asked of
@@ -241,19 +284,17 @@ class _InstallRun:
 
     def _unreadable(self, name: str, extras: set[str]) -> None:
         """Say that what ``extras`` of ``name`` need is not installed, when
-        the copy here has no METADATA to read it from."""
+        the copy here has no METADATA that can be read."""
         if extras:
             log.warning(
                 f"[{self.plugin_id}] What '{name}[{','.join(sorted(extras))}]' needs is not "
-                f"installed: the copy of '{name}' here has no METADATA to read it from"
+                f"installed: the copy of '{name}' here has no METADATA that can be read"
             )
 
     def _metadata_of(self, name: str) -> Message | None:
         """``name``'s METADATA: the wheel's this run installed, else the
-        copy's in .deps."""
-        if name not in self._metadata:
-            self._metadata[name] = _installed_metadata(name, self.deps_dir)
-        return self._metadata[name]
+        copy's found here (None when it has none that can be read)."""
+        return self._metadata.get(name)
 
     def _read(self, name: str, found: plugin_requirements.Dependencies) -> list[Requirement]:
         """The requirements ``found`` applies here, with a log line for what
@@ -301,14 +342,93 @@ def _wheel_metadata(whl: zipfile.ZipFile) -> Message | None:
     return None
 
 
-def _installed_metadata(name: str, deps_dir: Path) -> Message | None:
-    """The METADATA of the copy of ``name`` in ``deps_dir``, or None when
-    there is none there."""
-    found = next(importlib.metadata.distributions(name=name, path=[str(deps_dir)]), None)
-    if found is None:
+class _Copy(NamedTuple):
+    """A copy of a package installed already, found by its METADATA."""
+
+    #: Its METADATA; None when it has none, or .deps records several versions
+    #: of the package and which one is on disk cannot be told.
+    metadata: Message | None
+    #: True for one the server carries itself, which a plugin imports ahead
+    #: of anything in .deps.
+    the_servers: bool
+
+    @property
+    def version(self) -> str | None:
+        return None if self.metadata is None else self.metadata.get("Version")
+
+
+def _installed_copy(name: str, deps_dir: Path) -> _Copy | None:
+    """The copy of ``name`` a plugin imports, found by its METADATA: the
+    server's own, which comes first on the import path, else the one in
+    ``deps_dir``. None when neither records it."""
+    for found in importlib.metadata.distributions(name=name, path=_servers_import_path(deps_dir)):
+        if _carried(found):
+            return _Copy(_read_metadata(found), the_servers=True)
+    records = [
+        _read_metadata(found)
+        for found in importlib.metadata.distributions(name=name, path=[str(deps_dir)])
+    ]
+    if not records:
         return None
+    # Records of several versions are left where an older install extracted a
+    # newer release over an older one. One version found twice is one copy.
+    versions = {None if metadata is None else metadata.get("Version") for metadata in records}
+    return _Copy(records[0] if len(versions) == 1 else None, the_servers=False)
+
+
+def _servers_import_path(deps_dir: Path) -> list[str]:
+    """Where the server's own packages import from: the import path, less
+    .deps."""
+    deps = deps_dir.resolve()
+    return [entry for entry in sys.path if Path(entry).resolve() != deps]
+
+
+def _carried(found: importlib.metadata.Distribution) -> bool:
+    """True when the code ``found`` records is here, not only the record: the
+    frozen build keeps some packages' METADATA, and leaves some packages out.
+    Asked of the top-level names its RECORD lists; one with no RECORD is not
+    taken as here.
+
+    The RECORD is read as written: ``Distribution.files`` drops a file not on
+    disk, and the frozen build keeps pure-Python code in its archive.
+    """
+    names = set()
+    for row in csv.reader((found.read_text("RECORD") or "").splitlines()):
+        parts = PurePosixPath(row[0]).parts if row else ()
+        if not parts:
+            continue
+        top = parts[0] if len(parts) > 1 else parts[0].split(".")[0]
+        if top.isidentifier() and top != "__pycache__":
+            names.add(top)
+    return any(_importable(name) for name in names)
+
+
+def _read_metadata(found: importlib.metadata.Distribution) -> Message | None:
     text = found.read_text("METADATA")
     return None if text is None else email.message_from_string(text)
+
+
+def _found_by_import_name(name: str, deps_dir: Path) -> bool:
+    """True when a copy of ``name`` with no METADATA is here, found by the
+    import name its name gives: in .deps, or one of the server's own, most of
+    whose METADATA the frozen build leaves out. A package whose import name is
+    another (pyserial's is serial) is not found this way: it gets a copy in
+    .deps, which the server's own, earlier on the import path, hides."""
+    module = name.replace("-", "_")
+    return (
+        (deps_dir / module).is_dir()
+        or (deps_dir / f"{module}.py").exists()
+        or _importable(module)
+    )
+
+
+def _importable(module: str) -> bool:
+    """True when top-level ``module`` can be imported here (found, not
+    imported)."""
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _plugin_requirement(req: str, plugin_id: str) -> Requirement | None:
@@ -330,24 +450,6 @@ def _plugin_requirement(req: str, plugin_id: str) -> Requirement | None:
         log.info(f"[{plugin_id}] Skipping '{req}': its marker does not match this system")
         return None
     return requirement
-
-
-def _package_already_available(normalized_name: str, deps_dir: Path) -> bool:
-    """Check if a package is already installed in .deps/ or available in sys.path."""
-    # Check .deps/ for a directory matching the package name
-    pkg_dir_name = normalized_name.replace("-", "_")
-    if (deps_dir / pkg_dir_name).is_dir():
-        return True
-    # Check for single-file module
-    if (deps_dir / f"{pkg_dir_name}.py").exists():
-        return True
-    # Check if importable (bundled with app or stdlib)
-    try:
-        import importlib.util
-        spec = importlib.util.find_spec(pkg_dir_name)
-        return spec is not None
-    except (ModuleNotFoundError, ValueError):
-        return False
 
 
 def _get_platform_tags() -> list[str]:

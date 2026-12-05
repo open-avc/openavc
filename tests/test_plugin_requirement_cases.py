@@ -10,10 +10,16 @@ install's whole loop, against a fake PyPI, so the frozen build installs it.
 Its trees do the same for packages that depend on others: which of a
 package's dependencies apply here, for the extras asked of it, and so every
 distribution that is installed.
+
+A copy already installed is judged as pip judges one, by its METADATA: in the
+shared .deps folder, or one the server carries itself. It is never fetched
+again; one whose version does not meet the requirement is kept, as pip keeps
+it in a checkout (``--target`` replaces nothing), and the log says so.
 """
 
 import importlib.metadata
 import json
+import logging
 import subprocess
 import sys
 import zipfile
@@ -28,7 +34,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
-from openavc.core import plugin_wheels
+from openavc.core import plugin_requirements, plugin_wheels
 from openavc.core.plugin_wheels import _install_deps_from_pypi
 
 CASES_PATH = Path(__file__).parent / "fixtures" / "plugin_requirement_cases.json"
@@ -74,21 +80,27 @@ def _wheel_name(name: str, release: dict) -> str:
     return f"{name.replace('-', '_')}-{release['version']}-{release['tag']}.whl"
 
 
-def _wheel(name: str, release: dict) -> bytes:
-    """A minimal valid pure-Python wheel."""
-    module = name.replace("-", "_")
-    info = f"{module}-{release['version']}.dist-info"
-    metadata = [
+def _metadata(name: str, release: dict) -> str:
+    """A release's METADATA."""
+    lines = [
         "Metadata-Version: 2.1",
         f"Name: {name}",
         f"Version: {release['version']}",
         *(f"Provides-Extra: {extra}" for extra in release["provides"]),
         *(f"Requires-Dist: {req}" for req in release["requires"]),
     ]
+    return "\n".join(lines) + "\n"
+
+
+def _wheel(name: str, release: dict) -> bytes:
+    """A minimal valid pure-Python wheel. Its package imports as its name,
+    or as the release's ``module`` (Pillow's, for one, imports as PIL)."""
+    module = release.get("module", name.replace("-", "_"))
+    info = f"{name.replace('-', '_')}-{release['version']}.dist-info"
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w") as whl:
         whl.writestr(f"{module}/__init__.py", "")
-        whl.writestr(f"{info}/METADATA", "\n".join(metadata) + "\n")
+        whl.writestr(f"{info}/METADATA", _metadata(name, release))
         whl.writestr(
             f"{info}/WHEEL",
             "Wheel-Version: 1.0\nGenerator: tests\nRoot-Is-Purelib: true\n"
@@ -373,6 +385,205 @@ async def test_an_extra_of_a_package_installed_earlier_brings_its_dependencies(t
     installed = await _frozen_install(["acme-widget[fast]"], pypi, deps_dir)
     assert installed == {"acme-widget": "1.0", "acme-gadget": "1.0"}
     assert not any("acme-widget" in url for url in pypi.asked)
+
+
+# ──── What is installed already ────
+
+
+def _records(deps_dir: Path) -> list[str]:
+    """Every distribution recorded in ``deps_dir``: the dict
+    ``_frozen_install`` returns would hide a second record of one."""
+    return sorted(info.name for info in deps_dir.glob("*.dist-info"))
+
+
+async def test_a_copy_in_deps_is_found_by_its_metadata_and_not_fetched_again(tmp_path):
+    """Its import name need not be its name: Pillow's is PIL."""
+    deps_dir = tmp_path / ".deps"
+    pypi = _FakePyPI({"acme-widget": [{"version": "1.0", "module": "widgetlib"}]})
+    assert await _frozen_install(["acme-widget"], pypi, deps_dir) == {"acme-widget": "1.0"}
+
+    pypi.asked.clear()
+    assert await _frozen_install(["acme-widget>=1.0"], pypi, deps_dir) == {"acme-widget": "1.0"}
+    assert pypi.asked == []
+
+
+async def test_a_copy_in_deps_that_does_not_meet_the_requirement_is_kept_and_said(
+    tmp_path, caplog
+):
+    """The plugins share .deps, so another plugin may use the copy there; it
+    is kept, as pip keeps it in a checkout, and the log says so."""
+    deps_dir = tmp_path / ".deps"
+    pypi = _FakePyPI({"acme-widget": ["1.0", "2.0"]})
+    assert await _frozen_install(["acme-widget<2"], pypi, deps_dir) == {"acme-widget": "1.0"}
+
+    pypi.asked.clear()
+    with caplog.at_level(logging.WARNING, logger=plugin_wheels.__name__):
+        await _frozen_install(["acme-widget>=2.0"], pypi, deps_dir)
+    assert _records(deps_dir) == ["acme_widget-1.0.dist-info"]
+    assert pypi.asked == []
+    assert (
+        "'acme-widget>=2.0' is not met by the acme-widget 1.0 installed for plugins, "
+        "which is kept"
+    ) in caplog.text
+
+
+async def test_a_copy_in_deps_with_several_records_is_kept_unjudged(tmp_path, caplog):
+    """An older install extracted a newer release over an older one, leaving
+    a record of each: which is on disk cannot be told."""
+    deps_dir = tmp_path / ".deps"
+    (deps_dir / "acme_widget").mkdir(parents=True)
+    (deps_dir / "acme_widget" / "__init__.py").write_text("")
+    for version in ("1.0", "1.1"):
+        info = deps_dir / f"acme_widget-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(_metadata("acme-widget", _release(version)))
+    pypi = _FakePyPI({"acme-widget": ["2.0"]})
+
+    with caplog.at_level(logging.INFO, logger=plugin_wheels.__name__):
+        await _frozen_install(["acme-widget>=2.0"], pypi, deps_dir)
+    assert _records(deps_dir) == ["acme_widget-1.0.dist-info", "acme_widget-1.1.dist-info"]
+    assert pypi.asked == []
+    assert (
+        "'acme-widget>=2.0' is not checked: the version of the acme-widget already "
+        "installed cannot be read"
+    ) in caplog.text
+
+
+class _EchoFinder:
+    """A finder offering the copies in one folder whatever path is asked, as
+    an importer of a frozen build's own might."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+
+    def find_spec(self, *_args):
+        return None
+
+    def find_distributions(self, context):
+        here = importlib.metadata.DistributionFinder.Context(name=context.name, path=[str(self.folder)])
+        return importlib.metadata.MetadataPathFinder.find_distributions(here)
+
+
+async def test_a_copy_in_deps_found_twice_is_still_judged(tmp_path, monkeypatch, caplog):
+    deps_dir = tmp_path / ".deps"
+    pypi = _FakePyPI({"acme-widget": ["1.0", "2.0"]})
+    assert await _frozen_install(["acme-widget<2"], pypi, deps_dir) == {"acme-widget": "1.0"}
+    monkeypatch.setattr(sys, "meta_path", [*sys.meta_path, _EchoFinder(deps_dir)])
+
+    with caplog.at_level(logging.WARNING, logger=plugin_wheels.__name__):
+        await _frozen_install(["acme-widget>=2.0"], pypi, deps_dir)
+    assert "is not met by the acme-widget 1.0 installed for plugins" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("requirement", "version", "met"),
+    [
+        ("acme-widget>=1.0,<2.0", "1.5", True),
+        ("acme-widget>=1.0,<2.0", "2.0", False),
+        ("acme-widget", "0.1", True),
+        # A pre-release installed counts, as pip counts one it finds
+        # installed; only the release fetched keeps them out.
+        ("acme-widget>=1.0", "2.0rc1", True),
+        ("acme-widget<2.0", "2.0rc1", False),
+        ("acme-widget==1.*", "1.4.post1", True),
+        ("acme-widget>=1.0", None, None),
+        ("acme-widget>=1.0", "not a version", None),
+    ],
+)
+def test_an_installed_version_is_judged_as_pip_judges_one(requirement, version, met):
+    assert plugin_requirements.met_by(Requirement(requirement), version) is met
+
+
+#: The server's own acme-core, imported as corelib.
+CORE = {"version": "1.0", "module": "corelib"}
+
+
+@pytest.fixture
+def server_copy(tmp_path, monkeypatch):
+    """Put a package the server carries itself on the import path, as the
+    frozen build carries one: its code in an archive (``code``), and its
+    METADATA in a folder (``metadata``), which the build keeps for a few of
+    its own packages and none for the rest. Its RECORD names files that are
+    in the archive, not beside it."""
+
+    def place(release: dict, *, code: bool = True, metadata: bool = True) -> None:
+        name = "acme-core"
+        module = release.get("module", "acme_core")
+        if code:
+            with zipfile.ZipFile(tmp_path / "server.zip", "w") as archive:
+                archive.writestr(f"{module}/__init__.py", "")
+            monkeypatch.syspath_prepend(str(tmp_path / "server.zip"))
+        if metadata:
+            info = tmp_path / "server" / f"acme_core-{release['version']}.dist-info"
+            info.mkdir(parents=True)
+            (info / "METADATA").write_text(_metadata(name, release))
+            (info / "RECORD").write_text(
+                f"{module}/__init__.py,,\n{info.name}/METADATA,,\n{info.name}/RECORD,,\n"
+            )
+            monkeypatch.syspath_prepend(str(tmp_path / "server"))
+
+    return place
+
+
+async def test_the_servers_own_copy_is_used_and_not_fetched(tmp_path, server_copy):
+    """It comes ahead of .deps on the import path, so a copy in .deps would
+    never be imported."""
+    server_copy(_release(CORE))
+    pypi = _FakePyPI({"acme-core": ["1.0", "2.0"]})
+
+    assert await _frozen_install(["acme-core>=1.0"], pypi, tmp_path / ".deps") == {}
+    assert pypi.asked == []
+
+
+async def test_the_servers_own_copy_that_does_not_meet_the_requirement_is_said(
+    tmp_path, server_copy, caplog
+):
+    server_copy(_release(CORE))
+    pypi = _FakePyPI({"acme-core": ["1.0", "2.0"]})
+
+    with caplog.at_level(logging.WARNING, logger=plugin_wheels.__name__):
+        assert await _frozen_install(["acme-core>=2.0"], pypi, tmp_path / ".deps") == {}
+    assert pypi.asked == []
+    assert (
+        "'acme-core>=2.0' is not met by acme-core 1.0, which comes with OpenAVC; "
+        "the plugin uses that copy"
+    ) in caplog.text
+
+
+async def test_an_extra_of_the_servers_own_copy_brings_its_dependencies(tmp_path, server_copy):
+    server_copy(_release({**CORE, "requires": ('acme-gadget; extra == "fast"',)}))
+    pypi = _FakePyPI({"acme-gadget": ["1.0"]})
+
+    installed = await _frozen_install(["acme-core[fast]"], pypi, tmp_path / ".deps")
+    assert installed == {"acme-gadget": "1.0"}
+
+
+async def test_a_record_of_a_package_the_server_does_not_carry_stands_for_nothing(
+    tmp_path, server_copy
+):
+    """The frozen build leaves some packages out (Pillow among them); a
+    METADATA record with no code beside it is not a copy."""
+    server_copy(_release(CORE), code=False)
+    pypi = _FakePyPI({"acme-core": ["1.0"]})
+
+    assert await _frozen_install(["acme-core"], pypi, tmp_path / ".deps") == {"acme-core": "1.0"}
+
+
+async def test_a_servers_own_copy_with_no_metadata_is_used_unjudged(
+    tmp_path, server_copy, caplog
+):
+    """Found by the import name its name gives, as most of the frozen
+    build's own packages are; its version cannot be read."""
+    server_copy(_release("1.0"), metadata=False)
+    pypi = _FakePyPI({"acme-core": ["2.0"]})
+
+    with caplog.at_level(logging.INFO, logger=plugin_wheels.__name__):
+        assert await _frozen_install(["acme-core>=2.0"], pypi, tmp_path / ".deps") == {}
+    assert pypi.asked == []
+    assert (
+        "'acme-core>=2.0' is not checked: the version of the acme-core already "
+        "installed cannot be read"
+    ) in caplog.text
 
 
 async def test_a_response_without_a_release_list_offers_the_latest_release():
