@@ -1111,7 +1111,7 @@ export function DeckWorkbench({
         meta={brightnessAutoParts.length ? brightnessAutoParts.join(" · ") : "off"}
         defaultOpen={false}
       >
-        <BrightnessEditor config={viewConfig} onConfigChange={onViewChange} />
+        <BrightnessEditor owner={`deck/${activeSerial}`} config={viewConfig} onConfigChange={onViewChange} />
       </CollapsibleSection>
       <CollapsibleSection
         title="Appearance"

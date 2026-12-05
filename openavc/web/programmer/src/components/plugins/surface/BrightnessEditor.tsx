@@ -2,18 +2,86 @@
  * Brightness rules and idle dim for a deck.
  */
 import { ConditionGroupEditor, type ConditionGroup } from "../../shared/ConditionGroupEditor";
+import { NumericInput } from "../../shared/NumericInput";
+
+// The idle dim delay box's floor, in seconds. The deck never dims on a delay
+// that is not above 0, and the plugin refuses a save that adds one, so the
+// box holds what is typed and writes only a delay at or above this.
+const IDLE_DELAY_MIN = 1;
 
 interface BrightnessRule {
   level?: number;
   when?: ConditionGroup;
 }
 
+interface IdleDim {
+  after_seconds?: number;
+  level?: number;
+}
+
+const numInputStyle: React.CSSProperties = {
+  width: 64, padding: "4px 6px",
+  borderRadius: "var(--border-radius)",
+  border: "1px solid var(--border-color)",
+  background: "var(--bg-surface)", color: "var(--text-primary)",
+  fontSize: "var(--font-size-sm)",
+};
+
+/** "Dim when idle": the switch, then the level the deck dims to and the
+ *  delay it waits for. */
+function IdleDimRow({ owner, idleDim, onChange }: {
+  owner: string;
+  idleDim: IdleDim | undefined;
+  onChange: (next: IdleDim | undefined) => void;
+}) {
+  return (
+    <label style={{
+      display: "flex", alignItems: "center", gap: "var(--space-sm)",
+      fontSize: "var(--font-size-sm)", color: "var(--text-secondary)",
+      marginBottom: "var(--space-sm)", cursor: "pointer", flexWrap: "wrap",
+    }}>
+      <input
+        type="checkbox"
+        checked={!!idleDim}
+        onChange={(e) =>
+          onChange(e.target.checked ? { after_seconds: 300, level: 10 } : undefined)
+        }
+      />
+      Dim when idle
+      {idleDim && (
+        <span style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)", fontSize: 12 }}>
+          to
+          <input
+            type="number" min={0} max={100}
+            value={idleDim.level ?? 10}
+            onChange={(e) => onChange({ ...idleDim, level: Number(e.target.value) })}
+            style={numInputStyle}
+          />
+          % after
+          <NumericInput
+            owner={`${owner}/idle_dim.after_seconds`}
+            min={IDLE_DELAY_MIN}
+            value={idleDim.after_seconds ?? 300}
+            onCommit={(seconds) => onChange({ ...idleDim, after_seconds: seconds ?? IDLE_DELAY_MIN })}
+            style={numInputStyle}
+          />
+          seconds without input. Any press, turn, or tap wakes it.
+        </span>
+      )}
+    </label>
+  );
+}
+
 export function BrightnessEditor({
+  owner,
   config,
   onConfigChange,
   baseBrightness,
   onBaseBrightnessChange,
 }: {
+  /** The deck being edited, so a number being typed is never written into
+   *  another deck's layout. */
+  owner: string;
   config: Record<string, unknown>;
   onConfigChange: (config: Record<string, unknown>) => void;
   // Base level lives in the flat plugin settings (config.brightness). Only
@@ -23,7 +91,7 @@ export function BrightnessEditor({
   onBaseBrightnessChange?: (value: number | undefined) => void;
 }) {
   const rules = (config.auto_brightness as BrightnessRule[] | undefined) ?? [];
-  const idleDim = config.idle_dim as { after_seconds?: number; level?: number } | undefined;
+  const idleDim = config.idle_dim as IdleDim | undefined;
 
   const setRules = (next: BrightnessRule[]) => {
     onConfigChange({ ...config, auto_brightness: next });
@@ -39,21 +107,13 @@ export function BrightnessEditor({
     setRules(next);
   };
 
-  const setIdleDim = (next: { after_seconds?: number; level?: number } | undefined) => {
+  const setIdleDim = (next: IdleDim | undefined) => {
     if (next) {
       onConfigChange({ ...config, idle_dim: next });
     } else {
       const { idle_dim: _drop, ...rest } = config;
       onConfigChange(rest);
     }
-  };
-
-  const numInputStyle: React.CSSProperties = {
-    width: 64, padding: "4px 6px",
-    borderRadius: "var(--border-radius)",
-    border: "1px solid var(--border-color)",
-    background: "var(--bg-surface)", color: "var(--text-primary)",
-    fontSize: "var(--font-size-sm)",
   };
 
   const reorderBtn: React.CSSProperties = {
@@ -91,40 +151,7 @@ export function BrightnessEditor({
         </label>
       )}
 
-      {/* Idle dim */}
-      <label style={{
-        display: "flex", alignItems: "center", gap: "var(--space-sm)",
-        fontSize: "var(--font-size-sm)", color: "var(--text-secondary)",
-        marginBottom: "var(--space-sm)", cursor: "pointer", flexWrap: "wrap",
-      }}>
-        <input
-          type="checkbox"
-          checked={!!idleDim}
-          onChange={(e) =>
-            setIdleDim(e.target.checked ? { after_seconds: 300, level: 10 } : undefined)
-          }
-        />
-        Dim when idle
-        {idleDim && (
-          <span style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)", fontSize: 12 }}>
-            to
-            <input
-              type="number" min={0} max={100}
-              value={idleDim.level ?? 10}
-              onChange={(e) => setIdleDim({ ...idleDim, level: Number(e.target.value) })}
-              style={numInputStyle}
-            />
-            % after
-            <input
-              type="number" min={5} step={5}
-              value={idleDim.after_seconds ?? 300}
-              onChange={(e) => setIdleDim({ ...idleDim, after_seconds: Number(e.target.value) })}
-              style={numInputStyle}
-            />
-            seconds without input. Any press, turn, or tap wakes it.
-          </span>
-        )}
-      </label>
+      <IdleDimRow owner={owner} idleDim={idleDim} onChange={setIdleDim} />
 
       {/* State-driven rules */}
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
