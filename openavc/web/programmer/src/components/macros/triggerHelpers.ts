@@ -170,7 +170,7 @@ export const CRON_EXAMPLES = [
   { label: "Every 15 minutes during business hours", cron: "*/15 8-17 * * 1-5" },
   { label: "Every 30 minutes", cron: "*/30 * * * *" },
   { label: "First day of every month at 9:00 AM", cron: "0 9 1 * *" },
-  { label: "First Monday of month at 8:00 AM", cron: "0 8 1-7 * 1" },
+  { label: "First Monday of month at 8:00 AM", cron: "0 8 * * 1#1" },
   { label: "Weekends at noon", cron: "0 12 * * 0,6" },
 ];
 

@@ -37,7 +37,7 @@ A dropdown of common examples is available:
 | Every weekday at 8 AM | `0 8 * * 1-5` |
 | Every day at 10 PM | `0 22 * * *` |
 | Every 15 minutes during business hours | `*/15 8-17 * * 1-5` |
-| First Monday of each month | `0 9 1-7 * 1` |
+| First Monday of each month | `0 9 * * 1#1` |
 | Every hour | `0 * * * *` |
 
 ### Time Zone
@@ -73,6 +73,8 @@ Five fields: minute, hour, day of month, month, day of week.
 | `-` | `1-5` | Range (Monday through Friday) |
 | `/` | `*/15` | Step (every 15) |
 | `#` | `1#1` | The nth weekday of the month (the first Monday) |
+
+A schedule that sets both the day of month and the day of week runs on either one: `0 9 1-7 * 1` runs on the 1st through the 7th and on every Monday. For the first Monday only, write `0 9 * * 1#1`.
 
 `@hourly`, `@daily` (midnight), `@weekly`, `@monthly` and `@yearly` each stand for a whole expression.
 
