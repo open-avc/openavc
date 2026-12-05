@@ -218,7 +218,7 @@ REFERENCES_HOOK = "config_references"
 
 def field_shown(definition: Any, values: Any) -> bool:
     """Whether the settings form shows a field beside ``values``, the values
-    next to it (its siblings, or a list row's other columns).
+    next to it (its siblings, or the other fields of a list's row).
 
     A field shows unless its ``visible_when``, an object, names a value one
     of them does not hold exactly: true is not 1, 1 is 1.0, a missing value
@@ -267,7 +267,7 @@ def config_references(plugin_id: str, config: Any) -> list[ConfigReference]:
     """Each part of the project ``config``, the plugin's saved settings, names.
 
     Its schema's typed fields first (``NAMING_TYPES``, in schema order, a
-    list's rows column by column), then what the plugin's optional
+    list's rows field by field), then what the plugin's optional
     ``config_references(config)`` class method answers: a list of
     ``{"type", "value", "where"}``, one per part its own layout names. Read
     for an installed plugin, running or not (its class is registered when it
@@ -316,7 +316,7 @@ def _label(key: str, definition: dict) -> str:
 
 def _field_references(field: SchemaField, value: Any, place: str) -> list[ConfigReference]:
     """What one shown field names: its value when it is typed as naming a
-    part, each row's naming columns when it is a list."""
+    part, each row's naming fields when it is a list."""
     if field.type == "mapping_list":
         return _row_references(field, value, place)
     if field.type in NAMING_TYPES and _chosen(value):
@@ -325,19 +325,20 @@ def _field_references(field: SchemaField, value: Any, place: str) -> list[Config
 
 
 def _row_references(field: SchemaField, rows: Any, place: str) -> list[ConfigReference]:
-    """Each row's shown columns that name a part, ``row 1`` the first."""
-    columns = field.definition.get("item_schema")
-    if not isinstance(columns, dict) or not isinstance(rows, list):
+    """Each row's shown fields (``item_schema``) that name a part, ``row 1``
+    the first."""
+    item_schema = field.definition.get("item_schema")
+    if not isinstance(item_schema, dict) or not isinstance(rows, list):
         return []
     return [
         ConfigReference(
-            column["type"], row[key],
-            f"{place}, row {index + 1}, {_label(key, column)}", f"{field.name}[{index}].{key}",
+            cell["type"], row[key],
+            f"{place}, row {index + 1}, {_label(key, cell)}", f"{field.name}[{index}].{key}",
         )
         for index, row in enumerate(rows) if isinstance(row, dict)
-        for key, column in columns.items()
-        if isinstance(column, dict) and column.get("type") in NAMING_TYPES
-        and field_shown(column, row) and _chosen(row.get(key))
+        for key, cell in item_schema.items()
+        if isinstance(cell, dict) and cell.get("type") in NAMING_TYPES
+        and field_shown(cell, row) and _chosen(row.get(key))
     ]
 
 
