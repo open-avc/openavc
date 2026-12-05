@@ -3,6 +3,7 @@ import { quotedValueText } from "../shared/booleanWords";
 import { ANY_CHANGE, type Operator } from "../../api/conditionOperators.gen";
 import { knownOperator, writtenOperator } from "../../api/conditionEval";
 import type { OperatorWords } from "./operatorChoices";
+import { describeCron } from "./cronWords";
 
 export interface TriggerTypeInfo {
   type: string;
@@ -220,35 +221,7 @@ export function detectEventCategory(
 }
 
 export { isValidCron } from "./cronRule";
-
-/** Human-readable summary of a cron expression. */
-export function describeCron(cron: string): string {
-  if (!cron) return "No schedule";
-  const parts = cron.split(/\s+/);
-  if (parts.length !== 5) return cron;
-
-  const [min, hour, , , dow] = parts;
-
-  const timeStr = hour !== "*" && min !== "*"
-    ? `${hour.padStart(2, "0")}:${min.padStart(2, "0")}`
-    : null;
-
-  if (cron === "0 * * * *") return "Every hour";
-  if (dow === "*" && timeStr) return `Every day at ${timeStr}`;
-  if (dow === "1-5" && timeStr) return `Weekdays at ${timeStr}`;
-  if ((dow === "0,6" || dow === "6,0") && timeStr) return `Weekends at ${timeStr}`;
-
-  // Decode days
-  const dayMap: Record<string, string> = {
-    "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed",
-    "4": "Thu", "5": "Fri", "6": "Sat",
-  };
-  if (timeStr && dow !== "*") {
-    const days = dow.split(",").map((d) => dayMap[d] ?? d).join(", ");
-    return `${days} at ${timeStr}`;
-  }
-  return cron;
-}
+export { describeCron };
 
 // --- Event categories ---
 
