@@ -36,6 +36,7 @@ from openavc.ui.page_review import (
     _UPPER,
     HONORED_PROPERTIES,
     HONORED_SHOW_SLOTS,
+    INERT_WITHOUT,
     KEYPAD_DIGITS_DEFAULT,
     KEYPAD_SEND_DELAY_DEFAULT_MS,
     LOOK_FORMS,
@@ -76,11 +77,11 @@ _UNIVERSAL_SLOTS = {"visible_when"}
 
 
 @pytest.fixture(scope="module")
-def panel_method_bodies() -> dict[str, str]:
+def panel_own_bodies() -> dict[str, str]:
+    """Each panel.js method's own text, from its signature to the next method's."""
     if not PANEL_JS.is_file():  # pragma: no cover - the repo always has it
         pytest.fail(f"panel renderer not found at {PANEL_JS}")
-    source = PANEL_JS.read_text(encoding="utf-8")
-    lines = source.split("\n")
+    lines = PANEL_JS.read_text(encoding="utf-8").split("\n")
     starts = [
         (i, match.group(1))
         for i, line in enumerate(lines)
@@ -88,11 +89,17 @@ def panel_method_bodies() -> dict[str, str]:
     ]
     assert len(starts) > 50, "method scan found almost nothing -- the parse is wrong"
     starts.append((len(lines), "<eof>"))
-    bodies = {
+    return {
         name: "\n".join(lines[start:end])
         for (start, name), (end, _) in zip(starts, starts[1:])
     }
-    imported = _module_imports(source)
+
+
+@pytest.fixture(scope="module")
+def panel_method_bodies(panel_own_bodies: dict[str, str]) -> dict[str, str]:
+    """Each method's own text, with the source of every module it hands the element to."""
+    bodies = dict(panel_own_bodies)
+    imported = _module_imports(PANEL_JS.read_text(encoding="utf-8"))
     for name, body in bodies.items():
         delegated = sorted(_modules_handed_the_element(body, imported))
         if delegated:
@@ -622,6 +629,97 @@ def test_the_label_element_is_the_one_that_does_not_draw_label(
     # ...and it really is the odd one out, so the warning is worth writing.
     draws_label = {t for t, props in HONORED_PROPERTIES.items() if "label" in props}
     assert len(draws_label) > 10, "if most types stopped drawing `label`, revisit the message"
+
+
+# --- The content table -----------------------------------------------------
+#
+# INERT_WITHOUT says what else gives a control what it draws: a `show` slot, or
+# what a look carries. Each is a claim about the renderer, and a wrong one is a
+# silence: the review stays quiet about a control the panel draws empty.
+
+#: Which table says a type's look draws each thing it carries, each held to the
+#: look's evaluator above.
+_DRAWN_FROM_A_LOOK = {"words": STATE_LABEL_TYPES, "icon": STATE_ICON_TYPES, "picture": STATE_IMAGE_TYPES}
+
+
+def _slot_read(slot: str) -> re.Pattern[str]:
+    """Where a renderer reads one ``show`` slot."""
+    return re.compile(rf"bindings\??\.\s*show\??\.\s*{slot}\b")
+
+
+def _block_end(body: str, opener: int) -> int:
+    """The index of the ``}`` that closes the ``{`` at ``opener``."""
+    depth = 0
+    for i in range(opener, len(body)):
+        depth += {"{": 1, "}": -1}.get(body[i], 0)
+        if depth == 0:
+            return i
+    raise AssertionError("unbalanced braces in a renderer -- the parse is wrong")
+
+
+def _drawn_only_with(body: str, prop: str, at: int) -> bool:
+    """Whether the code at ``at`` runs only when the element's ``prop`` is set.
+
+    It does inside an ``if (element.<prop>) { ... }`` block, or after an
+    ``if (!element.<prop>) { ... return ... }`` that leaves before it. Either way
+    what it registers is drawn alongside the property, never in its place.
+    """
+    guard = re.compile(rf"if\s*\((\s*!?)[^)]*?\belement\??\.{prop}\b[^)]*\)\s*\{{")
+    for match in guard.finditer(body, 0, at):
+        end = _block_end(body, match.end() - 1)
+        negated = bool(match.group(1).strip())
+        if not negated and end > at:
+            return True
+        if negated and end < at and "return" in body[match.end():end]:
+            return True
+    return False
+
+
+@pytest.mark.parametrize("el_type", sorted(INERT_WITHOUT))
+def test_each_content_source_is_drawn_in_the_propertys_place(
+    el_type: str, panel_own_bodies: dict[str, str], renderer_by_type: dict[str, str],
+) -> None:
+    """Every content source in a row is one the type's renderer draws without the property.
+
+    The property itself is one the renderer reads (the property table, held to
+    the renderer above). A slot is one it reads (the slot table), and reads
+    whether or not the property is set. A look's words, icon or picture are
+    ones its look's evaluator draws (the STATE_* tables), from a look the
+    renderer registers whether or not the property is set: a page nav with no
+    target draws "No Target", greyed, and never registers its look at all, so
+    words in that look give it nothing.
+    """
+    rule = INERT_WITHOUT[el_type]
+    body = panel_own_bodies[renderer_by_type[el_type]]
+    assert rule.prop in HONORED_PROPERTIES[el_type]
+    stand_ins = []
+    if rule.slot:
+        assert rule.slot in HONORED_SHOW_SLOTS[el_type], (
+            f"a {el_type} is quiet when show.{rule.slot} is bound, and its renderer never reads it"
+        )
+        stand_ins.append(rule.slot)
+    if rule.look:
+        assert el_type in _DRAWN_FROM_A_LOOK[rule.look], (
+            f"a {el_type} is quiet when its look carries {rule.look}, and its look draws none"
+        )
+        stand_ins.append("look")
+    for slot in stand_ins:
+        read = _slot_read(slot).search(body)
+        assert read is not None, f"{renderer_by_type[el_type]} reads show.{slot} somewhere this scan cannot see"
+        assert not _drawn_only_with(body, rule.prop, read.start()), (
+            f"a {el_type} draws show.{slot} only when {rule.prop} is set, so it cannot stand in for {rule.prop}"
+        )
+
+
+def test_the_content_scan_sees_a_look_drawn_only_with_the_property(
+    panel_own_bodies: dict[str, str], renderer_by_type: dict[str, str],
+) -> None:
+    """Guard the guard: the one renderer today that draws its look only with the
+    property set is seen doing so, so a row crediting that look would fail above."""
+    body = panel_own_bodies[renderer_by_type["page_nav"]]
+    read = _slot_read("look").search(body)
+    assert read is not None and _drawn_only_with(body, "target_page", read.start())
+    assert "page_nav" in STATE_LABEL_TYPES, "the look draws words once it has a page to go to"
 
 
 def test_the_two_frame_types_read_the_grant_they_were_placed_with() -> None:

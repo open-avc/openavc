@@ -5463,7 +5463,7 @@
         {
           "element_id": "pick",
           "kind": "nothing_to_draw",
-          "message": "pick (select) has no options, and no show.items to supply one, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
+          "message": "pick (select) has no options, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
           "key": "nothing_to_draw|pick"
         }
       ]
@@ -5479,7 +5479,7 @@
         {
           "element_id": "pick",
           "kind": "nothing_to_draw",
-          "message": "pick (select) has no options, and no show.items to supply one, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
+          "message": "pick (select) has no options, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
           "key": "nothing_to_draw|pick"
         }
       ]
@@ -5511,7 +5511,14 @@
           }
         }
       },
-      "expected": []
+      "expected": [
+        {
+          "element_id": "pick",
+          "kind": "nothing_to_draw",
+          "message": "pick (select) has no options, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
+          "key": "nothing_to_draw|pick"
+        }
+      ]
     },
     {
       "name": "a select whose look has words",
@@ -5530,7 +5537,7 @@
         {
           "element_id": "pick",
           "kind": "nothing_to_draw",
-          "message": "pick (select) has no options, and no show.items to supply one, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
+          "message": "pick (select) has no options, so it draws an empty box. Set options to [{label, value}, ...] for the list of choices.",
           "key": "nothing_to_draw|pick"
         }
       ]

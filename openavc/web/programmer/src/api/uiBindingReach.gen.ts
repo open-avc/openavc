@@ -164,7 +164,7 @@ export const INERT_WITHOUT: Record<
   },
   "select": {
     "prop": "options",
-    "slot": "items",
+    "slot": null,
     "look": null,
     "remedy": "[{label, value}, ...] for the list of choices"
   },

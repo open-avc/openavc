@@ -1838,7 +1838,7 @@ INERT_WITHOUT: dict[str, InertRule] = {
     "image": InertRule("src", None, "picture", "an asset ref ('assets://logo.png') or a URL"),
     "page_nav": InertRule("target_page", None, None, "the page id it should open, or '$back'"),
     "label": InertRule("text", "value", "words", "the string to draw, or a show.value binding"),
-    "select": InertRule("options", "items", None, "[{label, value}, ...] for the list of choices"),
+    "select": InertRule("options", None, None, "[{label, value}, ...] for the list of choices"),
     "custom": InertRule(
         "custom_file", None, None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'",
     ),
