@@ -4,9 +4,11 @@
 back an impact before a delete. For a macro, the walk looked for trigger fields
 no trigger has and never read another macro's steps, so a macro called from a
 second macro, at the top level or inside a conditional branch, was reported as
-used by nothing. For a variable, it read a trigger's ``key`` where the field is
-``state_key``, so a trigger watching the variable was missed too. An empty
-impact reads as an all-clear, which is worse than no answer.
+used by nothing; and it never read a trigger at all, so another macro's event
+trigger on ``macro.completed.<id>`` was missed, as was a matrix's preset button
+and a matrix row's own route. For a variable, it read a trigger's ``key`` where
+the field is ``state_key``, so a trigger watching the variable was missed too.
+An empty impact reads as an all-clear, which is worse than no answer.
 
 Every macro, variable and page here is invented.
 """
@@ -46,7 +48,22 @@ def _seed() -> dict:
                      "state_operator": "eq", "state_value": "$var.wanted"},
                 ],
             },
-            {"id": "lights_on", "name": "Lights On", "steps": []},
+            {"id": "lights_on", "name": "Lights On", "steps": [],
+             # Its own trigger goes with it, so it is not a reference.
+             "triggers": [{"id": "retry", "type": "event", "event_pattern": "macro.error.lights_on"}]},
+            {
+                "id": "after_lights", "name": "After Lights",
+                "steps": [],
+                "triggers": [
+                    {"id": "after_done", "type": "event", "event_pattern": "macro.completed.lights_on"},
+                    {"id": "after_failed", "type": "event", "event_pattern": "macro.error.lights_on"},
+                    # Every macro's runs, and a macro whose id only starts the same.
+                    {"id": "any_done", "type": "event", "event_pattern": "macro.completed.*"},
+                    {"id": "lookalike", "type": "event", "event_pattern": "macro.completed.lights_on_late"},
+                ],
+            },
+            # Named "completed": the event's own word in every pattern above.
+            {"id": "completed", "name": "Completed", "steps": []},
             {
                 "id": "start", "name": "Start Meeting",
                 "steps": [
@@ -96,6 +113,14 @@ def _seed() -> dict:
                                                  "idle_text": "Ready"}}}},
                 {"id": "mode_text", "type": "label", "text": "",
                  "bindings": {"show": {"value": {"key": "var.mode", "format": "{value}"}}}},
+                # A preset button and a row's own route run it from the matrix.
+                {"id": "switcher", "type": "matrix", "label": "Switcher",
+                 "matrix_config": {
+                     "sources": [{"value": 1, "label": "Laptop"}],
+                     "destinations": [{"value": 1, "label": "Screen",
+                                       "route": [{"action": "macro", "macro": "lights_on"}]}],
+                     "presets": [{"name": "All On", "macro": "lights_on"}],
+                 }},
             ]}],
             "master_elements": [
                 {"id": "all_on", "type": "button", "label": "All On", "pages": "*",
@@ -135,14 +160,41 @@ async def test_a_macro_called_from_another_macro_is_reported(handler) -> None:
 
 
 async def test_a_control_running_the_macro_is_reported(handler) -> None:
-    """A button's press, a label showing its progress, and a master element,
-    which is on every page."""
+    """A button's press, a label showing its progress, a matrix's row route
+    and preset button, and a master element, which is on every page: one
+    finding per control, naming the slots that carry it."""
     refs = await _refs(handler, "macro", "lights_on")
-    assert [(b.get("page_id"), b["element_id"], b["slot"]) for b in refs["bindings"]] == [
-        ("home", "present", "do.press"),
-        ("home", "progress", "show.value"),
-        (None, "all_on", "do.press"),
+    assert [(b.get("page_id"), b["element_id"], b["slots"]) for b in refs["bindings"]] == [
+        ("home", "present", ["do.press"]),
+        ("home", "progress", ["show.value"]),
+        ("home", "switcher", ["matrix_config.destinations", "matrix_config.presets"]),
+        (None, "all_on", ["do.press"]),
     ]
+    assert [b["message"] for b in refs["bindings"]] == [
+        'UI page "Home" element "Present"',
+        'UI page "Home" element "progress"',
+        'UI page "Home" element "Switcher"',
+        'UI master element "All On"',
+    ]
+
+
+async def test_a_trigger_on_the_macros_run_is_reported(handler) -> None:
+    """Another macro's event trigger on its completion or its error. Its own
+    trigger, a glob over every macro and a longer id are not references."""
+    refs = await _refs(handler, "macro", "lights_on")
+    assert [(t["macro_id"], t["trigger_id"], t["value"]) for t in refs["triggers"]] == [
+        ("after_lights", "after_done", "macro.completed.lights_on"),
+        ("after_lights", "after_failed", "macro.error.lights_on"),
+    ]
+    assert [t["message"] for t in refs["triggers"]] == [
+        'Macro "After Lights" trigger: macro.completed.lights_on',
+        'Macro "After Lights" trigger: macro.error.lights_on',
+    ]
+
+
+async def test_a_macro_named_like_an_event_is_not_named_by_its_patterns(handler) -> None:
+    """``macro.completed.lights_on`` names lights_on, not a macro called "completed"."""
+    assert await _refs(handler, "macro", "completed") == {}
 
 
 async def test_an_uncalled_macro_still_reports_nothing(handler) -> None:
@@ -153,8 +205,9 @@ async def test_deleting_a_called_macro_carries_the_impact(handler) -> None:
     result = await handler._delete_macro({"macro_id": "lights_on"})
     assert result["status"] == "deleted"
     assert [m["macro_id"] for m in result["impact"]["macros"]] == ["start", "shutdown"]
+    assert [t["trigger_id"] for t in result["impact"]["triggers"]] == ["after_done", "after_failed"]
     assert [b["element_id"] for b in result["impact"]["bindings"]] == [
-        "present", "progress", "all_on",
+        "present", "progress", "switcher", "all_on",
     ]
 
 

@@ -4,6 +4,7 @@ from typing import Any
 
 from openavc.cloud.tools import ToolEditError, apply_tool_edit, merge_forward_compat
 from openavc.core.macro_engine import RunEnd
+from openavc.core.macro_references import binding_slots, count_steps, ui_elements
 from openavc.core.monitors import drop_monitors_for_variable
 from openavc.cloud.tools.key_reads import condition_reads, triggers_reading
 from openavc.core.value_resolver import embedded_refs
@@ -114,17 +115,6 @@ def _set_monitored(project: Any, variable: Any, monitored: bool) -> None:
     )
 
 
-def _count_steps(steps: Any, matches: Any) -> int:
-    """Count the steps ``matches`` accepts, conditional branches included."""
-    count = 0
-    for step in steps or []:
-        if matches(step):
-            count += 1
-        count += _count_steps(getattr(step, "then_steps", None), matches)
-        count += _count_steps(getattr(step, "else_steps", None), matches)
-    return count
-
-
 def _mentions(value: Any, text: str) -> bool:
     """True when ``text`` is a string anywhere in a params or value tree."""
     if isinstance(value, str):
@@ -152,49 +142,6 @@ def _step_uses_key(step: Any, key: str) -> bool:
     return _mentions(getattr(step, "params", None), f"${key}") or _mentions(
         getattr(step, "value", None), f"${key}"
     )
-
-
-def _tree_has(value: Any, matches: Any) -> bool:
-    """True when ``matches`` accepts any node of a value tree, at any depth."""
-    if matches(value):
-        return True
-    if isinstance(value, (list, tuple)):
-        return any(_tree_has(v, matches) for v in value)
-    if isinstance(value, dict):
-        return any(_tree_has(v, matches) for v in value.values())
-    return False
-
-
-def _binding_slots(bindings: Any, matches: Any) -> list[str]:
-    """The slots of a control's bindings where ``matches`` finds a use.
-
-    A control saves ``{"show": {"look": ..., "value": ...}, "do": {"press":
-    [...]}}``, and the use can sit at any depth under a slot (an action in a
-    press list, a key in a look), so each slot is walked whole and named the
-    way it is written: ``do.press``, ``show.look``.
-    """
-    if not isinstance(bindings, dict):
-        return []
-    slots = []
-    for group, inner in bindings.items():
-        if isinstance(inner, dict):
-            slots += [
-                f"{group}.{slot}" for slot, binding in inner.items()
-                if _tree_has(binding, matches)
-            ]
-        elif _tree_has(inner, matches):
-            slots.append(group)
-    return slots
-
-
-def _ui_elements(project: Any) -> Any:
-    """Every UI element with where it lives: page elements, then master elements."""
-    ui = project.ui
-    for page in ui.pages:
-        for el in page.elements:
-            yield {"page_id": page.id, "element_id": el.id}, el
-    for el in getattr(ui, "master_elements", None) or []:
-        yield {"element_id": el.id}, el
 
 
 class MacroToolsMixin:
@@ -608,27 +555,17 @@ class MacroToolsMixin:
         result: dict = {"macros": [], "triggers": [], "bindings": [], "scripts": []}
 
         if ref_type == "macro":
-            # Other macros that call it as a step, at any depth. A trigger
-            # belongs to the macro it fires and goes with it, so it is not a
-            # reference.
-            for m in p.macros:
-                if m.id == ref_id:
-                    continue
-                calls = _count_steps(
-                    m.steps,
-                    lambda s: s.action == "macro" and s.macro == ref_id,
-                )
-                if calls:
-                    result["macros"].append({"macro_id": m.id, "macro_name": m.name, "steps": calls})
-            # Controls that run it on a press, or show its progress.
-            def names_macro(node: Any) -> bool:
-                return isinstance(node, dict) and node.get("macro") == ref_id
-
-            for where, el in _ui_elements(p):
-                for slot in _binding_slots(getattr(el, "bindings", None), names_macro):
-                    result["bindings"].append({**where, "slot": slot})
-            # Check scripts
-            result["scripts"] = self._scan_scripts_for_ref(engine, ref_id)
+            # The one macro walk: other macros' steps and the event triggers on
+            # its runs, then the controls that run it or show its progress. The
+            # scripts are the shared text search, as for a device.
+            from openavc.core.macro_references import (
+                as_reference_report,
+                find_macro_references,
+            )
+            return as_reference_report(
+                find_macro_references(p, ref_id),
+                self._scan_scripts_for_ref(engine, ref_id),
+            )
 
         elif ref_type == "device":
             # The one device walk, shared with DELETE /api/devices/{id} and
@@ -653,13 +590,13 @@ class MacroToolsMixin:
             def names_variable(node: Any) -> bool:
                 return node in (state_key, f"${state_key}")
 
-            for where, el in _ui_elements(p):
-                for slot in _binding_slots(getattr(el, "bindings", None), names_variable):
-                    result["bindings"].append({**where, "slot": slot})
+            for placed in ui_elements(p):
+                for slot in binding_slots(getattr(placed.element, "bindings", None), names_variable):
+                    result["bindings"].append({**placed.where, "slot": slot})
             # Macro steps that set it, test it or take it as a parameter, and
             # triggers that watch it or guard on it.
             for m in p.macros:
-                uses = _count_steps(m.steps, lambda s: _step_uses_key(s, state_key))
+                uses = count_steps(m.steps, lambda s: _step_uses_key(s, state_key))
                 if uses:
                     result["macros"].append({"macro_id": m.id, "macro_name": m.name, "steps": uses})
             result["triggers"].extend(triggers_reading(p.macros, state_key))

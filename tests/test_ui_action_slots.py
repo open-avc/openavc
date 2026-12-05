@@ -15,7 +15,7 @@ of what the walk does (``EXPECTED``). The panel's readers (the macro runs'
 claims and busy mark, over its copy of the walk, ``modules/action_slots.js``)
 and the Builder's (Validate and the command list, over ``bindingActions.ts``
 ``actionSlots``) are run in Node (``fixtures/action_slot_readers_harness.cjs``).
-A reader that asks what still NAMES a device or a page (``NAMERS``) looks
+A reader that asks what still NAMES a device, a macro or a page (``NAMERS``) looks
 wider, at every place one is written, and is held the other way: it finds
 every place the walk holds. Every other reader's own copy of a slot name is
 held to the table, so a reader cannot learn a slot the table does not have.
@@ -43,6 +43,7 @@ from openavc.cloud.tools.ui_rewrites import scrub_page_references
 from openavc.cloud.tools.ui_simulate import simulate_ui_action
 from openavc.core.device_references import find_device_references
 from openavc.core.engine import Engine
+from openavc.core.macro_references import find_macro_references
 from openavc.core.press_rule import panel_sends
 from openavc.core.project_loader import load_project
 from openavc.core.ui_events import (
@@ -388,6 +389,11 @@ def _named_device(project: Any, element_id: str, mark: str) -> bool:
     return any(ref.where.get("element_id") == element_id for ref in find_device_references(project, mark))
 
 
+def _named_macro(project: Any, element_id: str, mark: str) -> bool:
+    """Whether the delete of macro ``mark`` lists the element."""
+    return any(ref.where.get("element_id") == element_id for ref in find_macro_references(project, mark))
+
+
 def _navigates_to(value: Any, page: str) -> bool:
     if isinstance(value, list):
         return any(_navigates_to(item, page) for item in value)
@@ -405,10 +411,11 @@ def _named_page(project: Any, element_id: str, mark: str) -> bool:
     return not _navigates_to(find_element(project, element_id).model_dump(), mark)
 
 
-#: Every reader that asks what still names a device or a page, by the corpus
-#: it reads and whether it names a mark on an element.
+#: Every reader that asks what still names a device, a macro or a page, by the
+#: corpus it reads and whether it names a mark on an element.
 NAMERS: dict[str, tuple[Callable[[str], dict[str, Any]] | None, Callable[[Any, str, str], bool]]] = {
     "the device delete dialog": (_a_command, _named_device),
+    "a macro delete": (_as_macro, _named_macro),
     "a page delete": (None, _named_page),
     "the Builder's page delete": (None, lambda project, element_id, mark: _js_readers()["page_delete"][element_id][mark]),
 }

@@ -73,9 +73,9 @@ DISPATCHED_ACTIONS = frozenset({
 # (``ui/action_devices``), the page review, the reference check and the AI's
 # simulated press. tests/test_ui_action_slots.py holds the dispatch to it both
 # ways, each of those readers to it through its own door, the readers of what
-# still names a device or a page (the delete dialog, a page delete) to finding
-# every place it holds, and every other reader's copy of a slot name to the
-# table. The Builder's copy of the walk is ``actionSlots`` in
+# still names a device, a macro or a page (the delete dialog, a macro delete,
+# a page delete) to finding every place it holds, and every other reader's
+# copy of a slot name to the table. The Builder's copy of the walk is ``actionSlots`` in
 # ``bindingActions.ts`` (its page review, Validate and command list read it),
 # and the panel's is ``web/panel/modules/action_slots.js`` (the macro runs'
 # claims and busy mark), each over the table ``ui/review_gen`` generates; the
