@@ -318,3 +318,34 @@ def test_the_wheel_chosen_is_the_one_for_this_machine(platform_tags, chosen):
     ]
     url, _name = plugin_wheels._best_wheel(files, ("cp312", "cp312", platform_tags))
     assert url == chosen
+
+
+@pytest.mark.parametrize(
+    ("machine", "mac_version", "chosen"),
+    [
+        ("arm64", "15.3.1", "mac-arm64"),
+        ("x86_64", "13.6", "mac-universal2"),
+        # A Python built for an older SDK reports macOS 11 and later as 10.16.
+        ("arm64", "10.16", "mac-arm64"),
+    ],
+)
+def test_a_mac_takes_the_wheel_built_for_it(machine, mac_version, chosen):
+    """On macOS the platform's own wheels count, the native one before a
+    pure-Python one, as pip ranks them."""
+    files = [
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-py3-none-any.whl", "url": "pure"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-cp312-cp312-win_amd64.whl", "url": "windows"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-cp312-cp312-macosx_11_0_arm64.whl", "url": "mac-arm64"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-cp312-cp312-macosx_10_9_universal2.whl", "url": "mac-universal2"},
+    ]
+    with (
+        patch.object(plugin_wheels.platform_mod, "system", return_value="Darwin"),
+        patch.object(plugin_wheels.platform_mod, "machine", return_value=machine),
+        patch.object(
+            plugin_wheels.platform_mod, "mac_ver", return_value=(mac_version, ("", "", ""), machine)
+        ),
+    ):
+        platform_tags = plugin_wheels._get_platform_tags()
+    assert platform_tags[-1] == "any"
+    url, _name = plugin_wheels._best_wheel(files, ("cp312", "cp312", platform_tags))
+    assert url == chosen

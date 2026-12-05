@@ -108,6 +108,7 @@ def test_the_frozen_plugin_requirement_reader_is_bundled():
         "packaging.markers",
         "packaging.version",
         "packaging.utils",
+        "packaging.tags",
     }
     missing = required - hidden
     assert not missing, f"openavc.spec is missing plugin requirement imports: {missing}"

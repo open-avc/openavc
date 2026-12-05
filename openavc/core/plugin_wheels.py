@@ -29,6 +29,7 @@ from io import BytesIO
 from pathlib import Path
 
 import httpx
+from packaging import tags as packaging_tags
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
@@ -278,7 +279,23 @@ def _get_platform_tags() -> list[str]:
         tags.append("any")
         return tags
 
+    elif system == "darwin":
+        return [*_mac_platform_tags(arch), "any"]
+
     return ["any"]
+
+
+def _mac_platform_tags(arch: str) -> list[str]:
+    """The macOS wheel platforms this Mac accepts, best first, as pip lists them."""
+    release = platform_mod.mac_ver()[0]
+    try:
+        major, minor = (int(part) for part in (release.split(".") + ["0"])[:2])
+    except ValueError:
+        return []
+    # A Python built for an older SDK reports macOS 11 and later as 10.16;
+    # 11.0 is the oldest of those, so every wheel it accepts installs.
+    version = (11, 0) if (major, minor) == (10, 16) else (major, minor)
+    return list(packaging_tags.mac_platforms(version, arch))
 
 
 def _get_python_tags() -> tuple[str, str]:

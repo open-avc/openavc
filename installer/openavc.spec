@@ -101,6 +101,7 @@ hiddenimports = [
     'packaging.markers',
     'packaging.version',
     'packaging.utils',
+    'packaging.tags',
     # IANA tz database — zoneinfo loads it dynamically (cloud maintenance-window
     # timezones), so PyInstaller's static analysis misses it. Listing it here
     # makes the bundled hook-tzdata collect the data files into the frozen app.
