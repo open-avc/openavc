@@ -23,7 +23,7 @@ import { InfoStripEditor } from "./InfoStripEditor";
 import { NetworkDeckDialog } from "./NetworkDeckDialog";
 import { PageTabsRow } from "./PageTabsRow";
 import { TouchscreenZonesEditor } from "./TouchscreenZonesEditor";
-import { DECK_SECTION_KEYS, SURFACE_ACTIONS, addVirtualUnit, effectivePageCount, forEachNavigateTarget, hasAnyNavigate, networkEntriesOf, networkEntryKey } from "./deckHelpers";
+import { DECK_SECTION_KEYS, SURFACE_ACTIONS, addVirtualUnit, effectivePageCount, forEachNavigateTarget, hasAnyNavigate, networkEntriesOf, networkEntryKey, removeVirtualUnit } from "./deckHelpers";
 import type { ButtonAssignment, DialAssignment, SurfaceLayout, TouchZone, WorkbenchSelection } from "./types";
 
 export function DeckWorkbench({
@@ -659,17 +659,9 @@ export function DeckWorkbench({
         nextNames[toSerial] = nextNames[fromSerial];
         delete nextNames[fromSerial];
       }
-      const next: Record<string, unknown> = {
-        ...config,
-        decks: nextDecks,
-        deck_names: nextNames,
-      };
-      const virtuals =
-        (config.virtual_decks as { model?: string; serial?: string }[] | undefined) ?? [];
-      if (virtuals.some((v) => v.serial === fromSerial)) {
-        next.virtual_decks = virtuals.filter((v) => v.serial !== fromSerial);
-      }
-      onConfigChange(next);
+      onConfigChange(
+        removeVirtualUnit({ ...config, decks: nextDecks, deck_names: nextNames }, fromSerial)
+      );
       setSelectedSerial(toSerial);
       setSelection({ kind: "deck" });
     },
@@ -697,12 +689,7 @@ export function DeckWorkbench({
   );
   const removeVirtualDeck = useCallback(
     (serial: string) => {
-      const virtuals =
-        (config.virtual_decks as { model?: string; serial?: string }[] | undefined) ?? [];
-      onConfigChange({
-        ...config,
-        virtual_decks: virtuals.filter((v) => v.serial !== serial),
-      });
+      onConfigChange(removeVirtualUnit(config, serial));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, onConfigChange]

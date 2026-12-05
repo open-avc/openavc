@@ -21,6 +21,29 @@ export function addVirtualUnit(
   };
 }
 
+// The serial a virtual deck runs under: its entry's serial as text, cut to
+// letters, digits, - and _, as the Stream Deck plugin reads it. The deck card
+// and its state carry this one, so "Lobby Deck.1" is the deck "LobbyDeck1".
+function virtualEntrySerial(entry: unknown): string {
+  if (!entry || typeof entry !== "object") return "";
+  const raw = (entry as { serial?: unknown }).serial;
+  return (raw === undefined ? "" : String(raw)).replace(/[^A-Za-z0-9_-]/g, "");
+}
+
+// The config with the virtual deck `serial` gone: every entry that names it,
+// so no later entry makes it again.
+export function removeVirtualUnit(
+  config: Record<string, unknown>,
+  serial: string
+): Record<string, unknown> {
+  const entries = config.virtual_decks;
+  if (!Array.isArray(entries)) return config;
+  return {
+    ...config,
+    virtual_decks: entries.filter((e) => virtualEntrySerial(e) !== serial),
+  };
+}
+
 interface NetworkDeckEntry {
   host?: string;
   port?: number;
