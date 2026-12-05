@@ -36,6 +36,7 @@ from openavc.core.macro_engine import (
     RunEnd,
 )
 from openavc.core.macro_text import skip_reason
+from openavc.core.macro_validation import cron_problem
 from openavc.core import trigger_records
 from openavc.core.trigger_records import TriggerRecords, stamp_key, stamp_of
 from openavc.core.trigger_context import (
@@ -236,6 +237,8 @@ class TriggerEngine:
         # reload (stop -> load_triggers -> start) instead of resetting and
         # double-firing a schedule near its scheduled minute.
         self._cron_last_fires: dict[str, datetime] = {}
+        # Each (trigger id, cron) whose cron croniter refused, said once.
+        self._cron_unreadable: set[tuple[str, str]] = set()
         # In-process monotonic baseline per trigger for the cooldown check,
         # immune to wall-clock corrections. Survives a hot reload (same
         # process); absent only after a full restart, where the persisted
@@ -596,32 +599,53 @@ class TriggerEngine:
                     t = ts.trigger
                     if t.get("type") != "schedule" or not t.get("enabled", True):
                         continue
-                    cron_expr = t.get("cron", "")
-                    if not cron_expr:
-                        continue
                     try:
-                        prev, should_fire = self._schedule_prev_due(
-                            cron_expr, now, last_check
-                        )
-                        if not should_fire:
-                            continue
-                        prev_at = prev.astimezone(timezone.utc)
-                        late = (now_at - prev_at).total_seconds()
-                        if last_check is not None and late > 60:
-                            log.warning(
-                                f"Cron trigger '{t['id']}' caught up a delayed "
-                                f"schedule ({late:.0f}s late; poll loop fell behind)"
-                            )
-                        # Prevent duplicate fires (cross-reload safety net)
-                        if self._already_fired(t["id"], prev_at):
-                            continue
-                        self._cron_last_fires[t["id"]] = now_at
-                        self._initiate_fire(ts, schedule_context(cron_expr))
+                        self._check_schedule(ts, now, last_check)
                     except Exception:  # Catch-all: isolates individual trigger evaluation errors
                         log.exception(f"Error checking cron trigger '{t['id']}'")
                 last_check = now_at
         except asyncio.CancelledError:
             return
+
+    def _check_schedule(
+        self, ts: _TriggerState, now: datetime, last_check: datetime | None
+    ) -> None:
+        """Fire one schedule trigger if an occurrence came due since the
+        previous poll (``_schedule_prev_due``)."""
+        t = ts.trigger
+        cron_expr = t.get("cron", "")
+        if not cron_expr:
+            return
+        try:
+            prev, should_fire = self._schedule_prev_due(cron_expr, now, last_check)
+        except ValueError as exc:  # croniter's refusal: the cron never comes due
+            self._report_unreadable(t["id"], cron_expr, exc)
+            return
+        if not should_fire:
+            return
+        now_at = now.astimezone(timezone.utc)
+        prev_at = prev.astimezone(timezone.utc)
+        late = (now_at - prev_at).total_seconds()
+        if last_check is not None and late > 60:
+            log.warning(
+                f"Cron trigger '{t['id']}' caught up a delayed "
+                f"schedule ({late:.0f}s late; poll loop fell behind)"
+            )
+        # Prevent duplicate fires (cross-reload safety net)
+        if self._already_fired(t["id"], prev_at):
+            return
+        self._cron_last_fires[t["id"]] = now_at
+        self._initiate_fire(ts, schedule_context(cron_expr))
+
+    def _report_unreadable(self, trigger_id: str, cron_expr: str, exc: ValueError) -> None:
+        """Say once, not at every poll, that a schedule's cron cannot run, in
+        the sentence Validate gives (``macro_validation.cron_problem``)."""
+        said = (trigger_id, cron_expr)
+        if said in self._cron_unreadable:
+            return
+        self._cron_unreadable.add(said)
+        sentence = cron_problem(cron_expr) or f"the schedule '{cron_expr}' has no date to run on: {exc}"
+        log.warning(f"Schedule trigger '{trigger_id}': {sentence}")
 
     def _already_fired(self, trigger_id: str, prev_at: datetime) -> bool:
         """True when this schedule already fired for the occurrence at

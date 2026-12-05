@@ -1207,6 +1207,31 @@ def test_schedule_prev_due_catch_up_after_falling_behind(trigger_engine):
     assert fire is True  # caught up
 
 
+@pytest.mark.parametrize("cron", ["0 25 * * *", "0 0 31 2 *"])
+async def test_a_schedule_the_scheduler_cannot_read_is_reported_once(
+    trigger_engine, monkeypatch, caplog, cron
+):
+    """A cron the scheduler cannot read is said once, in a sentence, not as a
+    traceback at every check; the other schedules still run."""
+    pytest.importorskip("croniter")
+    monkeypatch.setattr(te, "_CRON_POLL_INTERVAL", 0.01)
+    trigger_engine.load_triggers([{
+        "id": "m",
+        "name": "M",
+        "triggers": [{"id": "bad", "type": "schedule", "enabled": True, "cron": cron}],
+    }])
+    with caplog.at_level(logging.WARNING):
+        await trigger_engine.start()
+        await asyncio.sleep(0.2)
+        await trigger_engine.stop()
+    said = [r for r in caplog.records if "'bad'" in r.getMessage()]
+    assert len(said) == 1
+    assert said[0].levelno == logging.WARNING
+    assert said[0].exc_info is None
+    assert f"'{cron}'" in said[0].getMessage()
+    assert "never fires" in said[0].getMessage()
+
+
 async def test_cron_dedup_survives_reload(trigger_engine):
     """Cron dedup is instance state, kept across a hot reload, pruned when a
     trigger is removed."""
