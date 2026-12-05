@@ -18,7 +18,6 @@ import {
   STATE_OPERATOR_WORDS,
   CONDITION_OPERATOR_WORDS,
   CRON_PRESETS,
-  isValidCron,
   describeCron,
   EVENT_CATEGORIES,
   cronFieldInt,
@@ -26,6 +25,7 @@ import {
   cronWithDays,
   detectEventCategory,
 } from "./triggerHelpers";
+import { CRON_FAULT_SENTENCES, cronFault } from "./cronRule";
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { ComparedWith } from "../shared/ComparedWith";
 import { guardVerdict, holdsNow, isFiredField, readsWhatFired, type GuardVerdict } from "./guardReading";
@@ -141,6 +141,7 @@ function ScheduleEditor({
   onChange: (patch: Partial<TriggerConfig>) => void;
 }) {
   const cron = trigger.cron ?? "";
+  const fault = cronFault(cron);
   const parts = cron.split(/\s+/);
   const hasValidParts = parts.length === 5;
 
@@ -373,12 +374,12 @@ function ScheduleEditor({
       </div>
 
       {/* Validation + Preview */}
-      {cron && !isValidCron(cron) && (
+      {cron && fault && (
         <div style={{ fontSize: 12, color: "var(--color-error, #f44336)", fontWeight: 500 }}>
-          Invalid cron expression: must have 5 fields (minute hour day month weekday)
+          {CRON_FAULT_SENTENCES[fault]}
         </div>
       )}
-      {cron && isValidCron(cron) && (
+      {cron && !fault && (
         <div style={{ fontSize: 12, color: "var(--accent)", fontWeight: 500 }}>
           {describeCron(cron)}
         </div>

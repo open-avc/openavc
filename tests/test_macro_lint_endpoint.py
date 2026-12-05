@@ -170,7 +170,7 @@ def test_a_trigger_problem_is_scoped_to_the_trigger_list(client):
         ],
     })["macro_start"]["issues"]
     assert [(i["scope"], i["index"]) for i in issues] == [("trigger", 0), ("trigger", 1)]
-    assert "5 or 6 fields" in issues[0]["message"]
+    assert "the scheduler can read" in issues[0]["message"]
     assert "'is' is not valid" in issues[1]["message"]
 
 

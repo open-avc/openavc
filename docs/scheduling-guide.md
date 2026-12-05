@@ -54,15 +54,15 @@ If the editor shows the wrong zone, set the right one on that computer or panel,
 
 ## Cron Syntax
 
-Standard 5-field cron expressions (minute, hour, day-of-month, month, day-of-week).
+Five fields: minute, hour, day of month, month, day of week.
 
 | Field        | Values    | Example       |
 |-------------|-----------|---------------|
 | Minute      | 0-59      | `*/15` (every 15 min) |
 | Hour        | 0-23      | `8` (8 AM)    |
-| Day of month| 1-31      | `1` (first)   |
-| Month       | 1-12      | `*` (every)   |
-| Day of week | 0-6 (Sun=0) | `1-5` (Mon-Fri) |
+| Day of month| 1-31, or `L` for the last day | `1` (first)   |
+| Month       | 1-12, or `jan`-`dec` | `*` (every)   |
+| Day of week | 0-6 (Sun=0, and 7 is Sunday too), or `sun`-`sat` | `1-5` (Mon-Fri) |
 
 **Operators:**
 
@@ -72,6 +72,11 @@ Standard 5-field cron expressions (minute, hour, day-of-month, month, day-of-wee
 | `,` | `0,30 * * * *` | Multiple values (0 and 30) |
 | `-` | `1-5` | Range (Monday through Friday) |
 | `/` | `*/15` | Step (every 15) |
+| `#` | `1#1` | The nth weekday of the month (the first Monday) |
+
+`@hourly`, `@daily` (midnight), `@weekly`, `@monthly` and `@yearly` each stand for a whole expression.
+
+When the scheduler can't run an expression, the schedule editor says why under it, and **Validate** marks the trigger.
 
 > **Precision note:** Schedule triggers are checked every 30 seconds. For most AV scheduling (startup/shutdown at a specific hour), this is more than sufficient. If you need sub-minute precision, use script timers instead.
 

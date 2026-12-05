@@ -35,14 +35,24 @@ project (``trigger_holders``): the lint marks each trigger the engine will
 never fire because a trigger loaded after it has its id, and the AI's doors
 refuse a trigger whose id another trigger already has. The save does not:
 a file from somewhere else still opens, and the lint says which to fix.
+
+And it is THE rule for whether the scheduler can run a schedule's cron
+(``cron_fault``, which asks croniter as the trigger engine reads it). The IDE's
+``isValidCron`` is held to it by the corpus in ``tests/fixtures/cron_cases.json``.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
+
+try:
+    from croniter import croniter as _croniter
+except ImportError:  # the trigger engine says schedules cannot run
+    _croniter = None
 
 from openavc.core.condition_eval import (
     CONDITIONAL,
@@ -417,13 +427,8 @@ def _trigger_findings(trigger: dict, path: str) -> list[dict[str, Any]]:
             found.append(_finding(
                 path, "schedule trigger requires 'cron' (string)", action=ttype, missing="cron",
             ))
-        elif cron:
-            parts = cron.strip().split()
-            if len(parts) not in (5, 6):
-                found.append(_finding(
-                    path, f"cron expression must have 5 or 6 fields, got {len(parts)}",
-                    action=ttype,
-                ))
+        elif problem := cron_problem(cron):
+            found.append(_finding(path, problem, action=ttype))
     elif ttype == "state_change":
         found.extend(_condition_findings(state_condition(trigger), STATE_TRIGGER, path, ttype))
     elif ttype == "event":
@@ -478,6 +483,62 @@ def _is_seconds(value: Any) -> bool:
 def validate_trigger(trigger: dict, path: str) -> list[str]:
     """Validate a single trigger definition. Returns list of error strings."""
     return [f"{f['path']}: {f['message']}" for f in _trigger_findings(trigger, path)]
+
+
+# --- A schedule's cron --------------------------------------------------------
+#
+# The scheduler reads a schedule with croniter, as written (TriggerEngine's
+# _schedule_prev_due), so croniter decides which crons run: its aliases, names,
+# L, W and #, and a sixth (seconds) and seventh (year) field. The IDE's
+# isValidCron is held to this rule by the corpus in
+# tests/fixtures/cron_cases.json, which also holds the rule to the scheduler.
+
+CronFault = Literal["unreadable", "never_due", "random"]
+
+# A random field (R, R(0-29), R/15). croniter picks its value again every
+# time the scheduler builds the schedule, which is at every check.
+_RANDOM_FIELD = re.compile(r"^r(\(\d+-\d+\))?(/\d+)?$", re.IGNORECASE)
+
+_CRON_SENTENCES: dict[CronFault, str] = {
+    "unreadable": (
+        "the schedule '{cron}' is not a cron expression the scheduler can read, so the "
+        "trigger never fires. Write five fields: minute, hour, day of month, month and "
+        "day of week, such as '0 8 * * 1-5'"
+    ),
+    "never_due": (
+        "the schedule '{cron}' names a date that never comes, such as February 31, so "
+        "the trigger never fires"
+    ),
+    "random": (
+        "the schedule '{cron}' has a random (R) field, which is picked again at every "
+        "check, so the trigger fires at random times. Write the minute and hour as numbers"
+    ),
+}
+
+
+def cron_fault(cron: str) -> CronFault | None:
+    """THE rule for whether the scheduler can run a schedule's cron: None when
+    it can, else why not. ``random``: a field is random, so it fires at
+    random times (asked first: croniter's own answer for such a cron is
+    random too). ``unreadable``: croniter cannot read it. ``never_due``: it
+    reads, but every day it names is one no month has. Without croniter
+    nothing is judged (the engine says schedules cannot run)."""
+    if _croniter is None:
+        return None
+    if any(_RANDOM_FIELD.match(field) for field in cron.split()):
+        return "random"
+    if not _croniter.is_valid(cron):
+        return "unreadable"
+    if not _croniter.is_valid(cron, strict=True):
+        return "never_due"
+    return None
+
+
+def cron_problem(cron: str) -> str | None:
+    """The sentence for :func:`cron_fault`'s answer, or None for a cron the
+    scheduler runs."""
+    fault = cron_fault(cron)
+    return None if fault is None else _CRON_SENTENCES[fault].format(cron=cron)
 
 
 # --- A trigger's id -----------------------------------------------------------

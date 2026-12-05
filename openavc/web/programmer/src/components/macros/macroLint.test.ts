@@ -43,7 +43,7 @@ describe("issuesAt", () => {
   const issues = [
     issue({ scope: "step", index: 0 }),
     issue({ scope: "step", index: 2, path: "steps[2].then_steps[0]" }),
-    issue({ scope: "trigger", index: 0, path: "triggers[0]", message: "cron expression must have 5 or 6 fields, got 4" }),
+    issue({ scope: "trigger", index: 0, path: "triggers[0]", message: "the schedule '0 8 * *' is not a cron expression the scheduler can read" }),
   ];
 
   it("picks the rows of one list", () => {
