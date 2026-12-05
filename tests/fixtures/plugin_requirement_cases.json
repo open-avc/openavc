@@ -1,0 +1,34 @@
+{
+  "about": [
+    "Requirement strings a plugin may declare, the releases its package has, and the release pip installs for each (null: pip installs nothing).",
+    "tests/test_plugin_requirement_cases.py runs every case through pip itself, from a local index holding those releases, and through the frozen build's install (openavc/core/plugin_wheels.py, which asks openavc/core/plugin_requirements.py); both must install this answer.",
+    "A case without its own 'releases' uses 'releases' below. Every release has one py3-none-any wheel. Markers are ones that hold, or fail, on every machine the tests run on.",
+    "Answers recorded with pip 26.1.2."
+  ],
+  "releases": ["0.9", "1.0", "1.5", "1.10.0", "2.0", "2.1"],
+  "cases": [
+    {"requirement": "acme-widget", "pip": "2.1", "shows": "a bare name takes the newest release"},
+    {"requirement": "acme-widget>=1.0,<2.0", "pip": "1.10.0", "shows": "an upper bound holds, and 1.10.0 is newer than 1.5"},
+    {"requirement": "acme-widget >= 1.0 , < 2.0", "pip": "1.10.0", "shows": "spaces around the operators"},
+    {"requirement": "acme-widget (>=1.0,<2.0)", "pip": "1.10.0", "shows": "the older parenthesised form"},
+    {"requirement": "acme-widget==1.*", "pip": "1.10.0", "shows": "a wildcard"},
+    {"requirement": "acme-widget==1.5", "pip": "1.5", "shows": "an exact version"},
+    {"requirement": "acme-widget==1.0.0", "pip": "1.0", "shows": "1.0.0 and 1.0 are the same version"},
+    {"requirement": "acme-widget===1.0", "pip": "1.0", "shows": "arbitrary equality"},
+    {"requirement": "acme-widget~=1.5", "pip": "1.10.0", "shows": "a compatible release"},
+    {"requirement": "acme-widget!=2.1", "pip": "2.0", "shows": "an exclusion"},
+    {"requirement": "acme-widget>1.0,<=2.0,!=1.10.0", "pip": "2.0", "shows": "three specifiers at once"},
+    {"requirement": "acme-widget[fast]>=1.0", "pip": "2.1", "shows": "an extra"},
+    {"requirement": "Acme_Widget>=2", "pip": "2.1", "shows": "the name is matched however it is spelled"},
+    {"requirement": "acme-widget>=3", "pip": null, "shows": "no release matches"},
+    {"requirement": "acme-widget>=1.0; python_version >= \"3\"", "pip": "2.1", "shows": "a marker that holds"},
+    {"requirement": "acme-widget; python_version < \"3\"", "pip": null, "shows": "a marker that fails installs nothing"},
+    {"requirement": "acme-widget>=1.0; python_version < \"3\"", "pip": null, "shows": "a marker that fails installs nothing, whatever the version"},
+    {"requirement": "acme-widget; extra == \"fast\"", "pip": null, "shows": "a marker on an extra nobody asked for fails"},
+    {"requirement": "acme-widget", "releases": ["1.0", "2.0b1", "2.0rc1"], "pip": "1.0", "shows": "pre-releases are passed over"},
+    {"requirement": "acme-widget>=2.0b1", "releases": ["1.0", "2.0b1", "2.0rc1"], "pip": "2.0rc1", "shows": "a specifier naming a pre-release allows them"},
+    {"requirement": "acme-widget==2.0rc1", "releases": ["1.0", "2.0b1", "2.0rc1"], "pip": "2.0rc1", "shows": "an exact pre-release"},
+    {"requirement": "acme-widget>=1.5", "releases": ["1.0", "2.0b1"], "pip": "2.0b1", "shows": "a pre-release when no final release matches"},
+    {"requirement": "acme-widget", "releases": ["2.0b1", "2.0rc1"], "pip": "2.0rc1", "shows": "the newest pre-release when there is nothing else"}
+  ]
+}

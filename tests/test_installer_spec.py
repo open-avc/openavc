@@ -96,6 +96,23 @@ def test_all_function_level_transport_imports_are_declared():
     )
 
 
+def test_the_frozen_plugin_requirement_reader_is_bundled():
+    """A frozen build has no pip: it installs a plugin's requirements itself,
+    reading each with packaging, so these modules must be in the bundle."""
+    hidden = _hidden_imports()
+    required = {
+        "openavc.core.plugin_wheels",
+        "openavc.core.plugin_requirements",
+        "packaging.requirements",
+        "packaging.specifiers",
+        "packaging.markers",
+        "packaging.version",
+        "packaging.utils",
+    }
+    missing = required - hidden
+    assert not missing, f"openavc.spec is missing plugin requirement imports: {missing}"
+
+
 def _data_dests() -> set[str]:
     """Extract the bundle-destination strings from the `datas = [...]` list.
 

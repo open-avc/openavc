@@ -6,13 +6,14 @@ checkout it shells out to pip, and in a frozen PyInstaller build — where
 downloads wheels from PyPI itself. Choosing between them is package-manager
 knowledge, not plugin knowledge, so it lives here rather than in the caller.
 
-The frozen path is a small pip: PEP 503 name normalization, PEP 508
-requirement parsing, wheel-tag compatibility scoring against the running
-interpreter and platform, version-specifier resolution, and a breadth-first
-walk of transitive ``Requires-Dist`` entries read out of each wheel's
-METADATA. It is deliberately simple — no dependency solver, no sdist builds,
-no extras — because the plugins that need it declare a handful of pure or
-wheel-shipped packages.
+The frozen path is a small pip: what a requirement string means (its name,
+extras, version specifiers and environment marker, and which release it
+allows) is ``plugin_requirements``', which asks ``packaging`` as pip does; this
+module adds wheel-tag compatibility scoring against the running interpreter
+and platform, and a breadth-first walk of transitive ``Requires-Dist`` entries
+read out of each wheel's METADATA. It is deliberately simple — no dependency
+solver, no sdist builds — because the plugins that need it declare a handful
+of pure or wheel-shipped packages.
 
 Requirement strings arrive from community plugin source and are untrusted:
 ``install_requirements`` runs every one through ``_is_safe_requirement``
@@ -28,7 +29,10 @@ from io import BytesIO
 from pathlib import Path
 
 import httpx
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
 
+from openavc.core import plugin_requirements
 from openavc.core.plugin_artifacts import _check_zip_bomb, _download_capped
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
@@ -135,8 +139,10 @@ async def _install_deps_from_pypi(
     async with internet_client(timeout=30.0, follow_redirects=True) as client:
         while queue:
             req = queue.pop(0)
-            pkg_name, version_spec = _parse_requirement(req)
-            normalized = _normalize_pkg_name(pkg_name)
+            requirement = _requirement_to_fetch(req, plugin_id)
+            if requirement is None:
+                continue
+            normalized = canonicalize_name(requirement.name)
 
             if normalized in installed:
                 continue
@@ -146,9 +152,7 @@ async def _install_deps_from_pypi(
                 continue
 
             try:
-                wheel_url, wheel_name = await _find_best_wheel(
-                    client, pkg_name, version_spec
-                )
+                wheel_url, wheel_name = await _find_best_wheel(client, requirement)
                 if not wheel_url:
                     log.warning(
                         f"[{plugin_id}] No compatible wheel found for '{req}'"
@@ -164,10 +168,9 @@ async def _install_deps_from_pypi(
                 new_deps = await asyncio.to_thread(
                     _extract_wheel, wheel_bytes, deps_dir
                 )
-                for dep in new_deps:
-                    dep_name = _normalize_pkg_name(_parse_requirement(dep)[0])
-                    if dep_name not in installed:
-                        queue.append(dep)
+                # Each is read when it is taken off the queue, where one
+                # already installed is passed over.
+                queue.extend(new_deps)
 
                 installed.add(normalized)
                 log.info(f"[{plugin_id}] Installed {wheel_name} to .deps/")
@@ -197,17 +200,31 @@ def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> list[str]:
         return _read_wheel_deps(whl)
 
 
-def _normalize_pkg_name(name: str) -> str:
-    """Normalize a package name per PEP 503 (lowercase, hyphens to underscores)."""
-    return re.sub(r"[-_.]+", "-", name).lower()
+def _requirement_to_fetch(req: str, plugin_id: str) -> Requirement | None:
+    """The requirement ``req`` declares, or None (with a log line) when there
+    is nothing to fetch from PyPI for it here.
 
-
-def _parse_requirement(req: str) -> tuple[str, str]:
-    """Split 'package>=1.0' into ('package', '>=1.0'). Returns ('package', '') if no version."""
-    m = re.match(r"^([a-zA-Z0-9_\-\.]+)(.*)", req.strip())
-    if m:
-        return m.group(1), m.group(2).strip()
-    return req.strip(), ""
+    A string pip would refuse is skipped rather than aborting the rest, as a
+    failed download is. A direct reference (``name @ url``, which a wheel's
+    METADATA may carry; the gate refuses it from a plugin) is never fetched.
+    A requirement whose marker rules out this machine installs nothing, as
+    pip ignores it.
+    """
+    try:
+        requirement = plugin_requirements.parse(req)
+    except InvalidRequirement as e:
+        log.warning(f"[{plugin_id}] Skipping '{req}': not a valid requirement ({e})")
+        return None
+    if requirement.url:
+        log.warning(
+            f"[{plugin_id}] Skipping '{req}': it names a download address, "
+            "and only releases from PyPI are installed"
+        )
+        return None
+    if not plugin_requirements.applies_here(requirement):
+        log.info(f"[{plugin_id}] Skipping '{req}': its marker does not match this system")
+        return None
+    return requirement
 
 
 def _package_already_available(normalized_name: str, deps_dir: Path) -> bool:
@@ -280,37 +297,47 @@ def _get_python_tags() -> tuple[str, str]:
 
 
 async def _find_best_wheel(
-    client: httpx.AsyncClient, package: str, version_spec: str
+    client: httpx.AsyncClient, requirement: Requirement
 ) -> tuple[str | None, str | None]:
-    """Query PyPI and find the best compatible wheel URL.
+    """Query PyPI for the release ``requirement`` allows and its best wheel here.
 
     Returns (url, filename) or (None, None) if nothing matches.
     """
-    # Get package info from PyPI
-    normalized = _normalize_pkg_name(package)
+    normalized = canonicalize_name(requirement.name)
     url = f"https://pypi.org/pypi/{normalized}/json"
     resp = await client.get(url)
     if resp.status_code == 404:
         return None, None
     resp.raise_for_status()
-    data = resp.json()
+    releases = _releases(resp.json())
 
-    # Determine which version to use
-    if version_spec:
-        version = _resolve_version(data.get("releases", {}), version_spec)
-    else:
-        version = data.get("info", {}).get("version", "")
-
-    if not version:
+    version = plugin_requirements.newest_allowed(releases, requirement.specifier)
+    if version is None:
         return None, None
+    return _best_wheel(releases[version])
 
-    # Get files for this version
-    releases = data.get("releases", {})
-    files = releases.get(version, [])
-    if not files:
-        # Fall back to urls from the info endpoint for latest version
-        files = data.get("urls", [])
 
+def _releases(data: dict) -> dict[str, list]:
+    """Each release with files in a PyPI project response, by version.
+
+    The latest release alone (``info.version`` and its ``urls``) when the
+    response lists no releases.
+    """
+    releases = {
+        version: files
+        for version, files in (data.get("releases") or {}).items()
+        if files
+    }
+    if not releases:
+        latest = (data.get("info") or {}).get("version")
+        if latest and data.get("urls"):
+            releases = {latest: data["urls"]}
+    return releases
+
+
+def _best_wheel(files: list[dict]) -> tuple[str | None, str | None]:
+    """The (url, filename) of the wheel among one release's ``files`` that
+    suits this interpreter and platform best, or (None, None)."""
     cp_tag, abi_tag = _get_python_tags()
     platform_tags = _get_platform_tags()
 
@@ -372,60 +399,6 @@ async def _find_best_wheel(
             best_name = filename
 
     return best_url, best_name
-
-
-def _resolve_version(
-    releases: dict[str, list], version_spec: str
-) -> str | None:
-    """Find the latest version matching the version spec (e.g., '>=10.0')."""
-    if not version_spec:
-        return None
-
-    m = re.match(r"(>=|==|<=|~=|!=|>|<)\s*([\d.]+)", version_spec)
-    if not m:
-        return None
-
-    op, target = m.group(1), m.group(2)
-    target_parts = _version_tuple(target)
-
-    candidates = []
-    for ver in releases:
-        if not releases[ver]:  # Skip versions with no files
-            continue
-        # Skip pre-releases
-        if re.search(r"(a|b|rc|dev|alpha|beta)", ver, re.IGNORECASE):
-            continue
-        ver_parts = _version_tuple(ver)
-        if ver_parts is None:
-            continue
-
-        if op == ">=" and ver_parts >= target_parts:
-            candidates.append((ver_parts, ver))
-        elif op == "==" and ver_parts == target_parts:
-            candidates.append((ver_parts, ver))
-        elif op == "<=" and ver_parts <= target_parts:
-            candidates.append((ver_parts, ver))
-        elif op == ">" and ver_parts > target_parts:
-            candidates.append((ver_parts, ver))
-        elif op == "<" and ver_parts < target_parts:
-            candidates.append((ver_parts, ver))
-        elif op == "~=" and ver_parts >= target_parts and ver_parts[:len(target_parts) - 1] == target_parts[:len(target_parts) - 1]:
-            candidates.append((ver_parts, ver))
-        elif op == "!=" and ver_parts != target_parts:
-            candidates.append((ver_parts, ver))
-
-    if not candidates:
-        return None
-    candidates.sort(reverse=True)
-    return candidates[0][1]
-
-
-def _version_tuple(v: str) -> tuple[int, ...] | None:
-    """Parse '1.2.3' into (1, 2, 3). Returns None if unparseable."""
-    try:
-        return tuple(int(x) for x in v.split(".") if x.isdigit())
-    except (ValueError, AttributeError):
-        return None
 
 
 def _read_wheel_deps(whl: zipfile.ZipFile) -> list[str]:

@@ -94,6 +94,13 @@ hiddenimports = [
     'annotated_types',
     # Encoding support
     'encodings.idna',
+    # A plugin's requirements are read with these when the build installs
+    # them itself (pip is excluded below).
+    'packaging.requirements',
+    'packaging.specifiers',
+    'packaging.markers',
+    'packaging.version',
+    'packaging.utils',
     # IANA tz database — zoneinfo loads it dynamically (cloud maintenance-window
     # timezones), so PyInstaller's static analysis misses it. Listing it here
     # makes the bundled hook-tzdata collect the data files into the frozen app.
@@ -120,6 +127,7 @@ hiddenimports = [
     'openavc.core.plugin_installer',
     'openavc.core.plugin_artifacts',
     'openavc.core.plugin_wheels',
+    'openavc.core.plugin_requirements',
     'openavc.core.plugin_native_deps',
     'openavc.core.project_loader',
     'openavc.core.project_migration',

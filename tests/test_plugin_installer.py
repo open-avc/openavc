@@ -31,11 +31,7 @@ from openavc.core.plugin_native_deps import (
 )
 from openavc.core.plugin_wheels import (
     _install_deps_from_pypi,
-    _normalize_pkg_name,
-    _parse_requirement,
     _read_wheel_deps,
-    _resolve_version,
-    _version_tuple,
 )
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, register_plugin_class
 
@@ -867,73 +863,8 @@ class TestInstallPipDeps:
 # ═══════════════════════════════════════════════════════════
 
 
-class TestParseRequirement:
-
-    def test_name_only(self):
-        assert _parse_requirement("requests") == ("requests", "")
-
-    def test_version_gte(self):
-        assert _parse_requirement("pillow>=10.0") == ("pillow", ">=10.0")
-
-    def test_version_eq(self):
-        assert _parse_requirement("some-lib==2.1.0") == ("some-lib", "==2.1.0")
-
-    def test_whitespace(self):
-        assert _parse_requirement("  mylib >= 1.0 ") == ("mylib", ">= 1.0")
-
-
-class TestNormalizePkgName:
-
-    def test_underscores(self):
-        assert _normalize_pkg_name("My_Package") == "my-package"
-
-    def test_dots(self):
-        assert _normalize_pkg_name("zope.interface") == "zope-interface"
-
-    def test_already_normalized(self):
-        assert _normalize_pkg_name("requests") == "requests"
-
-
-class TestVersionTuple:
-
-    def test_simple(self):
-        assert _version_tuple("1.2.3") == (1, 2, 3)
-
-    def test_two_part(self):
-        assert _version_tuple("10.0") == (10, 0)
-
-    def test_invalid(self):
-        # Non-numeric parts are filtered out, resulting in an empty tuple
-        assert _version_tuple("abc") == ()
-
-
-class TestResolveVersion:
-
-    def test_gte(self):
-        releases = {
-            "1.0.0": [{"url": "x"}],
-            "2.0.0": [{"url": "x"}],
-            "3.0.0": [{"url": "x"}],
-        }
-        assert _resolve_version(releases, ">=2.0.0") == "3.0.0"
-
-    def test_eq(self):
-        releases = {
-            "1.0.0": [{"url": "x"}],
-            "2.0.0": [{"url": "x"}],
-        }
-        assert _resolve_version(releases, "==1.0.0") == "1.0.0"
-
-    def test_skips_prerelease(self):
-        releases = {
-            "1.0.0": [{"url": "x"}],
-            "2.0.0a1": [{"url": "x"}],
-        }
-        assert _resolve_version(releases, ">=1.0.0") == "1.0.0"
-
-    def test_no_match(self):
-        releases = {"1.0.0": [{"url": "x"}]}
-        assert _resolve_version(releases, ">=5.0.0") is None
+# Which release a requirement installs is held to pip's own answers in
+# test_plugin_requirement_cases.py.
 
 
 class TestReadWheelDeps:
