@@ -556,14 +556,18 @@ class MacroToolsMixin:
 
         if ref_type == "macro":
             # The one macro walk: other macros' steps and the event triggers on
-            # its runs, then the controls that run it or show its progress. The
-            # scripts are the shared text search, as for a device.
+            # its runs, then the controls that run it or show its progress, and
+            # the custom controls whose own code names it. The scripts are the
+            # shared text search, as for a device.
+            from openavc.core.custom_ui import UI_DIR_NAME
+            from openavc.core.custom_ui_review import control_text_reader
             from openavc.core.macro_references import (
                 as_reference_report,
                 find_macro_references,
             )
+            control_text = control_text_reader(engine.project_path.parent / UI_DIR_NAME)
             return as_reference_report(
-                find_macro_references(p, ref_id),
+                find_macro_references(p, ref_id, control_text=control_text),
                 self._scan_scripts_for_ref(engine, ref_id),
             )
 

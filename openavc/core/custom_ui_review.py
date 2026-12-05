@@ -45,7 +45,7 @@ suggestions; :func:`stylesheet_class_names` is that scan, and
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -387,6 +387,22 @@ def _control_sources(entry: str, sources: Mapping[str, str]) -> list[tuple[str, 
     return collected
 
 
+def control_text(entry: str, sources: Mapping[str, str]) -> str:
+    """THE code of one control: its entry file and the local scripts and
+    sheets it loads (``_control_sources``), each with its comments blanked.
+    What the whole-control checks read, and what a reference check searches
+    for an id the control names."""
+    return "\n".join(_uncommented(name, text) for name, text in _control_sources(entry, sources))
+
+
+def control_text_reader(ui_dir: Path) -> Callable[[str], str]:
+    """``control_text`` over the project's ``ui/`` folder, read once: entry
+    path -> that control's code, empty when the tree or the entry is not
+    there."""
+    sources = tree_sources(ui_dir) if ui_dir.is_dir() else {}
+    return lambda entry: control_text(entry, sources) if entry in sources else ""
+
+
 def review_control(
     entry: str,
     sources: Mapping[str, str],
@@ -404,8 +420,7 @@ def review_control(
     """
     if _extension(entry) not in ENTRY_EXTENSIONS:
         return []
-    parts = _control_sources(entry, sources)
-    whole = "\n".join(_uncommented(name, text) for name, text in parts)
+    whole = control_text(entry, sources)
     findings: list[Finding] = _sizing_findings(entry, whole)
 
     if _BRIDGE_INIT not in whole:

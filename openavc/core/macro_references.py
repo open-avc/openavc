@@ -34,6 +34,12 @@ What names a macro
   matrix preset button. One finding per control, naming the slots that carry
   it. Page elements, then master elements, which are drawn on every page they
   list.
+- **A custom control's own code.** A control or a page handed over to markup
+  runs a macro by naming it in a message to the panel, so its code (the entry
+  file and what it loads, comments left out: ``custom_ui_review.control_text``)
+  is searched for the id as text, wherever ``page_references`` finds a
+  ``custom_file``. Read only when the caller hands over the files
+  (``control_text``); the finding names the slot ``custom_file``.
 - **A script.** Python the platform does not parse, so it is a plain text
   search (``device_references.find_script_references``), handed to
   ``as_reference_report`` beside the walk. A loose hit before a delete is a
@@ -50,8 +56,13 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.ui.page_references import custom_file_references
+
 #: The first segment of every event a macro's run sends (``event_bus.EVENTS``).
 MACRO_EVENT_PREFIX = "macro"
+
+#: Where a reference in a custom control's own code is said to be.
+CUSTOM_FILE_SLOT = "custom_file"
 
 
 @dataclass(frozen=True)
@@ -189,11 +200,39 @@ def _calling_macros(project: Any, macro_id: str) -> Iterator[MacroReference]:
                 )
 
 
-def find_macro_references(project: Any, macro_id: str) -> list[MacroReference]:
+def _custom_code_references(
+    project: Any, macro_id: str, control_text: Callable[[str], str],
+) -> Iterator[MacroReference]:
+    """Each custom control, and each page handed over to markup, whose own
+    code names the macro."""
+    for page in getattr(getattr(project, "ui", None), "pages", None) or []:
+        labels = {element.id: element.label for element in page.elements or []}
+        for use in custom_file_references(page):
+            if macro_id not in control_text(use.file):
+                continue
+            if use.what == "page":
+                yield MacroReference(
+                    kind="binding",
+                    message=f'UI page "{page.name}"',
+                    where={"page_id": page.id, "slots": [CUSTOM_FILE_SLOT]},
+                )
+                continue
+            yield MacroReference(
+                kind="binding",
+                message=f'UI page "{page.name}" element "{labels.get(use.holder_id) or use.holder_id}"',
+                where={"page_id": page.id, "element_id": use.holder_id, "slots": [CUSTOM_FILE_SLOT]},
+            )
+
+
+def find_macro_references(
+    project: Any, macro_id: str, *, control_text: Callable[[str], str] | None = None,
+) -> list[MacroReference]:
     """Everything in the project that still names ``macro_id``.
 
     Walked in a fixed order -- each other macro's steps and triggers, then page
-    elements, then master elements -- the device walk's order.
+    elements, then master elements -- the device walk's order. With
+    ``control_text`` (``custom_ui_review.control_text_reader``), the custom
+    controls and pages whose own code names it come last.
     """
     refs = list(_calling_macros(project, macro_id))
 
@@ -207,6 +246,8 @@ def find_macro_references(project: Any, macro_id: str) -> list[MacroReference]:
         )
         if slots:
             refs.append(MacroReference(kind="binding", message=placed.said, where={**placed.where, "slots": slots}))
+    if control_text is not None:
+        refs.extend(_custom_code_references(project, macro_id, control_text))
     return refs
 
 

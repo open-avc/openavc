@@ -121,7 +121,17 @@ def _seed() -> dict:
                                        "route": [{"action": "macro", "macro": "lights_on"}]}],
                      "presets": [{"name": "All On", "macro": "lights_on"}],
                  }},
-            ]}],
+                # A custom control's own code runs it; another names it only
+                # in comments.
+                {"id": "room_map", "type": "custom", "label": "Room Map",
+                 "custom_file": "room_map/index.html", "grant": {"macros": True}},
+                {"id": "old_map", "type": "custom", "label": "Old Map",
+                 "custom_file": "old_map.html", "grant": {"macros": True}},
+            ]},
+                # A page handed over to markup that runs it.
+                {"id": "lobby", "name": "Lobby", "render_mode": "custom",
+                 "custom_file": "lobby.html", "grant": {"macros": True}, "elements": []},
+            ],
             "master_elements": [
                 {"id": "all_on", "type": "button", "label": "All On", "pages": "*",
                  "bindings": {"do": {"press": [{"action": "macro", "macro": "lights_on"}]}}},
@@ -137,6 +147,25 @@ async def handler(tmp_path):
     engine.project = ProjectConfig.model_validate(_seed())
     save_project(project_path, engine.project)
     (tmp_path / "scripts").mkdir()
+    ui = tmp_path / "ui"
+    (ui / "room_map").mkdir(parents=True)
+    (ui / "room_map" / "index.html").write_text(
+        '<div id="map"></div><script src="map.js"></script>', encoding="utf-8",
+    )
+    (ui / "room_map" / "map.js").write_text(
+        "document.getElementById('map').onclick = () => parent.postMessage("
+        "{type: 'openavc:action', action: 'macro.run', macro: 'lights_on'}, '*');",
+        encoding="utf-8",
+    )
+    (ui / "old_map.html").write_text(
+        "<!-- ran lights_on once --><script>// lights_on moved to the lobby\n</script>",
+        encoding="utf-8",
+    )
+    (ui / "lobby.html").write_text(
+        "<button onclick=\"parent.postMessage({type: 'openavc:action', "
+        "action: 'macro.run', macro: 'lights_on'}, '*')\">Lights</button>",
+        encoding="utf-8",
+    )
 
     rest.set_engine(engine)
     ws.set_engine(engine)
@@ -162,19 +191,34 @@ async def test_a_macro_called_from_another_macro_is_reported(handler) -> None:
 async def test_a_control_running_the_macro_is_reported(handler) -> None:
     """A button's press, a label showing its progress, a matrix's row route
     and preset button, and a master element, which is on every page: one
-    finding per control, naming the slots that carry it."""
+    finding per control, naming the slots that carry it. The custom controls
+    whose code names it come after them."""
     refs = await _refs(handler, "macro", "lights_on")
-    assert [(b.get("page_id"), b["element_id"], b["slots"]) for b in refs["bindings"]] == [
+    bound = [b for b in refs["bindings"] if b["slots"] != ["custom_file"]]
+    assert [(b.get("page_id"), b["element_id"], b["slots"]) for b in bound] == [
         ("home", "present", ["do.press"]),
         ("home", "progress", ["show.value"]),
         ("home", "switcher", ["matrix_config.destinations", "matrix_config.presets"]),
         (None, "all_on", ["do.press"]),
     ]
-    assert [b["message"] for b in refs["bindings"]] == [
+    assert [b["message"] for b in bound] == [
         'UI page "Home" element "Present"',
         'UI page "Home" element "progress"',
         'UI page "Home" element "Switcher"',
         'UI master element "All On"',
+    ]
+    assert refs["bindings"][len(bound):] == [b for b in refs["bindings"] if b not in bound]
+
+
+async def test_a_custom_control_whose_code_runs_the_macro_is_reported(handler) -> None:
+    """A control's own files (the entry and the script it loads) and a page
+    handed over to markup are read for the macro's id; a control that names it
+    only in comments is not reported."""
+    refs = await _refs(handler, "macro", "lights_on")
+    custom = [b for b in refs["bindings"] if b["slots"] == ["custom_file"]]
+    assert [(b["page_id"], b.get("element_id"), b["message"]) for b in custom] == [
+        ("home", "room_map", 'UI page "Home" element "Room Map"'),
+        ("lobby", None, 'UI page "Lobby"'),
     ]
 
 
@@ -206,8 +250,8 @@ async def test_deleting_a_called_macro_carries_the_impact(handler) -> None:
     assert result["status"] == "deleted"
     assert [m["macro_id"] for m in result["impact"]["macros"]] == ["start", "shutdown"]
     assert [t["trigger_id"] for t in result["impact"]["triggers"]] == ["after_done", "after_failed"]
-    assert [b["element_id"] for b in result["impact"]["bindings"]] == [
-        "present", "progress", "switcher", "all_on",
+    assert [b.get("element_id", b.get("page_id")) for b in result["impact"]["bindings"]] == [
+        "present", "progress", "switcher", "all_on", "room_map", "lobby",
     ]
 
 
