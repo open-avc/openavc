@@ -309,12 +309,14 @@ async def _find_best_wheel(
     if resp.status_code == 404:
         return None, None
     resp.raise_for_status()
-    releases = _releases(resp.json())
+    wheels = _wheels_here(_releases(resp.json()))
+    yanked = {version for version, (_url, _name, is_yanked) in wheels.items() if is_yanked}
 
-    version = plugin_requirements.newest_allowed(releases, requirement.specifier)
+    version = plugin_requirements.newest_allowed(wheels, requirement.specifier, yanked)
     if version is None:
         return None, None
-    return _best_wheel(releases[version])
+    url, name, _yanked = wheels[version]
+    return url, name
 
 
 def _releases(data: dict) -> dict[str, list]:
@@ -333,6 +335,31 @@ def _releases(data: dict) -> dict[str, list]:
         if latest and data.get("urls"):
             releases = {latest: data["urls"]}
     return releases
+
+
+def _wheels_here(releases: dict[str, list]) -> dict[str, tuple[str, str, bool]]:
+    """Each release with a wheel this machine can install, by version: the
+    best such wheel's (url, filename, whether it is yanked).
+
+    A file whose Requires-Python rules out this interpreter does not count,
+    and a yanked file only when the release has no other, as pip chooses
+    among files before versions. A release with nothing left is not offered,
+    so an older one that has a wheel here is chosen instead.
+    """
+    wheels = {}
+    for version, files in releases.items():
+        usable = [
+            f for f in files
+            if plugin_requirements.supports_this_python(f.get("requires_python"))
+        ]
+        url, name = _best_wheel([f for f in usable if not f.get("yanked")])
+        is_yanked = False
+        if url is None:
+            url, name = _best_wheel(usable)
+            is_yanked = True
+        if url is not None and name is not None:
+            wheels[version] = (url, name, is_yanked)
+    return wheels
 
 
 def _best_wheel(files: list[dict]) -> tuple[str | None, str | None]:
