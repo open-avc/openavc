@@ -1836,7 +1836,7 @@ class InertRule:
 #: draw from is a change to a row here.
 INERT_WITHOUT: dict[str, InertRule] = {
     "image": InertRule("src", None, "picture", "an asset ref ('assets://logo.png') or a URL"),
-    "page_nav": InertRule("target_page", None, "words", "the page id it should open, or '$back'"),
+    "page_nav": InertRule("target_page", None, None, "the page id it should open, or '$back'"),
     "label": InertRule("text", "value", "words", "the string to draw, or a show.value binding"),
     "select": InertRule("options", "items", None, "[{label, value}, ...] for the list of choices"),
     "custom": InertRule(

@@ -370,7 +370,7 @@ them: `aspect_lock`, `bindings`, `css_class`, `hidden`, `id`, `locked`, `pages`,
 element belongs to no layout, so there it is an element property and works.
 
 These types draw an empty box when one particular thing is missing, and a write
-warns about each: a `custom` needs `custom_file`; an `image` needs `src` or a picture (`button_image`) in its `show.look`; a `label` needs `text`, a `show.value` binding, or words in its `show.look`; a `page_nav` needs `target_page` or words in its `show.look`; a `select` needs `options` or a `show.items` binding; a `web` needs `url` or a `show.value` binding.
+warns about each: a `custom` needs `custom_file`; an `image` needs `src` or a picture (`button_image`) in its `show.look`; a `label` needs `text`, a `show.value` binding, or words in its `show.look`; a `page_nav` needs `target_page`; a `select` needs `options` or a `show.items` binding; a `web` needs `url` or a `show.value` binding.
 
 ## When a keypad sends
 

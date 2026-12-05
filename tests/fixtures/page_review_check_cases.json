@@ -5197,7 +5197,14 @@
           }
         }
       },
-      "expected": []
+      "expected": [
+        {
+          "element_id": "nav",
+          "kind": "nothing_to_draw",
+          "message": "nav (page_nav) has no target_page, so it draws an empty box. Set target_page to the page id it should open, or '$back'.",
+          "key": "nothing_to_draw|nav"
+        }
+      ]
     },
     {
       "name": "a label with no text",

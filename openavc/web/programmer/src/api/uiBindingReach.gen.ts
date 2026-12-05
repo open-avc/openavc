@@ -153,7 +153,7 @@ export const INERT_WITHOUT: Record<
   "page_nav": {
     "prop": "target_page",
     "slot": null,
-    "look": "words",
+    "look": null,
     "remedy": "the page id it should open, or '$back'"
   },
   "label": {
