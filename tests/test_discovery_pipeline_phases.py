@@ -209,9 +209,8 @@ class TestListeners:
 
 
 class TestSweep:
-    async def test_the_sweep_gets_the_plan_the_limit_and_the_source(self):
+    async def test_the_sweep_gets_the_plan_and_the_source(self):
         engine = _engine()
-        engine.config["max_subnet_size"] = 22
         run = _Run(engine)
         plan = budgeting.PingPlan(concurrency=37, max_hosts=None, budget=50.0)
         with patch.object(budgeting, "plan_ping_sweep", return_value=plan) as planner, \
@@ -222,7 +221,7 @@ class TestSweep:
         kwargs = run.ping_kwargs[0]
         assert run.ping_subnets == [["10.77.0.0/24"]]
         assert kwargs["concurrency"] == 37
-        assert kwargs["min_prefix"] == 22
+        assert "min_prefix" not in kwargs  # the scan's scope holds the size
         assert kwargs["source_ip"] == "10.77.0.9"
         assert kwargs["max_hosts"] is None
         assert isinstance(kwargs["stats"], icmp.PingSweepStats)
@@ -236,21 +235,19 @@ class TestSweep:
             await run.run(subnets=["10.77.0.0/30"])
         planner.assert_called_once_with(engine._budget, 2, True)
 
-    @pytest.mark.parametrize("subnets, min_prefix, expected", [
-        (["10.77.0.0/24"], 20, 254),
-        (["10.77.0.0/24", "garbage", "10.60.0.0/16"], 20, 254),
-        (["10.60.0.0/16"], 16, 65534),
-        (["10.77.0.4/31"], 20, 2),
-        (["10.77.0.9/32"], 20, 1),
-        (["10.77.0.0/30", "10.77.1.0/30"], 20, 4),
-        (["not-a-cidr"], 20, 0),
-        (["10.77.0.0/19"], 20, 0),
+    @pytest.mark.parametrize("subnets, expected", [
+        (["10.77.0.0/24"], 254),
+        (["10.77.0.0/24", "garbage"], 254),
+        (["10.60.0.0/16"], 65534),
+        (["10.77.0.4/31"], 2),
+        (["10.77.0.9/32"], 1),
+        (["10.77.0.0/30", "10.77.1.0/30"], 4),
+        (["not-a-cidr"], 0),
     ])
     async def test_hosts_scanned_counts_exactly_what_the_sweep_expands(
-        self, subnets, min_prefix, expected,
+        self, subnets, expected,
     ):
         engine = _engine()
-        engine.config["max_subnet_size"] = min_prefix
         run = _Run(engine)
         plan = budgeting.PingPlan(concurrency=10, max_hosts=None, budget=50.0)
         with patch.object(budgeting, "plan_ping_sweep", return_value=plan) as planner:
@@ -258,7 +255,7 @@ class TestSweep:
 
         assert engine.scan_status.total_hosts_scanned == expected
         assert planner.call_args.args[1] == expected
-        expanded = sum(len(_parse_cidr(s, min_prefix=min_prefix)) for s in subnets)
+        expanded = sum(len(_parse_cidr(s)) for s in subnets)
         assert expanded == expected
 
     async def test_counting_the_sweep_logs_nothing_the_sweep_itself_says(self, caplog):
@@ -267,8 +264,8 @@ class TestSweep:
         engine = _engine()
         run = _Run(engine)
         with caplog.at_level(logging.WARNING, logger="discovery"):
-            await run.run(subnets=["garbage", "10.60.0.0/16", "10.77.0.0/24"])
-        assert not any("Invalid CIDR" in m or "too large" in m for m in caplog.messages)
+            await run.run(subnets=["garbage", "10.77.0.0/24"])
+        assert not any("Invalid CIDR" in m for m in caplog.messages)
 
     async def test_a_capped_sweep_reports_the_cap_as_hosts_scanned(self):
         engine = _engine()

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.probe_runner import ProbeObservation
@@ -167,13 +168,13 @@ class TestDepthSetsTheCeiling:
         engine = DiscoveryEngine()
         engine.config["scan_depth"] = "thorough"
         with patch.object(engine, "_run_scan", new_callable=AsyncMock):
-            await engine.start_scan(subnets=["10.77.0.0/30"])
+            await engine.start_scan(ScanRequest(subnets=["10.77.0.0/30"]))
         assert engine.scan_status.budget_seconds == resolve_policy("thorough").total_seconds
 
     async def test_explicit_timeout_still_caps_the_scan(self):
         engine = DiscoveryEngine()
         with patch.object(engine, "_run_scan", new_callable=AsyncMock):
-            await engine.start_scan(subnets=["10.77.0.0/30"], timeout=45.0)
+            await engine.start_scan(ScanRequest(subnets=["10.77.0.0/30"], timeout=45.0))
         assert engine.scan_status.budget_seconds == 45.0
         # ... and the phases divide it rather than the early ones spending it
         # all: every share is measured against the override.
@@ -183,7 +184,7 @@ class TestDepthSetsTheCeiling:
         engine = DiscoveryEngine()
         engine.config["gentle_mode"] = True
         with patch.object(engine, "_run_scan", new_callable=AsyncMock):
-            await engine.start_scan(subnets=["10.77.0.0/30"])
+            await engine.start_scan(ScanRequest(subnets=["10.77.0.0/30"]))
         assert (
             engine._budget.policy.ping_concurrency
             == budgeting.GENTLE_PING_CONCURRENCY
@@ -201,7 +202,6 @@ class TestPlansReachTheScanners:
         # A /16 with a deliberately small ceiling: the sweep cannot cover it,
         # so it covers what it can and names what it skipped.
         engine = _engine(total_seconds=30.0)
-        engine.config["max_subnet_size"] = 16
         engine.config["gentle_mode"] = True
         engine._budget = ScanBudget(resolve_policy("standard", gentle=True), 30.0)
         pipeline = _Pipeline(engine)

@@ -19,6 +19,7 @@ from openavc.core.required_config import (
     missing_for_driver,
     required_sentence,
 )
+from openavc.discovery import scan_scope
 from openavc.discovery.engine import DiscoveryEngine, ScanBlocked
 from openavc.discovery.result import DiscoveredDevice, identity_of
 from openavc.utils.logger import get_logger
@@ -147,7 +148,7 @@ class ScanRequest(BaseModel):
     snmp_community: str | None = None
     gentle_mode: bool = False
     scan_depth: ScanDepth = "standard"
-    max_subnet_size: int = 20  # Min CIDR prefix (/20=4K hosts, /16=65K)
+    max_subnet_size: int = scan_scope.DEFAULT_LIMIT  # Min CIDR prefix (/20=4K hosts, /16=65K)
     # None = let the scan_depth policy set the ceiling and let each phase's
     # budget come from its own workload. An explicit value caps the whole
     # scan; the phases then divide that cap by share rather than the early
@@ -165,7 +166,12 @@ class DiscoveryConfigRequest(BaseModel):
     snmp_community: str | None = None
     gentle_mode: bool = False
     scan_depth: ScanDepth = "standard"
-    max_subnet_size: int = 20
+    max_subnet_size: int = scan_scope.DEFAULT_LIMIT
+
+
+# The fields of a scan request that are Discovery settings, stored once the
+# scan starts (DiscoveryEngine.apply_settings).
+_SETTINGS = set(DiscoveryConfigRequest.model_fields)
 
 
 class AddDeviceRequest(BaseModel):
@@ -194,42 +200,21 @@ class InstallAndMatchRequest(BaseModel):
 async def start_scan(req: ScanRequest) -> dict[str, Any]:
     """Start a new discovery scan."""
     engine = _get_engine()
-
-    # Apply config
-    engine.config["snmp_enabled"] = req.snmp_enabled
-    if req.snmp_community is not None:
-        engine.config["snmp_community"] = req.snmp_community
-    engine.config["gentle_mode"] = req.gentle_mode
-    engine.config["scan_depth"] = req.scan_depth
-    max_prefix = max(8, min(24, req.max_subnet_size))  # Clamp to /8../24
-    engine.config["max_subnet_size"] = max_prefix
-
-    # Validate subnet inputs
-    import ipaddress
-    all_subnets = (req.subnets or []) + (req.extra_subnets or [])
-    if len(all_subnets) > 10:
-        raise HTTPException(status_code=400, detail="Too many subnets (max 10)")
-    for subnet in all_subnets:
-        try:
-            net = ipaddress.ip_network(subnet, strict=False)
-            if net.prefixlen < max_prefix:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Subnet {subnet} too large (min prefix /{max_prefix})",
-                )
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid CIDR: {subnet}")
-
     try:
-        scan_id = await engine.start_scan(
+        # The engine checks the subnets and stores the settings
+        # (discovery/scan_scope.py); a refused scan changes neither.
+        scan_id = await engine.start_scan(scan_scope.ScanRequest(
             subnets=req.subnets,
             extra_subnets=req.extra_subnets,
             timeout=req.timeout,
             ignore_control_interface=req.ignore_control_interface,
-        )
+            settings=req.model_dump(include=_SETTINGS),
+        ))
     except ScanBlocked as e:
         # A refusal, not a fault: the sentence is the whole answer.
         raise HTTPException(status_code=409, detail=str(e))
+    except scan_scope.ScopeRefused as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise _api_error(409, "A scan is already in progress", e)
     except ValueError as e:
@@ -329,13 +314,7 @@ async def get_subnets() -> dict[str, list[str]]:
 @router.put("/config")
 async def update_config(req: DiscoveryConfigRequest) -> dict[str, str]:
     """Update discovery settings."""
-    engine = _get_engine()
-    engine.config["snmp_enabled"] = req.snmp_enabled
-    if req.snmp_community is not None:
-        engine.config["snmp_community"] = req.snmp_community
-    engine.config["gentle_mode"] = req.gentle_mode
-    engine.config["scan_depth"] = req.scan_depth
-    engine.config["max_subnet_size"] = max(8, min(24, req.max_subnet_size))
+    _get_engine().apply_settings(req.model_dump())
     return {"status": "ok"}
 
 

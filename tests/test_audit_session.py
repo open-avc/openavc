@@ -28,6 +28,7 @@ from openavc.audit.session import (
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery.engine import DiscoveryEngine, ScanBlocked
 from openavc.drivers.base import BaseDriver
 
@@ -171,7 +172,7 @@ async def test_a_scan_will_not_start_during_an_audit():
     session = await manager.start(TARGET)
     try:
         with pytest.raises(ScanBlocked) as exc:
-            await discovery.start_scan(subnets=["10.0.0.0/30"])
+            await discovery.start_scan(ScanRequest(subnets=["10.0.0.0/30"]))
         assert str(exc.value) == SCAN_BLOCKED
         assert not discovery.is_scanning()
     finally:

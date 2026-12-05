@@ -164,30 +164,23 @@ class SystemToolsMixin:
         if discovery_engine is None:
             return {"error": "Discovery engine not available"}
 
-        # Validate before start_scan: a bad value would otherwise kill the
-        # scan AFTER this tool reported it running (the engine's runner
-        # catches the error and still marks the scan complete), and a bare
-        # string subnets value would be iterated character by character.
-        subnets = input.get("subnets")
-        if subnets is not None and (
-            not isinstance(subnets, list)
-            or not all(isinstance(s, str) for s in subnets)
-        ):
-            return {"error": 'subnets must be a list of CIDR strings (e.g. ["192.168.1.0/24"])'}
-        snmp_enabled = input.get("snmp_enabled", True)
+        # Checked before start_scan: a bad value would otherwise kill the
+        # scan AFTER this tool reported it running. The subnets are the
+        # engine's to check, as the Discovery tab's are
+        # (discovery/scan_scope.py), and a refusal's sentence is the answer.
         timeout = _coerce_number(input.get("timeout", 120.0), default=120.0, lo=10, hi=600)
         if timeout is None:
             return {"error": "timeout must be a number of seconds"}
 
-        discovery_engine.config["snmp_enabled"] = snmp_enabled
-
         from openavc.discovery.engine import ScanBlocked
+        from openavc.discovery.scan_scope import ScanRequest
 
         try:
-            scan_id = await discovery_engine.start_scan(
-                subnets=subnets,
+            scan_id = await discovery_engine.start_scan(ScanRequest(
+                subnets=input.get("subnets"),
                 timeout=timeout,
-            )
+                settings={"snmp_enabled": input.get("snmp_enabled", True)},
+            ))
         except ScanBlocked as e:
             return {"error": str(e)}
         except RuntimeError:
@@ -195,11 +188,14 @@ class SystemToolsMixin:
         except ValueError as e:
             return {"error": str(e)}
 
+        # A subnet of this computer's too large to scan is named in the
+        # warnings, so the answer can ask for a smaller range.
         status = discovery_engine.get_status()
         return {
             "scan_id": scan_id,
             "status": status["status"],
             "subnets": status["subnets"],
+            "warnings": status["warnings"],
         }
 
     async def _get_discovery_results(self, input: dict) -> Any:

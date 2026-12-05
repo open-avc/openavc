@@ -9,37 +9,32 @@ install with a non-default community). The endpoint now reports a
 an omitted ``snmp_community`` as "keep the stored value".
 """
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openavc.main import app
 from openavc.api import discovery as discovery_api
+from openavc.discovery.engine import DiscoveryEngine
 
 
-def _make_stub_engine(community: str = "s3cret"):
-    engine = MagicMock()
-    engine.config = {
-        "snmp_enabled": True,
-        "snmp_community": community,
-        "gentle_mode": False,
-        "scan_depth": "standard",
-        "max_subnet_size": 20,
-    }
-    engine.start_scan = AsyncMock(return_value="scan-1")
-    engine.get_status.return_value = {
-        "status": "running",
-        "subnets": ["192.168.1.0/24"],
-        "started_at": 0.0,
-        "budget_seconds": 300.0,
-    }
+def _make_engine(community: str = "s3cret") -> DiscoveryEngine:
+    """A real engine (the settings are its to store) whose scan never runs."""
+    engine = DiscoveryEngine()
+    engine.config["snmp_community"] = community
+    engine._run_scan = AsyncMock()
+    engine._get_control_interface = lambda: ""
     return engine
 
 
 @pytest.fixture
-def client():
-    engine = _make_stub_engine()
+def client(monkeypatch):
+    engine = _make_engine()
+    monkeypatch.setattr(
+        "openavc.discovery.engine.get_local_subnets",
+        lambda interface_ip=None: ["192.168.1.0/24"],
+    )
     discovery_api.set_discovery_engine(engine)
     yield TestClient(app), engine
     discovery_api.set_discovery_engine(None)
@@ -96,7 +91,7 @@ def test_scan_without_community_keeps_stored_value(client):
     resp = c.post("/api/discovery/scan", json={})
     assert resp.status_code == 200
     assert engine.config["snmp_community"] == "s3cret"
-    engine.start_scan.assert_awaited()
+    assert engine.scan_status.status == "running"
 
 
 def test_scan_with_community_updates_it(client):

@@ -22,6 +22,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 
 import pytest
 
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery import passive_phase as passive_mod
 from openavc.discovery.passive_phase import BackgroundScans
 from openavc.discovery import probe_phase
@@ -168,7 +169,7 @@ class TestEvidenceResetOnScanStart:
         engine.results["10.77.0.5"] = dev
 
         with patch.object(engine, "_run_scan", new_callable=AsyncMock):
-            await engine.start_scan(subnets=["10.77.0.0/24"])
+            await engine.start_scan(ScanRequest(subnets=["10.77.0.0/24"]))
 
         assert dev.alive is False
         assert dev.evidence_log == []
@@ -197,7 +198,7 @@ class TestEvidenceResetOnScanStart:
         old_budget = engine._budget
 
         with patch.object(engine, "_run_scan", new_callable=AsyncMock):
-            await engine.start_scan(subnets=["10.77.0.0/24"])
+            await engine.start_scan(ScanRequest(subnets=["10.77.0.0/24"]))
 
         assert dev.port_probes == {}
         assert engine._passive_sources_created == 0
@@ -229,7 +230,7 @@ class TestEvidenceResetOnScanStart:
         snmp_cls.return_value = snmp_inst
 
         async def fake_ping(subnets, *, concurrency, on_found, on_progress,
-                            min_prefix, source_ip, stats=None, max_hosts=None):
+                            source_ip, stats=None, max_hosts=None):
             # The real ping_sweep marks each live host alive via on_found; the
             # rescan path relies on that to un-stale a persisted device.
             await on_found("10.77.0.7")
@@ -259,7 +260,7 @@ class TestEvidenceResetOnScanStart:
                  patch("openavc.discovery.passive_phase.SSDPScanner", ssdp_cls), \
                  patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls), \
                  patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls):
-                await engine.start_scan(subnets=["10.77.0.0/24"])
+                await engine.start_scan(ScanRequest(subnets=["10.77.0.0/24"]))
                 await engine._scan_task  # run the inline pipeline to completion
 
         await run_one()
@@ -616,9 +617,10 @@ class TestTcpProbeRateLimit:
 
 
 class TestPingTotalAccounting:
-    async def test_oversized_and_malformed_subnets_excluded(self):
+    async def test_malformed_subnets_excluded(self):
+        # A subnet too large never reaches the phases: the scan's scope leaves
+        # it out when the scan starts (test_discovery_scan_scope.py).
         engine = DiscoveryEngine()
-        engine.config["max_subnet_size"] = 24  # /16 is too large, skipped
 
         mdns_cls, ssdp_cls, amx_cls, snmp_cls = _hanging_scanner_mocks()
         # Override the hang() coroutines with instant empties for this test.
@@ -627,7 +629,7 @@ class TestPingTotalAccounting:
         amx_cls.return_value.start = AsyncMock(return_value={})
         snmp_cls.return_value.scan_devices = AsyncMock(return_value={})
 
-        subnets = ["10.77.0.0/24", "10.0.0.0/16", "garbage/99"]
+        subnets = ["10.77.0.0/24", "garbage/99"]
 
         with patch("openavc.discovery.sweep_phase.ping_sweep",
                    new_callable=AsyncMock, return_value=[]) as mock_ping, \

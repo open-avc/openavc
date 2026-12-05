@@ -4,6 +4,7 @@ import asyncio
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery.oui_database import OUIDatabase
 from openavc.discovery.oui_data import AV_OUI_TABLE
 from openavc.discovery.result import (
@@ -152,10 +153,6 @@ class TestParseCIDR:
         ips = _parse_cidr("192.168.1.0/30")
         assert len(ips) == 2  # .1 and .2
 
-    def test_reject_too_large(self):
-        ips = _parse_cidr("10.0.0.0/16")  # Too large (< /20)
-        assert len(ips) == 0
-
     def test_invalid_cidr(self):
         ips = _parse_cidr("not-a-cidr")
         assert len(ips) == 0
@@ -243,13 +240,13 @@ class TestDiscoveryEngine:
     async def test_start_scan_no_subnets_raises(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=[]):
             with pytest.raises(ValueError, match="No subnets"):
-                await self.engine.start_scan(subnets=[])
+                await self.engine.start_scan(ScanRequest(subnets=[]))
 
     @pytest.mark.asyncio
     async def test_start_scan_returns_scan_id(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=["192.168.1.0/24"]):
             with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-                scan_id = await self.engine.start_scan(subnets=["192.168.1.0/30"])
+                scan_id = await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/30"]))
                 assert scan_id.startswith("scan_")
 
     @pytest.mark.asyncio
@@ -259,9 +256,9 @@ class TestDiscoveryEngine:
             # Create a mock that doesn't complete immediately
             never_done = asyncio.Future()
             with patch.object(self.engine, "_run_scan", return_value=never_done):
-                await self.engine.start_scan(subnets=["192.168.1.0/30"])
+                await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/30"]))
                 with pytest.raises(RuntimeError, match="already running"):
-                    await self.engine.start_scan(subnets=["192.168.1.0/30"])
+                    await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/30"]))
                 # Clean up
                 never_done.set_result(None)
 
@@ -269,7 +266,7 @@ class TestDiscoveryEngine:
     async def test_stop_scan(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=["192.168.1.0/24"]):
             with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-                await self.engine.start_scan(subnets=["192.168.1.0/30"])
+                await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/30"]))
                 await self.engine.stop_scan()
                 # Status should be cancelled or complete
                 assert self.engine.scan_status.status in ("cancelled", "complete")

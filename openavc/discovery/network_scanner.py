@@ -514,50 +514,34 @@ def get_local_subnets(interface_ip: str | None = None) -> list[str]:
     return subnets
 
 
-def _swept_network(
-    cidr: str, min_prefix: int, *, warn: bool,
-) -> ipaddress.IPv4Network | None:
-    """The network a ping sweep covers for ``cidr``, or None when it covers
-    nothing there: an invalid CIDR, or a subnet larger than ``min_prefix``
-    allows (a smaller prefix number). ``warn`` logs why one is skipped; the
-    sweep says so once, so the count taken before it stays quiet."""
+def _swept_network(cidr: str, *, warn: bool) -> ipaddress.IPv4Network | None:
+    """The network a ping sweep covers for cidr, or None for an invalid
+    CIDR. warn logs one it skips; the sweep says so once, so the count
+    taken before it stays quiet. A subnet larger than the scan's limit never
+    reaches here: the scan's scope leaves it out (scan_scope)."""
     try:
-        network = ipaddress.IPv4Network(cidr, strict=False)
+        return ipaddress.IPv4Network(cidr, strict=False)
     except ValueError:
         if warn:
             log.warning("Invalid CIDR: %s", cidr)
         return None
-    if network.prefixlen < min_prefix:
-        if warn:
-            log.warning(
-                "Subnet %s too large (/%d), skipping (limit is /%d). "
-                "Increase 'Max subnet size' in Discovery Settings, or choose one "
-                "adapter in Settings > Network > Reach devices through.",
-                cidr, network.prefixlen, min_prefix,
-            )
-        return None
-    return network
 
 
-def sweep_size(subnets: list[str], min_prefix: int) -> int:
-    """How many addresses ``ping_sweep`` pings across ``subnets``, before any
+def sweep_size(subnets: list[str]) -> int:
+    """How many addresses ping_sweep pings across subnets, before any
     cap: the same subnets it expands, counted without listing them."""
     total = 0
     for cidr in subnets:
-        network = _swept_network(cidr, min_prefix, warn=False)
+        network = _swept_network(cidr, warn=False)
         if network is not None:
             total += host_count(network)
     return total
 
 
-def _parse_cidr(cidr: str, min_prefix: int = 20) -> list[str]:
-    """Expand a CIDR range to a list of host IPs (excluding network and broadcast).
-
-    Args:
-        min_prefix: Minimum prefix length allowed. Subnets larger than this
-            (smaller prefix number) are skipped. Default /20 (~4K hosts).
-    """
-    network = _swept_network(cidr, min_prefix, warn=True)
+def _parse_cidr(cidr: str) -> list[str]:
+    """Expand a CIDR range to a list of host IPs (excluding network and
+    broadcast below /31); an invalid one to none."""
+    network = _swept_network(cidr, warn=True)
     if network is None:
         return []
     return [str(ip) for ip in network.hosts()]
@@ -569,7 +553,6 @@ async def ping_sweep(
     timeout: float = 1.0,
     on_found: Callable[[str], Awaitable[None]] | None = None,
     on_progress: Callable[[int, int], Awaitable[None]] | None = None,
-    min_prefix: int = 20,
     source_ip: str = "",
     stats: icmp.PingSweepStats | None = None,
     max_hosts: int | None = None,
@@ -584,7 +567,6 @@ async def ping_sweep(
     Args:
         on_found: Called with IP when a host responds.
         on_progress: Called with (completed_count, total_count) after each host.
-        min_prefix: Minimum CIDR prefix length. Subnets larger than this are skipped.
         source_ip: Bind pings to this source address on multi-homed hosts.
         stats: Optional accounting object — filled with the selected method
             and alive/timeout/error counts so the caller can surface
@@ -600,7 +582,7 @@ async def ping_sweep(
 
     all_ips: list[str] = []
     for cidr in subnets:
-        all_ips.extend(_parse_cidr(cidr, min_prefix=min_prefix))
+        all_ips.extend(_parse_cidr(cidr))
 
     if not all_ips:
         return []

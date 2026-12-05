@@ -1,24 +1,176 @@
-"""What a discovery scan may contact: the addresses inside the subnets it was
-asked to scan.
+"""What a discovery scan may contact: the addresses inside the subnets it
+covers, decided once when it starts.
 
-The passive listeners hear devices anywhere on the attached networks, and
-those are listed from what they announced, but nothing is sent to them: no
-port scan, no driver probe, no UPnP description fetch. Without that, a scan
-aimed at one address would probe every device that announced itself while it
-listened, and a device that serves one control connection at a time would
-lose its controller's. The same test keeps a community Python discovery
-companion from fabricating a device record for an address outside the
-scanned ranges (discovery/probe_phase.py).
+The rules worth knowing before changing anything here:
 
-A /31 or /32 has no network or broadcast address: its addresses are hosts (a
-/32 is a single-device scan), which is why a sweep counts every address and a
-UDP probe goes to each one unicast.
+* ``ScanScope`` is the one place a scan's subnets are checked.
+  ``DiscoveryEngine.start_scan`` builds it from the ``ScanRequest`` a door
+  hands over as it was asked (the Discovery tab's POST /api/discovery/scan, the
+  assistant's ``start_discovery_scan``); neither door checks a subnet itself.
+  A request is refused whole, before any Discovery setting is stored, when it
+  asks for more than ``MAX_SUBNETS`` subnets, for one that is not an IPv4
+  range, or for one larger than the Max subnet size setting.
+* A subnet this computer is on that is larger than the limit is skipped, not
+  refused: the scan still lists the devices that announce themselves, and its
+  warnings name the subnet in the same sentence a refusal gives
+  (``too_large``). The scan's subnets leave it out, so no phase after the
+  sweep reaches an address inside it.
+* The passive listeners hear devices anywhere on the attached networks, and
+  those are listed from what they announced, but nothing is sent to them: no
+  port scan, no driver probe, no UPnP description fetch. Without that, a scan
+  aimed at one address would probe every device that announced itself while
+  it listened, and a device that serves one control connection at a time
+  would lose its controller's. The same test keeps a community Python
+  discovery companion from fabricating a device record for an address outside
+  the scanned ranges (discovery/probe_phase.py).
+* A /31 or /32 has no network or broadcast address: its addresses are hosts
+  (a /32 is a single-device scan), which is why a sweep counts every address
+  and a UDP probe goes to each one unicast.
 """
 
 from __future__ import annotations
 
 import ipaddress
-from typing import Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+# The most subnets one scan may be asked for.
+MAX_SUBNETS = 10
+# Max subnet size is a prefix length: the largest subnet a scan sweeps. It is
+# held between /8 and /24, and is /20 (about 4,000 addresses) by default.
+DEFAULT_LIMIT = 20
+_LARGEST_LIMIT = 8
+_SMALLEST_LIMIT = 24
+
+_NOT_A_LIST = 'subnets must be a list of CIDR strings (e.g. ["192.168.1.0/24"])'
+
+
+class ScopeRefused(ValueError):
+    """A scan was asked for something it may not contact. The message is the
+    sentence the person, or the assistant, reads."""
+
+
+def too_large(cidr: str, limit: int) -> str:
+    """What a scan says about a subnet larger than its limit, refused or
+    skipped."""
+    return (
+        f"{cidr} is larger than the limit (/{limit}) and was not scanned. "
+        "Enter a smaller range, or raise the limit in Discovery Settings."
+    )
+
+
+def size_limit(prefix: int) -> int:
+    """The Max subnet size setting held to the prefixes it may be: /8 to /24."""
+    return max(_LARGEST_LIMIT, min(_SMALLEST_LIMIT, prefix))
+
+
+def settings_to_store(stored: Mapping[str, Any], sent: Mapping[str, Any]) -> dict[str, Any]:
+    """The Discovery settings in ``sent`` to store over ``stored``: each one
+    ``stored`` already has, Max subnet size held to ``size_limit``. A value
+    of None keeps the stored one: GET /config never returns the SNMP
+    community, so a client echoing the settings back sends none.
+    """
+    kept = {key: value for key, value in sent.items() if key in stored and value is not None}
+    if "max_subnet_size" in kept:
+        kept["max_subnet_size"] = size_limit(kept["max_subnet_size"])
+    return kept
+
+
+@dataclass(frozen=True)
+class ScanRequest:
+    """What a door asks a scan for, as it was asked: nothing in it is checked
+    until ``start_scan`` builds the scan's ``ScanScope`` from it.
+
+    ``subnets`` are the ranges to scan, else this computer's own subnets;
+    ``extra_subnets`` are scanned as well. ``settings`` are the Discovery
+    settings the scan runs with (``DiscoveryEngine.apply_settings``), stored
+    once it starts; its ``max_subnet_size``, when sent, is this scan's limit.
+    """
+
+    subnets: Any = None
+    extra_subnets: Any = None
+    timeout: float | None = None
+    ignore_control_interface: bool = False
+    settings: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ScanScope:
+    """The subnets a scan covers, in the order it reports them, and the
+    subnets of this computer it skipped as larger than ``limit``."""
+
+    subnets: tuple[str, ...]
+    skipped: tuple[str, ...] = ()
+    limit: int = DEFAULT_LIMIT
+
+    @property
+    def warnings(self) -> list[str]:
+        """One sentence for each skipped subnet, for the scan's warnings."""
+        return [too_large(cidr, self.limit) for cidr in self.skipped]
+
+
+def scope_for(
+    request: ScanRequest, limit: int, detect: Callable[[], list[str]],
+) -> ScanScope:
+    """The scope ``request`` gives a scan under ``limit``.
+
+    The subnets asked for, else what ``detect`` returns (this computer's own),
+    then each extra subnet not already among them. Raises ``ScopeRefused``
+    when the request asks for too many subnets, or for one that is not an
+    IPv4 range or is larger than ``limit``. ``detect`` is called only when no
+    subnets were asked for.
+    """
+    asked = _as_list(request.subnets)
+    extra = _as_list(request.extra_subnets)
+    if len(asked) + len(extra) > MAX_SUBNETS:
+        raise ScopeRefused(f"Too many subnets (max {MAX_SUBNETS})")
+    for cidr in asked + extra:
+        _refuse_unless_within(cidr, limit)
+    skipped: list[str] = []
+    covered = asked
+    if not covered:
+        covered, skipped = _within_and_over(detect(), limit)
+    covered = covered + [cidr for cidr in extra if cidr not in covered]
+    return ScanScope(tuple(covered), tuple(skipped), limit)
+
+
+def _as_list(value: Any) -> list[str]:
+    """A door's subnets as a list of strings; None is none."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(s, str) for s in value):
+        raise ScopeRefused(_NOT_A_LIST)
+    return list(value)
+
+
+def _ipv4_network(cidr: str) -> ipaddress.IPv4Network | None:
+    """``cidr`` as an IPv4 network (host bits allowed), or None."""
+    try:
+        return ipaddress.IPv4Network(cidr, strict=False)
+    except ValueError:
+        return None
+
+
+def _refuse_unless_within(cidr: str, limit: int) -> None:
+    network = _ipv4_network(cidr)
+    if network is None:
+        raise ScopeRefused(f"Invalid CIDR: {cidr}")
+    if network.prefixlen < limit:
+        raise ScopeRefused(too_large(cidr, limit))
+
+
+def _within_and_over(subnets: list[str], limit: int) -> tuple[list[str], list[str]]:
+    """``subnets`` split into those within ``limit`` and those larger; one
+    that does not parse is in neither."""
+    within: list[str] = []
+    over: list[str] = []
+    for cidr in subnets:
+        network = _ipv4_network(cidr)
+        if network is None:
+            continue
+        (within if network.prefixlen >= limit else over).append(cidr)
+    return within, over
 
 
 def ip_in_subnets(ip: str, subnets: list[str]) -> bool:
@@ -44,11 +196,8 @@ def _networks_with_edges(subnets: list[str]) -> Iterator[ipaddress.IPv4Network]:
     """Each CIDR that parses and has a network and broadcast address, in
     order: everything below /31. Invalid CIDRs are skipped."""
     for cidr in subnets:
-        try:
-            net = ipaddress.IPv4Network(cidr, strict=False)
-        except ValueError:
-            continue
-        if net.prefixlen < 31:
+        net = _ipv4_network(cidr)
+        if net is not None and net.prefixlen < 31:
             yield net
 
 

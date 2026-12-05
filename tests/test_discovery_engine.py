@@ -9,6 +9,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 
 import pytest
 
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery.engine import DiscoveryEngine, ScanStatus
 from openavc.discovery.result import DiscoveredDevice
 
@@ -139,24 +140,24 @@ class TestStartScan:
 
     async def test_returns_scan_id(self):
         with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-            scan_id = await self.engine.start_scan(subnets=["192.168.1.0/24"])
+            scan_id = await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/24"]))
             assert scan_id.startswith("scan_")
             assert self.engine.scan_status.scan_id == scan_id
 
     async def test_sets_status_to_running(self):
         with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-            await self.engine.start_scan(subnets=["192.168.1.0/24"])
+            await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/24"]))
             assert self.engine.scan_status.status == "running"
 
     async def test_records_subnets(self):
         with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-            await self.engine.start_scan(subnets=["10.0.0.0/24", "192.168.1.0/24"])
+            await self.engine.start_scan(ScanRequest(subnets=["10.0.0.0/24", "192.168.1.0/24"]))
             assert self.engine.scan_status.subnets == ["10.0.0.0/24", "192.168.1.0/24"]
 
     async def test_no_subnets_raises(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=[]):
             with pytest.raises(ValueError, match="No subnets"):
-                await self.engine.start_scan(subnets=[])
+                await self.engine.start_scan(ScanRequest(subnets=[]))
 
     async def test_auto_detect_subnets(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=["192.168.1.0/24"]):
@@ -167,36 +168,36 @@ class TestStartScan:
     async def test_extra_subnets_appended(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=["192.168.1.0/24"]):
             with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-                await self.engine.start_scan(extra_subnets=["10.0.0.0/24"])
+                await self.engine.start_scan(ScanRequest(extra_subnets=["10.0.0.0/24"]))
                 assert "10.0.0.0/24" in self.engine.scan_status.subnets
                 assert "192.168.1.0/24" in self.engine.scan_status.subnets
 
     async def test_extra_subnets_no_duplicates(self):
         with patch("openavc.discovery.engine.get_local_subnets", return_value=["192.168.1.0/24"]):
             with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-                await self.engine.start_scan(extra_subnets=["192.168.1.0/24"])
+                await self.engine.start_scan(ScanRequest(extra_subnets=["192.168.1.0/24"]))
                 assert self.engine.scan_status.subnets.count("192.168.1.0/24") == 1
 
     async def test_double_start_raises(self):
         never_done = asyncio.Future()
         with patch.object(self.engine, "_run_scan", return_value=never_done):
-            await self.engine.start_scan(subnets=["192.168.1.0/24"])
+            await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/24"]))
             with pytest.raises(RuntimeError, match="already running"):
-                await self.engine.start_scan(subnets=["192.168.1.0/24"])
+                await self.engine.start_scan(ScanRequest(subnets=["192.168.1.0/24"]))
             never_done.set_result(None)
 
     async def test_scan_counter_increments(self):
         with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-            id1 = await self.engine.start_scan(subnets=["10.0.0.0/30"])
+            id1 = await self.engine.start_scan(ScanRequest(subnets=["10.0.0.0/30"]))
             # Wait for the mock scan to finish
             await asyncio.sleep(0.05)
-            id2 = await self.engine.start_scan(subnets=["10.0.0.0/30"])
+            id2 = await self.engine.start_scan(ScanRequest(subnets=["10.0.0.0/30"]))
             assert id1 != id2
 
     async def test_marks_existing_devices_as_stale(self):
         self.engine.results["10.0.0.1"] = DiscoveredDevice(ip="10.0.0.1", alive=True)
         with patch.object(self.engine, "_run_scan", new_callable=AsyncMock):
-            await self.engine.start_scan(subnets=["10.0.0.0/24"])
+            await self.engine.start_scan(ScanRequest(subnets=["10.0.0.0/24"]))
             assert self.engine.results["10.0.0.1"].alive is False
 
 
@@ -213,7 +214,7 @@ class TestStopScan:
 
         with patch.object(self.engine, "_run_scan", side_effect=slow_scan):
             self.engine.scan_status.started_at = 100.0
-            await self.engine.start_scan(subnets=["10.0.0.0/24"])
+            await self.engine.start_scan(ScanRequest(subnets=["10.0.0.0/24"]))
             await asyncio.sleep(0.05)
             await self.engine.stop_scan()
             assert self.engine.scan_status.status == "cancelled"
@@ -944,7 +945,7 @@ class TestEmptySubnetErrors:
         with patch.object(self.engine, "_get_control_interface", return_value="192.0.2.77"), \
              patch("openavc.discovery.engine.get_local_subnets", side_effect=fake_subnets), \
              patch.object(self.engine, "_run_scan", new=AsyncMock()):
-            scan_id = await self.engine.start_scan(ignore_control_interface=True)
+            scan_id = await self.engine.start_scan(ScanRequest(ignore_control_interface=True))
         assert scan_id
         assert seen["interface_ip"] is None
         assert self.engine._scan_ignores_pin is True
@@ -963,7 +964,7 @@ class TestStartScanEdges:
              patch("openavc.discovery.network_scanner.get_network_adapters",
                    return_value=adapters) as listed, \
              patch.object(self.engine, "_run_scan", new=AsyncMock()):
-            await self.engine.start_scan(**kwargs)
+            await self.engine.start_scan(ScanRequest(**kwargs))
         return listed
 
     @pytest.mark.asyncio
@@ -990,15 +991,16 @@ class TestStartScanEdges:
         assert self.engine.scan_status.active_adapter is None
 
     @pytest.mark.asyncio
-    async def test_extra_subnets_join_the_asked_ones_once_in_the_same_list(self):
+    async def test_extra_subnets_join_the_asked_ones_once(self):
         asked = ["192.0.2.0/24"]
         with patch.object(self.engine, "_get_control_interface", return_value=""), \
-             patch.object(self.engine, "_run_scan", new=AsyncMock()):
-            await self.engine.start_scan(
+             patch.object(self.engine, "_run_scan", new=AsyncMock()) as run:
+            await self.engine.start_scan(ScanRequest(
                 subnets=asked, extra_subnets=["192.0.2.0/24", "198.51.100.0/24"],
-            )
-        assert asked == ["192.0.2.0/24", "198.51.100.0/24"]
-        assert self.engine.scan_status.subnets is asked
+            ))
+        assert self.engine.scan_status.subnets == ["192.0.2.0/24", "198.51.100.0/24"]
+        assert run.call_args.args[0] == ["192.0.2.0/24", "198.51.100.0/24"]
+        assert asked == ["192.0.2.0/24"]  # the door's own list is left as it sent it
 
     @pytest.mark.asyncio
     async def test_an_explicit_time_limit_is_the_scans_ceiling(self):

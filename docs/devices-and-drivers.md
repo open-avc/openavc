@@ -458,6 +458,12 @@ If the suggested driver isn't installed yet, click **Install & Add**: OpenAVC in
 - **SNMP.** Enable SNMP v2c queries for richer device identification (community string configurable).
 - **Reduce network load.** Slows down the scan to reduce traffic. Use this on networks with strict IDS/IPS policies or where IT has asked you to scan carefully.
 - **Extra Subnets.** Add subnets beyond the auto-detected ones.
+- **Max subnet size.** The largest subnet a scan covers: /20 (about 4,000
+  addresses) unless you change it. A scan asked for a larger subnet, here or
+  by the AI assistant, does not start, and says so. When this computer's own
+  network is larger, the scan skips it, still lists the devices that announce
+  themselves, and names the subnet it skipped: enter a smaller range under
+  **Extra Subnets**, or raise the limit.
 - **Export.** Download scan results as a text report.
 
 ### Devices that need configuration before they show up

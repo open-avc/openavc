@@ -57,8 +57,7 @@ class _AcmeScan:
         self.results = {FOUND["ip"]: FOUND}
         self.on_update = None
 
-    async def start_scan(self, *, subnets, extra_subnets, timeout,
-                         ignore_control_interface):
+    async def start_scan(self, request):
         for message in SCAN_MESSAGES:
             await self.on_update(message)
         return "scan1"

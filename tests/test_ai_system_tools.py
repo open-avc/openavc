@@ -23,6 +23,7 @@ import openavc.api.discovery as discovery_module
 import openavc.utils.log_buffer as log_buffer_module
 from openavc.cloud.tools.system_tools import SystemToolsMixin
 from openavc.core.project_loader import DeviceConfig
+from openavc.discovery.scan_scope import ScanRequest
 from openavc.core.project_logins import secrets_held_in_the_clear
 from openavc.transport.wire_log import format_wire_data
 from openavc.utils.log_buffer import LogBuffer, LogEntry
@@ -293,12 +294,13 @@ class _FakeDiscoveryEngine:
         self.config = {}
         self.calls = []
 
-    async def start_scan(self, subnets=None, timeout=None):
-        self.calls.append({"subnets": subnets, "timeout": timeout})
+    async def start_scan(self, request):
+        self.calls.append(request)
         return "scan1"
 
     def get_status(self):
-        return {"status": "running", "subnets": ["192.168.1.0/24"], "duration": 0}
+        return {"status": "running", "subnets": ["192.168.1.0/24"], "duration": 0,
+                "warnings": []}
 
 
 async def test_start_scan_validates_inputs(monkeypatch):
@@ -306,19 +308,19 @@ async def test_start_scan_validates_inputs(monkeypatch):
     monkeypatch.setattr(discovery_module, "_engine", engine)
     handler = _Handler(None)
 
-    # A bare string would be iterated character by character as targets.
-    result = await handler._start_discovery_scan({"subnets": "192.168.1.0/24"})
-    assert "error" in result
     # A non-numeric timeout used to kill the scan AFTER reporting it running.
+    # The subnets are the engine's to check (test_discovery_scan_scope.py).
     result = await handler._start_discovery_scan({"timeout": "fast"})
     assert "error" in result
     assert engine.calls == []
 
     result = await handler._start_discovery_scan(
-        {"subnets": ["192.168.1.0/24"], "timeout": "300"}
+        {"subnets": ["192.168.1.0/24"], "timeout": "300", "snmp_enabled": False}
     )
     assert result["scan_id"] == "scan1"
-    assert engine.calls == [{"subnets": ["192.168.1.0/24"], "timeout": 300.0}]
+    assert engine.calls == [ScanRequest(
+        subnets=["192.168.1.0/24"], timeout=300.0, settings={"snmp_enabled": False},
+    )]
 
 
 class _FinishedDiscoveryEngine(_FakeDiscoveryEngine):

@@ -44,6 +44,7 @@ import ipaddress
 import logging
 import time
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any, Callable, Awaitable, Iterable
 
 from openavc.discovery.arp_phase import ArpHarvest
@@ -57,6 +58,14 @@ from openavc.discovery.port_phase import (  # noqa: F401 -- THOROUGH_EXTRA_PORTS
 )
 from openavc.discovery.probe_phase import DriverProbes
 from openavc.discovery.scan_outcome import ScanOutcome, ScanStatus
+from openavc.discovery.scan_scope import (
+    DEFAULT_LIMIT,
+    ScanRequest,
+    ScanScope,
+    scope_for,
+    settings_to_store,
+    size_limit,
+)
 from openavc.discovery.sweep_phase import HostSweep
 from openavc.discovery.oui_database import OUIDatabase
 from openavc.discovery.hints import DiscoveryHint, load_discovery_hints
@@ -152,13 +161,6 @@ def _refuse_unusable_reach_choice() -> None:
     unusable = reach_devices.unusable_choice()
     if unusable is not None:
         raise ValueError(reach_devices.no_address_sentence(unusable.adapter_name))
-
-
-def _add_extra_subnets(targets: list[str], extra_subnets: list[str] | None) -> None:
-    """Append each of ``extra_subnets`` not already in ``targets``, in place."""
-    for subnet in extra_subnets or []:
-        if subnet not in targets:
-            targets.append(subnet)
 
 
 def _adapter_at(address: str) -> dict[str, Any] | None:
@@ -318,7 +320,7 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
             "snmp_community": "public",
             "gentle_mode": False,
             "scan_depth": "standard",
-            "max_subnet_size": 20,  # Min CIDR prefix (/20 = ~4K hosts, /16 = ~65K)
+            "max_subnet_size": DEFAULT_LIMIT,  # the largest subnet swept, as a prefix
         }
 
     def _get_control_interface(self) -> str:
@@ -506,52 +508,57 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         if category:
             merge_device_info(device, {"category": category}, "driver_category")
 
-    async def start_scan(
-        self,
-        subnets: list[str] | None = None,
-        extra_subnets: list[str] | None = None,
-        timeout: float | None = None,
-        ignore_control_interface: bool = False,
-    ) -> str:
+    async def start_scan(self, request: ScanRequest | None = None) -> str:
         """Start a discovery scan. Returns scan_id.
 
-        Args:
-            subnets: CIDR ranges to scan. Auto-detect if None.
-            extra_subnets: Additional ranges to scan alongside auto-detected ones.
-            ignore_control_interface: Run THIS scan as if no control interface
-                were pinned. The pin is both a subnet filter and the source
-                address the scanners bind, so when its adapter is gone every
-                probe fails at the socket even with explicit subnets. This is
-                the one-off escape hatch the Discovery tab offers for a stale
-                pin; the setting itself is untouched.
-            timeout: Ceiling on the whole scan, in seconds. ``None`` takes the
-                ceiling from the ``scan_depth`` policy — the normal path, since
-                each phase is separately budgeted from its own workload and the
-                ceiling is a backstop rather than a target. An explicit value
-                still caps the scan, and the phases divide it by share instead
-                of the early ones spending it all.
+        ``request`` is what the door was asked, unchecked
+        (``scan_scope.ScanRequest``; none: this computer's own subnets with the
+        stored settings). The scan's ``ScanScope`` is built from it first, and
+        a request the scope refuses (``ScopeRefused``, a ``ValueError`` whose
+        message is the sentence to show) starts nothing and stores none of its
+        settings.
+
+        ``request.ignore_control_interface`` runs THIS scan as if no control
+        interface were pinned. The pin is both a subnet filter and the source
+        address the scanners bind, so when its adapter is gone every probe
+        fails at the socket even with explicit subnets. This is the one-off
+        escape hatch the Discovery tab offers for a stale pin; the setting
+        itself is untouched.
+
+        ``request.timeout`` is a ceiling on the whole scan, in seconds.
+        ``None`` takes the ceiling from the ``scan_depth`` policy: the normal
+        path, since each phase is separately budgeted from its own workload and
+        the ceiling is a backstop rather than a target. An explicit value still
+        caps the scan, and the phases divide it by share instead of the early
+        ones spending it all.
         """
+        request = request or ScanRequest()
+        ignore_pin = request.ignore_control_interface
         async with self._scan_lock:
             self._refuse_to_start()
 
+            control_ip = "" if ignore_pin else self._get_control_interface()
+            scope = self._scan_scope(request, control_ip)
+            self.apply_settings(request.settings)
+
             self._scan_counter += 1
             scan_id = f"scan_{self._scan_counter}_{int(time.time())}"
+            policy, total_seconds = self._scan_policy(request.timeout)
 
-            control_ip = "" if ignore_control_interface else self._get_control_interface()
-            targets = self._scan_targets(
-                subnets, extra_subnets, control_ip, ignore_control_interface,
-            )
-            policy, total_seconds = self._scan_policy(timeout)
-
-            self._scan_ignores_pin = ignore_control_interface
-            self._begin_status(scan_id, targets, total_seconds, control_ip)
+            self._scan_ignores_pin = ignore_pin
+            self._begin_status(scan_id, scope, total_seconds, control_ip)
             self._reset_for_scan(policy, total_seconds)
             await self._emit(self.scan_status.started_event())
 
             self._scan_task = asyncio.create_task(
-                self._run_scan(targets, total_seconds)
+                self._run_scan(list(scope.subnets), total_seconds)
             )
             return scan_id
+
+    def apply_settings(self, settings: Mapping[str, Any]) -> None:
+        """Store the Discovery settings a door sends
+        (``scan_scope.settings_to_store``)."""
+        self.config.update(settings_to_store(self.config, settings))
 
     def _refuse_to_start(self) -> None:
         """Raise when a scan is already running, or when something else holds
@@ -562,35 +569,32 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         if blocked:
             raise ScanBlocked(blocked)
 
-    def _scan_targets(
-        self,
-        subnets: list[str] | None,
-        extra_subnets: list[str] | None,
-        control_ip: str,
-        ignore_pin: bool,
-    ) -> list[str]:
-        """The subnets this scan covers: the ones asked for, else every subnet
-        of the Reach devices through adapter (every connected adapter when
-        none is chosen), plus ``extra_subnets``.
-
-        Raises ``ValueError`` with the sentence the person reads when the
-        chosen adapter has no address, or when there is nothing to scan.
-        ``subnets`` is extended in place with the extras, and is the list the
-        scan's status reports.
+    def _scan_scope(self, request: ScanRequest, control_ip: str) -> ScanScope:
+        """What this scan covers (``scan_scope.scope_for``), from the
+        subnets of the Reach devices through adapter (every connected adapter
+        when none is chosen) when none were asked for. Raises
+        ``ScopeRefused`` for a request the scope refuses, and ``ValueError``
+        with the sentence the person reads when the chosen adapter has no
+        address or there is nothing to scan. A scan whose own subnets were all
+        too large still starts, to list what announces itself.
         """
-        _log_reach_choice(control_ip, ignore_pin)
-        if not control_ip and not ignore_pin:
+        _log_reach_choice(control_ip, request.ignore_control_interface)
+        if not control_ip and not request.ignore_control_interface:
             _refuse_unusable_reach_choice()
-        targets = subnets if subnets else get_local_subnets(
-            interface_ip=control_ip or None
+        limit = size_limit(
+            request.settings.get("max_subnet_size", self.config["max_subnet_size"])
         )
-        _add_extra_subnets(targets, extra_subnets)
+        scope = scope_for(
+            request, limit, lambda: get_local_subnets(interface_ip=control_ip or None),
+        )
 
-        log.info("Discovery target subnets: %s", targets)
+        log.info("Discovery target subnets: %s", list(scope.subnets))
+        for warning in scope.warnings:
+            log.warning(warning)
 
-        if not targets:
-            raise ValueError(_no_targets_sentence(control_ip, subnets))
-        return targets
+        if not scope.subnets and not scope.skipped:
+            raise ValueError(_no_targets_sentence(control_ip, request.subnets))
+        return scope
 
     def _scan_policy(self, timeout: float | None) -> tuple[DepthPolicy, float]:
         """The depth policy this scan runs under (gentle mode applied) and its
@@ -604,15 +608,17 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         return policy, total_seconds
 
     def _begin_status(
-        self, scan_id: str, targets: list[str], total_seconds: float, control_ip: str,
+        self, scan_id: str, scope: ScanScope, total_seconds: float, control_ip: str,
     ) -> None:
-        """A fresh, running ``scan_status`` for this scan, naming the adapter
-        it scans through for the UI when one is chosen."""
+        """A fresh, running ``scan_status`` for this scan: the subnets it
+        covers, a warning for each it skipped, and the adapter it scans
+        through for the UI when one is chosen."""
         self.scan_status = ScanStatus()
         self.scan_status.scan_id = scan_id
         self.scan_status.status = "running"
         self.scan_status.started_at = time.time()
-        self.scan_status.subnets = targets
+        self.scan_status.subnets = list(scope.subnets)
+        self.scan_status.warnings = scope.warnings
         self.scan_status.budget_seconds = total_seconds
 
         adapter = _adapter_at(control_ip) if control_ip else None
