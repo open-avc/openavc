@@ -441,6 +441,7 @@ _REPORT_KEYS = {
     "macro": "macros",
     "trigger": "triggers",
     "binding": "bindings",
+    "script": "scripts",
 }
 
 
@@ -451,7 +452,8 @@ def as_reference_report(
 
     A device's references and a macro's (``macro_references``, whose kinds are
     some of these) are reported through it alike, so a delete answers the same
-    way whatever it deleted.
+    way whatever it deleted. A macro's scripts come as findings of their own
+    (``find_macro_uses``), a device's as ``scripts``, the grep's hits.
 
     One shape for both doors: it is what ``DELETE /api/devices/{id}`` returns
     and what the AI's ``delete_device`` and ``check_references`` hand back, so a
@@ -463,5 +465,5 @@ def as_reference_report(
     for ref in refs:
         report.setdefault(_REPORT_KEYS[ref.kind], []).append({**ref.where, "message": ref.message})
     if scripts:
-        report["scripts"] = list(scripts)
+        report.setdefault("scripts", []).extend(scripts)
     return report

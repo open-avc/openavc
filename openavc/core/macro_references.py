@@ -41,10 +41,16 @@ What names a macro
   finds a ``custom_file``, master elements included. Read only when the caller hands over the files
   (``control_text``); the finding names the slot ``custom_file``.
 - **A script.** Python the platform does not parse, so it is a plain text
-  search (``device_references.find_script_references``), handed to
-  ``device_references.as_reference_report`` beside the walk, which reports a
-  macro's references in the device report's shape. A loose hit before a delete is a
-  cheap warning; a missed one is a button that stops working.
+  search (``device_references.find_script_references``), one finding per
+  script naming its file. A loose hit before a delete is a cheap warning; a
+  missed one is a button that stops working.
+
+``find_macro_uses`` is the walk with the project's files read: the custom
+controls' code in its ``ui/`` folder and the scripts beside it. Both doors
+ask it: the AI's ``check_references`` and ``delete_macro``, reported through
+``device_references.as_reference_report`` in the device report's shape, and
+``POST /api/macros/{id}/references``, which the IDE's delete dialog posts its
+unsaved macros and UI to and lists in the walk's order.
 
 The helpers the walk is built on (``count_steps``, ``tree_has``,
 ``binding_slots``, ``ui_elements``) take what they look for as a function, so
@@ -55,8 +61,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, NamedTuple
 
+from openavc.core.custom_ui_review import control_text_reader
+from openavc.core.device_references import find_script_references
+from openavc.core.project_unit import SCRIPTS_DIR, UI_DIR
 from openavc.ui.page_references import custom_file_places
 
 #: The first segment of every event a macro's run sends (``event_bus.EVENTS``).
@@ -72,8 +82,8 @@ class MacroReference:
 
     ``message`` is the finding in one self-contained sentence, phrased as the
     device walk phrases the same dependency. ``kind`` groups them (``macro``,
-    ``trigger``, ``binding``); ``where`` carries the ids a caller needs to go
-    and fix the reference.
+    ``trigger``, ``binding``, ``script``); ``where`` carries the ids a caller
+    needs to go and fix the reference.
     """
 
     kind: str
@@ -280,3 +290,20 @@ def find_macro_references(
     if control_text is not None:
         refs += _custom_code_references(project, macro_id, control_text)
     return refs
+
+
+def _script_reference(hit: dict[str, Any]) -> MacroReference:
+    """The finding for one script whose text names the macro."""
+    return MacroReference(kind="script", message=f'Script "{hit["file"]}"', where=dict(hit))
+
+
+def find_macro_uses(project: Any, macro_id: str, project_dir: Path) -> list[MacroReference]:
+    """Everything that still names ``macro_id``, the project's files read:
+    the walk (``find_macro_references``) with the custom controls' code in
+    ``project_dir``'s ``ui/`` folder, then each script in its ``scripts/``
+    folder whose text names it. ``project_dir`` is the loaded project file's
+    folder, wherever the deployment keeps it."""
+    control_text = control_text_reader(project_dir / UI_DIR)
+    refs = find_macro_references(project, macro_id, control_text=control_text)
+    scripts = find_script_references(project, project_dir / SCRIPTS_DIR, macro_id)
+    return refs + [_script_reference(hit) for hit in scripts]
