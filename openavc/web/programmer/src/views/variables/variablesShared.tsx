@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Activity, ChevronRight, ExternalLink, X, Zap, Layout, FileCode } from "lucide-react";
 import { useNavigationStore, type FocusTarget } from "../../store/navigationStore";
-import type { ElementGrant, ProjectConfig, ScriptReference } from "../../api/types";
-import { comparedWith, masterLabel, masterNav, triggerKeys } from "./keysRead";
+import type { ProjectConfig, ScriptReference } from "../../api/types";
+import { comparedWith, grantedVariables, masterLabel, masterNav, triggerKeys } from "./keysRead";
 import type { ViewId } from "../../components/layout/Sidebar";
 import { scanBindingForVars, scanBindingForAllKeys, collectWildcardMatches, hasGlobChars, stepParamsResolveVars } from "./variablesShared.helpers";
 import { quotedValueText } from "../../components/shared/booleanWords";
@@ -156,26 +156,6 @@ function scanStepsForVarUsages(
   }
 }
 
-/** The variables a custom page, a custom control or a custom master is
- *  granted, which it may read and write, added as uses. */
-function grantUsages(project: ProjectConfig, addUsage: (varId: string, usage: VariableUsage) => void): void {
-  const granted = (holder: { grant?: ElementGrant }) => holder.grant?.variables ?? [];
-  const control = (label: string, nav: VariableUsage["nav"]) => (varId: string) =>
-    addUsage(varId, { type: "ui", icon: Layout, label, detail: "Granted to this custom control", nav });
-  for (const page of project.ui.pages) {
-    for (const varId of granted(page)) {
-      addUsage(varId, { type: "ui", icon: Layout, label: page.name, detail: "Granted to this custom page" });
-    }
-    for (const el of page.elements) {
-      const nav = { view: "ui-builder" as ViewId, focus: { type: "element", id: el.id, detail: `page:${page.id}` } };
-      granted(el).forEach(control(`${page.name} → ${el.label || el.type} (${el.id})`, nav));
-    }
-  }
-  for (const mel of project.ui.master_elements ?? []) {
-    granted(mel).forEach(control(masterLabel(mel), masterNav(mel)));
-  }
-}
-
 /** Build usage map for var.* keys only (used in Variables sub-tab) */
 export function buildUsageMap(project: ProjectConfig, scriptRefs: ScriptReference[] = []): Map<string, VariableUsage[]> {
   const map = new Map<string, VariableUsage[]>();
@@ -224,7 +204,7 @@ export function buildUsageMap(project: ProjectConfig, scriptRefs: ScriptReferenc
     }
   }
   masterUsages(project, scanBindingForVars, addUsage);
-  grantUsages(project, addUsage);
+  grantedVariables(project).forEach(({ varId, ...usage }) => addUsage(varId, { type: "ui", icon: Layout, ...usage }));
 
   // Script references — var.* keys. A wildcard reference (e.g. var.*) matches
   // against the project's variables, mirroring how the runtime subscribes.

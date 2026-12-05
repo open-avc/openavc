@@ -6,7 +6,7 @@
  * nothing.
  */
 
-import type { MacroStep, TriggerConfig } from "../../api/types";
+import type { ElementGrant, MacroStep, ProjectConfig, TriggerConfig } from "../../api/types";
 import { conditionKeys, readsNoValue, referencedKey } from "../../api/conditionEval";
 import { ANY_CHANGE } from "../../api/conditionOperators.gen";
 import type { ViewId } from "../../components/layout/Sidebar";
@@ -89,4 +89,38 @@ export function masterLabel(mel: { id: string; label?: string; type: string }): 
 
 export function masterNav(mel: { id: string }): { view: ViewId; focus: FocusTarget } {
   return { view: "ui-builder", focus: { type: "element", id: mel.id, detail: "master" } };
+}
+
+/** A variable a custom page, control or master element is granted, as the
+ *  Used By list names it. */
+export interface GrantedVariable {
+  varId: string;
+  label: string;
+  detail: string;
+  nav?: { view: ViewId; focus: FocusTarget };
+}
+
+function granted(holder: { grant?: ElementGrant }): string[] {
+  return holder.grant?.variables ?? [];
+}
+
+const CONTROL_GRANT = "Granted to this custom control";
+
+/** Every variable a custom page, control or master element is granted, which
+ *  it may read and write: pages (each page's own, then its controls), then
+ *  master elements. */
+export function grantedVariables(project: ProjectConfig): GrantedVariable[] {
+  const found: GrantedVariable[] = [];
+  for (const page of project.ui.pages) {
+    found.push(...granted(page).map((varId) => ({ varId, label: page.name, detail: "Granted to this custom page" })));
+    for (const el of page.elements) {
+      const label = `${page.name} → ${el.label || el.type} (${el.id})`;
+      const nav = { view: "ui-builder" as ViewId, focus: { type: "element", id: el.id, detail: `page:${page.id}` } };
+      found.push(...granted(el).map((varId) => ({ varId, label, detail: CONTROL_GRANT, nav })));
+    }
+  }
+  for (const mel of project.ui.master_elements ?? []) {
+    found.push(...granted(mel).map((varId) => ({ varId, label: masterLabel(mel), detail: CONTROL_GRANT, nav: masterNav(mel) })));
+  }
+  return found;
 }
