@@ -3,6 +3,7 @@
     "Requirement strings a plugin may declare, the releases its package has, and the release pip installs for each (null: pip installs nothing).",
     "tests/test_plugin_requirement_cases.py runs every case through pip itself, from a local index holding those releases, and through the frozen build's install (openavc/core/plugin_wheels.py, which asks openavc/core/plugin_requirements.py); both must install this answer.",
     "A case without its own 'releases' uses 'releases' below. Every release has one py3-none-any wheel. Markers are ones that hold, or fail, on every machine the tests run on.",
+    "'trees' are requirements whose packages depend on others: each lists the packages on offer, with each release's Requires-Dist ('requires') and Provides-Extra ('provides', ['fast'] unless given), and every distribution pip installs, by name. pip and the frozen build must install that whole set.",
     "Answers recorded with pip 26.1.2. pip before 26.0 answers 'a pre-release when no final release matches' with null (its copy of packaging falls back to a pre-release only for a bare name), so the test asks pip from 26.0 on."
   ],
   "releases": ["0.9", "1.0", "1.5", "1.10.0", "2.0", "2.1"],
@@ -40,5 +41,19 @@
     {"requirement": "acme-widget==2.0", "releases": ["1.0", {"version": "2.0", "requires_python": "<3"}], "pip": null, "shows": "even when pinned"},
     {"requirement": "acme-widget", "releases": ["1.0", {"version": "2.0", "requires_python": ">=3"}], "pip": "2.0", "shows": "a release for this Python"},
     {"requirement": "acme-widget", "releases": ["1.0", {"version": "2.0", "tag": "py2-none-any"}], "pip": "1.0", "shows": "a release with no wheel for this machine is passed over"}
+  ],
+  "trees": [
+    {"requirements": ["acme-widget"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget"]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "a dependency installs"},
+    {"requirements": ["acme-widget[fast]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "an extra's own dependency installs"},
+    {"requirements": ["acme-widget[Fast]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "an extra is matched however it is spelled"},
+    {"requirements": ["acme-widget"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0"}, "shows": "an extra nobody asked for installs nothing"},
+    {"requirements": ["acme-widget"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra==\"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0"}, "shows": "nor written without spaces"},
+    {"requirements": ["acme-widget[nope]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"nope\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0"}, "shows": "an extra the package does not provide is ignored"},
+    {"requirements": ["acme-widget[fast]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"fast\" and python_version < \"3\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0"}, "shows": "an extra's dependency whose marker fails installs nothing"},
+    {"requirements": ["acme-widget"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; python_version < \"3\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0"}, "shows": "a dependency whose marker fails installs nothing"},
+    {"requirements": ["acme-widget"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; sys_platform != \"acme-os\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "a dependency whose marker holds installs"},
+    {"requirements": ["acme-widget[fast]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget[turbo]; extra == \"fast\""]}], "acme-gadget": [{"version": "1.0", "provides": ["turbo"], "requires": ["acme-gizmo; extra == \"turbo\""]}], "acme-gizmo": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0", "acme-gizmo": "1.0"}, "shows": "an extra a dependency names reaches that dependency"},
+    {"requirements": ["acme-widget[all]"], "projects": {"acme-widget": [{"version": "1.0", "provides": ["fast", "all"], "requires": ["acme-widget[fast]; extra == \"all\"", "acme-gadget; extra == \"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "an extra that names the package's own other extra"},
+    {"requirements": ["acme-widget", "acme-widget[fast]"], "projects": {"acme-widget": [{"version": "1.0", "requires": ["acme-gadget; extra == \"fast\""]}], "acme-gadget": ["1.0"]}, "pip": {"acme-widget": "1.0", "acme-gadget": "1.0"}, "shows": "the package asked for twice, the second time with an extra"}
   ]
 }

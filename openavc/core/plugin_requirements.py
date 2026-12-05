@@ -14,18 +14,24 @@ from PyPI and asks this module what each string means. The answers come from
   and a yanked release only when the specifier pins exactly that version.
 - ``supports_this_python`` reads a release's Requires-Python; a release that
   rules out this interpreter is passed over, as pip passes it over.
+- ``dependencies`` reads an installed package's Requires-Dist for the extras
+  asked of it: which of its requirements apply here, each marker evaluated
+  with those extras as pip evaluates it.
 
 ``tests/fixtures/plugin_requirement_cases.json`` lists requirement strings and
-the release pip installs for each; its test runs every case through pip and
-through the frozen install, and both must give that answer.
+the release pip installs for each, and trees of packages that depend on
+others with every distribution pip installs; its test runs every case through
+pip and through the frozen install, and both must give that answer.
 """
 
 import sys
 from collections.abc import Collection, Iterable
 from functools import lru_cache
+from typing import NamedTuple
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 
@@ -41,6 +47,58 @@ def parse(text: str) -> Requirement:
 def applies_here(requirement: Requirement) -> bool:
     """False when the requirement's environment marker rules out this machine."""
     return requirement.marker is None or requirement.marker.evaluate()
+
+
+class Dependencies(NamedTuple):
+    """What ``dependencies`` found in a package's Requires-Dist."""
+
+    #: The requirements that apply here, for the extras asked.
+    requirements: list[Requirement]
+    #: Requires-Dist values that are not requirements.
+    invalid: list[str]
+    #: Extras asked for that the package does not provide.
+    unknown_extras: list[str]
+
+
+def dependencies(
+    requires_dist: Iterable[str],
+    provides_extra: Iterable[str],
+    extras: Iterable[str] = (),
+) -> Dependencies:
+    """Which of a package's ``requires_dist`` apply here when ``extras`` are
+    asked of it, as pip reads them.
+
+    An extra the package does not list in ``provides_extra`` is ignored.
+    A requirement with no marker always applies. With no extras, a marker is
+    evaluated with ``extra`` empty, so one naming an extra fails; with extras,
+    it applies when it holds for any of them. Extras are matched however they
+    are spelled.
+    """
+    provided = canonical_extras(provides_extra)
+    asked = canonical_extras(extras)
+    contexts = [{"extra": extra} for extra in sorted(asked & provided)] or [{"extra": ""}]
+    found = Dependencies([], [], sorted(asked - provided))
+    for text in requires_dist:
+        try:
+            requirement = parse(text.strip())
+        except InvalidRequirement:
+            found.invalid.append(text)
+            continue
+        if _holds_for_any(requirement, contexts):
+            found.requirements.append(requirement)
+    return found
+
+
+def canonical_extras(extras: Iterable[str]) -> set[str]:
+    """``extras`` as pip compares them, however each is spelled."""
+    return {canonicalize_name(extra) for extra in extras}
+
+
+def _holds_for_any(requirement: Requirement, contexts: list[dict[str, str]]) -> bool:
+    """True when ``requirement`` has no marker, or its marker holds here in
+    one of ``contexts``."""
+    marker = requirement.marker
+    return marker is None or any(marker.evaluate(context) for context in contexts)
 
 
 @lru_cache(maxsize=256)

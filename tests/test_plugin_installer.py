@@ -31,7 +31,7 @@ from openavc.core.plugin_native_deps import (
 )
 from openavc.core.plugin_wheels import (
     _install_deps_from_pypi,
-    _read_wheel_deps,
+    _wheel_metadata,
 )
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, register_plugin_class
 
@@ -867,30 +867,43 @@ class TestInstallPipDeps:
 # test_plugin_requirement_cases.py.
 
 
-class TestReadWheelDeps:
+def _zipped(entries: dict[str, str]) -> zipfile.ZipFile:
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as whl:
+        for name, text in entries.items():
+            whl.writestr(name, text)
+    return zipfile.ZipFile(BytesIO(buf.getvalue()))
 
-    def test_reads_requires_dist(self):
-        buf = BytesIO()
-        with zipfile.ZipFile(buf, "w") as whl:
-            whl.writestr("pkg-1.0.dist-info/METADATA", (
+
+class TestWheelMetadata:
+    """Which of a wheel's dependencies apply is held to pip's own answers in
+    test_plugin_requirement_cases.py; this is which METADATA is read."""
+
+    def test_reads_the_wheels_own_metadata(self):
+        with _zipped({
+            "pkg/__init__.py": "",
+            "pkg-1.0.dist-info/METADATA": (
                 "Metadata-Version: 2.1\n"
                 "Name: pkg\n"
                 "Requires-Dist: dep-a\n"
                 "Requires-Dist: dep-b (>=2.0)\n"
-                'Requires-Dist: optional-dep ; extra == "test"\n'
-            ))
-        with zipfile.ZipFile(BytesIO(buf.getvalue())) as whl:
-            deps = _read_wheel_deps(whl)
-        assert "dep-a" in deps
-        assert "dep-b (>=2.0)" in deps
-        assert not any("optional" in d for d in deps)
+            ),
+        }) as whl:
+            metadata = _wheel_metadata(whl)
+        assert metadata.get_all("Requires-Dist") == ["dep-a", "dep-b (>=2.0)"]
+
+    def test_not_a_package_it_vendors(self):
+        with _zipped({
+            "pkg/_vendor/other-2.0.dist-info/METADATA": "Name: other\nRequires-Dist: dep-c\n",
+            "pkg-1.0.dist-info/METADATA": "Name: pkg\nRequires-Dist: dep-a\n",
+        }) as whl:
+            metadata = _wheel_metadata(whl)
+        assert metadata["Name"] == "pkg"
+        assert metadata.get_all("Requires-Dist") == ["dep-a"]
 
     def test_no_metadata(self):
-        buf = BytesIO()
-        with zipfile.ZipFile(buf, "w") as whl:
-            whl.writestr("pkg/__init__.py", "")
-        with zipfile.ZipFile(BytesIO(buf.getvalue())) as whl:
-            assert _read_wheel_deps(whl) == []
+        with _zipped({"pkg/__init__.py": ""}) as whl:
+            assert _wheel_metadata(whl) is None
 
 
 class TestInstallDepsFromPyPI:

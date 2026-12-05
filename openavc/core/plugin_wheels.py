@@ -7,13 +7,15 @@ downloads wheels from PyPI itself. Choosing between them is package-manager
 knowledge, not plugin knowledge, so it lives here rather than in the caller.
 
 The frozen path is a small pip: what a requirement string means (its name,
-extras, version specifiers and environment marker, and which release it
-allows) is ``plugin_requirements``', which asks ``packaging`` as pip does; this
-module adds wheel-tag compatibility scoring against the running interpreter
-and platform, and a breadth-first walk of transitive ``Requires-Dist`` entries
-read out of each wheel's METADATA. It is deliberately simple — no dependency
-solver, no sdist builds — because the plugins that need it declare a handful
-of pure or wheel-shipped packages.
+extras, version specifiers and environment marker, which release it allows,
+and which of an installed package's ``Requires-Dist`` apply for the extras
+asked of it) is ``plugin_requirements``', which asks ``packaging`` as pip
+does; this module adds wheel-tag compatibility scoring against the running
+interpreter and platform, and a breadth-first walk (``_InstallRun``) that
+installs each package once and queues its dependencies once per extra asked
+of it, read out of the wheel's METADATA, or out of the copy already in .deps.
+It is deliberately simple — no dependency solver, no sdist builds — because
+the plugins that need it declare a handful of pure or wheel-shipped packages.
 
 Requirement strings arrive from community plugin source and are untrusted:
 ``install_requirements`` runs every one through ``_is_safe_requirement``
@@ -21,10 +23,13 @@ before anything reaches pip's argv or a PyPI query.
 """
 
 import asyncio
+import email
+import importlib.metadata
 import platform as platform_mod
 import re
 import sys
 import zipfile
+from email.message import Message
 from io import BytesIO
 from pathlib import Path
 
@@ -135,55 +140,134 @@ async def _install_deps_from_pypi(
     Used in frozen (PyInstaller) environments where pip is not available.
     Handles transitive dependencies by reading wheel METADATA.
     """
-    installed: set[str] = set()  # Track what we've installed to avoid loops
-    queue = list(requirements)
-
+    run = _InstallRun(deps_dir, plugin_id)
+    queue = [
+        requirement
+        for requirement in (_plugin_requirement(req, plugin_id) for req in requirements)
+        if requirement is not None
+    ]
     async with internet_client(timeout=30.0, follow_redirects=True) as client:
         while queue:
-            req = queue.pop(0)
-            requirement = _requirement_to_fetch(req, plugin_id)
-            if requirement is None:
-                continue
-            normalized = canonicalize_name(requirement.name)
-
-            if normalized in installed:
-                continue
-            # Skip packages already in the deps dir or bundled with the app
-            if _package_already_available(normalized, deps_dir):
-                installed.add(normalized)
-                continue
-
-            try:
-                wheel_url, wheel_name = await _find_best_wheel(client, requirement)
-                if not wheel_url:
-                    log.warning(
-                        f"[{plugin_id}] No compatible wheel found for '{req}'"
-                    )
-                    continue
-
-                log.info(f"[{plugin_id}] Downloading {wheel_name}")
-                wheel_bytes = await _download_capped(
-                    client, wheel_url, label=f"wheel {wheel_name}"
-                )
-
-                # Wheels are zip files — extract into .deps/ off the loop
-                new_deps = await asyncio.to_thread(
-                    _extract_wheel, wheel_bytes, deps_dir
-                )
-                # Each is read when it is taken off the queue, where one
-                # already installed is passed over.
-                queue.extend(new_deps)
-
-                installed.add(normalized)
-                log.info(f"[{plugin_id}] Installed {wheel_name} to .deps/")
-
-            except (httpx.HTTPError, OSError, ValueError, zipfile.BadZipFile) as e:
-                log.warning(f"[{plugin_id}] Failed to install '{req}': {e}")
+            queue.extend(await run.take(client, queue.pop(0)))
 
 
-def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> list[str]:
-    """Extract a wheel into .deps/ and return its transitive requirements
-    (sync; run via to_thread)."""
+class _InstallRun:
+    """One frozen install's walk through a plugin's requirements.
+
+    Each package is installed once, and its dependencies are queued once for
+    the package itself and once for each extra asked of it, however many
+    requirements ask; so an extra asked of a package installed earlier, in
+    this run or by another plugin, still brings what that extra needs. What a
+    package depends on is read out of its METADATA, from the wheel just
+    installed or from the copy already in .deps.
+    """
+
+    def __init__(self, deps_dir: Path, plugin_id: str):
+        self.deps_dir = deps_dir
+        self.plugin_id = plugin_id
+        # Each package met, by name: the extras whose dependencies are queued
+        # ("" for its own).
+        self._queued: dict[str, set[str]] = {}
+        # Its METADATA, once read; None when there is none to read.
+        self._metadata: dict[str, Message | None] = {}
+
+    async def take(self, client: httpx.AsyncClient, requirement: Requirement) -> list[Requirement]:
+        """Install ``requirement``'s package unless it is here already, and
+        return the dependencies that brings for the extras it asks.
+
+        A direct reference (``name @ url``, which a wheel's METADATA may
+        carry; the gate refuses it from a plugin) is never fetched.
+        """
+        if requirement.url:
+            log.warning(
+                f"[{self.plugin_id}] Skipping '{requirement}': it names a download "
+                "address, and only releases from PyPI are installed"
+            )
+            return []
+        name = canonicalize_name(requirement.name)
+        if name not in self._queued and not await self._install(client, requirement, name):
+            return []
+        return self._dependencies(name, requirement.extras)
+
+    async def _install(self, client: httpx.AsyncClient, requirement: Requirement, name: str) -> bool:
+        """Put ``requirement``'s package in .deps unless it is here already;
+        False when it could not be."""
+        if _package_already_available(name, self.deps_dir):
+            # What it depends on came with it.
+            self._queued[name] = {""}
+            return True
+        try:
+            wheel_url, wheel_name = await _find_best_wheel(client, requirement)
+            if not wheel_url:
+                log.warning(f"[{self.plugin_id}] No compatible wheel found for '{requirement}'")
+                return False
+            log.info(f"[{self.plugin_id}] Downloading {wheel_name}")
+            wheel_bytes = await _download_capped(client, wheel_url, label=f"wheel {wheel_name}")
+            # Wheels are zip files — extract into .deps/ off the loop
+            metadata = await asyncio.to_thread(_extract_wheel, wheel_bytes, self.deps_dir)
+        except (httpx.HTTPError, OSError, ValueError, zipfile.BadZipFile) as e:
+            log.warning(f"[{self.plugin_id}] Failed to install '{requirement}': {e}")
+            return False
+        self._queued[name] = set()
+        self._metadata[name] = metadata
+        log.info(f"[{self.plugin_id}] Installed {wheel_name} to .deps/")
+        return True
+
+    def _dependencies(self, name: str, extras: set[str]) -> list[Requirement]:
+        """What ``name`` depends on, for itself and the ``extras`` asked of
+        it, that has not been queued yet."""
+        new = ({""} | plugin_requirements.canonical_extras(extras)) - self._queued[name]
+        if not new:
+            return []
+        self._queued[name] |= new
+        metadata = self._metadata_of(name)
+        if metadata is None:
+            self._unreadable(name, new - {""})
+            return []
+        return self._requirements(name, metadata, new)
+
+    def _requirements(self, name: str, metadata: Message, wanted: set[str]) -> list[Requirement]:
+        """The requirements in ``name``'s ``metadata`` that apply here for
+        ``wanted``: "" for the package's own, and each extra asked of it."""
+        requires = metadata.get_all("Requires-Dist") or []
+        provides = metadata.get_all("Provides-Extra") or []
+        extras = sorted(wanted - {""})
+        # pip reads a package's own dependencies and its extras' apart.
+        reads = ([()] if "" in wanted else []) + ([extras] if extras else [])
+        found = []
+        for asked in reads:
+            found += self._read(name, plugin_requirements.dependencies(requires, provides, asked))
+        return found
+
+    def _unreadable(self, name: str, extras: set[str]) -> None:
+        """Say that what ``extras`` of ``name`` need is not installed, when
+        the copy here has no METADATA to read it from."""
+        if extras:
+            log.warning(
+                f"[{self.plugin_id}] What '{name}[{','.join(sorted(extras))}]' needs is not "
+                f"installed: the copy of '{name}' here has no METADATA to read it from"
+            )
+
+    def _metadata_of(self, name: str) -> Message | None:
+        """``name``'s METADATA: the wheel's this run installed, else the
+        copy's in .deps."""
+        if name not in self._metadata:
+            self._metadata[name] = _installed_metadata(name, self.deps_dir)
+        return self._metadata[name]
+
+    def _read(self, name: str, found: plugin_requirements.Dependencies) -> list[Requirement]:
+        """The requirements ``found`` applies here, with a log line for what
+        it passed over."""
+        for text in found.invalid:
+            log.warning(f"[{self.plugin_id}] Skipping '{text}', which '{name}' needs: not a valid requirement")
+        for extra in found.unknown_extras:
+            log.warning(f"[{self.plugin_id}] '{name}' does not provide the extra '{extra}'")
+        return found.requirements
+
+
+def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> Message | None:
+    """Extract a wheel into .deps/ and return its METADATA (sync; run via
+    to_thread)."""
     with zipfile.ZipFile(BytesIO(wheel_bytes)) as whl:
         _check_zip_bomb(whl, label="Wheel")
         for name in whl.namelist():
@@ -198,30 +282,47 @@ def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> list[str]:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(whl.read(name))
 
-        # Read transitive dependencies from METADATA
-        return _read_wheel_deps(whl)
+        return _wheel_metadata(whl)
 
 
-def _requirement_to_fetch(req: str, plugin_id: str) -> Requirement | None:
-    """The requirement ``req`` declares, or None (with a log line) when there
-    is nothing to fetch from PyPI for it here.
+def _wheel_metadata(whl: zipfile.ZipFile) -> Message | None:
+    """The wheel's own METADATA, or None when it has none.
+
+    Its own is the one in the ``.dist-info`` folder at the wheel's top; a
+    package may carry others inside it, for what it vendors.
+    """
+    for name in whl.namelist():
+        folder, _, file = name.partition("/")
+        if folder.endswith(".dist-info") and file == "METADATA":
+            try:
+                return email.message_from_string(whl.read(name).decode("utf-8", errors="replace"))
+            except (KeyError, OSError):
+                return None
+    return None
+
+
+def _installed_metadata(name: str, deps_dir: Path) -> Message | None:
+    """The METADATA of the copy of ``name`` in ``deps_dir``, or None when
+    there is none there."""
+    found = next(importlib.metadata.distributions(name=name, path=[str(deps_dir)]), None)
+    if found is None:
+        return None
+    text = found.read_text("METADATA")
+    return None if text is None else email.message_from_string(text)
+
+
+def _plugin_requirement(req: str, plugin_id: str) -> Requirement | None:
+    """The requirement a plugin's ``req`` declares, or None (with a log line)
+    when there is nothing to install for it here.
 
     A string pip would refuse is skipped rather than aborting the rest, as a
-    failed download is. A direct reference (``name @ url``, which a wheel's
-    METADATA may carry; the gate refuses it from a plugin) is never fetched.
-    A requirement whose marker rules out this machine installs nothing, as
-    pip ignores it.
+    failed download is. A requirement whose marker rules out this machine
+    installs nothing, as pip ignores it.
     """
     try:
         requirement = plugin_requirements.parse(req)
     except InvalidRequirement as e:
         log.warning(f"[{plugin_id}] Skipping '{req}': not a valid requirement ({e})")
-        return None
-    if requirement.url:
-        log.warning(
-            f"[{plugin_id}] Skipping '{req}': it names a download address, "
-            "and only releases from PyPI are installed"
-        )
         return None
     if not plugin_requirements.applies_here(requirement):
         log.info(f"[{plugin_id}] Skipping '{req}': its marker does not match this system")
@@ -449,41 +550,3 @@ def _platform_rank(plat_tags: str, platform_tags: list[str]) -> int | None:
     tags, or None when none of them fits this machine."""
     ranks = [platform_tags.index(p) for p in plat_tags.split(".") if p in platform_tags]
     return min(ranks, default=None)
-
-
-def _read_wheel_deps(whl: zipfile.ZipFile) -> list[str]:
-    """Read Requires-Dist entries from a wheel's METADATA file.
-
-    Only returns unconditional dependencies (no extras, no markers that
-    restrict to specific platforms we're not on).
-    """
-    for name in whl.namelist():
-        if name.endswith(".dist-info/METADATA"):
-            try:
-                metadata = whl.read(name).decode("utf-8", errors="replace")
-            except (KeyError, OSError):
-                continue
-
-            deps = []
-            for line in metadata.splitlines():
-                if not line.startswith("Requires-Dist:"):
-                    continue
-                value = line[len("Requires-Dist:"):].strip()
-                # Skip conditional dependencies (extras, env markers)
-                if "extra ==" in value:
-                    continue
-                # Strip markers after ';' — we take the base package
-                if ";" in value:
-                    # Only include if the marker is not platform-restrictive
-                    # or applies to our platform. Simplified: skip complex markers.
-                    marker = value.split(";", 1)[1].strip()
-                    # Accept os_name == 'nt' on Windows, 'posix' on Linux
-                    current_os = "nt" if sys.platform == "win32" else "posix"
-                    if "os_name" in marker and f'"{current_os}"' not in marker and f"'{current_os}'" not in marker:
-                        continue
-                    if "sys_platform" in marker and f'"{sys.platform}"' not in marker and f"'{sys.platform}'" not in marker:
-                        continue
-                    value = value.split(";", 1)[0].strip()
-                deps.append(value)
-            return deps
-    return []
