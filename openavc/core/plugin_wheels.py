@@ -35,7 +35,7 @@ from pathlib import Path
 
 import httpx
 from packaging import tags as packaging_tags
-from packaging.requirements import InvalidRequirement, Requirement
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
@@ -315,16 +315,18 @@ def _plugin_requirement(req: str, plugin_id: str) -> Requirement | None:
     """The requirement a plugin's ``req`` declares, or None (with a log line)
     when there is nothing to install for it here.
 
-    A string pip would refuse is skipped rather than aborting the rest, as a
-    failed download is. A requirement whose marker rules out this machine
-    installs nothing, as pip ignores it.
+    A string pip would refuse (one that is not a requirement, or whose marker
+    cannot be evaluated) is skipped rather than aborting the rest, as a failed
+    download is. A requirement whose marker rules out this machine installs
+    nothing, as pip ignores it.
     """
     try:
         requirement = plugin_requirements.parse(req)
-    except InvalidRequirement as e:
+        applies = plugin_requirements.applies_here(requirement)
+    except plugin_requirements.UNREADABLE as e:
         log.warning(f"[{plugin_id}] Skipping '{req}': not a valid requirement ({e})")
         return None
-    if not plugin_requirements.applies_here(requirement):
+    if not applies:
         log.info(f"[{plugin_id}] Skipping '{req}': its marker does not match this system")
         return None
     return requirement

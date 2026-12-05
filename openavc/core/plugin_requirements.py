@@ -29,10 +29,18 @@ from collections.abc import Collection, Iterable
 from functools import lru_cache
 from typing import NamedTuple
 
+from packaging.markers import UndefinedComparison
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
+
+
+#: What reading a requirement raises when pip could not read it either: a
+#: string that is not a requirement (``parse``), or a marker that cannot be
+#: evaluated, such as ``python_version ~= "x"`` (``applies_here``). Both are
+#: ``ValueError``s.
+UNREADABLE = (InvalidRequirement, UndefinedComparison)
 
 
 def parse(text: str) -> Requirement:
@@ -45,8 +53,12 @@ def parse(text: str) -> Requirement:
 
 
 def applies_here(requirement: Requirement) -> bool:
-    """False when the requirement's environment marker rules out this machine."""
-    return requirement.marker is None or requirement.marker.evaluate()
+    """False when the requirement's environment marker rules out this machine.
+
+    Raises ``packaging.markers.UndefinedComparison`` for a marker that cannot
+    be evaluated.
+    """
+    return _holds_for_any(requirement, [{"extra": ""}])
 
 
 class Dependencies(NamedTuple):
@@ -54,7 +66,8 @@ class Dependencies(NamedTuple):
 
     #: The requirements that apply here, for the extras asked.
     requirements: list[Requirement]
-    #: Requires-Dist values that are not requirements.
+    #: Requires-Dist values that are not requirements, or whose marker
+    #: cannot be evaluated.
     invalid: list[str]
     #: Extras asked for that the package does not provide.
     unknown_extras: list[str]
@@ -81,10 +94,11 @@ def dependencies(
     for text in requires_dist:
         try:
             requirement = parse(text.strip())
-        except InvalidRequirement:
+            holds = _holds_for_any(requirement, contexts)
+        except UNREADABLE:
             found.invalid.append(text)
             continue
-        if _holds_for_any(requirement, contexts):
+        if holds:
             found.requirements.append(requirement)
     return found
 

@@ -337,6 +337,29 @@ async def test_an_invalid_dependency_is_skipped_and_the_rest_install(tmp_path):
     assert installed == {"acme-widget": "1.0", "acme-gadget": "1.0"}
 
 
+#: A marker that reads as one but cannot be evaluated: ``~=`` compares
+#: versions, and "x" is not one.
+UNEVALUABLE = 'python_version ~= "x"'
+
+
+async def test_a_requirement_whose_marker_cannot_be_evaluated_is_skipped(tmp_path):
+    pypi = _FakePyPI({"acme-widget": ["1.0"], "acme-gizmo": ["1.0"]})
+    installed = await _frozen_install(
+        [f"acme-gizmo; {UNEVALUABLE}", "acme-widget"], pypi, tmp_path / ".deps"
+    )
+    assert installed == {"acme-widget": "1.0"}
+
+
+async def test_a_dependency_whose_marker_cannot_be_evaluated_is_skipped(tmp_path):
+    pypi = _FakePyPI({
+        "acme-widget": [{"version": "1.0", "requires": (f"acme-gizmo; {UNEVALUABLE}", "acme-gadget")}],
+        "acme-gadget": ["1.0"],
+        "acme-gizmo": ["1.0"],
+    })
+    installed = await _frozen_install(["acme-widget"], pypi, tmp_path / ".deps")
+    assert installed == {"acme-widget": "1.0", "acme-gadget": "1.0"}
+
+
 async def test_an_extra_of_a_package_installed_earlier_brings_its_dependencies(tmp_path):
     """The plugins share one .deps folder: a package another plugin installed
     is not fetched again, but an extra asked of it now still installs what
