@@ -152,7 +152,14 @@ async def test_an_unused_macro_has_none(engine) -> None:
 ])
 async def test_a_body_that_is_no_projects_macros_or_ui_is_refused(engine, body) -> None:
     reply = await _post("lights_on", body)
-    assert reply.status_code in (400, 422), reply.text
+    assert reply.status_code == 422, reply.text
+
+
+async def test_a_request_with_no_body_reads_the_saved_project(engine) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as http:
+        reply = await http.post("/api/macros/lights_on/references")
+    assert _messages(reply)[0] == 'Macro "Start Meeting": 1 step(s)'
 
 
 async def test_without_a_project_there_is_nothing_to_ask(engine) -> None:

@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from openavc.cloud.address import DEFAULT_CLOUD_API_URL
-from openavc.core.project_loader import PanelPin
+from openavc.core.project_loader import MacroConfig, PanelPin, UIConfig
 from openavc.drivers.ir_code import IR_REPEAT_MAX, IR_REPEAT_MIN
 from openavc.utils.paths import is_safe_script_filename
 
@@ -97,6 +97,18 @@ class ActionInvokeRequest(BaseModel):
 
     params: dict[str, Any] = {}
     files: dict[str, str] = Field(default_factory=dict, max_length=16)
+
+
+class HeldMacrosRequest(BaseModel):
+    """The macros and UI an editor holds unsaved, each read as the project file
+    reads it. A part left out is the saved project's."""
+
+    macros: list[MacroConfig] = Field(default_factory=list)
+    ui: UIConfig = Field(default_factory=UIConfig)
+
+    def held_parts(self) -> dict[str, Any]:
+        """The parts posted, to put in place of the saved project's."""
+        return {name: getattr(self, name) for name in self.model_fields_set}
 
 
 class StateSetRequest(BaseModel):

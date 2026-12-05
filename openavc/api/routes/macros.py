@@ -4,9 +4,9 @@ from typing import Any
 
 from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, Body, HTTPException
-from pydantic import TypeAdapter, ValidationError
 
 from openavc.api._engine import _get_engine, _rate_limit_test
+from openavc.api.models import HeldMacrosRequest
 from openavc.api.errors import api_error as _api_error
 from openavc.core.command_params import (
     file_command_check,
@@ -17,7 +17,6 @@ from openavc.core.command_params import (
 )
 from openavc.core.macro_references import find_macro_uses
 from openavc.core.macro_validation import TriggerIds, macro_issues, trigger_holders
-from openavc.core.project_loader import MacroConfig, ProjectConfig, UIConfig
 from openavc.ui.overrides import override_notes
 
 router = APIRouter(route_class=ProgrammerRoute)
@@ -182,7 +181,9 @@ def _has_id(entry: Any) -> bool:
 
 
 @router.post("/macros/{macro_id}/references")
-async def macro_references(macro_id: str, body: Any = Body(default=None)) -> dict[str, Any]:
+async def macro_references(
+    macro_id: str, held: HeldMacrosRequest = Body(default_factory=HeldMacrosRequest),
+) -> dict[str, Any]:
     """What still names this macro: what deleting it would leave running nothing.
 
     Post ``{"macros": [...], "ui": {...}}``, the macros and UI the editor holds,
@@ -195,33 +196,14 @@ async def macro_references(macro_id: str, body: Any = Body(default=None)) -> dic
     page whose own code names it (``slots`` ``["custom_file"]``), then each
     script whose text names it (``script_id``, ``file``). The AI's
     ``check_references`` reports the same findings. Nothing is changed. A
-    body that is no project's macros or UI is refused (400, 422).
+    body that is no project's macros or UI is refused (422).
     """
     engine = _get_engine()
     if not engine.project:
         raise _api_error(404, "No project loaded")
-    held = _held_project(engine.project, body)
-    uses = find_macro_uses(held, macro_id, engine.project_path.parent)
+    project = engine.project.model_copy(update=held.held_parts())
+    uses = find_macro_uses(project, macro_id, engine.project_path.parent)
     return {"references": [{"kind": ref.kind, **ref.where, "message": ref.message} for ref in uses]}
-
-
-_HELD_SHAPE = 'Expected {"macros": [...], "ui": {"pages": [...], "master_elements": [...]}}'
-_HELD_PARTS = {"macros": TypeAdapter(list[MacroConfig]), "ui": TypeAdapter(UIConfig)}
-
-
-def _held_project(saved: ProjectConfig, body: Any) -> ProjectConfig:
-    """The saved project with the macros and UI a body posts in place of its
-    own, each read as the project file reads it; a 400 or 422 for a body that
-    is no project's."""
-    if body is None:
-        return saved
-    if not isinstance(body, dict):
-        raise _api_error(400, _HELD_SHAPE)
-    try:
-        held = {part: _HELD_PARTS[part].validate_python(body[part]) for part in _HELD_PARTS if part in body}
-    except ValidationError as e:
-        raise _api_error(422, f"Not a project's macros and UI: {e.errors()[0]['msg']}")
-    return saved.model_copy(update=held)
 
 
 # --- Triggers ---

@@ -14,6 +14,11 @@ import { parseApiError } from "../api/errors";
 import type { MacroConfig } from "../api/types";
 import { showError, showInfo } from "../store/toastStore";
 
+/** What a macro is called in a sentence: its name, else its id. */
+function macroName(macros: MacroConfig[], id: string): string {
+  return macros.find((m) => m.id === id)?.name || id;
+}
+
 export function MacroView() {
   const update = useProjectStore((s) => s.update);
   const updateWithUndo = useProjectStore((s) => s.updateWithUndo);
@@ -167,7 +172,7 @@ export function MacroView() {
       {confirmDeleteId && (
         <MacroDeleteDialog
           macroId={confirmDeleteId}
-          macroName={macros.find((m) => m.id === confirmDeleteId)?.name || confirmDeleteId}
+          macroName={macroName(macros, confirmDeleteId)}
           onConfirm={() => doDelete(confirmDeleteId)}
           onCancel={() => setConfirmDeleteId(null)}
         />
