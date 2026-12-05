@@ -16,6 +16,10 @@ model's ``BLANK_FROM``, read by ``blank_drawn``; a style value whose 0 is blank
 repeat timings) in ``UIElement.KEY_DEFAULTS``; a fixed choice's words, and what a word this release does
 not know reads as, as ``OneOf``, read by ``reads_as`` (the word is kept as
 written: a later release's project loads here).
+A macro step's field takes its default and bound from the step it is on, so
+those are in ``macro_validation.STEP_FIELDS`` (a fixed choice's words are its
+``OneOf`` here), and Validate reports a value outside them where the save
+refuses none.
 ``python -m openavc.core.project_values_gen`` renders them into one
 table for the Builder (``web/programmer/src/api/projectValues.gen.ts``) and the
 panel (``web/panel/modules/project_values.gen.js``), which draws the Builder's
@@ -49,6 +53,7 @@ class _ForwardCompatModel(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 from openavc.utils.logger import get_logger
+from openavc.cloud.protocol import vocabulary
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
 from openavc.drivers.registry import get_driver_class, plugin_carrying
@@ -185,6 +190,10 @@ def reads_as(model: type[BaseModel], field: str, word: Any) -> str | None:
 
 
 _OVERLAP_WORDS = ("skip", "queue", "allow")
+
+# An Ask for Help step's urgency goes out as its alert's severity, so its words
+# are the ones an alert carries (the cloud wire contract's).
+_ALERT_SEVERITIES = vocabulary("alert_severities")
 
 # A blank another setting decides is declared in its model's ``BLANK_FROM``:
 # field -> (that setting, its value -> what this field draws), with a third
@@ -396,6 +405,15 @@ class MacroStep(_ForwardCompatModel):
     # stop_on_error handling; "continue" proceeds silently
     timeout: float | None = None
     on_timeout: Annotated[str | None, OneOf(("fail", "continue"), otherwise="fail")] = None
+
+    # help.request step fields: what to say, how urgent it is, and how often
+    # the step may send. Their defaults and bounds are the step's, in
+    # macro_validation.STEP_FIELDS, and Validate reports a value outside them.
+    # Any value loads, as when these rode undeclared: the step reads one it
+    # cannot use as the field's default.
+    message: Any = None
+    severity: Annotated[Any, OneOf(_ALERT_SEVERITIES, otherwise="warning")] = None
+    cooldown: Any = None
 
     # Step-level guard: skip this step if condition is true
     skip_if: StepCondition | None = None

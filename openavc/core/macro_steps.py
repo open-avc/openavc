@@ -510,7 +510,8 @@ class MacroSteps:
         message = resolve_in_text(
             step.get("message", ""), state=self.state, trigger_ctx=run.context,
         )
-        severity = str(step.get("severity") or "warning")
+        # An urgency an alert does not carry is sent as the step's default.
+        severity = reads_as(MacroStep, "severity", step.get("severity"))
         cooldown = step.get("cooldown")
         if self._help is None:
             log.warning(

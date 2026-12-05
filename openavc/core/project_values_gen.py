@@ -191,9 +191,11 @@ def _unreadable_blank(model: type[BaseModel], field: str) -> UnreadableBoundErro
 
 
 def _is_text(annotation: Any) -> bool:
-    """Text, text that may be blank (a fixed choice with no default), or a
-    list of words (a fixed choice each entry makes)."""
-    return annotation in (str, str | None, list[str], list[str] | None)
+    """Text, text that may be blank (a fixed choice with no default), a list
+    of words (a fixed choice each entry makes), or any value (a fixed choice
+    that keeps whatever a project held, a help request's urgency): no number,
+    so no ``integer``."""
+    return annotation is Any or annotation in (str, str | None, list[str], list[str] | None)
 
 
 def _entry(model: type[BaseModel], field: str, info: FieldInfo, settings: bool) -> dict[str, Any] | None:

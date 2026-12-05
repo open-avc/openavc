@@ -107,6 +107,7 @@ def _rewrites(notes: MigrationNotes) -> int:
 _SAID: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
     (MacroConfig, "overlap"): ("Overlap", "it works as Allow"),
     (MacroStep, "on_timeout"): ("On timeout", "a timeout fails the macro"),
+    (MacroStep, "severity"): ("Urgency", "it is sent as Needs attention"),
     (TriggerConfig, "type"): ("Trigger type", "the trigger never fires"),
     (TriggerConfig, "overlap"): ("Overlap", "it works as Skip"),
     (UIPage, "page_type"): ("Page type", "it is drawn as a Page"),
@@ -194,6 +195,7 @@ class _Words:
         for number, step in enumerate(_dicts(macro.get("steps")), start=1):
             for each in _steps_within(step):
                 self.check((MacroStep, "on_timeout"), each, f"{self.location} > step {number}")
+                self.check((MacroStep, "severity"), each, f"{self.location} > step {number}")
         for trigger in _dicts(macro.get("triggers")):
             where = f"{self.location} > {trigger.get('id', '')}"
             self.check((TriggerConfig, "type"), trigger, where)

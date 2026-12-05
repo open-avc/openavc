@@ -39,6 +39,16 @@ a file from somewhere else still opens, and the lint says which to fix.
 And it is THE rule for whether the scheduler can run a schedule's cron
 (``cron_fault``, which asks croniter as the trigger engine reads it). The IDE's
 ``isValidCron`` is held to it by the corpus in ``tests/fixtures/cron_cases.json``.
+
+And THE table of what each built-in step takes (``STEP_FIELDS``): each field,
+what it holds, whether the step needs it, its default and its bound. The
+steps this module accepts and the fields it says are missing are read from
+it, a text, a time in seconds and a fixed choice are checked against it, a
+step reads its defaults from it (``help_requests``), and ``MacroStep``
+declares every field it names. A fixed choice's words are the model's
+(``OneOf``), read here. The model takes any value in a step field the save
+did not check before, so a project holding one still loads, and the lint
+says what to fix.
 """
 
 from __future__ import annotations
@@ -99,41 +109,109 @@ FileCommand = Callable[[Mapping[str, Any]], "str | None"]
 OverrideNote = Callable[[str], "str | None"]
 
 
-BUILTIN_STEP_ACTIONS = frozenset((
-    "device.command", "group.command", "delay", "state.set",
-    "macro", "event.emit", "conditional", "wait_until", "ui.navigate",
-    "ui.subpage", "help.request", "help.clear",
-))
-STEP_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
-    "device.command": ("device", "command"),
-    "group.command": ("group", "command"),
-    "delay": ("seconds",),
-    "state.set": ("key",),
-    "macro": ("macro",),
-    "event.emit": ("event",),
-    "conditional": ("condition",),
-    # wait_until: condition is required; timeout must be present in the step
-    # (null is allowed to mean "never time out") so we enforce it below rather
-    # than as a plain non-empty required field.
-    "wait_until": ("condition",),
-    # ui.navigate: 'page' is a page id, or the overlay-stack controls
-    # '$back' / '$dismiss' (all non-empty strings, so the required-field
-    # check below matches the runtime's "page is required" rule).
-    "ui.navigate": ("page",),
-    # ui.subpage: which Sub-page Container to switch, and the sub-page to
-    # show in it. Neither alone does anything.
-    "ui.subpage": ("container", "page"),
-    # help.request: every field is optional. A bare step is the common case --
-    # a panel button whose whole meaning is "someone in this room needs a
-    # person" -- and requiring a message would make the simplest wiring the
-    # fussiest one.
-    # help.clear: no fields. It puts the help state back to idle.
+#: What a step field holds: a value checked on its own (``text``, ``seconds``,
+#: ``word``), what it names, or a value of its own shape.
+StepKind = Literal[
+    "text", "seconds", "word",
+    "device", "group", "command", "key", "macro", "event", "page", "container",
+    "params", "value", "payload", "condition", "steps",
+]
+
+
+@dataclass(frozen=True)
+class StepField:
+    """One field a built-in step takes, as the step runs it.
+
+    ``kind`` is what it holds. Three are checked here, a value at a time:
+    ``text``, a sentence; ``seconds``, a number of seconds, finite and
+    ``SECONDS_MIN`` or more; ``word``, one of ``choices``, the words the
+    model's ``OneOf`` declares. The rest say what the field names or holds
+    (``device``, ``group``, ``command``, ``key``, ``macro``, ``event``,
+    ``page``, ``container``; ``params``, ``value``, ``payload``,
+    ``condition``, ``steps``), each checked where its meaning is.
+
+    ``required``: the step does nothing without it, so a blank is missing.
+    ``nullable``: null is a value the step reads (a wait's timeout: never).
+    ``default``: what the step does with it left blank. ``most``: the most
+    characters of a text the step sends.
+    """
+
+    name: str
+    kind: StepKind
+    required: bool = False
+    nullable: bool = False
+    default: Any = None
+    most: int | None = None
+    choices: tuple[str, ...] = ()
+
+
+def _word(name: str, **rest: Any) -> StepField:
+    """A fixed-choice field: its words and its default read from the model's
+    ``OneOf``, where a word this release does not know reads as the default."""
+    rule = choice_rule(MacroStep, name)
+    return StepField(name, "word", choices=rule.words, default=rule.otherwise, **rest)
+
+
+_COMMAND = StepField("command", "command", required=True)
+_PARAMS = StepField("params", "params")
+
+#: THE fields each built-in step takes. The steps the validator accepts and
+#: the fields it says are missing are read from it, ``MacroStep`` declares
+#: every field it names (``tests/test_macro_step_fields.py``), and a step
+#: reads its defaults and bounds from it.
+STEP_FIELDS: dict[str, tuple[StepField, ...]] = {
+    "device.command": (StepField("device", "device", required=True), _COMMAND, _PARAMS),
+    "group.command": (StepField("group", "group", required=True), _COMMAND, _PARAMS),
+    "delay": (StepField("seconds", "seconds", required=True),),
+    "state.set": (StepField("key", "key", required=True), StepField("value", "value")),
+    "macro": (StepField("macro", "macro", required=True),),
+    "event.emit": (StepField("event", "event", required=True), StepField("payload", "payload")),
+    "conditional": (
+        StepField("condition", "condition", required=True),
+        StepField("then_steps", "steps"),
+        StepField("else_steps", "steps"),
+    ),
+    # The timeout must be written, as a number of seconds or as null for a
+    # wait that never times out; its own check below says when it is not.
+    "wait_until": (
+        StepField("condition", "condition", required=True),
+        StepField("timeout", "seconds", nullable=True),
+        _word("on_timeout"),
+    ),
+    # A page id, or the overlay-stack moves '$back' and '$dismiss'.
+    "ui.navigate": (StepField("page", "page", required=True),),
+    # Which Sub-page Container to switch, and the sub-page to show in it.
+    # Neither alone does anything.
+    "ui.subpage": (StepField("container", "container", required=True), StepField("page", "page", required=True)),
+    # Every field is optional. A bare step is the common case -- a panel
+    # button whose whole meaning is "someone in this room needs a person" --
+    # and requiring a message would make the simplest wiring the fussiest one.
+    "help.request": (
+        StepField("message", "text", default="Someone asked for help", most=500),
+        _word("severity"),
+        StepField("cooldown", "seconds", default=300),
+    ),
+    # No fields: it puts the help state back to idle.
+    "help.clear": (),
 }
+
+BUILTIN_STEP_ACTIONS = frozenset(STEP_FIELDS)
+STEP_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    action: required
+    for action, fields in STEP_FIELDS.items()
+    if (required := tuple(field.name for field in fields if field.required))
+}
+
+
+def step_field(action: str, name: str) -> StepField:
+    """``action``'s field ``name`` (a KeyError for one it does not take)."""
+    return {field.name: field for field in STEP_FIELDS[action]}[name]
+
+
 # The words the schema declares (project_loader.OneOf); it takes any other and
 # keeps it as written, so these say which ones run.
 VALID_TRIGGER_TYPES = frozenset(choice_rule(TriggerConfig, "type").words)
 VALID_OVERLAP_MODES = frozenset(choice_rule(TriggerConfig, "overlap").words)
-_ON_TIMEOUT_WORDS = choice_rule(MacroStep, "on_timeout").words
 
 
 #: What the lint's caller hands in to name a parameter the way the step's form
@@ -215,14 +293,6 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
 
     found.extend(_refused_step_findings(step, path, lookups.override_note))
 
-    if action == "delay":
-        seconds = step.get("seconds")
-        if seconds is not None and not _is_seconds(seconds):
-            found.append(_finding(
-                path, "delay 'seconds' must be a non-negative number",
-                action=action,
-            ))
-
     if action == "conditional":
         found.extend(_condition_findings(step.get("condition"), CONDITIONAL, path, action))
         # Recursively validate then/else steps
@@ -242,22 +312,53 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
                 "wait_until requires 'timeout' (number of seconds, or null for no timeout)",
                 action=action, missing="timeout",
             ))
-        else:
-            tmo = step.get("timeout")
-            if tmo is not None and not _is_seconds(tmo):
-                found.append(_finding(
-                    path, "wait_until 'timeout' must be a non-negative number or null",
-                    action=action,
-                ))
-        on_timeout = step.get("on_timeout")
-        if on_timeout is not None and on_timeout not in _ON_TIMEOUT_WORDS:
-            found.append(_finding(
-                path, "wait_until 'on_timeout' must be 'fail' or 'continue'",
-                action=action,
-            ))
 
+    found.extend(_value_findings(step, path, action))
     found.extend(_condition_findings(step.get("skip_if"), SKIP_IF, path, action))
     return found
+
+
+@dataclass(frozen=True)
+class _Checked:
+    """A kind of field whose value is checked on its own: whether a value
+    holds it, and the words for what it must be."""
+
+    holds: Callable[[StepField, Any], bool]
+    words: Callable[[StepField], str]
+
+
+def _either(words: Sequence[str]) -> str:
+    """``'a', 'b' or 'c'``."""
+    quoted = [f"'{word}'" for word in words]
+    return ", ".join(quoted[:-1]) + f" or {quoted[-1]}" if len(quoted) > 1 else "".join(quoted)
+
+
+_CHECKED_KINDS: dict[StepKind, _Checked] = {
+    "text": _Checked(lambda _field, value: isinstance(value, str), lambda _field: "text"),
+    "seconds": _Checked(
+        lambda _field, value: _is_seconds(value),
+        lambda field: "a non-negative number" + (" or null" if field.nullable else ""),
+    ),
+    "word": _Checked(lambda field, value: value in field.choices, lambda field: _either(field.choices)),
+}
+
+
+def _value_findings(step: dict, path: str, action: str) -> list[dict[str, Any]]:
+    """Each value ``step`` holds in one of its action's fields (``STEP_FIELDS``)
+    that the step cannot use: text that is not text, a time that is no number
+    of seconds, a word that is not one of its choices. A blank (null) is no
+    value: a required field's is said above, and the step reads any other as
+    its default."""
+    return [
+        _finding(path, f"{action} '{field.name}' must be {checked.words(field)}", action=action)
+        for field in STEP_FIELDS.get(action, ())
+        if (checked := _CHECKED_KINDS.get(field.kind)) and not _holds(checked, field, step.get(field.name))
+    ]
+
+
+def _holds(checked: _Checked, field: StepField, value: Any) -> bool:
+    """A blank holds every field: it is not a value."""
+    return value is None or checked.holds(field, value)
 
 
 def _condition_findings(

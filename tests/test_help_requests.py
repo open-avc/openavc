@@ -278,6 +278,80 @@ async def test_a_zero_cooldown_always_sends(engine, help_requests):
     assert len(engine.cloud_agent.sent) == 2
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("held", ["abc", [1], {"seconds": 5}], ids=repr)
+async def test_a_cooldown_that_is_no_number_sends_and_then_waits_the_default(engine, help_requests, held):
+    """A cooldown written as no number once failed the step on every run.
+    It is read as the step's default, which Validate says to fix."""
+    first = await help_requests.raise_request(message="first", cooldown=held)
+    second = await help_requests.raise_request(message="second", cooldown=held)
+
+    assert first["raised"] is True
+    assert second["raised"] is False
+    assert "300 seconds" in second["message"]
+    assert len(engine.cloud_agent.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_cooldown_written_as_a_number_in_text_runs_as_that_number(engine, help_requests):
+    """As it always has: Validate asks for a number, and the step still reads it."""
+    await help_requests.raise_request(message="first", cooldown="60")
+    second = await help_requests.raise_request(message="second", cooldown="60")
+
+    assert "60 seconds" in second["message"]
+
+
+async def _ask_with(engine, help_requests, **fields) -> list[dict]:
+    """Run a macro whose one step asks for help with ``fields``; the local
+    events it raised."""
+    seen: list[dict] = []
+
+    async def handler(_event, payload):
+        seen.append(payload)
+
+    engine.events.on("help.requested", handler)
+    macros = _macro_engine(engine, help_requests)
+    macros.load_macros([{"id": "ask", "name": "Ask", "steps": [{"action": "help.request", **fields}]}])
+    assert await macros.execute("ask") == "completed"
+    await asyncio.sleep(0)
+    return seen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("word", ["nonsense", "", 5, None], ids=repr)
+async def test_an_urgency_an_alert_does_not_carry_is_sent_as_needs_attention(engine, help_requests, word):
+    """The cloud read such a word as a warning; the room's own event now says
+    the same as the alert does."""
+    seen = await _ask_with(engine, help_requests, message="x", severity=word)
+
+    _, payload = engine.cloud_agent.sent[0]
+    assert payload["severity"] == "warning"
+    assert seen[0]["severity"] == "warning"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("word", ["info", "error", "critical"])
+async def test_an_urgency_an_alert_carries_is_sent_as_written(engine, help_requests, word):
+    await _ask_with(engine, help_requests, message="x", severity=word)
+
+    _, payload = engine.cloud_agent.sent[0]
+    assert payload["severity"] == word
+
+
+@pytest.mark.asyncio
+async def test_a_step_with_a_cooldown_of_no_number_runs_to_its_end(engine, help_requests):
+    macros = _macro_engine(engine, help_requests)
+    macros.load_macros([{"id": "ask", "name": "Ask", "steps": [
+        {"action": "help.request", "message": "x", "severity": "loud", "cooldown": "abc"},
+        {"action": "state.set", "key": "var.after", "value": True},
+    ]}])
+
+    assert await macros.execute("ask") == "completed"
+    assert engine.state.get("var.after") is True
+    _, payload = engine.cloud_agent.sent[0]
+    assert payload["severity"] == "warning"
+
+
 # --- The answer coming back -------------------------------------------------
 
 

@@ -22,7 +22,9 @@ from __future__ import annotations
 import copy
 import json
 import typing
-from typing import Literal
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal
 from unittest.mock import AsyncMock
 
 import httpx
@@ -60,6 +62,7 @@ CHOICES = {
     (TriggerConfig, "overlap"): "skip",
     (MacroConfig, "overlap"): "allow",
     (MacroStep, "on_timeout"): "fail",
+    (MacroStep, "severity"): "warning",
     (Layout, "orientation"): None,
     (PageBackground, "image_size"): "cover",
     (UIPage, "page_type"): "page",
@@ -88,7 +91,8 @@ def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
         "macros": [{
             "id": "warmup", "name": "Warm Up", "overlap": word,
             "steps": [{"action": "wait_until", "condition": {"key": "var.ready"},
-                       "timeout": 5, "on_timeout": word}],
+                       "timeout": 5, "on_timeout": word},
+                      {"action": "help.request", "severity": word}],
             "triggers": [
                 {"id": "t1", "type": word},
                 {"id": "t2", "type": "startup", "overlap": word},
@@ -221,6 +225,8 @@ def test_the_load_says_what_each_word_it_does_not_know_does_here():
          f"Overlap {w} is not one this version of OpenAVC knows, so it works as Allow."),
         (FOUND, "Macros > Warm Up > step 1",
          f"On timeout {w} is not one this version of OpenAVC knows, so a timeout fails the macro."),
+        (FOUND, "Macros > Warm Up > step 2",
+         f"Urgency {w} is not one this version of OpenAVC knows, so it is sent as Needs attention."),
         (FOUND, "Macros > Warm Up > t1",
          f"Trigger type {w} is not one this version of OpenAVC knows, so the trigger never fires."),
         (FOUND, "Macros > Warm Up > t2",
@@ -258,16 +264,7 @@ def test_each_permission_a_page_is_given_that_this_release_does_not_know_is_said
 
 
 def test_a_project_with_only_words_this_release_knows_says_nothing():
-    data = _project(word="queue")
-    data["macros"][0]["steps"][0]["on_timeout"] = "continue"
-    data["macros"][0]["triggers"][0]["type"] = "startup"
-    data["ui"]["pages"][0]["page_type"] = "page"
-    data["ui"]["pages"][0]["render_mode"] = "elements"
-    data["ui"]["pages"][0]["background"]["image_size"] = "contain"
-    data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
-    data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
-    data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
-    _known_permissions(data)
+    data = _plain()
     data["driver_dependencies"][0]["source"] = "community"
     data["plugin_dependencies"][0]["source"] = "community"
     assert _said(data) == []
@@ -536,6 +533,7 @@ async def _edit_rig(tmp_path, monkeypatch, project: dict):
 def _plain() -> dict:
     data = _project(word="queue")
     data["macros"][0]["steps"][0]["on_timeout"] = "continue"
+    data["macros"][0]["steps"][1]["severity"] = "critical"
     data["macros"][0]["triggers"][0]["type"] = "startup"
     data["ui"]["pages"][0]["page_type"] = "page"
     data["ui"]["pages"][0]["render_mode"] = "elements"
@@ -606,22 +604,45 @@ async def test_an_import_takes_a_word_this_release_does_not_know_and_says_so(tmp
     assert any("Trigger type" in n["message"] for n in notes)
 
 
+@dataclass(frozen=True)
+class _NewWord:
+    """An edit giving the field ``field`` of what ``holder`` finds in a
+    project the word ``word``; ``kept`` is what the field holds after the
+    refusal."""
+
+    holder: Callable[[Any], Any]
+    field: str
+    word: str
+    kept: str
+    refusal: str
+
+
+_NEW_WORDS = {
+    "background size": _NewWord(
+        lambda project: project.ui.pages[0].background, "image_size", "tile", "contain",
+        "Background picture size 'tile' is not one this version of OpenAVC knows. Use: cover, contain, stretch",
+    ),
+    "help urgency": _NewWord(
+        lambda project: project.macros[0].steps[1], "severity", "loud", "critical",
+        "Urgency 'loud' is not one this version of OpenAVC knows. Use: info, warning, error, critical",
+    ),
+}
+
+
 @pytest.mark.asyncio
-async def test_an_edit_that_adds_a_word_this_release_does_not_know_is_refused(tmp_path, monkeypatch):
+@pytest.mark.parametrize("case", list(_NEW_WORDS.values()), ids=list(_NEW_WORDS))
+async def test_an_edit_that_adds_a_word_this_release_does_not_know_is_refused(tmp_path, monkeypatch, case):
     from openavc.cloud.tools import apply_tool_edit
 
     engine, _ = await _edit_rig(tmp_path, monkeypatch, _plain())
 
     def mutate(project):
-        project.ui.pages[0].background.image_size = "tile"
+        setattr(case.holder(project), case.field, case.word)
 
     result = await apply_tool_edit(engine, mutate)
 
-    assert result == {"error": (
-        "Background picture size 'tile' is not one this version of OpenAVC knows. "
-        "Use: cover, contain, stretch"
-    )}
-    assert engine.project.ui.pages[0].background.image_size == "contain"
+    assert result == {"error": case.refusal}
+    assert getattr(case.holder(engine.project), case.field) == case.kept
 
 
 

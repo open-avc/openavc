@@ -100,6 +100,16 @@ export const PROJECT_VALUES = {
         "continue"
       ],
       "otherwise": "fail"
+    },
+    "severity": {
+      "default": null,
+      "words": [
+        "info",
+        "warning",
+        "error",
+        "critical"
+      ],
+      "otherwise": "warning"
     }
   },
   "MonitorConfig": {

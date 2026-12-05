@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.macro_text import skip_reason
+from openavc.core.macro_validation import step_field
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -71,15 +72,31 @@ ALL_KEYS = (
     KEY_ACKNOWLEDGED_AT, KEY_ACKNOWLEDGED_BY,
 )
 
-DEFAULT_COOLDOWN_SECONDS = 300
-DEFAULT_MESSAGE = "Someone asked for help"
-MAX_MESSAGE_LEN = 500
+# The step's defaults and the most of a message it sends, from the table of
+# what each step takes (macro_validation.STEP_FIELDS).
+_MESSAGE = step_field("help.request", "message")
+DEFAULT_COOLDOWN_SECONDS = step_field("help.request", "cooldown").default
+DEFAULT_MESSAGE = _MESSAGE.default
+MAX_MESSAGE_LEN = _MESSAGE.most
 
 # The event a local macro or script can listen for. Fires on every raise,
 # including one the cloud never receives, because the local half is what the
 # room can act on.
 EVENT_RAISED = "help.requested"
 EVENT_ACKNOWLEDGED = "help.acknowledged"
+
+
+def cooldown_window(cooldown: Any) -> float:
+    """The seconds a help request holds the next one back, as the step runs
+    its ``cooldown``: a blank, or a value that reads as no number (``"abc"``),
+    is the default; one below 0 is none. Validate reports any but a number
+    of seconds, 0 or more."""
+    if cooldown is None:
+        return DEFAULT_COOLDOWN_SECONDS
+    try:
+        return max(0.0, float(cooldown))
+    except (TypeError, ValueError):
+        return DEFAULT_COOLDOWN_SECONDS
 
 
 class HelpRequests:
@@ -111,16 +128,17 @@ class HelpRequests:
         self,
         message: str = "",
         severity: str = "warning",
-        cooldown: float | None = None,
+        cooldown: Any = None,
     ) -> dict[str, Any]:
         """Ask for help. Returns what happened: ``raised``, and for a request
         the cooldown held back the reason (``macro_text.skip_reason``'s
         ``code`` and ``message``), which the step announces as skipped.
 
         ``cooldown`` of 0 disables the guard, which a room that genuinely needs
-        to shout twice should be able to do.
+        to shout twice should be able to do; one that reads as no number is
+        the default (``cooldown_window``).
         """
-        window = DEFAULT_COOLDOWN_SECONDS if cooldown is None else max(0.0, float(cooldown))
+        window = cooldown_window(cooldown)
         now = time.monotonic()
         if window and self._last_raised_at and (now - self._last_raised_at) < window:
             remaining = int(window - (now - self._last_raised_at))
