@@ -30,6 +30,7 @@ from pathlib import Path
 
 import httpx
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
 from openavc.core import plugin_requirements
@@ -309,10 +310,20 @@ async def _find_best_wheel(
     if resp.status_code == 404:
         return None, None
     resp.raise_for_status()
+    # A project with thousands of releases takes tens of milliseconds to read
+    # and choose from, so off the loop, as a wheel's extraction is.
+    return await asyncio.to_thread(_choose_wheel, resp, requirement.specifier)
+
+
+def _choose_wheel(
+    resp: httpx.Response, specifier: SpecifierSet
+) -> tuple[str | None, str | None]:
+    """The (url, filename) of the wheel to install from a PyPI project
+    response, or (None, None) (sync; run via to_thread)."""
     wheels = _wheels_here(_releases(resp.json()))
     yanked = {version for version, (_url, _name, is_yanked) in wheels.items() if is_yanked}
 
-    version = plugin_requirements.newest_allowed(wheels, requirement.specifier, yanked)
+    version = plugin_requirements.newest_allowed(wheels, specifier, yanked)
     if version is None:
         return None, None
     url, name, _yanked = wheels[version]
@@ -346,27 +357,36 @@ def _wheels_here(releases: dict[str, list]) -> dict[str, tuple[str, str, bool]]:
     among files before versions. A release with nothing left is not offered,
     so an older one that has a wheel here is chosen instead.
     """
+    machine = _this_machine()
     wheels = {}
     for version, files in releases.items():
         usable = [
             f for f in files
             if plugin_requirements.supports_this_python(f.get("requires_python"))
         ]
-        url, name = _best_wheel([f for f in usable if not f.get("yanked")])
+        url, name = _best_wheel([f for f in usable if not f.get("yanked")], machine)
         is_yanked = False
         if url is None:
-            url, name = _best_wheel(usable)
+            url, name = _best_wheel(usable, machine)
             is_yanked = True
         if url is not None and name is not None:
             wheels[version] = (url, name, is_yanked)
     return wheels
 
 
-def _best_wheel(files: list[dict]) -> tuple[str | None, str | None]:
-    """The (url, filename) of the wheel among one release's ``files`` that
-    suits this interpreter and platform best, or (None, None)."""
+def _this_machine() -> tuple[str, str, list[str]]:
+    """This interpreter's Python and ABI tags and this platform's tags, which
+    a wheel's tags are matched against."""
     cp_tag, abi_tag = _get_python_tags()
-    platform_tags = _get_platform_tags()
+    return cp_tag, abi_tag, _get_platform_tags()
+
+
+def _best_wheel(
+    files: list[dict], machine: tuple[str, str, list[str]]
+) -> tuple[str | None, str | None]:
+    """The (url, filename) of the wheel among one release's ``files`` that
+    suits ``machine`` (``_this_machine``) best, or (None, None)."""
+    cp_tag, abi_tag, platform_tags = machine
 
     scored = []
     for f in files:

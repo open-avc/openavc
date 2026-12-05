@@ -22,6 +22,7 @@ through the frozen install, and both must give that answer.
 
 import sys
 from collections.abc import Collection, Iterable
+from functools import lru_cache
 
 from packaging.requirements import Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
@@ -42,6 +43,7 @@ def applies_here(requirement: Requirement) -> bool:
     return requirement.marker is None or requirement.marker.evaluate()
 
 
+@lru_cache(maxsize=256)
 def supports_this_python(requires_python: str | None) -> bool:
     """False when a release's Requires-Python rules out this interpreter.
 
