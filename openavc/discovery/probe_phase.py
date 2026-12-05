@@ -335,7 +335,7 @@ class DriverProbes:
         surfacing here is the runner's (the worker thread failed to start, for
         one), so it is logged rather than swallowed.
         """
-        hosts_by_open_port = self._hosts_by_open_port()
+        hosts_by_open_port = self._hosts_by_open_port(run.subnets)
         companion_logger = logging.getLogger("discovery.companion.run")
 
         async def _emit_for_host(host: str, ev: Evidence) -> None:
@@ -365,12 +365,14 @@ class DriverProbes:
                     driver_id, outcome,
                 )
 
-    def _hosts_by_open_port(self) -> dict[int, tuple[str, ...]]:
-        """Port -> the hosts with it open, built once and shared by every
-        companion. A port a connected project device holds is left out (an
-        mDNS SRV record can put one in open_ports without a port scan)."""
+    def _hosts_by_open_port(self, subnets: list[str]) -> dict[int, tuple[str, ...]]:
+        """Port -> the hosts on the scanned ``subnets`` with it open, built
+        once and shared by every companion. A host only heard outside them is
+        left out, and so is a port a connected project device holds (an mDNS
+        SRV record can put either in open_ports without a port scan)."""
         hosts: dict[int, list[str]] = {}
-        for ip, dev in self.results.items():
+        scanned = ((ip, dev) for ip, dev in self.results.items() if ip_in_subnets(ip, subnets))
+        for ip, dev in scanned:
             for port in dev.open_ports or ():
                 if self._guard.held_by(ip, port) is not None:
                     self._guard.note_in_use(ip, port)

@@ -285,6 +285,22 @@ async def test_a_companion_is_handed_the_scan_and_its_open_ports() -> None:
     }
 
 
+async def test_a_companion_is_handed_no_host_outside_the_scan() -> None:
+    # A host only heard (its mDNS record gave it an open port) outside the
+    # scanned subnets is listed, but no companion is told to connect to it.
+    engine = _engine(hosts=("10.77.0.5",), port=4321)
+    heard = engine._get_or_create("198.51.100.7")
+    heard.open_ports = [4321, 10001]
+    seen: dict[int, tuple[str, ...]] = {}
+
+    async def probe(ctx):
+        seen.update(ctx.hosts_by_open_port)
+
+    engine._discovery_companions = {"acme_probe": probe}
+    await engine._run_custom_probes(["10.77.0.0/24"], "")
+    assert seen == {4321: ("10.77.0.5",)}
+
+
 async def test_a_companion_record_with_nothing_to_lift_still_lands() -> None:
     engine = _engine()
     ev = Evidence(tier=SignalTier.BROADCAST_PROBE, source="broadcast:acme", data={"response": {}})
