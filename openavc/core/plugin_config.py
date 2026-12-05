@@ -171,9 +171,11 @@ def validate_plugin_config(config: dict, schema: dict) -> str | None:
 
 def _type_problem(config: dict, field: SchemaField) -> str | None:
     accepted = FIELD_TYPES.get(field.type) if isinstance(field.type, str) else None
+    if accepted is None:
+        return None
     holder = _holder(config, field)
     value = holder.get(field.path[-1]) if holder is not None else None
-    if accepted is None or value is None or isinstance(value, accepted):
+    if value is None or isinstance(value, accepted):
         return None
     return f"Config field '{field.name}' should be {field.type}, got {type(value).__name__}"
 
