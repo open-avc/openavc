@@ -353,10 +353,15 @@ def _hook_reference(entry: Any) -> ConfigReference | None:
     place."""
     if not isinstance(entry, dict):
         return None
-    kind, value, where = entry.get("type"), entry.get("value"), entry.get("where")
-    if kind not in NAMING_TYPES or not _chosen(value) or not (isinstance(where, str) and where.strip()):
-        return None
-    return ConfigReference(kind, value, where)
+    ref = ConfigReference(entry.get("type"), entry.get("value"), entry.get("where"))
+    return ref if _complete(ref) else None
+
+
+def _complete(ref: ConfigReference) -> bool:
+    """Whether a reference a hook answered names a part and says where."""
+    if ref.type not in NAMING_TYPES:
+        return False
+    return _chosen(ref.value) and _chosen(ref.where.strip() if isinstance(ref.where, str) else None)
 
 
 def _plugin_class(plugin_id: str) -> Any:
