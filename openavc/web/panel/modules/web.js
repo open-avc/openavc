@@ -74,9 +74,9 @@
  *   browser without `moveBefore` loads the page again, as every browser once
  *   did.
  *
- * The page review reads this module's text for what a Web Page element reads
- * off its definition (tests/test_ui_page_review_mirrors.py), so a definition
- * is read here only through a parameter named `element`.
+ * The page review reads the code here that a Web Page element hands its
+ * definition to for what it reads off it (tests/test_ui_page_review_mirrors.py),
+ * so a definition is read here only through a parameter named `element`.
  */
 
 import { applyStyle } from './paint.js';

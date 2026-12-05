@@ -20,12 +20,12 @@
  * the output range, the fader holds it to the output range and then snaps;
  * their readout decimals and rates default differently.
  *
- * The page review reads this module's text for what a slider or fader reads
- * off its definition (tests/test_ui_page_review_mirrors.py credits all of it
- * to both renderers), so a definition is only ever read here through a
- * parameter named `element`, and no DOM node is given that name. A property
- * only one of the two controls reads belongs in that control's renderer in
- * panel.js.
+ * The page review reads this module for what a slider or fader reads off its
+ * definition (tests/test_ui_page_review_mirrors.py credits each renderer with
+ * the class it builds, LevelControl beneath it and the functions they hand
+ * the definition to, never the other control's class), so a definition is
+ * only ever read here through a parameter named `element`, and no DOM node
+ * is given that name.
  */
 
 import { DRAG_ENDS, dragPointer, endDragAtTheWindow } from './press.js';

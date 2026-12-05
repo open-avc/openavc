@@ -11,8 +11,8 @@
  * binding, the memo of what was last shown and the unavailable mark.
  *
  * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
- * credits all of this text to the level meter, the one renderer that hands
- * it a definition, so it reads only the meter's own properties.
+ * credits LevelMeterControl to the level meter, the one renderer that hands
+ * this module a definition, so it reads only the meter's own properties.
  */
 
 import { numberToShow } from './readings.js';

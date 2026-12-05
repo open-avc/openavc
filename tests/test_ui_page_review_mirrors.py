@@ -20,11 +20,12 @@ parse wrong, the fix is to teach the parse, not to loosen the assertion.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import shutil
 import subprocess
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import pytest
@@ -96,81 +97,155 @@ def panel_own_bodies() -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
-def panel_method_bodies(panel_own_bodies: dict[str, str]) -> dict[str, str]:
-    """Each method's own text, with the source of every module it hands the element to."""
-    bodies = dict(panel_own_bodies)
-    imported = _module_imports(PANEL_JS.read_text(encoding="utf-8"))
-    for name, body in bodies.items():
-        delegated = sorted(_modules_handed_the_element(body, imported))
-        if delegated:
-            bodies[name] = "\n".join([body, *delegated])
-    return bodies
+def panel_module_reach(panel_own_bodies: dict[str, str]) -> dict[str, str]:
+    """Each method's module code: the source of everything it hands the element to."""
+    return _module_reach_by_method(panel_own_bodies, PANEL_JS.parent)
 
 
-#: The named imports panel.js takes from its own modules.
-_MODULE_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./(modules/[\w./-]+\.js)'", re.S)
+@pytest.fixture(scope="module")
+def panel_method_bodies(
+    panel_own_bodies: dict[str, str], panel_module_reach: dict[str, str],
+) -> dict[str, str]:
+    """Each method's own text, with the module code it hands the element to."""
+    return _with_module_reach(panel_own_bodies, panel_module_reach)
 
 
-#: The named imports one panel module takes from another beside it.
-_SIBLING_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./([\w-]+\.js)'", re.S)
+def _with_module_reach(own: dict[str, str], reach: dict[str, str]) -> dict[str, str]:
+    return {name: "\n".join(filter(None, [body, reach[name]])) for name, body in own.items()}
 
 
-def _module_imports(panel_source: str) -> dict[str, str]:
-    """Each function panel.js imports from a module under web/panel/, with that module's source."""
-    found: dict[str, str] = {}
-    for names, rel in _MODULE_IMPORT.findall(panel_source):
-        text = _module_reach(PANEL_JS.parent / rel)
-        for name in re.split(r"[\s,]+", names.strip()):
-            if name:
-                found[name] = text
-    return found
+def _module_reach_by_method(own: dict[str, str], panel_dir: Path) -> dict[str, str]:
+    """The module code each panel method hands the element to, read from the panel at ``panel_dir``."""
+    panel = panel_dir / PANEL_JS.name
+    imported = _imports_in(panel, panel.read_text(encoding="utf-8"))
+    return {name: _declarations_handed_the_element(body, imported) for name, body in own.items()}
 
 
-def _module_reach(path: Path, seen: frozenset[Path] = frozenset()) -> str:
-    """A module's source, with the source of each module beside it that it hands the element to.
+#: A named import from a module beside the importer, or under its modules/.
+_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./([\w/-]+\.js)'", re.S)
+#: One name in an import's list, and the name it is bound to when renamed.
+_IMPORTED_NAME = re.compile(r"([\w$]+)(?:\s+as\s+([\w$]+))?")
 
-    A module given the element reads whatever it passes the element on to:
-    the button's face (modules/button.js) draws its icon through
-    ``drawIcon`` in modules/words.js. Followed by the same argument rule as
-    everything else here, and never back into a module already on the way.
+
+def _imports_in(path: Path, text: str) -> dict[str, tuple[Path, str]]:
+    """Each name ``text`` imports, bound to the module it comes from and its name there."""
+    return {
+        local or name: (path.parent / rel, name)
+        for names, rel in _IMPORT.findall(text)
+        for name, local in _IMPORTED_NAME.findall(names)
+    }
+
+
+#: A line at a module's left margin that starts something. One starting with a
+#: ``}``, ``)`` or ``]`` closes what came before it instead.
+_TOP_LINE = re.compile(r"[^\s})\]]")
+#: A declaration at a module's left margin, and the class it extends.
+_DECLARATION = re.compile(
+    r"(?:export\s+)?(?:async\s+)?(?:function\s*\*?\s*(?P<function>[\w$]+)"
+    r"|class\s+(?P<cls>[\w$]+)(?:\s+extends\s+(?P<base>[\w$]+))?"
+    r"|(?:const|let|var)\s+(?P<binding>[\w$]+))"
+)
+#: Names unpacked from a value at a module's left margin (``const { back:
+#: BACK } = ...``): they hold no code of their own, so a call handing one the
+#: element fails in ``_reach``.
+_UNPACKED = re.compile(r"(?:export\s+)?(?:const|let|var)\s*[{\[]")
+#: An import or a comment, the only other things that start at the margin.
+_IMPORT_OR_COMMENT = re.compile(r"import\b[^;]*;|/\*.*?\*/|//[^\n]*", re.S)
+
+
+@dataclass(frozen=True)
+class _PanelModule:
+    """A panel module, read as what it declares at its left margin."""
+
+    #: Each function, class or binding: its own text, from its first line to
+    #: whatever next starts at the margin.
+    declarations: dict[str, str]
+    #: Each class that extends another: the name of the one it extends.
+    bases: dict[str, str]
+    #: Each name it imports: the module it comes from and its name there.
+    imports: dict[str, tuple[Path, str]]
+
+
+@functools.cache
+def _panel_module(path: Path) -> _PanelModule:
+    """``path`` read as its top-level declarations.
+
+    A doc comment starts at the margin too, so it is no declaration's text:
+    it says what the code does, and a read written in one draws nothing.
+    Anything else at the margin fails here rather than being guessed, since a
+    guess would credit its text to the declaration before it; so does code
+    after a comment or an import, which is a body the margin cut short.
     """
     text = path.read_text(encoding="utf-8")
-    parts = [text]
-    for names, rel in _SIBLING_IMPORT.findall(text):
-        sibling = path.parent / rel
-        if sibling in seen or sibling == path:
+    lines = text.split("\n")
+    starts = [i for i, line in enumerate(lines) if _TOP_LINE.match(line)]
+    declarations: dict[str, str] = {}
+    bases: dict[str, str] = {}
+    for start, end in zip(starts, [*starts[1:], len(lines)]):
+        chunk = "\n".join(lines[start:end])
+        if (match := _DECLARATION.match(chunk)) is None:
+            assert _UNPACKED.match(chunk) or not _IMPORT_OR_COMMENT.sub("", chunk).strip(), (
+                f"{path.name}:{start + 1} starts something this parse cannot read: {lines[start]!r}"
+            )
             continue
-        handed = any(
-            _TAKES_ELEMENT.search(_positional_args(text, match.end()))
-            for name in re.split(r"[\s,]+", names.strip()) if name
-            for match in _calls_of(name, text)
-        )
-        if handed:
-            parts.append(_module_reach(sibling, seen | {path}))
-    return "\n".join(parts)
+        name = match["function"] or match["cls"] or match["binding"]
+        assert name not in declarations, f"{path.name} declares {name} twice -- the parse is wrong"
+        declarations[name] = chunk
+        if match["base"]:
+            bases[name] = match["base"]
+    return _PanelModule(declarations, bases, _imports_in(path, text))
 
 
 def _calls_of(name: str, text: str):
-    """Every call of the function ``name`` in ``text``: a bare call, or one spread
-    into another call's arguments (``...name(``), never a method of something
-    else (``x.name(``)."""
+    """Every call of the function ``name`` in ``text``: a bare call, ``new name(``,
+    or one spread into another call's arguments (``...name(``), never a method
+    of something else (``x.name(``)."""
     return re.finditer(rf"(?<![\w$])(?<![^.]\.){re.escape(name)}\(", text)
 
 
-def _modules_handed_the_element(body: str, imported: dict[str, str]) -> set[str]:
-    """The source of every module whose function this body hands the element to.
+def _hands_the_element(name: str, text: str) -> bool:
+    """Whether ``text`` calls ``name``, or builds one, with the element among its arguments."""
+    return any(_TAKES_ELEMENT.search(_positional_args(text, match.end())) for match in _calls_of(name, text))
+
+
+def _reach(path: Path, name: str, found: dict[tuple[Path, str], str]) -> None:
+    """Add ``name``'s code in the module at ``path`` to ``found``, with all it reaches.
+
+    What it reaches: the class a class extends, and each function or class of
+    its own module or one beside it that its code hands the element to, called
+    or built with ``new``. The same argument rule as a panel method's call: a
+    function not given the element cannot read its properties. So a renderer
+    that builds a FaderControl is credited with that class, the LevelControl
+    it extends and the functions they hand the element to, and never with the
+    SliderControl beside it in modules/level.js.
+    """
+    module = _panel_module(path)
+    if name in module.imports:
+        _reach(*module.imports[name], found)
+        return
+    if (path, name) in found:
+        return
+    assert name in module.declarations, f"{path.name} declares no {name} at its left margin -- the parse is wrong"
+    text = found[(path, name)] = module.declarations[name]
+    if name in module.bases:
+        _reach(path, module.bases[name], found)
+    for other in [*module.declarations, *module.imports]:
+        if other != name and _hands_the_element(other, text):
+            _reach(path, other, found)
+
+
+def _declarations_handed_the_element(body: str, imported: dict[str, tuple[Path, str]]) -> str:
+    """The code of every module function or class this body hands the element to, and all it reaches.
 
     A renderer that gives its element to a module function reads whatever that
-    module reads: the matrix renderer passes its element to ``createMatrix``,
-    and the whole of modules/matrix.js is the matrix. Same argument rule as a
-    method call: a function not given the element cannot read its properties.
+    function reads: the matrix renderer passes its element to ``createMatrix``,
+    which builds the matrix the element asks for.
     """
-    found: set[str] = set()
-    for name, text in imported.items():
-        for match in _calls_of(name, body):
-            if _TAKES_ELEMENT.search(_positional_args(body, match.end())):
-                found.add(text)
-    return found
+    found: dict[tuple[Path, str], str] = {}
+    for name, (path, declared) in imported.items():
+        if _hands_the_element(name, body):
+            _reach(path, declared, found)
+    return "\n".join(found[key] for key in sorted(found))
 
 
 def _run_panel_module(script: str, module: str, *args: str):
@@ -286,7 +361,7 @@ def test_every_type_reads_exactly_what_the_table_says(
     assert derived == HONORED_SHOW_SLOTS
 
 
-def _evaluator_reach(evaluator: str, bodies: dict[str, str]) -> str:
+def _evaluator_reach(evaluator: str, own: dict[str, str], module_reach: dict[str, str]) -> str:
     """An evaluator's body and every helper it hands the element to, as one text.
 
     What a look draws is decided by what its evaluator CALLS, not only what it
@@ -297,12 +372,40 @@ def _evaluator_reach(evaluator: str, bodies: dict[str, str]) -> str:
     the next, so it carries the next method's doc comment: the scans below look
     for a CALL, never a bare name, or a comment would satisfy them.
     """
-    return "\n".join(bodies[name] for name in sorted(_reachable(evaluator, bodies)))
+    return "\n".join(
+        text for name in sorted(_reachable(evaluator, own)) for text in (own[name], module_reach[name]) if text
+    )
+
+
+def _look_binding_types(own: dict[str, str], renderer_by_type: dict[str, str]) -> dict[str, str]:
+    """The binding type each control registers its ``show.look`` as."""
+    found = {}
+    for el_type, fn_name in renderer_by_type.items():
+        for block in _PUSH_BLOCK.findall(own[fn_name]):
+            if "bindings.show.look" in block and (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
+                found[el_type] = m.group(1)
+    assert found, "no renderer registers a show.look binding"
+    return found
+
+
+def _types_whose_look_evaluator(
+    draws: re.Pattern[str], own: dict[str, str], module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
+) -> frozenset[str]:
+    """The control types whose look's evaluator, or what it hands the element to, says ``draws``."""
+    return frozenset(
+        el_type for el_type, bind_type in _look_binding_types(own, renderer_by_type).items()
+        if draws.search(_evaluator_reach(evaluator_for.get(bind_type, ""), own, module_reach))
+    )
+
+
+#: A call that writes a control's words.
+_SETS_LABEL_TEXT = re.compile(r"this\._setLabelText\(")
 
 
 def test_only_the_state_text_types_can_draw_a_state_label(
-    panel_method_bodies: dict[str, str], renderer_by_type: dict[str, str],
-    evaluator_for: dict[str, str],
+    panel_own_bodies: dict[str, str], panel_module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
 ) -> None:
     """A look binding is honored for colour far more widely than for text.
 
@@ -322,29 +425,18 @@ def test_only_the_state_text_types_can_draw_a_state_label(
     a label, from the ``ui.<id>.label`` state key rather than from a state's
     appearance, and that is a different mechanism this table says nothing about.
     """
-    look_binding_type = {}
-    for el_type, fn_name in renderer_by_type.items():
-        for block in _PUSH_BLOCK.findall(panel_method_bodies[fn_name]):
-            if "bindings.show.look" not in block:
-                continue
-            if (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
-                look_binding_type[el_type] = m.group(1)
-    assert look_binding_type, "no renderer registers a show.look binding"
-
-    derived = frozenset(
-        el_type for el_type, bind_type in look_binding_type.items()
-        if "this._setLabelText(" in _evaluator_reach(evaluator_for.get(bind_type, ""), panel_method_bodies)
-    )
-    assert derived == STATE_LABEL_TYPES
+    assert _types_whose_look_evaluator(
+        _SETS_LABEL_TEXT, panel_own_bodies, panel_module_reach, renderer_by_type, evaluator_for,
+    ) == STATE_LABEL_TYPES
 
 
-#: A call that draws a control's icon. A module a renderer hands its element to
-#: is read whole, so its own ``function drawIcon(`` is left out.
+#: A call that draws a control's icon. A module function an evaluator hands its
+#: element to is read with it, so drawIcon's own ``function drawIcon(`` is left out.
 _DRAWS_ICON = re.compile(r"(?<!function )\bdrawIcon\(")
 
 def test_only_the_state_icon_types_can_draw_a_state_icon(
-    panel_method_bodies: dict[str, str], renderer_by_type: dict[str, str],
-    evaluator_for: dict[str, str],
+    panel_own_bodies: dict[str, str], panel_module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
 ) -> None:
     """Narrower again than the text one, and for a structural reason.
 
@@ -360,20 +452,9 @@ def test_only_the_state_icon_types_can_draw_a_state_icon(
     look binding actually calls, so adding a third evaluator does not quietly
     leave this table wrong.
     """
-    look_binding_type = {}
-    for el_type, fn_name in renderer_by_type.items():
-        for block in _PUSH_BLOCK.findall(panel_method_bodies[fn_name]):
-            if "bindings.show.look" not in block:
-                continue
-            if (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
-                look_binding_type[el_type] = m.group(1)
-    assert look_binding_type, "no renderer registers a show.look binding"
-
-    derived = frozenset(
-        el_type for el_type, bind_type in look_binding_type.items()
-        if _DRAWS_ICON.search(_evaluator_reach(evaluator_for.get(bind_type, ""), panel_method_bodies))
-    )
-    assert derived == STATE_ICON_TYPES
+    assert _types_whose_look_evaluator(
+        _DRAWS_ICON, panel_own_bodies, panel_module_reach, renderer_by_type, evaluator_for,
+    ) == STATE_ICON_TYPES
 
 
 #: A read of a state's picture: ``appearance.button_image``,
@@ -384,8 +465,8 @@ _STATE_PICTURE_READ = re.compile(r"(?<!elementDef)(?<!elementDef\?)\.button_imag
 
 
 def test_only_the_state_image_types_can_draw_a_state_picture(
-    panel_method_bodies: dict[str, str], renderer_by_type: dict[str, str],
-    evaluator_for: dict[str, str],
+    panel_own_bodies: dict[str, str], panel_module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
 ) -> None:
     """A per-state picture appears only where the look's evaluator reads one.
 
@@ -395,22 +476,9 @@ def test_only_the_state_image_types_can_draw_a_state_picture(
     text and icon tables, so the Builder offers the Image field exactly where
     the panel draws it.
     """
-    look_binding_type = {}
-    for el_type, fn_name in renderer_by_type.items():
-        for block in _PUSH_BLOCK.findall(panel_method_bodies[fn_name]):
-            if "bindings.show.look" not in block:
-                continue
-            if (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
-                look_binding_type[el_type] = m.group(1)
-    assert look_binding_type, "no renderer registers a show.look binding"
-
-    derived = frozenset(
-        el_type for el_type, bind_type in look_binding_type.items()
-        if _STATE_PICTURE_READ.search(
-            _evaluator_reach(evaluator_for.get(bind_type, ""), panel_method_bodies)
-        )
-    )
-    assert derived == STATE_IMAGE_TYPES
+    assert _types_whose_look_evaluator(
+        _STATE_PICTURE_READ, panel_own_bodies, panel_module_reach, renderer_by_type, evaluator_for,
+    ) == STATE_IMAGE_TYPES
 
 
 # --- The look table ----------------------------------------------------------
@@ -581,8 +649,8 @@ def _reachable(entry: str, bodies: dict[str, str], seen: set[str] | None = None)
 
 
 def test_every_type_reads_exactly_the_properties_the_table_says(
-    panel_method_bodies: dict[str, str], renderer_by_type: dict[str, str],
-    evaluator_for: dict[str, str],
+    panel_own_bodies: dict[str, str], panel_module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
 ) -> None:
     """The property table, re-derived from the renderer it describes.
 
@@ -597,22 +665,112 @@ def test_every_type_reads_exactly_the_properties_the_table_says(
     about working authoring, which teaches the caller to ignore the field;
     one the table calls read that is NOT leaves the original silence in place.
     """
+    assert _derived_properties(
+        panel_own_bodies, panel_module_reach, renderer_by_type, evaluator_for,
+    ) == HONORED_PROPERTIES
+
+
+def _derived_properties(
+    own: dict[str, str], module_reach: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
+) -> dict[str, frozenset[str]]:
+    """The properties each type's renderer and its bindings' evaluators read, from the panel's text.
+
+    A panel method is read by its own name for the definition; the module code
+    it hands the element to reads one only as ``element``, which each module
+    says of itself, so that code is read for ``element`` whoever calls it.
+    """
     derived: dict[str, frozenset[str]] = {}
     for el_type, fn_name in renderer_by_type.items():
-        methods = _reachable(fn_name, panel_method_bodies)
-        for bind_type in _REGISTERED_BINDING.findall(panel_method_bodies[fn_name]):
+        methods = _reachable(fn_name, own)
+        for bind_type in _REGISTERED_BINDING.findall(own[fn_name]):
             if (evaluator := evaluator_for.get(bind_type)) is not None:
-                methods |= _reachable(evaluator, panel_method_bodies)
+                methods |= _reachable(evaluator, own)
         found: set[str] = set()
         for method in methods:
-            body = panel_method_bodies[method]
+            body = own[method]
             signature = body.split("\n", 1)[0]
             def_only = method.startswith("evaluate") or _NAMES_ELEMENT_DEF.search(signature)
             pattern = _PROP_READ_DEF if def_only else _PROP_READ
-            found |= set(pattern.findall(body))
+            found |= set(pattern.findall(body)) | set(_PROP_READ.findall(module_reach[method]))
         derived[el_type] = frozenset(found - STRUCTURAL_PROPERTIES)
+    return derived
 
-    assert derived == HONORED_PROPERTIES
+
+#: Where a read is planted in modules/level.js, and the rows it must move:
+#: each control's own class and the function only it calls move its row
+#: alone, and what both share moves both.
+_LEVEL_PLANTS = {
+    "SliderControl": {"slider"},
+    "FaderControl": {"fader"},
+    "faderRange": {"fader"},
+    "LevelControl": {"slider", "fader"},
+    "levelSettings": {"slider", "fader"},
+}
+
+
+def _plant(source: str, declaration: str, read: str) -> str:
+    """``source`` with ``read`` written in ``declaration``: a function's first
+    line, or a class's constructor."""
+    lines = source.split("\n")
+    head = re.compile(rf"(?:export\s+)?(?:class|function)\s+{declaration}\b")
+    at = next(i for i, line in enumerate(lines) if head.match(line))
+    if re.match(r"(?:export\s+)?class\b", lines[at]):
+        at = next(i for i in range(at, len(lines)) if lines[i].lstrip().startswith("constructor("))
+    assert lines[at].rstrip().endswith("{"), f"cannot plant in {declaration}: {lines[at]!r}"
+    return "\n".join([*lines[:at + 1], f"        void {read};", *lines[at + 1:]])
+
+
+@pytest.mark.parametrize("declaration", sorted(_LEVEL_PLANTS))
+def test_a_read_in_one_controls_code_moves_that_controls_row_alone(
+    declaration: str, tmp_path: Path, panel_own_bodies: dict[str, str],
+    renderer_by_type: dict[str, str], evaluator_for: dict[str, str],
+) -> None:
+    """Guard the guard: a module holding two controls credits each with its own code.
+
+    The slider and the fader share modules/level.js: a scale, a send rate and a
+    base class, and a class each. A property read in the fader's class alone
+    is the fader's, and the review must go on calling it unread on a slider; a
+    whole module credited to both would hide a setting the slider stops
+    reading for as long as the fader still reads it.
+    """
+    copied = tmp_path / "panel"
+    shutil.copytree(PANEL_JS.parent / "modules", copied / "modules")
+    shutil.copy(PANEL_JS, copied / PANEL_JS.name)
+    level = copied / "modules" / "level.js"
+    level.write_text(_plant(level.read_text(encoding="utf-8"), declaration, "element.planted_read"), encoding="utf-8")
+
+    derived = _derived_properties(
+        panel_own_bodies, _module_reach_by_method(panel_own_bodies, copied), renderer_by_type, evaluator_for,
+    )
+    moved = {el_type for el_type, read in derived.items() if read != HONORED_PROPERTIES[el_type]}
+    assert moved == _LEVEL_PLANTS[declaration]
+    for el_type in moved:
+        assert derived[el_type] == HONORED_PROPERTIES[el_type] | {"planted_read"}
+
+
+def test_a_comment_at_the_margin_inside_a_body_fails_the_module_parse(tmp_path: Path) -> None:
+    """Guard the guard: a body the margin cuts short is refused, not dropped.
+
+    A declaration runs to whatever next starts at the left margin, so a comment
+    written there inside a class would end the class early, and what follows it
+    would be read as part of the comment and credited to nobody.
+    """
+    module = tmp_path / "cut.js"
+    module.write_text(
+        "export class Cut {\n"
+        "    constructor(element) {\n"
+        "        this.id = element.id;\n"
+        "    }\n"
+        "// a note written at the margin\n"
+        "    draw(element) {\n"
+        "        return element.label;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match=r"cut\.js:5 starts something this parse cannot read"):
+        _panel_module(module)
 
 
 def test_the_label_element_is_the_one_that_does_not_draw_label(

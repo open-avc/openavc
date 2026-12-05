@@ -11,9 +11,9 @@
  * picked (modules/looks.js), or draws on the node through modules/paint.js.
  *
  * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
- * credits all of this text to the two controls that hand it a definition,
- * the button and the camera preset (which registers the button's look), so
- * it reads only what both of them read through that look already.
+ * credits each function here to every control that hands it a definition:
+ * the face to the button, and what the button's look calls to the button and
+ * the camera preset, which registers that look.
  */
 
 import { applyFrameless, applyImageEffect, applyStyle, clearStateColours } from './paint.js';

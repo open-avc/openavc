@@ -12,8 +12,8 @@
  *
  * Only the Image hands this module its definition (its `label`, the
  * picture's alternative text, and its `object_fit`): the page review's
- * renderer scan (tests/test_ui_page_review_mirrors.py) credits the whole
- * module to every control that does.
+ * renderer scan (tests/test_ui_page_review_mirrors.py) credits each function
+ * here to every control that hands it one, with what it hands it on to.
  */
 
 import { assetUrl } from './base_path.js';

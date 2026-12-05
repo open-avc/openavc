@@ -37,11 +37,12 @@
  * every theme put on). A theme that moves only colours draws no page again,
  * so nothing else would reach a frame that is already up.
  *
- * The page review reads this module's text for what a custom control or a
- * plugin panel reads off its definition (tests/test_ui_page_review_mirrors.py
- * credits all of it to both renderers), so a definition is read here only
- * through a parameter named `element`, and only what both types have. What one
- * type reads alone stays in its renderer in panel.js.
+ * The page review reads this module for what a custom control or a plugin
+ * panel reads off its definition (tests/test_ui_page_review_mirrors.py
+ * credits both renderers with the functions they hand it to, drawFrame and
+ * the placeholder, and with what those hand it on to), so a definition is read
+ * here only through a parameter named `element`, and only what both types
+ * have. What one type reads alone stays in its renderer in panel.js.
  */
 
 import { basePath } from './base_path.js';

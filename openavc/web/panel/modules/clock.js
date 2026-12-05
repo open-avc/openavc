@@ -17,8 +17,8 @@
  * and seconds.
  *
  * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
- * credits all of this text to the clock, the one renderer that hands it a
- * definition.
+ * credits the clock, the one renderer that hands this module a definition,
+ * with the code here it hands it to and what that hands it on to.
  */
 
 import { blankDrawn } from './project_values.js';

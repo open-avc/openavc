@@ -10,8 +10,8 @@
  * button's looks share, and the binding renderPageNav registers, where the
  * page review's scans read it. Only a Page Nav hands this module its
  * definition: the page review's renderer scan
- * (tests/test_ui_page_review_mirrors.py) credits the whole module to every
- * control that does.
+ * (tests/test_ui_page_review_mirrors.py) credits each function here to every
+ * control that hands it one, with what it hands it on to.
  */
 
 import { pickLook, withTwoStateWords } from './looks.js';

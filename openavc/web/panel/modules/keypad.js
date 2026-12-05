@@ -11,9 +11,9 @@
  * at call time.
  *
  * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
- * credits all of this text to the keypad, the one renderer that hands it a
- * definition, and reads the digit count and send delay defaults off it: the
- * page review and the Builder use the same two numbers.
+ * credits KeypadControl to the keypad, the one renderer that hands this
+ * module a definition, and reads the digit count and send delay defaults off
+ * it: the page review and the Builder use the same two numbers.
  */
 
 /** Numeric: Clear and Enter beside the 0. Phone: star and hash, and no Enter. */

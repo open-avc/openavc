@@ -19,10 +19,10 @@
  * or number. A pick is kept by its row's value as text (`rowKey`), so a row
  * whose value is 0 is "0", never blank.
  *
- * The page review reads this module's text for what a list reads off its
- * definition (tests/test_ui_page_review_mirrors.py credits it to the list's
- * renderer, the only one that hands it an element), so a definition is read
- * here only through a parameter named `element`.
+ * The page review reads this module for what a list reads off its
+ * definition (tests/test_ui_page_review_mirrors.py credits ListControl to the
+ * list's renderer, the only one that hands this module an element), so a
+ * definition is read here only through a parameter named `element`.
  */
 
 import { pickKey } from './compare.js';

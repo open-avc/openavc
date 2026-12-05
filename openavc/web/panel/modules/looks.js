@@ -16,9 +16,9 @@
  *
  * Every caller hands this module a look binding, never a control's
  * definition, and that has to stay so: the page review's renderer scan
- * (tests/test_ui_page_review_mirrors.py) credits a module's whole text to
- * any control that hands it the element, and the picture `lookPictures`
- * reads would then count that control as one that draws a state's picture.
+ * (tests/test_ui_page_review_mirrors.py) credits a function here to any
+ * control that hands it the element, and a state's picture read in one
+ * (`lookPictures`) would then count that control as one that draws it.
  * Whether a reading matches a state, or a two-state look's value, is
  * modules/compare.js's to say, as it is for every control.
  */

@@ -6,9 +6,10 @@
  * Everything here takes a node and plain values. Which style a control is
  * painted with (its own, the theme's, a state's) is the panel's call; this
  * module never reads a control's definition, the panel's state or the theme.
- * The page review's renderer scan (tests/test_ui_page_review_mirrors.py) reads
- * this whole module as part of every control that hands it a node, so a
- * definition read here would be credited to every control type.
+ * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
+ * credits a function here to every control that names its element in the
+ * call, as nearly every renderer does to applyStyle, so a definition read
+ * here would be credited to nearly every control type.
  *
  * One rule runs through it: background-image is shared. A gradient is a
  * background image, and so are a background picture and a button's picture.

@@ -10,10 +10,10 @@
  *
  * The panel draws each control's element and caption and registers its
  * bindings; what is drawn here takes plain values, never a definition. The
- * page review's renderer scan (tests/test_ui_page_review_mirrors.py) still
- * credits all of this text to both controls, since both renderers hand it
- * values read off their element, so a definition is never read here: a
- * property only one of them reads stays in its renderer in panel.js.
+ * page review's renderer scan (tests/test_ui_page_review_mirrors.py) reads
+ * what a control reads off its definition in its renderer in panel.js, where
+ * these values are read, and credits each function here only to the control
+ * that hands it them.
  */
 
 import { pickKey } from './compare.js';
