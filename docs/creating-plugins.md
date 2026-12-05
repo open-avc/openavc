@@ -528,6 +528,26 @@ class RelayPlugin:
 
 Write the parameter as `reason=None`. An earlier release calls `stop()` with nothing and never calls the class method, so the plugin runs there as it did and needs no `min_openavc_version`. A `stop()` with no `reason` parameter is called as before.
 
+## Naming Macros in Your Settings
+
+Before someone deletes a macro, the Programmer lists what still runs it, and so does the AI assistant. In releases after OpenAVC 0.41.0 that list includes your plugin's settings.
+
+- **A settings field:** give it the type `macro_ref`, at the top level, inside a `group`, or as a column of a `mapping_list`. Each field with a macro chosen is listed under the field's label, such as "Inbound, row 2, Macro". A field its `visible_when` hides is not listed, since the settings form keeps a hidden field's value.
+- **A layout no schema describes** (the keys of a control surface): define `config_references` on your plugin's class. It is handed a copy of the plugin's saved settings and returns one entry for each macro they run, with the place an integrator finds it in your plugin's own words.
+
+```python
+class KeypadPlugin:
+    @classmethod
+    def config_references(cls, config):
+        return [
+            {"type": "macro_ref", "value": key["macro"], "where": f"Key {i + 1}"}
+            for i, key in enumerate(config.get("keys", []))
+            if key.get("macro")
+        ]
+```
+
+The macro delete then lists "Plugin "Keypad": Key 3". Make it a `@classmethod` or a `@staticmethod`, and keep it synchronous and quick: it is called on the class, whether or not the plugin is running, each time someone deletes a macro. An entry with no macro or no place is skipped, and a method that raises lists nothing for your layout, so the Programmer's Log is where to look when a key is missing from the list. An earlier release never calls it, so it needs no `min_openavc_version`.
+
 ---
 
 ## Contributing Plugins

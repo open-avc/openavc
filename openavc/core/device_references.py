@@ -441,6 +441,7 @@ _REPORT_KEYS = {
     "macro": "macros",
     "trigger": "triggers",
     "binding": "bindings",
+    "plugin": "plugins",
     "script": "scripts",
 }
 

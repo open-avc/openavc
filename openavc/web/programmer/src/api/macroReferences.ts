@@ -1,12 +1,15 @@
 /**
  * What still names a macro, asked of the platform before it is deleted: another
  * macro's step or its trigger on this macro's runs, a control that runs it or
- * shows its progress, a custom control whose own code runs it, a script.
+ * shows its progress, a custom control whose own code runs it, a plugin's
+ * setting, a script.
  *
  * The rule is `openavc/core/macro_references.py`'s, asked over
  * `POST /api/macros/{id}/references` with the macros and UI as they stand
- * here, unsaved. It is what the AI's `check_references` reports, and only the
- * platform can read the project's scripts and custom controls' files.
+ * here, unsaved; a plugin's settings are saved as they are edited, so the
+ * platform reads its own. It is what the AI's `check_references` reports, and
+ * only the platform can read the project's scripts and custom controls' files
+ * and an installed plugin's layout.
  */
 import { request } from "./base";
 

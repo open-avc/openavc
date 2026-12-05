@@ -22,7 +22,8 @@ import pytest
 from openavc.api import rest, ws
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core.engine import Engine
-from openavc.core.project_loader import ProjectConfig, save_project
+from openavc.core.plugin_loader import register_plugin_class
+from openavc.core.project_loader import PluginConfig, ProjectConfig, save_project
 
 
 def _seed() -> dict:
@@ -246,6 +247,38 @@ async def test_a_trigger_on_the_macros_run_is_reported(handler) -> None:
         'Macro "After Lights" trigger: macro.completed.lights_on',
         'Macro "After Lights" trigger: macro.error.lights_on',
     ]
+
+
+class _AcmeSurface:
+    """A control surface: a typed setting, and keys in its own layout."""
+
+    PLUGIN_INFO = {"id": "acme_surface", "name": "Acme Surface", "version": "1.0.0"}
+    CONFIG_SCHEMA = {"idle_macro": {"type": "macro_ref", "label": "Idle Macro"}}
+
+    @classmethod
+    def config_references(cls, config):
+        return [
+            {"type": "macro_ref", "value": key["macro"], "where": f"Key {i + 1}"}
+            for i, key in enumerate(config.get("keys", []))
+        ]
+
+
+async def test_a_plugin_setting_naming_the_macro_is_reported(handler) -> None:
+    """A typed setting and a key of the plugin's own layout, one finding each,
+    whether or not the plugin is switched on."""
+    register_plugin_class(_AcmeSurface)
+    handler._get_engine().project.plugins["acme_surface"] = PluginConfig(
+        enabled=False, config={"idle_macro": "lights_on", "keys": [{"macro": "evening"}, {"macro": "lights_on"}]},
+    )
+    refs = await _refs(handler, "macro", "lights_on")
+    assert refs["plugins"] == [
+        {"plugin_id": "acme_surface", "plugin_name": "Acme Surface", "place": "Idle Macro",
+         "field": "idle_macro", "message": 'Plugin "Acme Surface": Idle Macro'},
+        {"plugin_id": "acme_surface", "plugin_name": "Acme Surface", "place": "Key 2",
+         "message": 'Plugin "Acme Surface": Key 2'},
+    ]
+    result = await handler._delete_macro({"macro_id": "lights_on"})
+    assert [p["place"] for p in result["impact"]["plugins"]] == ["Idle Macro", "Key 2"]
 
 
 async def test_a_macro_named_like_an_event_is_not_named_by_its_patterns(handler) -> None:

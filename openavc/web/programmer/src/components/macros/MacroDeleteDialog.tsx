@@ -1,7 +1,8 @@
 /**
  * The question before a macro is deleted, with what still uses it: another
  * macro's step or its trigger on this macro's runs, a control that runs it or
- * shows its progress, a custom control whose own code runs it, a script.
+ * shows its progress, a custom control whose own code runs it, a plugin's
+ * setting, a script.
  *
  * The answer is the platform's (`api/macroReferences.ts`), asked about the
  * macros and UI as they stand on screen, unsaved. It arrives a moment after

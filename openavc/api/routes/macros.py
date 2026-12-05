@@ -193,9 +193,12 @@ async def macro_references(
     steps (``macro_id``, ``steps``) and its event triggers on this macro's
     runs (``trigger_id``, ``value``), each control that runs it or shows its
     progress (``page_id``, ``element_id``, ``slots``), a custom control or
-    page whose own code names it (``slots`` ``["custom_file"]``), then each
-    script whose text names it (``script_id``, ``file``). The AI's
-    ``check_references`` reports the same findings. Nothing is changed. A
+    page whose own code names it (``slots`` ``["custom_file"]``), each
+    plugin setting that runs it (``plugin_id``, ``plugin_name``, ``place``,
+    and ``field``, its path in the saved config, for a setting the plugin's
+    schema types), read from the saved project, then each script whose text
+    names it (``script_id``, ``file``). The AI's ``check_references`` reports
+    the same findings, a plugin's under ``plugins``. Nothing is changed. A
     body that is no project's macros or UI is refused (422).
     """
     engine = _get_engine()
