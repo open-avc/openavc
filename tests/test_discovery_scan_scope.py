@@ -258,3 +258,11 @@ def test_a_setting_sent_without_a_community_keeps_the_stored_one():
     assert engine.config["snmp_community"] == "campus-ro"
     assert engine.config["scan_depth"] == "quick"
     assert "not_a_setting" not in engine.config
+
+
+def test_an_extra_subnet_sent_twice_is_scanned_once():
+    scope = scope_for(
+        ScanRequest(subnets=["192.0.2.0/24"], extra_subnets=["198.51.100.0/24", "198.51.100.0/24"]),
+        20, _never_detects,
+    )
+    assert scope.subnets == ("192.0.2.0/24", "198.51.100.0/24")

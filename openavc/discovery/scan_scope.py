@@ -131,7 +131,9 @@ def scope_for(
     covered = asked
     if not covered:
         covered, skipped = _within_and_over(detect(), limit)
-    covered = covered + [cidr for cidr in extra if cidr not in covered]
+    for cidr in extra:
+        if cidr not in covered:
+            covered.append(cidr)
     return ScanScope(tuple(covered), tuple(skipped), limit)
 
 
