@@ -37,8 +37,8 @@ What names a macro
 - **A custom control's own code.** A control or a page handed over to markup
   runs a macro by naming it in a message to the panel, so its code (the entry
   file and what it loads, comments left out: ``custom_ui_review.control_text``)
-  is searched for the id as text, wherever ``page_references`` finds a
-  ``custom_file``. Read only when the caller hands over the files
+  is searched for the id as text, wherever ``page_references.custom_file_places``
+  finds a ``custom_file``, master elements included. Read only when the caller hands over the files
   (``control_text``); the finding names the slot ``custom_file``.
 - **A script.** Python the platform does not parse, so it is a plain text
   search (``device_references.find_script_references``), handed to
@@ -57,7 +57,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
-from openavc.ui.page_references import custom_file_references
+from openavc.ui.page_references import custom_file_places
 
 #: The first segment of every event a macro's run sends (``event_bus.EVENTS``).
 MACRO_EVENT_PREFIX = "macro"
@@ -151,11 +151,14 @@ def ui_elements(project: Any) -> Iterator[PlacedElement]:
         )
 
 
-def _matrix_slots(matrix_config: Any, matches: Callable[[Any], bool]) -> list[str]:
-    """The ``matrix_config`` parts where ``matches`` finds a use: a preset
-    button's macro (``matrix_config.presets``), a row's own route
-    (``matrix_config.destinations``, the device walk's ``ROW_ROUTES_SLOT``)."""
-    if not isinstance(matrix_config, dict):
+def _matrix_slots(element: Any, matches: Callable[[Any], bool]) -> list[str]:
+    """The ``matrix_config`` parts of a matrix where ``matches`` finds a use: a
+    preset button's macro (``matrix_config.presets``), a row's own route
+    (``matrix_config.destinations``, the device walk's ``ROW_ROUTES_SLOT``).
+    Read on a matrix only, as the device walk reads it: another control's
+    leftover ``matrix_config`` runs nothing."""
+    matrix_config = getattr(element, "matrix_config", None)
+    if getattr(element, "type", None) != "matrix" or not isinstance(matrix_config, dict):
         return []
     return [f"matrix_config.{part}" for part, value in matrix_config.items() if tree_has(value, matches)]
 
@@ -217,22 +220,27 @@ def _binding_references(project: Any, macro_id: str) -> list[MacroReference]:
     refs: list[MacroReference] = []
     for placed in ui_elements(project):
         element = placed.element
-        slots = binding_slots(getattr(element, "bindings", None), names_macro) + _matrix_slots(
-            getattr(element, "matrix_config", None), names_macro,
-        )
+        slots = binding_slots(getattr(element, "bindings", None), names_macro) + _matrix_slots(element, names_macro)
         if slots:
             refs.append(MacroReference(kind="binding", message=placed.said, where={**placed.where, "slots": slots}))
     return refs
 
 
-def _custom_code_reference(page: Any, use: Any) -> MacroReference:
-    """The finding for one ``custom_file`` use on ``page`` whose code names the
-    macro: the page itself, or the control holding it."""
+def _custom_code_reference(page: Any, use: Any, masters: dict[str, Any]) -> MacroReference:
+    """The finding for one ``custom_file`` use whose code names the macro: a
+    page handed over to markup, a control on a page, or a master element
+    (``page`` None)."""
     if use.what == "page":
         return MacroReference(
             kind="binding",
             message=f'UI page "{page.name}"',
             where={"page_id": page.id, "slots": [CUSTOM_FILE_SLOT]},
+        )
+    if page is None:
+        return MacroReference(
+            kind="binding",
+            message=f'UI master element "{masters.get(use.holder_id) or use.holder_id}"',
+            where={"element_id": use.holder_id, "slots": [CUSTOM_FILE_SLOT]},
         )
     labels = {element.id: element.label for element in page.elements or []}
     return MacroReference(
@@ -245,13 +253,13 @@ def _custom_code_reference(page: Any, use: Any) -> MacroReference:
 def _custom_code_references(
     project: Any, macro_id: str, control_text: Callable[[str], str],
 ) -> list[MacroReference]:
-    """Each custom control, and each page handed over to markup, whose own
-    code names the macro."""
-    pages = getattr(getattr(project, "ui", None), "pages", None) or []
+    """Each page handed over to markup, custom control and custom master
+    element whose own code names the macro (``custom_file_places``)."""
+    ui = getattr(project, "ui", None)
+    masters = {m.id: m.label for m in getattr(ui, "master_elements", None) or []}
     return [
-        _custom_code_reference(page, use)
-        for page in pages
-        for use in custom_file_references(page)
+        _custom_code_reference(page, use, masters)
+        for page, use in custom_file_places(project)
         if macro_id in control_text(use.file)
     ]
 

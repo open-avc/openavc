@@ -721,12 +721,9 @@ def custom_file_uses(project: Any) -> list[Any]:
     rather than at module scope so the text checks above stay a leaf: this is
     the only function here that knows what a project is.
     """
-    from openavc.ui.page_references import custom_file_references
+    from openavc.ui.page_references import custom_file_places
 
-    uses: list[Any] = []
-    for page in getattr(getattr(project, "ui", None), "pages", None) or []:
-        uses.extend(custom_file_references(page))
-    return uses
+    return [use for _, use in custom_file_places(project)]
 
 
 def _holders_by_entry(project: Any) -> dict[str, tuple[str, tuple[str, ...]]]:

@@ -113,6 +113,9 @@ def _seed() -> dict:
                                                  "idle_text": "Ready"}}}},
                 {"id": "mode_text", "type": "label", "text": "",
                  "bindings": {"show": {"value": {"key": "var.mode", "format": "{value}"}}}},
+                # A matrix_config left on a button runs nothing.
+                {"id": "not_a_matrix", "type": "button", "label": "Not a Matrix",
+                 "matrix_config": {"presets": [{"name": "All On", "macro": "lights_on"}]}},
                 # A preset button and a row's own route run it from the matrix.
                 {"id": "switcher", "type": "matrix", "label": "Switcher",
                  "matrix_config": {
@@ -135,6 +138,8 @@ def _seed() -> dict:
             "master_elements": [
                 {"id": "all_on", "type": "button", "label": "All On", "pages": "*",
                  "bindings": {"do": {"press": [{"action": "macro", "macro": "lights_on"}]}}},
+                {"id": "corner_map", "type": "custom", "label": "Corner Map", "pages": "*",
+                 "custom_file": "room_map/index.html", "grant": {"macros": True}},
             ],
         },
     }
@@ -216,9 +221,10 @@ async def test_a_custom_control_whose_code_runs_the_macro_is_reported(handler) -
     only in comments is not reported."""
     refs = await _refs(handler, "macro", "lights_on")
     custom = [b for b in refs["bindings"] if b["slots"] == ["custom_file"]]
-    assert [(b["page_id"], b.get("element_id"), b["message"]) for b in custom] == [
+    assert [(b.get("page_id"), b.get("element_id"), b["message"]) for b in custom] == [
         ("home", "room_map", 'UI page "Home" element "Room Map"'),
         ("lobby", None, 'UI page "Lobby"'),
+        (None, "corner_map", 'UI master element "Corner Map"'),
     ]
 
 
@@ -251,7 +257,7 @@ async def test_deleting_a_called_macro_carries_the_impact(handler) -> None:
     assert [m["macro_id"] for m in result["impact"]["macros"]] == ["start", "shutdown"]
     assert [t["trigger_id"] for t in result["impact"]["triggers"]] == ["after_done", "after_failed"]
     assert [b.get("element_id", b.get("page_id")) for b in result["impact"]["bindings"]] == [
-        "present", "progress", "switcher", "all_on", "room_map", "lobby",
+        "present", "progress", "switcher", "all_on", "room_map", "lobby", "corner_map",
     ]
 
 
@@ -300,3 +306,4 @@ async def test_a_variable_a_condition_compares_with_is_reported(handler) -> None
 
 async def test_an_unused_variable_still_reports_nothing(handler) -> None:
     assert await _refs(handler, "variable", "spare") == {}
+

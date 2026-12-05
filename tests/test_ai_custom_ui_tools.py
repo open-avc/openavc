@@ -402,6 +402,38 @@ async def test_deleting_the_whole_folder_of_a_control_in_use_is_refused_too(
     assert "element 'room_map' on page 'main'" in _error(payload)
 
 
+def _with_a_custom_master(engine) -> None:
+    """The control moved off the page onto a master element, drawn on every page."""
+    from openavc.core.project_loader import MasterElement
+
+    engine.project.ui.pages[0].elements = []
+    engine.project.ui.master_elements = [
+        MasterElement(id="clock", type="custom", custom_file=ENTRY, pages="*"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_file_a_master_element_still_shows_cannot_be_deleted(
+    handler, mock_engine, mock_agent, project_dir,
+):
+    """A custom master element is drawn on every page it lists, so its file is
+    as much in use as a page element's."""
+    _with_a_custom_master(mock_engine)
+    payload = await _run(handler, mock_engine, mock_agent, "delete_ui_file", {"path": ENTRY})
+
+    assert "master element 'clock'" in _error(payload)
+    assert (project_dir / "ui" / "room_map" / "index.html").is_file()
+
+
+@pytest.mark.asyncio
+async def test_the_listing_says_a_master_element_uses_a_file(handler, mock_engine, mock_agent):
+    _with_a_custom_master(mock_engine)
+    result = _result(await _run(handler, mock_engine, mock_agent, "list_ui_files"))
+
+    entry = next(f for f in result["files"] if f["path"] == ENTRY)
+    assert entry["used_by"] == ["master element 'clock'"]
+
+
 @pytest.mark.asyncio
 async def test_a_file_nothing_points_at_is_deleted_and_announced(
     handler, mock_engine, mock_agent, project_dir,

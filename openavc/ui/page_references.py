@@ -458,16 +458,50 @@ def custom_file_references(page: Any) -> list[CustomFileUse]:
                 _granted_ids(getattr(page, "grant", None)),
             ))
     for element in getattr(page, "elements", []) or []:
-        dump = _mapping(element)
-        if dump is None or dump.get("type") != "custom":
-            continue
-        named = _named(dump.get("custom_file"))
-        if named:
-            found.append(CustomFileUse(
-                "custom control", str(dump.get("id", "?")), named,
-                _granted_ids(dump.get("grant")),
-            ))
+        use = _control_file_use(element, "custom control")
+        if use is not None:
+            found.append(use)
     return found
+
+
+#: How a master element's use of a ``ui/`` file reads (``CustomFileUse.what``).
+MASTER_CONTROL = "master element"
+
+
+def _control_file_use(element: Any, what: str) -> CustomFileUse | None:
+    """The ``ui/`` file a ``custom`` element shows, as a use, or None."""
+    dump = _mapping(element)
+    if dump is None or dump.get("type") != "custom":
+        return None
+    named = _named(dump.get("custom_file"))
+    if not named:
+        return None
+    return CustomFileUse(what, str(dump.get("id", "?")), named, _granted_ids(dump.get("grant")))
+
+
+def custom_file_places(project: Any) -> list[tuple[Any, CustomFileUse]]:
+    """THE every place a project names a file in its ``ui/`` folder, each with
+    the page it is on: each page's (``custom_file_references``), then each
+    ``custom`` master element's, which is drawn on every page it lists and is
+    on no one page (``None``). The delete refusal, the folder listing, the
+    markup review and the macro walk ask it, so a control moved onto a master
+    element is still in use to all of them."""
+    ui = getattr(project, "ui", None)
+    places: list[tuple[Any, CustomFileUse]] = [
+        (page, use) for page in getattr(ui, "pages", None) or [] for use in custom_file_references(page)
+    ]
+    masters = (_control_file_use(m, MASTER_CONTROL) for m in getattr(ui, "master_elements", None) or [])
+    return places + [(None, use) for use in masters if use is not None]
+
+
+def holder_phrase(page: Any, use: CustomFileUse) -> str:
+    """How the holder of a ``custom_file_places`` use reads mid-sentence:
+    "page 'lights'", "element 'roomMap' on page 'main'", "master element 'clock'"."""
+    if use.what == "page":
+        return f"page '{use.holder_id}'"
+    if page is None:
+        return f"{MASTER_CONTROL} '{use.holder_id}'"
+    return f"element '{use.holder_id}' on page '{getattr(page, 'id', '?')}'"
 
 
 def custom_file_users(project: Any, file_path: str) -> list[str]:
@@ -483,21 +517,17 @@ def custom_file_users(project: Any, file_path: str) -> list[str]:
     ``file_path`` may name a control's whole folder, so a use inside it counts:
     deleting ``room_map/`` takes ``room_map/index.html`` with it.
 
-    Each phrase reads mid-sentence -- "page 'lights'", "element 'roomMap' on
-    page 'main'" -- and the list is sorted so a refusal is stable to read.
-    Empty means nothing points at it and the delete may go ahead.
+    Each phrase reads mid-sentence (``holder_phrase``) -- "page 'lights'",
+    "element 'roomMap' on page 'main'", "master element 'clock'" -- and the list
+    is sorted so a refusal is stable to read. Empty means nothing points at it
+    and the delete may go ahead.
     """
     wanted = str(file_path).replace("\\", "/").strip("/")
     who: set[str] = set()
-    for page in getattr(getattr(project, "ui", None), "pages", None) or []:
-        for use in custom_file_references(page):
-            named = use.file.replace("\\", "/").strip("/")
-            if named != wanted and not named.startswith(wanted + "/"):
-                continue
-            who.add(
-                f"page '{use.holder_id}'" if use.what == "page"
-                else f"element '{use.holder_id}' on page '{getattr(page, 'id', '?')}'"
-            )
+    for page, use in custom_file_places(project):
+        named = use.file.replace("\\", "/").strip("/")
+        if named == wanted or named.startswith(wanted + "/"):
+            who.add(holder_phrase(page, use))
     return sorted(who)
 
 

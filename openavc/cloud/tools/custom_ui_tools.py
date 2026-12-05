@@ -57,7 +57,11 @@ from openavc.core.custom_ui_review import (
     stylesheet_class_names,
     stylesheet_class_usage,
 )
-from openavc.ui.page_references import custom_file_references, custom_file_users
+from openavc.ui.page_references import (
+    custom_file_places,
+    custom_file_users,
+    holder_phrase,
+)
 from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
@@ -168,12 +172,9 @@ class CustomUIToolsMixin:
             raise ToolEditError({"error": str(exc)}) from exc
 
     def _uses_of(self, project: Any) -> list[Any]:
-        """Every element and page in the project that points into ``ui/``."""
-        uses: list[Any] = []
-        for page in getattr(getattr(project, "ui", None), "pages", None) or []:
-            for use in custom_file_references(page):
-                uses.append((page, use))
-        return uses
+        """Every page, element and master element in the project that points
+        into ``ui/``, with its page (``page_references.custom_file_places``)."""
+        return custom_file_places(project)
 
     def _findings_reply(
         self, result: dict, findings: list, *,
@@ -206,11 +207,7 @@ class CustomUIToolsMixin:
         # reading the whole project a second time.
         used_by: dict[str, list[str]] = {}
         for page, use in self._uses_of(engine.project):
-            where = (
-                f"page '{use.holder_id}'" if use.what == "page"
-                else f"element '{use.holder_id}' on page '{getattr(page, 'id', '?')}'"
-            )
-            used_by.setdefault(use.file, []).append(where)
+            used_by.setdefault(use.file, []).append(holder_phrase(page, use))
 
         files = []
         for f in iter_files(ui_dir):
