@@ -60,8 +60,13 @@ the same reason: an entry the IDE or the panel draws otherwise than written
 (a field its type does not have, a state field outside the plugin's
 namespace) still starts. ``validate.py`` asks it of ``EXTENSIONS``.
 
-Purity contract: standard library only (with ``plugin_handler_rules``,
-``plugin_extension_rules`` and ``plugin_source``), so openavc-plugins can carry these modules and run the
+What each capability grants, and so which ``PLUGIN_INFO`` field needs which
+capability, is ``core/plugin_capabilities.py``'s table; the capabilities row
+and the ``guest_alias`` and ``network_ports`` rows ask it.
+
+Purity contract: standard library only (with ``plugin_capabilities``,
+``plugin_handler_rules``, ``plugin_extension_rules`` and ``plugin_source``),
+so openavc-plugins can carry these modules and run the
 rules in its CI without installing OpenAVC
 (``tests/test_plugin_declarations_purity.py`` holds it). openavc-plugins'
 ``validate.py`` runs this repo's copy (``scripts/vendor_platform_rules.py``
@@ -74,6 +79,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
+from openavc.core.plugin_capabilities import CAPABILITY_NAMES, capability_for_field
 from openavc.core.plugin_extension_rules import (
     EXTENSION_ID_FIELD as EXTENSION_ID_FIELD,
     VALID_EXTENSION_TYPES as VALID_EXTENSION_TYPES,
@@ -99,16 +105,13 @@ REQUIRED_MANIFEST_FIELDS = {"id", "name", "version", "author", "description", "c
 #: A plugin id, read with ``fullmatch``: lowercase letters, digits, underscores.
 PLUGIN_ID_RE = re.compile(r"[a-z0-9_]+")
 
-VALID_CAPABILITIES = {
-    "state_read", "state_write", "variable_write",
-    "event_emit", "event_subscribe",
-    "macro_execute", "device_command", "network_listen", "usb_access",
-    "http_endpoints", "guest_endpoints",
-}
+#: The capabilities a plugin may declare: the capability table's names.
+VALID_CAPABILITIES = CAPABILITY_NAMES
 
 # PLUGIN_INFO["guest_alias"]: an optional short top-level route for a plugin's
 # guest router ("present" also mounts it at /present/*, a URL a guest can
-# type). One lowercase URL segment; requires guest_endpoints. Uniqueness
+# type). One lowercase URL segment; requires its capability (the capability
+# table's, core/plugin_capabilities.py). Uniqueness
 # against other running plugins and the app's live routes is checked when the
 # router mounts (api/plugin_ext.py).
 GUEST_ALIAS_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -345,6 +348,15 @@ def _lacks_capability(info: dict, capability: str) -> bool:
     return isinstance(capabilities, (list, tuple)) and capability not in capabilities
 
 
+def _field_capability_problem(info: dict, field: str) -> str | None:
+    """A ``PLUGIN_INFO`` field declared without the capability the capability
+    table gives it."""
+    capability = capability_for_field(field)
+    if _lacks_capability(info, capability):
+        return f"{field} requires the {capability} capability"
+    return None
+
+
 def _guest_alias(j: _Judging) -> str | None:
     alias = info_value(j.info, "guest_alias")
     if not _declares(alias):
@@ -356,9 +368,7 @@ def _guest_alias(j: _Judging) -> str | None:
         )
     if alias in RESERVED_GUEST_ALIASES:
         return f"guest_alias '{alias}' is a reserved platform path"
-    if _lacks_capability(j.info, "guest_endpoints"):
-        return "guest_alias requires the guest_endpoints capability"
-    return None
+    return _field_capability_problem(j.info, "guest_alias")
 
 
 def _is_url_segment(alias: Any) -> bool:
@@ -368,7 +378,7 @@ def _is_url_segment(alias: Any) -> bool:
 def _network_ports(j: _Judging) -> str | None:
     """A port the plugin needs open in the HOST firewall: a request about the
     machine, so a bad declaration is refused outright rather than trimmed, and
-    it requires the capability that says the plugin listens at all."""
+    it requires the capability the capability table gives it."""
     if "network_ports" not in j.info:
         return None
     entries = j.info["network_ports"]
@@ -377,8 +387,8 @@ def _network_ports(j: _Judging) -> str | None:
     problem = network_ports_problem(entries)
     if problem is not None:
         return problem
-    if entries and _lacks_capability(j.info, "network_listen"):
-        return "network_ports requires the network_listen capability"
+    if entries:
+        return _field_capability_problem(j.info, "network_ports")
     return None
 
 

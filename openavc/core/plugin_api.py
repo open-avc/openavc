@@ -2,7 +2,8 @@
 Scoped Plugin API — the plugin's only interface to the OpenAVC runtime.
 
 Each plugin instance receives its own PluginAPI with:
-- Capability enforcement (undeclared capabilities raise PluginPermissionError)
+- Capability enforcement: each gated method asks ``core/plugin_capabilities.py``
+  for its capability, and an undeclared one raises PluginPermissionError
 - Namespace isolation (state writes restricted to plugin.<id>.*)
 - Event auto-prefixing (emitted events prefixed with plugin.<id>.)
 - Automatic registration tracking for cleanup
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Coroutine
 
 from openavc.core import plugin_devices
+from openavc.core.plugin_capabilities import capability_for
 from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a plugin imports)
     PluginPermissionError,
     PluginRefusal,
@@ -58,7 +60,7 @@ class PluginAPI:
     """
     Scoped API provided to each plugin instance.
 
-    Method calls are gated by declared capabilities.
+    Method calls are gated by declared capabilities (the capability table).
     All registrations (subscriptions, state keys, tasks) are tracked
     and automatically cleaned up on stop/uninstall.
     """
@@ -112,8 +114,8 @@ class PluginAPI:
         self._periodic_tasks: dict[str, asyncio.Task] = {}
         self._data_dir: Path | None = None
 
-    def _require(self, capability: str) -> None:
-        if capability not in self._capabilities:
+    def _require(self, method: str) -> None:
+        if (capability := capability_for(method)) not in self._capabilities:
             raise PluginPermissionError(
                 f"Plugin '{self._plugin_id}' requires capability '{capability}' "
                 f"but only declared: {sorted(self._capabilities)}"
@@ -123,12 +125,12 @@ class PluginAPI:
 
     async def state_get(self, key: str) -> Any:
         """Read any state key. Requires: state_read."""
-        self._require("state_read")
+        self._require("state_get")
         return self._state.get(key)
 
     async def state_get_pattern(self, pattern: str) -> dict[str, Any]:
         """Read all state keys matching a glob pattern. Requires: state_read."""
-        self._require("state_read")
+        self._require("state_get_pattern")
         return self._state.get_matching(pattern)
 
     async def state_set(self, key: str, value: Any) -> None:
@@ -137,7 +139,7 @@ class PluginAPI:
         Plugins can ONLY set keys in: plugin.<plugin_id>.*
         Values must be flat primitives (str, int, float, bool, None).
         """
-        self._require("state_write")
+        self._require("state_set")
 
         # Namespace enforcement — auto-prefix if bare key given
         prefix = plugin_namespace(self._plugin_id)
@@ -166,7 +168,7 @@ class PluginAPI:
         declared user variable does not track it, so a shared variable is never
         deleted out from under the project.
         """
-        self._require("variable_write")
+        self._require("variable_set")
         if not is_flat_primitive(value):
             raise PluginPermissionError(
                 f"Variable values must be flat primitives, got {type(value).__name__}"
@@ -183,7 +185,7 @@ class PluginAPI:
         Callback: async (key: str, value: Any, old_value: Any) -> None
         Returns subscription ID. Automatically unsubscribed on stop.
         """
-        self._require("state_read")
+        self._require("state_subscribe")
 
         # Wrap to match internal StateStore signature (key, old_value, new_value, source)
         # and provide the plugin-facing signature (key, value, old_value)
@@ -318,7 +320,7 @@ class PluginAPI:
         Docker bridge networks, NAT, or VLANs — callers should always offer
         a manual fallback alongside browse results.
         """
-        self._require("network_listen")
+        self._require("mdns_browse")
         from openavc.discovery.mdns_scanner import MDNSScanner
 
         if not service_types or not all(
@@ -417,7 +419,7 @@ class PluginAPI:
         ``@router.post("/whep/{stream_id}")`` is served at
         ``/api/plugins/<id>/ext/whep/{stream_id}``.
         """
-        self._require("http_endpoints")
+        self._require("register_router")
         from fastapi import APIRouter
 
         from openavc.api.plugin_ext import parse_panel_paths
@@ -456,7 +458,7 @@ class PluginAPI:
         plugin starts and removes it on stop. Routes are defined relative to
         the mount point, same as ``register_router``.
         """
-        self._require("guest_endpoints")
+        self._require("register_guest_router")
         from fastapi import APIRouter
 
         if not isinstance(router, APIRouter):
@@ -481,7 +483,7 @@ class PluginAPI:
         secret: nothing lands on disk, and every token dies on server
         restart. Returns ``(token, expires_at_unix)``.
         """
-        self._require("guest_endpoints")
+        self._require("mint_guest_token")
         from openavc.api import plugin_ext
 
         return plugin_ext.mint_guest_token(self._plugin_id, scope, ttl)
@@ -495,7 +497,7 @@ class PluginAPI:
         one the token was minted with. Return 401 from the route on ``False``
         so the platform's brute-force accounting sees the failure.
         """
-        self._require("guest_endpoints")
+        self._require("verify_guest_token")
         from openavc.api import plugin_ext
 
         return plugin_ext.verify_guest_token(token, self._plugin_id, scope)
@@ -517,7 +519,7 @@ class PluginAPI:
         own localhost sidecar must pass ``allow_internal=True`` (an explicit,
         auditable opt-in) — a ``ValueError`` is raised otherwise.
         """
-        self._require("http_endpoints")
+        self._require("proxy_to")
         import httpx
         from starlette.responses import Response
 
@@ -587,7 +589,7 @@ class PluginAPI:
         (``cloud.agent.DEFAULT_CAPABILITIES``); a typo raises rather than
         quietly blocking every remote viewer forever.
         """
-        self._require("http_endpoints")
+        self._require("viewer_access")
         from openavc.cloud.agent import DEFAULT_CAPABILITIES
         from openavc.utils.request_origin import is_tunneled_request
 

@@ -149,7 +149,7 @@ class PluginTestHarness:
         async def _stub_mdns_browse(
             service_types: list[str], duration: float = 5.0
         ) -> list[dict]:
-            api._require("network_listen")
+            api._require("mdns_browse")
             _ = (service_types, duration)
             return [dict(r) for r in self.mdns_results]
 
