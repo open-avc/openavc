@@ -89,3 +89,38 @@ describe("the idle dim delay box", () => {
     expect(onConfigChange).toHaveBeenLastCalledWith({ idle_dim: { after_seconds: 120, level: 25 } });
   });
 });
+
+// A level or delay the deck reads as none shows an empty box: the deck never
+// dims, or skips the rule, so no number it does not apply is shown.
+describe("a level or delay the deck has none of", () => {
+  it("leaves the idle dim's level box empty", () => {
+    render(<Deck initial={{ idle_dim: { after_seconds: 60 } }} onConfigChange={vi.fn()} />);
+    expect(screen.queryByDisplayValue("10")).toBeNull();
+    expect(screen.getByDisplayValue("60")).toBeTruthy();
+  });
+
+  it("leaves the idle dim's delay box empty", () => {
+    render(<Deck initial={{ idle_dim: { level: 15 } }} onConfigChange={vi.fn()} />);
+    expect(screen.queryByDisplayValue("300")).toBeNull();
+    expect(screen.getByDisplayValue("15")).toBeTruthy();
+  });
+
+  it("writes nothing when the empty delay box is entered and left", () => {
+    const onConfigChange = vi.fn();
+    render(<Deck initial={{ idle_dim: { level: 15 } }} onConfigChange={onConfigChange} />);
+    const box = screen.getAllByRole("spinbutton").find((b) => (b as HTMLInputElement).value === "");
+    fireEvent.focus(box!);
+    fireEvent.blur(box!);
+    expect(onConfigChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves a rule's level box empty", () => {
+    render(
+      <Deck
+        initial={{ auto_brightness: [{ when: { key: "var.on", operator: "truthy" } }] }}
+        onConfigChange={vi.fn()}
+      />
+    );
+    expect(screen.queryByDisplayValue("70")).toBeNull();
+  });
+});

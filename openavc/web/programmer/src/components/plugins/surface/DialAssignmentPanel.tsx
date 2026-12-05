@@ -7,6 +7,7 @@ import { useProjectStore } from "../../../store/projectStore";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
 import { ActionListEditor, MeterFields, UnitAndDecimalsFields } from "./FieldEditors";
+import { liveAdjust } from "./deckReaders";
 import { dialTestBtnStyle, fieldInputStyle, panelHintStyle, panelLabelStyle } from "./styles";
 import type { DialAdjust, DialAssignment } from "./types";
 
@@ -190,7 +191,7 @@ export function DialAssignmentPanel({
           />
           <MeterFields
             meter={dial?.meter}
-            bounds={dial?.adjust}
+            bounds={liveAdjust(dial?.adjust)}
             allowAuto
             onChange={(meter) => onUpdate({ meter })}
           />

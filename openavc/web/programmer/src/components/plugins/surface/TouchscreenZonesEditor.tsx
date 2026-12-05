@@ -12,7 +12,7 @@ import { InlineColorPicker } from "../../shared/InlineColorPicker";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
 import { ActionListEditor, MeterFields, UnitAndDecimalsFields, ZoneFeedbackFields } from "./FieldEditors";
-import { defaultZonesFromDials } from "./deckHelpers";
+import { STRIP_WIDTH, defaultZonesFromDials, layOutZones, stripIdleMode } from "./deckReaders";
 import { dialTestBtnStyle, fieldInputStyle, panelHintStyle } from "./styles";
 import type { DialAssignment, TouchZone } from "./types";
 
@@ -56,28 +56,23 @@ export function TouchscreenZonesEditor({
     setZones(zones.filter((_, j) => j !== i));
     setExpandedZone(null);
   };
-  // Center x of a zone in strip pixels, for the test buttons.
+  // Center x of a zone in strip pixels, as the deck lays it out, for the test buttons.
   const zoneCenter = (i: number) => {
-    const slot = 800 / Math.max(1, zones.length);
-    const z = zones[i] ?? {};
-    const x = typeof z.x === "number" ? z.x : i * slot;
-    const w = typeof z.w === "number" ? z.w : slot;
-    return Math.round(x + w / 2);
+    const bounds = layOutZones(config, dialCount, STRIP_WIDTH)[i] ?? { x: 0, w: 0 };
+    return Math.round(bounds.x + bounds.w / 2);
   };
 
   if (!project) return null;
 
   if (zones.length === 0) {
-    const anyDialConfigured = dials.some(
-      (d) => d.label || d.icon || d.adjust?.key || d.press?.length || d.cw?.length
-    );
+    const idle = stripIdleMode(config);
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
         <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-          {anyDialConfigured
+          {idle === null
             ? "The strip is showing one readout per dial (label, icon, live value, meter). Each readout is edited on its dial, so click a knob in the picture to change one. Take over the strip with custom zones when you want your own layout: meters, status panels, wider faders."
             : dialCount > 0
-              ? "Nothing is set up yet, so the strip shows a clock. Click a knob in the picture to configure a dial and its readout takes over this strip, or build your own layout with custom zones."
+              ? `Nothing is set up yet, so the strip ${idle === "blank" ? "stays blank" : "shows a clock"}. Click a knob in the picture to configure a dial and its readout takes over this strip, or build your own layout with custom zones.`
               : "Add zones to put live values, meters, and touch actions on the strip."}
         </div>
         <div style={{ display: "flex", gap: "var(--space-sm)", flexWrap: "wrap" }}>

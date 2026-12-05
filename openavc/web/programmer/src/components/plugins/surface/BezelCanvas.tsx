@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { Pin, Play } from "lucide-react";
 import { ElementIcon } from "../../ui-builder/ElementIcon";
+import { STRIP_WIDTH } from "./deckReaders";
 import type { ButtonAssignment, DialAssignment, WorkbenchSelection } from "./types";
 
 const CANVAS_KEY_PX = 72;
@@ -57,7 +58,7 @@ export function BezelCanvas({
   liveImagesValid: boolean;
   touchKeyColors: string[];
   selection: WorkbenchSelection;
-  lockedIndexes: Set<number | undefined>;
+  lockedIndexes: Set<number>;
   inputFlash: { kind: string; index: number } | null;
   currentPage: number;
   getAssignment: (index: number, page?: number) => ButtonAssignment | undefined;
@@ -171,7 +172,7 @@ export function BezelCanvas({
         <div
           onClick={(e) => {
             const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-            const x = Math.round(((e.clientX - rect.left) / rect.width) * 800);
+            const x = Math.round(((e.clientX - rect.left) / rect.width) * STRIP_WIDTH);
             if (e.shiftKey) {
               onSimulate?.({ type: "touch", x });
               return;
@@ -181,7 +182,7 @@ export function BezelCanvas({
               const zone =
                 hit >= 0 ? hit : Math.min(
                   customZoneCount - 1,
-                  Math.floor(x / (800 / customZoneCount))
+                  Math.floor(x / (STRIP_WIDTH / customZoneCount))
                 );
               onSelect({ kind: "strip", zone });
             } else {
@@ -229,7 +230,7 @@ export function BezelCanvas({
                 key={i}
                 style={{
                   position: "absolute",
-                  left: `${(b.x / 800) * 100}%`,
+                  left: `${(b.x / STRIP_WIDTH) * 100}%`,
                   top: 4, bottom: 4, width: 1,
                   background: "rgba(255,255,255,0.25)",
                   pointerEvents: "none",
@@ -241,13 +242,13 @@ export function BezelCanvas({
             const b =
               zoneBounds.find(
                 (zb) => inputFlash.index >= zb.x && inputFlash.index < zb.x + zb.w
-              ) ?? { x: 0, w: 800 };
+              ) ?? { x: 0, w: STRIP_WIDTH };
             return (
               <div
                 style={{
                   position: "absolute",
-                  left: `${(b.x / 800) * 100}%`,
-                  width: `${(b.w / 800) * 100}%`,
+                  left: `${(b.x / STRIP_WIDTH) * 100}%`,
+                  width: `${(b.w / STRIP_WIDTH) * 100}%`,
                   top: 0, bottom: 0,
                   border: "2px solid #f59e0b",
                   borderRadius: 3,

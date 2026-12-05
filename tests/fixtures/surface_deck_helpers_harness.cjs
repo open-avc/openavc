@@ -1,7 +1,7 @@
 "use strict";
-// Loads the deck helpers (components/plugins/surface/deckHelpers.ts —
-// React-free pure logic behind the plugin surface configurator's deck
-// workbench) bundled on the fly with the esbuild in
+// Loads the deck helpers (components/plugins/surface/deckHelpers.ts and
+// deckReaders.ts — React-free pure logic behind the plugin surface
+// configurator's deck workbench) bundled on the fly with the esbuild in
 // openavc/web/programmer/node_modules, and exercises the rules that have to agree
 // with the plugin runtime: pages exist by being referenced, a navigate
 // action can hide in a nested off_action/hold_action, and the "start from
@@ -12,14 +12,20 @@
 // was split, which is why they had no test: reaching them meant bundling
 // React, the project store and the REST client. Mirrors
 // routing_matrix_helpers_harness.cjs; the Python wrapper skips when the
-// Node toolchain is absent.
+// Node toolchain is absent. deckReaders.ts is also held to the Stream Deck
+// plugin's own answers by streamdeckPreview.parity.test.ts.
 const path = require("path");
 
-const helpersPath = process.argv[2];
+const surfaceDir = process.argv[2];
+const helpersPath = path.join(surfaceDir, "deckHelpers.ts");
 
 const esbuild = require("esbuild");
 const built = esbuild.buildSync({
-  entryPoints: [helpersPath],
+  stdin: {
+    contents: 'export * from "./deckHelpers"; export * from "./deckReaders";',
+    resolveDir: surfaceDir,
+    loader: "ts",
+  },
   bundle: true,
   format: "cjs",
   platform: "node",
@@ -170,8 +176,8 @@ results.entry_needs_a_host = eq(
   H.networkEntriesOf({ network_decks: [{ host: "10.0.0.5" }, { port: 5343 }, null, "x"] }),
   [{ host: "10.0.0.5" }],
 );
-results.entry_key_defaults_port = H.networkEntryKey({ host: "10.0.0.5" }) === "10.0.0.5:5343";
-results.entry_key_uses_port = H.networkEntryKey({ host: "10.0.0.5", port: 6000 }) === "10.0.0.5:6000";
+results.entry_key_defaults_port = H.networkDeckKey({ host: "10.0.0.5" }) === "10.0.0.5:5343";
+results.entry_key_uses_port = H.networkDeckKey({ host: "10.0.0.5", port: 6000 }) === "10.0.0.5:6000";
 
 // ── addVirtualUnit: adding one never disturbs the units already there ──
 const before = { virtual_decks: [{ model: "Studio", serial: "VIRT-AAA" }], buttons: [{ index: 0 }] };

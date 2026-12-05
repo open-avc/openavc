@@ -6,7 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 // The box takes the panel's range, and a dial's count goes with its readout
 // when the strip is taken over.
 
-import { defaultZonesFromDials } from "./deckHelpers";
+import { defaultZonesFromDials } from "./deckReaders";
 import { ShownDecimalsField, UnitAndDecimalsFields } from "./FieldEditors";
 
 function renderBox(value?: number) {

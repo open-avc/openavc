@@ -23,8 +23,9 @@ import { InfoStripEditor } from "./InfoStripEditor";
 import { NetworkDeckDialog } from "./NetworkDeckDialog";
 import { PageTabsRow } from "./PageTabsRow";
 import { TouchscreenZonesEditor } from "./TouchscreenZonesEditor";
-import { DECK_SECTION_KEYS, SURFACE_ACTIONS, addVirtualUnit, effectivePageCount, forEachNavigateTarget, hasAnyNavigate, networkEntriesOf, networkEntryKey, removeVirtualUnit } from "./deckHelpers";
-import type { ButtonAssignment, DialAssignment, SurfaceLayout, TouchZone, WorkbenchSelection } from "./types";
+import { DECK_SECTION_KEYS, addVirtualUnit, hasAnyNavigate, networkEntriesOf, removeVirtualUnit } from "./deckHelpers";
+import { STRIP_WIDTH, SURFACE_ACTIONS, clampLevel, deckAssignment, declaredZones, effectivePageCount, entryIndex, entryPage, forEachNavigateTarget, idleDimSetting, isAtIndex, isEntryAt, isObject, layOutZones, lockedKeyIndexes, networkDeckKey, objectsOf, pageNumber, sharedLevel, unitLevel } from "./deckReaders";
+import type { ButtonAssignment, DialAssignment, SurfaceLayout, WorkbenchSelection } from "./types";
 
 export function DeckWorkbench({
   pluginId,
@@ -101,7 +102,7 @@ export function DeckWorkbench({
   );
   const address =
     String(liveState[`${sp}address`] ?? "") ||
-    (activeNetworkEntry ? networkEntryKey(activeNetworkEntry) : "");
+    (activeNetworkEntry ? networkDeckKey(activeNetworkEntry) ?? "" : "");
   const networkStatus = address
     ? String(
         liveState[
@@ -315,30 +316,26 @@ export function DeckWorkbench({
     [pluginId, activeSerial]
   );
 
-  // ── Assignments (locked keys win on every page, like the runtime) ──
-  const buttons = (viewConfig.buttons as ButtonAssignment[] | undefined) ?? [];
-  const globalButtons =
-    (viewConfig.global_buttons as ButtonAssignment[] | undefined) ?? [];
-  const lockedIndexes = useMemo(
-    () => new Set(globalButtons.map((b) => b.index)),
-    [globalButtons]
-  );
+  // ── Assignments (a locked key wins its index on every page, as on the
+  // deck: deckReaders). Entries that are not objects stay where they are. ──
+  const buttons = (Array.isArray(viewConfig.buttons) ? viewConfig.buttons : []) as ButtonAssignment[];
+  const globalButtons = (
+    Array.isArray(viewConfig.global_buttons) ? viewConfig.global_buttons : []
+  ) as ButtonAssignment[];
+  const lockedIndexes = useMemo(() => lockedKeyIndexes(viewConfig), [viewConfig]);
   const isLocked = useCallback(
     (index: number) => lockedIndexes.has(index),
     [lockedIndexes]
   );
   const getAssignment = useCallback(
-    (index: number, page: number = 0): ButtonAssignment | undefined => {
-      const locked = globalButtons.find((b) => b.index === index);
-      if (locked) return locked;
-      return buttons.find((b) => b.index === index && (b.page ?? 0) === page);
-    },
-    [buttons, globalButtons]
+    (index: number, page: number = 0): ButtonAssignment | undefined =>
+      deckAssignment(viewConfig, index, page) as ButtonAssignment | undefined,
+    [viewConfig]
   );
   const shadowPageCount = useCallback(
     (index: number) =>
       new Set(
-        buttons.filter((b) => b.index === index).map((b) => b.page ?? 0)
+        objectsOf(buttons).filter((b) => entryIndex(b) === index).map(entryPage)
       ).size,
     [buttons]
   );
@@ -346,19 +343,15 @@ export function DeckWorkbench({
   const updateAssignment = useCallback(
     (index: number, page: number, updates: Partial<ButtonAssignment>) => {
       if (lockedIndexes.has(index)) {
-        const others = globalButtons.filter((b) => b.index !== index);
-        const current = globalButtons.find((b) => b.index === index);
+        const others = globalButtons.filter((b) => !isAtIndex(b, index));
+        const current = globalButtons.find((b) => isAtIndex(b, index));
         const updated = { index, ...(current ?? {}), ...updates };
         delete (updated as Record<string, unknown>).page;
         onViewChange({ ...viewConfig, global_buttons: [...others, updated] });
         return;
       }
-      const existing = buttons.filter(
-        (b) => !(b.index === index && (b.page ?? 0) === page)
-      );
-      const current = buttons.find(
-        (b) => b.index === index && (b.page ?? 0) === page
-      );
+      const existing = buttons.filter((b) => !isEntryAt(b, index, page));
+      const current = buttons.find((b) => isEntryAt(b, index, page));
       const updated = { index, page, ...(current ?? {}), ...updates };
       onViewChange({ ...viewConfig, buttons: [...existing, updated] });
     },
@@ -370,15 +363,13 @@ export function DeckWorkbench({
       if (lockedIndexes.has(index)) {
         onViewChange({
           ...viewConfig,
-          global_buttons: globalButtons.filter((b) => b.index !== index),
+          global_buttons: globalButtons.filter((b) => !isAtIndex(b, index)),
         });
         return;
       }
       onViewChange({
         ...viewConfig,
-        buttons: buttons.filter(
-          (b) => !(b.index === index && (b.page ?? 0) === page)
-        ),
+        buttons: buttons.filter((b) => !isEntryAt(b, index, page)),
       });
     },
     [buttons, globalButtons, lockedIndexes, viewConfig, onViewChange]
@@ -390,22 +381,20 @@ export function DeckWorkbench({
         // Lock: the key's current-page content becomes the deck-wide entry.
         // Page entries stay in config (hidden) so unlocking can't lose work.
         const template =
-          buttons.find((b) => b.index === index && (b.page ?? 0) === editorPage) ?? {};
+          buttons.find((b) => isEntryAt(b, index, editorPage)) ?? {};
         const entry: ButtonAssignment = JSON.parse(JSON.stringify(template));
         delete (entry as Record<string, unknown>).page;
         entry.index = index;
         onViewChange({
           ...viewConfig,
-          global_buttons: [...globalButtons.filter((b) => b.index !== index), entry],
+          global_buttons: [...globalButtons.filter((b) => !isAtIndex(b, index)), entry],
         });
       } else {
         // Unlock: the assignment lands on the page being edited (so nothing
         // visible disappears); other pages' hidden entries come back.
-        const entry = globalButtons.find((b) => b.index === index);
-        const nextGlobals = globalButtons.filter((b) => b.index !== index);
-        const nextButtons = buttons.filter(
-          (b) => !(b.index === index && (b.page ?? 0) === editorPage)
-        );
+        const entry = globalButtons.find((b) => isAtIndex(b, index));
+        const nextGlobals = globalButtons.filter((b) => !isAtIndex(b, index));
+        const nextButtons = buttons.filter((b) => !isEntryAt(b, index, editorPage));
         if (entry) {
           const restored: ButtonAssignment = JSON.parse(JSON.stringify(entry));
           restored.page = editorPage;
@@ -441,14 +430,10 @@ export function DeckWorkbench({
   );
   const moveAssignment = useCallback(
     (from: { index: number; page: number }, to: { index: number; page: number }) => {
-      const source = buttons.find(
-        (b) => b.index === from.index && (b.page ?? 0) === from.page
-      );
+      const source = buttons.find((b) => isEntryAt(b, from.index, from.page));
       if (!source) return;
       const others = buttons.filter(
-        (b) =>
-          !(b.index === from.index && (b.page ?? 0) === from.page) &&
-          !(b.index === to.index && (b.page ?? 0) === to.page)
+        (b) => !isEntryAt(b, from.index, from.page) && !isEntryAt(b, to.index, to.page)
       );
       onViewChange({
         ...viewConfig,
@@ -461,16 +446,10 @@ export function DeckWorkbench({
   );
   const swapAssignments = useCallback(
     (a: { index: number; page: number }, b: { index: number; page: number }) => {
-      const first = buttons.find(
-        (x) => x.index === a.index && (x.page ?? 0) === a.page
-      );
-      const second = buttons.find(
-        (x) => x.index === b.index && (x.page ?? 0) === b.page
-      );
+      const first = buttons.find((x) => isEntryAt(x, a.index, a.page));
+      const second = buttons.find((x) => isEntryAt(x, b.index, b.page));
       const others = buttons.filter(
-        (x) =>
-          !(x.index === a.index && (x.page ?? 0) === a.page) &&
-          !(x.index === b.index && (x.page ?? 0) === b.page)
+        (x) => !isEntryAt(x, a.index, a.page) && !isEntryAt(x, b.index, b.page)
       );
       const next = [...others];
       if (first) next.push({ ...first, index: b.index, page: b.page });
@@ -484,8 +463,8 @@ export function DeckWorkbench({
   const duplicatePage = useCallback(
     (fromPage: number) => {
       const target = pageCount; // a fresh page right after the last one
-      const copies = buttons
-        .filter((b) => (b.page ?? 0) === fromPage)
+      const copies = objectsOf(buttons)
+        .filter((b) => entryPage(b) === fromPage)
         .map((b) => ({ ...JSON.parse(JSON.stringify(b)), page: target }));
       if (copies.length === 0) return;
       onViewChange({ ...viewConfig, buttons: [...buttons, ...copies] });
@@ -497,7 +476,7 @@ export function DeckWorkbench({
     (page: number) => {
       onViewChange({
         ...viewConfig,
-        buttons: buttons.filter((b) => (b.page ?? 0) !== page),
+        buttons: buttons.filter((b) => !(isObject(b) && entryPage(b) === page)),
       });
       setSelection({ kind: "deck" });
     },
@@ -508,11 +487,10 @@ export function DeckWorkbench({
   const lastPageBlockers = useMemo(() => {
     if (pageCount <= 1) return true;
     const last = pageCount - 1;
-    const rules = (viewConfig.auto_page as { page?: unknown }[] | undefined) ?? [];
-    if (rules.some((r) => Number(r?.page) === last)) return true;
+    if (objectsOf(viewConfig.auto_page).some((r) => pageNumber(r.page) === last)) return true;
     let referenced = false;
     forEachNavigateTarget(viewConfig, (page) => {
-      if (Number(page) === last) referenced = true;
+      if (pageNumber(page) === last) referenced = true;
     });
     return referenced;
   }, [viewConfig, pageCount]);
@@ -522,7 +500,7 @@ export function DeckWorkbench({
     delete nextNames[String(last)];
     onViewChange({
       ...viewConfig,
-      buttons: buttons.filter((b) => (b.page ?? 0) !== last),
+      buttons: buttons.filter((b) => !(isObject(b) && entryPage(b) === last)),
       page_names: nextNames,
     });
     setEditorPage(Math.max(0, last - 1));
@@ -543,7 +521,7 @@ export function DeckWorkbench({
       const free: number[] = [];
       for (let i = keyCount - 1; i >= 0 && free.length < 2; i--) {
         const used =
-          lockedIndexes.has(i) || buttons.some((b) => b.index === i);
+          lockedIndexes.has(i) || buttons.some((b) => isAtIndex(b, i));
         if (!used) free.push(i);
       }
       if (free.length === 2) {
@@ -573,15 +551,15 @@ export function DeckWorkbench({
   }, [draftPage, pageCount, isVisual, hasGeometry, viewConfig, keyCount, lockedIndexes, buttons, globalButtons, onViewChange]);
 
   // ── Dials ──
-  const dials = (viewConfig.dials as DialAssignment[] | undefined) ?? [];
+  const dials = (Array.isArray(viewConfig.dials) ? viewConfig.dials : []) as DialAssignment[];
   const getDial = useCallback(
-    (index: number): DialAssignment | undefined => dials.find((d) => d.index === index),
+    (index: number): DialAssignment | undefined => dials.find((d) => isAtIndex(d, index)),
     [dials]
   );
   const updateDial = useCallback(
     (index: number, updates: Partial<DialAssignment>) => {
-      const others = dials.filter((d) => d.index !== index);
-      const current = dials.find((d) => d.index === index);
+      const others = dials.filter((d) => !isAtIndex(d, index));
+      const current = dials.find((d) => isAtIndex(d, index));
       onViewChange({
         ...viewConfig,
         dials: [...others, { index, ...(current ?? {}), ...updates }],
@@ -591,7 +569,7 @@ export function DeckWorkbench({
   );
   const clearDial = useCallback(
     (index: number) => {
-      onViewChange({ ...viewConfig, dials: dials.filter((d) => d.index !== index) });
+      onViewChange({ ...viewConfig, dials: dials.filter((d) => !isAtIndex(d, index)) });
     },
     [dials, viewConfig, onViewChange]
   );
@@ -709,7 +687,7 @@ export function DeckWorkbench({
       onConfigChange({
         ...config,
         network_decks: entries.filter(
-          (e) => networkEntryKey(e) !== addr && e.serial !== serial
+          (e) => networkDeckKey(e) !== addr && e.serial !== serial
         ),
       });
       setSelectedSerial(null);
@@ -724,7 +702,8 @@ export function DeckWorkbench({
     deckSerials.map((s) => String(liveState[`${statePrefix}${s}.address`] ?? ""))
   );
   const pendingNetwork = networkEntries.filter((e) => {
-    if (connectedAddresses.has(networkEntryKey(e))) return false;
+    const key = networkDeckKey(e);
+    if (key !== null && connectedAddresses.has(key)) return false;
     return !(e.serial && knownSerials.includes(e.serial));
   });
 
@@ -732,11 +711,9 @@ export function DeckWorkbench({
   const autoPageRules = (viewConfig.auto_page as unknown[] | undefined) ?? [];
   const brightnessRules =
     (viewConfig.auto_brightness as unknown[] | undefined) ?? [];
-  const idleDim = viewConfig.idle_dim as
-    | { after_seconds?: number; level?: number }
-    | undefined;
+  const idleDim = idleDimSetting(viewConfig.idle_dim);
   const brightnessAutoParts: string[] = [];
-  if (idleDim) brightnessAutoParts.push(`idle dim ${idleDim.level ?? 10}%`);
+  if (idleDim) brightnessAutoParts.push(`idle dim ${clampLevel(idleDim[1])}%`);
   if (brightnessRules.length) {
     brightnessAutoParts.push(
       `${brightnessRules.length} rule${brightnessRules.length === 1 ? "" : "s"}`
@@ -755,23 +732,13 @@ export function DeckWorkbench({
   const selectedKeyIndex = selection.kind === "key" ? selection.index : null;
   const totalKeys = keyCount + touchKeyCount;
 
-  // Strip zone pixel bounds (mirrors the runtime: explicit x/w, else an even
-  // split; default = one zone per dial). Drives canvas clicks + touch echo.
-  const stripZones =
-    ((viewConfig.touchscreen as { zones?: TouchZone[] } | undefined)?.zones) ?? [];
-  const zoneBounds = useMemo(() => {
-    const count = stripZones.length > 0 ? stripZones.length : dialCount;
-    if (count <= 0) return [];
-    const slot = 800 / count;
-    if (stripZones.length > 0) {
-      return stripZones.map((z, i) => ({
-        x: typeof z.x === "number" ? z.x : i * slot,
-        w: typeof z.w === "number" ? z.w : slot,
-      }));
-    }
-    return Array.from({ length: count }, (_, i) => ({ x: i * slot, w: slot }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewConfig.touchscreen, dialCount]);
+  // Strip zone pixel bounds, as the deck lays them out (deckReaders). Drives
+  // canvas clicks + touch echo.
+  const stripZones = declaredZones(viewConfig);
+  const zoneBounds = useMemo(
+    () => layOutZones(viewConfig, dialCount, STRIP_WIDTH),
+    [viewConfig, dialCount]
+  );
 
   const inspector =
     selection.kind === "key" && selectedKeyIndex !== null ? (
@@ -850,12 +817,8 @@ export function DeckWorkbench({
         deckCount={knownSerials.length}
         isOwn={isOwn}
         sharedCount={sharedWith.length}
-        brightness={
-          activeSerial ? deckSettings[activeSerial]?.brightness : undefined
-        }
-        fallbackBrightness={
-          typeof config.brightness === "number" ? (config.brightness as number) : 70
-        }
+        brightness={activeSerial ? unitLevel(config, activeSerial) ?? undefined : undefined}
+        fallbackBrightness={sharedLevel(config)}
         onRename={(name) => activeSerial && renameDeck(activeSerial, name)}
         onBrightness={(level) => activeSerial && setDeckBrightness(activeSerial, level)}
         onIdentify={
@@ -929,8 +892,11 @@ export function DeckWorkbench({
       {pendingNetwork.length > 0 && (
         <div style={{ display: "flex", gap: "var(--space-sm)", flexWrap: "wrap" }}>
           {pendingNetwork.map((entry) => {
-            const key = networkEntryKey(entry);
-            const status = String(
+            // An entry the plugin skips (no host, or no port from 1 to
+            // 65535) never connects, so it is never "connecting".
+            const used = networkDeckKey(entry);
+            const key = used ?? (entry.port == null ? `${entry.host}` : `${entry.host}:${entry.port}`);
+            const status = used === null ? "not used: check the address" : String(
               liveState[
                 `${statePrefix}net.${key.replace(/[^A-Za-z0-9_-]/g, "_")}.status`
               ] ?? "connecting"
@@ -1012,7 +978,7 @@ export function DeckWorkbench({
               onClearPage={() => clearPage(editorPage)}
               canDelete={editorPage === pageCount - 1 && !lastPageBlockers}
               onDelete={deleteLastPage}
-              hasContent={buttons.some((b) => (b.page ?? 0) === editorPage)}
+              hasContent={buttons.some((b) => isObject(b) && entryPage(b) === editorPage)}
             />
             {knownSerials.length > 1 && (
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>

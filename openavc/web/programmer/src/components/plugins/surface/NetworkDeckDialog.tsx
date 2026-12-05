@@ -8,7 +8,8 @@ import { useState, useCallback, useEffect } from "react";
 import { X } from "lucide-react";
 import { Modal } from "../../shared/Modal";
 import { BASE } from "../../../api/base";
-import { networkEntriesOf, networkEntryKey } from "./deckHelpers";
+import { networkEntriesOf } from "./deckHelpers";
+import { networkDeckKey } from "./deckReaders";
 
 // The highest port a deck can be reached on; the plugin adds no deck past it.
 const MAX_PORT = 65535;
@@ -57,7 +58,7 @@ export function NetworkDeckDialog({
 
   const addEntry = (h: string, p: number, sn?: string) => {
     const entries = networkEntriesOf(config);
-    if (entries.some((e) => networkEntryKey(e) === `${h}:${p}`)) {
+    if (entries.some((e) => networkDeckKey(e) === `${h}:${p}`)) {
       onClose();
       return;
     }

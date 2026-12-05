@@ -27,6 +27,7 @@ import { NoDeviceState } from "./surface/NoDeviceState";
 import { RoutingMatrix } from "./surface/RoutingMatrix";
 import { CustomSurface, GridSurface, PageTabs, StripSurface } from "./surface/StaticSurfaces";
 import { networkEntriesOf } from "./surface/deckHelpers";
+import { SURFACE_ACTIONS } from "./surface/deckReaders";
 import { pluginNamespace } from "./pluginExtensionHelpers";
 import type { ButtonAssignment, SurfaceLayout } from "./surface/types";
 
@@ -77,8 +78,8 @@ export function SurfaceConfigurator({
   const supportsPages = !!staticLayout.supports_pages;
   const maxPages = staticLayout.max_pages ?? 10;
   const allowedActions = supportsPages
-    ? ["macro", "device.command", "state.set", "navigate"]
-    : ["macro", "device.command", "state.set"];
+    ? SURFACE_ACTIONS
+    : SURFACE_ACTIONS.filter((action) => action !== "navigate");
   const navigateOptions = supportsPages
     ? [
         { value: "__next_page__", label: "Next Page" },

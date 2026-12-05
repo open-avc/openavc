@@ -13,8 +13,9 @@ import { NumericInput } from "../../shared/NumericInput";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { ActionPicker } from "../../ui-builder/BindingEditor/ActionPicker";
 import type { ProjectConfig } from "../../../api/types";
+import { isObject, meterDraws, meterRange } from "./deckReaders";
 import { fieldInputStyle, panelHintStyle } from "./styles";
-import type { DialAdjust, DisplayFeedback, MeterConfig } from "./types";
+import type { DisplayFeedback, MeterConfig } from "./types";
 
 export function ActionListEditor({
   actions,
@@ -162,9 +163,9 @@ export function UnitAndDecimalsFields({
   );
 }
 
-// Meter (level bar) fields. Zones and dial readouts auto-enable when their
-// adjust declares min+max (mirrors the runtime), so they get a tri-state;
-// keys are plain on/off.
+// Meter (level bar) fields. A zone's or a dial readout's meter left unset
+// draws when the adjust beside it (`bounds`) has both bounds, as on the deck
+// (deckReaders), so they get a tri-state; keys are plain on/off.
 export function MeterFields({
   meter,
   bounds,
@@ -172,19 +173,17 @@ export function MeterFields({
   allowAuto = false,
 }: {
   meter: MeterConfig | boolean | undefined;
-  bounds?: DialAdjust;
+  bounds?: unknown;
   onChange: (meter: MeterConfig | boolean | undefined) => void;
   allowAuto?: boolean;
 }) {
-  const autoAvailable =
-    allowAuto && bounds?.min !== undefined && bounds?.max !== undefined;
-  const mode =
-    meter === false || (meter === undefined && !allowAuto)
-      ? "off"
-      : meter === undefined
-        ? "auto"
-        : "on";
-  const cfg: MeterConfig = typeof meter === "object" && meter !== null ? meter : {};
+  const autoAvailable = allowAuto && meterDraws(undefined, bounds);
+  const on = meter === true || isObject(meter);
+  const mode = on ? "on" : meter !== false && allowAuto ? "auto" : "off";
+  const cfg: MeterConfig = isObject(meter) ? meter : {};
+  // What the deck uses for a bound left empty: the adjust's, else 0 to 100.
+  const fallback = (field: "min" | "max") =>
+    String(meterRange({ ...cfg, [field]: undefined }, bounds)[field === "min" ? 0 : 1]);
   const update = (patch: Partial<MeterConfig>) => {
     const next = { ...cfg, ...patch };
     (Object.keys(next) as (keyof MeterConfig)[]).forEach((k) => {
@@ -222,7 +221,7 @@ export function MeterFields({
                 <input
                   type="number"
                   value={cfg[field] ?? ""}
-                  placeholder={field === "min" ? "0" : "100"}
+                  placeholder={fallback(field)}
                   onChange={(e) =>
                     update({ [field]: e.target.value === "" ? undefined : Number(e.target.value) })
                   }

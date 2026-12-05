@@ -5,6 +5,8 @@
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
 import { IconPicker } from "../../ui-builder/IconPicker";
 import { MeterFields, UnitAndDecimalsFields, ZoneFeedbackFields } from "./FieldEditors";
+import { infoScreenMode } from "./deckHelpers";
+import { infoIdleMode } from "./deckReaders";
 import { fieldInputStyle, panelHintStyle } from "./styles";
 import type { DisplayFeedback, MeterConfig } from "./types";
 
@@ -129,20 +131,10 @@ export function InfoStripEditor({
 }) {
   const infoStrip = (config.info_strip as InfoItem | undefined) ?? undefined;
 
-  // Mode mirrors the runtime: no config (or source "clock") = clock.
-  const mode = !infoStrip
-    ? "clock"
-    : infoStrip.source === "blank"
-      ? "blank"
-      : infoStrip.source === "clock"
-        ? "clock"
-        : Array.isArray(infoStrip.items) && infoStrip.items.length > 0
-          ? "items"
-          : infoStrip.source === "text"
-            ? "text"
-            : infoStrip.key || infoStrip.label || infoStrip.icon
-              ? "state"
-              : "clock";
+  // What the deck draws, or the content picked and not filled in yet, while
+  // the deck still shows the clock.
+  const mode = infoScreenMode(infoStrip);
+  const waiting = mode !== "clock" && infoIdleMode(infoStrip) === "clock";
 
   const setInfoStrip = (value: InfoItem | undefined) => {
     if (value === undefined) {
@@ -178,6 +170,11 @@ export function InfoStripEditor({
             <option value="items">Two items side by side</option>
             <option value="blank">Nothing (blank)</option>
           </select>
+          {waiting && (
+            <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+              The deck shows the clock until this has something to show.
+            </div>
+          )}
         </div>
 
         {(mode === "state" || mode === "text") && infoStrip && (

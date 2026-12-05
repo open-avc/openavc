@@ -53,7 +53,7 @@ function IdleDimRow({ owner, idleDim, onChange }: {
           to
           <input
             type="number" min={0} max={100}
-            value={idleDim.level ?? 10}
+            value={idleDim.level ?? ""}
             onChange={(e) => onChange({ ...idleDim, level: Number(e.target.value) })}
             style={numInputStyle}
           />
@@ -61,7 +61,7 @@ function IdleDimRow({ owner, idleDim, onChange }: {
           <NumericInput
             owner={`${owner}/idle_dim.after_seconds`}
             min={IDLE_DELAY_MIN}
-            value={idleDim.after_seconds ?? 300}
+            value={idleDim.after_seconds}
             onCommit={(seconds) => onChange({ ...idleDim, after_seconds: seconds ?? IDLE_DELAY_MIN })}
             style={numInputStyle}
           />
@@ -171,7 +171,7 @@ export function BrightnessEditor({
               <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Set brightness to</span>
               <input
                 type="number" min={0} max={100}
-                value={rule.level ?? 70}
+                value={rule.level ?? ""}
                 onChange={(e) => updateRule(i, { level: Number(e.target.value) })}
                 style={numInputStyle}
               />

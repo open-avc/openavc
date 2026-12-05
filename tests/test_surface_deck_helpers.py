@@ -13,7 +13,9 @@ None of it was testable before: the logic lived inside a 6,470-line
 component file, so reaching it meant bundling React, the project store and
 the REST client. Splitting that file put these in
 ``components/plugins/surface/deckHelpers.ts`` — plain functions over a
-config object — and this is the test that split bought.
+config object — and this is the test that split bought. The readers among
+them now live in ``deckReaders.ts``, where ``streamdeckPreview.parity.test.ts``
+also holds them to the Stream Deck plugin's own answers.
 
 Like the other TypeScript harnesses this skips when Node/esbuild aren't
 installed, and fails instead when a run promised them
@@ -45,6 +47,7 @@ HELPERS_TS = (
     / "surface"
     / "deckHelpers.ts"
 )
+READERS_TS = HELPERS_TS.with_name("deckReaders.ts")
 NODE_MODULES = OPENAVC_ROOT / "openavc" / "web" / "programmer" / "node_modules"
 ESBUILD_DIR = NODE_MODULES / "esbuild"
 
@@ -56,8 +59,8 @@ def _toolchain_reason() -> str | None:
         return "esbuild not installed (run `npm ci` in openavc/web/programmer)"
     if not HARNESS.is_file():
         return "deck helpers harness missing"
-    if not HELPERS_TS.is_file():
-        return "deckHelpers.ts missing"
+    if not HELPERS_TS.is_file() or not READERS_TS.is_file():
+        return "deckHelpers.ts or deckReaders.ts missing"
     return None
 
 
@@ -67,7 +70,7 @@ def helper_results() -> dict:
     if reason:
         gates.skip_or_fail(gates.NODE, reason)
     proc = subprocess.run(
-        ["node", str(HARNESS), str(HELPERS_TS)],
+        ["node", str(HARNESS), str(HELPERS_TS.parent)],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -153,10 +156,11 @@ def test_helpers_stay_react_free() -> None:
     bundle it on its own, which is exactly how the logic became untestable
     the first time.
     """
-    src = HELPERS_TS.read_text(encoding="utf-8")
-    for banned in ("from \"react\"", "useState", "useEffect", "useCallback", "jsx", "<div"):
-        assert banned not in src, f"deckHelpers.ts must stay React-free (found {banned!r})"
-    imports = [ln for ln in src.splitlines() if ln.startswith("import ")]
-    assert all("./types" in ln for ln in imports), (
-        f"deckHelpers.ts should import only its own types, got: {imports}"
-    )
+    for path in (HELPERS_TS, READERS_TS):
+        src = path.read_text(encoding="utf-8")
+        for banned in ("from \"react\"", "useState", "useEffect", "useCallback", "jsx", "<div"):
+            assert banned not in src, f"{path.name} must stay React-free (found {banned!r})"
+        imports = [ln for ln in src.splitlines() if ln.startswith("import ")]
+        assert all("./types" in ln or "./deckReaders" in ln for ln in imports), (
+            f"{path.name} should import only its own types and readers, got: {imports}"
+        )
