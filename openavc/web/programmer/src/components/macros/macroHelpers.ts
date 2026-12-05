@@ -6,6 +6,11 @@ import type { StepNames } from "./commandLabels";
 import { timingWarnings } from "./conversionTiming";
 import { BACK, DISMISS } from "../shared/pageType";
 import { TAKES_NO_COMMAND } from "../shared/devicePresence";
+import { STEP_FIELDS } from "../../api/projectValues.gen";
+import { stepWord } from "../../api/projectValues";
+
+/** The sentence an Ask for Help step with no message sends. */
+const HELP_MESSAGE = STEP_FIELDS["help.request"].message.default;
 
 export interface StepTypeInfo {
   action: string;
@@ -172,7 +177,7 @@ export const STEP_TYPES: StepTypeInfo[] = [
     label: "Ask for Help",
     description: "Raise a help request to whoever supports this space",
     color: "#e11d48",
-    summary: (step) => step.message?.trim() || "Someone asked for help",
+    summary: (step) => step.message?.trim() || HELP_MESSAGE,
     defaults: () => ({ action: "help.request", message: "" }),
   },
   {
@@ -497,13 +502,6 @@ function _pyComment(s: string): string {
   return s.replace(/[\x00-\x1f\x7f]+/g, " ");
 }
 
-/** Render a JS value as a Python literal expression.
- *
- * When `resolveDollar` is true, a top-level string starting with `$` becomes a
- * read of what it references (`_read`: `$trigger.<field>` the run's firing
- * context, any other `$<key>` the state) — mirroring the macro engine, which
- * resolves `$` references in command params and state.set values at runtime
- * (top level only, so nested values recurse with resolution off). */
 /** What a converted step's "skip if offline" sends on, or "" for none: the
  *  device connected, for a command that needs it; for one that works while
  *  it is offline (a Wake-on-LAN Power On, needed exactly then), a word that
@@ -533,6 +531,14 @@ function _groupSkip(deviceIds: string[], sendsOffline: (id: string) => boolean):
   return `${takesNone} or (${notConnected} and device_id not in ${_pyValue(offline, false)})`;
 }
 
+/** Render a JS value as a Python literal expression.
+ *
+ * When `resolveDollar` is true, a top-level string starting with `$` becomes a
+ * read of what it references (`_read`: `$trigger.<field>` the run's firing
+ * context, any other `$<key>` the state) — mirroring the macro engine, which
+ * resolves `$` references in command params, state.set values and event
+ * payloads at runtime (top level only, so nested values recurse with
+ * resolution off). */
 function _pyValue(v: unknown, resolveDollar: boolean): string {
   if (v === null || v === undefined) return "None";
   if (typeof v === "boolean") return v ? "True" : "False";
@@ -617,7 +623,7 @@ const NO_SCRIPT_CALL = new Map<string, (step: MacroStep) => [does: string, name:
     "Show Sub-page",
   ]],
   ["help.request", (step) => [
-    `Ask for help: '${_pyComment(step.message?.trim() || "Someone asked for help")}'`,
+    `Ask for help: '${_pyComment(step.message?.trim() || HELP_MESSAGE)}'`,
     "Ask for Help",
   ]],
   ["help.clear", () => ["Clear help request", "Clear Help Request"]],
@@ -742,7 +748,8 @@ function _generateStepLines(
         const op = cond.operator ?? "eq";
         const checkExpr = _conditionExpr(cond, "wait_until");
         const timeout = step.timeout;
-        const onTimeout = step.on_timeout ?? "fail";
+        // A word the step does not know runs as its default, as the engine runs it.
+        const onTimeout = stepWord(STEP_FIELDS.wait_until.on_timeout, step.on_timeout);
         if (timeout == null) {
           // Never time out — poll until satisfied
           lines.push(`${indent}while not (${checkExpr}):`);
