@@ -1,7 +1,11 @@
 """THE capability table: what each capability a plugin declares in
-``PLUGIN_INFO["capabilities"]`` lets it do.
+``PLUGIN_INFO["capabilities"]`` lets it do, and the words the Programmer
+shows for it.
 
-A capability does one or more of three things:
+A capability is a declaration for the integrator to review before installing
+the plugin, not a sandbox: a plugin is Python running in the server's
+process, and it can open sockets or files with no capability at all. A
+capability does one or more of three things:
 
 - gates PluginAPI methods: a plugin that calls one without the capability
   gets ``PluginPermissionError`` (``PluginAPI._require`` asks
@@ -13,6 +17,11 @@ A capability does one or more of three things:
   integrator to review before installing it. ``usb_access`` does only this:
   a plugin opens a USB device through its own library, and nothing in the
   server's process can stop it.
+
+``words`` says what a capability lets the plugin do, in the integrator's
+terms. The Programmer lists them on a plugin's card in Browse, before Install,
+and in its details, from ``GET /api/plugins/capability-words``; it keeps no
+copy of its own (``tests/test_plugin_capabilities.py``).
 
 ``UNGATED_METHODS`` names the public PluginAPI methods that take no
 capability. Every public method is in exactly one of the two places
@@ -35,28 +44,38 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Capability:
-    """One capability: the PluginAPI methods it gates and the
-    ``PLUGIN_INFO`` fields it permits."""
+    """One capability: what the Programmer says it does, the PluginAPI
+    methods it gates and the ``PLUGIN_INFO`` fields it permits."""
 
     name: str
+    words: str
     methods: tuple[str, ...] = ()
     fields: tuple[str, ...] = ()
 
 
 #: Every capability, in the order the docs list them.
 CAPABILITIES: tuple[Capability, ...] = (
-    Capability("state_read", methods=("state_get", "state_get_pattern", "state_subscribe")),
-    Capability("state_write", methods=("state_set",)),
-    Capability("variable_write", methods=("variable_set",)),
-    Capability("event_emit", methods=("event_emit",)),
-    Capability("event_subscribe", methods=("event_subscribe",)),
-    Capability("macro_execute", methods=("macro_execute",)),
-    Capability("device_command", methods=("device_command",)),
-    Capability("network_listen", methods=("mdns_browse",), fields=("network_ports",)),
-    Capability("usb_access"),
-    Capability("http_endpoints", methods=("register_router", "proxy_to", "viewer_access")),
     Capability(
-        "guest_endpoints",
+        "state_read", "Reads all live state: devices, variables and the system",
+        methods=("state_get", "state_get_pattern", "state_subscribe"),
+    ),
+    Capability("state_write", "Publishes its own state", methods=("state_set",)),
+    Capability("variable_write", "Changes variables", methods=("variable_set",)),
+    Capability("event_emit", "Sends its own events", methods=("event_emit",)),
+    Capability("event_subscribe", "Listens for any event", methods=("event_subscribe",)),
+    Capability("macro_execute", "Runs macros", methods=("macro_execute",)),
+    Capability("device_command", "Sends commands to devices", methods=("device_command",)),
+    Capability(
+        "network_listen", "Listens on network ports and searches the network for devices",
+        methods=("mdns_browse",), fields=("network_ports",),
+    ),
+    Capability("usb_access", "Uses USB devices"),
+    Capability(
+        "http_endpoints", "Adds web addresses to this server for the Programmer and panels",
+        methods=("register_router", "proxy_to", "viewer_access"),
+    ),
+    Capability(
+        "guest_endpoints", "Serves pages anyone on the network can open without signing in",
         methods=("register_guest_router", "mint_guest_token", "verify_guest_token"),
         fields=("guest_alias",),
     ),

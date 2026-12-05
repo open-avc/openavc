@@ -12,6 +12,7 @@ import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
 import { UninstallIcon, uninstallFor } from "./BrowseUninstall";
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
+import { RunsAsCode } from "./CapabilityWords";
 
 const CATEGORIES = [
   "All",
@@ -459,6 +460,8 @@ function PluginCard({
       >
         {plugin.description}
       </div>
+
+      <RunsAsCode capabilities={plugin.capabilities} />
 
       {/* Error (transient install error) */}
       {error && (

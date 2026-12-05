@@ -7,7 +7,9 @@
  */
 import { create } from "zustand";
 import type { PluginInfo } from "../api/types";
-import type { PluginExtension, CatalogPlugin, InstalledPlugin, PluginCatalog } from "../api/restClient";
+import type {
+  PluginExtension, CatalogPlugin, CapabilityWords, InstalledPlugin, PluginCatalog,
+} from "../api/restClient";
 import * as api from "../api/restClient";
 import { parseApiError } from "../api/errors";
 import { useProjectStore } from "./projectStore";
@@ -70,7 +72,19 @@ interface PluginStore {
   installCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
   uninstallPlugin: (pluginId: string, options?: { removeData?: boolean }) => Promise<void>;
   updateCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+
+  // ── Capability words ──
+  /** What the Programmer says each capability does, from the server's
+   *  capability table, in its order. Empty until loaded. */
+  capabilityWords: CapabilityWords[];
+  /** Fetch the words once; every later call reuses that request. */
+  loadCapabilityWords: () => Promise<void>;
 }
+
+/** The one request for the capability words, so a page of cards asks once.
+ *  A failed request is forgotten, so the next caller asks again; until then
+ *  a capability shows by its name. */
+let capabilityWordsRequest: Promise<void> | null = null;
 
 /** Why an update did not take, as the screen says it; null when it did. */
 function updateFailure(
@@ -215,6 +229,20 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
         p.plugin_id === pluginId ? { ...p, status } : p
       ),
     }));
+  },
+
+  // ── Capability words ──
+  capabilityWords: [],
+
+  loadCapabilityWords: () => {
+    capabilityWordsRequest ??= (async () => {
+      try {
+        set({ capabilityWords: (await api.listCapabilityWords()).capabilities });
+      } catch {
+        capabilityWordsRequest = null;
+      }
+    })();
+    return capabilityWordsRequest;
   },
 
   // ── Catalog Browse ──

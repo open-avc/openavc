@@ -404,7 +404,7 @@ What goes through the proxy: OpenAVC's own internet connections in the table abo
 
 ### Integrity of downloaded code
 
-Community drivers and catalog plugins are code. A Python driver is imported and run by the server, and a plugin runs in the server process with the capabilities its manifest declares. Installing one is a decision to trust it, the same as installing any software.
+Community drivers and catalog plugins are code. A Python driver is imported and run by the server, and a plugin runs in the server process with the server's own access. Its card in Browse lists what its manifest declares it does, for review before installing; that list is the author's declaration, not a sandbox. Installing one is a decision to trust it, the same as installing any software.
 
 What OpenAVC checks when you install one:
 

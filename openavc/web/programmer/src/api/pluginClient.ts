@@ -264,6 +264,17 @@ export async function browsePluginCatalogs(
   return request(refresh ? "/plugins/browse?refresh=1" : "/plugins/browse");
 }
 
+/** A capability a plugin can declare, and what the Programmer says it does. */
+export interface CapabilityWords {
+  name: string;
+  words: string;
+}
+
+/** Every capability's words, in the server's capability table order. */
+export async function listCapabilityWords(): Promise<{ capabilities: CapabilityWords[] }> {
+  return request("/plugins/capability-words");
+}
+
 export async function listInstalledPlugins(): Promise<{ plugins: InstalledPlugin[] }> {
   return request("/plugins/installed");
 }

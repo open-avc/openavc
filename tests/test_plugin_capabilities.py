@@ -156,3 +156,42 @@ def test_a_method_or_field_the_table_does_not_gate_is_a_key_error():
         capability_for("create_task")
     with pytest.raises(KeyError):
         plugin_capabilities.capability_for_field("capabilities")
+
+
+# --- the words the Programmer shows for each capability ---------------------------------
+
+IDE_SOURCE = Path(plugin_api.__file__).resolve().parents[1] / "web" / "programmer" / "src"
+
+
+def test_every_capability_has_words_of_its_own():
+    words = [c.words for c in CAPABILITIES]
+    for c in CAPABILITIES:
+        assert c.words.strip() == c.words and c.words, c.name
+        assert c.words[0].isupper() and not c.words.endswith("."), c.name
+    assert len(set(words)) == len(words)
+
+
+async def test_the_programmer_is_served_each_capabilitys_words_in_the_tables_order():
+    import httpx
+
+    from openavc.main import app
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as http:
+        response = await http.get("/api/plugins/capability-words")
+    assert response.status_code == 200
+    assert response.json() == {
+        "capabilities": [{"name": c.name, "words": c.words} for c in CAPABILITIES],
+    }
+
+
+def test_the_programmer_keeps_no_copy_of_the_words():
+    sources = [
+        path for path in IDE_SOURCE.rglob("*.ts*")
+        if ".test." not in path.name and path.suffix in {".ts", ".tsx"}
+    ]
+    assert sources, IDE_SOURCE
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        for c in CAPABILITIES:
+            assert c.words not in text, f"{path.relative_to(IDE_SOURCE)} repeats {c.name}'s words"

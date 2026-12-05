@@ -32,7 +32,7 @@ Browse lists the plugins of two catalogs. When both have plugins to show, each c
 
 The plugin is downloaded and saved to `plugin_repo/`. It appears in the Installed tab as disabled. A plugin that needs a newer OpenAVC shows **Needs OpenAVC v&lt;version&gt;** over a greyed **Install**: update OpenAVC, then install it. A refused update leaves the installed version in place.
 
-Installs come from these two catalogs and nowhere else. A plugin installs as a directory, and every file is checked against the SHA-256 its own catalog publishes for it before being written: a file that doesn't match, one the catalog doesn't publish, and one it publishes that never arrives all stop the install, leaving nothing behind. A plugin runs inside the server with the capabilities it declares, so read what those are before enabling one — see the [network and security guide](it-network-guide.md) for what the check does and does not prove.
+Installs come from these two catalogs and nowhere else. A plugin installs as a directory, and every file is checked against the SHA-256 its own catalog publishes for it before being written: a file that doesn't match, one the catalog doesn't publish, and one it publishes that never arrives all stop the install, leaving nothing behind. A plugin runs as code on this server. Each card in Browse lists in words what the plugin declares it does, such as sending commands to devices or using USB devices, and the plugin's **Plugin Details** list the same after install. Read them before installing: they are what the plugin's author declared, not a limit the server holds it to. The [network and security guide](it-network-guide.md) says what the check does and does not prove.
 
 ### Category Filters
 

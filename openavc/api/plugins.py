@@ -104,6 +104,15 @@ async def browse_plugins(refresh: bool = False) -> dict[str, Any]:
     return await browse_catalogs(force=refresh)
 
 
+@router.get("/plugins/capability-words")
+async def capability_words() -> dict[str, Any]:
+    """Each capability a plugin can declare and the words the Programmer
+    shows for it, in the capability table's order."""
+    from openavc.core.plugin_capabilities import CAPABILITIES
+
+    return {"capabilities": [{"name": c.name, "words": c.words} for c in CAPABILITIES]}
+
+
 @router.get("/plugins/installed")
 async def list_installed() -> dict[str, Any]:
     """List all installed plugins in plugin_repo/."""

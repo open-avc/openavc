@@ -13,6 +13,7 @@ import { SchemaFormRenderer, configValueAt, withConfigValueAt } from "../compone
 import { PresentManagementPanel } from "../components/present/PresentManagementPanel";
 import { CollapsibleSection } from "../components/driver-builder/CollapsibleSection";
 import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
+import { CapabilityWordsList } from "../components/plugins/CapabilityWords";
 import { PluginAbout } from "../components/plugins/PluginAbout";
 import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
@@ -662,7 +663,7 @@ function PluginDetail({
         !!info.guest_alias) && (
         <CollapsibleSection
           title="Plugin Details"
-          subtitle="Granted capabilities, permissions, and supported platforms"
+          subtitle="Capabilities, permissions, and supported platforms"
           defaultOpen={false}
         >
           {info.guest_alias && (
@@ -686,22 +687,7 @@ function PluginDetail({
               <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-secondary)", marginBottom: "var(--space-xs)" }}>
                 Capabilities
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-xs)" }}>
-                {info.capabilities.map((cap) => (
-                  <span
-                    key={cap}
-                    style={{
-                      padding: "2px var(--space-sm)",
-                      borderRadius: "var(--border-radius)",
-                      background: "var(--bg-hover)",
-                      fontSize: 11,
-                      color: "var(--text-muted)",
-                    }}
-                  >
-                    {cap}
-                  </span>
-                ))}
-              </div>
+              <CapabilityWordsList capabilities={info.capabilities} />
             </div>
           )}
           {info.sandbox_permissions && info.sandbox_permissions.length > 0 && (
