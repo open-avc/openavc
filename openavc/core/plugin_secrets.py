@@ -10,7 +10,8 @@ declaration and keeps the values in the project as it always did.
 Two declarations
 ----------------
 - A ``CONFIG_SCHEMA`` field, at the top level or inside a ``group``, holds a
-  login by the one rule every reader asks (``drivers/spec.is_secret_setting``):
+  login by the one rule every reader asks (``drivers/spec.is_secret_setting``),
+  found through the one walk of a schema (``core/plugin_config.schema_fields``):
   ``secret: true``, or the field is named ``password``. A ``mapping_list``
   row's field is never one: its rows have no id to file a login under, so a
   ``secret`` there is ignored, with a warning when the plugin loads.
@@ -53,6 +54,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
+from openavc.core.plugin_config import schema_fields
 from openavc.core.plugin_declarations import config_secrets_problem as config_secrets_problem
 from openavc.core.saved_markers import ANY, SAVED_LOGIN, is_marker
 from openavc.drivers.spec import is_secret_setting
@@ -89,41 +91,17 @@ class PluginSecrets:
 # --- the declarations ---------------------------------------------------------
 
 
-def _schema_fields(schema: Any, prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
-    fields: list[tuple[str, ...]] = []
-    if not isinstance(schema, dict):
-        return fields
-    for name, definition in schema.items():
-        if not isinstance(definition, dict):
-            continue
-        if definition.get("type") == "group":
-            fields.extend(_schema_fields(definition.get("fields"), (*prefix, str(name))))
-        elif definition.get("type") == "mapping_list":
-            continue
-        elif is_secret_setting(str(name), definition):
-            fields.append((*prefix, str(name)))
-    return fields
-
-
-def unsupported_row_secrets(schema: Any, prefix: str = "") -> list[str]:
+def unsupported_row_secrets(schema: Any) -> list[str]:
     """The ``mapping_list`` row fields a schema marks as logins, which are not
     supported (a row has no id), as ``list.field``. For the loader's warning."""
     found: list[str] = []
-    if not isinstance(schema, dict):
-        return found
-    for name, definition in schema.items():
-        if not isinstance(definition, dict):
-            continue
-        where = f"{prefix}{name}"
-        if definition.get("type") == "group":
-            found.extend(unsupported_row_secrets(definition.get("fields"), f"{where}."))
-        elif definition.get("type") == "mapping_list":
-            rows = definition.get("item_schema")
-            if isinstance(rows, dict):
-                found.extend(
-                    f"{where}.{field}" for field, d in rows.items()
-                    if isinstance(d, dict) and is_secret_setting(str(field), d)
-                )
+    for field in schema_fields(schema):
+        rows = field.definition.get("item_schema") if field.type == "mapping_list" else None
+        if isinstance(rows, dict):
+            found.extend(
+                f"{field.name}.{column}" for column, d in rows.items()
+                if isinstance(d, dict) and is_secret_setting(str(column), d)
+            )
     return found
 
 
@@ -141,7 +119,10 @@ def declared(plugin_class: Any) -> PluginSecrets:
                 key=key, id_key=entry["id"], fields=tuple(entry["fields"]),
                 generated=bool(entry.get("generated", False)),
             ))
-    return PluginSecrets(schema_fields=tuple(_schema_fields(schema)), lists=tuple(lists))
+    return PluginSecrets(
+        schema_fields=tuple(f.path for f in schema_fields(schema) if f.is_login),
+        lists=tuple(lists),
+    )
 
 
 def declared_for(plugin_id: str) -> PluginSecrets:

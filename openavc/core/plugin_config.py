@@ -1,4 +1,17 @@
-"""Plugin CONFIG_SCHEMA validation, shared by every config-write path.
+"""A plugin's CONFIG_SCHEMA and the config it describes: THE walk of the
+schema, THE table of its field types, and THE checks every config-write path
+runs.
+
+The walk (``schema_fields``) yields each field the schema declares, named by
+its path through groups: a group is a heading, and the values of the fields
+inside it are saved nested under the group's key (``connection.host`` is
+``config["connection"]["host"]``). Each field says of itself what every reader
+needs: its type, its default, whether it is required, whether it holds a login
+(``drivers/spec.is_secret_setting``). The readers that take a schema ask it:
+the type check and the required check below, the defaults an enable writes and
+the setup fields (``core/project_loader.py``), and where the logins sit
+(``core/plugin_secrets.py``). ``FIELD_TYPES`` is the one list of the types a
+field may declare, and what a saved value of each must be.
 
 The REST endpoint (openavc/api/plugins.py) and the cloud AI tool
 (openavc/cloud/tools/plugin_tools.py) both persist plugin config; they must
@@ -19,59 +32,150 @@ import copy
 import inspect
 import re
 from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
+from openavc.drivers.spec import is_secret_setting
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-SCHEMA_TYPE_VALIDATORS: dict[str, type | tuple[type, ...]] = {
+#: Every type a CONFIG_SCHEMA field may declare, with the Python types a saved
+#: value of it must be, or None where a save does not check the value: a
+#: select's options may be numbers or text, a group is a heading whose values
+#: sit under it, and the text-like types and a mapping_list go unchecked
+#: because a save re-sends the whole stored config, and a value the plugin
+#: stored itself (``api.save_config``) is never checked, so a check there would
+#: refuse a save for a value the person did not write. ``float`` takes a whole
+#: number, which is how JSON carries ``1.0``; ``integer`` takes true and false.
+#: A type not in this list is the plugin's own and is not checked either.
+#: openavc-plugins' validate.py holds its list to this one.
+FIELD_TYPES: dict[str, tuple[type, ...] | None] = {
     "string": (str,),
+    "text": None,
     "integer": (int,),
-    "number": (int, float),
+    "float": (int, float),
     "boolean": (bool,),
+    "select": None,
+    "color": None,
+    "state_key": None,
+    "macro_ref": None,
+    "device_ref": None,
+    "command_ref": None,
+    "group": None,
+    "mapping_list": None,
 }
+
+
+@dataclass(frozen=True)
+class SchemaField:
+    """One field a plugin's CONFIG_SCHEMA declares: its path through groups
+    and its definition."""
+
+    path: tuple[str, ...]
+    definition: dict[str, Any]
+
+    @property
+    def name(self) -> str:
+        """The field as a person and a message name it: ``connection.host``."""
+        return ".".join(self.path)
+
+    @property
+    def type(self) -> Any:
+        return self.definition.get("type")
+
+    @property
+    def is_group(self) -> bool:
+        return self.type == "group"
+
+    @property
+    def required(self) -> bool:
+        """Whether the plugin cannot start until a value is set here: marked
+        required with no default. A group is a heading, never required."""
+        return (
+            not self.is_group
+            and bool(self.definition.get("required"))
+            and "default" not in self.definition
+        )
+
+    @property
+    def is_login(self) -> bool:
+        """Whether the field holds a login. A group and a mapping_list do not
+        (a row has no id to file one under)."""
+        return self.type not in ("group", "mapping_list") and is_secret_setting(
+            self.path[-1], self.definition,
+        )
+
+    def default(self) -> Any:
+        """The value a new config gets here, a copy it owns; ``NO_DEFAULT``
+        when it gets none. A mapping_list starts as an empty list, a group as
+        an empty dict."""
+        if self.is_group:
+            return {}
+        if "default" in self.definition:
+            return copy.deepcopy(self.definition["default"])
+        return [] if self.type == "mapping_list" else NO_DEFAULT
+
+
+#: ``SchemaField.default`` for a field a new config leaves unset.
+NO_DEFAULT: Any = object()
+
+
+def schema_fields(schema: Any, _prefix: tuple[str, ...] = ()) -> Iterator[SchemaField]:
+    """Every field ``schema`` declares, in order, a group before the fields
+    inside it. A field that is not a dict, or a group's ``fields`` that is not,
+    is passed over: the plugin is refused when it starts, with a sentence
+    naming it (``plugin_declarations.config_schema_problem``), and the readers
+    that run before the start must not raise on it."""
+    if not isinstance(schema, dict):
+        return
+    for key, definition in schema.items():
+        if not isinstance(definition, dict):
+            continue
+        field = SchemaField((*_prefix, str(key)), definition)
+        yield field
+        if field.is_group:
+            yield from schema_fields(definition.get("fields"), field.path)
+
+
+def _holder(config: Any, field: SchemaField) -> dict | None:
+    """The dict in ``config`` that holds ``field``'s value: the config for a
+    top-level field, its group's dict for one inside a group, an empty one
+    for a group not saved yet. None when a group on the way is saved as
+    something other than a dict, so nothing inside it is read."""
+    node = config
+    for part in field.path[:-1]:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(part, {})
+    return node if isinstance(node, dict) else None
 
 
 def validate_plugin_config(config: dict, schema: dict) -> str | None:
     """Validate plugin config value types against its CONFIG_SCHEMA.
 
-    Returns error string or None. Checks only the types of values that are
-    present. Required fields that are absent are NOT an error here — a
-    config form is saved incrementally during first-time setup, so a
-    partially-filled config must persist. Missing required fields are a
-    start-time concern, reported separately via missing_required_fields()
-    so the write paths can attach a warning instead of rejecting the save.
+    Returns error string or None, each wrong value named by its path. Checks
+    only the types of values that are present. Required fields that are
+    absent are NOT an error here — a config form is saved incrementally
+    during first-time setup, so a partially-filled config must persist.
+    Missing required fields are a start-time concern, reported separately via
+    missing_required_fields() so the write paths can attach a warning instead
+    of rejecting the save.
     """
-    errors: list[str] = []
-    for key, field_def in schema.items():
-        if not isinstance(field_def, dict):
-            continue
-
-        # Group fields — recurse
-        if field_def.get("type") == "group":
-            sub_schema = field_def.get("fields", {})
-            sub_config = config.get(key, {})
-            if isinstance(sub_schema, dict) and isinstance(sub_config, dict):
-                err = validate_plugin_config(sub_config, sub_schema)
-                if err:
-                    errors.append(err)
-            continue
-
-        # Type check for present values
-        value = config.get(key)
-        if value is not None:
-            expected_type = field_def.get("type", "")
-            valid_types = SCHEMA_TYPE_VALIDATORS.get(expected_type)
-            if valid_types and not isinstance(value, valid_types):
-                errors.append(
-                    f"Config field '{key}' should be {expected_type}, "
-                    f"got {type(value).__name__}"
-                )
-
+    errors = [e for e in (_type_problem(config, f) for f in schema_fields(schema)) if e]
     if errors:
         return "Plugin config validation failed: " + "; ".join(errors)
     return None
+
+
+def _type_problem(config: dict, field: SchemaField) -> str | None:
+    accepted = FIELD_TYPES.get(field.type) if isinstance(field.type, str) else None
+    holder = _holder(config, field)
+    value = holder.get(field.path[-1]) if holder is not None else None
+    if accepted is None or value is None or isinstance(value, accepted):
+        return None
+    return f"Config field '{field.name}' should be {field.type}, got {type(value).__name__}"
 
 
 def missing_required_fields(config: dict, schema: dict) -> list[str]:
@@ -81,28 +185,15 @@ def missing_required_fields(config: dict, schema: dict) -> list[str]:
     start until these are set, but their absence must not block saving the
     fields the user has filled in so far.
     """
-    missing: list[str] = []
-    for key, field_def in schema.items():
-        if not isinstance(field_def, dict):
-            continue
+    return [
+        field.name for field in schema_fields(schema)
+        if field.required and _absent(config, field)
+    ]
 
-        if field_def.get("type") == "group":
-            sub_schema = field_def.get("fields", {})
-            sub_config = config.get(key, {})
-            if isinstance(sub_schema, dict) and isinstance(sub_config, dict):
-                missing.extend(
-                    f"{key}.{name}"
-                    for name in missing_required_fields(sub_config, sub_schema)
-                )
-            continue
 
-        if (
-            field_def.get("required")
-            and key not in config
-            and "default" not in field_def
-        ):
-            missing.append(key)
-    return missing
+def _absent(config: dict, field: SchemaField) -> bool:
+    holder = _holder(config, field)
+    return holder is not None and field.path[-1] not in holder
 
 
 def _schema_for_plugin(plugin_id: str) -> dict | None:
