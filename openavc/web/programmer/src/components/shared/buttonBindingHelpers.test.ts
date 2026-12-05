@@ -86,6 +86,15 @@ describe("the press list after the primary action is edited or removed", () => {
   it("leaves nothing when there is neither an action nor a setting to keep", () => {
     expect(pressAfterActionEdit(keep, [], null)).toBeNull();
   });
+
+  it("promotes the next action object, never an entry that is not an action", () => {
+    // Read as an action, "x" would become {0: "x"}, a first action that runs nothing.
+    const extras = ["x", other] as unknown as Record<string, unknown>[];
+    expect(pressAfterActionEdit({ ...keep, ...hold }, extras, null)).toEqual([{ ...other, ...hold }, "x"]);
+    const none = ["x"] as unknown as Record<string, unknown>[];
+    expect(pressAfterActionEdit({ ...keep, ...hold }, none, null)).toEqual([hold, "x"]);
+    expect(pressAfterActionEdit(keep, none, null)).toBeNull();
+  });
 });
 
 describe("where a press list's first action sits", () => {
