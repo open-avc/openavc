@@ -299,3 +299,26 @@ def test_the_report_keeps_the_ids_a_caller_needs_to_go_and_fix_it() -> None:
     # A master element belongs to no page, so it carries no page_id to invent.
     assert "page_id" not in report["bindings"][1]
     assert "scripts" not in report
+
+
+def test_a_custom_controls_grant_is_reported_with_its_slot() -> None:
+    """A control's grant lists the devices it may read and command, so it
+    names the device as surely as a binding does; a page's grant names it as
+    the page."""
+    project = ProjectConfig.model_validate({
+        "project": {"id": "p", "name": "P"},
+        "ui": {"pages": [
+            {"id": "lobby", "name": "Lobby", "render_mode": "custom", "custom_file": "lobby.html",
+             "grant": {"devices": ["widget"]}, "elements": []},
+            {"id": "home", "name": "Home", "elements": [
+                {"id": "map", "type": "custom", "label": "Room Map", "custom_file": "map.html",
+                 "grant": {"devices": ["widget"]}},
+            ]},
+        ]},
+    })
+    report = as_reference_report(find_device_references(project, "widget"))
+    assert report["bindings"] == [
+        {"page_id": "lobby", "slots": ["grant.devices"], "message": 'UI page "Lobby"'},
+        {"page_id": "home", "element_id": "map", "slots": ["grant.devices"],
+         "message": 'UI page "Home" element "Room Map"'},
+    ]

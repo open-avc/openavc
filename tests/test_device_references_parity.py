@@ -297,6 +297,25 @@ _case("master_element_without_the_device", _project(ui={
     ],
 }))
 
+# A custom control, or a page handed over to markup, names the devices it may
+# reach in its grant: by id, not by state key, so a sibling id never matches.
+_case("custom_control_grant", _project(ui={
+    "pages": [
+        {"id": "lobby", "name": "Lobby", "render_mode": "custom", "custom_file": "lobby.html",
+         "grant": {"devices": ["probe"]}, "elements": []},
+        _page("home", "Home", [
+            {"id": "map", "type": "custom", "label": "Room Map", "custom_file": "map.html",
+             "grant": {"devices": ["probe"], "variables": ["mode"]}},
+            {"id": "other_map", "type": "custom", "label": "Other Map", "custom_file": "map.html",
+             "grant": {"devices": ["probe10", "other"], "variables": ["probe"]}},
+        ]),
+    ],
+    "master_elements": [
+        {"id": "clock", "type": "custom", "label": "Clock", "custom_file": "clock.html",
+         "pages": "*", "grant": {"devices": ["probe"]}},
+    ],
+}))
+
 # Order is part of the contract: groups, then each macro's steps and triggers in
 # turn, then page elements, then master elements. A caller renders the list as
 # it comes.
@@ -429,6 +448,9 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
         'UI page "Home" element "led7"',          # unlabelled falls back to id
         'UI master element "Room Status"',
         'UI page "Home" element "Routing"',       # a matrix row's own route
+        'UI page "Lobby"',                        # a custom page's grant
+        'UI page "Home" element "Room Map"',      # a custom control's grant
+        'UI master element "Clock"',              # a custom master's grant
     ):
         assert any(fragment in s for s in server_sentences), (
             f"no case in the corpus produces {fragment!r} -- the branch that emits it "
@@ -439,6 +461,12 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
 def test_a_matrix_row_route_is_read_on_a_matrix_only(verdicts) -> None:
     server, _ = verdicts["matrix_row_route"]
     assert server == ['UI page "Home" element "Routing"', 'UI page "Home" element "Shadowed"']
+
+
+def test_a_grant_names_the_device_by_its_own_id_only(verdicts) -> None:
+    """Not a sibling id, and not a variable that happens to share its name."""
+    server, _ = verdicts["custom_control_grant"]
+    assert server == ['UI page "Lobby"', 'UI page "Home" element "Room Map"', 'UI master element "Clock"']
 
 
 def test_the_corpus_also_produces_silence(verdicts) -> None:

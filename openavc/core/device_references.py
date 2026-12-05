@@ -255,6 +255,17 @@ def _event_pattern_targets_device(pattern: Any, device_id: str) -> bool:
 #: Where a reference kept in a matrix row's own route is said to be.
 ROW_ROUTES_SLOT = "matrix_config.destinations"
 
+#: Where a custom control's, or a custom page's, grant of the device is said to be.
+GRANT_SLOT = "grant.devices"
+
+
+def _grant_names_device(holder: Any, device_id: str) -> bool:
+    """Whether a control's or a page's grant lists the device among those it
+    may read and command. A grant names devices by id, not by state key."""
+    grant = getattr(holder, "grant", None)
+    devices = grant.get("devices") if isinstance(grant, dict) else getattr(grant, "devices", None)
+    return isinstance(devices, list) and device_id in devices
+
 
 def _row_routes_reference_device(element: Any, device_id: str, project: Any) -> bool:
     """Whether a matrix row's own route names the device. The panel runs it
@@ -277,19 +288,20 @@ def _element_reference(
     """One UI element's reference, with the binding slots that carry it.
 
     The verdict is taken over the whole ``bindings`` dict, which is the walk the
-    Builder makes, and a matrix's row routes (``ROW_ROUTES_SLOT``); the
-    per-slot pass only fills in WHICH slots so a caller can go straight to
-    them. It never changes the answer.
+    Builder makes, a matrix's row routes (``ROW_ROUTES_SLOT``) and a custom
+    control's grant (``GRANT_SLOT``); the per-slot pass only fills in WHICH
+    slots so a caller can go straight to them. It never changes the answer.
     """
     bindings = getattr(element, "bindings", None) or {}
     routed = _row_routes_reference_device(element, device_id, project)
-    if not routed and not _tree_references_device(bindings, device_id, project):
+    granted = _grant_names_device(element, device_id)
+    if not routed and not granted and not _tree_references_device(bindings, device_id, project):
         return None
     slots = sorted(
         slot
         for slot, binding in bindings.items()
         if _tree_references_device(binding, device_id, project)
-    ) + ([ROW_ROUTES_SLOT] if routed else [])
+    ) + ([ROW_ROUTES_SLOT] if routed else []) + ([GRANT_SLOT] if granted else [])
     return DeviceReference(kind="binding", message=message, where={**where, "slots": slots})
 
 
@@ -297,8 +309,9 @@ def find_device_references(project: Any, device_id: str) -> list[DeviceReference
     """Everything in the project that still names ``device_id``.
 
     Walked in a fixed order -- device groups, then each macro's steps and
-    triggers, then page elements, then master elements -- because the Builder
-    walks it in that order and the two are compared finding for finding.
+    triggers, then each page (its own grant, then its elements), then master
+    elements -- because the Builder walks it in that order and the two are
+    compared finding for finding.
     """
     refs: list[DeviceReference] = []
 
@@ -325,6 +338,13 @@ def find_device_references(project: Any, device_id: str) -> list[DeviceReference
 
     ui = getattr(project, "ui", None)
     for page in getattr(ui, "pages", None) or []:
+        # A page handed over to markup reaches what its own grant lists.
+        if _grant_names_device(page, device_id):
+            refs.append(DeviceReference(
+                kind="binding",
+                message=f'UI page "{page.name}"',
+                where={"page_id": page.id, "slots": [GRANT_SLOT]},
+            ))
         for element in page.elements or []:
             ref = _element_reference(
                 element, device_id, project,

@@ -1,4 +1,4 @@
-import type { MacroStep, ProjectConfig, UIElement } from "../../api/types";
+import type { ElementGrant, MacroStep, ProjectConfig, UIElement } from "../../api/types";
 import { referencedKey } from "../../api/conditionEval";
 import { resolveMatrixAxis } from "../../components/ui-builder/matrixModel";
 
@@ -111,6 +111,18 @@ function namingParts(el: UIElement): unknown[] {
   return [el.bindings, ...routes.map((row) => row.route)];
 }
 
+/** Whether a control's or a page's grant lists the device among those it may
+ *  read and command. A grant names devices by id, not by state key. Mirrors
+ *  `_grant_names_device` in core/device_references.py. */
+function grantNamesDevice(holder: { grant?: ElementGrant }, deviceId: string): boolean {
+  const devices = holder.grant?.devices;
+  return Array.isArray(devices) && devices.includes(deviceId);
+}
+
+function elementNamesDevice(el: UIElement, deviceId: string, project: ProjectConfig): boolean {
+  return grantNamesDevice(el, deviceId) || treeReferencesDevice(namingParts(el), deviceId, project);
+}
+
 export function findDeviceReferences(project: ProjectConfig, deviceId: string): string[] {
   const refs: string[] = [];
 
@@ -149,11 +161,15 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
   }
 
   // UI element bindings — show state keys and do-action device/group targets,
-  // matched with anchored keys instead of a stringified substring test — and
-  // a matrix's row routes.
+  // matched with anchored keys instead of a stringified substring test — a
+  // matrix's row routes, and a custom control's grant. A page handed over to
+  // markup reaches what its own grant lists.
   for (const page of project.ui?.pages ?? []) {
+    if (grantNamesDevice(page, deviceId)) {
+      refs.push(`UI page "${page.name}"`);
+    }
     for (const el of page.elements) {
-      if (treeReferencesDevice(namingParts(el), deviceId, project)) {
+      if (elementNamesDevice(el, deviceId, project)) {
         refs.push(`UI page "${page.name}" element "${el.label || el.id}"`);
       }
     }
@@ -162,7 +178,7 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
   // Master elements carry their own bindings and are repeated across pages, so
   // one of them naming the device binds it on every page it appears on.
   for (const master of project.ui?.master_elements ?? []) {
-    if (treeReferencesDevice(namingParts(master), deviceId, project)) {
+    if (elementNamesDevice(master, deviceId, project)) {
       refs.push(`UI master element "${master.label || master.id}"`);
     }
   }
