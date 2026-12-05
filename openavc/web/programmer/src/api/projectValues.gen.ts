@@ -35,6 +35,15 @@
 // is how a control's id is spelled: `pattern` is the whole id (a lowercase
 // letter, then lowercase letters, digits and underscores), and `sentence`
 // what a rename that breaks it is told.
+//
+// STEP_FIELDS, from the table of what each built-in macro step takes
+// (openavc/core/macro_validation.py), lists each step's fields by name: its
+// `kind` (`text` a sentence, `seconds` a number of seconds, `word` one of its
+// `words`; the rest name or hold something), `required` that the step does
+// nothing without it, `nullable` that null is a value the step reads,
+// `default` what the step does with it left blank (a word it does not know
+// included), `most` the most characters of a text the step sends, and `min`
+// the fewest seconds. Validate reports a value outside them; the save keeps it.
 
 /** One project value: what a blank one is, and the range it may hold. */
 export interface ProjectValue {
@@ -413,4 +422,134 @@ export const PAGE_RULES = {
 export const ELEMENT_ID_RULE = {
   "pattern": "^[a-z][a-z0-9_]*$",
   "sentence": "ID must start with a lowercase letter and contain only lowercase letters, digits, and underscores."
+} as const;
+
+export const STEP_FIELDS = {
+  "device.command": {
+    "device": {
+      "kind": "device",
+      "required": true
+    },
+    "command": {
+      "kind": "command",
+      "required": true
+    },
+    "params": {
+      "kind": "params"
+    }
+  },
+  "group.command": {
+    "group": {
+      "kind": "group",
+      "required": true
+    },
+    "command": {
+      "kind": "command",
+      "required": true
+    },
+    "params": {
+      "kind": "params"
+    }
+  },
+  "delay": {
+    "seconds": {
+      "kind": "seconds",
+      "required": true,
+      "min": 0
+    }
+  },
+  "state.set": {
+    "key": {
+      "kind": "key",
+      "required": true
+    },
+    "value": {
+      "kind": "value"
+    }
+  },
+  "macro": {
+    "macro": {
+      "kind": "macro",
+      "required": true
+    }
+  },
+  "event.emit": {
+    "event": {
+      "kind": "event",
+      "required": true
+    },
+    "payload": {
+      "kind": "payload"
+    }
+  },
+  "conditional": {
+    "condition": {
+      "kind": "condition",
+      "required": true
+    },
+    "then_steps": {
+      "kind": "steps"
+    },
+    "else_steps": {
+      "kind": "steps"
+    }
+  },
+  "wait_until": {
+    "condition": {
+      "kind": "condition",
+      "required": true
+    },
+    "timeout": {
+      "kind": "seconds",
+      "nullable": true,
+      "min": 0
+    },
+    "on_timeout": {
+      "kind": "word",
+      "default": "fail",
+      "words": [
+        "fail",
+        "continue"
+      ]
+    }
+  },
+  "ui.navigate": {
+    "page": {
+      "kind": "page",
+      "required": true
+    }
+  },
+  "ui.subpage": {
+    "container": {
+      "kind": "container",
+      "required": true
+    },
+    "page": {
+      "kind": "page",
+      "required": true
+    }
+  },
+  "help.request": {
+    "message": {
+      "kind": "text",
+      "default": "Someone asked for help",
+      "most": 500
+    },
+    "severity": {
+      "kind": "word",
+      "default": "warning",
+      "words": [
+        "info",
+        "warning",
+        "error",
+        "critical"
+      ]
+    },
+    "cooldown": {
+      "kind": "seconds",
+      "default": 300,
+      "min": 0
+    }
+  },
+  "help.clear": {}
 } as const;

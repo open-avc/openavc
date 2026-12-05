@@ -41,6 +41,26 @@ import type {
 } from "./pluginMacroActions";
 import * as api from "../../api/restClient";
 import { BooleanOptions } from "../shared/BooleanOptions";
+import { STEP_FIELDS } from "../../api/projectValues.gen";
+import { stepWord } from "../../api/projectValues";
+
+// The forms' choices, defaults and limits are the step's own, from the
+// server's table of what each step takes (STEP_FIELDS); only the words a
+// person reads for each choice are written here, one for every word.
+const WAIT = STEP_FIELDS.wait_until;
+const HELP = STEP_FIELDS["help.request"];
+
+const ON_TIMEOUT_LABELS: Record<(typeof WAIT.on_timeout.words)[number], string> = {
+  fail: "Fail the macro",
+  continue: "Continue anyway",
+};
+
+const URGENCY_LABELS: Record<(typeof HELP.severity.words)[number], string> = {
+  info: "Whenever someone is free",
+  warning: "Needs attention",
+  error: "Something has stopped working",
+  critical: "Someone is waiting",
+};
 
 interface StepEditorProps {
   step: MacroStep;
@@ -826,7 +846,7 @@ function WaitUntilEditor({
 }) {
   const condition = step.condition ?? { key: "", operator: "eq", value: "" };
   const never = step.timeout == null;
-  const onTimeout = step.on_timeout ?? "fail";
+  const onTimeout = stepWord(WAIT.on_timeout, step.on_timeout);
   // Radio group scoped to this editor instance — a name derived from the
   // step's values collides when two steps share the same condition/timeout.
   const radioGroup = useId();
@@ -851,7 +871,7 @@ function WaitUntilEditor({
         <label style={labelStyle}>Timeout</label>
         <input
           type="number"
-          min={0}
+          min={WAIT.timeout.min}
           step={0.5}
           value={never ? "" : String(step.timeout ?? 0)}
           disabled={never}
@@ -890,42 +910,27 @@ function WaitUntilEditor({
       {!never && (
         <div style={rowStyle}>
           <label style={labelStyle}>If timeout</label>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12,
-              color: "var(--text-secondary)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="radio"
-              name={radioGroup}
-              checked={onTimeout === "fail"}
-              onChange={() => onChange({ on_timeout: "fail" })}
-            />
-            Fail the macro
-          </label>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12,
-              color: "var(--text-secondary)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="radio"
-              name={radioGroup}
-              checked={onTimeout === "continue"}
-              onChange={() => onChange({ on_timeout: "continue" })}
-            />
-            Continue anyway
-          </label>
+          {WAIT.on_timeout.words.map((word) => (
+            <label
+              key={word}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="radio"
+                name={radioGroup}
+                checked={onTimeout === word}
+                onChange={() => onChange({ on_timeout: word })}
+              />
+              {ON_TIMEOUT_LABELS[word]}
+            </label>
+          ))}
         </div>
       )}
 
@@ -949,6 +954,7 @@ function AskForHelpEditor({
   onChange: (patch: Partial<MacroStep>) => void;
 }) {
   const cooldown = step.cooldown;
+  const ids = useId();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
       <HelpText>
@@ -961,8 +967,10 @@ function AskForHelpEditor({
         than pretending help is on the way.
       </HelpText>
       <div style={rowStyle}>
-        <label style={labelStyle}>Message</label>
+        <label htmlFor={`${ids}-message`} style={labelStyle}>Message</label>
         <input
+          id={`${ids}-message`}
+          maxLength={HELP.message.most}
           value={step.message ?? ""}
           onChange={(e) => onChange({ message: e.target.value || undefined })}
           placeholder="e.g., $var.room_name projector failed to power on"
@@ -976,26 +984,28 @@ function AskForHelpEditor({
         "someone pressed help". Leave it empty for a plain call for a person.
       </HelpText>
       <div style={rowStyle}>
-        <label style={labelStyle}>Urgency</label>
+        <label htmlFor={`${ids}-urgency`} style={labelStyle}>Urgency</label>
         <select
-          value={step.severity ?? "warning"}
+          id={`${ids}-urgency`}
+          value={stepWord(HELP.severity, step.severity)}
           onChange={(e) => onChange({ severity: e.target.value })}
           style={inputStyle}
         >
-          <option value="info">Whenever someone is free</option>
-          <option value="warning">Needs attention</option>
-          <option value="critical">Someone is waiting</option>
+          {HELP.severity.words.map((word) => (
+            <option key={word} value={word}>{URGENCY_LABELS[word]}</option>
+          ))}
         </select>
       </div>
       <div style={rowStyle}>
-        <label style={labelStyle}>Send at most every</label>
+        <label htmlFor={`${ids}-cooldown`} style={labelStyle}>Send at most every</label>
         <input
+          id={`${ids}-cooldown`}
           type="number"
-          min={0}
-          value={cooldown ?? 300}
+          min={HELP.cooldown.min}
+          value={cooldown ?? HELP.cooldown.default}
           onChange={(e) => {
             const n = Number(e.target.value);
-            onChange({ cooldown: Number.isFinite(n) && n >= 0 ? n : undefined });
+            onChange({ cooldown: Number.isFinite(n) && n >= HELP.cooldown.min ? n : undefined });
           }}
           style={{ ...inputStyle, maxWidth: 120 }}
         />

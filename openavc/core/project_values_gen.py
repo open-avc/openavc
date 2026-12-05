@@ -28,7 +28,11 @@ navigation words, and the box an overlay draws in for a side it leaves blank.
 The Builder's file also carries how a control's id is spelled
 (``ui/page_structure.ELEMENT_ID_SPELLING``, ``ELEMENT_ID_SENTENCE``) as
 ``ELEMENT_ID_RULE`` (``element_id_rule``), the pattern and the sentence its
-rename refuses with; the panel names no control.
+rename refuses with; the panel names no control. And it carries what each
+built-in macro step takes (``core/macro_validation.STEP_FIELDS``) as
+``STEP_FIELDS`` (``step_fields_table``), which the macro editor's forms and
+Convert to Script read their choices, defaults and bounds from; the panel
+runs no macro.
 
 Data only. Run:  python -m openavc.core.project_values_gen
 A test compares both committed files against a fresh render, so a bound changed
@@ -46,7 +50,8 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic.types import AllowInfNan
 
-from openavc.core.project_loader import OneOf, ProjectConfig, UISettings, blank_rule
+from openavc.core.macro_validation import STEP_FIELDS, StepField
+from openavc.core.project_loader import SECONDS_MIN, OneOf, ProjectConfig, UISettings, blank_rule
 from openavc.ui.page_rules import page_rules_table
 from openavc.ui.page_structure import ELEMENT_ID_SENTENCE, ELEMENT_ID_SPELLING
 from openavc.utils.generated import write_artifacts
@@ -307,6 +312,15 @@ TS_ELEMENT_ID_NOTE = """
 // is how a control's id is spelled: `pattern` is the whole id (a lowercase
 // letter, then lowercase letters, digits and underscores), and `sentence`
 // what a rename that breaks it is told.
+//
+// STEP_FIELDS, from the table of what each built-in macro step takes
+// (openavc/core/macro_validation.py), lists each step's fields by name: its
+// `kind` (`text` a sentence, `seconds` a number of seconds, `word` one of its
+// `words`; the rest name or hold something), `required` that the step does
+// nothing without it, `nullable` that null is a value the step reads,
+// `default` what the step does with it left blank (a word it does not know
+// included), `most` the most characters of a text the step sends, and `min`
+// the fewest seconds. Validate reports a value outside them; the save keeps it.
 """
 
 TS_BODY = """
@@ -330,6 +344,8 @@ export const PROJECT_VALUES = %(table)s as const satisfies Record<string, Record
 export const PAGE_RULES = %(page_rules)s as const;
 
 export const ELEMENT_ID_RULE = %(element_id_rule)s as const;
+
+export const STEP_FIELDS = %(step_fields)s as const;
 """
 
 PANEL_BODY = """
@@ -354,12 +370,41 @@ def element_id_rule() -> dict[str, str]:
     return {"pattern": f"^{ELEMENT_ID_SPELLING}$", "sentence": ELEMENT_ID_SENTENCE}
 
 
+def _step_field(field: StepField) -> dict[str, Any]:
+    """One step field as the macro editor reads it: what it holds, and only
+    the parts of the rule it has."""
+    entry: dict[str, Any] = {"kind": field.kind}
+    if field.required:
+        entry["required"] = True
+    if field.nullable:
+        entry["nullable"] = True
+    if field.default is not None:
+        entry["default"] = field.default
+    if field.most is not None:
+        entry["most"] = field.most
+    if field.choices:
+        entry["words"] = list(field.choices)
+    if field.kind == "seconds":
+        entry["min"] = SECONDS_MIN
+    return entry
+
+
+def step_fields_table() -> dict[str, dict[str, dict[str, Any]]]:
+    """Each built-in step's fields by name, in the table's order."""
+    return {
+        action: {field.name: _step_field(field) for field in fields}
+        for action, fields in STEP_FIELDS.items()
+    }
+
+
 def render(artifact: str) -> str:
     table = json.dumps(project_values(), indent=2, ensure_ascii=False)
     page_rules = json.dumps(page_rules_table(), indent=2, ensure_ascii=False)
     element_id = json.dumps(element_id_rule(), indent=2, ensure_ascii=False)
+    step_fields = json.dumps(step_fields_table(), indent=2, ensure_ascii=False)
     return BANNER + _NOTES[artifact] + _BODIES[artifact] % {
         "table": table, "page_rules": page_rules, "element_id_rule": element_id,
+        "step_fields": step_fields,
     }
 
 

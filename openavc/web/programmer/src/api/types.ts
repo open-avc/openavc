@@ -126,7 +126,7 @@ export interface MacroStep {
   // wait_until step fields (action == "wait_until")
   // timeout is seconds; null means "never time out"
   timeout?: number | null;
-  on_timeout?: "fail" | "continue";
+  on_timeout?: string; // one of STEP_FIELDS.wait_until.on_timeout's words; any other runs as its default
 
   // Step-level guard
   skip_if?: StepCondition;

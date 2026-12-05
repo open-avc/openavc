@@ -45,7 +45,9 @@ what it holds, whether the step needs it, its default and its bound. The
 steps this module accepts and the fields it says are missing are read from
 it, a text, a time in seconds and a fixed choice are checked against it, a
 step reads its defaults from it (``help_requests``), and ``MacroStep``
-declares every field it names. A fixed choice's words are the model's
+declares every field it names. The IDE's macro editor and Convert to Script
+read their choices, defaults and limits from it, rendered into the Builder's
+generated values (``project_values_gen``), so a change here is regenerated. A fixed choice's words are the model's
 (``OneOf``), read here. The model takes any value in a step field the save
 did not check before, so a project holding one still loads, and the lint
 says what to fix.
@@ -158,7 +160,8 @@ _PARAMS = StepField("params", "params")
 #: THE fields each built-in step takes. The steps the validator accepts and
 #: the fields it says are missing are read from it, ``MacroStep`` declares
 #: every field it names (``tests/test_macro_step_fields.py``), and a step
-#: reads its defaults and bounds from it.
+#: reads its defaults and bounds from it, as does the IDE's macro editor:
+#: after a change, run ``python -m openavc.core.project_values_gen``.
 STEP_FIELDS: dict[str, tuple[StepField, ...]] = {
     "device.command": (StepField("device", "device", required=True), _COMMAND, _PARAMS),
     "group.command": (StepField("group", "group", required=True), _COMMAND, _PARAMS),

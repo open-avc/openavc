@@ -10,6 +10,12 @@ every run as an unknown action.
 
 Reading TypeScript with a regex is coarse on purpose: it fails loud when the
 array's shape changes, and the fix is then to teach the parse.
+
+What each step takes is held the other way round: the editor reads it from
+the server's table (``macro_validation.STEP_FIELDS``, generated into
+``projectValues.gen.ts`` and pinned by ``test_project_values_generated.py``),
+and ``macroHelpers.stepFields.test.ts`` holds each Add Step entry's starting
+fields to it.
 """
 
 from __future__ import annotations

@@ -23,6 +23,23 @@ export function blankDrawn<T>(rule: BlankRule<T>, word: unknown): T {
   return byValue[named ? word : rule.otherwise];
 }
 
+/** A fixed-choice macro step field (STEP_FIELDS): its words, and the one a
+ *  blank or unknown word runs as. */
+interface StepWordRule<W extends string> {
+  readonly words: readonly W[];
+  readonly default: W;
+}
+
+/**
+ * The word a fixed-choice step field holding `word` runs as: the word itself
+ * when it is one of the field's, else the field's default (a blank one
+ * included), the way the step reads it (`reads_as` in core/project_loader.py).
+ */
+export function stepWord<W extends string>(rule: StepWordRule<W>, word: unknown): W {
+  const known = rule.words.find((w) => w === word);
+  return known ?? rule.default;
+}
+
 const ELEMENT_VALUES: Readonly<Record<string, ProjectValue>> = PROJECT_VALUES.UIElement;
 
 /**
