@@ -46,27 +46,44 @@ function weekdayWords(dow: string): string | null {
   return days.map((d) => DAY_NAMES[Number(d)]).join(", ");
 }
 
+/** The day of the month a day-of-month field names, or null for anything
+ *  but one day or L. */
+function monthDayWords(dom: string): string | null {
+  if (dom.toLowerCase() === "l") return "The last day of every month";
+  if (!PLAIN_NUMBER.test(dom)) return null;
+  const day = Number(dom);
+  if (day < 1 || day > 31) return null;
+  return `The ${ordinal(day)} of every month`;
+}
+
 /** The days a schedule runs on, or null when the sentence would say less
- *  than the cron does. */
+ *  than the cron does. A cron that sets both runs on either. */
 function dayWords(dom: string, dow: string): string | null {
   if (isAny(dom)) return weekdayWords(dow);
-  if (!isAny(dow)) return null;
-  if (dom.toLowerCase() === "l") return "The last day of every month";
-  const day = Number(dom);
-  if (!PLAIN_NUMBER.test(dom) || day < 1 || day > 31) return null;
-  return `The ${ordinal(day)} of every month`;
+  return isAny(dow) ? monthDayWords(dom) : null;
+}
+
+function clockTime(min: string, hour: string): string | null {
+  if (!PLAIN_NUMBER.test(min) || !PLAIN_NUMBER.test(hour)) return null;
+  return `${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
+}
+
+function isEveryHour([min, hour, dom, , dow]: string[]): boolean {
+  if (min !== "0" || hour !== "*") return false;
+  return isAny(dom) && isAny(dow);
+}
+
+/** The sentence for a five-field cron, or null when the cron says more. */
+function sentence(parts: string[]): string | null {
+  if (parts.length !== 5 || !isAny(parts[3])) return null;
+  if (isEveryHour(parts)) return "Every hour";
+  const days = dayWords(parts[2], parts[4]);
+  const time = clockTime(parts[0], parts[1]);
+  return days && time ? `${days} at ${time}` : null;
 }
 
 /** Human-readable summary of a cron expression. */
 export function describeCron(cron: string): string {
   if (!cron) return "No schedule";
-  const parts = (ALIAS_FORMS.get(cron.toLowerCase()) ?? cron).split(/\s+/);
-  if (parts.length !== 5) return cron;
-  const [min, hour, dom, month, dow] = parts;
-  if (!isAny(month)) return cron;
-  if (min === "0" && hour === "*" && isAny(dom) && isAny(dow)) return "Every hour";
-  if (!PLAIN_NUMBER.test(min) || !PLAIN_NUMBER.test(hour)) return cron;
-  const days = dayWords(dom, dow);
-  if (!days) return cron;
-  return `${days} at ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
+  return sentence((ALIAS_FORMS.get(cron.toLowerCase()) ?? cron).split(/\s+/)) ?? cron;
 }

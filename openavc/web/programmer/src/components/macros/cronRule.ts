@@ -13,6 +13,7 @@
 
 type CronValue = number | "*" | "l";
 type Nth = number | "l";
+type Item = string | number;
 
 const DAY = 2;
 const MONTH = 3;
@@ -37,7 +38,18 @@ const ALIASES = new Map([
 
 const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DOW_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+// Each field's names, as a name's index from its number.
+const NAMES = new Map([[MONTH, ["", ...MONTH_NAMES]], [DOW, DOW_NAMES]]);
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// croniter's low-value aliases, by the cron's field count: weekday 7 reads as
+// Sunday in a five-field cron, and day 0 as the 1st in a six-field one.
+const LOW_ALIASES = new Map([
+  [5, { index: DOW, from: 7, to: 0 }],
+  [6, { index: DAY, from: 0, to: 1 }],
+]);
+
+const QUESTION_FIELDS = new Set([DAY, DOW]);
 
 const WEEKDAY_ALT = DOW_NAMES.join("|");
 const MONTH_ALT = MONTH_NAMES.join("|");
@@ -52,6 +64,8 @@ const HASHED = /^h(\(\d+-\d+\))?(\/\d+)?$/;
 // time the scheduler builds the schedule, which is at every check.
 const RANDOM_FIELD = /^r(\(\d+-\d+\))?(\/\d+)?$/i;
 const RANGE_ITEM = /^([^-]+)-([^-/]+)(\/(\d+))?$/;
+const STAR_STEP = /^\*(\/.+)$/;
+const START_STEP = /^(.+)\/(.+)$/;
 const DIGITS = /^\d+$/;
 
 /** One field read: its values, and the nth weekdays a day-of-week names. */
@@ -60,138 +74,187 @@ interface FieldValues {
   nth: Map<CronValue, Set<Nth>>;
 }
 
+/** Where a field sits: its index, and how many fields the cron has. */
+interface FieldSpot {
+  index: number;
+  count: number;
+}
+
+/** A range item's two ends and its step (22-2/1). */
+interface Span {
+  low: number;
+  high: number;
+  step: number;
+}
+
 class Unreadable extends Error {}
 
 function refuse(): never {
   throw new Unreadable();
 }
 
-function range(from: number, to: number, step: number): number[] {
+function numbersIn({ low, high, step }: Span): number[] {
   const out: number[] = [];
-  for (let v = from; v <= to; v += step) out.push(v);
+  for (let v = low; v <= high; v += step) out.push(v);
   return out;
-}
-
-/** A name to its number: a month or weekday name, or L in the day field. */
-function fromName(field: number, key: string): number | "l" {
-  if (field === DAY && key === "l") return "l";
-  const names = field === MONTH ? MONTH_NAMES : field === DOW ? DOW_NAMES : [];
-  const i = names.indexOf(key);
-  if (i < 0) refuse();
-  return field === MONTH ? i + 1 : i;
-}
-
-/** croniter's low-value aliases: day 0 reads as 1 in a six-field cron, and
- *  weekday 7 as Sunday in a five-field one. */
-function alias(value: CronValue, field: number, length: number): CronValue {
-  if (field === DAY && value === 0 && length === 6) return 1;
-  if (field === DOW && value === 7 && length === 5) return 0;
-  return value;
-}
-
-function bandNumber(field: number, band: string): number {
-  const read = DIGITS.test(band) ? band : String(fromName(field, band));
-  if (!DIGITS.test(read)) refuse();
-  return Number(read);
-}
-
-/** The values a range covers, wrapping past the field's end when it runs
- *  backwards (22-2 in the hour field). */
-function rangeValues(field: number, low: number, high: number, step: number): number[] {
-  const [min, max] = RANGES[field];
-  if (step === 0) refuse();
-  if (low === high) return range(min, max, step);
-  if (low < high) return range(low, high, step);
-  const first = range(low, max, step);
-  let skip = 0;
-  if (first.length) {
-    const pos = first[first.length - 1] - min;
-    if (pos < 0) refuse();
-    const already = max - min - pos;
-    if (pos + step > max - min + 1 && already < step) skip = step - already;
-  }
-  return first.concat(range(min + skip, high, step));
-}
-
-/** A range or step item (1-5, mon-fri, 10/15, a star with a step) as the
- *  items it expands to, or null for a single value. */
-function expandRange(field: number, item: string, length: number, nth: Nth | null): (string | number)[] | null {
-  const [min, max] = RANGES[field];
-  let m = RANGE_ITEM.exec(item.replace(/^\*(\/.+)$/, `${min}-${max}$1`));
-  if (!m) m = RANGE_ITEM.exec(item.replace(/^(.+)\/(.+)$/, `$1-${max}/$2`));
-  if (!m) return null;
-  const highText = field === DAY && m[2] === "l" ? "31" : m[2];
-  const low = alias(bandNumber(field, m[1]), field, length) as number;
-  const high = alias(bandNumber(field, highText), field, length) as number;
-  if (Math.max(low, high) > max) refuse();
-  const values = rangeValues(field, low, high, Number(m[4] ?? "1"));
-  return field === DOW && nth !== null && nth !== "l" ? values.map((v) => `${v}#${nth}`) : values;
-}
-
-/** A single value (5, mon, L, *), checked against the field's range. */
-function singleValue(field: number, item: string, length: number): CronValue {
-  const [min, max] = RANGES[field];
-  const withStep = item.replace(/^(.+)\/(.+)$/, `$1-${max}/$2`);
-  if (withStep.startsWith("-")) refuse();
-  const read: CronValue = withStep === "*" ? "*" : DIGITS.test(withStep) ? Number(withStep) : fromName(field, withStep);
-  const value = alias(read, field, length);
-  if (typeof value === "number" && (value < min || value > max)) refuse();
-  return value;
 }
 
 /** Peel an nth-weekday item (mon#2, l5) down to its weekday. */
 function peelNth(item: string): [string, Nth | null] {
-  const m = NTH_WEEKDAY.exec(item);
-  if (!m?.groups) return [item, null];
-  const { he, last } = m.groups;
-  if (!he) return [last, "l"];
-  const nth = Number(last);
+  const groups = NTH_WEEKDAY.exec(item)?.groups;
+  if (!groups) return [item, null];
+  if (!groups.he) return [groups.last, "l"];
+  const nth = Number(groups.last);
   if (nth < 1 || nth > 5) refuse();
-  return [he, nth];
+  return [groups.he, nth];
 }
 
-function noteNth(out: FieldValues, value: CronValue, nth: Nth): void {
-  const seen = out.nth.get(value) ?? new Set<Nth>();
-  seen.add(nth);
-  out.nth.set(value, seen);
-}
-
-/** A nearest-weekday item (15W), which must stand alone in its field. */
-function nearestWeekday(item: string, pending: unknown[], out: FieldValues): boolean {
-  const w = NEAREST_WEEKDAY.exec(item);
-  if (!w) return false;
-  const day = Number(w[1] ?? w[2]);
-  if (day < 1 || day > 31 || pending.length || out.values.length) refuse();
-  out.values.push(day);
-  return true;
-}
-
-/** Read one field the way croniter does: item by item, from the end, a
- *  range pushing the values it covers back to be read one by one. */
-function readField(text: string, field: number, length: number): FieldValues {
+/** A field's text before its items are read: an H field is refused, and ?
+ *  (day of month or week only) reads as *. */
+function fieldText(text: string, spot: FieldSpot): string {
   if (HASHED.test(text)) refuse();
-  let expr = text;
-  if (expr.includes("?")) {
-    if (expr !== "?" || (field !== DAY && field !== DOW)) refuse();
-    expr = "*";
+  if (!text.includes("?")) return text;
+  if (text !== "?" || !QUESTION_FIELDS.has(spot.index)) refuse();
+  return "*";
+}
+
+/** Reads one field the way croniter does: item by item from the end, a range
+ *  pushing the values it covers back to be read one by one. */
+class FieldReader {
+  private readonly out: FieldValues = { values: [], nth: new Map() };
+  private readonly pending: Item[];
+  private readonly min: number;
+  private readonly max: number;
+
+  constructor(
+    private readonly spot: FieldSpot,
+    text: string,
+  ) {
+    [this.min, this.max] = RANGES[spot.index];
+    this.pending = fieldText(text, spot).split(",");
   }
-  const pending: (string | number)[] = expr.split(",");
-  const out: FieldValues = { values: [], nth: new Map() };
-  while (pending.length) {
-    let item = String(pending.pop());
-    let nth: Nth | null = null;
-    if (field === DOW) [item, nth] = peelNth(item);
-    if (field === DAY && nearestWeekday(item, pending, out)) continue;
-    const expanded = expandRange(field, item, length, nth);
-    if (expanded) {
-      for (const v of expanded) if (!pending.includes(v)) pending.push(v);
-      continue;
-    }
-    const value = singleValue(field, item, length);
-    out.values.push(value);
-    if (field === DOW && nth !== null) noteNth(out, value, nth);
+
+  read(): FieldValues {
+    while (this.pending.length) this.take(String(this.pending.pop()));
+    return this.out;
   }
-  return out;
+
+  private get isDay(): boolean {
+    return this.spot.index === DAY;
+  }
+
+  private get isDow(): boolean {
+    return this.spot.index === DOW;
+  }
+
+  private take(text: string): void {
+    const [item, nth] = this.isDow ? peelNth(text) : [text, null];
+    if (this.isDay && this.takeNearestWeekday(item)) return;
+    const span = this.spanOf(item);
+    if (span) this.queue(this.spanItems(span, nth));
+    else this.addValue(this.singleValue(item), nth);
+  }
+
+  private queue(items: Item[]): void {
+    for (const item of items) if (!this.pending.includes(item)) this.pending.push(item);
+  }
+
+  /** A nearest-weekday item (15W), which must stand alone in its field. */
+  private takeNearestWeekday(item: string): boolean {
+    const w = NEAREST_WEEKDAY.exec(item);
+    if (!w) return false;
+    const day = Number(w[1] ?? w[2]);
+    if (day < 1 || day > 31) refuse();
+    if (this.pending.length || this.out.values.length) refuse();
+    this.out.values.push(day);
+    return true;
+  }
+
+  /** A range or step item (1-5, mon-fri, 10/15, a star with a step), or
+   *  null for a single value. */
+  private spanOf(item: string): Span | null {
+    const m =
+      RANGE_ITEM.exec(item.replace(STAR_STEP, `${this.min}-${this.max}$1`)) ??
+      RANGE_ITEM.exec(item.replace(START_STEP, `$1-${this.max}/$2`));
+    if (!m) return null;
+    const high = this.isDay && m[2] === "l" ? "31" : m[2];
+    const span = { low: this.band(m[1]), high: this.band(high), step: Number(m[4] ?? "1") };
+    if (Math.max(span.low, span.high) > this.max) refuse();
+    return span;
+  }
+
+  private band(text: string): number {
+    const read = DIGITS.test(text) ? text : String(this.fromName(text));
+    if (!DIGITS.test(read)) refuse();
+    return this.alias(Number(read)) as number;
+  }
+
+  /** The values a range covers, wrapping past the field's end when it runs
+   *  backwards (22-2 in the hour field). */
+  private spanValues(span: Span): number[] {
+    const { low, high, step } = span;
+    if (step === 0) refuse();
+    if (low === high) return numbersIn({ low: this.min, high: this.max, step });
+    if (low < high) return numbersIn(span);
+    const first = numbersIn({ low, high: this.max, step });
+    return first.concat(numbersIn({ low: this.min + this.wrapSkip(first, step), high, step }));
+  }
+
+  /** croniter's skip at the start of a wrapped range's second half. */
+  private wrapSkip(first: number[], step: number): number {
+    if (!first.length) return 0;
+    const pos = first[first.length - 1] - this.min;
+    if (pos < 0) refuse();
+    const already = this.max - this.min - pos;
+    const wraps = pos + step > this.max - this.min + 1;
+    return wraps && already < step ? step - already : 0;
+  }
+
+  private spanItems(span: Span, nth: Nth | null): Item[] {
+    const values = this.spanValues(span);
+    if (typeof nth !== "number") return values;
+    return values.map((v) => `${v}#${nth}`);
+  }
+
+  /** A single value (5, mon, L, *), checked against the field's range. */
+  private singleValue(item: string): CronValue {
+    const text = item.replace(START_STEP, `$1-${this.max}/$2`);
+    if (text.startsWith("-")) refuse();
+    const value = this.alias(this.literal(text));
+    if (typeof value === "number" && this.outside(value)) refuse();
+    return value;
+  }
+
+  private literal(text: string): CronValue {
+    if (text === "*") return "*";
+    return DIGITS.test(text) ? Number(text) : this.fromName(text);
+  }
+
+  private outside(value: number): boolean {
+    return value < this.min || value > this.max;
+  }
+
+  /** A name to its number: a month or weekday name, or L in the day field. */
+  private fromName(key: string): number | "l" {
+    if (this.isDay && key === "l") return "l";
+    const i = (NAMES.get(this.spot.index) ?? []).indexOf(key);
+    if (i < 0) refuse();
+    return i;
+  }
+
+  private alias(value: CronValue): CronValue {
+    const rule = LOW_ALIASES.get(this.spot.count);
+    if (rule?.index !== this.spot.index) return value;
+    return value === rule.from ? rule.to : value;
+  }
+
+  private addValue(value: CronValue, nth: Nth | null): void {
+    this.out.values.push(value);
+    if (nth === null) return;
+    const seen = this.out.nth.get(value) ?? new Set<Nth>();
+    seen.add(nth);
+    this.out.nth.set(value, seen);
+  }
 }
 
 /** croniter refuses a day-of-week field that mixes plain weekdays with nth
@@ -208,22 +271,31 @@ function isLeap(year: number): boolean {
 }
 
 function onlyNumbers(values: CronValue[]): number[] {
-  return values.filter((v): v is number => typeof v === "number");
+  return [...new Set(values)].filter((v): v is number => typeof v === "number");
+}
+
+function isOnly(values: CronValue[], only: CronValue): boolean {
+  return new Set(values).size === 1 && values[0] === only;
+}
+
+/** The longest of the months named: February has 29 days unless every year
+ *  named is a common year. */
+function longestMonth(months: number[], years: number[]): number {
+  const leap = !years.length || years.some(isLeap);
+  return Math.max(...months.map((m) => (m === 2 && leap ? 29 : DAYS_IN_MONTH[m - 1])));
 }
 
 /** False when every day named is one no month named has (February 31). */
-function datesCanCome(fields: FieldValues[]): boolean {
-  const days = [...new Set(fields[DAY].values)];
-  const months = [...new Set(fields[MONTH].values)];
-  const sole = (values: CronValue[], only: CronValue) => values.length === 1 && values[0] === only;
-  if (sole(days, "*") || sole(days, "l") || sole(months, "*")) return true;
+function datesCanCome(read: FieldValues[]): boolean {
+  const days = read[DAY].values;
+  if (isOnly(days, "*") || isOnly(days, "l")) return true;
+  const months = read[MONTH].values;
+  if (isOnly(months, "*")) return true;
   const dayNumbers = onlyNumbers(days);
   const monthNumbers = onlyNumbers(months);
   if (!dayNumbers.length || !monthNumbers.length) return true;
-  const years = fields.length > YEAR ? onlyNumbers(fields[YEAR].values) : [];
-  const leap = !years.length || years.some(isLeap);
-  const longest = Math.max(...monthNumbers.map((m) => (m === 2 && leap ? 29 : DAYS_IN_MONTH[m - 1])));
-  return Math.min(...dayNumbers) <= longest;
+  const years = read.length > YEAR ? onlyNumbers(read[YEAR].values) : [];
+  return Math.min(...dayNumbers) <= longestMonth(monthNumbers, years);
 }
 
 /** The cron's fields, or null when it has not five, six or seven. */
@@ -231,6 +303,16 @@ function cronFields(cron: string): string[] | null {
   const lower = cron.toLowerCase();
   const fields = (ALIASES.get(lower) ?? lower).trim().split(/\s+/).filter(Boolean);
   return fields.length >= 5 && fields.length <= 7 ? fields : null;
+}
+
+/** Every field read, or null when croniter cannot read one. */
+function readFields(fields: string[]): FieldValues[] | null {
+  try {
+    return fields.map((text, index) => new FieldReader({ index, count: fields.length }, text).read());
+  } catch (err) {
+    if (err instanceof Unreadable) return null;
+    throw err;
+  }
 }
 
 export type CronFault = "unreadable" | "never_due" | "random";
@@ -249,15 +331,8 @@ export const CRON_FAULT_SENTENCES: Record<CronFault, string> = {
 export function cronFault(cron: string): CronFault | null {
   if (cron.trim().split(/\s+/).some((field) => RANDOM_FIELD.test(field))) return "random";
   const fields = cronFields(cron);
-  if (!fields) return "unreadable";
-  let read: FieldValues[];
-  try {
-    read = fields.map((text, i) => readField(text, i, fields.length));
-  } catch (err) {
-    if (err instanceof Unreadable) return "unreadable";
-    throw err;
-  }
-  if (!nthMixFits(read[DOW])) return "unreadable";
+  const read = fields && readFields(fields);
+  if (!read || !nthMixFits(read[DOW])) return "unreadable";
   return datesCanCome(read) ? null : "never_due";
 }
 

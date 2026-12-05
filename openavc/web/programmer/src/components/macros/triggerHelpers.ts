@@ -197,18 +197,11 @@ export function detectCronPreset(cron: string): number {
 }
 
 const DOW_ITEM = /^(\d)(?:-(\d))?$/;
+const ANY_DAY = new Set(["*", "?"]);
 
-/** The weekdays (Sun=0) the day buttons show for a cron, or null when the
- *  buttons cannot rebuild it: not five fields, a day of the month set (a
- *  cron that sets both runs on either), or a weekday field other than
- *  numbers, ranges and lists of them. An empty cron has no days yet. */
-export function getCronActiveDays(cron: string): Set<number> | null {
-  if (!cron.trim()) return new Set();
-  const parts = cron.split(/\s+/);
-  if (parts.length !== 5) return null;
-  const [, , dom, , dow] = parts;
-  if (dom !== "*" && dom !== "?") return null;
-  if (dow === "*" || dow === "?") return new Set([0, 1, 2, 3, 4, 5, 6]);
+/** The weekdays (Sun=0) a weekday field lists as numbers, ranges and lists
+ *  of them, or null for anything else (names, steps, nth weekdays). */
+function listedWeekdays(dow: string): Set<number> | null {
   const days = new Set<number>();
   for (const part of dow.split(",")) {
     const m = DOW_ITEM.exec(part);
@@ -219,6 +212,19 @@ export function getCronActiveDays(cron: string): Set<number> | null {
     for (let d = start; d <= end; d++) days.add(d % 7);
   }
   return days;
+}
+
+/** The weekdays (Sun=0) the day buttons show for a cron, or null when the
+ *  buttons cannot rebuild it: not five fields, a day of the month set (a
+ *  cron that sets both runs on either), or a weekday field other than
+ *  numbers, ranges and lists of them. An empty cron has no days yet. */
+export function getCronActiveDays(cron: string): Set<number> | null {
+  if (!cron.trim()) return new Set();
+  const parts = cron.split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [, , dom, , dow] = parts;
+  if (!ANY_DAY.has(dom)) return null;
+  return ANY_DAY.has(dow) ? new Set([0, 1, 2, 3, 4, 5, 6]) : listedWeekdays(dow);
 }
 
 // Rebuild a cron with a new day-of-week list, preserving the minute, hour,
