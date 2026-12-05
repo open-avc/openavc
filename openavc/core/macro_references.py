@@ -42,7 +42,8 @@ What names a macro
   (``control_text``); the finding names the slot ``custom_file``.
 - **A script.** Python the platform does not parse, so it is a plain text
   search (``device_references.find_script_references``), handed to
-  ``as_reference_report`` beside the walk. A loose hit before a delete is a
+  ``device_references.as_reference_report`` beside the walk, which reports a
+  macro's references in the device report's shape. A loose hit before a delete is a
   cheap warning; a missed one is a button that stops working.
 
 The helpers the walk is built on (``count_steps``, ``tree_has``,
@@ -168,60 +169,91 @@ def pattern_names_macro(pattern: Any, macro_id: str) -> bool:
     return len(parts) == 3 and parts[0] == MACRO_EVENT_PREFIX and parts[2] == macro_id
 
 
-def _calling_macros(project: Any, macro_id: str) -> Iterator[MacroReference]:
-    """Each other macro whose steps call this one, and each of its triggers
-    that listens to this one's runs."""
-    for macro in getattr(project, "macros", None) or []:
-        if macro.id == macro_id:
-            continue
-        calls = count_steps(
-            macro.steps,
-            lambda step: getattr(step, "action", None) == "macro" and getattr(step, "macro", None) == macro_id,
+def _calls_macro(macro_id: str) -> Callable[[Any], bool]:
+    """Whether a step is a ``macro`` step that runs ``macro_id``."""
+    return lambda step: getattr(step, "action", None) == "macro" and getattr(step, "macro", None) == macro_id
+
+
+def _trigger_reference(macro: Any, trigger: Any, macro_id: str) -> MacroReference | None:
+    """One trigger of ``macro`` that listens to ``macro_id``'s runs, or None."""
+    pattern = getattr(trigger, "event_pattern", None)
+    if not pattern_names_macro(pattern, macro_id):
+        return None
+    return MacroReference(
+        kind="trigger",
+        message=f'Macro "{macro.name}" trigger: {pattern}',
+        where={
+            "macro_id": macro.id,
+            "macro_name": macro.name,
+            "trigger_id": getattr(trigger, "id", "") or "",
+            "field": "event_pattern",
+            "value": pattern,
+        },
+    )
+
+
+def _macro_references(macro: Any, macro_id: str) -> list[MacroReference]:
+    """What one other macro says about ``macro_id``: its calling steps, counted,
+    then each of its triggers on ``macro_id``'s runs."""
+    refs: list[MacroReference] = []
+    calls = count_steps(macro.steps, _calls_macro(macro_id))
+    if calls:
+        refs.append(MacroReference(
+            kind="macro",
+            message=f'Macro "{macro.name}": {calls} step(s)',
+            where={"macro_id": macro.id, "macro_name": macro.name, "steps": calls},
+        ))
+    triggers = (_trigger_reference(macro, t, macro_id) for t in getattr(macro, "triggers", None) or [])
+    return refs + [ref for ref in triggers if ref is not None]
+
+
+def _binding_references(project: Any, macro_id: str) -> list[MacroReference]:
+    """Each control whose bindings or ``matrix_config`` name the macro, page
+    elements then master elements, naming the slots that carry it."""
+
+    def names_macro(node: Any) -> bool:
+        return isinstance(node, dict) and node.get("macro") == macro_id
+
+    refs: list[MacroReference] = []
+    for placed in ui_elements(project):
+        element = placed.element
+        slots = binding_slots(getattr(element, "bindings", None), names_macro) + _matrix_slots(
+            getattr(element, "matrix_config", None), names_macro,
         )
-        if calls:
-            yield MacroReference(
-                kind="macro",
-                message=f'Macro "{macro.name}": {calls} step(s)',
-                where={"macro_id": macro.id, "macro_name": macro.name, "steps": calls},
-            )
-        for trigger in getattr(macro, "triggers", None) or []:
-            pattern = getattr(trigger, "event_pattern", None)
-            if pattern_names_macro(pattern, macro_id):
-                yield MacroReference(
-                    kind="trigger",
-                    message=f'Macro "{macro.name}" trigger: {pattern}',
-                    where={
-                        "macro_id": macro.id,
-                        "macro_name": macro.name,
-                        "trigger_id": getattr(trigger, "id", "") or "",
-                        "field": "event_pattern",
-                        "value": pattern,
-                    },
-                )
+        if slots:
+            refs.append(MacroReference(kind="binding", message=placed.said, where={**placed.where, "slots": slots}))
+    return refs
+
+
+def _custom_code_reference(page: Any, use: Any) -> MacroReference:
+    """The finding for one ``custom_file`` use on ``page`` whose code names the
+    macro: the page itself, or the control holding it."""
+    if use.what == "page":
+        return MacroReference(
+            kind="binding",
+            message=f'UI page "{page.name}"',
+            where={"page_id": page.id, "slots": [CUSTOM_FILE_SLOT]},
+        )
+    labels = {element.id: element.label for element in page.elements or []}
+    return MacroReference(
+        kind="binding",
+        message=f'UI page "{page.name}" element "{labels.get(use.holder_id) or use.holder_id}"',
+        where={"page_id": page.id, "element_id": use.holder_id, "slots": [CUSTOM_FILE_SLOT]},
+    )
 
 
 def _custom_code_references(
     project: Any, macro_id: str, control_text: Callable[[str], str],
-) -> Iterator[MacroReference]:
+) -> list[MacroReference]:
     """Each custom control, and each page handed over to markup, whose own
     code names the macro."""
-    for page in getattr(getattr(project, "ui", None), "pages", None) or []:
-        labels = {element.id: element.label for element in page.elements or []}
-        for use in custom_file_references(page):
-            if macro_id not in control_text(use.file):
-                continue
-            if use.what == "page":
-                yield MacroReference(
-                    kind="binding",
-                    message=f'UI page "{page.name}"',
-                    where={"page_id": page.id, "slots": [CUSTOM_FILE_SLOT]},
-                )
-                continue
-            yield MacroReference(
-                kind="binding",
-                message=f'UI page "{page.name}" element "{labels.get(use.holder_id) or use.holder_id}"',
-                where={"page_id": page.id, "element_id": use.holder_id, "slots": [CUSTOM_FILE_SLOT]},
-            )
+    pages = getattr(getattr(project, "ui", None), "pages", None) or []
+    return [
+        _custom_code_reference(page, use)
+        for page in pages
+        for use in custom_file_references(page)
+        if macro_id in control_text(use.file)
+    ]
 
 
 def find_macro_references(
@@ -234,35 +266,9 @@ def find_macro_references(
     ``control_text`` (``custom_ui_review.control_text_reader``), the custom
     controls and pages whose own code names it come last.
     """
-    refs = list(_calling_macros(project, macro_id))
-
-    def names_macro(node: Any) -> bool:
-        return isinstance(node, dict) and node.get("macro") == macro_id
-
-    for placed in ui_elements(project):
-        element = placed.element
-        slots = binding_slots(getattr(element, "bindings", None), names_macro) + _matrix_slots(
-            getattr(element, "matrix_config", None), names_macro,
-        )
-        if slots:
-            refs.append(MacroReference(kind="binding", message=placed.said, where={**placed.where, "slots": slots}))
+    others = (m for m in getattr(project, "macros", None) or [] if m.id != macro_id)
+    refs = [ref for macro in others for ref in _macro_references(macro, macro_id)]
+    refs += _binding_references(project, macro_id)
     if control_text is not None:
-        refs.extend(_custom_code_references(project, macro_id, control_text))
+        refs += _custom_code_references(project, macro_id, control_text)
     return refs
-
-
-_REPORT_KEYS = {"macro": "macros", "trigger": "triggers", "binding": "bindings"}
-
-
-def as_reference_report(
-    refs: list[MacroReference], scripts: list[dict[str, Any]] | None = None
-) -> dict[str, list[dict[str, Any]]]:
-    """The references as one JSON body, grouped by kind, empties dropped: the
-    device report's shape, so a delete answers the same way whatever it
-    deleted. Each entry carries its sentence beside its ids."""
-    report: dict[str, list[dict[str, Any]]] = {}
-    for ref in refs:
-        report.setdefault(_REPORT_KEYS[ref.kind], []).append({**ref.where, "message": ref.message})
-    if scripts:
-        report["scripts"] = list(scripts)
-    return report

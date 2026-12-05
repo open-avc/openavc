@@ -111,16 +111,30 @@ function namingParts(el: UIElement): unknown[] {
   return [el.bindings, ...routes.map((row) => row.route)];
 }
 
-/** Whether a control's or a page's grant lists the device among those it may
- *  read and command. A grant names devices by id, not by state key. Mirrors
- *  `_grant_names_device` in core/device_references.py. */
-function grantNamesDevice(holder: { grant?: ElementGrant }, deviceId: string): boolean {
+/** The devices a control's or a page's grant lets it read and command. A
+ *  grant names devices by id, not by state key. Mirrors `_grant_names_device`
+ *  in core/device_references.py. */
+function grantedDevices(holder: { grant?: ElementGrant }): string[] {
   const devices = holder.grant?.devices;
-  return Array.isArray(devices) && devices.includes(deviceId);
+  return Array.isArray(devices) ? devices : [];
 }
 
-function elementNamesDevice(el: UIElement, deviceId: string, project: ProjectConfig): boolean {
-  return grantNamesDevice(el, deviceId) || treeReferencesDevice(namingParts(el), deviceId, project);
+/** What the UI still names the device by: each page (a page handed over to
+ *  markup by its own grant, then its elements), then the master elements,
+ *  which carry their own bindings and are repeated across pages. An element
+ *  names it by its bindings, a matrix's row routes, or its grant. */
+function uiReferences(project: ProjectConfig, deviceId: string): string[] {
+  const refs: string[] = [];
+  const names = (el: UIElement) =>
+    grantedDevices(el).includes(deviceId) || treeReferencesDevice(namingParts(el), deviceId, project);
+  for (const page of project.ui?.pages ?? []) {
+    if (grantedDevices(page).includes(deviceId)) refs.push(`UI page "${page.name}"`);
+    const named = page.elements.filter(names);
+    refs.push(...named.map((el) => `UI page "${page.name}" element "${el.label || el.id}"`));
+  }
+  const masters = (project.ui?.master_elements ?? []).filter(names);
+  refs.push(...masters.map((master) => `UI master element "${master.label || master.id}"`));
+  return refs;
 }
 
 export function findDeviceReferences(project: ProjectConfig, deviceId: string): string[] {
@@ -160,28 +174,6 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
     }
   }
 
-  // UI element bindings — show state keys and do-action device/group targets,
-  // matched with anchored keys instead of a stringified substring test — a
-  // matrix's row routes, and a custom control's grant. A page handed over to
-  // markup reaches what its own grant lists.
-  for (const page of project.ui?.pages ?? []) {
-    if (grantNamesDevice(page, deviceId)) {
-      refs.push(`UI page "${page.name}"`);
-    }
-    for (const el of page.elements) {
-      if (elementNamesDevice(el, deviceId, project)) {
-        refs.push(`UI page "${page.name}" element "${el.label || el.id}"`);
-      }
-    }
-  }
-
-  // Master elements carry their own bindings and are repeated across pages, so
-  // one of them naming the device binds it on every page it appears on.
-  for (const master of project.ui?.master_elements ?? []) {
-    if (elementNamesDevice(master, deviceId, project)) {
-      refs.push(`UI master element "${master.label || master.id}"`);
-    }
-  }
-
+  refs.push(...uiReferences(project, deviceId));
   return refs;
 }

@@ -59,13 +59,17 @@ step and binding that points at it.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openavc.core.ui_events import DESTINATION_ROUTE
 from openavc.core.value_resolver import referenced_key
 from openavc.ui.matrix_model import resolve_axis
+
+if TYPE_CHECKING:
+    from openavc.core.macro_references import MacroReference
 
 log = logging.getLogger(__name__)
 
@@ -293,16 +297,46 @@ def _element_reference(
     slots so a caller can go straight to them. It never changes the answer.
     """
     bindings = getattr(element, "bindings", None) or {}
-    routed = _row_routes_reference_device(element, device_id, project)
-    granted = _grant_names_device(element, device_id)
-    if not routed and not granted and not _tree_references_device(bindings, device_id, project):
+    slots = _naming_slots(element, bindings, device_id, project)
+    if not slots and not _tree_references_device(bindings, device_id, project):
         return None
+    return DeviceReference(kind="binding", message=message, where={**where, "slots": slots})
+
+
+def _naming_slots(element: Any, bindings: Any, device_id: str, project: Any) -> list[str]:
+    """Which of an element's slots name the device: its binding keys, then a
+    matrix's row routes, then its grant."""
     slots = sorted(
         slot
         for slot, binding in bindings.items()
         if _tree_references_device(binding, device_id, project)
-    ) + ([ROW_ROUTES_SLOT] if routed else []) + ([GRANT_SLOT] if granted else [])
-    return DeviceReference(kind="binding", message=message, where={**where, "slots": slots})
+    )
+    if _row_routes_reference_device(element, device_id, project):
+        slots.append(ROW_ROUTES_SLOT)
+    if _grant_names_device(element, device_id):
+        slots.append(GRANT_SLOT)
+    return slots
+
+
+def _page_references(page: Any, device_id: str, project: Any) -> list[DeviceReference]:
+    """One page's references: the page's own grant, when it is handed over to
+    markup and lists the device, then each of its elements."""
+    refs: list[DeviceReference] = []
+    if _grant_names_device(page, device_id):
+        refs.append(DeviceReference(
+            kind="binding",
+            message=f'UI page "{page.name}"',
+            where={"page_id": page.id, "slots": [GRANT_SLOT]},
+        ))
+    for element in page.elements or []:
+        ref = _element_reference(
+            element, device_id, project,
+            f'UI page "{page.name}" element "{element.label or element.id}"',
+            {"page_id": page.id, "element_id": element.id},
+        )
+        if ref is not None:
+            refs.append(ref)
+    return refs
 
 
 def find_device_references(project: Any, device_id: str) -> list[DeviceReference]:
@@ -338,21 +372,7 @@ def find_device_references(project: Any, device_id: str) -> list[DeviceReference
 
     ui = getattr(project, "ui", None)
     for page in getattr(ui, "pages", None) or []:
-        # A page handed over to markup reaches what its own grant lists.
-        if _grant_names_device(page, device_id):
-            refs.append(DeviceReference(
-                kind="binding",
-                message=f'UI page "{page.name}"',
-                where={"page_id": page.id, "slots": [GRANT_SLOT]},
-            ))
-        for element in page.elements or []:
-            ref = _element_reference(
-                element, device_id, project,
-                f'UI page "{page.name}" element "{element.label or element.id}"',
-                {"page_id": page.id, "element_id": element.id},
-            )
-            if ref is not None:
-                refs.append(ref)
+        refs.extend(_page_references(page, device_id, project))
 
     # Master elements are repeated across pages and carry their own bindings, so
     # a device named only by one is bound on every page it appears on -- and was
@@ -424,9 +444,13 @@ _REPORT_KEYS = {
 
 
 def as_reference_report(
-    refs: list[DeviceReference], scripts: list[dict[str, Any]] | None = None
+    refs: Iterable[DeviceReference | MacroReference], scripts: list[dict[str, Any]] | None = None
 ) -> dict[str, list[dict[str, Any]]]:
     """The references as one JSON body, grouped by kind, empties dropped.
+
+    A device's references and a macro's (``macro_references``, whose kinds are
+    some of these) are reported through it alike, so a delete answers the same
+    way whatever it deleted.
 
     One shape for both doors: it is what ``DELETE /api/devices/{id}`` returns
     and what the AI's ``delete_device`` and ``check_references`` hand back, so a
