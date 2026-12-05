@@ -312,7 +312,10 @@ export function ScheduleEditor({
           <input
             type="text"
             value={cron}
-            onChange={(e) => onChange({ cron: e.target.value })}
+            onChange={(e) => {
+              onChange({ cron: e.target.value });
+              setPresetIdx(detectCronPreset(e.target.value));
+            }}
             placeholder="0 18 * * 1-5"
             style={{ ...inputStyle, marginTop: 4, fontFamily: "var(--font-mono)", fontSize: 12 }}
           />

@@ -42,6 +42,14 @@ describe("the schedule's preset", () => {
     expect(screen.getByDisplayValue(label)).toBeTruthy();
   });
 
+  it("moves to Custom when the raw expression is typed into something no preset makes", () => {
+    open("30 7 * * *");
+    fireEvent.click(screen.getByText(/Raw cron expression/));
+    fireEvent.change(screen.getByDisplayValue("30 7 * * *"), { target: { value: "0 9 1 * *" } });
+    expect(screen.getByDisplayValue("Custom")).toBeTruthy();
+    expect(screen.queryByText("Time")).toBeNull();
+  });
+
   it("changes only the time of a preset's cron", () => {
     const onChange = open("0 18 * * 1-5");
     fireEvent.change(screen.getByDisplayValue("18"), { target: { value: "19" } });
