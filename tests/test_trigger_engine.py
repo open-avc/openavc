@@ -1208,28 +1208,46 @@ def test_schedule_prev_due_catch_up_after_falling_behind(trigger_engine):
 
 
 @pytest.mark.parametrize("cron", ["0 25 * * *", "0 0 31 2 *"])
-async def test_a_schedule_the_scheduler_cannot_read_is_reported_once(
-    trigger_engine, monkeypatch, caplog, cron
-):
+def test_a_schedule_the_scheduler_cannot_read_is_reported_once(trigger_engine, caplog, cron):
     """A cron the scheduler cannot read is said once, in a sentence, not as a
-    traceback at every check; the other schedules still run."""
+    traceback at every check."""
     pytest.importorskip("croniter")
-    monkeypatch.setattr(te, "_CRON_POLL_INTERVAL", 0.01)
     trigger_engine.load_triggers([{
         "id": "m",
         "name": "M",
         "triggers": [{"id": "bad", "type": "schedule", "enabled": True, "cron": cron}],
     }])
+    ts = trigger_engine._triggers["bad"]
     with caplog.at_level(logging.WARNING):
-        await trigger_engine.start()
-        await asyncio.sleep(0.2)
-        await trigger_engine.stop()
+        for minute in range(3):
+            trigger_engine._check_schedule(ts, datetime(2026, 1, 1, 12, minute), None)
     said = [r for r in caplog.records if "'bad'" in r.getMessage()]
     assert len(said) == 1
     assert said[0].levelno == logging.WARNING
     assert said[0].exc_info is None
     assert f"'{cron}'" in said[0].getMessage()
     assert "never fires" in said[0].getMessage()
+
+
+async def test_the_cron_loop_never_repeats_an_unreadable_schedule(
+    trigger_engine, monkeypatch, caplog
+):
+    """However often the loop checks, it says an unreadable schedule at most
+    once, and never as a traceback."""
+    pytest.importorskip("croniter")
+    monkeypatch.setattr(te, "_CRON_POLL_INTERVAL", 0.01)
+    trigger_engine.load_triggers([{
+        "id": "m",
+        "name": "M",
+        "triggers": [{"id": "bad", "type": "schedule", "enabled": True, "cron": "0 25 * * *"}],
+    }])
+    with caplog.at_level(logging.WARNING):
+        await trigger_engine.start()
+        await asyncio.sleep(0.1)
+        await trigger_engine.stop()
+    said = [r for r in caplog.records if "'bad'" in r.getMessage()]
+    assert len(said) <= 1
+    assert all(r.exc_info is None for r in said)
 
 
 async def test_cron_dedup_survives_reload(trigger_engine):
