@@ -517,6 +517,21 @@ async def test_a_press_in_a_mode_no_panel_knows_runs_nothing_and_says_why():
 
 
 @pytest.mark.asyncio
+async def test_a_press_in_a_mode_written_as_a_list_runs_nothing_and_says_why():
+    project = _project()
+    project["ui"]["pages"][0]["elements"].append({"id": "odd", "type": "button", "bindings": {"do": {
+        "press": [{"action": "ui.navigate", "page": "other", "mode": ["toggle"],
+                   "toggle_key": "var.on", "toggle_value": "on"}],
+    }}})
+    rec = _Recorder(StateStore(), returns=[])
+    pressed, _, _ = await _simulate({"action": "press", "element_id": "odd"}, engine=_engine(rec, project))
+    assert pressed["note"] == (
+        "'odd' has the press mode ['toggle'], which a panel does not know, so it sends nothing "
+        "for it but the release: nothing ran."
+    )
+    assert rec.calls == []
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("element_id, mode", [("toggle", "Toggle"), ("tap", "Tap")])
 @pytest.mark.parametrize("dry_run", [False, True])
 async def test_a_hold_a_panel_never_sends_runs_nothing_and_says_why(element_id, mode, dry_run):

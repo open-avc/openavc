@@ -71,7 +71,8 @@ def panel_sends(element: Any, interaction: str) -> bool:
     """Whether a panel ever sends ``interaction`` for ``element``, judged by
     its press mode (``press_mode``) as ``modules/press.js`` sends: every
     interaction does but a press in a mode the panel does not know
-    (``page_structure.PRESS_MODES``), which sends nothing but its release,
+    (``page_structure.PRESS_MODES``; one written as a list or an object
+    included), which sends nothing but its release,
     and the ``MODE_ONLY_INTERACTIONS``, each only in its own mode. A toggle
     with no ``toggle_value`` matches no reading, so it is never lit and never
     sends its Off. ``tests/test_press_parity.py`` holds it to the panel's
@@ -86,7 +87,7 @@ def panel_sends(element: Any, interaction: str) -> bool:
     """
     mode, first = press_mode(element)
     if interaction == "press":
-        return mode in PRESS_MODES
+        return isinstance(mode, str) and mode in PRESS_MODES
     only = MODE_ONLY_INTERACTIONS.get(interaction)
     if only is None:
         return True

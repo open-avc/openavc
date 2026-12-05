@@ -158,9 +158,9 @@ def _not_sent(engine: Any, element_id: str, action: str, effective: str) -> str 
     if element is None or panel_sends(element, effective):
         return None
     mode = press_mode(element)[0]
-    if mode not in _MODE_WORDS:
+    if not isinstance(mode, str) or mode not in _MODE_WORDS:
         return (
-            f"'{element_id}' has the press mode '{mode}', which a panel does not know, so it "
+            f"'{element_id}' has the press mode {mode!r}, which a panel does not know, so it "
             f"sends nothing for it but the release: nothing ran."
         )
     only = f" Only a button in {_MODE_WORDS['tap_hold']} mode sends one." if effective == "hold" else ""

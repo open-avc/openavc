@@ -53,6 +53,9 @@ SHAPES = [
     [], None, [None], "x", {**_MACRO}, [{**_MACRO}],
     [{**_MACRO, "mode": "tap"}], [{**_MACRO, "mode": "hold_repeat"}], [{**_MACRO, "mode": "tap_hold"}],
     [{**_MACRO, "mode": "double"}], [{**_MACRO, "mode": ""}],
+    # A mode written as a list or an object is one the panel does not know.
+    [{**_MACRO, "mode": ["toggle"], "toggle_key": "var.t", "toggle_value": "on"}],
+    [{**_MACRO, "mode": {"toggle": True}}],
     [{**_MACRO, "mode": "toggle"}], [{**_MACRO, "mode": "toggle", "toggle_key": ""}],
     [{**_MACRO, "mode": "toggle", "toggle_key": "var.t", "toggle_value": "on"}],
     {**_MACRO, "mode": "toggle", "toggle_key": "var.t", "toggle_value": "on"},
@@ -221,7 +224,9 @@ def test_the_corpus_reaches_both_verdicts(panel_answers: dict) -> None:
     """A corpus where every toggle reads off proves nothing about the comparison."""
     verdicts = panel_answers["toggles"]
     assert verdicts.count("ui.toggle_off") >= 10 and verdicts.count("ui.press") >= 10
-    assert {"tap", "hold_repeat", "tap_hold", "toggle", "double"} <= set(panel_answers["modes"])
+    modes = panel_answers["modes"]
+    assert {"tap", "hold_repeat", "tap_hold", "toggle", "double"} <= {m for m in modes if isinstance(m, str)}
+    assert any(not isinstance(m, str) for m in modes), "no mode written as anything but words"
 
 
 def test_a_camera_preset_is_a_tap_on_both_sides(panel_answers: dict) -> None:

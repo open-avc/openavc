@@ -56,6 +56,15 @@ def test_every_do_slot_counts_not_just_press():
     }) == ["amp", "switcher"]
 
 
+
+def test_a_press_in_a_mode_written_as_a_list_reaches_nothing_and_raises_nothing():
+    """A panel sends no press for a mode it does not know, whatever it is
+    written as. A list here once raised while the panel's page was built, so no
+    panel of the project could load it."""
+    for mode in (["toggle"], {"toggle": True}):
+        assert _devices({"press": [{"action": "device.command", "device": "amp", "mode": mode,
+                                    "toggle_key": "var.t", "toggle_value": "on"}]}) == [], mode
+
 # --- groups ----------------------------------------------------------------
 
 
