@@ -1,8 +1,8 @@
 /**
  * What an element's own fields give it: something to draw, and a keypad that sends.
  *
- * A control with nothing to draw (no property, no binding standing in for it,
- * no words in its look), a property its type's renderer never reads, and a
+ * A control with nothing to draw (no property, and nothing the panel draws in
+ * its place), a property its type's renderer never reads, and a
  * keypad that never sends or sends a code before it is finished. The keypad
  * defaults are also the ones the Basic properties show.
  *
@@ -13,43 +13,24 @@
 import type { UIElement } from "../../api/types";
 import {
   HONORED_PROPERTIES,
+  INERT_WITHOUT,
   MATRIX_CONFIG_KEYS,
-  STATE_LABEL_TYPES,
   STRUCTURAL_PROPERTIES,
 } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
 import { joined, showOf, type ReviewFinding } from "./reviewFinding";
-import { lookCarried } from "./reviewLooks";
+import { lookCarried, type LookCarried } from "./reviewLooks";
+
+/** A row of the content table (INERT_WITHOUT, generated from page_review.py). */
+type InertRule = (typeof INERT_WITHOUT)[string];
 
 /**
- * Controls that are inert without one particular thing, and what to set.
- *
- * Not "required" -- almost nothing is, and a half-built page mid-drag should
- * not be scolded. These are the four where the element draws an empty box and
- * there is no reading under which that was the intent. The second entry is the
- * binding slot that can supply it instead, so a label bound to `show.value`
- * needs no `text`.
- *
- * Hand-mirrored from INERT_WITHOUT in page_review.py; the parity suite compares
- * the resulting sentences byte for byte, which is what keeps the two together.
+ * Whether a `show.look` draws `carried` (words, a picture) in any state, in
+ * either form (reviewLooks.ts). A look carrying only colours supplies neither.
+ * Mirrors look_supplies in page_review.py.
  */
-const INERT_WITHOUT: Record<string, [string, string | null, string]> = {
-  image: ["src", null, "an asset ref ('assets://logo.png') or a URL"],
-  page_nav: ["target_page", null, "the page id it should open, or '$back'"],
-  label: ["text", "value", "the string to draw, or a show.value binding"],
-  select: ["options", "items", "[{label, value}, ...] for the list of choices"],
-  custom: ["custom_file", null, "a page in the project's ui/ folder, e.g. 'room_map/index.html'"],
-  web: ["url", "value", "the http:// or https:// address of the page to show"],
-};
-
-/**
- * Whether a `show.look` puts TEXT on screen, rather than only colour: whether
- * any of its states carries words, in either form (reviewLooks.ts). A look
- * carrying only colours supplies none. Mirrors look_supplies_text in
- * page_review.py.
- */
-export function lookSuppliesText(look: unknown): boolean {
-  return isPlainObject(look) && lookCarried(look, "words").length > 0;
+export function lookSupplies(look: unknown, carried: LookCarried): boolean {
+  return isPlainObject(look) && lookCarried(look, carried).length > 0;
 }
 
 /** Neither missing nor null: Python's `is not None`, for a field read off JSON. */
@@ -66,35 +47,30 @@ function present(value: unknown): boolean {
  */
 export function contentFindings(el: UIElement): ReviewFinding[] {
   const rule = own(INERT_WITHOUT, el.type);
-  if (!rule) return [];
-  const [prop, slot, remedy] = rule;
-  if (contentSupplied(el, prop, slot)) return [];
-  const instead = slot ? `, and no show.${slot} to supply one` : "";
+  if (!rule || contentSupplied(el, rule)) return [];
+  const instead = rule.slot ? `, and no show.${rule.slot} to supply one` : "";
   return [{
     elementId: el.id,
     kind: "nothing_to_draw",
     message:
-      `${el.id} (${el.type}) has no ${prop}${instead}, so it draws an empty box. ` +
-      `Set ${prop} to ${remedy}.`,
+      `${el.id} (${el.type}) has no ${rule.prop}${instead}, so it draws an empty box. ` +
+      `Set ${rule.prop} to ${rule.remedy}.`,
     key: `nothing_to_draw|${el.id}`,
   }];
 }
 
 /**
- * Whether anything gives this element what it draws: the property itself, the
- * `show` slot that stands in for it (a label bound to `show.value` needs no
- * `text`), or, for a type that draws a look's words (STATE_LABEL_TYPES), a look
- * that has some. Warning about a state chip whose captions live in its look
- * taught authors to add a dead `text` to silence the check. Another source the
- * panel learns to draw from is one more line here, and in `_content_supplied`
- * in page_review.py.
+ * Whether any of the row's sources (INERT_WITHOUT) gives this element what it
+ * draws: the property, the `show` slot the panel draws in its place, or what a
+ * look carries that it draws in its place, in any state. Mirrors
+ * `_content_supplied` in page_review.py.
  */
-function contentSupplied(el: UIElement, prop: string, slot: string | null): boolean {
-  if (isWritten((el as unknown as Record<string, unknown>)[prop])) return true;
+function contentSupplied(el: UIElement, rule: InertRule): boolean {
+  if (isWritten((el as unknown as Record<string, unknown>)[rule.prop])) return true;
   const show = showOf(el);
   if (!show) return false;
-  if (slot && show[slot]) return true;
-  return STATE_LABEL_TYPES.includes(el.type) && lookSuppliesText(show.look);
+  if (rule.slot && show[rule.slot]) return true;
+  return rule.look !== null && lookSupplies(show.look, rule.look);
 }
 
 /** A property value an author wrote: not missing, not empty text, not an empty

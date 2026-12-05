@@ -130,6 +130,58 @@ export const LOOK_FORMS = {
   }
 } as const;
 
+/**
+ * Controls that are inert without one particular thing, and what else gives it.
+ *
+ * Each row is the property holding what the control draws (`prop`), the
+ * `show` slot whose reading the panel draws in its place (`slot`), what a look
+ * carries that the panel draws in its place (`look`, a key of
+ * `LOOK_FORMS.carries`), and what to set the property to (`remedy`). Anything
+ * else draws an empty box: no image source, no page to go to, no text, no
+ * options.
+ */
+export const INERT_WITHOUT: Record<
+  string,
+  { prop: string; slot: string | null; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
+> = {
+  "image": {
+    "prop": "src",
+    "slot": null,
+    "look": "picture",
+    "remedy": "an asset ref ('assets://logo.png') or a URL"
+  },
+  "page_nav": {
+    "prop": "target_page",
+    "slot": null,
+    "look": "words",
+    "remedy": "the page id it should open, or '$back'"
+  },
+  "label": {
+    "prop": "text",
+    "slot": "value",
+    "look": "words",
+    "remedy": "the string to draw, or a show.value binding"
+  },
+  "select": {
+    "prop": "options",
+    "slot": "items",
+    "look": null,
+    "remedy": "[{label, value}, ...] for the list of choices"
+  },
+  "custom": {
+    "prop": "custom_file",
+    "slot": null,
+    "look": null,
+    "remedy": "a page in the project's ui/ folder, e.g. 'room_map/index.html'"
+  },
+  "web": {
+    "prop": "url",
+    "slot": "value",
+    "look": null,
+    "remedy": "the http:// or https:// address of the page to show"
+  }
+};
+
 /** The slots worth naming in a message, in the order a reader expects them. */
 export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
 

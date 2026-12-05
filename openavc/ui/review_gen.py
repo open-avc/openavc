@@ -1,8 +1,8 @@
 """Render the binding-reach tables into the Programmer IDE's types.
 
 Produces ``openavc/web/programmer/src/api/uiBindingReach.gen.ts`` from
-``HONORED_SHOW_SLOTS``, the per-state tables and the look table (``LOOK_FORMS``)
-in ``page_review.py``. Data
+``HONORED_SHOW_SLOTS``, the per-state tables, the look table (``LOOK_FORMS``)
+and the content table (``INERT_WITHOUT``) in ``page_review.py``. Data
 only -- the rows, not the arithmetic over them -- so the Builder and the AI door
 answer "does this element type's renderer read this binding" from one table.
 
@@ -37,6 +37,7 @@ from openavc.ui.matrix_model import PANEL_WRITABLE_PREFIXES
 from openavc.ui.page_review import (
     HONORED_PROPERTIES,
     HONORED_SHOW_SLOTS,
+    INERT_WITHOUT,
     LOOK_FORMS,
     MACRO_ONLY_ACTIONS,
     MATRIX_CONFIG_KEYS,
@@ -117,6 +118,21 @@ export const STATE_IMAGE_TYPES: string[] = %(state_images)s;
  * modules/looks.js reads a look this way; reviewLooks.ts reads this table.
  */
 export const LOOK_FORMS = %(look_forms)s as const;
+
+/**
+ * Controls that are inert without one particular thing, and what else gives it.
+ *
+ * Each row is the property holding what the control draws (`prop`), the
+ * `show` slot whose reading the panel draws in its place (`slot`), what a look
+ * carries that the panel draws in its place (`look`, a key of
+ * `LOOK_FORMS.carries`), and what to set the property to (`remedy`). Anything
+ * else draws an empty box: no image source, no page to go to, no text, no
+ * options.
+ */
+export const INERT_WITHOUT: Record<
+  string,
+  { prop: string; slot: string | null; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
+> = %(inert_without)s;
 
 /** The slots worth naming in a message, in the order a reader expects them. */
 export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
@@ -250,6 +266,11 @@ def render(artifact: str = ARTIFACT) -> str:
         "state_icons": json.dumps(sorted(STATE_ICON_TYPES), ensure_ascii=False),
         "state_images": json.dumps(sorted(STATE_IMAGE_TYPES), ensure_ascii=False),
         "look_forms": json.dumps(asdict(LOOK_FORMS), indent=2, ensure_ascii=False),
+        "inert_without": json.dumps(
+            {name: asdict(rule) for name, rule in INERT_WITHOUT.items()},
+            indent=2,
+            ensure_ascii=False,
+        ),
         "properties": json.dumps(
             {name: sorted(props) for name, props in HONORED_PROPERTIES.items()},
             indent=2,

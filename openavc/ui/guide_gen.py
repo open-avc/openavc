@@ -469,7 +469,7 @@ them: %(structural)s.
 (`layouts[].hidden`), and setting it on the element does nothing. A master
 element belongs to no layout, so there it is an element property and works.
 
-Four types draw an empty box when one particular thing is missing, and a write
+These types draw an empty box when one particular thing is missing, and a write
 warns about each: %(inert)s.
 """
 
@@ -1094,13 +1094,23 @@ def _note_rows() -> str:
     ) + "\n"
 
 
+#: How the guide names what a look carries, when it stands in for a property.
+_LOOK_SOURCE = {"words": "words", "picture": "a picture (`button_image`)"}
+
+
 def _inert_list() -> str:
-    """The four "or it draws nothing" rules, in one clause each."""
-    return "; ".join(
-        f"a `{name}` needs `{prop}`"
-        + (f" or a `show.{slot}` binding" if slot else "")
-        for name, (prop, slot, _) in sorted(INERT_WITHOUT.items())
-    )
+    """The "or it draws nothing" rules (``INERT_WITHOUT``), one clause each, naming every source."""
+    clauses = []
+    for name, rule in sorted(INERT_WITHOUT.items()):
+        sources = [f"`{rule.prop}`"]
+        if rule.slot:
+            sources.append(f"a `show.{rule.slot}` binding")
+        if rule.look:
+            sources.append(f"{_LOOK_SOURCE[rule.look]} in its `show.look`")
+        either = " or ".join(sources) if len(sources) < 3 else ", ".join(sources[:-1]) + ", or " + sources[-1]
+        article = "an" if name[:1] in "aeiou" else "a"
+        clauses.append(f"{article} `{name}` needs {either}")
+    return "; ".join(clauses)
 
 
 def _matrix_section() -> str:

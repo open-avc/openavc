@@ -4925,6 +4925,231 @@
           }
         }
       },
+      "expected": []
+    },
+    {
+      "name": "an image whose look has a picture in its active half",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.live",
+              "condition": {
+                "equals": true
+              },
+              "style_active": {
+                "button_image": "assets://on.png"
+              }
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "an image whose look has a picture in its inactive half",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.live",
+              "condition": {
+                "equals": true
+              },
+              "style_inactive": {
+                "button_image": "assets://off.png"
+              }
+            }
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "an image whose on/off picture sits beside a states map",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": {
+                  "bg_color": "#00f"
+                }
+              },
+              "style_active": {
+                "button_image": "assets://on.png"
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look picture is empty text",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": {
+                  "button_image": ""
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look picture is null",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": {
+                  "button_image": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look state is not an object",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": "assets://w.png"
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look states are a list",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": [
+                {
+                  "button_image": "assets://w.png"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look has only words",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": {
+                  "label": "Winter"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "logo",
+          "kind": "nothing_to_draw",
+          "message": "logo (image) has no src, so it draws an empty box. Set src to an asset ref ('assets://logo.png') or a URL.",
+          "key": "nothing_to_draw|logo"
+        }
+      ]
+    },
+    {
+      "name": "an image whose look has only colour",
+      "element": {
+        "id": "logo",
+        "type": "image",
+        "bindings": {
+          "show": {
+            "look": {
+              "key": "var.season",
+              "states": {
+                "winter": {
+                  "bg_color": "#00f"
+                }
+              }
+            }
+          }
+        }
+      },
       "expected": [
         {
           "element_id": "logo",

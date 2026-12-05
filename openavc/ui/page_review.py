@@ -1800,24 +1800,49 @@ def property_findings(element: Mapping[str, Any]) -> list[Finding]:
     ]
 
 
-#: Controls that are inert without one particular thing, and what to set.
+@dataclass(frozen=True)
+class InertRule:
+    """What a control draws, the property holding it, and what the panel draws in its place."""
+
+    prop: str
+    """The property holding what it draws."""
+    slot: str | None
+    """A ``show`` slot whose reading the renderer draws instead of the property."""
+    look: str | None
+    """What a ``show.look`` carries (a key of ``LOOK_FORMS.carries``) that the
+    renderer draws instead of the property, in whichever state is shown."""
+    remedy: str
+    """What to set the property to."""
+
+
+#: THE content table: controls that are inert without one particular thing,
+#: what else gives them that thing, and what to set.
 #:
 #: Not "this field is required" -- almost nothing is, and a half-built page
-#: mid-edit should not be scolded. These are the four where the element draws an
+#: mid-edit should not be scolded. These are the ones where the element draws an
 #: empty box and there is no reading under which that was the intent: an image
 #: with no source, a nav button with nowhere to go, a label with no text and
 #: nothing bound to put text in it, a select with no options to select.
 #:
-#: Each entry is (property, binding slot that can supply it instead, remedy).
-#: The slot matters: a label bound to ``show.value`` needs no ``text``, and
-#: warning about it would fire on the correct spelling.
-INERT_WITHOUT: dict[str, tuple[str, str | None, str]] = {
-    "image": ("src", None, "an asset ref ('assets://logo.png') or a URL"),
-    "page_nav": ("target_page", None, "the page id it should open, or '$back'"),
-    "label": ("text", "value", "the string to draw, or a show.value binding"),
-    "select": ("options", "items", "[{label, value}, ...] for the list of choices"),
-    "custom": ("custom_file", None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'"),
-    "web": ("url", "value", "the http:// or https:// address of the page to show"),
+#: Each row names the content sources: the property, the ``show`` slot that
+#: stands in for it, and what a look carries that stands in for it. They matter:
+#: a label bound to ``show.value``, or whose look has words, needs no ``text``,
+#: and an image whose look names a picture needs no ``src``; warning about those
+#: would fire on the correct spelling, and taught authors to add a dead ``text``
+#: to silence the check. ``content_findings`` reads only this table;
+#: ``review_gen`` carries it to the Builder, and
+#: ``tests/test_ui_page_review_mirrors.py`` holds each source to the renderer
+#: that draws it in the property's place. Another source the panel learns to
+#: draw from is a change to a row here.
+INERT_WITHOUT: dict[str, InertRule] = {
+    "image": InertRule("src", None, "picture", "an asset ref ('assets://logo.png') or a URL"),
+    "page_nav": InertRule("target_page", None, "words", "the page id it should open, or '$back'"),
+    "label": InertRule("text", "value", "words", "the string to draw, or a show.value binding"),
+    "select": InertRule("options", "items", None, "[{label, value}, ...] for the list of choices"),
+    "custom": InertRule(
+        "custom_file", None, None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'",
+    ),
+    "web": InertRule("url", "value", None, "the http:// or https:// address of the page to show"),
 }
 
 
@@ -1851,18 +1876,16 @@ _STATE_TEXT_REMEDY = {
 }
 
 
-def look_supplies_text(look: Any) -> bool:
-    """Whether a ``show.look`` puts TEXT on screen, rather than only colour.
+def look_supplies(look: Any, carried: str) -> bool:
+    """Whether a ``show.look`` draws ``carried`` (``words``, ``picture``) in any state.
 
-    A look does when any of its states carries words, in either form
+    A look does when any of its states carries it, in either form
     (``look_carried``). A look carrying only colours (a ``map``, entries with
-    just a ``bg_color``) supplies none, which is the whole distinction -- the
-    renderer only calls ``_setLabelText`` when a state has words.
-
-    Only meaningful for a type in ``STATE_LABEL_TYPES``; the others take colour
-    from a look and have nowhere to put text.
+    just a ``bg_color``) supplies neither, which is the whole distinction -- the
+    renderer only writes a state's words, or swaps in its picture, when the
+    state has one.
     """
-    return isinstance(look, Mapping) and bool(look_carried(look, "words"))
+    return isinstance(look, Mapping) and bool(look_carried(look, carried))
 
 
 def content_findings(element: Mapping[str, Any]) -> list[Finding]:
@@ -1875,44 +1898,33 @@ def content_findings(element: Mapping[str, Any]) -> list[Finding]:
     """
     el_type = str(element.get("type", ""))
     rule = INERT_WITHOUT.get(el_type)
-    if rule is None:
-        return []
-    prop, slot, remedy = rule
-    if _content_supplied(element, prop, slot):
+    if rule is None or _content_supplied(element, rule):
         return []
     el_id = str(element.get("id", "?"))
-    instead = f", and no show.{slot} to supply one" if slot else ""
+    instead = f", and no show.{rule.slot} to supply one" if rule.slot else ""
     return [Finding(
         el_id,
         "nothing_to_draw",
-        f"{el_id} ({el_type}) has no {prop}{instead}, so it draws an empty box. "
-        f"Set {prop} to {remedy}.",
+        f"{el_id} ({el_type}) has no {rule.prop}{instead}, so it draws an empty box. "
+        f"Set {rule.prop} to {rule.remedy}.",
     )]
 
 
-def _content_supplied(element: Mapping[str, Any], prop: str, slot: str | None) -> bool:
-    """Whether anything gives this element what it draws.
+def _content_supplied(element: Mapping[str, Any], rule: InertRule) -> bool:
+    """Whether any of the row's sources (``INERT_WITHOUT``) gives this element what it draws.
 
-    Three things can: the property itself; the ``show`` slot that stands in for
-    it (a label bound to ``show.value`` needs no ``text``); and, for a type that
-    draws a look's words (``STATE_LABEL_TYPES``), a look that has some. The
-    renderer draws show.look's per-state text for those types and falls back to
-    the matched default_state, so a state chip that carries its four captions in
-    the look and no ``text`` at all draws correctly; warning about it taught
-    authors to add a dead ``text`` to silence the check. Another source the panel
-    learns to draw from is one more line here, and in ``contentSupplied``.
+    A look supplies it when any state carries it, the way the renderer draws a
+    state chip whose four captions live in its look: a state the reading never
+    matches is the author's to name, never an empty box.
     """
-    if element.get(prop):
+    if element.get(rule.prop):
         return True
     show = _show(element)
     if show is None:
         return False
-    if slot and show.get(slot):
+    if rule.slot and show.get(rule.slot):
         return True
-    return (
-        str(element.get("type", "")) in STATE_LABEL_TYPES
-        and look_supplies_text(show.get("look"))
-    )
+    return rule.look is not None and look_supplies(show.get("look"), rule.look)
 
 
 #: The keypad's defaults, as the panel's keypad reads them (``digits ?? 4``,
