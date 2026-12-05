@@ -54,6 +54,7 @@ class _ForwardCompatModel(BaseModel):
 
 from openavc.utils.logger import get_logger
 from openavc.cloud.protocol import vocabulary
+from openavc.core.plugin_config import NO_DEFAULT, schema_fields
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
 from openavc.drivers.registry import get_driver_class, plugin_carrying
@@ -1355,37 +1356,27 @@ def _get_plugin_source(plugin_id: str) -> str:
 
 
 def build_default_plugin_config(schema: dict) -> dict:
-    """Build default configuration from a plugin's CONFIG_SCHEMA.
-
-    A field that is not a dict, or a group's ``fields`` that is not, is passed
-    over: the plugin is refused when it starts, with a sentence naming it
-    (``plugin_declarations.config_schema_problem``), and an enable builds
-    this config before the start."""
+    """Build default configuration from a plugin's CONFIG_SCHEMA: each
+    field's default at its path, every group made, through the one walk of a
+    schema (``core/plugin_config.schema_fields``), which passes over what the
+    plugin's start refuses (an enable builds this config before the start)."""
     config: dict = {}
-    for key, field in _schema_fields(schema):
-        if field.get("type") == "group":
-            config[key] = build_default_plugin_config(field.get("fields", {}))
-        elif field.get("type") == "mapping_list":
-            config[key] = field.get("default", [])
-        elif "default" in field:
-            config[key] = field["default"]
+    for field in schema_fields(schema):
+        value = field.default()
+        if value is NO_DEFAULT:
+            continue
+        holder = config
+        for part in field.path[:-1]:
+            holder = holder[part]
+        holder[field.path[-1]] = value
     return config
 
 
 def get_plugin_setup_fields(schema: dict) -> dict:
-    """Return fields that need user input before the plugin can start.
-    A field that is not a dict is passed over, as the default config does."""
-    return {
-        key: field for key, field in _schema_fields(schema)
-        if field.get("required", False) and "default" not in field
-    }
-
-
-def _schema_fields(schema: Any) -> list[tuple[str, dict]]:
-    """The fields of a plugin schema that are dicts; none when it is not one."""
-    if not isinstance(schema, dict):
-        return []
-    return [(key, field) for key, field in schema.items() if isinstance(field, dict)]
+    """The fields that need user input before the plugin can start, by
+    their dotted name, as ``plugin_config.missing_required_fields`` names
+    them."""
+    return {field.name: field.definition for field in schema_fields(schema) if field.required}
 
 
 import threading

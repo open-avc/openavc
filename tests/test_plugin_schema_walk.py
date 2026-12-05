@@ -20,6 +20,7 @@ from openavc.core.plugin_config import (
     schema_fields,
     validate_plugin_config,
 )
+from openavc.core.project_loader import build_default_plugin_config, get_plugin_setup_fields
 
 _SCHEMA = {
     "host": {"type": "string", "required": True, "label": "Host"},
@@ -134,6 +135,41 @@ def test_the_required_check_reads_each_field_at_its_path():
     assert missing_required_fields({"host": "h", "api_key": "k"}, _SCHEMA) == ["advanced.api_key"]
     # A group whose saved value is not a dict is not looked inside.
     assert missing_required_fields({"host": "h", "advanced": "x"}, _SCHEMA) == []
+
+
+# --- the setup fields -------------------------------------------
+
+
+def test_the_setup_fields_enter_a_group_as_the_required_check_does():
+    assert missing_required_fields({}, _SCHEMA) == ["host", "advanced.api_key"]
+    assert list(get_plugin_setup_fields(_SCHEMA)) == ["host", "advanced.api_key"]
+    assert get_plugin_setup_fields(_SCHEMA)["advanced.api_key"]["secret"] is True
+
+
+# --- the defaults an enable writes ----------------------------------------------------------
+
+
+def test_the_defaults_sit_at_each_field_s_path():
+    assert build_default_plugin_config(_SCHEMA) == {
+        "threshold": 0.5,
+        "advanced": {"retries": 3, "deep": {"verbose": False}},
+        "routes": [],
+    }
+
+
+def test_a_group_is_made_even_when_nothing_inside_it_has_a_default():
+    assert build_default_plugin_config({
+        "a": {"type": "group", "fields": {"x": {"type": "string"}}},
+        "b": {"type": "group", "fields": ["x"]},
+        "c": {"type": "group"},
+        "rows": {"type": "mapping_list", "default": [{"topic": "t"}]},
+    }) == {"a": {}, "b": {}, "c": {}, "rows": [{"topic": "t"}]}
+
+
+def test_a_default_is_a_copy_the_config_owns():
+    schema = {"rows": {"type": "mapping_list", "default": [{"topic": "t"}]}}
+    build_default_plugin_config(schema)["rows"].append({"topic": "u"})
+    assert schema["rows"]["default"] == [{"topic": "t"}]
 
 
 # --- the logins -------------------------------------------------------------------------
