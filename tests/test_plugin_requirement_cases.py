@@ -9,6 +9,7 @@ those releases, so the recorded answer is pip's own; and through the frozen
 install's whole loop, against a fake PyPI, so the frozen build installs it.
 """
 
+import importlib.metadata
 import json
 import subprocess
 import sys
@@ -199,8 +200,19 @@ async def _frozen_install(requirements: list[str], pypi: _FakePyPI, deps_dir: Pa
 # ──── The case list ────
 
 
+#: The first pip whose answers the list records: before it, pip's own copy of
+#: packaging falls back to a pre-release only for a bare name.
+PIP_FLOOR = Version("26.0")
+
+
 @pytest.mark.parametrize("case", CASES, ids=CASE_IDS)
 def test_pip_installs_the_recorded_release(case, tmp_path):
+    pip_version = Version(importlib.metadata.version("pip"))
+    if pip_version < PIP_FLOOR:
+        pytest.skip(
+            f"pip {pip_version} is older than {PIP_FLOOR}, whose answers this list "
+            "records; `python -m pip install --upgrade pip` runs this half"
+        )
     assert _pip_installs(case["requirement"], case["releases"], tmp_path) == case["pip"]
 
 
@@ -304,9 +316,5 @@ def test_the_wheel_chosen_is_the_one_for_this_machine(platform_tags, chosen):
             "url": "native-linux",
         },
     ]
-    with (
-        patch.object(plugin_wheels, "_get_python_tags", return_value=("cp312", "cp312")),
-        patch.object(plugin_wheels, "_get_platform_tags", return_value=platform_tags),
-    ):
-        url, _name = plugin_wheels._best_wheel(files)
+    url, _name = plugin_wheels._best_wheel(files, ("cp312", "cp312", platform_tags))
     assert url == chosen

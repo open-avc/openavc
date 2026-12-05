@@ -3,7 +3,7 @@
     "Requirement strings a plugin may declare, the releases its package has, and the release pip installs for each (null: pip installs nothing).",
     "tests/test_plugin_requirement_cases.py runs every case through pip itself, from a local index holding those releases, and through the frozen build's install (openavc/core/plugin_wheels.py, which asks openavc/core/plugin_requirements.py); both must install this answer.",
     "A case without its own 'releases' uses 'releases' below. Every release has one py3-none-any wheel. Markers are ones that hold, or fail, on every machine the tests run on.",
-    "Answers recorded with pip 26.1.2."
+    "Answers recorded with pip 26.1.2. pip before 26.0 answers 'a pre-release when no final release matches' with null (its copy of packaging falls back to a pre-release only for a bare name), so the test asks pip from 26.0 on."
   ],
   "releases": ["0.9", "1.0", "1.5", "1.10.0", "2.0", "2.1"],
   "cases": [
