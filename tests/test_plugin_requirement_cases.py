@@ -279,3 +279,34 @@ async def test_a_response_without_a_release_list_offers_the_latest_release():
     assert found == (url, filename)
     found = await plugin_wheels._find_best_wheel(client, Requirement("acme-widget<2"))
     assert found == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("platform_tags", "chosen"),
+    [
+        (["win_amd64", "any"], "native-windows"),
+        (["manylinux_2_28_x86_64", "manylinux_2_17_x86_64", "linux_x86_64", "any"], "native-linux"),
+        (["any"], "pure"),
+    ],
+)
+def test_the_wheel_chosen_is_the_one_for_this_machine(platform_tags, chosen):
+    """Of one release's files, a wheel built for this interpreter and
+    platform first, a pure-Python one next; an sdist or another Python's
+    wheel never."""
+    files = [
+        {"packagetype": "sdist", "filename": "acme_widget-1.0.tar.gz", "url": "sdist"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-cp311-cp311-win_amd64.whl", "url": "other-python"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-py3-none-any.whl", "url": "pure"},
+        {"packagetype": "bdist_wheel", "filename": "acme_widget-1.0-cp312-cp312-win_amd64.whl", "url": "native-windows"},
+        {
+            "packagetype": "bdist_wheel",
+            "filename": "acme_widget-1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "url": "native-linux",
+        },
+    ]
+    with (
+        patch.object(plugin_wheels, "_get_python_tags", return_value=("cp312", "cp312")),
+        patch.object(plugin_wheels, "_get_platform_tags", return_value=platform_tags),
+    ):
+        url, _name = plugin_wheels._best_wheel(files)
+    assert url == chosen

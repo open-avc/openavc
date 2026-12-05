@@ -368,64 +368,55 @@ def _best_wheel(files: list[dict]) -> tuple[str | None, str | None]:
     cp_tag, abi_tag = _get_python_tags()
     platform_tags = _get_platform_tags()
 
-    # Score each wheel by compatibility (lower is better)
-    best_url = None
-    best_name = None
-    best_score = 999
-
+    scored = []
     for f in files:
-        if f.get("packagetype") != "bdist_wheel":
-            continue
         filename = f.get("filename", "")
-        if not filename.endswith(".whl"):
+        if f.get("packagetype") != "bdist_wheel" or not filename.endswith(".whl"):
             continue
+        score = _wheel_score(filename, cp_tag, abi_tag, platform_tags)
+        if score is not None:
+            scored.append((score, f))
+    if not scored:
+        return None, None
+    # min() keeps the first of equal scores.
+    _score, best = min(scored, key=lambda pair: pair[0])
+    return best.get("url"), best.get("filename", "")
 
-        # Parse wheel filename: name-ver(-build)?-pytag-abitag-plattag.whl
-        parts = filename[:-4].split("-")
-        if len(parts) < 5:
-            continue
 
-        whl_py_tag = parts[-3]
-        whl_abi_tag = parts[-2]
-        whl_plat_tag = parts[-1]
+def _wheel_score(
+    filename: str, cp_tag: str, abi_tag: str, platform_tags: list[str]
+) -> int | None:
+    """How well a wheel suits this interpreter and platform (lower is
+    better), or None when it cannot be installed here."""
+    # Wheel filename: name-ver(-build)?-pytag-abitag-plattag.whl
+    parts = filename[:-4].split("-")
+    if len(parts) < 5:
+        return None
+    py_tags, wheel_abi, plat_tags = parts[-3], parts[-2], parts[-1]
+    if not _python_tag_fits(py_tags, cp_tag):
+        return None
+    if wheel_abi not in (abi_tag, "none", "abi3", f"abi{sys.version_info.major}"):
+        return None
+    plat_score = _platform_rank(plat_tags, platform_tags)
+    if plat_score is None:
+        return None
+    # Prefer native wheels (lower plat_score) over pure-python, and CPython
+    # wheels over the rest.
+    return plat_score - 100 if py_tags.startswith("cp") else plat_score
 
-        # Check Python compatibility
-        py_compat = False
-        for py in whl_py_tag.split("."):
-            if py in (cp_tag, f"cp{sys.version_info.major}", "py3",
-                      f"py{sys.version_info.major}{sys.version_info.minor}",
-                      f"py{sys.version_info.major}"):
-                py_compat = True
-                break
-        if not py_compat:
-            continue
 
-        # Check ABI compatibility
-        if whl_abi_tag not in (abi_tag, "none", "abi3",
-                               f"abi{sys.version_info.major}"):
-            continue
+def _python_tag_fits(py_tags: str, cp_tag: str) -> bool:
+    """True when one of a wheel's Python tags names this interpreter."""
+    major, minor = sys.version_info.major, sys.version_info.minor
+    accepted = (cp_tag, f"cp{major}", "py3", f"py{major}{minor}", f"py{major}")
+    return any(py in accepted for py in py_tags.split("."))
 
-        # Check platform compatibility
-        plat_score = 999
-        for whl_plat in whl_plat_tag.split("."):
-            for i, accepted in enumerate(platform_tags):
-                if whl_plat == accepted:
-                    plat_score = min(plat_score, i)
-                    break
-        if plat_score == 999:
-            continue
 
-        # Prefer native wheels (lower plat_score) over pure-python
-        score = plat_score
-        if whl_py_tag.startswith("cp"):
-            score -= 100  # Prefer cpython wheels
-
-        if score < best_score:
-            best_score = score
-            best_url = f.get("url")
-            best_name = filename
-
-    return best_url, best_name
+def _platform_rank(plat_tags: str, platform_tags: list[str]) -> int | None:
+    """The best place among ``platform_tags`` of any of a wheel's platform
+    tags, or None when none of them fits this machine."""
+    ranks = [platform_tags.index(p) for p in plat_tags.split(".") if p in platform_tags]
+    return min(ranks, default=None)
 
 
 def _read_wheel_deps(whl: zipfile.ZipFile) -> list[str]:
