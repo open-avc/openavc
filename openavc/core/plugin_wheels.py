@@ -251,38 +251,33 @@ def _get_platform_tags() -> list[str]:
     """Get compatible platform tags for wheel matching, ordered by preference."""
     arch = platform_mod.machine().lower()
     system = platform_mod.system().lower()
+    native = {
+        "windows": _windows_platform_tags,
+        "linux": _linux_platform_tags,
+        "darwin": _mac_platform_tags,
+    }.get(system)
+    return [*(native(arch) if native else []), "any"]
 
-    if system == "windows":
-        if arch in ("amd64", "x86_64"):
-            return ["win_amd64", "any"]
-        elif arch == "arm64":
-            return ["win_arm64", "any"]
-        return ["win32", "any"]
 
-    elif system == "linux":
-        # manylinux tags — accept a range of glibc versions
-        if arch in ("x86_64", "amd64"):
-            plat = "x86_64"
-        elif arch in ("aarch64", "arm64"):
-            plat = "aarch64"
-        else:
-            plat = arch
-        tags = []
-        # Common manylinux tags (newer to older)
-        for ml in [
-            "manylinux_2_35", "manylinux_2_34", "manylinux_2_31",
-            "manylinux_2_28", "manylinux_2_27", "manylinux_2_24",
-            "manylinux_2_17", "manylinux2014", "manylinux2010", "manylinux1",
-        ]:
-            tags.append(f"{ml}_{plat}")
-        tags.append(f"linux_{plat}")
-        tags.append("any")
-        return tags
+def _windows_platform_tags(arch: str) -> list[str]:
+    """The Windows wheel platform for this processor."""
+    if arch in ("amd64", "x86_64"):
+        return ["win_amd64"]
+    if arch == "arm64":
+        return ["win_arm64"]
+    return ["win32"]
 
-    elif system == "darwin":
-        return [*_mac_platform_tags(arch), "any"]
 
-    return ["any"]
+def _linux_platform_tags(arch: str) -> list[str]:
+    """manylinux tags for a range of glibc versions (newer to older), then
+    plain linux."""
+    plat = {"amd64": "x86_64", "arm64": "aarch64"}.get(arch, arch)
+    manylinux = [
+        "manylinux_2_35", "manylinux_2_34", "manylinux_2_31",
+        "manylinux_2_28", "manylinux_2_27", "manylinux_2_24",
+        "manylinux_2_17", "manylinux2014", "manylinux2010", "manylinux1",
+    ]
+    return [f"{ml}_{plat}" for ml in manylinux] + [f"linux_{plat}"]
 
 
 def _mac_platform_tags(arch: str) -> list[str]:
