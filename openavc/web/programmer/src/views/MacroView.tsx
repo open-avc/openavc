@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { MacroList } from "../components/macros/MacroList";
 import { MacroEditor } from "../components/macros/MacroEditor";
-import { ConfirmDialog } from "../components/shared/ConfirmDialog";
+import { MacroDeleteDialog } from "../components/macros/MacroDeleteDialog";
 import { Modal } from "../components/shared/Modal";
 import { macroToScript, generateId, getConversionWarnings, loadWorksOffline, convertedMacroAdvice } from "../components/macros/macroHelpers";
 import { useMacroLint } from "../components/macros/macroLint";
@@ -165,10 +165,9 @@ export function MacroView() {
         </div>
       </div>
       {confirmDeleteId && (
-        <ConfirmDialog
-          title="Delete Macro"
-          message={`Delete macro "${macros.find((m) => m.id === confirmDeleteId)?.name}"?`}
-          confirmLabel="Delete"
+        <MacroDeleteDialog
+          macroId={confirmDeleteId}
+          macroName={macros.find((m) => m.id === confirmDeleteId)?.name || confirmDeleteId}
           onConfirm={() => doDelete(confirmDeleteId)}
           onCancel={() => setConfirmDeleteId(null)}
         />

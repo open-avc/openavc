@@ -18,10 +18,11 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { ClipboardCheck, Copy, Pencil, Power, RefreshCw, Trash2, Wifi } from "lucide-react";
 import * as api from "../../api/restClient";
-import type { DeviceConfig, DeviceInfo, ProjectConfig } from "../../api/types";
+import type { DeviceConfig, DeviceInfo } from "../../api/types";
 import { CopyButton } from "../../components/shared/CopyButton";
 import { DeviceStatusDot } from "../../components/shared/DeviceStatusDot";
 import { driverLabel } from "../../components/shared/driverLabel";
+import { ReferencesWarning } from "../../components/shared/ReferencesWarning";
 import { useProjectStore } from "../../store/projectStore";
 import type { DeviceAway } from "./deviceAway";
 import { findDeviceReferences } from "./deviceUtils";
@@ -306,23 +307,7 @@ function DeleteDevice({ question }: { question: DeleteQuestion }) {
           Cancel
         </button>
       </div>
-      {project && <ReferencesWarning project={project} deviceId={deviceId} />}
-    </div>
-  );
-}
-
-/** The places in the project that still use the device: the first five,
- *  then how many more. */
-function ReferencesWarning({ project, deviceId }: { project: ProjectConfig; deviceId: string }) {
-  const refs = findDeviceReferences(project, deviceId);
-  if (refs.length === 0) return null;
-  return (
-    <div style={{ marginTop: "var(--space-xs)", padding: "var(--space-sm)", background: "rgba(244,67,54,0.08)", borderRadius: "var(--border-radius)", fontSize: 12, color: "var(--text-secondary)" }}>
-      <strong>Warning:</strong> This device is referenced in {refs.length} place(s):
-      <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
-        {refs.slice(0, 5).map((r, i) => <li key={i}>{r}</li>)}
-        {refs.length > 5 && <li>...and {refs.length - 5} more</li>}
-      </ul>
+      {project && <ReferencesWarning subject="device" refs={findDeviceReferences(project, deviceId)} />}
     </div>
   );
 }
