@@ -161,6 +161,19 @@ export const CRON_PRESETS: CronPreset[] = [
   { label: "Custom", make: () => "" },
 ];
 
+/** The schedule editor's common examples, each a cron the scheduler runs. */
+export const CRON_EXAMPLES = [
+  { label: "Every weekday at 8:00 AM", cron: "0 8 * * 1-5" },
+  { label: "Every weekday at 6:00 PM", cron: "0 18 * * 1-5" },
+  { label: "Every day at midnight", cron: "0 0 * * *" },
+  { label: "Every hour", cron: "0 * * * *" },
+  { label: "Every 15 minutes during business hours", cron: "*/15 8-17 * * 1-5" },
+  { label: "Every 30 minutes", cron: "*/30 * * * *" },
+  { label: "First day of every month at 9:00 AM", cron: "0 9 1 * *" },
+  { label: "First Monday of month at 8:00 AM", cron: "0 8 1-7 * 1" },
+  { label: "Weekends at noon", cron: "0 12 * * 0,6" },
+];
+
 // Read a cron field as a plain integer, falling back when the field is
 // anything else (`*`, a step like */15, a range like 8-17, a list).
 // parseInt alone is wrong here: parseInt('*/15') is NaN and parseInt('8-17')
@@ -170,20 +183,40 @@ export function cronFieldInt(field: string | undefined, fallback: number): numbe
   return parseInt(field, 10);
 }
 
-/** Days of week (cron numbers, Sun=0) selected by a cron's dow field. */
-export function getCronActiveDays(cron: string): Set<number> {
+/** The preset that makes exactly this cron, else Custom (the last preset).
+ *  A preset is shown only for a cron it rebuilds as it was, so changing its
+ *  time never drops a day of the month, a month or a step. */
+export function detectCronPreset(cron: string): number {
+  const custom = CRON_PRESETS.length - 1;
+  if (!cron) return custom;
   const parts = cron.split(/\s+/);
-  if (parts.length !== 5) return new Set();
-  const dow = parts[4];
-  if (dow === "*") return new Set([0, 1, 2, 3, 4, 5, 6]);
+  const hour = cronFieldInt(parts[1], 18);
+  const minute = cronFieldInt(parts[0], 0);
+  const i = CRON_PRESETS.findIndex((p, idx) => idx !== custom && p.make(hour, minute) === cron);
+  return i >= 0 ? i : custom;
+}
+
+const DOW_ITEM = /^(\d)(?:-(\d))?$/;
+
+/** The weekdays (Sun=0) the day buttons show for a cron, or null when the
+ *  buttons cannot rebuild it: not five fields, a day of the month set (a
+ *  cron that sets both runs on either), or a weekday field other than
+ *  numbers, ranges and lists of them. An empty cron has no days yet. */
+export function getCronActiveDays(cron: string): Set<number> | null {
+  if (!cron.trim()) return new Set();
+  const parts = cron.split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [, , dom, , dow] = parts;
+  if (dom !== "*" && dom !== "?") return null;
+  if (dow === "*" || dow === "?") return new Set([0, 1, 2, 3, 4, 5, 6]);
   const days = new Set<number>();
   for (const part of dow.split(",")) {
-    if (part.includes("-")) {
-      const [start, end] = part.split("-").map(Number);
-      for (let i = start; i <= end; i++) days.add(i);
-    } else {
-      days.add(Number(part));
-    }
+    const m = DOW_ITEM.exec(part);
+    if (!m) return null;
+    const start = Number(m[1]);
+    const end = Number(m[2] ?? m[1]);
+    if (end < start || end > 7) return null;
+    for (let d = start; d <= end; d++) days.add(d % 7);
   }
   return days;
 }

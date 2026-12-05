@@ -73,7 +73,7 @@ const results = {};
 }
 {
   const s = H.getCronActiveDays("");
-  results.days_malformed_empty = { pass: s.size === 0, detail: [...s] };
+  results.days_malformed_empty = { pass: s !== null && s.size === 0, detail: s && [...s] };
 }
 
 // --- cronWithDays preserves non-dow fields verbatim ---

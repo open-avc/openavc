@@ -18,10 +18,12 @@ import {
   STATE_OPERATOR_WORDS,
   CONDITION_OPERATOR_WORDS,
   CRON_PRESETS,
+  CRON_EXAMPLES,
   describeCron,
   EVENT_CATEGORIES,
   cronFieldInt,
   getCronActiveDays,
+  detectCronPreset,
   cronWithDays,
   detectEventCategory,
 } from "./triggerHelpers";
@@ -120,20 +122,7 @@ export function TriggerEditor({ trigger, onChange }: TriggerEditorProps) {
 
 // --- Schedule Editor ---
 
-// Cron examples (8.5)
-const CRON_EXAMPLES = [
-  { label: "Every weekday at 8:00 AM", cron: "0 8 * * 1-5" },
-  { label: "Every weekday at 6:00 PM", cron: "0 18 * * 1-5" },
-  { label: "Every day at midnight", cron: "0 0 * * *" },
-  { label: "Every hour", cron: "0 * * * *" },
-  { label: "Every 15 minutes during business hours", cron: "*/15 8-17 * * 1-5" },
-  { label: "Every 30 minutes", cron: "*/30 * * * *" },
-  { label: "First day of every month at 9:00 AM", cron: "0 9 1 * *" },
-  { label: "First Monday of month at 8:00 AM", cron: "0 8 1-7 * 1" },
-  { label: "Weekends at noon", cron: "0 12 * * 0,6" },
-];
-
-function ScheduleEditor({
+export function ScheduleEditor({
   trigger,
   onChange,
 }: {
@@ -150,20 +139,7 @@ function ScheduleEditor({
   const currentHour = hasValidParts ? cronFieldInt(parts[1], 18) : 18;
   const currentMinute = hasValidParts ? cronFieldInt(parts[0], 0) : 0;
 
-  // Detect preset from cron
-  const detectPreset = (): number => {
-    if (!cron) return 4; // Custom
-    if (cron === "0 * * * *") return 3; // Every hour
-    if (hasValidParts) {
-      const dow = parts[4];
-      if (dow === "*") return 0; // Every day
-      if (dow === "1-5") return 1; // Weekdays
-      if (dow === "0,6" || dow === "6,0") return 2; // Weekends
-    }
-    return 4; // Custom
-  };
-
-  const [presetIdx, setPresetIdx] = useState(detectPreset);
+  const [presetIdx, setPresetIdx] = useState(() => detectCronPreset(cron));
   const [showRaw, setShowRaw] = useState(false);
   const [showFieldEditor, setShowFieldEditor] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
@@ -188,6 +164,7 @@ function ScheduleEditor({
 
   const toggleDay = (dayNum: number) => {
     const active = getCronActiveDays(cron);
+    if (!active) return;
     if (active.has(dayNum)) active.delete(dayNum);
     else active.add(dayNum);
     if (active.size === 0) return;
@@ -198,6 +175,9 @@ function ScheduleEditor({
   };
 
   // Field-by-field cron editing (8.4)
+  // The five boxes rebuild a five-field cron; a longer cron or an alias is
+  // edited as written.
+  const fieldsReadable = !cron || hasValidParts;
   const cronFields = hasValidParts ? parts : ["*", "*", "*", "*", "*"];
   const updateField = (fieldIdx: number, value: string) => {
     const newParts = [...cronFields];
@@ -232,7 +212,7 @@ function ScheduleEditor({
       </div>
 
       {/* Day toggles */}
-      {presetIdx !== 3 && (
+      {presetIdx !== 3 && activeDays && (
         <div style={{ display: "flex", gap: 4, marginLeft: 78 }}>
           {DAYS.map((day, i) => (
             <button
@@ -287,7 +267,12 @@ function ScheduleEditor({
         >
           {showFieldEditor ? "▾" : "▸"} Field-by-field editor
         </div>
-        {showFieldEditor && (
+        {showFieldEditor && !fieldsReadable && (
+          <div style={{ ...hintStyle, marginTop: 6 }}>
+            Edit this schedule in the raw cron expression below.
+          </div>
+        )}
+        {showFieldEditor && fieldsReadable && (
           <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", gap: 4 }}>
               {FIELD_LABELS.map((f, i) => (
