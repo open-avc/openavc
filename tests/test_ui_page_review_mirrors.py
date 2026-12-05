@@ -665,14 +665,17 @@ def _drawn_only_with(body: str, prop: str, at: int) -> bool:
     what it registers is drawn alongside the property, never in its place.
     """
     guard = re.compile(rf"if\s*\((\s*!?)[^)]*?\belement\??\.{prop}\b[^)]*\)\s*\{{")
-    for match in guard.finditer(body, 0, at):
-        end = _block_end(body, match.end() - 1)
-        negated = bool(match.group(1).strip())
-        if not negated and end > at:
-            return True
-        if negated and end < at and "return" in body[match.end():end]:
-            return True
-    return False
+    return any(_guards(body, match, at) for match in guard.finditer(body, 0, at))
+
+
+def _guards(body: str, guard: re.Match[str], at: int) -> bool:
+    """Whether one ``if`` on the property keeps the code at ``at`` from running without it."""
+    end = _block_end(body, guard.end() - 1)
+    if not guard.group(1).strip():
+        return end > at
+    if end > at:
+        return False
+    return "return" in body[guard.end():end]
 
 
 @pytest.mark.parametrize("el_type", sorted(INERT_WITHOUT))
