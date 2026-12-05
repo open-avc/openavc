@@ -11,8 +11,9 @@
  * judgment, so a press always goes by what the light shows, and
  * core/press_rule.py `resolve_press` is the server's copy.
  *
- * The page review's renderer scan credits each function here to the button,
- * the one control whose look hands this module a definition.
+ * The page review's renderer scan credits the button with what its toggle
+ * look hands a definition to here (toggleWords): the button is the one
+ * control that hands this module one.
  */
 
 import { sameValue } from './compare.js';

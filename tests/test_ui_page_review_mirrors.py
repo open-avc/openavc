@@ -122,7 +122,7 @@ def _module_reach_by_method(own: dict[str, str], panel_dir: Path) -> dict[str, s
 
 
 #: A named import from a module beside the importer, or under its modules/.
-_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./([\w/-]+\.js)'", re.S)
+_IMPORT = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./([\w./-]+\.js)'", re.S)
 #: One name in an import's list, and the name it is bound to when renamed.
 _IMPORTED_NAME = re.compile(r"([\w$]+)(?:\s+as\s+([\w$]+))?")
 
@@ -676,9 +676,11 @@ def _derived_properties(
 ) -> dict[str, frozenset[str]]:
     """The properties each type's renderer and its bindings' evaluators read, from the panel's text.
 
-    A panel method is read by its own name for the definition; the module code
-    it hands the element to reads one only as ``element``, which each module
-    says of itself, so that code is read for ``element`` whoever calls it.
+    A panel method is read by its own name for the definition. The module code
+    it hands the element to is read for ``element`` whoever calls it: a panel
+    module reads a definition only through a parameter of that name and gives
+    a DOM node none (level.js, list.js, web.js and frames.js say so of
+    themselves).
     """
     derived: dict[str, frozenset[str]] = {}
     for el_type, fn_name in renderer_by_type.items():
