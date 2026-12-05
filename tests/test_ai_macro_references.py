@@ -99,6 +99,7 @@ def _seed() -> dict:
                 ],
             },
         ],
+        "scripts": [{"id": "evening_routine", "file": "evening_routine.py"}],
         "ui": {
             "pages": [{"id": "home", "name": "Home", "elements": [
                 # The shape every control is saved in: show and do, each
@@ -153,6 +154,10 @@ async def handler(tmp_path):
     engine.project = ProjectConfig.model_validate(_seed())
     save_project(project_path, engine.project)
     (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "evening_routine.py").write_text(
+        'from openavc import macros\n\nasync def go():\n    await macros.execute("lights_on")\n',
+        encoding="utf-8",
+    )
     ui = tmp_path / "ui"
     (ui / "room_map").mkdir(parents=True)
     (ui / "room_map" / "index.html").write_text(
@@ -246,6 +251,15 @@ async def test_a_trigger_on_the_macros_run_is_reported(handler) -> None:
 async def test_a_macro_named_like_an_event_is_not_named_by_its_patterns(handler) -> None:
     """``macro.completed.lights_on`` names lights_on, not a macro called "completed"."""
     assert await _refs(handler, "macro", "completed") == {}
+
+
+async def test_a_script_naming_the_macro_is_reported(handler) -> None:
+    """A script is Python the platform does not parse: a text search, one
+    finding per script, with its sentence."""
+    refs = await _refs(handler, "macro", "lights_on")
+    assert refs["scripts"] == [
+        {"script_id": "evening_routine", "file": "evening_routine.py", "message": 'Script "evening_routine.py"'},
+    ]
 
 
 async def test_an_uncalled_macro_still_reports_nothing(handler) -> None:
