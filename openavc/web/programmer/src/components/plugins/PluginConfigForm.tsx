@@ -18,6 +18,7 @@ import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { MacroRefPicker, DeviceRefPicker, CommandRefPicker } from "../shared/RefPickers";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import { isSecretSetting } from "../shared/secretSetting";
+import { fieldShown } from "./pluginFieldShown";
 import {
   PASSWORD_MANAGER_IGNORE,
   SavedLoginField,
@@ -100,13 +101,7 @@ export function SchemaFormRenderer({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-lg)" }}>
       {drawableFields(schema).map(([key, field]) => {
-        // Conditional visibility
-        if (field.visible_when) {
-          const match = Object.entries(field.visible_when).every(
-            ([k, v]) => values[k] === v
-          );
-          if (!match) return null;
-        }
+        if (!fieldShown(field, values)) return null;
 
         if (field.type === "group") {
           return (
@@ -437,14 +432,8 @@ function SchemaFieldMappingList({
             {items.map((row, rowIndex) => (
               <tr key={rowIndex} style={{ borderBottom: "1px solid var(--border-color)" }}>
                 {columns.map(([key, col]) => {
-                  // Check visible_when condition against this row's values
-                  if (col.visible_when) {
-                    const visible = Object.entries(col.visible_when).every(
-                      ([k, v]) => row[k] === v
-                    );
-                    if (!visible) {
-                      return <td key={key} style={cellStyle} />;
-                    }
+                  if (!fieldShown(col, row)) {
+                    return <td key={key} style={cellStyle} />;
                   }
                   return (
                     <td key={key} style={cellStyle}>

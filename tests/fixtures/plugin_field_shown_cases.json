@@ -1,0 +1,25 @@
+{
+  "about": "Whether a plugin settings field is shown beside the values next to it (a field's siblings, or a list row's other columns): plugin_config.field_shown and the settings form's fieldShown run every case. A field shows unless its visible_when, an object, names a value one of those siblings does not hold exactly (true is not 1, 1 is 1.0, a missing value matches nothing, null matches only a saved null). A visible_when that is not an object is no rule.",
+  "cases": [
+    {"name": "no rule", "definition": {"type": "macro_ref"}, "values": {}, "shown": true},
+    {"name": "definition not an object", "definition": "macro_ref", "values": {}, "shown": true},
+    {"name": "empty rule", "definition": {"type": "macro_ref", "visible_when": {}}, "values": {}, "shown": true},
+    {"name": "rule null", "definition": {"type": "macro_ref", "visible_when": null}, "values": {}, "shown": true},
+    {"name": "rule is text", "definition": {"type": "macro_ref", "visible_when": "run_macro"}, "values": {"0": "r"}, "shown": true},
+    {"name": "rule is a list", "definition": {"type": "macro_ref", "visible_when": ["run_macro"]}, "values": {"0": "run_macro"}, "shown": true},
+    {"name": "met", "definition": {"type": "macro_ref", "visible_when": {"action": "run_macro"}}, "values": {"action": "run_macro"}, "shown": true},
+    {"name": "unmet", "definition": {"type": "macro_ref", "visible_when": {"action": "run_macro"}}, "values": {"action": "set_variable"}, "shown": false},
+    {"name": "sibling missing", "definition": {"type": "macro_ref", "visible_when": {"action": "run_macro"}}, "values": {}, "shown": false},
+    {"name": "every key must match", "definition": {"type": "macro_ref", "visible_when": {"action": "run_macro", "enabled": true}}, "values": {"action": "run_macro", "enabled": false}, "shown": false},
+    {"name": "every key matches", "definition": {"type": "macro_ref", "visible_when": {"action": "run_macro", "enabled": true}}, "values": {"action": "run_macro", "enabled": true}, "shown": true},
+    {"name": "true is not 1", "definition": {"type": "macro_ref", "visible_when": {"enabled": true}}, "values": {"enabled": 1}, "shown": false},
+    {"name": "1 is not true", "definition": {"type": "macro_ref", "visible_when": {"level": 1}}, "values": {"level": true}, "shown": false},
+    {"name": "false is not 0", "definition": {"type": "macro_ref", "visible_when": {"enabled": false}}, "values": {"enabled": 0}, "shown": false},
+    {"name": "1 is 1.0", "definition": {"type": "macro_ref", "visible_when": {"level": 1}}, "values": {"level": 1.0}, "shown": true},
+    {"name": "text is not a number", "definition": {"type": "macro_ref", "visible_when": {"level": 1}}, "values": {"level": "1"}, "shown": false},
+    {"name": "null matches a saved null", "definition": {"type": "macro_ref", "visible_when": {"mode": null}}, "values": {"mode": null}, "shown": true},
+    {"name": "null does not match a missing value", "definition": {"type": "macro_ref", "visible_when": {"mode": null}}, "values": {}, "shown": false},
+    {"name": "an object never matches", "definition": {"type": "macro_ref", "visible_when": {"mode": {"a": 1}}}, "values": {"mode": {"a": 1}}, "shown": false},
+    {"name": "a list never matches", "definition": {"type": "macro_ref", "visible_when": {"mode": [1]}}, "values": {"mode": [1]}, "shown": false}
+  ]
+}

@@ -26,6 +26,16 @@ schema describes). The rules stay in the plugin, the only thing that reads
 them. Both doors refuse a save that adds one of those problems and save one
 that only carries problems the stored config already had, so a project that
 arrived with one can still be edited.
+
+What a saved config names in the project (``config_references``) is read for
+the reference walks the delete doors ask (``core/macro_references.py``): each
+field typed as naming a part (``NAMING_TYPES``: the macro it runs, the device
+or command it sends to, the state key it reads), a group's and a list row's
+included, then what the plugin's own optional ``config_references(config)``
+class method names in a layout no schema describes (a control surface's keys).
+A field the settings form hides (``field_shown``, held to the form's copy by a
+shared case file) names nothing: the form keeps a hidden field's value, and
+the plugin acts on what the form shows.
 """
 
 import copy
@@ -198,10 +208,193 @@ def _absent(config: dict, field: SchemaField) -> bool:
     return holder is not None and field.path[-1] not in holder
 
 
-def _schema_for_plugin(plugin_id: str) -> dict | None:
+#: The field types that name a part of the project: the macro a field runs,
+#: the device or the command it sends to, the state key it reads or writes.
+NAMING_TYPES = ("macro_ref", "device_ref", "command_ref", "state_key")
+
+#: The optional class method a plugin names its own references with.
+REFERENCES_HOOK = "config_references"
+
+
+def field_shown(definition: Any, values: Any) -> bool:
+    """Whether the settings form shows a field beside ``values``, the values
+    next to it (its siblings, or a list row's other columns).
+
+    A field shows unless its ``visible_when``, an object, names a value one
+    of them does not hold exactly: true is not 1, 1 is 1.0, a missing value
+    matches nothing, and null matches only a saved null. A ``visible_when``
+    that is not an object is no rule. The form's copy is
+    ``components/plugins/pluginFieldShown.ts``; both run
+    ``tests/fixtures/plugin_field_shown_cases.json``.
+    """
+    rule = definition.get("visible_when") if isinstance(definition, dict) else None
+    if not isinstance(rule, dict):
+        return True
+    held = values if isinstance(values, dict) else {}
+    return all(key in held and _same(held[key], wanted) for key, wanted in rule.items())
+
+
+def _same(held: Any, wanted: Any) -> bool:
+    """Equal as the form's ``===`` compares two values read from JSON: a
+    boolean only to a boolean, a number to a number of the same value, and
+    an object or a list to nothing."""
+    if isinstance(held, (dict, list)) or isinstance(wanted, (dict, list)):
+        return False
+    if isinstance(held, bool) or isinstance(wanted, bool):
+        return type(held) is type(wanted) and held == wanted
+    return bool(held == wanted)
+
+
+@dataclass(frozen=True)
+class ConfigReference:
+    """One part of the project a plugin's saved settings name.
+
+    ``type`` is the field type that names it (``NAMING_TYPES``), ``value``
+    the id or key it names, ``where`` the setting as a person finds it: in
+    the settings form's words for a typed field ("Inbound, row 2, Macro"), in
+    the plugin's own for one its hook names ("Page 2, Key 5"). ``field`` is a
+    typed field's path in the saved config (``inbound[1].macro_id``), None
+    for one the plugin named itself.
+    """
+
+    type: str
+    value: str
+    where: str
+    field: str | None = None
+
+
+def config_references(plugin_id: str, config: Any) -> list[ConfigReference]:
+    """Each part of the project ``config``, the plugin's saved settings, names.
+
+    Its schema's typed fields first (``NAMING_TYPES``, in schema order, a
+    list's rows column by column), then what the plugin's optional
+    ``config_references(config)`` class method answers: a list of
+    ``{"type", "value", "where"}``, one per part its own layout names. Read
+    for an installed plugin, running or not (its class is registered when it
+    is found on disk); one that is not installed names nothing, since
+    nothing says how to read its settings. The hook is handed a copy. One
+    that raises, is async, or answers with anything but a list adds nothing
+    and is logged, the typed fields still read; an entry with no naming
+    type, no id or no place is dropped. Nothing is made up for it: a broken
+    hook is the plugin's to fix.
+    """
+    if not isinstance(config, dict) or _plugin_class(plugin_id) is None:
+        return []
+    refs = _typed_references(_schema_for_plugin(plugin_id), config)
+    answer = _hook_answer(plugin_id, REFERENCES_HOOK, config)
+    return refs + [ref for ref in map(_hook_reference, answer) if ref is not None]
+
+
+def _typed_references(schema: Any, config: dict) -> list[ConfigReference]:
+    """Each field ``schema`` types as naming a part, with a value chosen, the
+    form's labels on the way: a field the form hides, and every field of a
+    hidden group, is passed over."""
+    refs: list[ConfigReference] = []
+    places: dict[tuple[str, ...], str] = {}
+    for field in schema_fields(schema):
+        holder = _holder(config, field)
+        if field.path[:-1] not in places and len(field.path) > 1:
+            continue  # inside a group the form hides
+        if holder is None or not field_shown(field.definition, holder):
+            continue
+        place = _place(places.get(field.path[:-1]), field.path[-1], field.definition)
+        places[field.path] = place
+        refs += _field_references(field, holder.get(field.path[-1]), place)
+    return refs
+
+
+def _place(holder_place: str | None, key: str, definition: dict) -> str:
+    """A setting as the form labels it, after the groups it sits in."""
+    label = _label(key, definition)
+    return f"{holder_place}, {label}" if holder_place else label
+
+
+def _label(key: str, definition: dict) -> str:
+    label = definition.get("label")
+    return label if isinstance(label, str) and label.strip() else key
+
+
+def _field_references(field: SchemaField, value: Any, place: str) -> list[ConfigReference]:
+    """What one shown field names: its value when it is typed as naming a
+    part, each row's naming columns when it is a list."""
+    if field.type == "mapping_list":
+        return _row_references(field, value, place)
+    if field.type in NAMING_TYPES and _chosen(value):
+        return [ConfigReference(field.type, value, place, field.name)]
+    return []
+
+
+def _row_references(field: SchemaField, rows: Any, place: str) -> list[ConfigReference]:
+    """Each row's shown columns that name a part, ``row 1`` the first."""
+    columns = field.definition.get("item_schema")
+    if not isinstance(columns, dict) or not isinstance(rows, list):
+        return []
+    return [
+        ConfigReference(
+            column["type"], row[key],
+            f"{place}, row {index + 1}, {_label(key, column)}", f"{field.name}[{index}].{key}",
+        )
+        for index, row in enumerate(rows) if isinstance(row, dict)
+        for key, column in columns.items()
+        if isinstance(column, dict) and column.get("type") in NAMING_TYPES
+        and field_shown(column, row) and _chosen(row.get(key))
+    ]
+
+
+def _chosen(value: Any) -> bool:
+    """Whether a naming field holds a choice: an id or key, not left blank."""
+    return isinstance(value, str) and bool(value)
+
+
+def _hook_reference(entry: Any) -> ConfigReference | None:
+    """One entry of a plugin's ``config_references`` answer, or None when it
+    is not ``{"type", "value", "where"}`` with a naming type, an id and a
+    place."""
+    if not isinstance(entry, dict):
+        return None
+    kind, value, where = entry.get("type"), entry.get("value"), entry.get("where")
+    if kind not in NAMING_TYPES or not _chosen(value) or not (isinstance(where, str) and where.strip()):
+        return None
+    return ConfigReference(kind, value, where)
+
+
+def _plugin_class(plugin_id: str) -> Any:
     from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 
-    plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
+    return _PLUGIN_CLASS_REGISTRY.get(plugin_id)
+
+
+def plugin_name(plugin_id: str) -> str:
+    """The installed plugin's name (its ``PLUGIN_INFO`` name), else its id."""
+    info = getattr(_plugin_class(plugin_id), "PLUGIN_INFO", None)
+    name = info.get("name") if isinstance(info, dict) else None
+    return name if isinstance(name, str) and name else plugin_id
+
+
+def _hook_answer(plugin_id: str, name: str, config: dict) -> list | tuple:
+    """What the installed plugin class's optional hook ``name`` answers
+    about a copy of ``config``. Nothing, logged, when it is async, raises or
+    answers with anything but a list; nothing when there is no hook."""
+    plugin_class = _plugin_class(plugin_id)
+    hook = getattr(plugin_class, name, None) if plugin_class else None
+    if not callable(hook):
+        return []
+    if inspect.iscoroutinefunction(hook):
+        log.warning("Plugin '%s': %s must not be async; not asked", plugin_id, name)
+        return []
+    try:
+        answer = hook(copy.deepcopy(config))
+    except Exception:  # Catch-all: a plugin's hook is arbitrary code
+        log.exception("Plugin '%s': %s failed; its answer is not read", plugin_id, name)
+        return []
+    if not isinstance(answer, (list, tuple)):
+        log.warning("Plugin '%s': %s did not return a list; ignored", plugin_id, name)
+        return []
+    return answer
+
+
+def _schema_for_plugin(plugin_id: str) -> dict | None:
+    plugin_class = _plugin_class(plugin_id)
     if plugin_class is None:
         return None
     schema: Any = getattr(plugin_class, "CONFIG_SCHEMA", None)
@@ -255,23 +448,7 @@ def plugin_config_problems(plugin_id: str, config: dict) -> list[str]:
     answers with anything but a list of sentences: a broken hook never blocks
     a save. The hook is handed a copy, so it cannot change what is stored.
     """
-    from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
-
-    plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
-    hook = getattr(plugin_class, "validate_config", None) if plugin_class else None
-    if not callable(hook):
-        return []
-    if inspect.iscoroutinefunction(hook):
-        log.warning("Plugin '%s': validate_config must not be async; not asked", plugin_id)
-        return []
-    try:
-        answer = hook(copy.deepcopy(config))
-    except Exception:
-        log.exception("Plugin '%s': validate_config failed; config not checked", plugin_id)
-        return []
-    if not isinstance(answer, (list, tuple)):
-        log.warning("Plugin '%s': validate_config did not return a list; ignored", plugin_id)
-        return []
+    answer = _hook_answer(plugin_id, "validate_config", config)
     return [s for s in answer if isinstance(s, str) and s.strip()]
 
 
