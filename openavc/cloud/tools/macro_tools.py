@@ -144,6 +144,28 @@ def _step_uses_key(step: Any, key: str) -> bool:
     )
 
 
+#: Where a custom page's or a custom control's grant of a variable is said to be.
+_GRANT_VARIABLES = "grant.variables"
+
+
+def _granted_variables(holder: Any) -> list[str]:
+    """The variables a page's or a control's grant lets it read and write."""
+    ids = getattr(getattr(holder, "grant", None), "variables", None)
+    return ids if isinstance(ids, list) else []
+
+
+def _grant_uses(project: Any, var_id: str) -> list[dict[str, Any]]:
+    """Each custom page, then each control, whose grant lists the variable."""
+    pages = [
+        {"page_id": page.id, "slot": _GRANT_VARIABLES}
+        for page in project.ui.pages if var_id in _granted_variables(page)
+    ]
+    return pages + [
+        {**placed.where, "slot": _GRANT_VARIABLES}
+        for placed in ui_elements(project) if var_id in _granted_variables(placed.element)
+    ]
+
+
 class MacroToolsMixin:
     """Macro, variable, trigger, and state management tools."""
 
@@ -595,6 +617,8 @@ class MacroToolsMixin:
             for placed in ui_elements(p):
                 for slot in binding_slots(getattr(placed.element, "bindings", None), names_variable):
                     result["bindings"].append({**placed.where, "slot": slot})
+            # Custom pages and controls granted it, which may read and write it.
+            result["bindings"].extend(_grant_uses(p, ref_id))
             # Macro steps that set it, test it or take it as a parameter, and
             # triggers that watch it or guard on it.
             for m in p.macros:

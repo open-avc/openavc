@@ -33,6 +33,7 @@ def _seed() -> dict:
             {"id": "spare", "type": "string", "default": ""},
             {"id": "room_state", "type": "string", "default": ""},
             {"id": "wanted", "type": "string", "default": ""},
+            {"id": "lamp", "type": "string", "default": ""},
         ],
         "macros": [
             {
@@ -127,19 +128,19 @@ def _seed() -> dict:
                 # A custom control's own code runs it; another names it only
                 # in comments.
                 {"id": "room_map", "type": "custom", "label": "Room Map",
-                 "custom_file": "room_map/index.html", "grant": {"macros": True}},
+                 "custom_file": "room_map/index.html", "grant": {"macros": True, "variables": ["lamp"]}},
                 {"id": "old_map", "type": "custom", "label": "Old Map",
                  "custom_file": "old_map.html", "grant": {"macros": True}},
             ]},
                 # A page handed over to markup that runs it.
                 {"id": "lobby", "name": "Lobby", "render_mode": "custom",
-                 "custom_file": "lobby.html", "grant": {"macros": True}, "elements": []},
+                 "custom_file": "lobby.html", "grant": {"macros": True, "variables": ["lamp"]}, "elements": []},
             ],
             "master_elements": [
                 {"id": "all_on", "type": "button", "label": "All On", "pages": "*",
                  "bindings": {"do": {"press": [{"action": "macro", "macro": "lights_on"}]}}},
                 {"id": "corner_map", "type": "custom", "label": "Corner Map", "pages": "*",
-                 "custom_file": "room_map/index.html", "grant": {"macros": True}},
+                 "custom_file": "room_map/index.html", "grant": {"macros": True, "variables": ["lamp"]}},
             ],
         },
     }
@@ -307,3 +308,13 @@ async def test_a_variable_a_condition_compares_with_is_reported(handler) -> None
 async def test_an_unused_variable_still_reports_nothing(handler) -> None:
     assert await _refs(handler, "variable", "spare") == {}
 
+
+async def test_a_variable_granted_to_a_custom_control_is_reported(handler) -> None:
+    """A custom page's, a custom control's and a custom master's grant lists
+    the variables it may read and write, so each is a use of it."""
+    refs = await _refs(handler, "variable", "lamp")
+    assert refs["bindings"] == [
+        {"page_id": "lobby", "slot": "grant.variables"},
+        {"page_id": "home", "element_id": "room_map", "slot": "grant.variables"},
+        {"element_id": "corner_map", "slot": "grant.variables"},
+    ]

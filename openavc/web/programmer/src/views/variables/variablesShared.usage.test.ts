@@ -80,3 +80,17 @@ describe("Used By counts the key a macro or trigger condition's value names", ()
     expect(keys.get("var.limit")?.length).toBe(1);
   });
 });
+
+describe("Used By counts a custom control's grant", () => {
+  it("counts a variable granted to a custom page, a custom control and a custom master", () => {
+    const p = project({
+      elements: [{ id: "map", type: "custom", label: "Map", grant: { variables: ["shown"] } }],
+      masters: [{ id: "clock", type: "custom", grant: { variables: ["on_master"] } }],
+    });
+    Object.assign(p.ui.pages[0], { render_mode: "custom", grant: { variables: ["wanted"] } });
+    const vars = buildUsageMap(p);
+    expect(vars.get("shown")?.map((u) => u.detail)).toEqual(["Granted to this custom control"]);
+    expect(vars.get("on_master")?.map((u) => u.detail)).toEqual(["Granted to this custom control"]);
+    expect(vars.get("wanted")?.map((u) => [u.label, u.detail])).toEqual([["Main", "Granted to this custom page"]]);
+  });
+});
