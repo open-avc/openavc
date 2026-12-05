@@ -217,7 +217,7 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
 
     if action == "delay":
         seconds = step.get("seconds")
-        if seconds is not None and (not isinstance(seconds, (int, float)) or seconds < 0):
+        if seconds is not None and not _is_seconds(seconds):
             found.append(_finding(
                 path, "delay 'seconds' must be a non-negative number",
                 action=action,
@@ -244,7 +244,7 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
             ))
         else:
             tmo = step.get("timeout")
-            if tmo is not None and (not isinstance(tmo, (int, float)) or tmo < 0):
+            if tmo is not None and not _is_seconds(tmo):
                 found.append(_finding(
                     path, "wait_until 'timeout' must be a non-negative number or null",
                     action=action,
