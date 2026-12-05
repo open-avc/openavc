@@ -37,6 +37,51 @@ function asFields(value: unknown): Record<string, unknown> | null {
   return isObject ? (value as Record<string, unknown>) : null;
 }
 
+/** A press list split around its first action, the one whose mode and
+ *  settings the press runs by (`pressParts`). */
+export interface PressParts {
+  /** The entries before the first action, which a control surface skips:
+   *  written back as they were. */
+  leading: unknown[];
+  /** The first action; an empty object when there is none. */
+  press: Record<string, unknown>;
+  /** The entries after it, in order. */
+  extras: Record<string, unknown>[];
+}
+
+/**
+ * A press binding split around its first action. A touch panel reads the
+ * list's first entry (the panel's `pressOf`, `press_mode` in
+ * core/press_rule.py); a control surface reads the first action object,
+ * skipping an entry that is not one, as the Stream Deck plugin reads a key's
+ * press (its `key_press.press_entry_at`). A list with no action object puts
+ * the first action at the start, and one action written alone, not in a
+ * list, is read as a list of one, by both.
+ */
+export function pressParts(binding: unknown, skipNonActions: boolean): PressParts {
+  const single = asFields(binding);
+  const list: unknown[] = Array.isArray(binding) ? binding : single ? [single] : [];
+  const found = skipNonActions ? list.findIndex((entry) => asFields(entry) !== null) : 0;
+  const at = Math.max(found, 0);
+  return {
+    leading: list.slice(0, at),
+    press: asFields(list[at]) ?? {},
+    extras: list.slice(at + 1) as Record<string, unknown>[],
+  };
+}
+
+/** A press list written back from its parts: the entries before the first
+ *  action where they were, then `actions` (the first action and those after
+ *  it). */
+export function pressListWith(
+  leading: readonly unknown[],
+  actions: readonly Record<string, unknown>[],
+): Record<string, unknown>[] {
+  // The entries before the first action are not actions; they are kept so an
+  // edit changes only what the editor shows.
+  return [...leading, ...actions] as Record<string, unknown>[];
+}
+
 /** A string that is not blank. */
 function isText(value: unknown): boolean {
   return typeof value === "string" && value !== "";

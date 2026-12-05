@@ -22,7 +22,7 @@ import { FeedbackBindingEditor } from "../ui-builder/BindingEditor/FeedbackBindi
 import { VariableKeyPicker } from "./VariableKeyPicker";
 import { ActionListEditor, ActionTestButton } from "./ActionListEditor";
 import { useConnectionStore } from "../../store/connectionStore";
-import { pressActionFields, pressAfterActionEdit } from "./buttonBindingHelpers";
+import { pressActionFields, pressAfterActionEdit, pressListWith, pressParts } from "./buttonBindingHelpers";
 import { macroLabel } from "../macros/macroHelpers";
 import { booleanWord, valueText } from "./booleanWords";
 import { pressTiming } from "../../api/projectValues";
@@ -58,6 +58,9 @@ interface ButtonBindingEditorProps {
   // Surface inspectors lead with what the key DOES: action slots first,
   // then label, then the press-style (mode) block, then feedback.
   surfaceOrder?: boolean;
+  // A control surface runs a press by its first action object, skipping an
+  // entry that is not one; a touch panel by its list's first entry.
+  skipNonActions?: boolean;
 }
 
 type Action = Record<string, unknown>;
@@ -107,13 +110,13 @@ export function ButtonBindingEditor({
   navigateOptions,
   variablesOnly,
   surfaceOrder = false,
+  skipNonActions = false,
 }: ButtonBindingEditorProps) {
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
 
-  // Press binding is an array; mode/toggle/hold config lives on the first action
-  const pressArray: Record<string, unknown>[] = Array.isArray(bindings.press) ? bindings.press : [];
-  const press: Record<string, unknown> = pressArray[0] ?? {};
-  const extraActions: Record<string, unknown>[] = pressArray.slice(1);
+  // Press binding is a list; mode/toggle/hold config lives on its first
+  // action, found as the runtime this editor serves finds it.
+  const { leading, press, extras: extraActions } = pressParts(bindings.press, skipNonActions);
   const currentMode = String(press.mode || "tap");
 
   // Extract nested actions for toggle and tap/hold
@@ -136,7 +139,7 @@ export function ButtonBindingEditor({
 
   const updatePress = (patch: Record<string, unknown>) => {
     const updated = { ...press, ...patch };
-    onBindingsChange({ ...bindings, press: [updated, ...extraActions] });
+    onBindingsChange({ ...bindings, press: pressListWith(leading, [updated, ...extraActions]) });
   };
 
   const updateFeedback = (value: Record<string, unknown> | null) => {
@@ -176,7 +179,7 @@ export function ButtonBindingEditor({
     if (mode !== "tap_hold") { delete updated.hold_action; delete updated.hold_threshold_ms; }
     // When switching away from tap mode, drop extra actions
     const keepExtras = mode === "tap" ? extraActions : [];
-    onBindingsChange({ ...bindings, press: [updated, ...keepExtras] });
+    onBindingsChange({ ...bindings, press: pressListWith(leading, [updated, ...keepExtras]) });
   };
 
   const summarizeAction = (action: Record<string, unknown> | null | undefined): string => {
@@ -252,10 +255,11 @@ export function ButtonBindingEditor({
 
   const setActionValue = (sectionId: string, value: Record<string, unknown> | null) => {
     if (sectionId === "press") {
-      // Merge action fields into press[0], keeping mode/config. Removing
+      // Merge action fields into the first action, keeping mode/config. Removing
       // the action promotes the next additional action instead of
       // discarding the rest of the press list.
-      onBindingsChange({ ...bindings, press: pressAfterActionEdit(press, extraActions, value) });
+      const rebuilt = pressAfterActionEdit(press, extraActions, value);
+      onBindingsChange({ ...bindings, press: rebuilt && pressListWith(leading, rebuilt) });
     } else if (sectionId === "off_action") {
       updatePress({ off_action: value ?? undefined });
     } else if (sectionId === "hold_action") {
@@ -541,7 +545,7 @@ export function ButtonBindingEditor({
       <ActionListEditor
         actions={extraActions}
         project={project}
-        onChange={(next) => onBindingsChange({ ...bindings, press: [press, ...next] })}
+        onChange={(next) => onBindingsChange({ ...bindings, press: pressListWith(leading, [press, ...next]) })}
         // The primary action is Action 1 and lives in its own section above.
         numberFrom={1}
         numberSingle

@@ -9,7 +9,15 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ElementIcon } from "../../ui-builder/ElementIcon";
+import { pressParts } from "../../shared/buttonBindingHelpers";
 import type { ButtonAssignment, SurfaceLayout } from "./types";
+
+/** The type of a key's first action, as a control surface finds it (its
+ *  first action object), for the key's tooltip; empty when it has none. */
+function firstActionType(assignment: ButtonAssignment | undefined): string {
+  const action = pressParts(assignment?.bindings?.press, true).press.action;
+  return typeof action === "string" ? action : "";
+}
 
 export function GridSurface({
   layout,
@@ -78,7 +86,7 @@ export function GridSurface({
             }}
             title={
               hasAssignment
-                ? `Button ${i + 1}: ${assignment?.label || (Array.isArray(assignment?.bindings?.press) && assignment?.bindings?.press[0]?.action) || "configured"}`
+                ? `Button ${i + 1}: ${assignment?.label || firstActionType(assignment) || "configured"}`
                 : `Button ${i + 1} (unassigned)`
             }
           >

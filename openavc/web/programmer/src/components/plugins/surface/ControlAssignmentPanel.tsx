@@ -256,6 +256,7 @@ export function ControlAssignmentPanel({
           navigateOptions={navigateOptions}
           variablesOnly
           surfaceOrder
+          skipNonActions
         />
       ) : (
         <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Loading project...</div>

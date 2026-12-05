@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   PRESS_CONFIG_KEYS,
   pressAfterActionEdit,
+  pressListWith,
+  pressParts,
   pressSettingsAlone,
   settingsFirst,
   withoutPressConfig,
@@ -83,5 +85,38 @@ describe("the press list after the primary action is edited or removed", () => {
 
   it("leaves nothing when there is neither an action nor a setting to keep", () => {
     expect(pressAfterActionEdit(keep, [], null)).toBeNull();
+  });
+});
+
+describe("where a press list's first action sits", () => {
+  const toggle = { action: "macro", macro: "m", mode: "toggle", toggle_key: "var.on" };
+
+  it("is the first entry on a touch panel, an entry that is not an action read as nothing", () => {
+    expect(pressParts(["x", toggle, other], false)).toEqual({ leading: [], press: {}, extras: [toggle, other] });
+    expect(pressParts([toggle, other], false)).toEqual({ leading: [], press: toggle, extras: [other] });
+  });
+
+  it("is the first action object on a control surface, the entries before it kept as they are", () => {
+    expect(pressParts(["x", 5, toggle, other], true)).toEqual({ leading: ["x", 5], press: toggle, extras: [other] });
+    expect(pressParts([toggle, "x", other], true)).toEqual({ leading: [], press: toggle, extras: ["x", other] });
+  });
+
+  it("is at the start when the list holds no action, so a first action written there replaces nothing that runs", () => {
+    expect(pressParts(["x", 5], true)).toEqual({ leading: [], press: {}, extras: [5] });
+    expect(pressParts([], true)).toEqual({ leading: [], press: {}, extras: [] });
+  });
+
+  it("is one action written alone, read either way", () => {
+    for (const skip of [true, false]) {
+      expect(pressParts(toggle, skip)).toEqual({ leading: [], press: toggle, extras: [] });
+      for (const nothing of [undefined, null, "x", 5]) {
+        expect(pressParts(nothing, skip)).toEqual({ leading: [], press: {}, extras: [] });
+      }
+    }
+  });
+
+  it("is written back with the entries before it where they were", () => {
+    expect(pressListWith(["x", 5], [toggle, other])).toEqual(["x", 5, toggle, other]);
+    expect(pressListWith([], [toggle])).toEqual([toggle]);
   });
 });
