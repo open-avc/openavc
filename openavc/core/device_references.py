@@ -3,7 +3,8 @@
 A device is not a leaf. By the time somebody deletes one it is named by device
 groups, by macro steps buried in conditional branches, by triggers that watch
 ``device.<id>.connected``, by the show and do bindings of controls on pages a
-panel is drawing right now, and by scripts. Deleting it does not break any of
+panel is drawing right now, by the grant of a custom control or a custom page
+that lets its own code reach it, and by scripts. Deleting it does not break any of
 them loudly: the macro step raises at run time, the trigger never fires again,
 the bound control draws its floor, and nobody finds out until the room is in
 use.

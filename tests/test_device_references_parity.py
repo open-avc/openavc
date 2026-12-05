@@ -316,6 +316,11 @@ _case("custom_control_grant", _project(ui={
     ],
 }))
 
+_case("custom_control_grant_elsewhere", _project(ui={"pages": [_page("home", "Home", [
+    {"id": "other_map", "type": "custom", "label": "Other Map", "custom_file": "map.html",
+     "grant": {"devices": ["probe10", "other"], "variables": ["probe"]}},
+])]}))
+
 # Order is part of the contract: groups, then each macro's steps and triggers in
 # turn, then page elements, then master elements. A caller renders the list as
 # it comes.
@@ -479,6 +484,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "trigger_event_wildcard",
         "master_element_without_the_device",
         "condition_value_written_as_text",
+        "custom_control_grant_elsewhere",
     }
     for case in silent:
         server, builder = verdicts[case]
