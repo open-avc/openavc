@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasicCredentials
 
-from openavc import config, host_control, runtime_flags
+from openavc import host_control, listen
 from openavc.api._engine import _get_engine
 from openavc.api.auth import (
     _basic,
@@ -39,7 +39,6 @@ from openavc.api.auth import (
     programmer_auth_satisfied,
 )
 from openavc.api.routes.system import cloud_remote_access_set_up, own_screen_opens_programmer
-from openavc.system_config import get_system_config
 from openavc.ui.page_review import RENDERED_TYPES
 from openavc.ui.page_rules import any_master_draws
 from openavc.updater.panel_software import panel_software_summary
@@ -76,15 +75,11 @@ def _effective_endpoint() -> tuple[str, int]:
     form is both shorter and lands with no browser warning whenever that is
     possible. Only when the redirect listener is disabled is the direct HTTPS
     URL the one to show. The port-80 listener (when actually bound — it is
-    best-effort) lets the URL drop the port entirely.
+    best-effort) lets the URL drop the port entirely. Always what the server
+    is listening on (``listen.running``): a port or HTTPS saved in Settings
+    moves nothing until the restart.
     """
-    cfg = get_system_config()
-    tls_on = bool(cfg.get("tls", "enabled", False))
-    if tls_on and not bool(cfg.get("tls", "redirect_http", True)):
-        return "https", int(cfg.get("tls", "port", 8443))
-    if runtime_flags.port80_active:
-        return "http", 80
-    return "http", int(cfg.get("network", "http_port", 8080))
+    return listen.running().typed_endpoint()
 
 
 def _base_url(proto: str, host: str, port: int) -> str:
@@ -179,7 +174,7 @@ async def setup_status(
     # and this screen's whole job is telling somebody which URL to open. So
     # the address it offers is the one that works, and the page says why the
     # others are missing. With one adapter chosen, only its addresses work.
-    plan = config.listen_plan()
+    plan = listen.running().plan
     local_only = plan.local_only
     if plan.mode == "adapter" and not local_only:
         all_ips = [ip for ip in all_ips if ip in plan.network_addresses] or list(

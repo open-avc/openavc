@@ -24,7 +24,9 @@ two views can disagree until restart. Code that must see a live value calls
 ``get_system_config()``; nothing writes back into these constants. Whether a
 setting waits for a restart, and which saved ones do now, is
 ``system_config.APPLIES`` and ``SystemConfig.waiting_for_restart()``, never a
-comparison with a constant here. The cloud
+comparison with a constant here. Where this server can be reached (the ports,
+the scheme, HTTPS) is ``listen.running()``, built from the constants below
+that the listeners bound: a surface that offers an address asks it. The cloud
 pairing has no constant here: it changes while the server runs, so
 ``cloud/config.held_pairing`` reads it where it is kept each time.
 
@@ -101,9 +103,10 @@ def listen_plan():
 def loopback_only() -> bool:
     """True when the listener answers nothing but the machine it runs on.
 
-    THE question every surface that prints a LAN URL has to ask first: the
-    startup banner, the setup screen, and the Dashboard's Panel Access card
-    (which asks its own copy of it, over ``/api/status``). On a server that
+    The question every surface that prints a LAN URL asks first, through
+    ``listen.running().plan.local_only``: the startup banner, the setup
+    screen, and the Dashboard's Panel Access card (which asks its own copy of
+    it, over ``/api/status``). On a server that
     accepts connections from this computer only, a
     ``http://<lan ip>:<port>/panel`` is refused by the kernel, so printing one
     is an instruction that cannot be followed. True as well for a chosen

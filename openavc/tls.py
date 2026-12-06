@@ -373,7 +373,16 @@ def read_cert_info(cert_path: Path) -> CertInfo:
     Raises ``ValueError`` from ``cryptography`` or ``OSError`` from the
     filesystem on read failure — callers should handle both.
     """
-    cert = _read_cert(cert_path)
+    return _cert_info(_read_cert(cert_path))
+
+
+def pem_cert_info(pem: bytes) -> CertInfo:
+    """:func:`read_cert_info` for a certificate already read (the first one
+    in ``pem``). Raises ``ValueError`` when it does not parse."""
+    return _cert_info(x509.load_pem_x509_certificate(pem))
+
+
+def _cert_info(cert: x509.Certificate) -> CertInfo:
     expires_at = cert.not_valid_after_utc
     now = _dt.datetime.now(_dt.timezone.utc)
     days_until_expiry = (expires_at - now).days

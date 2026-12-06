@@ -17,7 +17,7 @@ Covers the audit findings closed in the bug-fix campaign:
   - log level applied live on PATCH
   - non-list device_ids -> 400 (not opaque 500)
   - malformed JSON body to simulation start -> 400 (not simulate-all)
-  - tls-status reflects live config after PATCH
+  - tls-status keeps describing the listener after a PATCH that waits for a restart
 """
 
 import asyncio
@@ -546,7 +546,10 @@ def test_patch_log_level_applies_live(client, isolated_config):
     assert lg._console_handler.level == logging.WARNING
 
 
-def test_tls_status_reflects_live_config(client, isolated_config):
+def test_tls_status_describes_the_listener_until_the_restart(client, isolated_config):
+    """HTTPS turned on in Settings applies at the restart: until then the
+    status says what the listener serves (off), and the save's answer says
+    the setting waits."""
     c, engine = client
     off_body = c.get("/api/system/tls-status").json()
     assert off_body["enabled"] is False
@@ -555,7 +558,7 @@ def test_tls_status_reflects_live_config(client, isolated_config):
 
     resp = c.patch("/api/system/config", json={"tls": {"enabled": True, "auto_generate": True}})
     assert resp.status_code == 200
+    assert "tls.enabled" in resp.json()["restart_pending"]
 
     body = c.get("/api/system/tls-status").json()
-    assert body["enabled"] is True
-    assert body["mode"] == "auto"
+    assert body["enabled"] is False

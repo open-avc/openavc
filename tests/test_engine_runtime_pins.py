@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openavc import config as config_mod
+from openavc import listen
 from openavc.api import isc_ws
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
@@ -276,11 +277,13 @@ async def test_the_mesh_reload_with_no_project_does_nothing(tmp_path, fake_isc):
 def _any_network(monkeypatch):
     plan = SimpleNamespace(local_only=False, mode="any", network_addresses=())
     monkeypatch.setattr(config_mod, "listen_plan", lambda: plan)
+    monkeypatch.setattr(listen, "current", lambda: plan)
 
 
 def _this_computer_only(monkeypatch):
     plan = SimpleNamespace(local_only=True, mode="this_computer", network_addresses=())
     monkeypatch.setattr(config_mod, "listen_plan", lambda: plan)
+    monkeypatch.setattr(listen, "current", lambda: plan)
 
 
 def _fake_advertiser(monkeypatch, *, fail=False):

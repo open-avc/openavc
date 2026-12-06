@@ -1,9 +1,11 @@
 """Tests for /api/certificate and /api/system/tls-status endpoints.
 
-The endpoints read the live system config (``get_system_config()``) at request
-time so a just-saved PATCH is reflected without a restart, so tests set those
-values on the singleton plus ``data_dir`` to point at a tmp_path-backed cert
-store.
+/api/certificate and the cloud-certificate routes read the live system config
+(``get_system_config()``) at request time, so tests set those values on the
+singleton plus ``data_dir`` to point at a tmp_path-backed cert store.
+/api/system/tls-status describes the HTTPS listener as it runs
+(``listen.running``): its tests say what the server started with
+(``_tls_running``), and a setting saved since waits for the restart.
 """
 
 from __future__ import annotations
@@ -39,6 +41,32 @@ def _set_cfg(monkeypatch, section: str, **values) -> None:
     cfg = get_system_config()
     for key, value in values.items():
         monkeypatch.setitem(cfg._data[section], key, value)
+
+
+# The HTTPS settings the listener bound at the start: config.py's mirror.
+_STARTED_WITH = {
+    "enabled": "TLS_ENABLED",
+    "port": "TLS_PORT",
+    "redirect_http": "TLS_REDIRECT_HTTP",
+    "auto_generate": "TLS_AUTO_GENERATE",
+    "cert_file": "TLS_CERT_FILE",
+    "key_file": "TLS_KEY_FILE",
+    "cloud_cert": "TLS_CLOUD_CERT",
+}
+
+
+def _tls_running(monkeypatch, **values) -> None:
+    """A server that started with these HTTPS settings and runs them still:
+    the listener bound them (config.py's mirror), they are saved, and they
+    are the ones it started with, so none waits for a restart."""
+    from openavc import config
+
+    cfg = get_system_config()
+    for key, value in values.items():
+        monkeypatch.setattr(config, _STARTED_WITH[key], value)
+        monkeypatch.setitem(cfg._data["tls"], key, value)
+        if ("tls", key) in cfg._in_force:
+            monkeypatch.setitem(cfg._in_force, ("tls", key), copy.deepcopy(value))
 
 
 def _generate_test_cert(data_dir: Path) -> Path:
@@ -90,7 +118,7 @@ def test_certificate_returns_pem_when_enabled(client, monkeypatch, tls_dir):
 
 
 def test_tls_status_off(client, monkeypatch):
-    _set_cfg(monkeypatch, "tls", enabled=False)
+    _tls_running(monkeypatch, enabled=False)
     resp = client.get("/api/system/tls-status")
     assert resp.status_code == 200
     body = resp.json()
@@ -102,9 +130,7 @@ def test_tls_status_off(client, monkeypatch):
 
 
 def test_tls_status_on_auto(client, monkeypatch, tls_dir):
-    _set_cfg(
-        monkeypatch,
-        "tls",
+    _tls_running(monkeypatch,
         enabled=True,
         port=8443,
         redirect_http=True,
@@ -139,9 +165,7 @@ def test_tls_status_on_provided(client, monkeypatch, tls_dir, tmp_path):
     paths = tls_module.generate_self_signed(
         tmp_path, hostnames=["localhost"], ips=["127.0.0.1"]
     )
-    _set_cfg(
-        monkeypatch,
-        "tls",
+    _tls_running(monkeypatch,
         enabled=True,
         port=8443,
         redirect_http=True,
@@ -160,7 +184,7 @@ def test_tls_status_on_provided(client, monkeypatch, tls_dir, tmp_path):
 
 
 def test_tls_status_cert_missing_returns_error(client, monkeypatch, tls_dir):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True, cert_file="", key_file="")
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
     # No cert generated → server.crt missing.
     resp = client.get("/api/system/tls-status")
     assert resp.status_code == 200
@@ -207,9 +231,7 @@ def test_tls_status_flags_expired_cert(client, monkeypatch, tmp_path):
         )
     )
 
-    _set_cfg(
-        monkeypatch,
-        "tls",
+    _tls_running(monkeypatch,
         enabled=True,
         port=8443,
         redirect_http=True,
@@ -281,6 +303,126 @@ def _upload(client, cert_pem: bytes, key_pem: bytes):
             "key": ("key.pem", key_pem, "application/x-pem-file"),
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# /api/system/tls-status between a save and the restart
+#
+# The HTTPS listener keeps what it bound until the restart, so the status says
+# what it serves; your own certificate saved since and not served yet comes
+# under "waiting", with its details.
+# ---------------------------------------------------------------------------
+
+
+def _fingerprint(cert_pem: bytes) -> str:
+    import hashlib
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    der = x509.load_pem_x509_certificate(cert_pem).public_bytes(serialization.Encoding.DER)
+    return hashlib.sha256(der).hexdigest()
+
+
+def _save(monkeypatch, **values) -> None:
+    """HTTPS settings saved in Settings since the start."""
+    _set_cfg(monkeypatch, "tls", **values)
+
+
+def test_tls_status_says_off_while_https_saved_on_waits(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=False)
+    _save(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["enabled"] is False
+    assert body.get("waiting") is None
+
+
+def test_tls_status_keeps_the_port_and_redirect_it_serves(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=True,
+                 auto_generate=True, cert_file="", key_file="")
+    _generate_test_cert(tls_dir.parent)
+    _save(monkeypatch, port=9443, redirect_http=False)
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert (body["enabled"], body["port"], body["redirect_http"]) == (True, 8443, True)
+
+
+def test_tls_status_says_on_while_https_saved_off_waits(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=False,
+                 auto_generate=True, cert_file="", key_file="")
+    _generate_test_cert(tls_dir.parent)
+    _save(monkeypatch, enabled=False)
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["enabled"] is True
+    assert body["mode"] == "auto"
+    assert body["cert"] is not None
+
+
+def test_your_own_certificate_saved_waits_with_its_details(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=True,
+                 auto_generate=True, cert_file="", key_file="")
+    made_here = _generate_test_cert(tls_dir.parent)
+    cert_pem, key_pem = _make_cert_key_pair()
+    uploaded = _upload(client, cert_pem, key_pem).json()
+    _save(monkeypatch, auto_generate=False,
+          cert_file=uploaded["cert_path"], key_file=uploaded["key_path"])
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["mode"] == "auto"
+    assert body["cert"]["fingerprint"] == _fingerprint(made_here.read_bytes())
+    assert body["waiting"]["mode"] == "provided"
+    assert body["waiting"]["cert"]["fingerprint"] == _fingerprint(cert_pem)
+
+
+def test_your_own_certificate_saved_with_https_waits_with_its_details(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=False)
+    cert_pem, key_pem = _make_cert_key_pair()
+    uploaded = _upload(client, cert_pem, key_pem).json()
+    _save(monkeypatch, enabled=True, auto_generate=False,
+          cert_file=uploaded["cert_path"], key_file=uploaded["key_path"])
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["enabled"] is False
+    assert body["waiting"]["cert"]["fingerprint"] == _fingerprint(cert_pem)
+
+
+def test_a_certificate_uploaded_over_the_served_one_waits(client, monkeypatch, tls_dir):
+    """The upload writes the same files the listener loaded: it still serves
+    the old certificate, and the new one waits for the restart."""
+    from openavc import listen
+
+    first_pem, first_key = _make_cert_key_pair()
+    first = _upload(client, first_pem, first_key).json()
+    _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=True, auto_generate=False,
+                 cert_file=first["cert_path"], key_file=first["key_path"])
+    listen.note_certificate(first_pem)
+    second_pem, second_key = _make_cert_key_pair()
+    _upload(client, second_pem, second_key)
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["mode"] == "provided"
+    assert body["cert"]["fingerprint"] == _fingerprint(first_pem)
+    assert body["waiting"]["cert"]["fingerprint"] == _fingerprint(second_pem)
+
+
+def test_nothing_waits_while_the_saved_certificate_is_served(client, monkeypatch, tls_dir):
+    cert_pem, key_pem = _make_cert_key_pair()
+    uploaded = _upload(client, cert_pem, key_pem).json()
+    _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=True, auto_generate=False,
+                 cert_file=uploaded["cert_path"], key_file=uploaded["key_path"])
+
+    body = client.get("/api/system/tls-status").json()
+
+    assert body["cert"]["fingerprint"] == _fingerprint(cert_pem)
+    assert body["waiting"] is None
 
 
 def test_upload_cert_happy_path_writes_files_and_returns_metadata(
@@ -494,7 +636,7 @@ def _install_cloud_cert(data_dir):
 
 
 def test_tls_status_cloud_cert_defaults(client, monkeypatch, tls_dir, no_engine):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True,
+    _tls_running(monkeypatch, enabled=True, auto_generate=True,
              cert_file="", key_file="", cloud_cert=False)
     _set_cfg(monkeypatch, "network", bind_address="127.0.0.1")
     _generate_test_cert(tls_dir.parent)
@@ -513,7 +655,7 @@ def test_tls_status_cloud_cert_defaults(client, monkeypatch, tls_dir, no_engine)
 
 
 def test_tls_status_cloud_cert_installed_and_active(client, monkeypatch, tls_dir, no_engine):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True,
+    _tls_running(monkeypatch, enabled=True, auto_generate=True,
              cert_file="", key_file="", cloud_cert=True)
     _set_cfg(monkeypatch, "network", bind_address="127.0.0.1")
     _generate_test_cert(tls_dir.parent)
@@ -529,7 +671,7 @@ def test_tls_status_cloud_cert_installed_and_active(client, monkeypatch, tls_dir
 
 
 def test_tls_status_cloud_cert_surfaces_manager_state(client, monkeypatch, tls_dir, fake_engine):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True,
+    _tls_running(monkeypatch, enabled=True, auto_generate=True,
              cert_file="", key_file="", cloud_cert=True)
     _set_cfg(monkeypatch, "network", bind_address="127.0.0.1")
     _generate_test_cert(tls_dir.parent)

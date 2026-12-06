@@ -59,6 +59,14 @@ The resolved plan is process state, set by ``main()`` once the sockets are
 bound (:func:`set_current`): ``python -m openavc.main`` imports the served app
 as a second module, so a global in ``main.py`` is invisible to it, and this
 module is shared by both.
+
+**Where this server can be reached, as it runs** is THE record here too
+(:class:`Running`, from :func:`running`): the plan, the ports, scheme and
+HTTPS certificate the listeners bound, and the port-80 listener. Every
+surface that offers an address or describes the listeners asks it, never the
+saved settings: a port, HTTPS or a certificate saved since the start moves
+nothing until the restart (``system_config.APPLIES``), and an address built
+from the saved value does not open until then.
 """
 
 from __future__ import annotations
@@ -611,10 +619,135 @@ def set_current(plan: ListenPlan) -> None:
 
 
 def reset() -> None:
-    """Forget the current plan (tests)."""
-    global _current, _settled_unsaved
+    """Forget the current plan and the served certificate (tests)."""
+    global _current, _settled_unsaved, _certificate
     _current = None
     _settled_unsaved = False
+    _certificate = None
+
+
+# ---------------------------------------------------------------------------
+# Where this server can be reached, as it runs
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Running:
+    """Where this server can be reached, as it runs: the plan it listens
+    with, the ports, scheme and HTTPS certificate its listeners bound, and
+    whether a listener holds port 80.
+
+    THE answer every surface that offers an address or describes the
+    listeners asks (the status, the setup screen, the HTTPS status, the
+    startup banner, the status folder, the mDNS announcement, a device's push
+    callback, an ISC beacon, the ports a plugin may not take). A setting saved
+    since the start does not move it: the listeners keep what they bound
+    until the restart, and ``SystemConfig.waiting_for_restart`` names what
+    waits. Built by :func:`running`.
+    """
+
+    http_port: int
+    tls_enabled: bool = False
+    tls_port: int = 0
+    # With HTTPS on, the HTTP port serves this computer and redirects the rest
+    # to HTTPS. Off, HTTPS alone is served and the HTTP port is closed.
+    redirect_http: bool = False
+    # The port-80 convenience redirect was asked for at the start.
+    port80_redirect: bool = False
+    # A listener holds port 80 now (the redirect is best-effort).
+    port80: bool = False
+    # Your own certificate's files as the HTTPS listener loaded them; both
+    # blank for the certificate made here.
+    cert_file: str = ""
+    key_file: str = ""
+    # The certificate the HTTPS listener loaded (PEM), once it has
+    # (:func:`note_certificate`); the file can be replaced while it serves.
+    certificate: bytes | None = None
+
+    @property
+    def plan(self) -> ListenPlan:
+        """Who can connect, as listened on (:func:`current`): resolved when
+        asked, so a reader of the ports alone never works it out."""
+        return current()
+
+    @property
+    def scheme(self) -> str:
+        """The main listener's scheme."""
+        return "https" if self.tls_enabled else "http"
+
+    @property
+    def port(self) -> int:
+        """The main listener's port: HTTPS's while HTTPS is on."""
+        return self.tls_port if self.tls_enabled else self.http_port
+
+    @property
+    def https_port(self) -> int | None:
+        return self.tls_port if self.tls_enabled else None
+
+    @property
+    def https_only(self) -> bool:
+        """HTTPS without the HTTP port's redirect: no http:// address answers."""
+        return self.tls_enabled and not self.redirect_http
+
+    @property
+    def certificate_mode(self) -> str:
+        """``provided`` for your own certificate, ``auto`` for one made here."""
+        return "provided" if self.cert_file and self.key_file else "auto"
+
+    def plain_endpoint(self) -> tuple[str, int]:
+        """The scheme and port a plain address uses: the HTTP port, which
+        the redirect upgrades while HTTPS is on, and HTTPS only when HTTPS
+        is served alone."""
+        if self.https_only:
+            return "https", self.tls_port
+        return "http", self.http_port
+
+    def typed_endpoint(self) -> tuple[str, int]:
+        """:meth:`plain_endpoint`, port-less on port 80 when a listener holds
+        it: the shortest address to type off a screen."""
+        scheme, port = self.plain_endpoint()
+        if scheme == "http" and self.port80:
+            return "http", 80
+        return scheme, port
+
+    def to_dict(self) -> dict[str, Any]:
+        """The plan, with the ports listened on (``https_port`` null while
+        HTTPS is off)."""
+        return {**self.plan.to_dict(), "http_port": self.http_port, "https_port": self.https_port}
+
+
+_certificate: bytes | None = None
+
+
+def note_certificate(pem: bytes | None) -> None:
+    """The certificate the HTTPS listener loaded (``main._certificate_files``):
+    what :func:`running` says it serves, whatever replaces the file later."""
+    global _certificate
+    _certificate = pem
+
+
+def running() -> Running:
+    """Where this server can be reached, as it runs.
+
+    The ports and HTTPS settings are ``openavc.config``'s, read once at
+    import: ``main()`` binds from them and nothing writes them back, so they
+    are what this process bound. The plan is :func:`current` (``main()`` sets
+    it once the sockets are bound, without any address the bind refused);
+    port 80 is the listener that took it, if one did.
+    """
+    from openavc import config, runtime_flags
+
+    return Running(
+        http_port=config.HTTP_PORT,
+        tls_enabled=config.TLS_ENABLED,
+        tls_port=config.TLS_PORT,
+        redirect_http=config.TLS_REDIRECT_HTTP,
+        port80_redirect=config.PORT80_REDIRECT,
+        port80=runtime_flags.port80_active,
+        cert_file=(config.TLS_CERT_FILE or "").strip(),
+        key_file=(config.TLS_KEY_FILE or "").strip(),
+        certificate=_certificate,
+    )
 
 
 def panel_addresses(plan: ListenPlan) -> list[str]:

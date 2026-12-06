@@ -59,7 +59,7 @@ import functools
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from openavc import config
+from openavc import config, listen
 from openavc.core.device_logins import saved_isc_key
 from openavc.core.supervision import (
     GIVEN_UP, RETRYING, RUNNING, Fault, Schedule, Supervisor, stopped_until_restart,
@@ -314,17 +314,19 @@ class RuntimeServicesMixin:
         try:
             from openavc.discovery.mdns_advertiser import MDNSAdvertiser
 
-            # Announce only where panels can connect: on the chosen adapter
-            # alone, or every adapter for any network.
-            plan = config.listen_plan()
+            # Announce where this server is listening, and only where
+            # panels can connect: on the chosen adapter alone, or every
+            # adapter for any network.
+            serving = listen.running()
+            plan = serving.plan
             instance_id = self.instance_id
             self.mdns_advertiser = MDNSAdvertiser(
                 instance_name=self.project.project.name,
                 instance_id=instance_id,
-                http_port=config.HTTP_PORT,
+                http_port=serving.http_port,
                 version=__version__,
-                tls_enabled=config.TLS_ENABLED,
-                tls_port=config.TLS_PORT,
+                tls_enabled=serving.tls_enabled,
+                tls_port=serving.tls_port,
                 interface_ips=(
                     list(plan.network_addresses) if plan.mode == "adapter" else None
                 ),
@@ -345,7 +347,7 @@ class RuntimeServicesMixin:
 
         if not get_system_config().get("discovery", "advertise", True):
             return False
-        return not config.listen_plan().local_only
+        return not listen.running().plan.local_only
 
     async def _reconcile_mdns(self) -> None:
         """Start or stop the mDNS advertiser to match the live system config."""

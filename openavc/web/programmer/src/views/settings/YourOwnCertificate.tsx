@@ -122,32 +122,35 @@ export function YourOwnCertificate({ tls, tlsStatus, upload, providedBlank, held
   );
 }
 
-/** There is a certificate to show: one just uploaded, or your own that the
- *  server runs. */
-function hasShownCertificate(uploadResult: TlsUploadResult | null, tlsStatus: TlsStatus | null): boolean {
-  if (uploadResult) return true;
+/** Your own certificate the server serves now, else null. */
+function runningYourOwn(tlsStatus: TlsStatus | null): TlsCertInfo | null {
   const runsYourOwn = tlsStatus?.enabled && tlsStatus.mode === "provided";
-  return !!(runsYourOwn && tlsStatus.cert);
+  return runsYourOwn ? tlsStatus.cert ?? null : null;
 }
 
-/** One fact about the shown certificate: the upload's, else the running one's. */
-function certificateFact<K extends keyof TlsCertInfo>(
-  key: K,
-  uploadResult: TlsUploadResult | null,
-  running: TlsCertInfo | null | undefined,
-) {
-  return uploadResult?.[key] ?? running?.[key];
+/** Which certificate the box shows and what it is called: one just uploaded,
+ *  else your own saved and waiting for the restart, else your own that the
+ *  server runs; null while there is none. */
+function shownCertificate(uploadResult: TlsUploadResult | null, tlsStatus: TlsStatus | null):
+  { title: string; facts: TlsUploadResult | TlsCertInfo } | null {
+  if (uploadResult) return { title: "Certificate uploaded", facts: uploadResult };
+  const waiting = tlsStatus?.waiting?.cert;
+  if (waiting) return { title: "Used after the next restart", facts: waiting };
+  const running = runningYourOwn(tlsStatus);
+  return running ? { title: "Active certificate", facts: running } : null;
 }
 
-/** The certificate just uploaded, else the one the server runs as your own;
- *  nothing while there is neither. */
+/** The certificate just uploaded, else your own saved and waiting for the
+ *  restart, else the one the server runs as your own; nothing while there is
+ *  none of them. */
 function ShownCertificate({ uploadResult, tlsStatus, onReplace }: {
   uploadResult: TlsUploadResult | null;
   tlsStatus: TlsStatus | null;
   onReplace: () => void;
 }) {
-  if (!hasShownCertificate(uploadResult, tlsStatus)) return null;
-  const fact = <K extends keyof TlsCertInfo>(key: K) => certificateFact(key, uploadResult, tlsStatus?.cert);
+  const shown = shownCertificate(uploadResult, tlsStatus);
+  if (!shown) return null;
+  const fact = <K extends keyof TlsCertInfo>(key: K) => shown.facts[key];
   return (
     <div style={{
       padding: "var(--space-md)",
@@ -159,7 +162,7 @@ function ShownCertificate({ uploadResult, tlsStatus, onReplace }: {
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginBottom: "var(--space-xs)" }}>
         <FileCheck2 size={16} style={{ color: "rgb(76, 175, 80)" }} />
         <strong style={{ fontSize: "var(--font-size-sm)" }}>
-          {uploadResult ? "Certificate uploaded" : "Active certificate"}
+          {shown.title}
         </strong>
       </div>
       <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>

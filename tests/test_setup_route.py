@@ -221,24 +221,86 @@ async def test_empty_project_has_no_panel_content(claimed, remote_client):
 # shortest form that lands right: plain http whenever the redirect listener
 # can upgrade it (to HTTPS, and to the certified hostname when a trusted
 # cert is active), port-less when the port-80 listener is up, and the direct
-# https URL only when TLS is on with the redirect listener disabled.
+# https URL only when TLS is on with the redirect listener disabled. Always
+# from what the server is listening on: a setting saved since the start
+# moves nothing until the restart.
 
-from openavc import runtime_flags  # noqa: E402
+from openavc import config, runtime_flags  # noqa: E402
 from openavc.api.routes import setup as setup_mod  # noqa: E402
+from openavc.system_config import get_system_config  # noqa: E402
+
+# The settings the listeners bound at the start: config.py's mirror.
+_STARTED_WITH = {
+    ("network", "http_port"): "HTTP_PORT",
+    ("tls", "enabled"): "TLS_ENABLED",
+    ("tls", "port"): "TLS_PORT",
+    ("tls", "redirect_http"): "TLS_REDIRECT_HTTP",
+}
+_DEFAULTS = {
+    ("network", "http_port"): 8080,
+    ("tls", "enabled"): False,
+    ("tls", "port"): 8443,
+    ("tls", "redirect_http"): True,
+}
 
 
-class _CfgStub:
-    def __init__(self, values):
-        self._values = values
-
-    def get(self, section, key, default=None):
-        return self._values.get((section, key), default)
+def _started_with(monkeypatch, values):
+    for key, name in _STARTED_WITH.items():
+        monkeypatch.setattr(config, name, values.get(key, _DEFAULTS[key]))
 
 
 def _endpoint(monkeypatch, values, port80=False):
-    monkeypatch.setattr(setup_mod, "get_system_config", lambda: _CfgStub(values))
+    _started_with(monkeypatch, values)
     monkeypatch.setattr(runtime_flags, "port80_active", port80)
     return setup_mod._effective_endpoint()
+
+
+def _save_without_restart(monkeypatch, section, key, value):
+    """A setting saved in Settings that waits for a restart."""
+    cfg = get_system_config()
+    monkeypatch.setitem(cfg._data.setdefault(section, {}), key, value)
+
+
+async def test_a_saved_port_is_not_offered_before_the_restart(claimed, monkeypatch):
+    use_bind("0.0.0.0")
+    _started_with(monkeypatch, {("network", "http_port"): 8080})
+    monkeypatch.setattr(
+        claimed, "refresh_network_info", lambda: ("192.168.1.20", "avc-1", ["192.168.1.20"])
+    )
+    _save_without_restart(monkeypatch, "network", "http_port", 9090)
+
+    net = (await _loopback_get("/api/setup/status"))["network"]
+
+    assert net["port"] == 8080
+    assert net["programmer_url"] == "http://192.168.1.20:8080/programmer"
+
+
+async def test_https_saved_on_is_not_offered_before_the_restart(claimed, monkeypatch):
+    use_bind("0.0.0.0")
+    _started_with(monkeypatch, {})
+    monkeypatch.setattr(
+        claimed, "refresh_network_info", lambda: ("192.168.1.20", "avc-1", ["192.168.1.20"])
+    )
+    _save_without_restart(monkeypatch, "tls", "enabled", True)
+    _save_without_restart(monkeypatch, "tls", "redirect_http", False)
+
+    net = (await _loopback_get("/api/setup/status"))["network"]
+
+    assert (net["protocol"], net["port"]) == ("http", 8080)
+    assert net["programmer_url"] == "http://192.168.1.20:8080/programmer"
+
+
+async def test_https_saved_off_is_still_offered_until_the_restart(claimed, monkeypatch):
+    use_bind("0.0.0.0")
+    _started_with(monkeypatch, {("tls", "enabled"): True, ("tls", "redirect_http"): False})
+    monkeypatch.setattr(
+        claimed, "refresh_network_info", lambda: ("192.168.1.20", "avc-1", ["192.168.1.20"])
+    )
+    _save_without_restart(monkeypatch, "tls", "enabled", False)
+
+    net = (await _loopback_get("/api/setup/status"))["network"]
+
+    assert net["programmer_url"] == "https://192.168.1.20:8443/programmer"
 
 
 def test_endpoint_plain_http(monkeypatch):

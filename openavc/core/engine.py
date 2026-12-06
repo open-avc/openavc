@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from openavc import config, runtime_flags
+from openavc import listen
 from openavc.core import plugin_devices
 from openavc.core.device_config import resolve_device_config
 from openavc.core.device_logins import (
@@ -642,6 +642,9 @@ class Engine(
         which needs them to build panel access URLs) get the full set.
         """
         uptime = time.monotonic() - self._start_time if self._start_time else 0
+        # Where this server is listening; a setting saved since the start
+        # moves it at the restart.
+        serving = listen.running()
 
         status = {
             "status": "running" if self._running else "stopped",
@@ -658,8 +661,8 @@ class Engine(
             "ws_clients": self.ws.client_count,
             "isc_enabled": self.isc is not None,
             "cloud_enabled": self.cloud_agent is not None,
-            "http_port": config.HTTP_PORT,
-            "port80_active": runtime_flags.port80_active,
+            "http_port": serving.http_port,
+            "port80_active": serving.port80,
             # Not gated with the host/network identifiers below: this is not a
             # LAN-reconnaissance detail, it is already broadcast to the whole
             # LAN in the mDNS TXT record, and a panel paired by QR or manual IP
@@ -671,7 +674,7 @@ class Engine(
             local_ip, hostname, all_ips = self._detect_network_info()
             # Who can connect (openavc/listen.py). With one adapter chosen,
             # only its addresses are offered as somewhere to open the panel.
-            plan = config.listen_plan()
+            plan = serving.plan
             if plan.mode == "adapter":
                 all_ips = [ip for ip in all_ips if ip in plan.network_addresses] or list(
                     plan.network_addresses
@@ -683,7 +686,7 @@ class Engine(
             # The one address an earlier client reads: 0.0.0.0, 127.0.0.1
             # (also a chosen adapter that is missing), or the adapter's.
             status["bind_address"] = plan.legacy_bind
-            status["listen"] = plan.to_dict()
+            status["listen"] = serving.to_dict()
         if self.isc:
             status["isc_peers"] = sum(
                 1 for p in self.isc._peers.values() if p.connected

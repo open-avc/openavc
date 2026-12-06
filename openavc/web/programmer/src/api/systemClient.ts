@@ -622,6 +622,8 @@ export interface CloudCertStatus {
   retry_pending: boolean;
 }
 
+/** HTTPS as the server is running it: a setting saved since the start
+ *  changes none of this until the restart. */
 export interface TlsStatus {
   enabled: boolean;
   port?: number;
@@ -629,6 +631,15 @@ export interface TlsStatus {
   mode?: "auto" | "provided";
   cert?: TlsCertInfo | null;
   cloud_cert?: CloudCertStatus;
+  error?: string;
+  /** Your own certificate saved since the start and not served yet: HTTPS
+   *  serves it after the restart. */
+  waiting?: TlsWaitingCertificate | null;
+}
+
+export interface TlsWaitingCertificate {
+  mode: "provided";
+  cert: TlsCertInfo | null;
   error?: string;
 }
 

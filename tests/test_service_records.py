@@ -731,9 +731,11 @@ def _network(monkeypatch, *, local_only: bool) -> None:
     from types import SimpleNamespace
 
     from openavc import config as config_mod
+    from openavc import listen
 
     plan = SimpleNamespace(local_only=local_only, mode="any", network_addresses=())
     monkeypatch.setattr(config_mod, "listen_plan", lambda: plan)
+    monkeypatch.setattr(listen, "current", lambda: plan)
 
 
 async def test_an_announcement_with_nothing_to_announce_reads_off(tmp_path, monkeypatch):

@@ -32,7 +32,6 @@ import json
 import os
 from datetime import datetime
 
-from openavc import config
 
 STATUS_DIR_NAME = "status"
 STARTUP_ERROR_FILE_NAME = "startup-error.json"
@@ -145,19 +144,22 @@ def write_server_address() -> None:
     already knowing the port. These are the values the server binds,
     environment overrides included, rewritten at every start once the
     sockets are bound, so a port or a listen choice changed in Settings
-    reaches the tray with the restart that applies it. ``listen`` carries the
-    addresses listened on and, when the chosen adapter is missing, the
-    sentence that says so.
+    reaches the tray with the restart that applies it (``listen.running``).
+    ``listen`` carries the addresses listened on and, when the chosen adapter
+    is missing, the sentence that says so.
     """
+    from openavc import listen
     from openavc.utils.fileio import atomic_write_text
-    plan = config.listen_plan()
+
+    serving = listen.running()
+    plan = serving.plan
     try:
         status_dir = _status_dir()
         status_dir.mkdir(parents=True, exist_ok=True)
         atomic_write_text(status_dir / SERVER_ADDRESS_FILE_NAME, json.dumps({
-            "http_port": config.HTTP_PORT,
-            "tls_enabled": config.TLS_ENABLED,
-            "tls_port": config.TLS_PORT,
+            "http_port": serving.http_port,
+            "tls_enabled": serving.tls_enabled,
+            "tls_port": serving.tls_port,
             "listen": {
                 "mode": plan.mode,
                 "addresses": list(plan.hosts),

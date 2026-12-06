@@ -280,25 +280,27 @@ def _watch_listen_choice() -> asyncio.Task:
 
 def _log_banner(plan) -> None:
     """The addresses to open, logged once the engine is ready: the only
-    instruction a manual or checkout run ever gets."""
-    if config.TLS_ENABLED:
-        scheme, port = "https", config.TLS_PORT
-    else:
-        scheme, port = "http", config.HTTP_PORT
+    instruction a manual or checkout run ever gets. Where this server is
+    listening (``listen.running``); ``plan`` is None when who can connect
+    could not be worked out, and then no network address is offered."""
+    from openavc import listen
+
+    serving = listen.running()
+    scheme, port = serving.scheme, serving.port
     log.info("=" * 60)
     log.info(f"  Panel UI:    {scheme}://localhost:{port}/panel")
     log.info(f"  Programmer:  {scheme}://localhost:{port}/programmer")
     log.info(f"  REST API:    {scheme}://localhost:{port}/api")
-    _log_lan_access(plan, scheme, port)
-    if config.TLS_ENABLED and config.TLS_REDIRECT_HTTP:
+    _log_lan_access(plan, serving)
+    if serving.tls_enabled and serving.redirect_http:
         log.info(
-            f"  HTTP redirect: http://localhost:{config.HTTP_PORT} "
-            f"-> https://localhost:{config.TLS_PORT}"
+            f"  HTTP redirect: http://localhost:{serving.http_port} "
+            f"-> https://localhost:{serving.tls_port}"
         )
     log.info("=" * 60)
 
 
-def _log_lan_access(plan, scheme: str, port: int) -> None:
+def _log_lan_access(plan, serving) -> None:
     local_ip = str(engine.get_status().get("local_ip") or "")
     if plan is None:
         return
@@ -317,18 +319,18 @@ def _log_lan_access(plan, scheme: str, port: int) -> None:
             "restart to reach it from the network."
         )
     elif local_ip and local_ip != "127.0.0.1":
-        _log_lan_urls(plan, local_ip, scheme, port)
+        _log_lan_urls(plan, local_ip, serving)
 
 
-def _log_lan_urls(plan, local_ip: str, scheme: str, port: int) -> None:
+def _log_lan_urls(plan, local_ip: str, serving) -> None:
     only = f"  ({plan.adapter_name} only)" if plan.mode == "adapter" else ""
-    log.info(f"  LAN access:  {scheme}://{local_ip}:{port}/panel{only}")
-    if runtime_flags.port80_active:
+    log.info(f"  LAN access:  {serving.scheme}://{local_ip}:{serving.port}/panel{only}")
+    if serving.port80:
         log.info(f"  Short URL:   http://{local_ip}/panel")
-    certified = certified_host_for(local_ip) if config.TLS_ENABLED else None
+    certified = certified_host_for(local_ip) if serving.tls_enabled else None
     if certified:
         log.info(
-            f"  Trusted URL: https://{certified}:{config.TLS_PORT}/panel"
+            f"  Trusted URL: https://{certified}:{serving.tls_port}/panel"
             "  (no browser warnings)"
         )
 
@@ -764,7 +766,7 @@ def _certificate_files():
     from openavc.system_config import get_system_config
 
     try:
-        return tls_module.load_or_generate(config, get_system_config().data_dir)
+        files = tls_module.load_or_generate(config, get_system_config().data_dir)
     except tls_module.TLSConfigError as exc:
         msg = (
             "HTTPS is enabled but the TLS listener cannot start:\n"
@@ -775,6 +777,22 @@ def _certificate_files():
         print(f"\n*** {msg} ***\n", file=sys.stderr)
         status_folder.write_run_state(FAILED, __version__, msg, "tls_error")
         raise SystemExit(1) from exc
+    _note_served_certificate(files[0])
+    return files
+
+
+def _note_served_certificate(cert_path) -> None:
+    """The certificate the HTTPS listener loads, for what it says it serves
+    (``listen.running``): an upload can write over the file while it runs.
+    Unreadable here, the status reads the file instead."""
+    from pathlib import Path
+
+    from openavc import listen
+
+    try:
+        listen.note_certificate(Path(cert_path).read_bytes())
+    except OSError:
+        log.debug("Could not keep the served certificate's contents", exc_info=True)
 
 
 def _main_https_config(cert_path, key_path) -> "uvicorn.Config":
@@ -908,7 +926,9 @@ def _bind_primary_port(plan):
     """
     from openavc import listen_sockets
 
-    port = config.TLS_PORT if config.TLS_ENABLED else config.HTTP_PORT
+    from openavc import listen
+
+    port = listen.running().port
     retries = _replacement_bind_retries() if os.environ.get("OPENAVC_RESTARTING") == "1" else 1
     try:
         inherited = os.environ.get("OPENAVC_LISTEN_FD")

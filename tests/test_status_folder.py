@@ -78,13 +78,13 @@ def test_both_ends_know_every_phase_the_record_reaches():
 
 
 def test_the_menu_bar_reads_the_address_and_problem_the_server_records(data_dir, monkeypatch):
+    from openavc import listen
     from tests.listen_helpers import ETHERNET, plan_for
 
     monkeypatch.setattr(config, "HTTP_PORT", 8090)
     monkeypatch.setattr(config, "TLS_ENABLED", True)
     monkeypatch.setattr(config, "TLS_PORT", 8444)
-    unplugged = plan_for("adapter", ETHERNET, adapters=[])
-    monkeypatch.setattr(config, "listen_plan", lambda: unplugged)
+    listen.set_current(plan_for("adapter", ETHERNET, adapters=[]))
 
     status_folder.write_server_address()
 
@@ -148,6 +148,7 @@ def test_a_start_records_the_address_and_keeps_the_last_error(data_dir, monkeypa
     serving. A failed start's reason stays until a start finishes
     (tests/test_startup_sequence.py), through every bind before then."""
     from openavc import listen, listen_sockets
+    from openavc import listen
     from tests.listen_helpers import ETHERNET, plan_for
 
     monkeypatch.setattr(config, "HTTP_PORT", 8090)

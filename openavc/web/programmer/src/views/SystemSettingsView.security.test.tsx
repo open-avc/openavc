@@ -400,6 +400,45 @@ describe("Your own certificate", () => {
     expect(screen.queryByLabelText("Install on")).toBeNull();
   });
 
+  it("shows your own certificate saved since the start as used after the next restart", async () => {
+    served.config.tls = { ...served.config.tls, cert_file: "/c.pem", key_file: "/k.pem" };
+    served.tls = {
+      enabled: true, mode: "auto", cert: CERT,
+      waiting: { mode: "provided", cert: { ...CERT, subject: "CN=hall.example", fingerprint: "11:22" } },
+    };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByText("Used after the next restart")).toBeTruthy();
+    expect(screen.queryByText("Active certificate")).toBeNull();
+    expect(screen.getByText("CN=hall.example")).toBeTruthy();
+    expect(screen.getByText("11:22")).toBeTruthy();
+    expect(fileInputs()).toHaveLength(0);
+  });
+
+  it("shows your own certificate saved with HTTPS before HTTPS runs", async () => {
+    served.config.tls = { ...served.config.tls, cert_file: "/c.pem", key_file: "/k.pem" };
+    served.tls = {
+      enabled: false,
+      waiting: { mode: "provided", cert: { ...CERT, subject: "CN=hall.example" } },
+    };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByText("Used after the next restart")).toBeTruthy();
+    expect(screen.getByText("CN=hall.example")).toBeTruthy();
+  });
+
+  it("names a certificate uploaded over the running one as used after the next restart", async () => {
+    served.config.tls = { ...served.config.tls, cert_file: "/c.pem", key_file: "/k.pem" };
+    served.tls = {
+      enabled: true, mode: "provided", cert: { ...CERT, subject: "CN=hall.example" },
+      waiting: { mode: "provided", cert: { ...CERT, subject: "CN=room.example" } },
+    };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByText("Used after the next restart")).toBeTruthy();
+    expect(screen.queryByText("Active certificate")).toBeNull();
+    expect(screen.getByText("CN=room.example")).toBeTruthy();
+    // The running certificate is named once, by the status block.
+    expect(screen.getAllByText("CN=hall.example")).toHaveLength(1);
+  });
+
   it("shows an upload's facts in place of the running certificate's", async () => {
     served.tls = { enabled: true, mode: "provided", cert: { ...CERT, subject: "CN=hall.example" } };
     await renderLoaded(<SystemSettingsView />);
