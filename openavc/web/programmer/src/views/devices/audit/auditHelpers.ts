@@ -31,6 +31,7 @@ import type {
 } from "../../../api/auditClient";
 import type { DiscoveryEvidence } from "../../../api/discoveryClient";
 import { valueText } from "../../../components/shared/booleanWords";
+import { CONFIDENCE_WORDS } from "../../../components/shared/confidenceLevels";
 
 export type AuditStep =
   | "target"
@@ -1008,12 +1009,6 @@ export function driverLines(drivers: AuditReportDriver[]): SummaryLine[] {
   });
   return lines;
 }
-
-/** The catalog's words for a confidence level, as Browse Drivers shows them. */
-const CONFIDENCE_WORDS: Record<"full" | "partial", string> = {
-  full: "Full support",
-  partial: "Partial support",
-};
 
 /** The drivers a verdict lists, in the server's order (the one it matched,
  *  then its candidates, then every other driver a signal points at), each

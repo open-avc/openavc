@@ -4,10 +4,11 @@ import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { Modal } from "../shared/Modal";
 import { hasUpdate } from "../../api/types";
-import { DRIVER_CATEGORY_IDS, type CommunityDriver } from "../../api/types";
+import { DRIVER_CATEGORY_IDS, type CommunityDriver, type ConfidenceLevel } from "../../api/types";
 import type { CatalogCategoryId } from "./driverCategories";
 import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, DRIVER_CATALOG_BASE_URL } from "../shared/catalogUpdates";
+import { CONFIDENCE_WORDS, confidenceRank } from "../shared/confidenceLevels";
 import { findsEveryWord, searchWords } from "../shared/searchWords";
 
 /** The filter that shows every category. */
@@ -118,14 +119,13 @@ export function expandDriverToCards(driver: CommunityDriver): DisplayCard[] {
   // validated model at confidence:full plus a batch of untested siblings)
   // collapses into a single card; the detail modal still lists every entry
   // with its own confidence.
-  const confidenceRank: Record<string, number> = { full: 3, partial: 2, untested: 1 };
   const byBrand = new Map<string, DisplayCard>();
   for (const cm of cms) {
     const card = byBrand.get(cm.manufacturer);
     if (card) {
       card.brandModels = [...card.brandModels, ...cm.models];
       // Surface the strongest confidence the driver claims for this brand.
-      if ((confidenceRank[cm.confidence] ?? 0) > (confidenceRank[card.brandConfidence ?? ""] ?? 0)) {
+      if (confidenceRank(cm.confidence) > confidenceRank(card.brandConfidence)) {
         card.brandConfidence = cm.confidence;
         card.brandNotes = cm.notes;
       }
@@ -949,7 +949,7 @@ function CommunityDriverDetail({
   const catColor = categoryColor(driver.category);
   const transportColor = TRANSPORT_COLORS[driver.transport.toLowerCase()] || "#888";
   const confidenceLabel = (c: string) =>
-    c === "full" ? "Full support" : c === "partial" ? "Partial support" : "Untested";
+    CONFIDENCE_WORDS[c as ConfidenceLevel] ?? CONFIDENCE_WORDS.untested;
   const confidenceColor = (c: string) =>
     c === "full" ? "#10b981" : c === "partial" ? "#f59e0b" : "#94a3b8";
 

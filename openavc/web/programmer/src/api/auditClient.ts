@@ -1,7 +1,7 @@
 import { request } from "./base";
 import type { DiscoveredDevice, DiscoveryEvidence, IdentificationMatch } from "./discoveryClient";
 import { downloadFromApi } from "./downloadFile";
-import type { ChildEntityEntry, DriverParamDef } from "./types";
+import type { ChildEntityEntry, ConfidenceLevel, DriverParamDef } from "./types";
 
 // --- Device Audit (/api/audit) ---
 
@@ -734,7 +734,7 @@ export interface AuditReportDriver {
   attempts: AuditReportAttempt[];
   /** What the run suggests for the catalog's confidence in this model, and why. */
   suggested_confidence?: {
-    level: "full" | "partial" | null;
+    level: ConfidenceLevel | null;
     reasons: { held: boolean; text: string }[];
   };
   /** The catalog's Driver test report form, filled in from this run (catalog drivers only). */

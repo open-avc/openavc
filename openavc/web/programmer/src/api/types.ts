@@ -1,6 +1,7 @@
 // TypeScript types mirroring Python Pydantic models from openavc/core/project_loader.py
 
 import type {
+  CONFIDENCE_LEVELS,
   EnumOption,
   ParamOptionsFrom,
   ParamTypeFrom,
@@ -1034,6 +1035,9 @@ export interface LibraryProjectDetail {
 
 // --- Community Driver types ---
 
+/** A catalog confidence level: the driver contract's list, strongest first. */
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+
 export interface CommunityDriver {
   id: string;
   name: string;
@@ -1059,7 +1063,7 @@ export interface CommunityDriver {
   compatible_models?: Array<{
     manufacturer: string;
     models: string[];
-    confidence: 'full' | 'partial' | 'untested';
+    confidence: ConfidenceLevel;
     notes?: string;
   }>;
 }

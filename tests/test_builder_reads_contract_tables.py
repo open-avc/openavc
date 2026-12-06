@@ -32,9 +32,7 @@ _ONE_MEMBER = {
 }
 
 # Tables no Programmer module has a reason to read, and why.
-_NOT_READ = {
-    "CONFIDENCE_LEVELS": "the Builder edits no compatible_models",
-}
+_NOT_READ: dict[str, str] = {}
 
 _EXPORT = re.compile(r"^export const ([A-Z][A-Z0-9_]*)", re.M)
 _IMPORT = re.compile(r"import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*[\"']([^\"']+)[\"']", re.S)

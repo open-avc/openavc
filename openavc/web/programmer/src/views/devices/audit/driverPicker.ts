@@ -11,10 +11,11 @@
 import { expandDriverToCards } from "../../../components/driver-builder/CommunityBrowser";
 import { blockedByPlatform } from "../../../components/shared/catalogUpdates";
 import { hasUpdate } from "../../../api/types";
-import type { CommunityDriver, DriverInfo, InstalledDriver } from "../../../api/types";
+import type { CommunityDriver, ConfidenceLevel, DriverInfo, InstalledDriver } from "../../../api/types";
+import { CONFIDENCE_WORDS, confidenceRank } from "../../../components/shared/confidenceLevels";
 
 export type DriverSource = "catalog" | "imported" | "built_in";
-export type ModelConfidence = "full" | "partial" | "untested";
+export type ModelConfidence = ConfidenceLevel;
 
 export interface DriverOption {
   id: string;
@@ -43,8 +44,6 @@ export interface DriverOption {
   deprecated: boolean;
 }
 
-const CONFIDENCE_RANK: Record<string, number> = { full: 3, partial: 2, untested: 1 };
-
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Each model's confidence under one manufacturer. A driver that names one
@@ -63,7 +62,7 @@ function confidenceByModel(
     for (const model of group.models ?? []) {
       const key = model.trim().toLowerCase();
       const held = out[key];
-      if (!held || (CONFIDENCE_RANK[confidence] ?? 0) > (CONFIDENCE_RANK[held] ?? 0)) {
+      if (!held || confidenceRank(confidence) > confidenceRank(held)) {
         out[key] = confidence;
       }
     }
@@ -195,7 +194,7 @@ export function driversFor(
     .sort(
       (a, b) =>
         Number(a.isVia) - Number(b.isVia) ||
-        (CONFIDENCE_RANK[b.confidence ?? ""] ?? 0) - (CONFIDENCE_RANK[a.confidence ?? ""] ?? 0) ||
+        confidenceRank(b.confidence) - confidenceRank(a.confidence) ||
         a.name.localeCompare(b.name),
     )
     .filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
@@ -326,8 +325,6 @@ export function installState(
 
 /** The confidence the catalog gives a model, in Browse Drivers' words. */
 export function confidenceText(c: ModelConfidence | null): string {
-  if (c === "full") return "Full support for this model";
-  if (c === "partial") return "Partial support for this model";
-  if (c === "untested") return "Untested on this model";
-  return "";
+  if (!c || !(c in CONFIDENCE_WORDS)) return "";
+  return `${CONFIDENCE_WORDS[c]} ${c === "untested" ? "on" : "for"} this model`;
 }
