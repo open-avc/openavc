@@ -1,8 +1,10 @@
 /**
  * The top of a plugin's page below its header: what the plugin is, its How to
- * Use notes (markdown from PLUGIN_INFO.usage), the error it stopped with, and
- * the actions it runs from its own page.
+ * Use notes (markdown from PLUGIN_INFO.usage), the error it stopped with, its
+ * problem record (what did not work while it ran), and the actions it runs
+ * from its own page.
  */
+import { AlertTriangle } from "lucide-react";
 import type { PluginInfo } from "../../api/types";
 import { MarkdownContent } from "../ai/MarkdownContent";
 import { ContextActionRenderer } from "./PluginExtensions";
@@ -50,6 +52,27 @@ export function PluginAbout({ info }: { info: PluginInfo }) {
           <strong>Error:</strong> {info.error}
         </div>
       )}
+
+      {Object.entries(info.problems ?? {}).map(([subject, sentence]) => (
+        <div
+          key={subject}
+          role="status"
+          style={{
+            display: "flex",
+            gap: "var(--space-sm)",
+            alignItems: "flex-start",
+            padding: "var(--space-md)",
+            borderRadius: "var(--border-radius)",
+            marginBottom: "var(--space-md)",
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1px solid rgba(245, 158, 11, 0.3)",
+            fontSize: "var(--font-size-sm)",
+          }}
+        >
+          <AlertTriangle size={16} style={{ flexShrink: 0, color: "var(--color-warning, #f59e0b)" }} />
+          <span>{sentence}</span>
+        </div>
+      ))}
 
       <ContextActionRenderer
         place={{ page: "plugin", pluginId: info.plugin_id }}

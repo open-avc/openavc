@@ -118,6 +118,10 @@ Each plugin shows a status indicator:
 
 If a plugin crashes or repeatedly fails its health check, OpenAVC automatically disables it after 10 consecutive callback failures to protect system stability. The plugin shows an "Error" status with a description of the failure. You can view the error details in the plugin's detail view and re-enable the plugin after addressing the issue.
 
+### Problems While Running
+
+A plugin can run while part of its setup did not work. Its page then shows a yellow note saying what did not work and what to do. For example, a plugin's short guest address (such as `/present`) is not set up when another plugin with the same short address started first. Guests can still use the longer address the note gives, and the plugin's **Guest URL** under **Plugin Details** shows that address until the short one is set up.
+
 ### Missing Plugins
 
 When you open a project that uses a plugin you don't have installed, the plugin list shows it with a yellow warning icon and "(not installed)" label. The detail view shows a banner:

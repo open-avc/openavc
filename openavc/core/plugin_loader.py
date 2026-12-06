@@ -168,13 +168,30 @@ def _start_failure_text(plugin_id: str, error: Exception) -> str:
     return msg
 
 
-def _call_hook(hook: Any, failure: str, *args: Any) -> None:
-    """Call one of the app's router hooks. A failure is logged, never raised:
-    a mount must not abort a started plugin, nor an unmount block a stop."""
+# What _call_hook answers for a hook that raised.
+_HOOK_FAILED = object()
+
+# The problem record's sentences for a mount that raised (the plugin's card
+# shows them; the Log has the traceback).
+_ROUTES_NOT_SET_UP = (
+    "This plugin's own web addresses could not be set up. "
+    "The Programmer's Log has the details."
+)
+_GUEST_ROUTES_NOT_SET_UP = (
+    "This plugin's guest addresses could not be set up. "
+    "The Programmer's Log has the details."
+)
+
+
+def _call_hook(hook: Any, failure: str, *args: Any) -> Any:
+    """Call one of the app's router hooks and answer what it returned, or
+    ``_HOOK_FAILED``. A failure is logged, never raised: a mount must not
+    abort a started plugin, nor an unmount block a stop."""
     try:
-        hook(*args)
+        return hook(*args)
     except Exception:  # The hook is the app's; isolate it like plugin code
         log.exception(failure)
+        return _HOOK_FAILED
 
 
 def _as_written(declared: Any) -> Any:
@@ -309,6 +326,11 @@ class PluginLoader:
         # goes to the cloud does (see error_for_cloud). Kept by _set_error and
         # _clear_error alongside _errors.
         self._unmarked_errors: set[str] = set()
+        # The problem record of a running plugin: what did not work while the
+        # plugin itself did (a short guest address another plugin holds, a
+        # mount that failed), subject -> sentence. Set when its routes mount,
+        # dropped when they come down; the card shows it whatever the status.
+        self._problems: dict[str, dict[str, str]] = {}
         # Callback failure counts: plugin_id -> count
         self._callback_failures: dict[str, int] = {}
         # Plugins with an auto-disable in flight (so repeated failures past the
@@ -428,8 +450,10 @@ class PluginLoader:
         it declared as media streams); unmount_fn(plugin_id) is called on stop.
         mount_guest_fn(plugin_id, router, alias)/unmount_guest_fn(plugin_id)
         are the same pair for the open guest router (api.register_guest_router);
-        alias is the plugin's validated PLUGIN_INFO guest_alias or None. Wired
-        by main.py because the FastAPI app lives there, not in the loader.
+        alias is the plugin's validated PLUGIN_INFO guest_alias or None, and
+        mount_guest_fn answers None or the sentence saying why the alias was
+        not set up, which the plugin's problem record keeps. Wired by main.py
+        because the FastAPI app lives there, not in the loader.
         """
         self._mount_router_fn = mount_fn
         self._unmount_router_fn = unmount_fn
@@ -841,9 +865,11 @@ class PluginLoader:
         self, plugin_id: str, registry: PluginRegistry, guest_alias: str | None
     ) -> None:
         """Mount the HTTP routers a plugin registered during start(). A mount
-        that fails is logged and the plugin stays started."""
+        that fails, or a short guest address that could not be set up, goes
+        on the plugin's problem record, and the plugin stays started."""
+        problems: dict[str, str] = {}
         if registry.http_router is not None and self._mount_router_fn:
-            _call_hook(
+            mounted = _call_hook(
                 self._mount_router_fn,
                 f"Failed to mount HTTP router for plugin '{plugin_id}'",
                 plugin_id,
@@ -851,16 +877,26 @@ class PluginLoader:
                 registry.panel_ext_paths or None,
                 registry.media_ext_paths or None,
             )
+            if mounted is _HOOK_FAILED:
+                problems["routes"] = _ROUTES_NOT_SET_UP
         if registry.guest_router is not None and self._mount_guest_router_fn:
-            _call_hook(
+            mounted = _call_hook(
                 self._mount_guest_router_fn,
                 f"Failed to mount guest HTTP router for plugin '{plugin_id}'",
                 plugin_id, registry.guest_router, guest_alias,
             )
+            if mounted is _HOOK_FAILED:
+                problems["guest_routes"] = _GUEST_ROUTES_NOT_SET_UP
+            elif isinstance(mounted, str) and mounted:
+                problems["guest_alias"] = mounted
+        if problems:
+            self._problems[plugin_id] = problems
 
     def _unmount_routers(self, plugin_id: str) -> None:
         """Unmount a plugin's routes, on every stop whether or not it mounted
-        any. A failure is logged and the stop goes on."""
+        any, and drop the problem record their mount left. A failure is
+        logged and the stop goes on."""
+        self._problems.pop(plugin_id, None)
         hooks = (
             (self._unmount_router_fn, "HTTP router"),
             (self._unmount_guest_router_fn, "guest HTTP router"),
@@ -1119,9 +1155,17 @@ class PluginLoader:
         }
         if status == "error":
             entry["error"] = self._listed_error(plugin_id, for_cloud)
+        self._add_problems(plugin_id, entry)
         if is_part_of_system(plugin_id):
             entry["part_of_system"] = True
         return entry
+
+    def _add_problems(self, plugin_id: str, entry: dict[str, Any]) -> None:
+        """The plugin's problem record, on a listing that has one. Platform
+        sentences only, so the cloud's listing carries it as written."""
+        problems = self._problems.get(plugin_id)
+        if problems:
+            entry["problems"] = dict(problems)
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:
         if for_cloud:
@@ -1161,6 +1205,7 @@ class PluginLoader:
         }
         if status == "error":
             result["error"] = self._errors.get(plugin_id, "")
+        self._add_problems(plugin_id, result)
         if is_part_of_system(plugin_id):
             result["part_of_system"] = True
         result.update(_described_declarations(plugin_class))

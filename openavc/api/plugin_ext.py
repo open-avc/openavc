@@ -56,6 +56,7 @@ from openavc.api.host_policy import (
     EndpointPolicy, admitted_category, application_policy, bind_request_authority, include_policy_router,
 )
 from openavc.core.host_policy import HostCategory, HostPolicyDenied
+from openavc.core.plugin_config import plugin_name
 from openavc.middleware import rate_limit as _rate_limit
 from openavc.utils.logger import get_logger
 
@@ -537,7 +538,9 @@ def _guest_prefix(plugin_id: str) -> str:
     return f"/api/plugins/{plugin_id}/guest"
 
 
-def mount_plugin_guest_router(app, plugin_id: str, router, alias: str | None = None) -> None:
+def mount_plugin_guest_router(
+    app, plugin_id: str, router, alias: str | None = None
+) -> str | None:
     """Mount a plugin's guest APIRouter under ``/api/plugins/{id}/guest/*``.
 
     Idempotent, like :func:`mount_plugin_router`. Deliberately mounted with
@@ -550,7 +553,9 @@ def mount_plugin_guest_router(app, plugin_id: str, router, alias: str | None = N
     ``alias`` (PLUGIN_INFO ``guest_alias``, loader-validated) additionally
     mounts the same router at the top-level ``/<alias>/*`` so humans get a
     short typed URL. The alias mount is best-effort: on a collision the
-    canonical ``/api/plugins/{id}/guest/*`` mount still stands.
+    canonical ``/api/plugins/{id}/guest/*`` mount still stands, and the
+    sentence returned says so for the plugin's card (the loader keeps it as
+    the plugin's problem record). None when there is nothing to say.
     """
     prefix = _guest_prefix(plugin_id)
     unmount_plugin_guest_router(app, plugin_id)
@@ -560,7 +565,8 @@ def mount_plugin_guest_router(app, plugin_id: str, router, alias: str | None = N
     _mark_interface_routes(app, previous, plugin_id, "guest")
     log.info("Mounted plugin '%s' guest HTTP router at %s/*", plugin_id, prefix)
     if alias:
-        _mount_guest_alias(app, plugin_id, router, alias)
+        return _mount_guest_alias(app, plugin_id, router, alias)
+    return None
 
 
 def unmount_plugin_guest_router(app, plugin_id: str) -> None:
@@ -579,8 +585,9 @@ def unmount_plugin_guest_router(app, plugin_id: str) -> None:
 _active_aliases: dict[str, str] = {}
 
 
-def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> None:
-    """Mount ``router`` at ``/<alias>/*`` if nothing else owns that path.
+def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> str | None:
+    """Mount ``router`` at ``/<alias>/*`` if nothing else owns that path;
+    when something does, the sentence for the plugin's card instead.
 
     Two runtime checks on top of the loader's static validation (charset,
     reserved platform names, capability): another running plugin may already
@@ -598,7 +605,7 @@ def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> None:
             "alias not mounted (canonical /api/plugins/%s/guest/* routes still work)",
             alias, plugin_id, claimed_by, plugin_id,
         )
-        return
+        return _alias_held_by_plugin(plugin_id, alias, claimed_by)
     for r in app.router.routes:
         first_segment = getattr(r, "path", "").lstrip("/").split("/", 1)[0]
         if first_segment == alias:
@@ -607,13 +614,35 @@ def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> None:
                 "(%s); alias not mounted",
                 alias, plugin_id, getattr(r, "path", "?"),
             )
-            return
+            return _alias_held_by_server(plugin_id, alias)
     previous = {id(route) for route in app.router.routes}
     include_policy_router(app, router, _guest_host_policy(plugin_id), prefix=f"/{alias}")
     _mark_interface_routes(app, previous, plugin_id, "guest")
     _active_aliases[alias] = plugin_id
     _rate_limit.register_standard_prefix(f"/{alias}")
     log.info("Mounted plugin '%s' guest alias at /%s/*", plugin_id, alias)
+    return None
+
+
+def _alias_held_by_plugin(plugin_id: str, alias: str, holder: str) -> str:
+    """The card's sentence for an alias another running plugin mounted first.
+    Worded for the moment this plugin started, so it stays true after the
+    holder stops (the alias is not handed over until this plugin restarts)."""
+    holder_name = plugin_name(holder)
+    return (
+        f"The short guest address /{alias} is not set up: the plugin "
+        f"{holder_name} already had it when this plugin started. Guests can use "
+        f"{_guest_prefix(plugin_id)} instead. To move /{alias} to this plugin, "
+        f"disable {holder_name}, then disable and enable this plugin."
+    )
+
+
+def _alias_held_by_server(plugin_id: str, alias: str) -> str:
+    """The card's sentence for an alias the server's own routes already use."""
+    return (
+        f"The short guest address /{alias} is not set up: this server already "
+        f"uses /{alias}. Guests can use {_guest_prefix(plugin_id)} instead."
+    )
 
 
 def _unmount_prefix(app, plugin_id: str, prefix: str) -> None:

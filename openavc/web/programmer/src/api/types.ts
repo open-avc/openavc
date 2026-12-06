@@ -512,6 +512,13 @@ export interface PluginInfo {
    *  uninstalled, and is not updated from the community catalog. */
   part_of_system?: boolean;
   error?: string;
+  /**
+   * The plugin's problem record: what did not work while the plugin itself
+   * did, subject -> sentence for its page. Subjects: "guest_alias" (its
+   * short guest address was not set up), "guest_routes" and "routes" (a
+   * mount that failed). Absent when there is nothing to say.
+   */
+  problems?: Record<string, string>;
   missing_reason?: string;
   config_schema?: Record<string, SchemaField>;
   has_config_schema?: boolean;

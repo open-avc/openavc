@@ -585,3 +585,172 @@ class TestGuestAliasManifestValidation:
         assert await loader.start_plugin("acme_alias", {}) is True
         assert guest_mount_calls == [("acme_alias", "shortcut")]
         await loader.stop_plugin("acme_alias", "switched_off")
+
+
+# ═══════════════════════════════════════════════════════════
+#  8. A short guest address that could not be set up, on the plugin's card
+# ═══════════════════════════════════════════════════════════
+
+
+def _plugin_with_alias(plugin_id, name, alias):
+    class AliasPlugin:
+        PLUGIN_INFO = {
+            "id": plugin_id,
+            "name": name,
+            "version": "1.0.0",
+            "author": "Test",
+            "description": "Guest router with a top-level alias.",
+            "category": "utility",
+            "license": "MIT",
+            "platforms": ["all"],
+            "capabilities": ["guest_endpoints"],
+            "guest_alias": alias,
+        }
+
+        async def start(self, api):
+            api.register_guest_router(_ping_router())
+
+        async def stop(self):
+            pass
+
+    return AliasPlugin
+
+
+def _loader_on(app):
+    """A loader whose router hooks mount on ``app``, as main.py wires them."""
+    loader = _make_loader()
+    loader.set_router_hooks(
+        lambda pid, router, panel_paths=None, media_paths=None: mount_plugin_router(
+            app, pid, router, panel_paths, media_paths
+        ),
+        lambda pid: unmount_plugin_router(app, pid),
+        lambda pid, router, alias=None: mount_plugin_guest_router(app, pid, router, alias),
+        lambda pid: unmount_plugin_guest_router(app, pid),
+    )
+    return loader
+
+
+HELD_BY_FIRST = (
+    "The short guest address /shortcut is not set up: the plugin Acme First "
+    "already had it when this plugin started. Guests can use "
+    "/api/plugins/acme_second/guest instead. To move /shortcut to this plugin, "
+    "disable Acme First, then disable and enable this plugin."
+)
+
+
+def _card(loader, plugin_id):
+    listed = next(p for p in loader.list_plugins() if p["plugin_id"] == plugin_id)
+    return listed, loader.get_plugin_info(plugin_id)
+
+
+class TestRefusedAliasOnTheCard:
+    def test_the_mount_says_why_the_alias_was_not_set_up(self):
+        app = FastAPI()
+        register_plugin_class(_plugin_with_alias("acme_first", "Acme First", "shortcut"))
+        try:
+            assert mount_plugin_guest_router(app, "acme_first", _ping_router(), "shortcut") is None
+            assert mount_plugin_guest_router(
+                app, "acme_second", _ping_router(), "shortcut"
+            ) == HELD_BY_FIRST
+        finally:
+            unmount_plugin_guest_router(app, "acme_first")
+            unmount_plugin_guest_router(app, "acme_second")
+
+    @pytest.mark.asyncio
+    async def test_an_alias_another_plugin_holds_shows_on_the_card(self):
+        app = FastAPI()
+        loader = _loader_on(app)
+        register_plugin_class(_plugin_with_alias("acme_first", "Acme First", "shortcut"))
+        register_plugin_class(_plugin_with_alias("acme_second", "Acme Second", "shortcut"))
+        try:
+            assert await loader.start_plugin("acme_first", {}) is True
+            assert await loader.start_plugin("acme_second", {}) is True
+
+            listed, detail = _card(loader, "acme_second")
+            assert listed["status"] == "running"
+            assert listed["problems"] == {"guest_alias": HELD_BY_FIRST}
+            assert detail["problems"] == {"guest_alias": HELD_BY_FIRST}
+            # The cloud's listing is told the same platform sentence.
+            cloud = next(p for p in loader.list_plugins(for_cloud=True)
+                         if p["plugin_id"] == "acme_second")
+            assert cloud["problems"] == {"guest_alias": HELD_BY_FIRST}
+
+            listed, detail = _card(loader, "acme_first")
+            assert "problems" not in listed
+            assert "problems" not in detail
+        finally:
+            await loader.stop_all()
+
+    @pytest.mark.asyncio
+    async def test_an_alias_a_server_route_holds_shows_on_the_card(self):
+        app = FastAPI()
+
+        @app.get("/shortcut/existing")
+        async def existing():
+            return {"platform": True}
+
+        loader = _loader_on(app)
+        register_plugin_class(_plugin_with_alias("acme_second", "Acme Second", "shortcut"))
+        try:
+            assert await loader.start_plugin("acme_second", {}) is True
+            listed, detail = _card(loader, "acme_second")
+            sentence = (
+                "The short guest address /shortcut is not set up: this server "
+                "already uses /shortcut. Guests can use "
+                "/api/plugins/acme_second/guest instead."
+            )
+            assert listed["problems"] == {"guest_alias": sentence}
+            assert detail["problems"] == {"guest_alias": sentence}
+        finally:
+            await loader.stop_all()
+
+    @pytest.mark.asyncio
+    async def test_the_record_holds_while_true_and_the_remedy_works(self):
+        """Disabling the holder leaves the alias unmounted, so the card still
+        says so; disabling and enabling the plugin then takes the alias and
+        clears the record."""
+        app = FastAPI()
+        loader = _loader_on(app)
+        register_plugin_class(_plugin_with_alias("acme_first", "Acme First", "shortcut"))
+        register_plugin_class(_plugin_with_alias("acme_second", "Acme Second", "shortcut"))
+        client = TestClient(app)
+        try:
+            await loader.start_plugin("acme_first", {})
+            await loader.start_plugin("acme_second", {})
+
+            await loader.stop_plugin("acme_first", "switched_off")
+            assert client.get("/shortcut/ping").status_code == 404
+            assert _card(loader, "acme_second")[0]["problems"] == {"guest_alias": HELD_BY_FIRST}
+
+            await loader.stop_plugin("acme_second", "switched_off")
+            assert "problems" not in _card(loader, "acme_second")[0]
+
+            assert await loader.start_plugin("acme_second", {}) is True
+            assert client.get("/shortcut/ping").status_code == 200
+            listed, detail = _card(loader, "acme_second")
+            assert "problems" not in listed
+            assert "problems" not in detail
+        finally:
+            await loader.stop_all()
+
+    @pytest.mark.asyncio
+    async def test_a_mount_that_fails_shows_on_the_card(self):
+        loader = _make_loader()
+        register_plugin_class(BothRoutersPlugin)
+
+        def broke(*args):
+            raise RuntimeError("mount broke")
+
+        loader.set_router_hooks(broke, lambda pid: None, broke, lambda pid: None)
+        assert await loader.start_plugin("acme_both", {}) is True
+        problems = {
+            "routes": "This plugin's own web addresses could not be set up. "
+                      "The Programmer's Log has the details.",
+            "guest_routes": "This plugin's guest addresses could not be set up. "
+                            "The Programmer's Log has the details.",
+        }
+        listed, detail = _card(loader, "acme_both")
+        assert listed["problems"] == problems
+        assert detail["problems"] == problems
+        await loader.stop_plugin("acme_both", "switched_off")
+        assert "problems" not in _card(loader, "acme_both")[0]
