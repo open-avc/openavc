@@ -49,14 +49,25 @@ export interface PanelUrlFacts {
   redirectHttp: boolean;
 }
 
-/** The shortest working base URL for a panel at `ip`: the HTTP listener
+const DEFAULT_PORTS: Record<string, number> = { http: 80, https: 443 };
+
+/** `scheme://host:port`, without a port the scheme assumes. */
+function base(scheme: "http" | "https", host: string, port: number): string {
+  return port === DEFAULT_PORTS[scheme] ? `${scheme}://${host}` : `${scheme}://${host}:${port}`;
+}
+
+/** The shortest working base URL for a panel at `host`: the HTTP listener
  *  (port-less when the port-80 listener is up), which the redirect listener
  *  upgrades when HTTPS is on. Only HTTPS without the redirect has no http
- *  form. The Dashboard's card and Settings' "Panels open at" both print it. */
-export function panelBase(ip: string, f: PanelUrlFacts): string {
-  if (!ip) return "";
-  if (f.tlsEnabled && !f.redirectHttp) return `https://${ip}:${f.tlsPort}`;
-  return `http://${ip}${f.port80 ? "" : `:${f.httpPort}`}`;
+ *  form. The Dashboard's card and Settings' "Panels open at" both print it.
+ *
+ *  The server's rule (`listen.Running.typed_endpoint`), copied because
+ *  Settings shows what a choice not yet saved would give; both run the cases
+ *  in tests/fixtures/panel_address_cases.json. */
+export function panelBase(host: string, f: PanelUrlFacts): string {
+  if (!host) return "";
+  if (f.tlsEnabled && !f.redirectHttp) return base("https", host, f.tlsPort);
+  return base("http", host, f.port80 ? 80 : f.httpPort);
 }
 
 /** The addresses to publish for a panel, from the server's status and the page.
@@ -109,7 +120,7 @@ export function panelAccess(
   // already is).
   const isLoopbackHost = loc.hostname === "localhost" || loc.hostname === "127.0.0.1"
     || loc.hostname === "::1" || loc.hostname === "[::1]";
-  const pageServed = listen?.mode !== "adapter" || listen.network_addresses.includes(loc.hostname);
+  const pageServed = listen.mode !== "adapter" || listen.network_addresses.includes(loc.hostname);
   const lanIp = !isLoopbackHost && IPV4.test(loc.hostname) && pageServed ? loc.hostname : localIp;
 
   // Short typed form: the HTTP listener (port-less when the port-80 listener is
@@ -118,14 +129,13 @@ export function panelAccess(
   // the most durable one to encode in a QR/poster (it keeps landing right
   // through cert enroll/lapse/renewal). Only TLS-on-without-redirect has no
   // working http form.
-  const shortBase = panelBase(lanIp, {
-    httpPort, port80, tlsEnabled, tlsPort, redirectHttp,
-  });
+  const facts: PanelUrlFacts = { httpPort, port80, tlsEnabled, tlsPort, redirectHttp };
+  const shortBase = panelBase(lanIp, facts);
 
   // Certified (green-lock) address: the browser-facing IPv4 dash-encoded under
   // the trusted cert's wildcard — same derivation as the Settings card.
   const certifiedBase = certSuffix && lanIp
-    ? `https://${lanIp.split(".").join("-")}.${certSuffix}:${tlsPort}`
+    ? base("https", `${lanIp.split(".").join("-")}.${certSuffix}`, tlsPort)
     : "";
 
   // Primary display URL: certified when active; otherwise the browser's own
@@ -133,7 +143,7 @@ export function panelAccess(
   // detected IP (never glue the page scheme onto the HTTP port).
   const originBase = !isLoopbackHost && pageServed
     ? loc.origin
-    : (lanIp ? (tlsEnabled ? `https://${lanIp}:${tlsPort}` : `http://${lanIp}${port80 ? "" : `:${httpPort}`}`) : "");
+    : (lanIp && tlsEnabled ? base("https", lanIp, tlsPort) : shortBase);
   const primaryBase = certifiedBase || originBase;
 
   const panelUrl = primaryBase ? `${primaryBase}/panel` : "";
@@ -147,11 +157,7 @@ export function panelAccess(
     shortPanelUrl: shortBase && shortBase !== primaryBase ? `${shortBase}/panel` : "",
     // Name-based fallback that survives IP changes. ".local" resolves via mDNS
     // on phones and tablets (a bare machine name only resolves Windows-to-Windows).
-    hostnameUrl: mdnsHost && mdnsHost !== localIp
-      ? (tlsEnabled && !redirectHttp
-        ? `https://${mdnsHost}:${tlsPort}/panel`
-        : `http://${mdnsHost}${port80 ? "" : `:${httpPort}`}/panel`)
-      : "",
+    hostnameUrl: mdnsHost && mdnsHost !== localIp ? `${panelBase(mdnsHost, facts)}/panel` : "",
     pairUrl: qrBase ? `${qrBase}/pair` : "",
     qrPanelUrl: qrBase ? `${qrBase}/panel` : "",
     certified: Boolean(certifiedBase && panelUrl),

@@ -1,0 +1,15 @@
+{
+  "_doc": "The shortest address a panel types for a listener, on one host. The server's rule is listen.Running.typed_endpoint, formatted as the setup screen formats it (tests/test_panel_address_cases.py); the Programmer's copy is panelBase in views/panelAccessUrls.ts (panelAccessUrls.test.ts). Both run every case.",
+  "cases": [
+    {"name": "plain http", "listener": {"http_port": 8080, "tls_enabled": false, "tls_port": 8443, "redirect_http": true, "port80": false}, "host": "10.20.30.5", "base": "http://10.20.30.5:8080"},
+    {"name": "a listener on port 80 drops the port", "listener": {"http_port": 8080, "tls_enabled": false, "tls_port": 8443, "redirect_http": true, "port80": true}, "host": "10.20.30.5", "base": "http://10.20.30.5"},
+    {"name": "http on port 80 itself", "listener": {"http_port": 80, "tls_enabled": false, "tls_port": 8443, "redirect_http": true, "port80": false}, "host": "10.20.30.5", "base": "http://10.20.30.5"},
+    {"name": "https with the redirect keeps the http port", "listener": {"http_port": 8080, "tls_enabled": true, "tls_port": 8443, "redirect_http": true, "port80": false}, "host": "10.20.30.5", "base": "http://10.20.30.5:8080"},
+    {"name": "https with the redirect and port 80", "listener": {"http_port": 8080, "tls_enabled": true, "tls_port": 8443, "redirect_http": true, "port80": true}, "host": "10.20.30.5", "base": "http://10.20.30.5"},
+    {"name": "https alone", "listener": {"http_port": 8080, "tls_enabled": true, "tls_port": 8443, "redirect_http": false, "port80": false}, "host": "10.20.30.5", "base": "https://10.20.30.5:8443"},
+    {"name": "https alone ignores port 80", "listener": {"http_port": 8080, "tls_enabled": true, "tls_port": 8443, "redirect_http": false, "port80": true}, "host": "10.20.30.5", "base": "https://10.20.30.5:8443"},
+    {"name": "https alone on 443 drops the port", "listener": {"http_port": 8080, "tls_enabled": true, "tls_port": 443, "redirect_http": false, "port80": false}, "host": "10.20.30.5", "base": "https://10.20.30.5"},
+    {"name": "the redirect saved off with https off is plain http", "listener": {"http_port": 8080, "tls_enabled": false, "tls_port": 8443, "redirect_http": false, "port80": false}, "host": "10.20.30.5", "base": "http://10.20.30.5:8080"},
+    {"name": "a name keeps its case", "listener": {"http_port": 8080, "tls_enabled": false, "tls_port": 8443, "redirect_http": true, "port80": false}, "host": "AVC-LOBBY.local", "base": "http://AVC-LOBBY.local:8080"}
+  ]
+}

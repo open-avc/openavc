@@ -1,5 +1,18 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { panelAccess, panelBase } from "./panelAccessUrls";
+
+/** The server's rule for the address a panel types (`listen.Running`), on
+ *  cases tests/test_panel_address_cases.py runs against it too. */
+const ADDRESS_CASES: {
+  name: string;
+  listener: { http_port: number; tls_enabled: boolean; tls_port: number; redirect_http: boolean; port80: boolean };
+  host: string;
+  base: string;
+}[] = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../../../tests/fixtures/panel_address_cases.json"), "utf-8"),
+).cases;
 
 const ANY = {
   mode: "any", adapter: {}, adapter_name: "", label: "Any network",
@@ -207,6 +220,13 @@ describe("panelAccess", () => {
 });
 
 describe("panelBase", () => {
+  it.each(ADDRESS_CASES.map((c) => [c.name, c] as const))("gives the server's address: %s", (_name, c) => {
+    const l = c.listener;
+    expect(panelBase(c.host, {
+      httpPort: l.http_port, port80: l.port80, tlsEnabled: l.tls_enabled, tlsPort: l.tls_port, redirectHttp: l.redirect_http,
+    })).toBe(c.base);
+  });
+
   const facts = { httpPort: 8080, port80: false, tlsEnabled: false, tlsPort: 8443, redirectHttp: true };
 
   it("is the HTTP listener, with its port", () => {
