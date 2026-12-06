@@ -619,11 +619,12 @@ def set_current(plan: ListenPlan) -> None:
 
 
 def reset() -> None:
-    """Forget the current plan and the served certificate (tests)."""
-    global _current, _settled_unsaved, _certificate
+    """Forget the current plan and what the HTTPS start noted (tests)."""
+    global _current, _settled_unsaved, _certificate, _http_port_refused
     _current = None
     _settled_unsaved = False
     _certificate = None
+    _http_port_refused = False
 
 
 # ---------------------------------------------------------------------------
@@ -650,7 +651,8 @@ class Running:
     tls_enabled: bool = False
     tls_port: int = 0
     # With HTTPS on, the HTTP port serves this computer and redirects the rest
-    # to HTTPS. Off, HTTPS alone is served and the HTTP port is closed.
+    # to HTTPS. Off, or when that listener could not take the port, HTTPS
+    # alone is served.
     redirect_http: bool = False
     # The port-80 convenience redirect was asked for at the start.
     port80_redirect: bool = False
@@ -717,6 +719,15 @@ class Running:
 
 
 _certificate: bytes | None = None
+# HTTPS's redirect listener could not take the HTTP port (it is best-effort).
+_http_port_refused = False
+
+
+def note_http_port_refused() -> None:
+    """The HTTP port's listener beside HTTPS could not bind: no http://
+    address answers, so :func:`running` says HTTPS is served alone."""
+    global _http_port_refused
+    _http_port_refused = True
 
 
 def note_certificate(pem: bytes | None) -> None:
@@ -741,7 +752,7 @@ def running() -> Running:
         http_port=config.HTTP_PORT,
         tls_enabled=config.TLS_ENABLED,
         tls_port=config.TLS_PORT,
-        redirect_http=config.TLS_REDIRECT_HTTP,
+        redirect_http=config.TLS_REDIRECT_HTTP and not _http_port_refused,
         port80_redirect=config.PORT80_REDIRECT,
         port80=runtime_flags.port80_active,
         cert_file=(config.TLS_CERT_FILE or "").strip(),

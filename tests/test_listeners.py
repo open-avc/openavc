@@ -178,6 +178,31 @@ async def test_an_http_port_that_cannot_bind_is_a_warning(runs, monkeypatch, cap
     assert runtime_flags.port80_active is False
 
 
+async def test_an_http_port_that_cannot_bind_offers_no_http_address(runs, monkeypatch):
+    """Nothing answers on the HTTP port, so no surface may offer an http://
+    address to open or to post a device's push to: HTTPS is served alone."""
+    from openavc import listen
+
+    monkeypatch.setattr(config, "TLS_ENABLED", True)
+    monkeypatch.setattr(config, "TLS_REDIRECT_HTTP", True)
+    runs.refused.add(8080)
+    await main._run_tls(["s1"])
+
+    serving = listen.running()
+    assert serving.https_only is True
+    assert serving.typed_endpoint() == ("https", 8443)
+
+
+async def test_an_http_port_that_binds_keeps_the_http_address(runs, monkeypatch):
+    from openavc import listen
+
+    monkeypatch.setattr(config, "TLS_ENABLED", True)
+    monkeypatch.setattr(config, "TLS_REDIRECT_HTTP", True)
+    await main._run_tls(["s1"])
+
+    assert listen.running().plain_endpoint() == ("http", 8080)
+
+
 async def test_https_with_the_port_80_redirect(runs, monkeypatch):
     monkeypatch.setattr(config, "PORT80_REDIRECT", True)
     await main._run_tls(["s1"])

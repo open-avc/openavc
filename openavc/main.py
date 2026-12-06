@@ -730,16 +730,17 @@ def _mark_if_port_80(port: int) -> None:
         runtime_flags.port80_active = True
 
 
-def _start_aux_listener(tasks: list, app, port: int, refusal: str) -> None:
+def _start_aux_listener(tasks: list, app, port: int, refusal: str) -> bool:
     """Start a best-effort auxiliary listener beside the main one: its task
     joins ``tasks``. One that cannot bind is a warning, ``refusal`` with the
-    bind error in its ``%s``, never a failed start."""
+    bind error in its ``%s``, never a failed start; False then."""
     serve, err = _make_aux_redirect_server(app, port)
     if serve is None:
         log.warning(refusal, err)
-        return
+        return False
     tasks.append(asyncio.create_task(serve))
     _mark_if_port_80(port)
+    return True
 
 
 def _start_port80_redirect(tasks: list, target_port: int, scheme: str) -> None:
@@ -873,14 +874,17 @@ async def _run_tls(sockets: list) -> None:
     tasks: list[asyncio.Task] = [asyncio.create_task(main_server.serve(sockets=sockets))]
     _mark_if_port_80(config.TLS_PORT)
 
-    if config.TLS_REDIRECT_HTTP:
-        _start_aux_listener(
-            tasks,
-            build_http_listener_app(_served_app(), build_redirect_app(config.TLS_PORT)),
-            config.HTTP_PORT,
-            f"HTTP redirect listener could not bind to port {config.HTTP_PORT} (%s); "
-            "old http:// links will not auto-redirect.",
-        )
+    if config.TLS_REDIRECT_HTTP and not _start_aux_listener(
+        tasks,
+        build_http_listener_app(_served_app(), build_redirect_app(config.TLS_PORT)),
+        config.HTTP_PORT,
+        f"HTTP redirect listener could not bind to port {config.HTTP_PORT} (%s); "
+        "old http:// links will not auto-redirect.",
+    ):
+        # No http:// address answers: every surface offers HTTPS's.
+        from openavc import listen
+
+        listen.note_http_port_refused()
     if _port80_redirect_beside_https():
         _start_port80_redirect(tasks, config.TLS_PORT, "https")
 
