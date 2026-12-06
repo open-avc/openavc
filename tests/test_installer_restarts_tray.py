@@ -101,7 +101,11 @@ def test_the_task_is_deleted_once_it_has_run():
 
 
 def test_an_install_with_its_wizard_still_starts_the_tray_from_run():
-    run = [line for line in _section(_setup_iss(), "Run") if "openavc-tray.exe" in line]
+    # The Finish page's browser link runs the tray too, with --open, and exits.
+    run = [
+        line for line in _section(_setup_iss(), "Run")
+        if "openavc-tray.exe" in line and "Parameters:" not in line
+    ]
     assert len(run) == 1
     assert "postinstall skipifsilent" in run[0]
 
