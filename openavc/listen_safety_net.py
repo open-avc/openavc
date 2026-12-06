@@ -2,7 +2,7 @@
 browser making it.
 
 ``PATCH /api/system/config`` arms it when the change would leave the asking
-browser unable to reach the server (``listen.preview``'s
+browser unable to reach the server (``listen_preview.preview``'s
 ``keeps_this_connection``; never for the computer's own screen or the cloud
 tunnel, which arrive on loopback and keep working under every choice). The
 marker, ``listen-safety-net.json`` beside system.json, holds the choice that

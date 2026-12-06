@@ -496,7 +496,7 @@ async def preview_listen(request: Request) -> dict[str, Any]:
     keeps working). Body: ``{"accept_connections_from": ..., "accept_connections_adapter": {...}}``."""
     import asyncio
 
-    from openavc import listen
+    from openavc import listen, listen_preview
     from openavc.system_config import get_system_config
 
     cfg = get_system_config()
@@ -510,7 +510,7 @@ async def preview_listen(request: Request) -> dict[str, Any]:
     cloud = await asyncio.to_thread(cloud_remote_access_set_up)
     own_screen = await asyncio.to_thread(own_screen_opens_programmer)
     result = await asyncio.to_thread(
-        listen.preview,
+        listen_preview.preview,
         candidate,
         adapters,
         connected_through=through,
@@ -953,7 +953,7 @@ def _mirror_update_channel(cfg: Any) -> None:
 def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> dict | None:
     """Arm the safety net when this change cuts off the browser making it;
     clear it otherwise. Returns its status, or None."""
-    from openavc import listen, listen_safety_net
+    from openavc import listen, listen_preview, listen_safety_net
 
     plan = listen.current()
     running = plan.choice
@@ -961,7 +961,7 @@ def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> d
         listen_safety_net.disarm(cfg.data_dir)
         return None
     through, from_this_computer = _connection_facts(request)
-    keeps = listen.keeps_connection(listen.resolve(choice, adapters), through, from_this_computer)
+    keeps = listen_preview.keeps_connection(listen.resolve(choice, adapters), through, from_this_computer)
     if keeps:
         listen_safety_net.disarm(cfg.data_dir)
         return None

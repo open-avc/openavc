@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from openavc import listen
+from openavc import listen, listen_preview
 from openavc.listen import (
     Adapter,
     ListenChoice,
@@ -451,7 +451,7 @@ class TestTheServerWritesItAtStart:
 
 class TestPreview:
     def _preview(self, choice, through, **kwargs):
-        return listen.preview(
+        return listen_preview.preview(
             choice, [ETHERNET, WIFI],
             connected_through=through,
             from_this_computer=kwargs.pop("from_this_computer", False),

@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from openavc import listen, reach_devices
+from openavc import listen, listen_preview, reach_devices
 from openavc.listen import Adapter
 from openavc.system_config import SystemConfig
 from tests.listen_helpers import ETHERNET, WIFI, use_plan
@@ -476,7 +476,7 @@ class TestServingIsExact:
         assert plan.serves("10.20.30.5")
 
     def test_a_browser_on_this_computer_keeps_working_and_moves(self):
-        result = listen.preview(
+        result = listen_preview.preview(
             listen.ListenChoice(mode="this_computer"), [ETHERNET],
             connected_through="127.0.0.2", from_this_computer=True,
         )
@@ -485,7 +485,7 @@ class TestServingIsExact:
         assert result["serves_this_address"] is False
 
     def test_a_browser_on_the_network_is_cut_off(self):
-        result = listen.preview(
+        result = listen_preview.preview(
             listen.ListenChoice(mode="this_computer"), [ETHERNET],
             connected_through="10.20.30.5", from_this_computer=False,
         )
