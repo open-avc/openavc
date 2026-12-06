@@ -205,10 +205,12 @@ async def test_trigger_fires_on_condition(engine_with_project):
     # Now set the state that matches the trigger condition
     engine.state.set("var.room_mode", "shutdown", source="test")
 
-    # Trigger evaluation and macro execution are async — allow time
+    # Trigger evaluation and macro execution are async — allow time, until
+    # the macro's last step has run (a loaded machine can be between steps
+    # once the first has)
     for _ in range(20):
         await asyncio.sleep(0.1)
-        if engine.state.get("var.room_active") is False:
+        if engine.state.get("var.room_mode") == "idle":
             break
 
     # The auto_off trigger should have fired system_off macro
