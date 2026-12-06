@@ -754,3 +754,51 @@ class TestRefusedAliasOnTheCard:
         assert detail["problems"] == problems
         await loader.stop_plugin("acme_both", "switched_off")
         assert "problems" not in _card(loader, "acme_both")[0]
+
+
+# ═══════════════════════════════════════════════════════════
+#  9. api.guest_path(): where guests reach the plugin, as it stands
+# ═══════════════════════════════════════════════════════════
+
+
+class TestGuestPath:
+    def test_needs_guest_endpoints(self):
+        api, _ = _make_api("acme", capabilities=["state_read"])
+        with pytest.raises(PluginPermissionError):
+            api.guest_path()
+
+    def test_the_long_address_without_a_short_one(self):
+        api, _ = _make_api("acme", capabilities=["guest_endpoints"])
+        assert api.guest_path() == "/api/plugins/acme/guest"
+
+    @pytest.mark.asyncio
+    async def test_the_short_address_from_start_on_and_the_long_one_once_refused(self):
+        seen = {}
+
+        def plugin(plugin_id, name):
+            cls = _plugin_with_alias(plugin_id, name, "shortcut")
+            original = cls.start
+
+            async def start(self, api):
+                seen[plugin_id] = api.guest_path()
+                self.api = api
+                await original(self, api)
+
+            cls.start = start
+            return cls
+
+        app = FastAPI()
+        loader = _loader_on(app)
+        register_plugin_class(plugin("acme_first", "Acme First"))
+        register_plugin_class(plugin("acme_second", "Acme Second"))
+        try:
+            await loader.start_plugin("acme_first", {})
+            await loader.start_plugin("acme_second", {})
+            # Inside start() the outcome is not known yet: the short address.
+            assert seen == {"acme_first": "/shortcut", "acme_second": "/shortcut"}
+            assert loader._instances["acme_first"].api.guest_path() == "/shortcut"
+            assert loader._instances["acme_second"].api.guest_path() == (
+                "/api/plugins/acme_second/guest"
+            )
+        finally:
+            await loader.stop_all()

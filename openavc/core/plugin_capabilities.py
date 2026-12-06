@@ -76,7 +76,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         "guest_endpoints", "Serves pages anyone on the network can open without signing in",
-        methods=("register_guest_router", "mint_guest_token", "verify_guest_token"),
+        methods=("register_guest_router", "guest_path", "mint_guest_token", "verify_guest_token"),
         fields=("guest_alias",),
     ),
 )

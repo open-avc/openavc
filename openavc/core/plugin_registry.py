@@ -41,6 +41,11 @@ class PluginRegistry:
         # Mounted under /api/plugins/<id>/guest/* with NO platform auth —
         # the plugin gates these routes itself. Same lifecycle as http_router.
         self.guest_router = None
+        # The plugin's declared PLUGIN_INFO guest_alias, and whether the
+        # mount refused it (another running plugin or a server route held
+        # it): what api.guest_path() answers from. Set by the loader.
+        self.guest_alias: str | None = None
+        self.guest_alias_refused = False
 
     def track_state_subscription(self, sub_id: str) -> None:
         self.state_subscriptions.append(sub_id)

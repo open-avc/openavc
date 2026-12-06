@@ -468,6 +468,24 @@ class PluginAPI:
             )
         self._registry.guest_router = router
 
+    def guest_path(self) -> str:
+        """The path guests reach this plugin's guest routes at, as it stands.
+
+        Requires: guest_endpoints.
+
+        ``/<guest_alias>`` for a plugin that declares a short address, unless
+        it could not be set up (another running plugin, or a route of the
+        server's own, already had it when this plugin started); otherwise
+        ``/api/plugins/<id>/guest``. Inside ``start()`` the short address is
+        answered, since the platform sets it up right after ``start()``
+        returns. Ask each time you show the address rather than keeping it.
+        """
+        self._require("guest_path")
+        alias = self._registry.guest_alias
+        if alias and not self._registry.guest_alias_refused:
+            return f"/{alias}"
+        return f"/api/plugins/{self._plugin_id}/guest"
+
     def mint_guest_token(self, scope: str, ttl: int = 3600) -> tuple[str, int]:
         """Mint a short-lived token bound to (this plugin, ``scope``).
 

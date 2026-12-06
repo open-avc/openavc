@@ -647,6 +647,7 @@ class PluginLoader:
         if config is None:
             config = {}
         registry = PluginRegistry(plugin_id)
+        registry.guest_alias = info.get("guest_alias") or None
         api = self._new_api(plugin_id, info, config, registry)
 
         # `instance` is bound before the try so the failure path can tell "the
@@ -889,6 +890,9 @@ class PluginLoader:
                 problems["guest_routes"] = _GUEST_ROUTES_NOT_SET_UP
             elif isinstance(mounted, str) and mounted:
                 problems["guest_alias"] = mounted
+        registry.guest_alias_refused = bool(
+            problems.keys() & {"guest_alias", "guest_routes"}
+        )
         if problems:
             self._problems[plugin_id] = problems
 
