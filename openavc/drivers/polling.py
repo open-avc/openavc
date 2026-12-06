@@ -321,18 +321,13 @@ class PollLoop:
             # interval later, then `polls` silent ones follow.
             return DropNotice(None, polls, 0, round((polls + 1) * every, 1))
         if transport_has(self._effective_transport(), "request_reply"):
-            # Each poll fails once its request has waited its deadline out,
-            # and the next is due an interval after that.
-            within = polls * (every + self._request_deadline())
-            return DropNotice(None, 0, polls, round(within, 1))
+            # Each poll fails once its request has waited out the transport's
+            # deadline (none for a link that does not say: a driver-owned
+            # session), and the next is due an interval after that.
+            deadline = getattr(self.transport, "request_deadline", None)
+            wait = float(deadline()) if callable(deadline) else 0.0
+            return DropNotice(None, 0, polls, round(polls * (every + wait), 1))
         return DropNotice(None, 0, 0, 0.0)
-
-    def _request_deadline(self) -> float:
-        """How long one of the link's requests waits before it fails, as the
-        transport says; 0.0 for a link that does not say (a driver-owned
-        session)."""
-        deadline = getattr(self.transport, "request_deadline", None)
-        return float(deadline()) if callable(deadline) else 0.0
 
     def max_missed_polls(self) -> int:
         """THE missed-poll limit: how many polls in a row the poll loop lets
