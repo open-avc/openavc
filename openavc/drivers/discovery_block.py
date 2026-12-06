@@ -36,7 +36,8 @@ reported and not read either. With no ``platform_version`` (the catalog, which
 judges with the newest parser) every block is read.
 
 Which release a block's ``requires:`` should name is ``discovery_release``'s
-(the catalog writes it; this reader honors it).
+(the driver file writes it where the block needs more than the driver's floor,
+and the catalog's index for every block; this reader honors it).
 
 Standard library, the contract's own ``spec``, the transport rule
 (``transport_choice``) and the version rule (``utils/version_rule.py``) only:

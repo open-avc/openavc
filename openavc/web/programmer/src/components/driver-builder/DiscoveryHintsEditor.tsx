@@ -172,9 +172,9 @@ export function DiscoveryHintsEditor({
 
   return (
     <div>
-      {/* Read-only — stamped by the catalog build (scripts/build_index.py)
-          when a fingerprint needs a newer discovery parser; older platforms
-          skip the block cleanly. No authoring control on purpose. */}
+      {/* Read-only: written by the driver's author (or the catalog build, in
+          its index) when a fingerprint needs a newer discovery reader than
+          the driver's floor; older platforms skip the block. */}
       {cfg.requires && (
         <div
           style={{
@@ -183,8 +183,8 @@ export function DiscoveryHintsEditor({
             marginBottom: "var(--space-md)",
           }}
         >
-          Requires platform {cfg.requires}, stamped by the driver catalog,
-          not hand-edited.
+          Discovery requires platform {cfg.requires}. An older OpenAVC runs
+          this driver without its discovery hints.
         </div>
       )}
       <FingerprintsSection cfg={cfg} update={update} />

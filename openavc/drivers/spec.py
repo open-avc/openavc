@@ -1050,11 +1050,13 @@ def is_multicast_group(value: str) -> bool:
 #               this part of a `discovery:` block: on the block itself, the
 #               release that first read it, and on each key a later release
 #               added. A key without one is read wherever the block is. It
-#               does NOT raise min_platform_version: the discovery reader
-#               (discovery_block.discovery_requires) turns it into the
-#               `requires:` the catalog writes the block with, so an older
-#               platform skips the block rather than misreading or refusing
-#               it. Rendered into the published description.
+#               does NOT raise min_platform_version: discovery_release turns
+#               it into the `requires:` the block is written with (in the
+#               driver file where the block needs more than the driver's
+#               floor, discovery_stamp_errors, and in the catalog's index for
+#               every block), so an older platform skips the block rather
+#               than misreading or refusing it. Rendered into the published
+#               description.
 #   discovery_since_forms  per-form releases for a discovery value a later
 #               release reads differently from the same key: a tuple of
 #               {form, says, version}. `form` names the test that recognizes
@@ -3585,7 +3587,7 @@ DEFS = {
             'requires': {
                 'type': 'string',
                 'pattern': '^[0-9]+(\\.[0-9]+)*([-+].*)?$',
-                'doc': 'Minimum platform version whose discovery parser understands this block. Normally stamped by the driver catalog when the block uses a key a newer platform added; platforms older than this skip the block cleanly. Rarely hand-authored.',
+                'doc': 'The platform version whose discovery reader understands this block: an older platform skips the block and still runs the driver. Write it when the block uses a key added after the driver\'s min_platform_version (each key\'s description names its release). The driver catalog refuses such a block without it, and a YAML driver that writes it with a min_platform_version older than the release that first reads the key, which an older platform refuses.',
                 'discovery_since': '0.23.0',
             },
             'mdns': {

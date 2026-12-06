@@ -1258,11 +1258,14 @@ export interface DriverDiscoveryPython {
  */
 export interface DriverDiscoveryConfig {
   /**
-   * Minimum platform version whose discovery parser understands this block.
-   * Normally stamped by the driver catalog when the block uses a key a newer
-   * platform added; platforms older than this skip the block cleanly. Rarely
-   * hand-authored. Discovery reads it from platform 0.23.0; it does not raise
-   * min_platform_version.
+   * The platform version whose discovery reader understands this block: an
+   * older platform skips the block and still runs the driver. Write it when
+   * the block uses a key added after the driver's min_platform_version (each
+   * key's description names its release). The driver catalog refuses such a
+   * block without it, and a YAML driver that writes it with a
+   * min_platform_version older than the release that first reads the key,
+   * which an older platform refuses. Discovery reads it from platform 0.23.0;
+   * it does not raise min_platform_version.
    */
   requires?: string;
   mdns?: string | DriverDiscoveryMdnsFingerprint | (string | DriverDiscoveryMdnsFingerprint)[];

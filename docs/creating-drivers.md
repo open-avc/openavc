@@ -2138,10 +2138,28 @@ OpenAVC release: an `ssdp` entry's `model`, `manufacturer` and `friendly_name`
 from 0.23.0, `cert_subject` from 0.24.0, a probe's `then:` step from 0.32.0, an
 `oui` entry written as a 7- or 9-digit block from 0.36.0, and `reply_port` from
 0.37.2. The published schema's description of each key names its release.
-None of them raises the driver's `min_platform_version`. The driver catalog
-writes the block with `requires:` set to the newest such release it uses, so an
-older OpenAVC that scans with the catalog skips that driver's hints instead of
-misreading them.
+None of them raises the driver's `min_platform_version`. When the block uses
+one newer than the driver's `min_platform_version`, write `requires:` in the
+block, set to the newest such release:
+
+```yaml
+min_platform_version: "0.25.0"
+discovery:
+  requires: "0.32.0"            # the then: step below is read from 0.32.0
+  tcp_probe:
+    port: 5000
+    send_ascii: "ID?\r"
+    expect: "ACME"
+    then:
+      send_ascii: "BIG?\r"
+      expect_silence: true
+```
+
+An older OpenAVC then installs and runs the driver and skips its discovery
+hints, so a scan on it does not suggest the device; add it by hand there. The
+driver catalog refuses a block that needs `requires:` and does not have it, and
+a YAML driver that writes `requires:` with a `min_platform_version` below
+0.23.0, since an older release refuses the key.
 
 **Identifying a device by what it does NOT answer.** Some product families are
 nested: the smaller model's command set is a strict subset of the bigger one's.

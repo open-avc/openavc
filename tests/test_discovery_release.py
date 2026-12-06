@@ -14,7 +14,12 @@ from typing import Any
 import pytest
 
 from openavc.drivers import spec
-from openavc.drivers.discovery_release import FORMS, discovery_releases, discovery_requires
+from openavc.drivers.discovery_release import (
+    FORMS,
+    discovery_releases,
+    discovery_requires,
+    discovery_stamp_errors,
+)
 from openavc.drivers.spec import platform_requirements
 
 # What the first reader of the block (0.11.0) read, read off that release's
@@ -223,3 +228,125 @@ def test_every_form_the_contract_names_has_its_test() -> None:
     ]
     assert forms
     assert [form for form in forms if form not in FORMS] == []
+
+
+# --- the stamp a published driver file carries ---------------------------------
+#
+# A release from 0.23.0 skips a block whose ``requires:`` names a newer one, but
+# only the copy that carries it: the installed file is the driver file itself,
+# so a block newer than the driver's floor is stamped there. A YAML loader
+# before 0.23.0 refuses the whole driver over the key, so a YAML file that
+# carries one declares at least 0.23.0; a Python driver's hints are skipped there.
+
+_THEN = {"tcp_probe": {"port": 23, "send_ascii": "ID?", "expect": "ACME",
+                       "then": {"send_ascii": "BIG?", "expect_silence": True}}}
+
+
+def _driver(discovery: Any, floor: Any = "0.25.0") -> dict[str, Any]:
+    driver: dict[str, Any] = {"id": "acme_widget", "discovery": discovery}
+    if floor is not ...:
+        driver["min_platform_version"] = floor
+    return driver
+
+
+def test_a_block_newer_than_the_floor_is_stamped_in_the_file() -> None:
+    assert discovery_stamp_errors(_driver(_THEN)) == [
+        'discovery uses discovery.tcp_probe.then, which needs platform 0.32.0, but '
+        'min_platform_version is "0.25.0". Add requires: "0.32.0" to the discovery '
+        "block, so a release before 0.32.0 still installs the driver and skips only "
+        'its discovery hints, or raise min_platform_version to "0.32.0".'
+    ]
+
+
+@pytest.mark.parametrize("tier", ["yaml", "python"])
+@pytest.mark.parametrize("stamp", ["0.32.0", "0.40.0", "0.32"])
+def test_a_stamp_at_or_past_the_block_s_release_is_enough(stamp: str, tier: str) -> None:
+    assert discovery_stamp_errors(_driver({"requires": stamp, **_THEN}), tier) == []
+
+
+def test_a_stamp_older_than_the_block_s_release_is_raised() -> None:
+    assert discovery_stamp_errors(_driver({"requires": "0.30.0", **_THEN})) == [
+        'discovery.requires is "0.30.0", but the block uses discovery.tcp_probe.then, '
+        'which needs platform 0.32.0. Raise it to "0.32.0".'
+    ]
+
+
+def test_a_release_candidate_stamp_is_older_than_its_release() -> None:
+    assert discovery_stamp_errors(_driver({"requires": "0.32.0-rc1", **_THEN})) == [
+        'discovery.requires is "0.32.0-rc1", but the block uses discovery.tcp_probe.then, '
+        'which needs platform 0.32.0. Raise it to "0.32.0".'
+    ]
+
+
+@pytest.mark.parametrize("floor", ["0.32.0", "0.40.0"])
+def test_a_floor_that_reads_the_block_needs_no_stamp(floor: str) -> None:
+    assert discovery_stamp_errors(_driver(_THEN, floor)) == []
+
+
+def test_a_release_candidate_floor_is_older_than_its_release() -> None:
+    assert len(discovery_stamp_errors(_driver(_THEN, "0.32.0-rc1"))) == 1
+
+
+def test_a_block_every_release_it_reaches_reads_needs_no_stamp() -> None:
+    """Read from 0.15.0, before any release read ``requires:``: there is no
+    stamp to write, and none is asked for."""
+    tls = {"tcp_probe": {"port": 443, "tls": True}}
+    assert discovery_stamp_errors(_driver(tls, "0.6.0")) == []
+    assert discovery_stamp_errors(_driver({"oui": ["00:11:22"]}, ...)) == []
+
+
+def test_a_block_with_no_floor_is_offered_to_every_release() -> None:
+    assert discovery_stamp_errors(_driver(_THEN, ...), "python") == [
+        "discovery uses discovery.tcp_probe.then, which needs platform 0.32.0, but "
+        'min_platform_version is not declared. Add requires: "0.32.0" to the discovery '
+        "block, so a release before 0.32.0 still installs the driver and skips only "
+        'its discovery hints, or raise min_platform_version to "0.32.0".'
+    ]
+
+
+def test_each_part_at_the_block_s_release_is_named() -> None:
+    block = {"oui": ["00:11:22", "18:66:96:1", "70-B3-D5-75-D"], "tcp_probe": {"port": 23, "then": {}}}
+    assert discovery_stamp_errors(_driver(block))[0].startswith(
+        "discovery uses discovery.oui[1] and discovery.oui[2], which need platform 0.36.0,"
+    )
+
+
+@pytest.mark.parametrize("floor", ["0.22.0", "0.22.9", "0.23.0-rc1"])
+def test_a_yaml_file_that_carries_a_stamp_declares_the_release_that_reads_it(floor: str) -> None:
+    assert discovery_stamp_errors(_driver({"requires": "0.32.0", **_THEN}, floor)) == [
+        f'discovery.requires is read from platform 0.23.0, and a release before it '
+        f'refuses the whole driver over it, but min_platform_version is "{floor}". '
+        f'Raise min_platform_version to "0.23.0".'
+    ]
+
+
+def test_a_yaml_file_that_carries_a_stamp_declares_a_floor() -> None:
+    assert discovery_stamp_errors(_driver({"requires": "0.23.0", "mdns": "_acme._tcp"}, ...)) == [
+        "discovery.requires is read from platform 0.23.0, and a release before it "
+        "refuses the whole driver over it, but min_platform_version is not declared. "
+        'Add min_platform_version: "0.23.0".'
+    ]
+
+
+def test_a_python_driver_s_stamp_asks_no_floor() -> None:
+    """A release before 0.23.0 skips a Python driver's hints over the key and
+    still runs the driver."""
+    assert discovery_stamp_errors(_driver({"requires": "0.32.0", **_THEN}, "0.20.0"), "python") == []
+
+
+@pytest.mark.parametrize("driver", [
+    "acme",
+    {"id": "acme_widget"},
+    _driver(None),
+    _driver([_THEN]),
+    # A floor or a stamp that is no version is its own check's to refuse.
+    _driver(_THEN, "latest"),
+    _driver({"requires": "latest", **_THEN}),
+    _driver({"requires": 32, **_THEN}),
+])
+def test_what_is_not_a_block_or_a_version_is_left_to_its_own_check(driver: Any) -> None:
+    assert discovery_stamp_errors(driver) == []
+
+
+def test_a_stamp_written_with_no_value_is_no_stamp() -> None:
+    assert len(discovery_stamp_errors(_driver({"requires": None, **_THEN}))) == 1
