@@ -88,9 +88,7 @@ def test_the_menu_bar_reads_the_address_and_problem_the_server_records(data_dir,
 
     status_folder.write_server_address()
 
-    assert menubar_mod._get_server_config() == {
-        "http_port": 8090, "tls_enabled": True, "tls_port": 8444,
-    }
+    assert menubar_mod._server_address() == {"scheme": "https", "port": 8444}
     assert menubar_mod._get_listen_problem() == (
         "Not accepting connections from the network: the Ethernet adapter isn't connected."
     )
@@ -117,7 +115,78 @@ def test_the_tray_reads_the_address_the_server_records(data_dir, monkeypatch):
     written = json.loads((data_dir / "status" / "server.json").read_text(encoding="utf-8"))
     ports = {"http_port": 8090, "tls_enabled": True, "tls_port": 8444}
     assert {k: written[k] for k in ports} == ports
-    assert tray_mod._get_server_config() == ports
+    assert tray_mod._server_address() == {"scheme": "https", "port": 8444}
+
+
+# The listeners as started (config.py's mirror: HTTP port, HTTPS on, the HTTP
+# port's redirect beside it), then where this computer opens the server and
+# where another device does.
+WHERE_TO_OPEN = [
+    pytest.param(False, True, ("http", 8090), ("http", 8090), id="http"),
+    pytest.param(True, True, ("https", 8444), ("http", 8090), id="https-beside-http"),
+    pytest.param(True, False, ("https", 8444), ("https", 8444), id="https-alone"),
+]
+
+
+@pytest.mark.parametrize("tls, redirect, here, elsewhere", WHERE_TO_OPEN)
+def test_the_record_says_where_to_open_the_server_here_and_from_another_device(
+    data_dir, monkeypatch, tls, redirect, here, elsewhere,
+):
+    """The apps beside the server read where to open it, never work it out:
+    the server's own answer (listen.Running) is written with the ports."""
+    monkeypatch.setattr(config, "HTTP_PORT", 8090)
+    monkeypatch.setattr(config, "TLS_ENABLED", tls)
+    monkeypatch.setattr(config, "TLS_PORT", 8444)
+    monkeypatch.setattr(config, "TLS_REDIRECT_HTTP", redirect)
+
+    status_folder.write_server_address()
+
+    written = json.loads((data_dir / "status" / "server.json").read_text(encoding="utf-8"))
+    assert written["this_computer"] == {"scheme": here[0], "port": here[1]}
+    assert written["other_devices"] == {"scheme": elsewhere[0], "port": elsewhere[1]}
+    for app in (tray_mod, menubar_mod):
+        assert app._server_address() == written["this_computer"]
+
+
+READERS_OF_THE_ADDRESS = [pytest.param(tray_mod, id="tray"), pytest.param(menubar_mod, id="menubar")]
+
+
+@pytest.mark.parametrize("app", READERS_OF_THE_ADDRESS)
+def test_an_app_s_own_environment_does_not_move_the_recorded_address(data_dir, monkeypatch, app):
+    """The server records the ports it bound, a variable that set one
+    included; the app runs as the signed-in user, whose environment is not
+    the service's."""
+    monkeypatch.setattr(config, "HTTP_PORT", 8090)
+    status_folder.write_server_address()
+    monkeypatch.setenv("OPENAVC_PORT", "8181")
+    monkeypatch.setenv("OPENAVC_TLS_ENABLED", "true")
+    monkeypatch.setenv("OPENAVC_TLS_PORT", "8553")
+
+    assert app._server_address() == {"scheme": "http", "port": 8090}
+
+
+@pytest.mark.parametrize("app", READERS_OF_THE_ADDRESS)
+def test_before_the_server_has_ever_started_an_app_opens_where_a_new_server_listens(data_dir, app):
+    """No record yet: the address a server with nothing saved listens on."""
+    from openavc.system_config import DEFAULTS
+
+    assert app._server_address() == {
+        "scheme": "https" if DEFAULTS["tls"]["enabled"] else "http",
+        "port": DEFAULTS["tls"]["port"] if DEFAULTS["tls"]["enabled"] else DEFAULTS["network"]["http_port"],
+    }
+
+
+@pytest.mark.parametrize("content", [
+    "{not json", "[8090]", '{"this_computer": {"scheme": "https", "port": "eighty"}}',
+    '{"this_computer": {"scheme": "gopher", "port": 8090}}', '{"this_computer": null}',
+    # Written by a server from before the record said where to open it.
+    '{"http_port": 8090, "tls_enabled": false, "tls_port": 8443}',
+])
+@pytest.mark.parametrize("app", READERS_OF_THE_ADDRESS)
+def test_a_record_an_app_cannot_read_opens_where_a_new_server_listens(data_dir, app, content):
+    (data_dir / "status").mkdir()
+    (data_dir / "status" / "server.json").write_text(content, encoding="utf-8")
+    assert app._server_address() == status_reader.NEW_SERVER_ADDRESS
 
 
 def _run_state(data_dir) -> dict:
@@ -224,7 +293,7 @@ def test_the_folder_every_account_can_read_carries_only_these(data_dir, monkeypa
         "run-state.json", "server.json", "startup-error.json",
     ]
     assert set(json.loads((status / "server.json").read_text(encoding="utf-8"))) == {
-        "http_port", "tls_enabled", "tls_port", "listen",
+        "http_port", "tls_enabled", "tls_port", "listen", "this_computer", "other_devices",
     }
     assert set(json.loads((status / "run-state.json").read_text(encoding="utf-8"))) == {
         "phase", "version", "pid", "timestamp",

@@ -80,14 +80,12 @@ def test_poll_status_clears_update_available_when_server_down(monkeypatch):
     assert "Update available" not in tray._build_tooltip()
 
 
-DEFAULTS = {"http_port": tray_mod.DEFAULT_PORT, "tls_enabled": False, "tls_port": 8443}
+NEW_SERVER = {"scheme": "http", "port": 8080}
 
 
 @pytest.fixture
 def status_dir(monkeypatch, tmp_path):
     """A data folder like the installer leaves it, with the tray pointed at it."""
-    for name in ("OPENAVC_PORT", "OPENAVC_TLS_ENABLED", "OPENAVC_TLS_PORT"):
-        monkeypatch.delenv(name, raising=False)
     data_dir = tmp_path / "OpenAVC"
     status = data_dir / "status"
     status.mkdir(parents=True)
@@ -99,7 +97,15 @@ def status_dir(monkeypatch, tmp_path):
     return status
 
 
-def test_server_config_comes_from_the_status_folder_not_system_json(status_dir):
+def _recorded(status_dir, scheme, port):
+    """server.json as a server listening there wrote it."""
+    (status_dir / "server.json").write_text(json.dumps({
+        "http_port": port, "tls_enabled": scheme == "https", "tls_port": port,
+        "this_computer": {"scheme": scheme, "port": port},
+    }), encoding="utf-8")
+
+
+def test_the_address_comes_from_the_status_folder_not_system_json(status_dir):
     """The tray cannot read system.json on an installed system, so it must not try.
 
     A system.json beside it naming another port is ignored: the address the
@@ -108,51 +114,32 @@ def test_server_config_comes_from_the_status_folder_not_system_json(status_dir):
     (status_dir.parent / "system.json").write_text(
         json.dumps({"network": {"http_port": 9999}}), encoding="utf-8",
     )
-    (status_dir / "server.json").write_text(
-        json.dumps({"http_port": 8090, "tls_enabled": True, "tls_port": 8444}),
-        encoding="utf-8",
-    )
+    _recorded(status_dir, "https", 8444)
 
-    config = tray_mod._get_server_config()
+    address = tray_mod._server_address()
 
-    assert config == {"http_port": 8090, "tls_enabled": True, "tls_port": 8444}
-    assert tray_mod._base_url(config) == "https://localhost:8444"
+    assert address == {"scheme": "https", "port": 8444}
+    assert tray_mod._base_url(address) == "https://localhost:8444"
 
 
-def test_server_config_defaults_before_the_server_has_ever_started(status_dir):
-    assert tray_mod._get_server_config() == DEFAULTS
+def test_the_address_before_the_server_has_ever_started(status_dir):
+    assert tray_mod._server_address() == NEW_SERVER
 
 
-@pytest.mark.parametrize("content", ["{not json", "[8090]", '{"http_port": "eighty"}'])
-def test_server_config_defaults_on_a_malformed_file(status_dir, content):
-    (status_dir / "server.json").write_text(content, encoding="utf-8")
-    assert tray_mod._get_server_config() == DEFAULTS
-
-
-def test_server_config_falls_back_when_the_status_folder_refuses_a_stat(status_dir, monkeypatch):
-    """If status is ever refused to the signed-in user, even a stat fails.
-
-    The tray must start on the defaults, not fail.
-    """
-    original_exists = Path.exists
+def test_the_address_when_the_status_folder_refuses_a_read(status_dir, monkeypatch):
+    """If status is ever refused to the signed-in user, the tray must start
+    on a new server's address, not fail."""
+    _recorded(status_dir, "http", 8090)
+    original_read = Path.read_text
 
     def refused(self, *args, **kwargs):
         if self.name == "server.json":
             raise PermissionError(13, "Access is denied", str(self))
-        return original_exists(self, *args, **kwargs)
+        return original_read(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "exists", refused)
+    monkeypatch.setattr(Path, "read_text", refused)
 
-    assert tray_mod._get_server_config() == DEFAULTS
-
-
-def test_an_environment_override_still_wins_over_the_recorded_port(status_dir, monkeypatch):
-    (status_dir / "server.json").write_text(
-        json.dumps({"http_port": 8090, "tls_enabled": False, "tls_port": 8443}),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("OPENAVC_PORT", "8181")
-    assert tray_mod._get_server_config()["http_port"] == 8181
+    assert tray_mod._server_address() == NEW_SERVER
 
 
 class _InlineThread:
@@ -199,6 +186,7 @@ def _record(status_dir, **listen):
     (status_dir / "server.json").write_text(json.dumps({
         "http_port": 8080, "tls_enabled": False, "tls_port": 8443,
         "listen": {"mode": "adapter", "addresses": ["127.0.0.1"], **listen},
+        "this_computer": NEW_SERVER,
     }), encoding="utf-8")
 
 
@@ -254,12 +242,9 @@ def test_a_port_changed_in_settings_reaches_the_tray_with_the_restart(status_dir
     """The server records its ports at every start; the tray reads them at
     every poll, so it follows without being restarted itself."""
     asked = []
-    monkeypatch.setattr(tray_mod, "_api_get", lambda path, cfg, **k: asked.append(cfg["http_port"]))
+    monkeypatch.setattr(tray_mod, "_api_get", lambda path, address, **k: asked.append(address["port"]))
     tray = OpenAVCTray()
-    (status_dir / "server.json").write_text(
-        json.dumps({"http_port": 8090, "tls_enabled": False, "tls_port": 8443}),
-        encoding="utf-8",
-    )
+    _recorded(status_dir, "http", 8090)
 
     _run_one_poll(tray, monkeypatch)
 
@@ -328,7 +313,7 @@ def test_a_declined_windows_prompt_says_the_password_was_not_reset(monkeypatch):
 @pytest.mark.parametrize("page", ["programmer", "panel"])
 def test_open_uses_the_recorded_port(monkeypatch, page):
     opened = []
-    monkeypatch.setattr(tray_mod, "_get_server_config", lambda: {"http_port": 9090, "tls_enabled": False})
+    monkeypatch.setattr(tray_mod, "_server_address", lambda: {"scheme": "http", "port": 9090})
     monkeypatch.setattr(tray_mod.webbrowser, "open", lambda url: opened.append(url))
 
     assert tray_mod._open_page(page) == 0

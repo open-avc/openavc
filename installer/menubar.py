@@ -29,23 +29,18 @@ system LaunchDaemon (root).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
-import ssl
 import threading
 import time
 import webbrowser
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 import rumps
 
 import status_reader
 from status_reader import FAILED, READY, STARTING, STOPPED, STOPPING
 
-DEFAULT_PORT = 8080
 POLL_INTERVAL = 5  # seconds
 SERVICE_LABEL = "com.openavc.server"
 DATA_DIR = Path("/Library/Application Support/OpenAVC")
@@ -81,60 +76,16 @@ UNINSTALL_SCRIPT = "/Applications/OpenAVC.app/Contents/Resources/macos-uninstall
 FIRST_RUN_MARKER = Path.home() / "Library" / "Application Support" / "OpenAVC" / ".ide-autoopened"
 
 
-def _get_server_config() -> dict:
-    """Read the ports the server listens on, as it recorded them at its last start.
-
-    Mirrors installer/tray.py: env overrides win, then server.json, then
-    defaults. The menu bar must keep running before the server has ever
-    started, or if the file is malformed.
-    """
-    result = {"http_port": DEFAULT_PORT, "tls_enabled": False, "tls_port": 8443}
-
-    port_env = os.environ.get("OPENAVC_PORT")
-    if port_env:
-        try:
-            result["http_port"] = int(port_env)
-        except ValueError:
-            pass
-    tls_env = os.environ.get("OPENAVC_TLS_ENABLED", "").lower()
-    if tls_env in ("true", "1", "yes"):
-        result["tls_enabled"] = True
-    elif tls_env in ("false", "0", "no"):
-        result["tls_enabled"] = False
-    tls_port_env = os.environ.get("OPENAVC_TLS_PORT")
-    if tls_port_env:
-        try:
-            result["tls_port"] = int(tls_port_env)
-        except ValueError:
-            pass
-
-    try:
-        if SERVER_ADDRESS_FILE.exists():
-            data = json.loads(SERVER_ADDRESS_FILE.read_text(encoding="utf-8"))
-            if "OPENAVC_PORT" not in os.environ:
-                result["http_port"] = int(data.get("http_port", DEFAULT_PORT))
-            if "OPENAVC_TLS_ENABLED" not in os.environ:
-                result["tls_enabled"] = bool(data.get("tls_enabled", False))
-            if "OPENAVC_TLS_PORT" not in os.environ:
-                result["tls_port"] = int(data.get("tls_port", 8443))
-    except (json.JSONDecodeError, OSError, ValueError, TypeError, AttributeError):
-        pass
-
-    return result
+def _server_address() -> dict:
+    """Where to open the server on this computer, as it recorded it at its
+    last start (status_reader.server_address)."""
+    return status_reader.server_address(SERVER_ADDRESS_FILE)
 
 
 def _get_listen_problem() -> str:
-    """The server's own sentence when it is not accepting connections from the
-    network it was given (the chosen adapter is unplugged or has no address),
-    or "". Recorded at every start, so it changes when the server restarts on
-    the adapter coming back.
-    """
-    try:
-        data = json.loads(SERVER_ADDRESS_FILE.read_text(encoding="utf-8"))
-        problem = data.get("listen", {}).get("problem")
-    except (json.JSONDecodeError, OSError, AttributeError, TypeError, ValueError):
-        return ""
-    return problem if isinstance(problem, str) else ""
+    """The server's own sentence when the network it was given cannot connect,
+    or "" (status_reader.listen_problem)."""
+    return status_reader.listen_problem(SERVER_ADDRESS_FILE)
 
 
 def _run_state() -> dict:
@@ -167,30 +118,8 @@ def _alert_failure_once(notice, run: dict) -> None:
         )
 
 
-def _base_url(cfg: dict) -> str:
-    if cfg.get("tls_enabled"):
-        return f"https://localhost:{cfg['tls_port']}"
-    return f"http://localhost:{cfg['http_port']}"
-
-
-def _api_get(path: str, cfg: dict, timeout: float = 3.0) -> dict | None:
-    """GET the local OpenAVC API. Returns parsed JSON or None.
-
-    On TLS installs, hits the loopback TLS port with verification disabled
-    (self-signed cert — same trust model as OpenAVC's other local callers).
-    """
-    if cfg.get("tls_enabled"):
-        url = f"https://127.0.0.1:{cfg['tls_port']}{path}"
-        ctx = ssl._create_unverified_context()
-    else:
-        url = f"http://127.0.0.1:{cfg['http_port']}{path}"
-        ctx = None
-    try:
-        req = Request(url, headers={"Accept": "application/json"})
-        with urlopen(req, timeout=timeout, context=ctx) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except (URLError, OSError, json.JSONDecodeError, TimeoutError):
-        return None
+_base_url = status_reader.base_url
+_api_get = status_reader.api_get
 
 
 def _service_command(action: str) -> None:
@@ -227,8 +156,8 @@ class OpenAVCMenuBar(rumps.App):
         # OpenAVC reads as "quit OpenAVC" to everyone who has not read the
         # plists. Naming it for what it does is the whole fix.
         super().__init__("OpenAVC", quit_button="Quit Menu Bar App")
-        self._cfg = _get_server_config()
-        self._base = _base_url(self._cfg)
+        self._address = _server_address()
+        self._base = _base_url(self._address)
         self._status_item = rumps.MenuItem("Starting...")
         self._status_item.set_callback(None)  # non-clickable status line
         self._failure_notice = status_reader.FailureNotice()
@@ -264,7 +193,7 @@ class OpenAVCMenuBar(rumps.App):
         uvicorn binds, even mid-boot) so the browser lands on the startup splash
         without waiting for full engine init."""
         for _ in range(120):  # up to ~2 min for the daemon to start
-            if _api_get("/api/startup-status", self._cfg, timeout=1) is not None:
+            if _api_get("/api/startup-status", self._address, timeout=1) is not None:
                 break
             time.sleep(1)
         webbrowser.open(f"{self._base}/programmer")
@@ -277,9 +206,9 @@ class OpenAVCMenuBar(rumps.App):
     def _poll(self, _timer) -> None:
         # Read where the server listens at every poll, not once: a port
         # changed in Settings is recorded when the restart applies it.
-        self._cfg = _get_server_config()
-        self._base = _base_url(self._cfg)
-        health = _api_get("/api/health", self._cfg)
+        self._address = _server_address()
+        self._base = _base_url(self._address)
+        health = _api_get("/api/health", self._address)
         if health and health.get("status") == "healthy":
             version = health.get("version", "")
             self.title = "OpenAVC"
@@ -306,7 +235,7 @@ class OpenAVCMenuBar(rumps.App):
         webbrowser.open(f"{self._base}/panel")
 
     def _check_updates(self, _) -> None:
-        _api_get("/api/system/updates/check", self._cfg, timeout=15)
+        _api_get("/api/system/updates/check", self._address, timeout=15)
         # '#updates', not '#/updates': the IDE matches the bare view id after
         # the '#', and anything else opens the Dashboard (as in tray.py).
         webbrowser.open(f"{self._base}/programmer#updates")

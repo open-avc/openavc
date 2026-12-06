@@ -9,9 +9,11 @@ of the data folder belongs to the service and administrators
 file here is written readable by everyone (STATUS_FILE_MODE). Nothing secret
 may be written here.
 installer/tray.py and installer/menubar.py are standalone scripts that name
-the same folder and files and read all three, the phase through their shared
-installer/status_reader.py, which names the phases; tests/test_status_folder.py
-holds the two ends together. The container's health check reads where the
+the same folder and files and read all three through their shared
+installer/status_reader.py, which names the phases; the Raspberry Pi image's
+screen launcher and console banner (installer/host-files/pi/) read where to
+open the server from server.json; tests/test_status_folder.py holds the ends
+together. The container's health check reads where the
 server listens through ``read_server_address`` (openavc/health_probe.py).
 
 Four files: where the server listens (server.json, at every start once bound),
@@ -138,15 +140,19 @@ def take_start_retry() -> dict | None:
 
 
 def write_server_address() -> None:
-    """Record where this server listens, for the tray app and the menu bar.
+    """Record where this server listens, for the apps and scripts beside it.
 
     The tray cannot read system.json, and it cannot ask the server without
     already knowing the port. These are the values the server binds,
     environment overrides included, rewritten at every start once the
     sockets are bound, so a port or a listen choice changed in Settings
-    reaches the tray with the restart that applies it (``listen.running``).
+    reaches the tray with the restart that applies it (``listen.running``),
+    and again when the HTTP port beside HTTPS turns out not to bind.
     ``listen`` carries the addresses listened on and, when the chosen adapter
-    is missing, the sentence that says so.
+    is missing, the sentence that says so. ``this_computer`` is where to open
+    the server on this computer (the tray, the menu bar, the Raspberry Pi
+    image's screen) and ``other_devices`` where another device opens it (the
+    Pi's console), each a scheme and a port, so no reader works them out.
     """
     from openavc import listen
     from openavc.utils.fileio import atomic_write_text
@@ -165,6 +171,8 @@ def write_server_address() -> None:
                 "addresses": list(plan.hosts),
                 "problem": plan.problem.message if plan.problem else None,
             },
+            "this_computer": {"scheme": serving.scheme, "port": serving.port},
+            "other_devices": dict(zip(("scheme", "port"), serving.plain_endpoint())),
         }), mode=STATUS_FILE_MODE)
     except OSError:
         pass

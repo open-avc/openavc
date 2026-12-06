@@ -872,6 +872,7 @@ async def _run_tls(sockets: list) -> None:
         "old http:// links will not auto-redirect.",
     ):
         listen.note_http_port_refused()  # no http:// address answers
+        status_folder.write_server_address()
     if _port80_redirect_beside_https():
         _start_port80_redirect(tasks, config.TLS_PORT, "https")
 

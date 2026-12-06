@@ -20,7 +20,6 @@ Uses infi.systray (BSD license) for Windows system tray integration.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -28,8 +27,6 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
 import status_reader
 from status_reader import FAILED, READY, STARTING, STOPPED, STOPPING
@@ -50,7 +47,6 @@ else:
     NSSM_PATH = 'nssm.exe'
 
 SERVICE_NAME = 'OpenAVC'
-DEFAULT_PORT = 8080
 POLL_INTERVAL = 5  # seconds
 DATA_DIR = Path(os.environ.get('PROGRAMDATA', 'C:\\ProgramData')) / 'OpenAVC'
 # The installer restricts the data folder to the service and administrators,
@@ -81,68 +77,16 @@ OPEN_PAGES = {'programmer': '/programmer', 'panel': '/panel'}
 TRAY_MUTEX = 'Local\\OpenAVCTray'
 
 
-def _get_server_config() -> dict:
-    """Read the ports the server listens on, as it recorded them at its last start.
-
-    Returns: {"http_port", "tls_enabled", "tls_port"}.
-    Falls back to defaults on any read/parse failure — the tray must keep
-    running before the server has ever started, or if the file is malformed.
-    """
-    result = {
-        "http_port": DEFAULT_PORT,
-        "tls_enabled": False,
-        "tls_port": 8443,
-    }
-
-    # Env-var overrides (mirror openavc/system_config.py ENV_OVERRIDES)
-    port_env = os.environ.get('OPENAVC_PORT')
-    if port_env:
-        try:
-            result["http_port"] = int(port_env)
-        except ValueError:
-            pass
-    tls_env = os.environ.get('OPENAVC_TLS_ENABLED', '').lower()
-    if tls_env in ('true', '1', 'yes'):
-        result["tls_enabled"] = True
-    elif tls_env in ('false', '0', 'no'):
-        result["tls_enabled"] = False
-    tls_port_env = os.environ.get('OPENAVC_TLS_PORT')
-    if tls_port_env:
-        try:
-            result["tls_port"] = int(tls_port_env)
-        except ValueError:
-            pass
-
-    # The existence check is inside the try too: if status\ is ever refused to
-    # the signed-in user, even a stat fails, and that must leave the tray on the
-    # defaults rather than stop it starting.
-    try:
-        if SERVER_ADDRESS_FILE.exists():
-            data = json.loads(SERVER_ADDRESS_FILE.read_text(encoding='utf-8'))
-            if 'OPENAVC_PORT' not in os.environ:
-                result["http_port"] = int(data.get('http_port', DEFAULT_PORT))
-            if 'OPENAVC_TLS_ENABLED' not in os.environ:
-                result["tls_enabled"] = bool(data.get('tls_enabled', False))
-            if 'OPENAVC_TLS_PORT' not in os.environ:
-                result["tls_port"] = int(data.get('tls_port', 8443))
-    except (json.JSONDecodeError, OSError, ValueError, TypeError, AttributeError):
-        pass
-
-    return result
+def _server_address() -> dict:
+    """Where to open the server on this computer, as it recorded it at its
+    last start (status_reader.server_address)."""
+    return status_reader.server_address(SERVER_ADDRESS_FILE)
 
 
 def _get_listen_problem() -> str:
-    """The server's own sentence when it is not accepting connections from the
-    network it was given (the chosen adapter is unplugged or has no address),
-    or ''. Recorded with the ports at every start, so it changes when the
-    server restarts on the adapter coming back.
-    """
-    try:
-        data = json.loads(SERVER_ADDRESS_FILE.read_text(encoding='utf-8'))
-        problem = data.get('listen', {}).get('problem')
-    except (json.JSONDecodeError, OSError, AttributeError, TypeError, ValueError):
-        return ''
-    return problem if isinstance(problem, str) else ''
+    """The server's own sentence when the network it was given cannot connect,
+    or '' (status_reader.listen_problem)."""
+    return status_reader.listen_problem(SERVER_ADDRESS_FILE)
 
 
 def _run_state() -> dict:
@@ -157,46 +101,8 @@ def _fit_tooltip(text: str) -> str:
     return text[:TOOLTIP_LIMIT - 3].rstrip() + '...'
 
 
-def _get_port() -> int:
-    """Back-compat shim: HTTP port only."""
-    return _get_server_config()["http_port"]
-
-
-def _base_url(server_cfg: dict) -> str:
-    """Browser-facing base URL (scheme + host + port).
-
-    When TLS is on, points at https://localhost:<tls_port>. The browser will
-    show a one-time security warning until the CA cert is installed.
-    """
-    if server_cfg.get("tls_enabled"):
-        return f"https://localhost:{server_cfg['tls_port']}"
-    return f"http://localhost:{server_cfg['http_port']}"
-
-
-def _api_get(path: str, server_cfg: dict, timeout: float = 3.0) -> dict | None:
-    """Make a GET request to the local OpenAVC API. Returns parsed JSON or None.
-
-    On TLS-enabled installs, hits the TLS port directly with cert verification
-    disabled (loopback self-signed cert — same trust model as the rest of
-    OpenAVC's internal callers).
-    """
-    if server_cfg.get("tls_enabled"):
-        url = f"https://127.0.0.1:{server_cfg['tls_port']}{path}"
-        try:
-            import ssl
-            ctx = ssl._create_unverified_context()
-            req = Request(url, headers={'Accept': 'application/json'})
-            with urlopen(req, timeout=timeout, context=ctx) as resp:
-                return json.loads(resp.read().decode('utf-8'))
-        except (URLError, OSError, json.JSONDecodeError, TimeoutError):
-            return None
-    url = f"http://127.0.0.1:{server_cfg['http_port']}{path}"
-    try:
-        req = Request(url, headers={'Accept': 'application/json'})
-        with urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode('utf-8'))
-    except (URLError, OSError, json.JSONDecodeError, TimeoutError):
-        return None
+_base_url = status_reader.base_url
+_api_get = status_reader.api_get
 
 
 def _service_command(command: str) -> bool:
@@ -236,7 +142,7 @@ def _open_page(page: str) -> int:
     path = OPEN_PAGES.get(page)
     if path is None:
         return 2
-    webbrowser.open(f'{_base_url(_get_server_config())}{path}')
+    webbrowser.open(f'{_base_url(_server_address())}{path}')
     return 0
 
 
@@ -333,9 +239,8 @@ class OpenAVCTray:
     """OpenAVC system tray application."""
 
     def __init__(self):
-        self._server_cfg = _get_server_config()
-        self._port = self._server_cfg["http_port"]  # back-compat
-        self._base_url = _base_url(self._server_cfg)
+        self._address = _server_address()
+        self._base_url = _base_url(self._address)
         self._running = True
         # 'running' (health answered), a phase from the status folder
         # (STARTING, READY with no answer, FAILED, STOPPING), STOPPED, or
@@ -366,10 +271,9 @@ class OpenAVCTray:
     def _poll_once(self) -> None:
         # Read where the server listens at every poll, not once: a port
         # changed in Settings is recorded when the restart applies it.
-        self._server_cfg = _get_server_config()
-        self._port = self._server_cfg["http_port"]
-        self._base_url = _base_url(self._server_cfg)
-        health = _api_get('/api/health', self._server_cfg)
+        self._address = _server_address()
+        self._base_url = _base_url(self._address)
+        health = _api_get('/api/health', self._address)
         if health and health.get('status') == 'healthy':
             self._server_status = 'running'
             self._version = health.get('version', self._version)
@@ -409,7 +313,7 @@ class OpenAVCTray:
     def _check_updates(self, systray):
         """Trigger an update check, then open the Updates view in the browser."""
         # Fire-and-forget: tell the server to check now
-        _api_get('/api/system/updates/check', self._server_cfg, timeout=15)
+        _api_get('/api/system/updates/check', self._address, timeout=15)
         # Open the Programmer IDE Updates view so the user can see the result.
         # The hash must be '#updates' (no slash): the IDE router strips the
         # leading '#' and matches the bare view id, so '#/updates' falls back

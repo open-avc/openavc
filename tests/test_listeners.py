@@ -20,6 +20,7 @@ import pytest
 from openavc import config, listen_sockets, main, runtime_flags
 from openavc.core.stop_stages import DRAIN_SECONDS
 from openavc.middleware.startup_splash import STOPPING, RunState
+from tests.listen_helpers import use_plan
 
 
 @pytest.fixture
@@ -89,6 +90,8 @@ def runs(monkeypatch, tmp_path, uvicorn_fakes):
     monkeypatch.setattr("openavc.system_config.get_system_config", lambda: SimpleNamespace(data_dir=tmp_path))
     monkeypatch.setattr("openavc.system_config.get_data_dir", lambda: tmp_path)
     monkeypatch.setattr(runtime_flags, "port80_active", False)
+    # Who can connect, as main() settles it before the runs start.
+    use_plan("any")
     for name, value in (
         ("TLS_PORT", 8443), ("HTTP_PORT", 8080), ("TLS_REDIRECT_HTTP", False),
         ("PORT80_REDIRECT", False), ("TLS_CLOUD_CERT", False),
@@ -191,6 +194,23 @@ async def test_an_http_port_that_cannot_bind_offers_no_http_address(runs, monkey
     serving = listen.running()
     assert serving.https_only is True
     assert serving.typed_endpoint() == ("https", 8443)
+
+
+async def test_an_http_port_that_cannot_bind_is_recorded_for_the_apps_beside_the_server(runs, monkeypatch):
+    """The record in the status folder is written once the HTTPS port is
+    bound, before the HTTP port's listener tries: a refusal rewrites it."""
+    import json
+
+    from openavc import status_folder
+
+    monkeypatch.setattr(config, "TLS_ENABLED", True)
+    monkeypatch.setattr(config, "TLS_REDIRECT_HTTP", True)
+    runs.refused.add(8080)
+    status_folder.write_server_address()
+    await main._run_tls(["s1"])
+
+    written = json.loads((runs.data_dir / "status" / "server.json").read_text(encoding="utf-8"))
+    assert written["other_devices"] == {"scheme": "https", "port": 8443}
 
 
 async def test_an_http_port_that_binds_keeps_the_http_address(runs, monkeypatch):

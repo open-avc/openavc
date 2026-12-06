@@ -1,25 +1,81 @@
-"""Where the OpenAVC server is in its life, as it recorded it in the status
-folder: the one reader the Windows tray app (tray.py) and the macOS menu bar
-app (menubar.py) share.
+"""Where the OpenAVC server is in its life and where to open it, as it
+recorded them in the status folder: the one reader the Windows tray app
+(tray.py) and the macOS menu bar app (menubar.py) share.
 
 Standalone like them: it imports nothing from the server, and PyInstaller
 bundles it into each from this folder. The server's side is
-openavc/status_folder.py (write_run_state), and the phases are the run-state
-record's (PHASES in openavc/middleware/startup_splash.py);
-tests/test_status_folder.py holds the two ends together.
+openavc/status_folder.py (write_run_state, write_server_address), the phases
+are the run-state record's (PHASES in openavc/middleware/startup_splash.py),
+and where to open the server is its own answer (listen.Running), recorded
+with the ports; tests/test_status_folder.py holds the two ends together.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import ssl
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 STARTING, READY, FAILED, STOPPING = 'starting', 'ready', 'failed', 'stopping'
 # The apps' own word for no server running.
 STOPPED = 'stopped'
+# Where to open a server that has never recorded where it listens: where a
+# server with nothing saved listens (DEFAULTS in openavc/system_config.py).
+NEW_SERVER_ADDRESS = {'scheme': 'http', 'port': 8080}
+SCHEMES = ('http', 'https')
+
+
+def server_address(server_file: Path) -> dict:
+    """Where to open the server from this computer, ``scheme`` and ``port``,
+    as it recorded them once its listeners were bound (``this_computer``):
+    an environment variable that set a port is in it already, and nothing
+    here adds to it. NEW_SERVER_ADDRESS when there is no record yet, it
+    cannot be read, or a server from before the record said where to open
+    it wrote it."""
+    try:
+        recorded = json.loads(server_file.read_text(encoding='utf-8'))['this_computer']
+        scheme, port = recorded['scheme'], recorded['port']
+    except (OSError, ValueError, TypeError, KeyError):
+        return dict(NEW_SERVER_ADDRESS)
+    if scheme not in SCHEMES or type(port) is not int or not 0 < port < 65536:
+        return dict(NEW_SERVER_ADDRESS)
+    return {'scheme': scheme, 'port': port}
+
+
+def listen_problem(server_file: Path) -> str:
+    """The server's own sentence when it is not accepting connections from
+    the network it was given (the chosen adapter is unplugged or has no
+    address), or ''. Recorded at every start, so it changes when the server
+    restarts on the adapter coming back."""
+    try:
+        problem = json.loads(server_file.read_text(encoding='utf-8')).get('listen', {}).get('problem')
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ''
+    return problem if isinstance(problem, str) else ''
+
+
+def base_url(address: dict, host: str = 'localhost') -> str:
+    """``address`` (``server_address``'s answer) as the start of a URL."""
+    return f"{address['scheme']}://{host}:{address['port']}"
+
+
+def api_get(path: str, address: dict, timeout: float = 3.0) -> dict | None:
+    """GET the server's API at ``address`` on this computer: the parsed
+    answer, or None. Over HTTPS the certificate is not checked: it is the
+    server's own, self-signed unless one was installed, and named for its
+    address rather than 127.0.0.1."""
+    context = ssl._create_unverified_context() if address['scheme'] == 'https' else None
+    try:
+        request = Request(base_url(address, '127.0.0.1') + path, headers={'Accept': 'application/json'})
+        with urlopen(request, timeout=timeout, context=context) as response:
+            return json.loads(response.read().decode('utf-8'))
+    except (URLError, OSError, ValueError, TimeoutError):
+        return None
 
 
 def process_running(pid: int) -> bool:
