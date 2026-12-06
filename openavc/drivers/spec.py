@@ -1046,6 +1046,15 @@ def is_multicast_group(value: str) -> bool:
 #               Rendered into the published description. Prefer it to `since`
 #               whenever that holds; `since` is for a field the driver is
 #               wrong without (a conversion, a gate, framing).
+#   discovery_since  the platform version whose discovery reader first reads
+#               this part of a `discovery:` block: on the block itself, the
+#               release that first read it, and on each key a later release
+#               added. A key without one is read wherever the block is. It
+#               does NOT raise min_platform_version: the discovery reader
+#               (discovery_block.discovery_requires) turns it into the
+#               `requires:` the catalog writes the block with, so an older
+#               platform skips the block rather than misreading or refusing
+#               it. Rendered into the published description.
 #   req         top-level requiredness tier: "platform" (loader rejects
 #               without it) or "catalog" (community publishing requires it)
 #   fields      child fields of an object (ordered dict of nodes)
@@ -3566,11 +3575,13 @@ DEFS = {
     'discoveryBlock': {
         'type': 'object',
         'doc': 'Discovery fingerprints and hints. Unknown keys are rejected by the platform and the catalog validator.',
+        'discovery_since': '0.11.0',
         'fields': {
             'requires': {
                 'type': 'string',
                 'pattern': '^[0-9]+(\\.[0-9]+)*([-+].*)?$',
-                'doc': 'Minimum platform version whose discovery parser understands this block. Normally stamped by scripts/build_index.py at catalog emission (e.g. SSDP description filters need 0.23.0); platforms older than this skip the block cleanly. Rarely hand-authored.',
+                'doc': 'Minimum platform version whose discovery parser understands this block. Normally stamped by the driver catalog when the block uses a key a newer platform added; platforms older than this skip the block cleanly. Rarely hand-authored.',
+                'discovery_since': '0.23.0',
             },
             'mdns': {
                 'ref': 'mdnsField',
@@ -3686,18 +3697,11 @@ DEFS = {
                     'cross_vendor': {
                         'type': 'boolean',
                     },
-                    'model': {
-                        'type': 'string',
-                        'min_len': 1,
-                    },
-                    'manufacturer': {
-                        'type': 'string',
-                        'min_len': 1,
-                    },
-                    'friendly_name': {
-                        'type': 'string',
-                        'min_len': 1,
-                    },
+                    # A release before 0.23.0 reads past these three and
+                    # matches the entry on its device type alone.
+                    'model': {'type': 'string', 'min_len': 1, 'discovery_since': '0.23.0'},
+                    'manufacturer': {'type': 'string', 'min_len': 1, 'discovery_since': '0.23.0'},
+                    'friendly_name': {'type': 'string', 'min_len': 1, 'discovery_since': '0.23.0'},
                 },
                 'required': ('device_type',),
                 'extra': False,
@@ -3801,11 +3805,13 @@ DEFS = {
             'tls': {
                 'type': 'boolean',
                 'doc': 'Wrap the connection in TLS (no cert verification) before send/read, for an HTTPS-only device. Default false. tcp_probe only.',
+                'discovery_since': '0.15.0',
             },
             'cert_subject': {
                 'type': 'string',
                 'min_len': 1,
-                'doc': "Regex matched against the peer TLS certificate's subject (RFC4514 string + SAN DNS names) to identify a device by its self-signed cert's own name, e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no send/expect) matches on the cert alone; `extract` rules also run against the subject. Platform >= 0.24.0.",
+                'doc': "Regex matched against the peer TLS certificate's subject (RFC4514 string + SAN DNS names) to identify a device by its self-signed cert's own name, e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no send/expect) matches on the cert alone; `extract` rules also run against the subject.",
+                'discovery_since': '0.24.0',
             },
             'timeout_ms': {
                 'type': 'integer',
@@ -3824,12 +3830,9 @@ DEFS = {
             },
             'then': {
                 'type': 'object',
-                # Deliberately no `since`: that would raise the DRIVER's
-                # min_platform_version and make it uninstallable on every
-                # older platform for the sake of a discovery hint. Discovery
-                # features gate through the catalog's `requires:` key instead,
-                # which makes an old parser skip just the block -- the same
-                # way cert_subject does. The version lives in the doc string.
+                # A release before this one would read the probe as a plain
+                # one-shot, which matches the bigger sibling as well.
+                'discovery_since': '0.32.0',
                 'doc': (
                     'A second exchange on the same connection, run only after '
                     'the first one matched. Exists for identification by '
@@ -3843,7 +3846,7 @@ DEFS = {
                     'positive step. tcp_probe only -- a UDP probe has no '
                     'connection to reuse. Optional timeout_ms; a silence step '
                     'spends the whole window proving the negative, so keep it '
-                    'short. Platform >= 0.32.0.'
+                    'short.'
                 ),
                 'fields': {
                     'send_ascii': {'type': 'string'},
@@ -3919,17 +3922,14 @@ DEFS = {
                 'type': 'integer',
                 'min': 1,
                 'max': 65535,
-                # No `since`, for the reason given at tcpProbe's `then`: the
-                # catalog's `requires:` gates it, so an older platform skips
-                # this driver's discovery block instead of refusing the driver.
+                'discovery_since': '0.37.2',
                 'doc': (
                     'The port the answer comes back on, for a device that '
                     'answers by broadcast to a fixed port rather than to the '
                     'port the probe was sent from. The scan listens there '
                     'before sending, on every network this computer is on, '
                     'and keeps only answers from the networks it scanned. '
-                    'Omit it when the device answers the sender, as most do. '
-                    'Platform >= 0.37.2.'
+                    'Omit it when the device answers the sender, as most do.'
                 ),
             },
         },
@@ -4128,7 +4128,8 @@ def node_doc(node: dict, values: object = None, tier: str = "yaml") -> str | Non
     every published surface (both JSON Schemas, the Builder's types), so
     the sentence an author reads and the version the catalog enforces are
     the same annotation and cannot drift apart. ``enhancement_since`` is
-    rendered the same way and enforces nothing.
+    rendered the same way and enforces nothing, and so is
+    ``discovery_since``, which the catalog's ``requires:`` stamp reads.
 
     ``values`` is the enum the caller is publishing. A field whose Python
     and YAML enums differ would otherwise carry a floor for a value the
@@ -4139,35 +4140,50 @@ def node_doc(node: dict, values: object = None, tier: str = "yaml") -> str | Non
     ``tier`` is the surface ("yaml" or "python"): a ``yaml_since_values``
     entry is a floor in the YAML one and an enhancement in the Python one.
     """
+    published = None if values is None else set(values)
     parts = [node["doc"]] if node.get("doc") else []
     if node.get("since"):
         parts.append(f"Requires platform {node['since']}.")
-    published = None if values is None else set(values)
-    for value, version in sorted((node.get("since_values") or {}).items()):
-        if published is not None and value not in published:
-            continue
+    for value, version in _published(node.get("since_values"), published):
         parts.append(f'Value "{value}" requires platform {version}.')
-    for value, version in sorted((node.get("yaml_since_values") or {}).items()):
-        if published is not None and value not in published:
-            continue
-        if tier == "python":
-            parts.append(
-                f'Value "{value}" takes effect on platform {version}; an older '
-                f"platform ignores it and still runs a Python driver, so it "
-                f"does not raise min_platform_version."
-            )
-        else:
-            parts.append(f'Value "{value}" requires platform {version}.')
+    for value, version in _published(node.get("yaml_since_values"), published):
+        parts.append(_yaml_value_note(value, version, tier))
     for gate in node.get("since_with") or ():
         named = ", ".join(f'"{k}"' for k in gate["keys"])
         parts.append(f"Alongside {named}, requires platform {gate['version']}.")
-    if node.get("enhancement_since"):
-        parts.append(
-            f"Takes effect on platform {node['enhancement_since']}; an older "
-            f"platform ignores it and still runs the driver, so it does not "
-            f"raise min_platform_version."
-        )
+    parts.extend(note.format(node[key]) for key, note in _NO_FLOOR_NOTES if node.get(key))
     return " ".join(parts) or None
+
+
+# The annotations that name a release without raising min_platform_version,
+# and the sentence each is published as.
+_NO_FLOOR_NOTES: tuple[tuple[str, str], ...] = (
+    ("enhancement_since",
+     "Takes effect on platform {}; an older platform ignores it and still runs "
+     "the driver, so it does not raise min_platform_version."),
+    ("discovery_since",
+     "Discovery reads it from platform {}; it does not raise min_platform_version."),
+)
+
+
+def _published(floors: dict | None, published: set | None) -> list[tuple[str, str]]:
+    """The per-value floors for the values the surface being published offers."""
+    ordered = sorted((floors or {}).items())
+    if published is None:
+        return ordered
+    return [(value, version) for value, version in ordered if value in published]
+
+
+def _yaml_value_note(value: str, version: str, tier: str) -> str:
+    """A ``yaml_since_values`` entry: a floor in the YAML surface, an
+    enhancement in the Python one."""
+    if tier == "python":
+        return (
+            f'Value "{value}" takes effect on platform {version}; an older '
+            f"platform ignores it and still runs a Python driver, so it "
+            f"does not raise min_platform_version."
+        )
+    return f'Value "{value}" requires platform {version}.'
 
 
 def parse_version(value: object) -> tuple[int, ...] | None:

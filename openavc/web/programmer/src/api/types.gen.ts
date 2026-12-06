@@ -1167,8 +1167,20 @@ export interface DriverDiscoveryMdnsFingerprint {
 export interface DriverDiscoverySsdpFingerprint {
   device_type: string;
   cross_vendor?: boolean;
+  /**
+   * Discovery reads it from platform 0.23.0; it does not raise
+   * min_platform_version.
+   */
   model?: string;
+  /**
+   * Discovery reads it from platform 0.23.0; it does not raise
+   * min_platform_version.
+   */
   manufacturer?: string;
+  /**
+   * Discovery reads it from platform 0.23.0; it does not raise
+   * min_platform_version.
+   */
   friendly_name?: string;
 }
 
@@ -1193,7 +1205,8 @@ export interface DriverDiscoveryProbe {
   cross_vendor?: boolean;
   /**
    * Wrap the connection in TLS (no cert verification) before send/read, for an
-   * HTTPS-only device. Default false. tcp_probe only.
+   * HTTPS-only device. Default false. tcp_probe only. Discovery reads it from
+   * platform 0.15.0; it does not raise min_platform_version.
    */
   tls?: boolean;
   /**
@@ -1201,7 +1214,8 @@ export interface DriverDiscoveryProbe {
    * SAN DNS names) to identify a device by its self-signed cert's own name,
    * e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no
    * send/expect) matches on the cert alone; `extract` rules also run against
-   * the subject. Platform >= 0.24.0.
+   * the subject. Discovery reads it from platform 0.24.0; it does not raise
+   * min_platform_version.
    */
   cert_subject?: string;
   timeout_ms?: number;
@@ -1217,7 +1231,8 @@ export interface DriverDiscoveryProbe {
    * (expect / expect_regex / expect_hex) for a second positive step. tcp_probe
    * only -- a UDP probe has no connection to reuse. Optional timeout_ms; a
    * silence step spends the whole window proving the negative, so keep it
-   * short. Platform >= 0.32.0.
+   * short. Discovery reads it from platform 0.32.0; it does not raise
+   * min_platform_version.
    */
   then?: { send_ascii?: string; send_hex?: string; expect_silence?: boolean; expect?: string; expect_regex?: string; expect_hex?: string; timeout_ms?: number };
   /**
@@ -1225,7 +1240,8 @@ export interface DriverDiscoveryProbe {
    * to a fixed port rather than to the port the probe was sent from. The scan
    * listens there before sending, on every network this computer is on, and
    * keeps only answers from the networks it scanned. Omit it when the device
-   * answers the sender, as most do. Platform >= 0.37.2.
+   * answers the sender, as most do. Discovery reads it from platform 0.37.2;
+   * it does not raise min_platform_version.
    */
   reply_port?: number;
 }
@@ -1237,14 +1253,16 @@ export interface DriverDiscoveryPython {
 
 /**
  * Discovery fingerprints and hints. Unknown keys are rejected by the platform
- * and the catalog validator.
+ * and the catalog validator. Discovery reads it from platform 0.11.0; it does
+ * not raise min_platform_version.
  */
 export interface DriverDiscoveryConfig {
   /**
    * Minimum platform version whose discovery parser understands this block.
-   * Normally stamped by scripts/build_index.py at catalog emission (e.g. SSDP
-   * description filters need 0.23.0); platforms older than this skip the block
-   * cleanly. Rarely hand-authored.
+   * Normally stamped by the driver catalog when the block uses a key a newer
+   * platform added; platforms older than this skip the block cleanly. Rarely
+   * hand-authored. Discovery reads it from platform 0.23.0; it does not raise
+   * min_platform_version.
    */
   requires?: string;
   mdns?: string | DriverDiscoveryMdnsFingerprint | (string | DriverDiscoveryMdnsFingerprint)[];

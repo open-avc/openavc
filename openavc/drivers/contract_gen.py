@@ -85,7 +85,7 @@ _HANDLED_KEYS = frozenset(
         # rather than emitted as keywords of their own — JSON Schema has no
         # way to say "reading this field needs a newer platform".
         "since", "since_values", "yaml_since_values", "since_with",
-        "enhancement_since",
+        "enhancement_since", "discovery_since",
     }
 )
 

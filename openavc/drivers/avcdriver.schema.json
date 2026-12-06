@@ -3280,12 +3280,12 @@
     },
     "discoveryBlock": {
       "type": "object",
-      "description": "Discovery fingerprints and hints. Unknown keys are rejected by the platform and the catalog validator.",
+      "description": "Discovery fingerprints and hints. Unknown keys are rejected by the platform and the catalog validator. Discovery reads it from platform 0.11.0; it does not raise min_platform_version.",
       "properties": {
         "requires": {
           "type": "string",
           "pattern": "^[0-9]+(\\.[0-9]+)*([-+].*)?$",
-          "description": "Minimum platform version whose discovery parser understands this block. Normally stamped by scripts/build_index.py at catalog emission (e.g. SSDP description filters need 0.23.0); platforms older than this skip the block cleanly. Rarely hand-authored."
+          "description": "Minimum platform version whose discovery parser understands this block. Normally stamped by the driver catalog when the block uses a key a newer platform added; platforms older than this skip the block cleanly. Rarely hand-authored. Discovery reads it from platform 0.23.0; it does not raise min_platform_version."
         },
         "mdns": {
           "$ref": "#/$defs/mdnsField"
@@ -3418,15 +3418,18 @@
             },
             "model": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Discovery reads it from platform 0.23.0; it does not raise min_platform_version."
             },
             "manufacturer": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Discovery reads it from platform 0.23.0; it does not raise min_platform_version."
             },
             "friendly_name": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Discovery reads it from platform 0.23.0; it does not raise min_platform_version."
             }
           },
           "additionalProperties": false
@@ -3536,12 +3539,12 @@
         },
         "tls": {
           "type": "boolean",
-          "description": "Wrap the connection in TLS (no cert verification) before send/read, for an HTTPS-only device. Default false. tcp_probe only."
+          "description": "Wrap the connection in TLS (no cert verification) before send/read, for an HTTPS-only device. Default false. tcp_probe only. Discovery reads it from platform 0.15.0; it does not raise min_platform_version."
         },
         "cert_subject": {
           "type": "string",
           "minLength": 1,
-          "description": "Regex matched against the peer TLS certificate's subject (RFC4514 string + SAN DNS names) to identify a device by its self-signed cert's own name, e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no send/expect) matches on the cert alone; `extract` rules also run against the subject. Platform >= 0.24.0."
+          "description": "Regex matched against the peer TLS certificate's subject (RFC4514 string + SAN DNS names) to identify a device by its self-signed cert's own name, e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no send/expect) matches on the cert alone; `extract` rules also run against the subject. Discovery reads it from platform 0.24.0; it does not raise min_platform_version."
         },
         "timeout_ms": {
           "type": "integer",
@@ -3560,7 +3563,7 @@
         },
         "then": {
           "type": "object",
-          "description": "A second exchange on the same connection, run only after the first one matched. Exists for identification by ABSENCE: where one model's parameter set is a strict subset of a bigger sibling's, nothing the small one answers is unique to it, and the only discriminator is a question the BIG one answers and the small one does not. Declare send_ascii/send_hex plus either expect_silence: true (this device must NOT answer) or a matcher (expect / expect_regex / expect_hex) for a second positive step. tcp_probe only -- a UDP probe has no connection to reuse. Optional timeout_ms; a silence step spends the whole window proving the negative, so keep it short. Platform >= 0.32.0.",
+          "description": "A second exchange on the same connection, run only after the first one matched. Exists for identification by ABSENCE: where one model's parameter set is a strict subset of a bigger sibling's, nothing the small one answers is unique to it, and the only discriminator is a question the BIG one answers and the small one does not. Declare send_ascii/send_hex plus either expect_silence: true (this device must NOT answer) or a matcher (expect / expect_regex / expect_hex) for a second positive step. tcp_probe only -- a UDP probe has no connection to reuse. Optional timeout_ms; a silence step spends the whole window proving the negative, so keep it short. Discovery reads it from platform 0.32.0; it does not raise min_platform_version.",
           "properties": {
             "send_ascii": {
               "type": "string"
@@ -3709,7 +3712,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 65535,
-          "description": "The port the answer comes back on, for a device that answers by broadcast to a fixed port rather than to the port the probe was sent from. The scan listens there before sending, on every network this computer is on, and keeps only answers from the networks it scanned. Omit it when the device answers the sender, as most do. Platform >= 0.37.2."
+          "description": "The port the answer comes back on, for a device that answers by broadcast to a fixed port rather than to the port the probe was sent from. The scan listens there before sending, on every network this computer is on, and keeps only answers from the networks it scanned. Omit it when the device answers the sender, as most do. Discovery reads it from platform 0.37.2; it does not raise min_platform_version."
         }
       },
       "additionalProperties": false,

@@ -35,6 +35,9 @@ it is not read (``skipped``); one whose ``requires:`` is no version at all is
 reported and not read either. With no ``platform_version`` (the catalog, which
 judges with the newest parser) every block is read.
 
+Which release a block's ``requires:`` should name is ``discovery_release``'s
+(the catalog writes it; this reader honors it).
+
 Standard library, the contract's own ``spec``, the transport rule
 (``transport_choice``) and the version rule (``utils/version_rule.py``) only:
 the catalog runs this in a job with no ``openavc`` package installed.

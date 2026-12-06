@@ -85,6 +85,7 @@ LEFT_KEYS = frozenset({
     "pattern", "format", "min", "max", "emin", "min_len", "min_items",
     "min_props", "prop_names", "not_", "raw", "doc", "req", "since",
     "since_values", "yaml_since_values", "since_with", "enhancement_since",
+    "discovery_since",
 })
 
 
