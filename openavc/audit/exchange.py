@@ -31,6 +31,7 @@ from openavc.audit.report_text import traffic_text
 from openavc.core.device_traffic import serialize_entry
 
 if TYPE_CHECKING:
+    from openavc.audit.command_window import WindowRecord
     from openavc.audit.commands import CommandTrial
 
 # How much of the request a later refusal answered is quoted.
@@ -50,20 +51,22 @@ def frames_in(trial: "CommandTrial", observer: Any) -> list[Any]:
 
 
 def window_sends(trial: "CommandTrial", observer: Any) -> list[tuple[int, Any]]:
-    """Every message sent in the window (raw chunks left out), each with its
-    number in the device's traffic, however much of it the report keeps."""
+    """Every message sent in the window (raw chunks and file notes left
+    out), each with its number in the device's traffic, however much of it
+    the report keeps."""
     if observer is None or trial.heard is None:
         return []
     return list(trial.heard.sends)
 
 
-def own_send_index(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> int | None:
-    """Where in ``sends`` the command's own message is: the last one sent
-    before the call returned, else the first after it. None when nothing was
-    sent."""
+def own_send_index(heard: "WindowRecord") -> int | None:
+    """Where in ``heard.sends`` the window's own message is: the last one
+    sent before the driver's call returned, else the first after it. None
+    when nothing was sent."""
+    sends = heard.sends
     if not sends:
         return None
-    returned = trial.marks.get("returned", trial.marks.get("traffic", 0))
+    returned = heard.returned if heard.returned is not None else heard.traffic_from
     before = sum(1 for at, _ in sends if at < returned)
     return before - 1 if before else 0
 
@@ -71,21 +74,24 @@ def own_send_index(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> int |
 def own_send(trial: "CommandTrial", observer: Any, frames: list[Any]) -> int:
     """Where in ``frames`` (the window without its raw chunks) the command's
     own message went out; 0 when none did."""
-    sends = window_sends(trial, observer)
-    index = own_send_index(trial, sends)
+    if observer is None or trial.heard is None:
+        return 0
+    index = own_send_index(trial.heard)
     if index is None:
         return 0
-    own = sends[index][1]
+    own = trial.heard.sends[index][1]
     return next((i for i, e in enumerate(frames) if e is own), 0)
 
 
-def next_request(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> int | None:
-    """Where the driver's next request after the command's own message sits
+def next_request(heard: "WindowRecord | None") -> int | None:
+    """Where the driver's next request after the window's own message sits
     in the device's traffic; None when it sent none in the window."""
-    index = own_send_index(trial, sends)
-    if index is None or index + 1 >= len(sends):
+    if heard is None:
         return None
-    return sends[index + 1][0]
+    index = own_send_index(heard)
+    if index is None or index + 1 >= len(heard.sends):
+        return None
+    return heard.sends[index + 1][0]
 
 
 @dataclass(frozen=True)
@@ -103,9 +109,9 @@ class OwnExchange:
         return sign["t"] <= self.deadline
 
 
-def own_exchange(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> OwnExchange:
+def own_exchange(trial: "CommandTrial") -> OwnExchange:
     returned = trial.returned_at or trial.sent_at
-    return OwnExchange(next_request(trial, sends), returned + REPLY_WINDOW_SECONDS)
+    return OwnExchange(next_request(trial.heard), returned + REPLY_WINDOW_SECONDS)
 
 
 def refusals(trial: "CommandTrial", observer: Any) -> dict[str, Any]:
@@ -113,7 +119,7 @@ def refusals(trial: "CommandTrial", observer: Any) -> dict[str, Any]:
     published, how many ``last_error`` writes, what the device said) and
     which answer a request the driver sent on its own after it (``later``)."""
     sends = window_sends(trial, observer)
-    own = own_exchange(trial, sends)
+    own = own_exchange(trial)
     redactor = observer.redactor() if observer is not None else None
     own_errors = [e for e in trial.device_errors if own.holds(e)]
     own_writes = [w for w in trial.error_writes if own.holds(w) and w.get("error")]

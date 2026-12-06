@@ -34,15 +34,14 @@ caps would hide are kept whole, each bounded by what it names: every channel
 and direction heard (:meth:`AuditObserver.heard_on`) and each status value's
 latest type mismatch (``mismatches``).
 
-Two faults are read from the traffic rather than reported by the driver:
-
-- :func:`command_sent_nothing`: a command that returned success while no byte
-  left for the device. ``driver-roadmap`` calls this the gate nothing catches
-  (a declared command the driver's code never handles still returns success).
-- :func:`replies_to_nobody`: a reply that arrived when no request had gone out
-  for a while. Many devices announce changes unprompted, so this is a hint,
-  never a verdict: a driver that takes such a message as the answer to its
-  next request attributes every reply after it to the wrong request.
+One fault is read from the traffic rather than reported by the driver:
+:func:`replies_to_nobody`, a reply that arrived when no request had gone out
+for a while. Many devices announce changes unprompted, so this is a hint,
+never a verdict: a driver that takes such a message as the answer to its next
+request attributes every reply after it to the wrong request. Whether a
+window's own message went out (a command that returned success while no byte
+left for the device, a declared command the driver's code never handles) is
+the window record's (``audit/command_window.py``).
 
 Secrets: the redaction set is snapshotted from the device's registered
 credentials while the device exists (removing it forgets them), and the audit
@@ -350,29 +349,6 @@ def is_platform_key(key: str) -> bool:
     if "." not in key:
         return key in PLATFORM_KEYS
     return key.rsplit(".", 1)[-1] in CHILD_PLATFORM_KEYS
-
-
-def command_sent_nothing(
-    entries: Iterable[TrafficEntry],
-    started: float,
-    finished: float,
-    *,
-    grace: float = 0.5,
-    started_inclusive: bool = False,
-) -> bool:
-    """True when no byte went to the device between ``started`` and
-    ``finished`` (plus ``grace`` for a send completing after the call).
-    ``started_inclusive``: ``entries`` already begin at the send (cut by
-    position), so none is dropped for a clock that ticked too coarsely to
-    put it after ``started``."""
-    end = finished + grace
-    # The "file" channel is the recorder's note naming a file a command took,
-    # written before the driver runs: not a byte on the wire.
-    return not any(
-        e.direction == TX and not e.chunk and e.channel != "file"
-        and (started_inclusive or started <= e.t) and e.t <= end
-        for e in entries
-    )
 
 
 def replies_to_nobody(

@@ -188,8 +188,8 @@ async def test_a_refusal_counts_only_the_bytes_sent_before_it_returned():
     commands = _pass(conn)
 
     async def late_bytes(command, params):
-        # Stamped after the call returns: not a byte sent before the refusal.
-        conn.sent("PWR 1\r", t=time.time() + 0.2)
+        # Sent once the call has returned: not a byte sent before the refusal.
+        asyncio.get_running_loop().call_soon(conn.sent, "PWR 1\r")
         raise ValueError("refused by the driver")
 
     conn.call = late_bytes
@@ -204,6 +204,59 @@ async def test_a_refusal_counts_only_the_bytes_sent_before_it_returned():
     conn.call = bytes_first
     watched = await _done(await commands.send("power_on"))
     assert watched.ends_at == watched.returned_at + 0.3
+
+
+async def test_a_send_heard_before_the_call_returned_counts_whatever_its_stamp():
+    """Where a send falls is its place in the traffic, never its clock: a
+    send heard before the refusal is a byte that went out, even stamped
+    after the call returned."""
+    conn = _Connection()
+    commands = _pass(conn)
+
+    async def stamped_late(command, params):
+        conn.sent("PWR 1\r", t=time.time() + 0.2)
+        raise ValueError("refused by the driver")
+
+    conn.call = stamped_late
+    watched = await _done(await commands.send("power_on"))
+    assert watched.ends_at == watched.returned_at + 0.3
+
+
+def test_a_file_note_is_not_a_message_sent():
+    """The recorder's note naming a file the platform handed the driver is
+    not a byte on the wire: alone, nothing went out."""
+    conn = _Connection()
+    heard = WindowRecord(conn)
+    conn.observer._on_traffic(TrafficEntry(
+        t=time.time(), device_id=conn.device_id, direction=TX, channel="file", data=b"",
+        meta={"file": "fw.bin", "size": 10, "command": "Load Firmware"},
+    ))
+    heard.call_returned(time.time())
+    assert heard.sends == [] and not heard.sent()
+    conn.sent("LOAD\r")
+    assert heard.sent()
+
+
+async def test_a_send_just_after_the_call_counts_and_a_later_poll_does_not():
+    """A send the driver finishes just after its call returned is the
+    command's; a poll that goes out once that moment has passed never makes
+    a command that sent nothing read as sent."""
+    conn = _Connection()
+    commands = _pass(conn, window_seconds=1.0)
+
+    async def queued(command, params):
+        return None
+
+    conn.call = queued
+    trial = await commands.send("power_on")
+    conn.sent("PWR 1\r")
+    await _done(trial)
+    assert trial.sent_nothing is False
+
+    silent = await commands.send("power_on")
+    conn.sent("POLL?\r", t=silent.returned_at + 0.6)
+    await _done(silent)
+    assert silent.sent_nothing is True
 
 
 # -- how long the window stays open ----------------------------------------------
@@ -254,6 +307,34 @@ async def test_only_the_devices_own_last_error_is_kept():
     conn.call = refuses
     trial = await _done(await commands.send("power_on"))
     assert [(w["error"], w["position"]) for w in trial.error_writes] == [("refused", 1)]
+
+
+async def test_a_status_query_is_answered_only_by_what_came_after_its_own_message():
+    """A poll's reply heard before the query went out answers the poll: a
+    device that ignores the query has not answered it, whatever the poll
+    reported."""
+    conn = _Connection()
+    commands = _pass(conn)
+
+    async def behind_a_poll(command, params):
+        conn.sent("POLL?\r")
+        conn.heard("PWR=1\r")
+        conn.report("power", True)
+        conn.sent("QPWR?\r")
+
+    conn.call = behind_a_poll
+    ignored = await _done(await commands.send("query_power"))
+    assert ignored.received() == 1
+    assert ignored.query["outcome"] == "no_reply"
+
+    async def answered(command, params):
+        conn.sent("QPWR?\r")
+        conn.heard("PWR=1\r")
+        conn.report("power", True)
+
+    conn.call = answered
+    trial = await _done(await commands.send("query_power"))
+    assert trial.query["outcome"] == "reported"
 
 
 async def test_a_restart_window_is_never_cut_short_by_a_read_back():
@@ -332,18 +413,19 @@ def _window(conn, *, device_errors=(), error_writes=()):
     """Command 1, sent at 100.0 and returned at 100.5, its window already
     over: its own message went out before the return (traffic position 0),
     the driver's next request after it (position 2), a poll later on (4)."""
-    heard = WindowRecord(conn.observer)
+    heard = WindowRecord(conn)
     for t, direction, text in (
         (100.1, TX, "PWR 1\r"), (100.2, RX, "OK"),
         (101.0, TX, "VOLUME LEVEL QUERY NUMBER ONE?\r"), (101.1, RX, "VOL=3"),
         (101.5, TX, "POLL?\r"),
     ):
         conn._wire(direction, text, t)
+        if conn.observer.heard == 2:
+            heard.call_returned(100.5)
     heard.close()
     return CommandTrial(
         number=1, command="reboot", label="Reboot", params={}, attempt=1, batch=False,
-        connect_attempt=0, sent_at=100.0, returned_at=100.5, status=DONE,
-        marks={"traffic": 0, "returned": 2}, heard=heard,
+        connect_attempt=0, sent_at=100.0, returned_at=100.5, status=DONE, heard=heard,
         device_errors=list(device_errors), error_writes=list(error_writes),
     )
 

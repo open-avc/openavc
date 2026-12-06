@@ -69,7 +69,7 @@ CASES = [
      "the device refused it: BAD."),
     ("a query nobody answered",
      {"query": {"state": "power", "state_key": "power", "outcome": "no_reply", "value": None}},
-     "nothing came back."),
+     "nothing came back to it."),
     ("a query answered without the value",
      {"query": {"state": "power", "state_key": "power", "outcome": "not_reported", "value": None}},
      "a reply came, but power was not reported."),

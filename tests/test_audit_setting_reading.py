@@ -281,10 +281,9 @@ def test_an_effect_the_setting_cannot_read_keeps_the_audits_own_reading():
     assert _outcome("input_three", {}, {"input": " 3 "}, {}, ("input",)) == "confirmed"
 
 
-def _commands(state: dict, written: set[str]) -> CommandPass:
+def _commands(state: dict) -> CommandPass:
     sandbox = NS(
         started=True, device_state=lambda: dict(state), driver=NS(DRIVER_INFO=INFO, config={}),
-        written_after=lambda _seq: set(written),
     )
     attempt = NS(sandbox=sandbox, status_table=lambda: {})
     run = NS(listens=[attempt], listen=attempt, index=0, settings=None,
@@ -294,10 +293,11 @@ def _commands(state: dict, written: set[str]) -> CommandPass:
 
 def test_a_commands_read_back_holds_once_the_device_shows_the_settings_value():
     trial = _trial("set_input", {"input": "2"}, {"input": "HDMI 1"})
-    trial.returned_seq = 0
-    commands = _commands({"input": "HDMI 2"}, set())
+    # Nothing written since the call returned: the value it shows decides.
+    trial.heard = NS(reported=set)
+    commands = _commands({"input": "HDMI 2"})
     assert commands._read_back(trial, commands.run.listen.sandbox)
-    waiting = _commands({"input": "HDMI 1"}, set())
+    waiting = _commands({"input": "HDMI 1"})
     assert not waiting._read_back(trial, waiting.run.listen.sandbox)
 
 

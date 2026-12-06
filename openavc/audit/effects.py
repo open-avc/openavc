@@ -168,7 +168,8 @@ def query_answer(
     entry: dict[str, Any], trial: Any, readout: Readout, answered: bool,
 ) -> dict[str, Any]:
     """What a status query's reply reported for its ``query_for`` value
-    (``answered``: anything came back in its window)."""
+    (``answered``: anything came back after its own message, the window
+    record's ``heard_back``)."""
     query_for = entry["query_for"]
     key = _state_key(_addressed_child(entry, trial.params, readout.reading), query_for)
     value = readout.state.get(key)

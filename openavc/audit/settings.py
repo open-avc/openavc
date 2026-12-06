@@ -57,7 +57,7 @@ from openavc.audit.command_catalog import command_catalog
 from openavc.audit.command_window import WindowRecord
 from openavc.audit.commands import QUERY_WINDOW_SECONDS
 from openavc.audit.driver_reading import model_for, reading_of
-from openavc.audit.observe import command_sent_nothing, recorded
+from openavc.audit.observe import recorded
 from openavc.audit.session import AuditError, error_sentence
 from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
@@ -382,10 +382,9 @@ class SettingsPass:
         # device never reported): the read-back passes at once and proves
         # nothing unless the device reports again.
         held = readback_confirms(key, sdef, value, sandbox.device_state().get(state_key))
-        mark = sandbox.state.seq
         # Every message sent from here until the call is over, kept for the
-        # report or not.
-        heard = WindowRecord(sandbox.observer)
+        # report or not, and every write from here on.
+        heard = WindowRecord(sandbox)
         try:
             await sandbox.manager.set_device_setting(sandbox.device_id, key, value)
         except asyncio.CancelledError:
@@ -394,9 +393,7 @@ class SettingsPass:
         except Exception as exc:
             half["error"] = self._masked(error_sentence(exc))
             # A call that failed after bytes went out may still have changed it.
-            half["sent"] = not command_sent_nothing(
-                heard.sent(), started, time.time(), grace=0.0, started_inclusive=True,
-            )
+            half["sent"] = heard.sent()
             return half
         finally:
             heard.close()
@@ -412,7 +409,7 @@ class SettingsPass:
             "confirmed": confirmed,
             "value": recorded(actual),
             "after": round(time.time() - started, 1),
-            "unchanged": confirmed and held and state_key not in sandbox.written_after(mark),
+            "unchanged": confirmed and held and state_key not in heard.reported(),
         })
         return half
 

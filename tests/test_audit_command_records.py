@@ -249,7 +249,7 @@ def _heard(traffic=(), events=()):
     """What a window heard: ``traffic`` and the contract ``events`` (kind,
     detail), handed to the observer as the recorder and the driver hand them."""
     observer = AuditObserver("audit-x")
-    heard = WindowRecord(observer)
+    heard = WindowRecord(NS(observer=observer, state=NS(seq=0), written_after=lambda _seq: set()))
     for entry in traffic:
         observer._on_traffic(entry)
     for kind, detail in events:

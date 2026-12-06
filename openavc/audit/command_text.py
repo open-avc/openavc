@@ -109,7 +109,7 @@ def _query(trial: dict[str, Any]) -> list[str]:
     if query["outcome"] == "reported":
         return [f"it reported {name} as {value_text(query['value'])}"]
     if query["outcome"] == "no_reply":
-        return ["nothing came back"]
+        return ["nothing came back to it"]
     return [f"a reply came, but {name} was not reported"]
 
 

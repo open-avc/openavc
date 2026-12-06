@@ -19,7 +19,6 @@ from openavc.api.routes.driver_test import _test_via_configurable_driver
 from openavc.audit.observe import (
     EVENT_DETAIL_KEPT,
     AuditObserver,
-    command_sent_nothing,
     replies_to_nobody,
 )
 from openavc.core.device_traffic import RX, TX, TrafficEntry, get_traffic_recorder
@@ -507,14 +506,6 @@ def test_the_audit_redacts_with_secrets_it_kept_after_the_device_is_gone(recorde
 def _entry(t: float, direction: str, channel: str = "tcp", chunk: bool = False) -> TrafficEntry:
     return TrafficEntry(t=t, device_id="d", direction=direction, channel=channel,
                         data=b"x", chunk=chunk, seq=int(t * 1000))
-
-
-def test_a_command_that_sent_nothing_is_found():
-    entries = [_entry(10.0, TX), _entry(10.2, RX), _entry(20.0, RX, chunk=True)]
-    assert command_sent_nothing(entries, 15.0, 16.0)
-    assert not command_sent_nothing(entries, 9.9, 10.1)
-    # A send completing just after the call returned still counts.
-    assert not command_sent_nothing(entries, 9.0, 9.6)
 
 
 def test_replies_to_nobody_are_the_ones_with_no_request_before_them():

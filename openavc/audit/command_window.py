@@ -20,6 +20,27 @@ each contract event counted. Each status value's changes are folded
 last, how many times) however many there were; ``changes`` itself, the
 report's copy, keeps the first ``CHANGES_KEPT``.
 
+Three answers are the record's, and every verdict a window reaches asks it
+rather than reading traffic or the store itself. Each places by position
+(the observer's number for traffic, the store's write number for a status
+value), never by the clock, and asks ``audit/exchange.py`` which message was
+the window's own:
+
+- :meth:`WindowRecord.sent`: did the window's own message go out, before the
+  driver's call returned or within ``SEND_GRACE_SECONDS`` after it (a send
+  the driver finishes just after its call). A command that returned success
+  while it did not is the gate nothing else catches; a refusal that did not
+  has nothing on the device to watch; a failed setting write that did may
+  still have changed the setting.
+- :meth:`WindowRecord.heard_back`: did anything come back after the window's
+  own message. A reply heard before it answers what the driver sent earlier
+  (a poll already on the way), never the command.
+- :meth:`WindowRecord.reported`: which of the device's status values were
+  written since the driver's call returned (a reply on its way when the
+  command was sent can carry the old value), a value written again
+  included; for a setting write's record, which ends at its call, since it
+  opened.
+
 A window has three states: ``sending`` until the driver's call returns,
 ``watching`` while it is open, ``done`` once it has closed. Nothing is heard
 once it is done, even before the listener is closed: stopping the audit can
@@ -36,13 +57,14 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from openavc.audit.changes import fold_change
+from openavc.audit.exchange import own_send_index
 from openavc.audit.observe import EVENT_DETAIL_KEPT, recorded
 from openavc.core.device_traffic import RX, TX
 from openavc.drivers.reply_guard import REPLY_PROBLEM_SOURCES
 
 if TYPE_CHECKING:
     from openavc.audit.commands import CommandTrial
-    from openavc.audit.observe import AuditObserver, ContractEvent
+    from openavc.audit.observe import ContractEvent
     from openavc.core.device_traffic import TrafficEntry
 
 SENDING = "sending"
@@ -51,24 +73,45 @@ DONE = "done"
 
 # State changes a window's record keeps for the report.
 CHANGES_KEPT = 500
+# How long after the driver's call returned its own message may still go out:
+# a send the driver finishes writing just after its call.
+SEND_GRACE_SECONDS = 0.5
+# The traffic recorder's note naming a file a command took or handed back,
+# written as the platform hands the driver the file: not a byte on the wire.
+FILE_NOTE_CHANNEL = "file"
 
 
 class WindowRecord:
     """What the observer heard while one window was open, each entry by the
-    observer's number: every message sent (raw chunks left out), how many
-    came back, and each contract event's kind counted, the first
-    ``EVENT_DETAIL_KEPT`` of each kept. Nothing a streaming device sends is
-    kept here but its count, so a window holds what its own verdicts read.
+    observer's number: every message sent (raw chunks and file notes left
+    out), how many came back, and each contract event's kind counted, the
+    first ``EVENT_DETAIL_KEPT`` of each kept. Nothing a streaming device
+    sends is kept here but its count, so a window holds what its own
+    verdicts read.
 
-    ``traffic_from`` is the observer's count when it opened, ``traffic_to``
-    when it closed (None while open): the report's copy of the window's
-    traffic is the kept entries between them (:meth:`kept_frames`)."""
+    ``sandbox`` is the audit's: its observer numbers the traffic, its state
+    store the writes. ``traffic_from`` is the observer's count when the
+    window opened, ``traffic_to`` when it closed (None while open): the
+    report's copy of the window's traffic is the kept entries between them
+    (:meth:`kept_frames`). ``returned`` is the observer's count as the
+    driver's call returned (:meth:`call_returned`; None until then, and for
+    a setting write's record, which ends at its call)."""
 
-    def __init__(self, observer: "AuditObserver") -> None:
+    def __init__(self, sandbox: Any) -> None:
+        observer = sandbox.observer
+        self.sandbox = sandbox
         self.observer = observer
         self.traffic_from = observer.heard
         self.traffic_to: int | None = None
+        self.returned: int | None = None
+        self.returned_at: float | None = None
+        # The store's write number as the window opened and as the call
+        # returned: what the device reported is what was written after.
+        self.writes_from = sandbox.state.seq
+        self.writes_returned: int | None = None
         self.sends: list[tuple[int, "TrafficEntry"]] = []
+        # How many replies had come as each send went out, in ``sends``' order.
+        self._received_before: list[int] = []
         self.received = 0
         self.event_counts: dict[str, int] = {}
         self.events: list["ContractEvent"] = []
@@ -77,8 +120,9 @@ class WindowRecord:
     def hear_entry(self, number: int, entry: "TrafficEntry") -> None:
         if entry.chunk:
             return
-        if entry.direction == TX:
+        if entry.direction == TX and entry.channel != FILE_NOTE_CHANNEL:
             self.sends.append((number, entry))
+            self._received_before.append(self.received)
         elif entry.direction == RX:
             self.received += 1
 
@@ -88,15 +132,50 @@ class WindowRecord:
         if count <= EVENT_DETAIL_KEPT:
             self.events.append(event)
 
+    def call_returned(self, at: float) -> None:
+        """The driver's call is over (``at``): where the traffic and the
+        store stood (once; later calls change nothing)."""
+        if self.returned is None:
+            self.returned = self.observer.heard
+            self.returned_at = at
+            self.writes_returned = self.sandbox.state.seq
+
     def close(self) -> None:
         """Stop hearing (once; later calls change nothing)."""
         if self.traffic_to is None:
             self.traffic_to = self.observer.heard
             self.observer.unfollow(self)
 
-    def sent(self) -> list["TrafficEntry"]:
-        """Every message sent in the window, in order."""
-        return [entry for _, entry in self.sends]
+    # -- the window's three answers ----------------------------------------------
+
+    def sent(self) -> bool:
+        """Did the window's own message go out: before the driver's call
+        returned (every send so far while it has not), or the first after it
+        within ``SEND_GRACE_SECONDS``? A poll the driver sends once that
+        moment has passed is never the window's."""
+        index = own_send_index(self)
+        if index is None:
+            return False
+        number, entry = self.sends[index]
+        if self.returned is None or number < self.returned:
+            return True
+        return entry.t <= (self.returned_at or 0.0) + SEND_GRACE_SECONDS
+
+    def heard_back(self) -> bool:
+        """Did anything come back after the window's own message?"""
+        index = own_send_index(self)
+        if index is None:
+            return False
+        return self.received > self._received_before[index]
+
+    def reported(self) -> set[str]:
+        """The device's status values (without the ``device.<id>.`` prefix)
+        written since the driver's call returned, or since the window opened
+        when its return is not marked, a value written again included."""
+        since = self.writes_returned if self.writes_returned is not None else self.writes_from
+        return self.sandbox.written_after(since)
+
+    # -- the report's copy ---------------------------------------------------------
 
     def kept_frames(self) -> list["TrafficEntry"]:
         """The report's copy of the window's traffic, raw chunks left out:
@@ -114,8 +193,7 @@ class WindowListener:
         self.after_reconnect_seconds = after_reconnect_seconds
         self._prefix = f"device.{sandbox.device_id}."
         device_id = sandbox.device_id
-        trial.heard = WindowRecord(sandbox.observer)
-        trial.marks["traffic"] = trial.heard.traffic_from
+        trial.heard = WindowRecord(sandbox)
         self._subscription = sandbox.state.subscribe(f"{self._prefix}*", self._on_state)
         self._handlers = [
             sandbox.events.on(f"device.error.{device_id}", self._on_error),
