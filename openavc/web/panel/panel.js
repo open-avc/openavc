@@ -37,7 +37,7 @@ import { MacroRuns } from './modules/macro_runs.js';
 import { ProjectStylesheet } from './modules/stylesheet.js';
 import { attachPress, pressOf } from './modules/press.js';
 import {
-    drawFace, lookWords, ownWords, redrawPicture, repaint, showsWords,
+    drawFace, lookWords, ownWords, presetWords, redrawPicture, repaint, showsWords,
 } from './modules/button.js';
 import { toggleLit, toggleNamesWords, toggleWords } from './modules/toggle.js';
 import { litStyle } from './modules/lit.js';
@@ -1919,14 +1919,13 @@ class PanelApp {
         el.className = 'panel-element panel-button';
         el.dataset.elementId = element.id;
 
-        let content = element.label || 'Preset';
         if (element.preset_number != null) {
-            content = element.preset_number + '\n' + content;
             // Preserve the newline so the preset number sits on its own line.
             el.style.whiteSpace = 'pre-line';
             el.style.lineHeight = '1.15';
         }
-        el.textContent = content;
+        const own = presetWords(element);
+        el.textContent = own[0];
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
         drawIcon(el, element);
@@ -1940,6 +1939,7 @@ class PanelApp {
                 element: el,
                 elementDef: element,
                 binding: element.bindings.show.look,
+                ownWords: own,
             });
         }
 
@@ -2817,7 +2817,9 @@ class PanelApp {
 
     evaluateFeedback(b) {
         const { element, elementDef, binding } = b;
-        const own = ownWords(elementDef);
+        // The words the control draws of its own: a camera preset's renderer
+        // hands its look them, and a button's are its label.
+        const own = b.ownWords || ownWords(elementDef);
         const offline = this.availability.markReading(b);
         if (offline) {
             this._drawButtonClaimingNoState(element, elementDef, own);

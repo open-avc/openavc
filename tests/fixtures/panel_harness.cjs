@@ -16392,10 +16392,11 @@ Object.assign(tests, {
 
 // --- A button's own words, picture and chrome, after a state ---------------
 //
-// A state that names no words shows the button's own: none on a button with
-// no label, never the last state's. A button whose device is away draws its
-// own picture only in a display mode that draws one, and no state's picture.
-// A frameless button's picture stands alone, with no gradient behind it.
+// A state that names no words shows the control's own: none on a button with
+// no label, never the last state's; a camera preset's number over its label,
+// or over "Preset". A button whose device is away draws its own picture only
+// in a display mode that draws one, and no state's picture. A frameless
+// button's picture stands alone, with no gradient behind it.
 
 Object.assign(tests, {
     a_state_naming_no_words_shows_the_controls_own() {
@@ -16408,6 +16409,9 @@ Object.assign(tests, {
         const rows = [
             ['button', { type: 'button', label: '', bindings: { show: { look } } }, ''],
             ['button_two_state', { type: 'button', label: '', bindings: { show: { look: two } } }, ''],
+            ['preset', { type: 'camera_preset', label: 'Wide', preset_number: 3, bindings: { show: { look } } }, '3\nWide'],
+            ['preset_unnamed', { type: 'camera_preset', preset_number: 4, bindings: { show: { look } } }, '4\nPreset'],
+            ['preset_bare', { type: 'camera_preset', bindings: { show: { look: two } } }, 'Preset'],
         ];
         const wrong = [];
         for (const [name, def, own] of rows) {

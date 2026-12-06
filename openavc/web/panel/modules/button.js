@@ -112,6 +112,16 @@ export function ownWords(elementDef) {
 }
 
 /**
+ * A camera preset's own words: its number over its label, or over "Preset".
+ * Its renderer draws them and hands them to the look it registers, which
+ * goes back to them where a state names none.
+ */
+export function presetWords(element) {
+    const name = element.label || 'Preset';
+    return [element.preset_number != null ? `${element.preset_number}\n${name}` : name, ['label']];
+}
+
+/**
  * The words a button's look draws, as [text, the field an edit of them
  * writes]: what the look's form names, else the control's own (`own`), so a
  * state that names none never keeps the last state's.
