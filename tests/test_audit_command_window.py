@@ -21,7 +21,8 @@ import pytest
 
 from openavc.audit.commands import DONE, SENDING, CommandTrial, commands_for
 from openavc.audit.driver_choice import DriverChoice
-from openavc.audit.observe import AuditObserver
+from openavc.audit.command_window import CHANGES_KEPT, WindowRecord
+from openavc.audit.observe import EVENT_DETAIL_KEPT, TRAFFIC_CAP_BYTES, AuditObserver
 from openavc.audit.passes import DriverRun
 from openavc.audit.sandbox import AuditStateStore, DriverSandbox
 from openavc.audit.session import AuditError, AuditOptions, AuditSession, AuditTarget
@@ -73,12 +74,12 @@ class _Connection:
     """One connect-and-listen attempt and its sandbox, whose driver call
     (``call``), traffic and status values the test writes."""
 
-    def __init__(self, *, poll_interval: float = 0.0) -> None:
+    def __init__(self, *, poll_interval: float = 0.0, cap_bytes: int = TRAFFIC_CAP_BYTES) -> None:
         self.device_id = "audit-acme"
         self.state = AuditStateStore()
         self.events = EventBus()
-        self.observer = AuditObserver(self.device_id)
-        self.state.position = lambda: len(self.observer.traffic)
+        self.observer = AuditObserver(self.device_id, cap_bytes=cap_bytes)
+        self.state.position = lambda: self.observer.heard
         self.started = True
         self.driver = NS(DRIVER_INFO=INFO, config={}, _definition={})
         self.sandbox = self
@@ -113,10 +114,15 @@ class _Connection:
     # -- what the device does -------------------------------------------------
 
     def _wire(self, direction, text, t):
-        self.observer.traffic.append(TrafficEntry(
+        # Handed to the observer as the traffic recorder hands it.
+        self.observer._on_traffic(TrafficEntry(
             t=time.time() if t is None else t, device_id=self.device_id,
             direction=direction, channel="tcp", data=text.encode(),
         ))
+
+    def fault(self, kind, detail):
+        """The driver reports a contract fault, as to its contract observer."""
+        self.observer._on_contract(kind, detail)
 
     def sent(self, text, t=None):
         self._wire(TX, text, t)
@@ -326,16 +332,18 @@ def _window(conn, *, device_errors=(), error_writes=()):
     """Command 1, sent at 100.0 and returned at 100.5, its window already
     over: its own message went out before the return (traffic position 0),
     the driver's next request after it (position 2), a poll later on (4)."""
+    heard = WindowRecord(conn.observer)
     for t, direction, text in (
         (100.1, TX, "PWR 1\r"), (100.2, RX, "OK"),
         (101.0, TX, "VOLUME LEVEL QUERY NUMBER ONE?\r"), (101.1, RX, "VOL=3"),
         (101.5, TX, "POLL?\r"),
     ):
         conn._wire(direction, text, t)
+    heard.close()
     return CommandTrial(
         number=1, command="reboot", label="Reboot", params={}, attempt=1, batch=False,
         connect_attempt=0, sent_at=100.0, returned_at=100.5, status=DONE,
-        marks={"traffic": 0, "events": 0, "returned": 2},
+        marks={"traffic": 0, "returned": 2}, heard=heard,
         device_errors=list(device_errors), error_writes=list(error_writes),
     )
 
@@ -689,3 +697,134 @@ async def test_a_reply_word_that_is_neither_true_nor_false_is_not_the_device_ref
     })
     await _done(trial)
     assert trial.device_errors == []
+
+
+# -- past what the report keeps ------------------------------------------------------
+#
+# The report keeps the first part of a long or chatty audit: a cap on traffic,
+# a number of events of each kind, a number of status changes per window. A
+# window judges from everything it heard, however much the report kept.
+
+
+def _past_the_traffic_cap(conn):
+    """A device that has already sent more than the report keeps: here one
+    reply fills a cap of 8 bytes, and the next is only counted."""
+    conn.heard("LEVEL=1\r")
+    conn.heard("LEVEL=2\r")
+    assert conn.observer.truncated_at is not None
+
+
+async def test_past_the_traffic_cap_a_command_that_sent_still_reads_as_sent():
+    conn = _Connection(cap_bytes=8)
+    _past_the_traffic_cap(conn)
+    commands = _pass(conn)
+
+    async def answered(command, params):
+        conn.sent("PWR 1\r")
+        conn.heard("PWR=1\r")
+
+    conn.call = answered
+    trial = await _done(await commands.send("power_on"))
+    assert trial.sent_nothing is False
+    view = commands.report_record()["trials"][0]
+    assert (view["traffic"]["sent"], view["traffic"]["received"]) == (1, 1)
+    assert "nothing was sent" not in view["summary"]
+
+
+async def test_past_the_traffic_cap_a_refusal_after_bytes_went_out_is_still_watched():
+    conn = _Connection(cap_bytes=8)
+    _past_the_traffic_cap(conn)
+    commands = _pass(conn)
+
+    async def bytes_first(command, params):
+        conn.sent("PWR 1\r")
+        raise ValueError("refused by the driver")
+
+    conn.call = bytes_first
+    watched = await _done(await commands.send("power_on"))
+    assert watched.ends_at == watched.returned_at + 0.3
+
+
+async def test_past_the_traffic_cap_a_window_still_waits_for_its_read_back():
+    """The read-back wait ends early only when nothing went out."""
+    conn = _Connection(poll_interval=0.1, cap_bytes=8)
+    _past_the_traffic_cap(conn)
+    commands = _pass(conn, window_seconds=0.1, max_window_seconds=0.6)
+
+    async def never_reported(command, params):
+        conn.sent("PWR 1\r")
+
+    conn.call = never_reported
+    trial = await _done(await commands.send("power_on"))
+    assert trial.finished_at - trial.returned_at > 0.5
+
+
+async def test_past_the_traffic_cap_a_refusal_of_the_drivers_next_request_stays_later():
+    conn = _Connection(cap_bytes=8)
+    _past_the_traffic_cap(conn)
+    commands = _pass(conn)
+
+    async def sends(command, params):
+        conn.sent("PWR 1\r")
+
+    conn.call = sends
+    trial = await commands.send("power_on")
+    conn.sent("NEXT?\r")
+    conn.report("last_error", "busy")
+    await _done(trial)
+    assert trial.refusals["last_error"] is None
+    assert [(r["error"], r["count"]) for r in trial.refusals["later"]] == [("busy", 1)]
+
+
+async def test_past_the_event_count_kept_a_window_counts_its_own_unmatched_replies():
+    conn = _Connection()
+    for i in range(EVENT_DETAIL_KEPT):
+        conn.fault("unmatched_response", {"text": f"NOISE {i}"})
+    commands = _pass(conn)
+
+    async def misread(command, params):
+        conn.sent("PWR 1\r")
+        conn.fault("unmatched_response", {"text": "ERR 1"})
+        conn.fault("unmatched_response", {"text": "ERR 2"})
+
+    conn.call = misread
+    trial = await _done(await commands.send("power_on"))
+    assert trial.refusals["unmatched"] == 2
+    assert trial.refusals["unmatched_examples"] == ["ERR 1", "ERR 2"]
+
+
+async def test_after_a_long_run_of_last_error_writes_a_window_still_hears_its_refusal():
+    conn = _Connection()
+    for i in range(5001):
+        conn.report("last_error", f"OLD {i}")
+    commands = _pass(conn)
+
+    async def refuses(command, params):
+        conn.sent("PWR 1\r")
+        conn.report("last_error", "refused")
+
+    conn.call = refuses
+    trial = await _done(await commands.send("power_on"))
+    assert [w["error"] for w in trial.error_writes] == ["refused"]
+    assert trial.refusals["last_error"] == "refused"
+
+
+async def test_past_the_changes_kept_a_window_still_sees_a_value_it_moved():
+    conn = _Connection()
+    conn.report("power", True)
+    commands = _pass(conn, window_seconds=0.5)
+
+    async def busy(command, params):
+        conn.sent("PWR 1\r")
+        for i in range(CHANGES_KEPT):
+            conn.report("meter", i)
+        conn.report("power", False)
+        conn.report("power", True)
+
+    conn.call = busy
+    trial = await _done(await commands.send("power_on"))
+    assert len(trial.changes) == CHANGES_KEPT
+    assert trial.effects[0]["outcome"] == "confirmed"
+    view = commands.report_record()["trials"][0]
+    [power] = [m for m in view["moved"] if m["key"] == "power"]
+    assert (power["first"], power["last"], power["times"], power["went_back"]) == (True, True, 2, True)

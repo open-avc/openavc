@@ -310,7 +310,7 @@ def _run(now: dict, before: dict):
         status_table=lambda: {},
     )
     sent = NS(number=1, label="Set Input", sent_at=100.0, before=before, changes=[],
-              already_moving=[])
+              moves={}, already_moving=[])
     return NS(commands=NS(trials=[sent]), settings=None, listen=listen, unwatched={},
               choice=NS(driver_id="acme"))
 

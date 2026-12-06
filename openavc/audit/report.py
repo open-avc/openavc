@@ -128,9 +128,10 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     ``send_command`` returned), ``error`` and ``error_type`` (what it
     raised, in words and by class), ``watch_error`` (the audit's own failure
     while it sent or watched the command, in words; ``""`` when none) and
-    ``traffic`` (``sent``,
-    ``received``, and every entry from the send to the end of its window,
-    in the ``attempts`` traffic form); ``changed``, every status value that
+    ``traffic`` (``sent`` and
+    ``received``, every message the window heard, and every entry from the
+    send to the end of its window that the attempt's traffic kept, in the
+    ``attempts`` traffic form); ``changed``, every status value that
     read differently when the report was taken from before the first command
     or setting (``key``, ``label``, ``before``, ``now``, ``by``, the command
     whose window saw it move: ``number`` and ``label``, or null, and
@@ -139,8 +140,8 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     also keeps what its window showed:
     ``since_previous`` (the command sent before it and how many seconds
     before), ``extended`` (seconds "Wait longer" added), ``stopped_early``
-    ("Stop watching"), ``changes`` (every status value that moved:
-    ``t``, ``key``, ``old``, ``new``), ``already_moving`` (the values that
+    ("Stop watching"), ``changes`` (the first 500 times a status value
+    moved: ``t``, ``key``, ``old``, ``new``), ``already_moving`` (the values that
     were already changing when it was sent), ``device_errors`` (errors the driver
     published for the device, ``t`` and ``error``), ``error_writes`` (every
     ``last_error`` the driver wrote, ``t`` and ``error``, a rewrite of the same

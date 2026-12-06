@@ -149,11 +149,9 @@ TRANSPORT_NAMES = {
 
 def push_heard(sandbox: Any) -> bool:
     """Whether the device sent anything to a callback the driver registered
-    with OpenAVC's HTTP listener, in this attempt."""
-    return any(
-        e.channel == "http_listener" and e.direction == "rx"
-        for e in sandbox.observer.traffic
-    )
+    with OpenAVC's HTTP listener, in this attempt, kept for the report or
+    not."""
+    return sandbox.observer.heard_on("http_listener", RX)
 
 
 def unreachable_push_hosts(urls: list[str]) -> list[str]:

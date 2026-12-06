@@ -5,7 +5,9 @@ Two readings of the device's state, both for the person to act on:
 - :func:`moved_values`, per command: each value its window saw change, once,
   what it read before the first change and after the last, and whether it was
   already changing before the command went out (a meter, a clock) or ended
-  where it began (a reconnect re-reading it, a pulse).
+  where it began (a reconnect re-reading it, a pulse). A window folds every
+  change it hears as it comes (:func:`fold_change`), so this reads all of
+  them however many the report keeps (:func:`moved_from`).
 - :func:`changed_values`, per run: every value that reads differently now
   from before the first command or setting the audit sent, with the command
   whose window saw it move last. A command cannot be undone in general, so
@@ -79,6 +81,20 @@ def _same(before: Any, now: Any, setting: Setting | None) -> bool:
     return setting is not None and setting_reads_alike(setting, before, now)
 
 
+def fold_change(moves: dict[str, dict[str, Any]], change: dict[str, Any]) -> None:
+    """Fold one change of a command's window into ``moves``, which keeps, per
+    status value in the order it first moved, what it read before its first
+    change, after its last, and how many times it changed: the whole of what
+    a window saw move, however many changes it heard."""
+    key = change["key"]
+    item = moves.get(key)
+    if item is None:
+        moves[key] = {"first": change.get("old"), "last": change.get("new"), "times": 1}
+    else:
+        item["last"] = change.get("new")
+        item["times"] += 1
+
+
 def moved_values(
     changes: list[dict[str, Any]], already_moving: list[str], info: dict[str, Any],
 ) -> list[dict[str, Any]]:
@@ -86,27 +102,30 @@ def moved_values(
     first moved: what it read before the first change and after the last,
     how many times it changed, and whether it was already changing before
     the command was sent (``already_moving``)."""
+    moves: dict[str, dict[str, Any]] = {}
+    for change in changes:
+        fold_change(moves, change)
+    return moved_from(moves, already_moving, info)
+
+
+def moved_from(
+    moves: dict[str, dict[str, Any]], already_moving: list[str], info: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """:func:`moved_values` from a window's folded changes (``fold_change``)."""
     moving = set(already_moving)
     settings = settings_by_variable(info)
-    out: dict[str, dict[str, Any]] = {}
-    for change in changes:
-        key = change["key"]
+    out = []
+    for key, item in moves.items():
         if is_platform_key(key):
             continue
-        item = out.get(key)
-        if item is None:
-            out[key] = {
-                "key": key, "label": state_label(info, key), "first": change["old"],
-                "last": change["new"], "times": 1, "already_moving": key in moving,
-            }
-        else:
-            item["last"] = change["new"]
-            item["times"] += 1
-    for item in out.values():
-        # It ended where it began (a reconnect re-reading it, a pulse): not
-        # something the command left changed.
-        item["went_back"] = _same(item["first"], item["last"], settings.get(item["key"]))
-    return list(out.values())
+        out.append({
+            "key": key, "label": state_label(info, key), "first": item["first"],
+            "last": item["last"], "times": item["times"], "already_moving": key in moving,
+            # It ended where it began (a reconnect re-reading it, a pulse): not
+            # something the command left changed.
+            "went_back": _same(item["first"], item["last"], settings.get(key)),
+        })
+    return out
 
 
 def changed_values(run: Any) -> list[dict[str, Any]]:
@@ -181,8 +200,7 @@ class _Movers:
     def of(cls, trials: list[Any]) -> "_Movers":
         movers = cls()
         for trial in trials:
-            for change in trial.changes:
-                key = change["key"]
+            for key in trial.moves:
                 movers.by[key] = {"number": trial.number, "label": trial.label}
                 movers.sent_at[key] = trial.sent_at
                 movers.moving_then[key] = key in trial.already_moving

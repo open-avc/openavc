@@ -462,6 +462,22 @@ def test_the_audit_keeps_traffic_up_to_its_cap(recorder):
     assert len(seen) == 2
 
 
+def test_a_push_heard_past_the_traffic_cap_is_still_heard(recorder):
+    """The report keeps the first part of the traffic; whether the device
+    sent its events to OpenAVC is judged from all of it."""
+    from types import SimpleNamespace
+
+    from openavc.audit.listen import push_heard
+
+    obs = AuditObserver("audit-x", cap_bytes=4)
+    obs.start()
+    recorder.record("audit-x", RX, b"LEVEL=1", channel="tcp")
+    recorder.record("audit-x", RX, b"{}", channel="http_listener")
+    obs.stop()
+    assert obs.traffic == [] and obs.truncated_at is not None
+    assert push_heard(SimpleNamespace(observer=obs))
+
+
 def test_the_audit_counts_every_contract_event_and_keeps_the_first(recorder):
     obs = AuditObserver("audit-x")
 

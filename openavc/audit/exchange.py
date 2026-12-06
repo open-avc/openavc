@@ -4,7 +4,8 @@ command rather than that request.
 
 A command's window holds more than its own exchange: a poll that lands in it,
 a follow-up query the driver sends on its own. Every send in the window is
-placed by where it sits in the device's traffic list, never by the clock:
+placed by its number in the device's traffic (the observer numbers every
+entry it hears, kept for the report or not), never by the clock:
 ``time.time()`` ticks every 15.6 ms on Windows before Python 3.13, so a reply
 that landed just before the send can carry the send's own timestamp. The
 command's own message is the last one sent before the driver's call returned,
@@ -27,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from openavc.audit.observe import REPLY_WINDOW_SECONDS
 from openavc.audit.report_text import traffic_text
-from openavc.core.device_traffic import TX, serialize_entry
+from openavc.core.device_traffic import serialize_entry
 
 if TYPE_CHECKING:
     from openavc.audit.commands import CommandTrial
@@ -40,23 +41,20 @@ UNMATCHED_EXAMPLE_CHARS = 200
 
 
 def frames_in(trial: "CommandTrial", observer: Any) -> list[Any]:
-    """The window's traffic without its raw chunks (what the driver was
-    handed); none before any connection carried the command."""
-    if observer is None:
+    """The report's copy of the window's traffic without its raw chunks (what
+    the driver was handed); none before any connection carried the command,
+    and none past what the report keeps."""
+    if observer is None or trial.heard is None:
         return []
-    return [e for e in trial.traffic_in(observer) if not e.chunk]
+    return trial.heard.kept_frames()
 
 
 def window_sends(trial: "CommandTrial", observer: Any) -> list[tuple[int, Any]]:
     """Every message sent in the window (raw chunks left out), each with its
-    place in the device's traffic list."""
-    if observer is None:
+    number in the device's traffic, however much of it the report keeps."""
+    if observer is None or trial.heard is None:
         return []
-    start = trial.marks.get("traffic", 0)
-    return [
-        (start + i, e) for i, e in enumerate(trial.traffic_in(observer))
-        if e.direction == TX and not e.chunk
-    ]
+    return list(trial.heard.sends)
 
 
 def own_send_index(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> int | None:
@@ -83,7 +81,7 @@ def own_send(trial: "CommandTrial", observer: Any, frames: list[Any]) -> int:
 
 def next_request(trial: "CommandTrial", sends: list[tuple[int, Any]]) -> int | None:
     """Where the driver's next request after the command's own message sits
-    in the device's traffic list; None when it sent none in the window."""
+    in the device's traffic; None when it sent none in the window."""
     index = own_send_index(trial, sends)
     if index is None or index + 1 >= len(sends):
         return None
@@ -178,14 +176,15 @@ def request_before(position: int, sends: list[tuple[int, Any]], redactor: Any) -
     return traffic_text(serialize_entry(request, redactor), REQUEST_TEXT_CHARS)
 
 
-def unmatched_replies(trial: "CommandTrial", observer: Any) -> dict[str, Any]:
+def unmatched_replies(trial: "CommandTrial") -> dict[str, Any]:
     """The replies in the window no response rule matched: how many, and the
     first few as they read."""
-    events = []
-    if observer is not None:
-        events = [e for e in trial.events_in(observer) if e.kind == "unmatched_response"]
+    heard = trial.heard
+    if heard is None:
+        return {"unmatched": 0, "unmatched_examples": []}
+    events = [e for e in heard.events if e.kind == "unmatched_response"]
     return {
-        "unmatched": len(events),
+        "unmatched": heard.event_counts.get("unmatched_response", 0),
         "unmatched_examples": [
             str(e.detail.get("text", ""))[:UNMATCHED_EXAMPLE_CHARS]
             for e in events[:UNMATCHED_EXAMPLES]

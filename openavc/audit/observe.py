@@ -20,6 +20,18 @@ Two sources, both the platform's own, never a second parser:
   wizard (the live view sends it beside the counts) and the Driver Builder's
   live test all read it, and ``contract_sentence`` says one event in them.
 
+What the report keeps is not what a window judges from. The observer
+numbers every traffic entry it hears (``heard``, raw chunks included) and
+every contract event (``events_heard``), past both caps too, and hands each
+one, kept or not, to every window that follows it while open
+(:meth:`AuditObserver.follow`; ``audit/command_window.py``'s
+:class:`~openavc.audit.command_window.WindowRecord`). An entry's number is its
+place in the device's traffic, the one numbering every window marks and
+places by; the kept traffic is the first entries heard, so entry ``n`` is
+``traffic[n]`` while ``n < len(traffic)``. An event's number is its own:
+events are kept per kind, so it is no index into ``events``. Every channel
+and direction heard is kept whole too (:meth:`AuditObserver.heard_on`).
+
 Two faults are read from the traffic rather than reported by the driver:
 
 - :func:`command_sent_nothing`: a command that returned success while no byte
@@ -167,12 +179,20 @@ class AuditObserver:
         on_event: Callable[[ContractEvent], None] | None = None,
     ) -> None:
         self.device_id = device_id
+        # The report's copy: the first entries heard, up to the cap.
         self.traffic: list[TrafficEntry] = []
         self.traffic_bytes = 0
         self.truncated_at: float | None = None
         self.dropped_entries = 0
         self.events: list[ContractEvent] = []
         self.event_counts: dict[str, int] = {}
+        # Every entry and event heard, kept or not: the next one's number.
+        self.heard = 0
+        self.events_heard = 0
+        # Each (channel, direction) heard, past the cap too.
+        self._channels: set[tuple[str, str]] = set()
+        # The open windows (``hear_entry``, ``hear_event``).
+        self._followers: list[Any] = []
         self._cap = cap_bytes
         self._on_entry = on_entry
         self._on_event = on_event
@@ -201,9 +221,29 @@ class AuditObserver:
         """Make this the driver's contract observer."""
         driver.contract_observer = self._on_contract
 
+    def follow(self, window: Any) -> None:
+        """Hand ``window`` every entry and event heard from now on, each with
+        its number (``window.hear_entry(n, entry)``,
+        ``window.hear_event(n, event)``), until :meth:`unfollow`."""
+        if window not in self._followers:
+            self._followers.append(window)
+
+    def unfollow(self, window: Any) -> None:
+        if window in self._followers:
+            self._followers.remove(window)
+
     # -- collection -----------------------------------------------------------
 
     def _on_traffic(self, entry: TrafficEntry) -> None:
+        number = self.heard
+        self.heard += 1
+        self._channels.add((entry.channel, entry.direction))
+        for window in tuple(self._followers):
+            window.hear_entry(number, entry)
+        self._keep(entry)
+
+    def _keep(self, entry: TrafficEntry) -> None:
+        """The report's copy: every entry until the cap, then none."""
         if self.truncated_at is not None:
             self.dropped_entries += 1
             return
@@ -217,11 +257,15 @@ class AuditObserver:
             self._on_entry(entry)
 
     def _on_contract(self, kind: str, detail: dict[str, Any]) -> None:
+        number = self.events_heard
+        self.events_heard += 1
+        event = ContractEvent(t=time.time(), kind=kind, detail=dict(detail))
+        for window in tuple(self._followers):
+            window.hear_event(number, event)
         count = self.event_counts.get(kind, 0) + 1
         self.event_counts[kind] = count
         if count > EVENT_DETAIL_KEPT:
             return
-        event = ContractEvent(t=time.time(), kind=kind, detail=dict(detail))
         self.events.append(event)
         if self._on_event is not None:
             self._on_event(event)
@@ -255,8 +299,18 @@ class AuditObserver:
     # -- reading ----------------------------------------------------------------
 
     def frames(self) -> list[TrafficEntry]:
-        """The traffic without the raw chunks (what the driver was handed)."""
+        """The kept traffic without the raw chunks (what the driver was handed)."""
         return [e for e in self.traffic if not e.chunk]
+
+    def heard_on(self, channel: str, direction: str) -> bool:
+        """Was anything heard on ``channel`` in ``direction``, kept or not?"""
+        return (channel, direction) in self._channels
+
+    def kept(self, start: int, end: int | None = None) -> list[TrafficEntry]:
+        """The kept entries numbered ``start`` up to ``end`` (to the last one
+        kept when None): the report's copy of that stretch, empty past the
+        cap."""
+        return self.traffic[start:end]
 
     def serialized(self) -> list[dict[str, Any]]:
         redactor = self.redactor()

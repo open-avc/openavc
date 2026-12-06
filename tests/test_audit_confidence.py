@@ -428,7 +428,10 @@ def test_a_link_too_long_cuts_what_worked_before_what_did_not():
 
 
 def _limit_attempt(not_captured=False, truncated=None, callbacks=(), counts=None):
-    observer = SimpleNamespace(truncated_at=truncated, traffic=[], event_counts=dict(counts or {}))
+    observer = SimpleNamespace(
+        truncated_at=truncated, event_counts=dict(counts or {}),
+        heard_on=lambda channel, direction: False,
+    )
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},
         sandbox=SimpleNamespace(observer=observer, push_callbacks=lambda: list(callbacks)),

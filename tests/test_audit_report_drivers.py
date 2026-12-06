@@ -350,8 +350,10 @@ def test_an_updated_driver_keeps_both_files():
 
 
 def _limit_attempt(not_captured=False, truncated=None, callbacks=(), traffic=(), counts=None):
+    heard = {(e.channel, e.direction) for e in traffic}
     observer = SimpleNamespace(
         truncated_at=truncated, traffic=list(traffic), event_counts=dict(counts or {}),
+        heard_on=lambda channel, direction: (channel, direction) in heard,
     )
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},

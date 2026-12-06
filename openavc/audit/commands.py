@@ -82,10 +82,10 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from openavc.audit.changes import changed_values, current_values, moved_values
+from openavc.audit.changes import changed_values, current_values, moved_from
 from openavc.audit.command_catalog import command_catalog
 from openavc.audit.command_text import ANSWERS, params_text, trial_sentence
-from openavc.audit.command_window import DONE, SENDING, WATCHING, WindowListener
+from openavc.audit.command_window import DONE, SENDING, WATCHING, WindowListener, WindowRecord
 from openavc.audit.driver_reading import AuditedDriver, model_for
 from openavc.audit.effects import (
     Readout,
@@ -98,7 +98,7 @@ from openavc.audit.exchange import frames_in, own_send, refusals, unmatched_repl
 from openavc.audit.observe import REPLY_WINDOW_SECONDS, command_sent_nothing, recorded
 from openavc.audit.session import AuditError, error_sentence
 from openavc.audit.setting_reading import settings_by_variable
-from openavc.core.device_traffic import RX, TX, serialize_entry
+from openavc.core.device_traffic import serialize_entry
 from openavc.drivers.command_files import CommandFile, DeviceFile
 from openavc.drivers.secret_params import secret_params_of
 from openavc.utils.log_redaction import is_secret_key
@@ -184,9 +184,12 @@ class CommandTrial:
     declared: dict[str, Any] = field(default_factory=dict)
     # The previous command sent in this run: {"number", "command", "label", "seconds"}.
     since_previous: dict[str, Any] | None = None
-    # The device's state when it was sent, and what changed in its window.
+    # The device's state when it was sent, and what changed in its window:
+    # the first CHANGES_KEPT changes as they came, and every change folded
+    # per value (``changes.fold_change``), however many.
     before: dict[str, Any] = field(default_factory=dict)
     changes: list[dict[str, Any]] = field(default_factory=list)
+    moves: dict[str, dict[str, Any]] = field(default_factory=dict)
     # The status values already changing on their own when it was sent.
     already_moving: list[str] = field(default_factory=list)
     # Errors the driver published for the device while it was watched.
@@ -216,13 +219,16 @@ class CommandTrial:
     # The person's answer to "Did it happen?": {"answer", "note", "at"}.
     answer: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
-    # Where the observer's traffic and event lists stood as the command was
-    # sent, and as its window closed. The window is cut by position, not by
-    # clock: the lists only grow, while ``time.time()`` ticks every 15.6 ms
-    # on Windows before Python 3.13, so a reply that landed just before the
-    # send can carry the send's own timestamp.
+    # How many traffic entries the observer had heard as the command was
+    # sent (``traffic``) and as the driver's call returned (``returned``).
+    # The window is placed by the observer's numbers, not by clock:
+    # ``time.time()`` ticks every 15.6 ms on Windows before Python 3.13, so a
+    # reply that landed just before the send can carry the send's own
+    # timestamp.
     marks: dict[str, int] = field(default_factory=dict)
-    end_marks: dict[str, int] = field(default_factory=dict)
+    # What the observer heard while the window was open (the window's
+    # listener opens it); None for a trial never sent.
+    heard: WindowRecord | None = field(default=None, repr=False, compare=False)
     # Set once the driver's call has returned (or failed): what ``send``
     # waits for before answering, so its answer already holds a refusal.
     returned: asyncio.Event = field(default_factory=asyncio.Event, repr=False, compare=False)
@@ -239,17 +245,13 @@ class CommandTrial:
     returned_file: dict[str, Any] | None = None
 
 
-    def mark(self, observer: Any, into: dict[str, int]) -> None:
-        into["traffic"] = len(observer.traffic)
-        into["events"] = len(observer.events)
+    def sent(self) -> list[Any]:
+        """Every message sent in the window, kept for the report or not."""
+        return self.heard.sent() if self.heard is not None else []
 
-    def traffic_in(self, observer: Any) -> list[Any]:
-        """The observer's traffic from the send to the end of the window."""
-        return observer.traffic[self.marks.get("traffic", 0):self.end_marks.get("traffic")]
-
-    def events_in(self, observer: Any) -> list[Any]:
-        """The contract events from the send to the end of the window."""
-        return observer.events[self.marks.get("events", 0):self.end_marks.get("events")]
+    def received(self) -> int:
+        """How many messages came back in the window."""
+        return self.heard.received if self.heard is not None else 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -625,7 +627,6 @@ class CommandPass:
         listener = WindowListener(trial, sandbox, after_reconnect_seconds=self.after_reconnect_seconds)
         finished = False
         try:
-            trial.mark(sandbox.observer, trial.marks)
             await self._call(trial, sandbox, window)
             await self._hold_open(trial, sandbox, window)
             finished = True
@@ -666,7 +667,7 @@ class CommandPass:
             trial.on_finished()
             trial.on_finished = None
         trial.returned_at = time.time()
-        trial.marks["returned"] = len(sandbox.observer.traffic)
+        trial.marks["returned"] = sandbox.observer.heard
         trial.returned_seq = getattr(sandbox.state, "seq", 0)
         trial.ends_at = trial.returned_at + self._window_span(trial, sandbox, window)
         trial.status = WATCHING
@@ -680,7 +681,7 @@ class CommandPass:
         before a byte left for the device has nothing to watch."""
         span = self.window_seconds if window is None else window
         if trial.error:
-            return 0.0 if _refused_unsent(trial, sandbox) else span
+            return 0.0 if _refused_unsent(trial) else span
         if window is None:
             return max(span, self._restart_span(trial), self._readback_span(trial))
         return max(span, self._restart_span(trial))
@@ -714,7 +715,7 @@ class CommandPass:
         if trial.extended or time.time() < usual_end:
             return False
         return self._read_back(trial, sandbox) or command_sent_nothing(
-            trial.traffic_in(sandbox.observer), trial.sent_at,
+            trial.sent(), trial.sent_at,
             trial.returned_at or trial.sent_at, started_inclusive=True,
         )
 
@@ -722,9 +723,8 @@ class CommandPass:
         if trial.status == DONE:
             return
         trial.finished_at = time.time()
-        attempt = self._attempt(trial)
-        if attempt is not None:
-            trial.mark(attempt.sandbox.observer, trial.end_marks)
+        if trial.heard is not None:
+            trial.heard.close()
         # Concluded before it is done: a conclusion that raises leaves the
         # trial open for the step's failure.
         self._conclude(trial)
@@ -775,9 +775,9 @@ class CommandPass:
         attempt = self._attempt(trial)
         observer = attempt.sandbox.observer if attempt is not None else None
         if not trial.error:
-            self._judge(trial, attempt, frames_in(trial, observer))
+            self._judge(trial, attempt)
         trial.refusals.update(refusals(trial, observer))
-        trial.refusals.update(unmatched_replies(trial, observer))
+        trial.refusals.update(unmatched_replies(trial))
         if not trial.error and attempt is not None:
             trial.sent_nothing = _sent_nothing(trial, attempt)
         restarts = trial.declared.get("restarts_device_for")
@@ -789,19 +789,18 @@ class CommandPass:
         if restarts and not trial.error:
             trial.restart = _restart(trial)
 
-    def _judge(self, trial: CommandTrial, attempt: Any, traffic: list[Any]) -> None:
+    def _judge(self, trial: CommandTrial, attempt: Any) -> None:
         """The declared effect against what the device reports now, and a
         status query's answer."""
         readout = Readout(
             state=current_values(attempt) if attempt is not None else {},
-            changed={c["key"] for c in trial.changes},
+            changed=set(trial.moves),
             reading=self._reading(),
         )
         entry = self._declaration(trial)
         trial.effects.extend(judged_effects(entry, trial, readout))
         if trial.declared.get("query_for"):
-            answered = any(e.direction == RX for e in traffic)
-            trial.query = query_answer(entry, trial, readout, answered)
+            trial.query = query_answer(entry, trial, readout, trial.received() > 0)
 
     def _declaration(self, trial: CommandTrial) -> dict[str, Any]:
         """What the command declares, with its parameters, as the effect
@@ -845,12 +844,12 @@ class CommandPass:
         redactor = observer.redactor() if observer is not None else None
         out = trial.to_dict()
         out["traffic"] = _traffic_view(trial, observer, redactor, every_entry=every_entry)
+        moves = trial.moves
         if redactor is not None:
             for key in _MASKED:
                 out[key] = redactor.value(out[key])
-        out["moved"] = moved_values(
-            out["changes"], trial.already_moving, self._reading().info,
-        )
+            moves = redactor.value(moves)
+        out["moved"] = moved_from(moves, trial.already_moving, self._reading().info)
         out["summary"] = trial_sentence(out) if trial.status == DONE else ""
         if not every_entry:
             out["changes"] = out["changes"][-LIVE_CHANGES:]
@@ -987,17 +986,17 @@ async def _until_returned(trial: CommandTrial, task: asyncio.Task) -> None:
 
 
 def _traffic_view(trial: CommandTrial, observer: Any, redactor: Any, *, every_entry: bool) -> dict[str, Any]:
-    """A command's traffic as shown: how many messages went each way, and
-    the entries (for the live view from its own message, ``LIVE_ENTRIES``
-    at most, with where the rest would go)."""
+    """A command's traffic as shown: how many messages went each way, all of
+    them, and the entries the report kept (for the live view from its own
+    message, ``LIVE_ENTRIES`` at most, with where the rest would go)."""
     traffic = frames_in(trial, observer)
     if every_entry:
         shown, gaps = traffic, []
     else:
         shown, gaps = live_traffic(traffic, own_send(trial, observer, traffic))
     view = {
-        "sent": sum(1 for e in traffic if e.direction == TX),
-        "received": sum(1 for e in traffic if e.direction == RX),
+        "sent": len(trial.sent()),
+        "received": trial.received(),
         "entries": [serialize_entry(e, redactor) for e in shown] if redactor else [],
     }
     if gaps:
@@ -1008,11 +1007,11 @@ def _traffic_view(trial: CommandTrial, observer: Any, redactor: Any, *, every_en
     return view
 
 
-def _refused_unsent(trial: CommandTrial, sandbox: Any) -> bool:
+def _refused_unsent(trial: CommandTrial) -> bool:
     """Did a refused command fail before a byte left for the device? Only
     what was sent before the call returned counts."""
     return command_sent_nothing(
-        trial.traffic_in(sandbox.observer), trial.sent_at, trial.returned_at,
+        trial.sent(), trial.sent_at, trial.returned_at,
         grace=0.0, started_inclusive=True,
     )
 
@@ -1024,7 +1023,7 @@ def _sent_nothing(trial: CommandTrial, attempt: Any) -> bool | None:
     if not observer.frames():
         return None
     return command_sent_nothing(
-        trial.traffic_in(observer), trial.sent_at,
+        trial.sent(), trial.sent_at,
         trial.returned_at or trial.sent_at, started_inclusive=True,
     )
 

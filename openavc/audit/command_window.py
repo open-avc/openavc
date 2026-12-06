@@ -7,8 +7,18 @@ published for the device (``device.error``; a response rule that failed on a
 reply is the run's contract event instead), each time the connection
 dropped and came back, and every ``last_error`` the driver wrote, a rewrite of
 the same text included. Each error and error write also keeps its
-``position``, how long the device's traffic list was when it came, which
-places it against the requests sent around it exactly (``audit/exchange.py``).
+``position``, how many traffic entries the observer had heard when it came,
+which places it against the requests sent around it exactly
+(``audit/exchange.py``).
+
+What the window heard is judged whole, however much of a long or chatty audit
+the report keeps. :class:`WindowRecord` follows the observer while the window
+is open and hears every entry and contract event, kept for the report or not,
+each by the observer's number: every message sent, how many came back, and
+each contract event counted. Each status value's changes are folded
+(``CommandTrial.moves``: what it read before its first change and after its
+last, how many times) however many there were; ``changes`` itself, the
+report's copy, keeps the first ``CHANGES_KEPT``.
 
 A window has three states: ``sending`` until the driver's call returns,
 ``watching`` while it is open, ``done`` once it has closed. Nothing is heard
@@ -25,18 +35,73 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
-from openavc.audit.observe import recorded
+from openavc.audit.changes import fold_change
+from openavc.audit.observe import EVENT_DETAIL_KEPT, recorded
+from openavc.core.device_traffic import RX, TX
 from openavc.drivers.reply_guard import REPLY_PROBLEM_SOURCES
 
 if TYPE_CHECKING:
     from openavc.audit.commands import CommandTrial
+    from openavc.audit.observe import AuditObserver, ContractEvent
+    from openavc.core.device_traffic import TrafficEntry
 
 SENDING = "sending"
 WATCHING = "watching"
 DONE = "done"
 
-# State changes a window keeps.
+# State changes a window's record keeps for the report.
 CHANGES_KEPT = 500
+
+
+class WindowRecord:
+    """What the observer heard while one window was open, each entry by the
+    observer's number: every message sent (raw chunks left out), how many
+    came back, and each contract event's kind counted, the first
+    ``EVENT_DETAIL_KEPT`` of each kept. Nothing a streaming device sends is
+    kept here but its count, so a window holds what its own verdicts read.
+
+    ``traffic_from`` is the observer's count when it opened, ``traffic_to``
+    when it closed (None while open): the report's copy of the window's
+    traffic is the kept entries between them (:meth:`kept_frames`)."""
+
+    def __init__(self, observer: "AuditObserver") -> None:
+        self.observer = observer
+        self.traffic_from = observer.heard
+        self.traffic_to: int | None = None
+        self.sends: list[tuple[int, "TrafficEntry"]] = []
+        self.received = 0
+        self.event_counts: dict[str, int] = {}
+        self.events: list["ContractEvent"] = []
+        observer.follow(self)
+
+    def hear_entry(self, number: int, entry: "TrafficEntry") -> None:
+        if entry.chunk:
+            return
+        if entry.direction == TX:
+            self.sends.append((number, entry))
+        elif entry.direction == RX:
+            self.received += 1
+
+    def hear_event(self, _number: int, event: "ContractEvent") -> None:
+        count = self.event_counts.get(event.kind, 0) + 1
+        self.event_counts[event.kind] = count
+        if count <= EVENT_DETAIL_KEPT:
+            self.events.append(event)
+
+    def close(self) -> None:
+        """Stop hearing (once; later calls change nothing)."""
+        if self.traffic_to is None:
+            self.traffic_to = self.observer.heard
+            self.observer.unfollow(self)
+
+    def sent(self) -> list["TrafficEntry"]:
+        """Every message sent in the window, in order."""
+        return [entry for _, entry in self.sends]
+
+    def kept_frames(self) -> list["TrafficEntry"]:
+        """The report's copy of the window's traffic, raw chunks left out:
+        every entry the observer kept from the window's open to its close."""
+        return [e for e in self.observer.kept(self.traffic_from, self.traffic_to) if not e.chunk]
 
 
 class WindowListener:
@@ -49,38 +114,45 @@ class WindowListener:
         self.after_reconnect_seconds = after_reconnect_seconds
         self._prefix = f"device.{sandbox.device_id}."
         device_id = sandbox.device_id
+        trial.heard = WindowRecord(sandbox.observer)
+        trial.marks["traffic"] = trial.heard.traffic_from
         self._subscription = sandbox.state.subscribe(f"{self._prefix}*", self._on_state)
         self._handlers = [
             sandbox.events.on(f"device.error.{device_id}", self._on_error),
             sandbox.events.on(f"device.disconnected.{device_id}", self._on_gone),
             sandbox.events.on(f"device.connected.{device_id}", self._on_back),
         ]
-        # The sandbox store keeps every last_error write; the window's are
-        # the ones from here on.
-        self._error_writes = getattr(sandbox.state, "error_writes", [])
-        self._error_writes_from = len(self._error_writes)
+        # The store hands over every last_error write, a rewrite of the same
+        # text included, which a subscriber to changes never hears.
+        sandbox.state.follow_error_writes(self._on_error_write)
 
     def close(self) -> None:
-        """Stop hearing, and keep every ``last_error`` the driver wrote while
-        the window was open."""
-        own_key = f"{self._prefix}last_error"
-        self.trial.error_writes = [
-            {"t": t, "error": recorded(value), "position": position}
-            for t, key, value, position in self._error_writes[self._error_writes_from:]
-            if key == own_key
-        ]
+        """Stop hearing."""
+        self.trial.heard.close()
+        self.sandbox.state.unfollow_error_writes(self._on_error_write)
         self.sandbox.state.unsubscribe(self._subscription)
         for handler in self._handlers:
             self.sandbox.events.off(handler)
 
+    def _on_error_write(self, t: float, key: str, value: Any, position: int) -> None:
+        """Every ``last_error`` the driver wrote for the device itself while
+        the window was open."""
+        if key == f"{self._prefix}last_error":
+            self.trial.error_writes.append(
+                {"t": t, "error": recorded(value), "position": position},
+            )
+
     def _on_state(self, key: str, old: Any, new: Any, _source: str = "") -> None:
         trial = self.trial
-        if trial.status == DONE or len(trial.changes) >= CHANGES_KEPT:
+        if trial.status == DONE:
             return
-        trial.changes.append({
+        change = {
             "t": time.time(), "key": key.removeprefix(self._prefix),
             "old": recorded(old), "new": recorded(new),
-        })
+        }
+        if len(trial.changes) < CHANGES_KEPT:
+            trial.changes.append(change)
+        fold_change(trial.moves, change)
 
     def _on_error(self, _event: str, payload: Any = None) -> None:
         if self.trial.status == DONE:
@@ -92,7 +164,7 @@ class WindowListener:
         error = payload.get("error") if isinstance(payload, dict) else payload
         self.trial.device_errors.append({
             "t": time.time(), "error": str(error or ""),
-            "position": len(self.sandbox.observer.traffic),
+            "position": self.sandbox.observer.heard,
         })
 
     def _on_gone(self, _event: str, _payload: Any = None) -> None:

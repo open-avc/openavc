@@ -27,7 +27,7 @@ from openavc.api.models import (
     AuditStartRequest,
 )
 from openavc.api.routes import audit as routes
-from openavc.audit.changes import changed_values, moved_values
+from openavc.audit.changes import changed_values, fold_change, moved_values
 from openavc.audit.command_text import trial_sentence
 from openavc.audit.commands import DONE, commands_for
 from openavc.audit.effects import same_value
@@ -209,6 +209,14 @@ async def _until(predicate, timeout: float = 8.0) -> None:
         if loop.time() > end:
             raise AssertionError("condition not met in time")
         await asyncio.sleep(0.02)
+
+
+def _moved(*keys: str) -> dict:
+    """A window's folded changes, each key moved once."""
+    moves: dict = {}
+    for key in keys:
+        fold_change(moves, {"key": key})
+    return moves
 
 
 async def _connected(port: int):
@@ -1069,7 +1077,7 @@ def test_a_child_value_named_like_a_device_key_is_the_drivers():
     trial = NS(
         number=11, label="Rename Input", sent_at=100.0,
         before={"input.3.name": "CH 3", "input.3.label": "Input 3", "name": "Mixer"},
-        changes=[{"key": "input.3.name"}, {"key": "input.3.label"}, {"key": "name"}],
+        moves=_moved("input.3.name", "input.3.label", "name"),
         already_moving=[],
     )
     listen = NS(sandbox=NS(
@@ -1098,7 +1106,7 @@ def test_a_value_already_changing_is_not_left_changed_by_the_command():
     trial = NS(
         number=3, label="Set Output Level", sent_at=100.0,
         before={"level": 0.0, "uptime": "1 min"},
-        changes=[{"key": "level"}, {"key": "uptime"}], already_moving=["uptime"],
+        moves=_moved("level", "uptime"), already_moving=["uptime"],
     )
     listen = NS(sandbox=NS(
         started=True, driver=NS(DRIVER_INFO={}),
@@ -1122,11 +1130,11 @@ def test_a_value_seen_changing_on_its_own_in_any_window_is_not_left_changed():
 
     first = NS(
         number=1, label="Mute Channel", sent_at=100.0, before={"volts": 0.019},
-        changes=[{"key": "volts"}], already_moving=["volts"],
+        moves=_moved("volts"), already_moving=["volts"],
     )
     last = NS(
         number=5, label="Mute Channel", sent_at=200.0, before={"volts": 0.0190},
-        changes=[{"key": "volts"}], already_moving=[],
+        moves=_moved("volts"), already_moving=[],
     )
     listen = NS(sandbox=NS(
         started=True, driver=NS(DRIVER_INFO={}), device_state=lambda: {"volts": 0.0184},
@@ -1346,8 +1354,7 @@ async def test_a_later_refusal_on_the_same_clock_tick_is_still_not_the_commands(
         trial = await commands.send("power_on")
         await _until(lambda: trial.status == "watching")
         await sandbox.manager.send_command(sandbox.device_id, "set_code", {"pin": "0000"})
-        await _until(lambda: any(w.get("error") for w in trial.error_writes) or bool(
-            [1 for w in sandbox.state.error_writes if w[2]]))
+        await _until(lambda: any(w.get("error") for w in trial.error_writes))
         frozen["at"] = None  # the clock moves on; the window closes
         await _until(lambda: trial.status == DONE)
         assert trial.refusals["last_error"] is None

@@ -348,6 +348,38 @@ async def test_a_write_that_failed_after_sending_is_put_back(driver):
         server.close()
 
 
+async def test_past_the_traffic_cap_a_write_that_failed_after_sending_still_sent(driver):
+    """The report keeps the first part of a long audit's traffic; whether a
+    refused write's bytes went out is judged from all of it."""
+    server, port = await _fake_device()
+    session, run = await _connected(port)
+    try:
+        settings = settings_for(session, run)
+        observer = run.listen.sandbox.observer
+        # Nothing heard from here on is kept for the report.
+        observer._cap = observer.traffic_bytes
+        drv = run.listen.sandbox.driver
+        real = drv.set_device_setting
+        calls: list = []
+
+        async def sends_then_fails(key, value):
+            calls.append(value)
+            result = await real(key, value)
+            if len(calls) == 1:
+                raise TimeoutError("no acknowledgement")
+            return result
+
+        drv.set_device_setting = sends_then_fails
+        trial = await settings.write("device_name", "Boardroom")
+        await _until(lambda: trial.status == DONE)
+        assert observer.truncated_at is not None
+        assert trial.write["error"] and trial.write["sent"]
+        assert calls == ["Boardroom", "Lobby"]
+    finally:
+        await run.stop()
+        server.close()
+
+
 async def test_the_value_put_back_is_read_fresh_first(driver):
     """Changed at the device since the last poll: that is what goes back."""
     device: dict = {}

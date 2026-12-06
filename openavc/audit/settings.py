@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from openavc.audit.command_catalog import command_catalog
+from openavc.audit.command_window import WindowRecord
 from openavc.audit.commands import QUERY_WINDOW_SECONDS
 from openavc.audit.driver_reading import model_for, reading_of
 from openavc.audit.observe import command_sent_nothing, recorded
@@ -382,6 +383,9 @@ class SettingsPass:
         # nothing unless the device reports again.
         held = readback_confirms(key, sdef, value, sandbox.device_state().get(state_key))
         mark = sandbox.state.seq
+        # Every message sent from here until the call is over, kept for the
+        # report or not.
+        heard = WindowRecord(sandbox.observer)
         try:
             await sandbox.manager.set_device_setting(sandbox.device_id, key, value)
         except asyncio.CancelledError:
@@ -391,9 +395,11 @@ class SettingsPass:
             half["error"] = self._masked(error_sentence(exc))
             # A call that failed after bytes went out may still have changed it.
             half["sent"] = not command_sent_nothing(
-                sandbox.observer.traffic, started, time.time(), grace=0.0,
+                heard.sent(), started, time.time(), grace=0.0, started_inclusive=True,
             )
             return half
+        finally:
+            heard.close()
         try:
             confirmed, actual = await sandbox.manager.await_setting_readback(
                 sandbox.device_id, key, value, timeout=timeout,

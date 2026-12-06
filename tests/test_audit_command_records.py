@@ -13,12 +13,14 @@ from __future__ import annotations
 from collections import deque
 from types import SimpleNamespace as NS
 
-from openavc.audit.changes import changed_values, moved_values
+from openavc.audit.changes import changed_values, fold_change, moved_values
+from openavc.audit.command_window import WindowRecord
 from openavc.audit.command_catalog import command_catalog
 from openavc.audit.driver_reading import reading_of
 from openavc.audit.commands import CommandPass, CommandTrial
 from openavc.audit.effects import Readout, declared_effects, query_answer
-from openavc.core.device_traffic import RX, TX
+from openavc.audit.observe import AuditObserver
+from openavc.core.device_traffic import RX, TX, TrafficEntry
 from openavc.drivers.driver_loader import validate_driver_definition
 
 INFO = {
@@ -211,11 +213,8 @@ def test_the_checker_takes_the_property_the_audit_reads_as_the_childs():
 # -- the verdict a window ends with --------------------------------------------------
 
 
-def _pass(state, *, frames=True, started=True, table=None, traffic=(), events=()):
-    observer = NS(
-        traffic=list(traffic), events=list(events), redactor=lambda: None,
-        frames=lambda: [object()] if frames else [],
-    )
+def _pass(state, *, frames=True, started=True, table=None):
+    observer = NS(redactor=lambda: None, frames=lambda: [object()] if frames else [])
     sandbox = NS(
         started=started, device_state=lambda: dict(state), observer=observer, driver=_raw_driver(),
     )
@@ -229,15 +228,38 @@ def _trial(command, params=None, *, declared=None, before=None, changes=(), **fi
     entry = INFO["commands"][command]
     if declared is None:
         declared = {k: entry[k] for k in ("sets", "query_for", "restarts_device_for") if k in entry}
-    return CommandTrial(
+    trial = CommandTrial(
         number=1, command=command, label=entry["label"], params=params or {}, attempt=1,
         batch=False, connect_attempt=0, sent_at=100.0, returned_at=100.5, declared=declared,
-        before=before or {}, changes=[{"key": k} for k in changes], **fields,
+        before=before or {}, **fields,
     )
+    _moved(trial, changes)
+    return trial
+
+
+def _moved(trial, keys):
+    """The window heard each key change once."""
+    for key in keys:
+        change = {"key": key}
+        trial.changes.append(change)
+        fold_change(trial.moves, change)
+
+
+def _heard(traffic=(), events=()):
+    """What a window heard: ``traffic`` and the contract ``events`` (kind,
+    detail), handed to the observer as the recorder and the driver hand them."""
+    observer = AuditObserver("audit-x")
+    heard = WindowRecord(observer)
+    for entry in traffic:
+        observer._on_traffic(entry)
+    for kind, detail in events:
+        observer._on_contract(kind, detail)
+    heard.close()
+    return heard
 
 
 def _entry(direction, t):
-    return NS(direction=direction, chunk=False, channel="", t=t)
+    return TrafficEntry(t=t, device_id="audit-x", direction=direction, channel="tcp", data=b"x")
 
 
 def test_each_declared_outcome():
@@ -261,30 +283,29 @@ def test_each_declared_outcome():
         ({"volume": 10}, (), "unchanged"),
         ({}, ("volume",), "not_reported"),
     ):
-        trial = _trial("set_volume", {"level": 40})
-        trial.changes = [{"key": k} for k in changes]
+        trial = _trial("set_volume", {"level": 40}, changes=changes)
         _pass(state)._conclude(trial)
         assert trial.effects[0]["outcome"] == outcome, (state, changes)
 
 
 def test_a_query_reads_its_childs_value():
     reply = [_entry(TX, 100.1), _entry(RX, 100.2)]
-    answered = _trial("query_mute", {"ch": "2"}, changes=("channel.02.mute",))
-    _pass({"channel.02.mute": True}, traffic=reply)._conclude(answered)
+    answered = _trial("query_mute", {"ch": "2"}, changes=("channel.02.mute",), heard=_heard(reply))
+    _pass({"channel.02.mute": True})._conclude(answered)
     assert answered.query == {
         "state": "mute", "state_key": "channel.02.mute", "label": "Channel 02 Mute",
         "value": True, "changed": True, "outcome": "reported",
     }
-    silent = _trial("query_power")
-    _pass({"power": True}, traffic=[_entry(TX, 100.1)])._conclude(silent)
+    silent = _trial("query_power", heard=_heard([_entry(TX, 100.1)]))
+    _pass({"power": True})._conclude(silent)
     assert (silent.query["outcome"], silent.query["changed"]) == ("no_reply", False)
     # A child command's query of a value the child type does not declare
     # reads the device's own.
-    own = _trial("query_volume_of", {"ch": "2"})
-    _pass({"volume": 7, "channel.02.volume": 1}, traffic=reply)._conclude(own)
+    own = _trial("query_volume_of", {"ch": "2"}, heard=_heard(reply))
+    _pass({"volume": 7, "channel.02.volume": 1})._conclude(own)
     assert (own.query["state_key"], own.query["value"]) == ("volume", 7)
-    empty = _trial("query_power")
-    _pass({}, traffic=reply)._conclude(empty)
+    empty = _trial("query_power", heard=_heard(reply))
+    _pass({})._conclude(empty)
     assert empty.query["outcome"] == "not_reported"
 
 
@@ -301,10 +322,10 @@ def test_whether_anything_was_sent_needs_the_traffic():
 
 
 def test_unmatched_replies_keep_five_examples_of_200_characters():
-    events = [NS(kind="unmatched_response", detail={"text": f"{i}" * 300}) for i in range(7)]
-    events.append(NS(kind="undeclared_state", detail={}))
-    trial = _trial("power_on")
-    _pass({}, events=events)._conclude(trial)
+    events = [("unmatched_response", {"text": f"{i}" * 300}) for i in range(7)]
+    events.append(("undeclared_state", {}))
+    trial = _trial("power_on", heard=_heard(events=events))
+    _pass({})._conclude(trial)
     assert trial.refusals["unmatched"] == 7
     assert trial.refusals["unmatched_examples"] == [f"{i}" * 200 for i in range(5)]
 
@@ -380,10 +401,12 @@ def _run(now, trials, *, settings=None, unwatched=None, started=True, table=None
 
 
 def _sent(number, at, before, changes=(), moving=()):
-    return NS(
+    trial = NS(
         number=number, label=f"Command {number}", sent_at=at, before=before,
-        changes=[{"key": k} for k in changes], already_moving=list(moving),
+        changes=[], moves={}, already_moving=list(moving),
     )
+    _moved(trial, changes)
+    return trial
 
 
 def test_a_setting_written_first_is_where_what_changed_starts():

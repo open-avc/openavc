@@ -68,8 +68,6 @@ from openavc.utils.logger import get_logger
 log = get_logger(__name__)
 
 AUDIT_DEVICE_PREFIX = "audit-"
-# ``last_error`` writes kept for the commands step to place in time.
-ERROR_WRITES_KEPT = 5000
 
 SERIAL_REFUSED = (
     "The audit tests devices on the network, and this connection is a serial port. "
@@ -84,9 +82,10 @@ SHARED_REFUSED = (
 
 class AuditStateStore(StateStore):
     """The sandbox's state store: production's, noting when each key was
-    last written, a write of the value it already had included, and every
-    ``last_error`` write with its time (a poll that is refused again writes
-    the same text, which changes nothing a subscriber would hear)."""
+    last written, a write of the value it already had included, and handing
+    every ``last_error`` write to the windows that follow them (a poll that
+    is refused again writes the same text, which changes nothing a
+    subscriber would hear)."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -96,19 +95,29 @@ class AuditStateStore(StateStore):
         # gives two writes one timestamp.
         self.seq = 0
         self.written_seq: dict[str, int] = {}
-        # (time, key, value, position), oldest first, at most
-        # ERROR_WRITES_KEPT. ``position`` is how long the device's traffic
-        # list was at the write, which places it against the requests sent
-        # around it exactly, where a clock that ticks every 15.6 ms cannot.
-        self.error_writes: list[tuple[float, str, Any, int]] = []
+        # Each open window's hearing of a ``last_error`` write: (time, key,
+        # value, position). ``position`` is how many traffic entries the
+        # audit's observer had heard at the write, which places it against
+        # the requests sent around it exactly, where a clock that ticks every
+        # 15.6 ms cannot.
+        self._error_followers: list[Callable[[float, str, Any, int], None]] = []
         self.position: Callable[[], int] = lambda: 0
+
+    def follow_error_writes(self, hear: Callable[[float, str, Any, int], None]) -> None:
+        self._error_followers.append(hear)
+
+    def unfollow_error_writes(self, hear: Callable[[float, str, Any, int], None]) -> None:
+        if hear in self._error_followers:
+            self._error_followers.remove(hear)
 
     def _note(self, key: str, value: Any, now: float) -> None:
         self.written[key] = now
         self.seq += 1
         self.written_seq[key] = self.seq
-        if key.endswith(".last_error") and len(self.error_writes) < ERROR_WRITES_KEPT:
-            self.error_writes.append((now, key, value, self.position()))
+        if key.endswith(".last_error"):
+            position = self.position()
+            for hear in tuple(self._error_followers):
+                hear(now, key, value, position)
 
     def set(self, key: str, value: Any, source: str = "system") -> None:
         self._note(key, value, time.time())
@@ -230,7 +239,7 @@ class DriverSandbox:
         self.state.set_event_bus(self.events)
         self.manager = DeviceManager(self.state, self.events)
         self.observer = AuditObserver(device_id, on_entry=on_entry, on_event=on_event)
-        self.state.position = lambda: len(self.observer.traffic)
+        self.state.position = lambda: self.observer.heard
         # The config the device manager was handed, after the resolver.
         self.resolved: dict[str, Any] = {}
         self.transport = ""
