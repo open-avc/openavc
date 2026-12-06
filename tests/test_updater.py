@@ -438,9 +438,22 @@ class TestMacosRollbackBundle:
         monkeypatch.setattr(sys, "platform", "darwin")
         bundle = tmp_path / "OpenAVC.app"
         (bundle / "Contents" / "MacOS" / "_internal").mkdir(parents=True)
-        (tmp_path / "OpenAVC.app.previous").mkdir()
+        # A kept bundle whose server program can run: what the launchd wrapper puts back.
+        server = tmp_path / "OpenAVC.app.previous" / "Contents" / "Resources" / "server"
+        server.mkdir(parents=True)
+        (server / "openavc-server").write_text("")
+        (server / "openavc-server").chmod(0o755)
         app_dir = bundle / "Contents" / "MacOS" / "_internal"
         assert can_rollback(app_dir) is True
+
+    def test_can_rollback_macos_false_for_a_bundle_the_wrapper_refuses(self, tmp_path, monkeypatch):
+        import sys
+        monkeypatch.setattr(sys, "platform", "darwin")
+        bundle = tmp_path / "OpenAVC.app"
+        (bundle / "Contents" / "MacOS" / "_internal").mkdir(parents=True)
+        (tmp_path / "OpenAVC.app.previous").mkdir()
+        app_dir = bundle / "Contents" / "MacOS" / "_internal"
+        assert can_rollback(app_dir) is False
 
     def test_can_rollback_macos_false_without_previous(self, tmp_path, monkeypatch):
         import sys

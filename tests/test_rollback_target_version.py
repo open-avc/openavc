@@ -50,6 +50,8 @@ class TestMacOSRollbackTarget:
         (app / "Contents" / "Resources" / "server").mkdir(parents=True)
         prev = tmp_path / "OpenAVC.app.previous"
         _write(prev / "Contents" / "Resources" / "server" / "_internal" / "pyproject.toml")
+        # The server program the launchd wrapper needs before it puts the copy back.
+        _write(prev / "Contents" / "Resources" / "server" / "openavc-server", "").chmod(0o755)
         # app_dir is the frozen payload dir inside the bundle, which is what
         # _macos_previous_bundle walks up from.
         return app / "Contents" / "Resources" / "server" / "_internal"
@@ -74,8 +76,13 @@ class TestLinuxRollbackTarget:
     def test_reads_the_previous_install_tree(self, tmp_path):
         app_dir = tmp_path / "openavc"
         app_dir.mkdir()
-        _write(tmp_path / "openavc.previous" / "pyproject.toml")
-        with patch("openavc.updater.rollback.sys.platform", "linux"):
+        previous = tmp_path / "openavc.previous"
+        _write(previous / "pyproject.toml")
+        # The package and the interpreter the root helper needs before it puts the copy back.
+        (previous / "openavc").mkdir()
+        _write(previous / "venv" / "bin" / "python3", "")
+        with patch("openavc.updater.rollback.sys.platform", "linux"), \
+             patch("openavc.updater.rollback_target.interpreter_runs", return_value=True):
             assert rollback_target_version(app_dir) == "0.24.1"
 
     def test_blank_without_a_previous_tree(self, tmp_path):

@@ -8,6 +8,7 @@ cloud agent and this page always share it. While there is none, each answers
 503 with ``UPDATES_DID_NOT_START``.
 """
 
+import asyncio
 from typing import Any
 
 from openavc.api.host_policy import ProgrammerRoute
@@ -50,9 +51,11 @@ async def rollback_update() -> dict[str, Any]:
 
 @router.get("/system/updates/status")
 async def get_update_status() -> dict[str, Any]:
-    """Get current update status and progress."""
+    """Get current update status and progress. Read off the event loop:
+    whether a rollback is offered runs the kept copy's interpreter
+    (updater/rollback_target.py ``helper_accepts``)."""
     mgr = _get_update_manager()
-    return mgr.get_status()
+    return await asyncio.to_thread(mgr.get_status)
 
 
 @router.get("/system/updates/history")

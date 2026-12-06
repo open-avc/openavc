@@ -251,6 +251,7 @@ async def test_an_update_the_automatic_rollback_undid_reads_reverted(tmp_path, s
     if settled_before:
         _start(tmp_path, "0.42.0")
     with patch("openavc.updater.rollback.check_rollback_needed", return_value=True), \
+         patch("openavc.updater.rollback.refuse_with_nothing_to_go_back_to"), \
          patch("openavc.updater.rollback.restore_pre_update_data"), \
          patch("openavc.core.device_logins.put_back_for_rollback"), \
          patch("openavc.updater.rollback.perform_rollback", return_value=True), \
@@ -381,9 +382,12 @@ def test_an_update_manager_that_cannot_be_made_does_not_stop_the_automatic_rollb
     rolled_back = []
     with patch("openavc.updater.rollback.check_rollback_needed", return_value=True), \
          patch("openavc.updater.manager.UpdateManager", side_effect=RuntimeError("broken")), \
+         patch("openavc.updater.rollback.refuse_with_nothing_to_go_back_to"), \
          patch("openavc.updater.rollback.restore_pre_update_data"), \
          patch("openavc.core.device_logins.put_back_for_rollback"), \
-         patch("openavc.updater.rollback.perform_rollback", side_effect=lambda *a, **k: rolled_back.append(1)), \
-         patch.object(main.os, "_exit", side_effect=_Exited):
+         patch("openavc.updater.rollback.perform_rollback",
+               side_effect=lambda *a, **k: rolled_back.append(1) or True), \
+         patch.object(main.os, "_exit", side_effect=_Exited), \
+         pytest.raises(_Exited):
         main._roll_back_a_failed_update(tmp_path)
     assert rolled_back == [1]

@@ -4,10 +4,14 @@ Rollback system for failed updates.
 Supports both automatic rollback (server crash after update) and
 manual rollback (user-initiated via API).
 
-An automatic rollback puts the projects back from the pre-update backup
-before the earlier version (``restore_pre_update_data``), and stops, saying
-why, when a file it holds cannot be written back (``RollbackStopped``).
-Which release a rollback restores is ``updater/rollback_target.py``'s rule.
+An automatic rollback, in order (``main._roll_back_a_failed_update``): it
+stops before touching anything when there is no earlier version the program
+that puts one back would take (``refuse_with_nothing_to_go_back_to``); puts
+the projects back from the pre-update backup (``restore_pre_update_data``);
+then hands the earlier version to what installs it
+(``begin_automatic_rollback``). Each stop says why on the start page
+(``updater/rollback_stop.py``). Which release a rollback restores is
+``updater/rollback_target.py``'s rule.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 from openavc.utils.spawn import CREATE_NO_WINDOW
+from openavc.updater import rollback_stop
+from openavc.updater.rollback_stop import RollbackStopped
 from openavc.updater.rollback_target import (
     RollbackTarget,
     cached_installers,
@@ -635,10 +641,44 @@ def check_rollback_needed(data_dir: Path) -> bool:
     return False
 
 
-class RollbackStopped(RuntimeError):
-    """An automatic rollback that stopped before the earlier version was put
-    back, because the projects could not be; its text is the sentence the
-    start stops with."""
+def refuse_with_nothing_to_go_back_to(data_dir: Path, app_dir: Path) -> None:
+    """The automatic rollback's first step, before any project is put back:
+    stop the start when ``rollback_target`` names nothing for the update the
+    marker names (on Windows no earlier installer is kept; on Linux and macOS
+    the kept copy is missing or one its helper would refuse).
+
+    Nothing is touched then. The marker is cleared, so the next start is an
+    ordinary start of the new version rather than this stop again: on Windows
+    and macOS two power cuts count as two failed starts, and a version that
+    can run is not kept from running. The start stops with the sentence that
+    says so (``RollbackStopped``)."""
+    marker = read_pending_marker(data_dir) or {}
+    if _automatic_target(data_dir, app_dir, marker) is not None:
+        return
+    sentence = rollback_stop.nothing_to_go_back_to(marker)
+    log.error("The automatic rollback stopped before it changed anything: %s", sentence)
+    clear_pending_marker(data_dir)
+    raise RollbackStopped(sentence)
+
+
+def _automatic_target(data_dir: Path, app_dir: Path, marker: dict) -> RollbackTarget | None:
+    """What the automatic rollback for the update ``marker`` names restores:
+    ``perform_rollback``'s installer on Windows, the kept copy elsewhere."""
+    from_version = str(marker.get("from_version") or "") or None
+    leaving = str(marker.get("to_version") or "")
+    if sys.platform == "win32":
+        return _cache_target(data_dir, from_version, leaving)
+    return rollback_target(sys.platform, _kept_copy(app_dir), from_version, leaving=leaving)
+
+
+def begin_automatic_rollback(data_dir: Path) -> None:
+    """The automatic rollback's last step, the projects back: hand the
+    earlier version to what installs it (``perform_rollback``). One that
+    could not be handed over stops the start, saying so, with the marker
+    kept, so the next start tries again (``RollbackStopped``)."""
+    if perform_rollback(data_dir, automatic=True):
+        return
+    raise RollbackStopped(rollback_stop.not_started(read_pending_marker(data_dir) or {}))
 
 
 def restore_pre_update_data(data_dir: Path, project_path: Path | None = None) -> bool:
@@ -679,7 +719,7 @@ def restore_pre_update_data(data_dir: Path, project_path: Path | None = None) ->
         return False
     except Exception as exc:
         log.exception("The projects could not be put back from %s", backup.name)
-        raise RollbackStopped(_stopped_sentence(marker, exc)) from exc
+        raise RollbackStopped(rollback_stop.projects_not_put_back(marker, _worded(exc))) from exc
 
 
 def _not_put_back(marker: dict, reason: str) -> None:
@@ -689,26 +729,13 @@ def _not_put_back(marker: dict, reason: str) -> None:
     )
 
 
-#: Why a rollback stopped, when the error has no words of its own.
-_SEE_THE_SERVER_LOG = "Check the server log for the reason."
-
-
-def _stopped_sentence(marker: dict, exc: Exception) -> str:
-    """What a start says when its rollback stopped because the projects
-    could not be put back: the two versions, then the reason and what to do,
-    with no path."""
+def _worded(exc: Exception) -> str | None:
+    """Why a file could not be written back, and what to do, in words; None
+    when the error has none."""
     from openavc.api.error_messages import worded_write_failure
     from openavc.updater.backup import RestoreFailed
 
-    cause = exc.cause if isinstance(exc, RestoreFailed) else exc
-    failed = marker.get("to_version")
-    earlier = marker.get("from_version")
-    lead = (
-        f"v{failed} did not start, and going back to v{earlier} stopped"
-        if failed and earlier else "The update did not start, and going back stopped"
-    )
-    why = worded_write_failure(cause) or _SEE_THE_SERVER_LOG
-    return f"{lead} because the projects could not be put back as they were before the update. {why}"
+    return worded_write_failure(exc.cause if isinstance(exc, RestoreFailed) else exc)
 
 
 def _find_pre_update_backup(data_dir: Path, marker: dict) -> Path | None:
@@ -755,19 +782,23 @@ def can_rollback(app_dir: Path) -> bool:
 
 def _target_here(app_dir: Path) -> RollbackTarget | None:
     """The release a Rollback a person starts restores, from the release
-    running: on Windows from the installer cache in the data folder, on
-    macOS the ``OpenAVC.app.previous`` bundle the launchd wrapper snapshots,
-    on Linux ``<app_dir>.previous``."""
+    running: on Windows from the installer cache in the data folder,
+    elsewhere the copy kept beside the installation (``_kept_copy``)."""
     from openavc.version import __version__
 
     if sys.platform == "win32":
         from openavc.system_config import get_system_config
         return _cache_target(get_system_config().data_dir, None, __version__)
+    return rollback_target(sys.platform, _kept_copy(app_dir), leaving=__version__)
+
+
+def _kept_copy(app_dir: Path) -> Path | None:
+    """Where Linux and macOS keep the earlier installation a rollback
+    restores: on macOS the ``OpenAVC.app.previous`` bundle the launchd
+    wrapper snapshots, on Linux ``<app_dir>.previous``."""
     if sys.platform == "darwin":
-        kept = _macos_previous_bundle(app_dir)
-    else:
-        kept = app_dir.parent / f"{app_dir.name}.previous"
-    return rollback_target(sys.platform, kept, leaving=__version__)
+        return _macos_previous_bundle(app_dir)
+    return app_dir.parent / f"{app_dir.name}.previous"
 
 
 def _cache_target(data_dir: Path, from_version: str | None, leaving: str) -> RollbackTarget | None:
@@ -838,10 +869,12 @@ def _rollback_windows(
         _rollback_reason(automatic, from_version, to_version),
     )
 
-    # Clear the marker before rollback to prevent rollback loops
+    if not _launch_installer_via_scheduler(installer, f"rollback-{from_version}"):
+        return False
+    # Cleared only once the installer is set to run: a start that could not
+    # schedule it keeps the marker, and the next start tries again.
     clear_pending_marker(data_dir)
-
-    return _launch_installer_via_scheduler(installer, f"rollback-{from_version}")
+    return True
 
 
 def _rollback_linux(

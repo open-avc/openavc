@@ -7,7 +7,9 @@ it runs a cached installer, ``OpenAVC-Setup-<version>.exe`` in the data
 folder's ``update-cache``: the installer for the release the pending update
 came from when it is kept, else the newest earlier one. Elsewhere it restores
 the copy of the earlier installation an update keeps beside this one, which
-the root helper swaps back in.
+the root helper swaps back in, and a kept copy is one only when that helper
+will take it (``helper_accepts``: its own test, made the same way), so a
+rollback is never offered, nor started, that the helper would refuse.
 
 Never the running release's own installer, and never a later one: that is
 the release a rollback just left, or one downloaded and never applied, and
@@ -24,24 +26,31 @@ offered with the version "".
 Asked by ``updater/rollback.py`` for every reader: the Updates card
 (``rollback_target_version``), whether Rollback is offered
 (``can_rollback``), the Rollback a person starts and the automatic one on
-Windows (``perform_rollback``), and the Windows cache trim
-(``prune_installer_cache``). On Linux and macOS the root helper restores the
-kept copy itself, so the automatic rollback there names none. Reads only the
-paths it is given: which platform, and where its copies are kept, are the
-caller's.
+Windows (``perform_rollback``), the automatic rollback's check before it
+puts any project back (``refuse_with_nothing_to_go_back_to``), and the
+Windows cache trim (``prune_installer_cache``). Reads only the paths it is
+given, and runs a kept copy's interpreter to see that it runs: which
+platform, and where its copies are kept, are the caller's.
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from openavc.utils.spawn import CREATE_NO_WINDOW
 from openavc.utils.version_rule import Version, read_version
 
 log = logging.getLogger(__name__)
 
 INSTALLER_PREFIX = "OpenAVC-Setup-"
+
+#: How long a kept copy's interpreter may take to run before it counts as one
+#: that cannot.
+INTERPRETER_TIMEOUT_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -91,13 +100,48 @@ def _installer_target(
 def _kept_copy_target(
     platform: str, kept: Path | None, came_from: Version | None, left: Version | None,
 ) -> RollbackTarget | None:
-    if kept is None or not kept.is_dir():
+    if kept is None or not helper_accepts(platform, kept):
         return None
     version = version_from_pyproject(_kept_pyproject(platform, kept))
     found = read_version(version)
     if found != left and not _may_restore(found, came_from, left):
         return None
     return RollbackTarget(kept, version)
+
+
+def helper_accepts(platform: str, kept: Path) -> bool:
+    """Whether the program that puts ``kept`` back will take it, by its own
+    test: on macOS the launchd wrapper's (openavc-macos-run.sh
+    ``is_app_valid``), the bundle's server program can run; elsewhere the
+    root helper's (update-helper.sh ``is_app_dir_valid``), the copy holds its
+    pyproject.toml, its package under either name (``openavc/``, or
+    ``server/`` from before the rename) and a venv interpreter that runs. A
+    copy an update left half made, or whose interpreter an operating system
+    upgrade took away, is refused there and so is no rollback here."""
+    if not kept.is_dir():
+        return False
+    if platform == "darwin":
+        return os.access(kept / "Contents" / "Resources" / "server" / "openavc-server", os.X_OK)
+    python = kept / "venv" / "bin" / "python3"
+    return (
+        (kept / "pyproject.toml").is_file()
+        and ((kept / "openavc").is_dir() or (kept / "server").is_dir())
+        and python.is_file()
+        and interpreter_runs(python)
+    )
+
+
+def interpreter_runs(python: Path) -> bool:
+    """Whether ``python -c 'import sys'`` exits 0, as the helper runs it."""
+    try:
+        done = subprocess.run(
+            [str(python), "-c", "import sys"],
+            capture_output=True, timeout=INTERPRETER_TIMEOUT_SECONDS,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 def _may_restore(version: Version | None, came_from: Version | None, left: Version | None) -> bool:
@@ -152,8 +196,9 @@ def version_from_pyproject(pyproject: Path) -> str:
     """The ``project.version`` recorded in a bundled pyproject.toml, or "".
 
     Both the Linux and the macOS copy of the earlier installation carry the
-    pyproject that names its version. "" for a missing or unreadable file:
-    the copy is still offered, its version left out.
+    pyproject that names its version. "" for a missing or unreadable file: a
+    copy the helper takes (``helper_accepts``; on Linux it needs the file
+    there, not readable) is still offered, its version left out.
     """
     if not pyproject.is_file():
         return ""

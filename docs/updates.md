@@ -234,6 +234,8 @@ If the new version fails to start twice in a row, the server automatically resto
 
 If the projects cannot all be put back, for example because the disk is full, the previous version is not restored, and the start page says why. Once the problem is fixed, for example by freeing up disk space, press **Start again** and the rollback goes ahead. If the backup taken before the update is missing or cannot be read, the previous version is restored with the projects as the new version left them, as a manual rollback does, and the server log says the projects were not put back.
 
+If the system has no earlier version to go back to, nothing is changed: the projects stay as the new version left them, the start page says so, and the next start runs the new version again. On Windows that is when no installer for an earlier version is kept in `update-cache`; on Linux, the Raspberry Pi and macOS, when the copy of the previous version kept beside the installation is missing or could not run (see Manual Rollback). To go back, install the earlier version by hand. If, with the projects put back, the earlier version cannot be handed to its installer, the start page says so and the next start tries the rollback again. Both hold for an update to a version later than v0.41.0.
+
 An update counts as good the moment the new version finishes starting up, so restarting or power-cycling the system after an update never undoes it. Only a version that cannot get itself running is rolled back. One part of starting up counts on its own: if the new version starts without its update checks, it could not take the update that fixes it, so that start counts as failed and the update is rolled back the same way. Any other part that fails to start, such as a plugin or a script, is named by the Programmer when it opens and leaves the update in place.
 
 When an update is rolled back, its entry in Update History changes to **reverted**. The history always describes the version you are actually on. For an update to a version later than v0.41.0, this holds even when the new version stopped too early in its first start to record anything.
@@ -243,6 +245,8 @@ When an update is rolled back, its entry in Update History changes to **reverted
 From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. This restores the previous application code and restarts the server. Your projects, drivers, and configuration are preserved as they are. Manual rollback does not rewind your project data.
 
 In releases after OpenAVC 0.41.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
+
+On Linux, the Raspberry Pi and macOS, **Rollback** is offered only when the copy of the previous version kept beside the installation can be put back: on Linux and the Pi it holds its files and its Python environment runs, and on macOS its server program is there. One an operating system upgrade left without a working Python is not offered. This holds on a system running a version later than v0.41.0.
 
 On Windows, rollback runs an installer kept in `C:\ProgramData\OpenAVC\update-cache`. Once an update has started up, that folder holds two installers: the running version's and the version the update came from, which is the one **Rollback** restores. The rest are deleted.
 

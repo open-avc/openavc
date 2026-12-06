@@ -71,6 +71,7 @@ def _the_updater_s_code(deployment, tmp_path) -> int:
 def _the_start_s_rollback_code(deployment, tmp_path, monkeypatch) -> int:
     monkeypatch.setattr(platform, "detect_deployment_type", lambda app_dir=None: deployment)
     monkeypatch.setattr("openavc.updater.rollback.check_rollback_needed", lambda data_dir: True)
+    monkeypatch.setattr("openavc.updater.rollback.refuse_with_nothing_to_go_back_to", lambda *a: None)
     monkeypatch.setattr("openavc.updater.rollback.restore_pre_update_data", lambda *a, **k: True)
     monkeypatch.setattr("openavc.updater.rollback.perform_rollback", lambda *a, **k: True)
     monkeypatch.setattr("openavc.core.device_logins.put_back_for_rollback", lambda *a, **k: None)

@@ -197,31 +197,45 @@ def test_after_a_downgrade_the_cloud_sent_is_confirmed_rollback_offers_no_later_
 # ── Linux and macOS: the copy kept beside the installation ──────────────
 
 PYPROJECT = '[project]\nname = "openavc"\nversion = "{}"\n'
+NO_VERSION = '[project]\nname = "openavc"\n'
 
 
 def _linux_previous(tmp_path: Path, version: str | None) -> Path:
+    """A kept copy the root helper takes (its pyproject, its package and its
+    venv interpreter; whether that runs is ``_on``'s to answer), saying
+    ``version``, or saying none."""
     app_dir = tmp_path / "openavc"
     app_dir.mkdir()
     previous = tmp_path / "openavc.previous"
-    previous.mkdir()
-    if version is not None:
-        (previous / "pyproject.toml").write_text(PYPROJECT.format(version), encoding="utf-8")
+    (previous / "openavc").mkdir(parents=True)
+    (previous / "venv" / "bin").mkdir(parents=True)
+    (previous / "venv" / "bin" / "python3").write_text("", encoding="utf-8")
+    text = NO_VERSION if version is None else PYPROJECT.format(version)
+    (previous / "pyproject.toml").write_text(text, encoding="utf-8")
     return app_dir
 
 
 def _macos_previous(tmp_path: Path, version: str) -> Path:
+    """A kept bundle the launchd wrapper takes (its server program can run)."""
     app_dir = tmp_path / "OpenAVC.app" / "Contents" / "Resources" / "server" / "_internal"
     app_dir.mkdir(parents=True)
     kept = tmp_path / "OpenAVC.app.previous" / "Contents" / "Resources" / "server" / "_internal"
     kept.mkdir(parents=True)
     (kept / "pyproject.toml").write_text(PYPROJECT.format(version), encoding="utf-8")
+    server = kept.parent / "openavc-server"
+    server.write_text("", encoding="utf-8")
+    server.chmod(0o755)
     return app_dir
 
 
 def _on(platform: str, running: str) -> ExitStack:
+    """On ``platform``, running ``running``, where a kept copy's interpreter
+    runs (tests/test_rollback_judges_as_the_helper_does.py runs the real
+    one against the helper's own test)."""
     stack = ExitStack()
     stack.enter_context(patch("openavc.updater.rollback.sys.platform", platform))
     stack.enter_context(patch("openavc.version.__version__", running))
+    stack.enter_context(patch("openavc.updater.rollback_target.interpreter_runs", return_value=True))
     return stack
 
 
@@ -250,8 +264,8 @@ def test_linux_offers_a_copy_of_the_running_version(tmp_path):
 
 
 def test_linux_offers_a_copy_whose_version_cannot_be_read(tmp_path):
-    """A copy that does not say its version is still offered; the card
-    leaves the version out."""
+    """A copy the helper takes that does not say its version is still
+    offered; the card leaves the version out."""
     app_dir = _linux_previous(tmp_path, None)
     with _on("linux", "0.40.0"):
         assert can_rollback(app_dir) is True

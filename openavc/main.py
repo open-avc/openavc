@@ -195,25 +195,34 @@ def _remove_leftover_windows_update_tasks() -> None:
 def _roll_back_a_failed_update(data_dir) -> None:
     """An update whose new version kept failing to start (the crash
     detection in updater/rollback.py) is undone here, and the process exits
-    for the service manager to start the old version."""
+    for the service manager to start the old version. Each step that cannot
+    go on stops the start, saying why (``RollbackStopped``)."""
     from openavc.updater.rollback import check_rollback_needed
     if not check_rollback_needed(data_dir):
         return
     from pathlib import Path
-    from openavc.updater.rollback import perform_rollback, restore_pre_update_data, settle_before_rollback
+    from openavc.system_config import APP_DIR
+    from openavc.updater.rollback import (
+        begin_automatic_rollback,
+        refuse_with_nothing_to_go_back_to,
+        restore_pre_update_data,
+        settle_before_rollback,
+    )
     settle_before_rollback(data_dir)
+    # Nothing the helper would put back: stop here, before any project is touched.
+    refuse_with_nothing_to_go_back_to(data_dir, APP_DIR)
     # Restore user data from the pre-update backup BEFORE swapping the code back: the rolled-back
     # code may predate this version's project-format migrations, so the restore runs on this side.
     restore_pre_update_data(data_dir, project_path=Path(config.PROJECT_PATH))
     # The earlier version reads each login from the project; the Library is not in the backup.
     from openavc.core.device_logins import put_back_for_rollback
     put_back_for_rollback(data_dir, Path(config.PROJECT_PATH))
-    if perform_rollback(data_dir, automatic=True):
-        # The door is not armed yet, so this exit is direct, with the updater's code.
-        from openavc.updater.platform import detect_deployment_type, update_exit
-        ending = update_exit(detect_deployment_type())
-        log.warning("Rollback initiated, exiting (code %d): %s", ending.code, ending.who_starts_it)
-        os._exit(ending.code)
+    begin_automatic_rollback(data_dir)
+    # The door is not armed yet, so this exit is direct, with the updater's code.
+    from openavc.updater.platform import detect_deployment_type, update_exit
+    ending = update_exit(detect_deployment_type())
+    log.warning("Rollback initiated, exiting (code %d): %s", ending.code, ending.who_starts_it)
+    os._exit(ending.code)
 
 
 def _sweep_stale_update_records(data_dir) -> None:

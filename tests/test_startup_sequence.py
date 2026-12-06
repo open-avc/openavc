@@ -30,6 +30,7 @@ from openavc.middleware.startup_splash import FAILED, READY, RunState
 from openavc.updater.platform import DeploymentType
 from openavc.version import __version__
 from openavc.restart import WATCHDOG_MARGIN_SECONDS
+from openavc.system_config import APP_DIR
 
 
 class _Exited(BaseException):
@@ -112,7 +113,7 @@ def boot(monkeypatch, tmp_path):
         recorder("check_rollback_needed", False),
     )
     for name in (
-        "confirm_startup", "clear_stale_rollback_marker",
+        "confirm_startup", "clear_stale_rollback_marker", "refuse_with_nothing_to_go_back_to",
         "restore_pre_update_data", "remove_leftover_update_tasks",
     ):
         monkeypatch.setattr(f"openavc.updater.rollback.{name}", recorder(name))
@@ -191,7 +192,11 @@ async def test_a_failed_update_is_rolled_back_before_the_engine_starts(boot, mon
         await boot.run()
 
     project = Path(config.PROJECT_PATH)
-    assert boot.order == ["restore_pre_update_data", "put_back_for_rollback", "perform_rollback"]
+    assert boot.order == [
+        "refuse_with_nothing_to_go_back_to", "restore_pre_update_data",
+        "put_back_for_rollback", "perform_rollback",
+    ]
+    assert boot.calls["refuse_with_nothing_to_go_back_to"] == [((boot.data_dir, APP_DIR), {})]
     assert boot.calls["restore_pre_update_data"] == [((boot.data_dir,), {"project_path": project})]
     assert boot.calls["put_back_for_rollback"] == [((boot.data_dir, project), {})]
     assert boot.calls["perform_rollback"] == [((boot.data_dir,), {"automatic": True})]
@@ -216,7 +221,9 @@ async def test_an_installed_windows_server_s_rollback_leaves_nssm_to_the_install
     assert exited.value.code == restart_door.LEAVE_STOPPED_EXIT_CODE == 42
 
 
-async def test_a_rollback_that_could_not_start_carries_on_booting(boot, monkeypatch, caplog):
+async def test_a_rollback_that_could_not_start_stops_the_start_and_says_why(boot, monkeypatch, caplog):
+    """The projects are back by then, so the new version is not started on
+    them: the start page says why, and the next start tries again."""
     monkeypatch.setattr(
         "openavc.updater.rollback.check_rollback_needed", lambda data_dir: True,
     )
@@ -225,10 +232,40 @@ async def test_a_rollback_that_could_not_start_carries_on_booting(boot, monkeypa
     with caplog.at_level(logging.WARNING, logger="openavc.main"):
         await boot.run()
 
-    assert boot.order[:2] == ["restore_pre_update_data", "put_back_for_rollback"]
-    assert "engine.start" in boot.order
-    assert boot.app.state.run_state.ready is True
+    assert boot.order == [
+        "refuse_with_nothing_to_go_back_to", "restore_pre_update_data", "put_back_for_rollback",
+    ]
+    boot.engine.start.assert_not_awaited()
+    assert boot.app.state.run_state.error == (
+        "Checking the last update failed: The update did not start, and going back could not "
+        "be started. The next start tries again. Check the server log for the reason."
+    )
     assert not any("Rollback initiated" in r.getMessage() for r in caplog.records)
+
+
+async def test_with_nothing_to_go_back_to_nothing_is_put_back_and_the_start_says_so(boot, monkeypatch):
+    from openavc.updater.rollback import RollbackStopped
+
+    monkeypatch.setattr(
+        "openavc.updater.rollback.check_rollback_needed", lambda data_dir: True,
+    )
+    sentence = (
+        "v0.2.0 did not start, and this system has no earlier version it can go back to. "
+        "Its projects were left as they are, and the next start tries v0.2.0 again. "
+        "To go back to v0.1.0, install it again."
+    )
+
+    def nothing(data_dir, app_dir):
+        boot.order.append("refuse_with_nothing_to_go_back_to")
+        raise RollbackStopped(sentence)
+
+    monkeypatch.setattr("openavc.updater.rollback.refuse_with_nothing_to_go_back_to", nothing)
+
+    await boot.run()
+
+    assert boot.order == ["refuse_with_nothing_to_go_back_to"]
+    boot.engine.start.assert_not_awaited()
+    assert boot.app.state.run_state.error == f"Checking the last update failed: {sentence}"
 
 
 async def test_a_rollback_whose_projects_could_not_be_put_back_stops_the_start_and_says_why(
@@ -253,7 +290,7 @@ async def test_a_rollback_whose_projects_could_not_be_put_back_stops_the_start_a
 
     await boot.run()
 
-    assert boot.order == ["restore_pre_update_data"]
+    assert boot.order == ["refuse_with_nothing_to_go_back_to", "restore_pre_update_data"]
     boot.engine.start.assert_not_awaited()
     assert boot.app.state.run_state.error == f"Checking the last update failed: {sentence}"
 
