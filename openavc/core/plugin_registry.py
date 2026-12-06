@@ -16,7 +16,7 @@ log = get_logger(__name__)
 class PluginRegistry:
     """Tracks all registrations made by a single plugin instance."""
 
-    def __init__(self, plugin_id: str):
+    def __init__(self, plugin_id: str, guest_alias: str | None = None):
         self.plugin_id = plugin_id
         self.state_subscriptions: list[str] = []
         self.event_subscriptions: list[str] = []
@@ -43,9 +43,17 @@ class PluginRegistry:
         self.guest_router = None
         # The plugin's declared PLUGIN_INFO guest_alias, and whether the
         # mount refused it (another running plugin or a server route held
-        # it): what api.guest_path() answers from. Set by the loader.
-        self.guest_alias: str | None = None
+        # it, core/plugin_routes.py): what api.guest_path() answers from.
+        self.guest_alias: str | None = guest_alias or None
         self.guest_alias_refused = False
+
+    def guest_path(self) -> str:
+        """Where guests reach the plugin's guest routes (PluginAPI.guest_path):
+        ``/<guest_alias>`` unless its mount was refused, else the long
+        ``/api/plugins/<id>/guest``."""
+        if self.guest_alias and not self.guest_alias_refused:
+            return f"/{self.guest_alias}"
+        return f"/api/plugins/{self.plugin_id}/guest"
 
     def track_state_subscription(self, sub_id: str) -> None:
         self.state_subscriptions.append(sub_id)

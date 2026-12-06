@@ -15,9 +15,10 @@ import { CollapsibleSection } from "../components/driver-builder/CollapsibleSect
 import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { CapabilityWordsList } from "../components/plugins/CapabilityWords";
 import { PluginAbout } from "../components/plugins/PluginAbout";
+import { PluginGuestUrl } from "../components/plugins/PluginGuestUrl";
 import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
-import { catalogNameOf, guestUrlPath, isPluginIncompatible } from "./pluginsView.helpers";
+import { catalogNameOf, isPluginIncompatible } from "./pluginsView.helpers";
 import { useConnectionStore } from "../store/connectionStore";
 import {
   installableCount,
@@ -405,7 +406,6 @@ function PluginDetail({
   const isRunning = info.status === "running";
   const isMissing = info.status === "missing";
   const isIncompat = isPluginIncompatible(info);
-  const guestPath = guestUrlPath(info);
 
   // A running plugin can contribute its own full-page view for its control
   // surface (e.g. a Stream Deck view). When it does, that view is the one
@@ -661,28 +661,13 @@ function PluginDetail({
       {((info.capabilities && info.capabilities.length > 0) ||
         (info.sandbox_permissions && info.sandbox_permissions.length > 0) ||
         (info.platforms && info.platforms.length > 0) ||
-        !!guestPath) && (
+        !!info.guest_alias) && (
         <CollapsibleSection
           title="Plugin Details"
           subtitle="Capabilities, permissions, and supported platforms"
           defaultOpen={false}
         >
-          {guestPath && (
-            <div style={{ marginBottom: "var(--space-md)" }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-secondary)", marginBottom: "var(--space-xs)" }}>
-                Guest URL
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
-                <code style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  {guestPath}
-                </code>
-                <CopyButton
-                  value={`${window.location.origin}${guestPath}`}
-                  title="Copy guest URL"
-                />
-              </div>
-            </div>
-          )}
+          <PluginGuestUrl info={info} />
           {info.capabilities && info.capabilities.length > 0 && (
             <div style={{ marginBottom: "var(--space-md)" }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-secondary)", marginBottom: "var(--space-xs)" }}>

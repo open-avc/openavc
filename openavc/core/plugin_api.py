@@ -441,22 +441,16 @@ class PluginAPI:
 
     def register_guest_router(self, router) -> None:
         """Mount a FastAPI ``APIRouter`` under ``/api/plugins/<id>/guest/*``.
-
         Requires: guest_endpoints.
 
         Unlike ``register_router``, these routes carry **no platform
-        authentication** — they are reachable by any device that can reach
-        the OpenAVC HTTP port, including on a claimed instance. Use them for
-        surfaces that must work without an OpenAVC login (a guest's own
-        laptop, an unattended receiver box). The plugin is responsible for
-        gating every guest route itself (a shared key, a PIN exchange, or an
-        explicit decision to serve openly) and should return 401 for a bad
-        credential — the platform's rate limiter counts 401 responses toward
-        its brute-force throttle.
-
-        Call this from ``start()``; the engine mounts the router after the
-        plugin starts and removes it on stop. Routes are defined relative to
-        the mount point, same as ``register_router``.
+        authentication**: anything that reaches the OpenAVC HTTP port reaches
+        them, on a claimed instance too (a guest's laptop, a receiver box).
+        The plugin gates every guest route itself (a shared key, a PIN
+        exchange, or a decision to serve openly) and returns 401 for a bad
+        credential, which the rate limiter's brute-force throttle counts.
+        Call it from ``start()``; the routes mount after the start and come
+        down on stop, relative to the mount point like ``register_router``.
         """
         self._require("register_guest_router")
         from fastapi import APIRouter
@@ -469,22 +463,9 @@ class PluginAPI:
         self._registry.guest_router = router
 
     def guest_path(self) -> str:
-        """The path guests reach this plugin's guest routes at, as it stands.
-
-        Requires: guest_endpoints.
-
-        ``/<guest_alias>`` for a plugin that declares a short address, unless
-        it could not be set up (another running plugin, or a route of the
-        server's own, already had it when this plugin started); otherwise
-        ``/api/plugins/<id>/guest``. Inside ``start()`` the short address is
-        answered, since the platform sets it up right after ``start()``
-        returns. Ask each time you show the address rather than keeping it.
-        """
+        """Where guests reach this plugin now (core/plugin_routes.py). Requires: guest_endpoints."""
         self._require("guest_path")
-        alias = self._registry.guest_alias
-        if alias and not self._registry.guest_alias_refused:
-            return f"/{alias}"
-        return f"/api/plugins/{self._plugin_id}/guest"
+        return self._registry.guest_path()
 
     def mint_guest_token(self, scope: str, ttl: int = 3600) -> tuple[str, int]:
         """Mint a short-lived token bound to (this plugin, ``scope``).

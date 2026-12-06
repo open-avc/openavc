@@ -55,6 +55,7 @@ from openavc.core.plugin_manifest import (
     validate_script_api as validate_script_api,
 )
 from openavc.core.plugin_registry import PluginRegistry
+from openavc.core.plugin_routes import PluginRoutes
 from openavc.core.plugin_stop import (
     FAILURES,
     NOT_IN_PROJECT,
@@ -166,32 +167,6 @@ def _start_failure_text(plugin_id: str, error: Exception) -> str:
     # failure sends the reader there.
     log.exception(f"Plugin '{plugin_id}' failed to start: {type(error).__name__}: {error}")
     return msg
-
-
-# What _call_hook answers for a hook that raised.
-_HOOK_FAILED = object()
-
-# The problem record's sentences for a mount that raised (the plugin's card
-# shows them; the Log has the traceback).
-_ROUTES_NOT_SET_UP = (
-    "This plugin's own web addresses could not be set up. "
-    "The Programmer's Log has the details."
-)
-_GUEST_ROUTES_NOT_SET_UP = (
-    "This plugin's guest addresses could not be set up. "
-    "The Programmer's Log has the details."
-)
-
-
-def _call_hook(hook: Any, failure: str, *args: Any) -> Any:
-    """Call one of the app's router hooks and answer what it returned, or
-    ``_HOOK_FAILED``. A failure is logged, never raised: a mount must not
-    abort a started plugin, nor an unmount block a stop."""
-    try:
-        return hook(*args)
-    except Exception:  # The hook is the app's; isolate it like plugin code
-        log.exception(failure)
-        return _HOOK_FAILED
 
 
 def _as_written(declared: Any) -> Any:
@@ -326,11 +301,6 @@ class PluginLoader:
         # goes to the cloud does (see error_for_cloud). Kept by _set_error and
         # _clear_error alongside _errors.
         self._unmarked_errors: set[str] = set()
-        # The problem record of a running plugin: what did not work while the
-        # plugin itself did (a short guest address another plugin holds, a
-        # mount that failed), subject -> sentence. Set when its routes mount,
-        # dropped when they come down; the card shows it whatever the status.
-        self._problems: dict[str, dict[str, str]] = {}
         # Callback failure counts: plugin_id -> count
         self._callback_failures: dict[str, int] = {}
         # Plugins with an auto-disable in flight (so repeated failures past the
@@ -360,12 +330,10 @@ class PluginLoader:
         # system filled in (core/device_logins.filled_plugin_config). None
         # hands the config as it is (tests, the plugin test harness).
         self._config_filler = None
-        # Router mount/unmount hooks (set by main.py, which owns the app).
-        # Called when a plugin that registered an APIRouter starts/stops.
-        self._mount_router_fn = None
-        self._unmount_router_fn = None
-        self._mount_guest_router_fn = None
-        self._unmount_guest_router_fn = None
+        # The routers a running plugin registered, mounted through the hooks
+        # main.py sets (it owns the app), and the problem record their mount
+        # leaves for the plugin's card (core/plugin_routes.py).
+        self._routes = PluginRoutes()
 
     def sync_declared_ports(self) -> None:
         """Write out what the running plugins need open, and act on it.
@@ -452,13 +420,11 @@ class PluginLoader:
         are the same pair for the open guest router (api.register_guest_router);
         alias is the plugin's validated PLUGIN_INFO guest_alias or None, and
         mount_guest_fn answers None or the sentence saying why the alias was
-        not set up, which the plugin's problem record keeps. Wired by main.py
-        because the FastAPI app lives there, not in the loader.
+        not set up, which the plugin's problem record keeps
+        (core/plugin_routes.py). Wired by main.py because the FastAPI app
+        lives there, not in the loader.
         """
-        self._mount_router_fn = mount_fn
-        self._unmount_router_fn = unmount_fn
-        self._mount_guest_router_fn = mount_guest_fn
-        self._unmount_guest_router_fn = unmount_guest_fn
+        self._routes.set_hooks(mount_fn, unmount_fn, mount_guest_fn, unmount_guest_fn)
 
     # ──── Discovery ────
 
@@ -646,8 +612,7 @@ class PluginLoader:
         info = plugin_class.PLUGIN_INFO
         if config is None:
             config = {}
-        registry = PluginRegistry(plugin_id)
-        registry.guest_alias = info.get("guest_alias") or None
+        registry = PluginRegistry(plugin_id, guest_alias=info.get("guest_alias"))
         api = self._new_api(plugin_id, info, config, registry)
 
         # `instance` is bound before the try so the failure path can tell "the
@@ -663,7 +628,7 @@ class PluginLoader:
             self._registries[plugin_id] = registry
             self._apis[plugin_id] = api
             self._mark_running(plugin_id)
-            self._mount_routers(plugin_id, registry, info.get("guest_alias"))
+            self._routes.mount(plugin_id, registry, info.get("guest_alias"))
             await self._events.emit("plugin.started", {"plugin_id": plugin_id})
             log.info(f"Plugin '{plugin_id}' started (v{info.get('version', '?')})")
             # A plugin that bundles a sidecar may need a port open in the host
@@ -799,7 +764,7 @@ class PluginLoader:
             run.api._cancel_all_tasks()
         reap_named_tasks(plugin_id)
         if reason != START_FAILED:
-            self._unmount_routers(plugin_id)
+            self._routes.unmount(plugin_id)
 
     async def stop_plugin(self, plugin_id: str, reason: str) -> bool:
         """End a plugin for ``reason`` (core/plugin_stop.py): THE door every
@@ -861,53 +826,6 @@ class PluginLoader:
         """Take a plugin's macro actions and script API methods back."""
         self._macros.unregister_plugin_actions(plugin_id)
         self._unregister_script_api(plugin_id)
-
-    def _mount_routers(
-        self, plugin_id: str, registry: PluginRegistry, guest_alias: str | None
-    ) -> None:
-        """Mount the HTTP routers a plugin registered during start(). A mount
-        that fails, or a short guest address that could not be set up, goes
-        on the plugin's problem record, and the plugin stays started."""
-        problems: dict[str, str] = {}
-        if registry.http_router is not None and self._mount_router_fn:
-            mounted = _call_hook(
-                self._mount_router_fn,
-                f"Failed to mount HTTP router for plugin '{plugin_id}'",
-                plugin_id,
-                registry.http_router,
-                registry.panel_ext_paths or None,
-                registry.media_ext_paths or None,
-            )
-            if mounted is _HOOK_FAILED:
-                problems["routes"] = _ROUTES_NOT_SET_UP
-        if registry.guest_router is not None and self._mount_guest_router_fn:
-            mounted = _call_hook(
-                self._mount_guest_router_fn,
-                f"Failed to mount guest HTTP router for plugin '{plugin_id}'",
-                plugin_id, registry.guest_router, guest_alias,
-            )
-            if mounted is _HOOK_FAILED:
-                problems["guest_routes"] = _GUEST_ROUTES_NOT_SET_UP
-            elif isinstance(mounted, str) and mounted:
-                problems["guest_alias"] = mounted
-        registry.guest_alias_refused = bool(
-            problems.keys() & {"guest_alias", "guest_routes"}
-        )
-        if problems:
-            self._problems[plugin_id] = problems
-
-    def _unmount_routers(self, plugin_id: str) -> None:
-        """Unmount a plugin's routes, on every stop whether or not it mounted
-        any, and drop the problem record their mount left. A failure is
-        logged and the stop goes on."""
-        self._problems.pop(plugin_id, None)
-        hooks = (
-            (self._unmount_router_fn, "HTTP router"),
-            (self._unmount_guest_router_fn, "guest HTTP router"),
-        )
-        for unmount, what in hooks:
-            if unmount:
-                _call_hook(unmount, f"Failed to unmount {what} for plugin '{plugin_id}'", plugin_id)
 
     async def stop_all(self) -> None:
         """Stop all running plugins, because the process is going away.
@@ -1159,17 +1077,10 @@ class PluginLoader:
         }
         if status == "error":
             entry["error"] = self._listed_error(plugin_id, for_cloud)
-        self._add_problems(plugin_id, entry)
+        self._routes.add_problems(plugin_id, entry)
         if is_part_of_system(plugin_id):
             entry["part_of_system"] = True
         return entry
-
-    def _add_problems(self, plugin_id: str, entry: dict[str, Any]) -> None:
-        """The plugin's problem record, on a listing that has one. Platform
-        sentences only, so the cloud's listing carries it as written."""
-        problems = self._problems.get(plugin_id)
-        if problems:
-            entry["problems"] = dict(problems)
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:
         if for_cloud:
@@ -1210,7 +1121,7 @@ class PluginLoader:
         }
         if status == "error":
             result["error"] = self._errors.get(plugin_id, "")
-        self._add_problems(plugin_id, result)
+        self._routes.add_problems(plugin_id, result)
         if is_part_of_system(plugin_id):
             result["part_of_system"] = True
         result.update(_described_declarations(plugin_class))
