@@ -144,7 +144,7 @@ async def test_existing_socket_stops_mutating_when_its_grant_ends(rig, change):
         else:
             result = await http(rig, '/api/system/config', method='PATCH', body={
                 'auth': {'programmer_password': 'replacement-password'}})
-            assert result == (200, {'status': 'updated', 'updated_sections': ['auth']})
+            assert result == (200, {'status': 'updated', 'updated_sections': ['auth'], 'restart_pending': []})
             assert auth._check_credentials('engineer', 'replacement-password')
         await asyncio.wait_for(closed.wait(), 1)
         await queue.put({'type': 'websocket.receive', 'text': json.dumps({
