@@ -88,9 +88,16 @@ class CommandModel:
     available_offline: bool = False
 
     @property
+    def asks_first(self) -> bool:
+        """Sending it by hand asks something first: a file to give or take, a
+        confirmation, or a warning that the device restarts. A value to type
+        is not asked about."""
+        return bool(self.moves_a_file or self.confirm or self.restarts_device_for)
+
+    @property
     def sendable_without_asking(self) -> bool:
         """No value or file to give, and nothing to warn about first."""
-        return not (self.needs_input or self.moves_a_file or self.confirm or self.restarts_device_for)
+        return not (self.needs_input or self.asks_first)
 
 
 def read_command(name: str, cdef: Any) -> CommandModel:

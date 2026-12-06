@@ -52,6 +52,28 @@ def test_what_asks_nothing_leaves_it_sendable(cdef):
     assert read_command("cmd", {"label": "Cmd", **cdef}).sendable_without_asking
 
 
+@pytest.mark.parametrize("cdef", [
+    {"params": {"firmware": {"type": "file"}}},
+    {"returns_file": True},
+    {"confirm": "Erases every preset."},
+    {"confirm": True},
+    {"restarts_device_for": 30},
+])
+def test_a_file_a_confirmation_or_a_restart_asks_first(cdef):
+    assert read_command("cmd", {"label": "Cmd", **cdef}).asks_first
+
+
+@pytest.mark.parametrize("cdef", [
+    # A value to give is typed in, not asked about.
+    {"params": {"level": {"type": "integer", "required": True}}},
+    {"confirm": " \n "},
+    {"restarts_device_for": 0},
+    {},
+])
+def test_a_value_to_give_or_nothing_asks_nothing_first(cdef):
+    assert not read_command("cmd", {"label": "Cmd", **cdef}).asks_first
+
+
 def test_confirm_true_reads_as_a_plain_question_naming_the_command():
     assert read_command("reset", {"label": "Factory Reset", "confirm": True}).confirm == "Send Factory Reset?"
     assert read_command("reset", {"confirm": True}).confirm == "Send reset?"

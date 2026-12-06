@@ -16,8 +16,12 @@ or restarts the device. The confirmation text is the command's own
 ``command_model.confirm_sentence``, for the wizard to show first; the server
 sends the command either way, as on the device page.
 
-A command is **sendable without asking** when it needs no value or file and
-neither confirms nor restarts the device: the command's own reading
+A command **asks first** when sending it by hand asks for a file, a
+confirmation (its own or its device-page button's) or warns of a restart
+(``command_model``'s ``asks_first``, joined with the button's confirmation);
+the suggested confidence may leave such a command untried. A command is
+**sendable without asking** when it needs no value or file and neither
+confirms nor restarts the device: the command's own reading
 (``drivers/command_model``) joined with its page action's confirmation. "Run
 all status queries", the read before a setting is written and the IDE's count
 of the queries that run together ask this one field.
@@ -79,6 +83,9 @@ def _entry(
         "returns_file": cdef.get("returns_file") is True,
         "confirm": command.confirm or actions.confirms.get(name, ""),
         "suggested": _suggested(command, actions),
+        # A file, a confirmation (its own or its button's) or a restart: what
+        # full support may leave untried.
+        "asks_first": command.asks_first or name in actions.confirms,
         "sendable_without_asking": command.sendable_without_asking and name not in actions.confirms,
     }
 

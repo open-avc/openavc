@@ -327,6 +327,9 @@ export interface AuditCommandInfo {
   /** It takes a file (a file param) or hands one back. */
   takes_file?: boolean;
   returns_file?: boolean;
+  /** Sending it asks something first: a file, a confirmation or a restart.
+   *  A suggested confidence of Full support may leave it untried. */
+  asks_first?: boolean;
   /** The audit may send it on its own (Run all status queries, the read
    *  before a setting is written): it needs no value or file, and neither
    *  asks for a confirmation nor restarts the device. */

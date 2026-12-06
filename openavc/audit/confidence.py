@@ -258,14 +258,10 @@ def _coverage_reason(tried: int, total: int, left: list[dict[str, Any]]) -> dict
     return _reason(True, f"Every command was tried ({total}).")
 
 
-# What a command list entry says when the command asks before it is sent: a
-# confirmation (one that erases or resets), a restart, a file to give or take.
-_ASKS_FIRST = ("confirm", "restarts_device_for", "takes_file", "returns_file")
-
-
 def _asks_first(entry: dict[str, Any]) -> bool:
-    """The command asks before it is sent (:data:`_ASKS_FIRST`)."""
-    return any(entry.get(key) for key in _ASKS_FIRST)
+    """The command asks before it is sent, as the command list says
+    (``audit/command_catalog``): a confirmation, a restart, a file."""
+    return bool(entry.get("asks_first"))
 
 
 def _not_needed(labels: list[str]) -> str:

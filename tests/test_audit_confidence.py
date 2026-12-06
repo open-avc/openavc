@@ -22,10 +22,11 @@ from openavc.drivers.spec import CONFIDENCE_LEVELS
 
 def _catalog(*names, **asks):
     """The driver's command list: each name, labelled in title case; ``asks``
-    gives a name what it asks before it is sent (``confirm``,
-    ``restarts_device_for``, ``takes_file`` or ``returns_file``)."""
+    names those that ask before they are sent (what, the command list's
+    ``confirm``, ``restarts_device_for`` or ``takes_file``, for the reader)."""
     return [
-        {"name": name, "label": name.replace("_", " ").title(), **asks.get(name, {})}
+        {"name": name, "label": name.replace("_", " ").title(), "asks_first": name in asks,
+         **asks.get(name, {})}
         for name in names
     ]
 
