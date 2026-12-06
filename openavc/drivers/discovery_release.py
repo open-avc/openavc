@@ -2,8 +2,11 @@
 
 The contract's registry (``spec``) records it once, as ``discovery_since``: on
 the block, the release whose discovery reader first read it, and on each key a
-later release added, the release that first read that key. This reads it for
-one block:
+later release added, the release that first read that key; and as
+``discovery_since_forms`` for a value a later release reads differently from
+the same key (an OUI hint naming an IEEE MA-M or MA-S block, which a release
+before 0.36.0 cuts to three octets). ``FORMS`` is the test for each form, asked
+of the rule that owns it. This reads it all for one block:
 
 * ``discovery_releases`` names each part the block uses with its release;
 * ``discovery_requires`` is the ``requires:`` the driver catalog writes the
@@ -14,15 +17,17 @@ one block:
 Neither raises a driver's ``min_platform_version``: a release that skips the
 block still installs and runs the driver, without its discovery hints.
 
-Standard library and the contract's own ``spec`` only: the catalog runs a copy
-in a job with no ``openavc`` package installed.
+Standard library, the contract's own ``spec`` and the discovery shapes
+(``discovery_hint``) only: the catalog runs a copy in a job with no ``openavc``
+package installed.
 """
 
 from __future__ import annotations
 
 from itertools import chain
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
+from openavc.drivers.discovery_hint import names_a_block
 from openavc.drivers.spec import DEFS, parse_version
 
 # The first release that reads ``requires:`` itself. An older one refuses the
@@ -30,6 +35,11 @@ from openavc.drivers.spec import DEFS, parse_version
 _REQUIRES_READ_FROM: str = DEFS["discoveryBlock"]["fields"]["requires"]["discovery_since"]
 
 _SHAPES = ("one_of", "any_of", "all_of")
+
+# The test for each form a ``discovery_since_forms`` entry names.
+FORMS: dict[str, Callable[[Any], bool]] = {
+    "oui_block": names_a_block,
+}
 
 _Part = tuple[Any, Any, str]
 
@@ -75,6 +85,9 @@ def _releases_in(node: Any, value: Any, at: str, found: dict[str, str]) -> None:
     if not isinstance(node, dict) or value is None:
         return
     _keep_oldest(found, at, node.get("discovery_since"))
+    for form in node.get("discovery_since_forms") or ():
+        if FORMS[form["form"]](value):
+            _keep_oldest(found, at, form["version"])
     if "ref" in node:
         _releases_in(DEFS[node["ref"]], value, at, found)
         return

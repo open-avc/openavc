@@ -3310,7 +3310,8 @@
           "description": "MAC OUI prefixes (vendor) used as a soft hint: three octets (00:0e:dd), or a maker's IEEE MA-M or MA-S block as 7 or 9 hex digits (18:66:96:1).",
           "items": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Written as an MA-M or MA-S block, discovery reads it from platform 0.36.0; it does not raise min_platform_version."
           }
         },
         "hostname": {

@@ -1055,6 +1055,11 @@ def is_multicast_group(value: str) -> bool:
 #               `requires:` the catalog writes the block with, so an older
 #               platform skips the block rather than misreading or refusing
 #               it. Rendered into the published description.
+#   discovery_since_forms  per-form releases for a discovery value a later
+#               release reads differently from the same key: a tuple of
+#               {form, says, version}. `form` names the test that recognizes
+#               it (discovery_release.FORMS), `says` is how the description
+#               names it. Read and rendered like discovery_since.
 #   req         top-level requiredness tier: "platform" (loader rejects
 #               without it) or "catalog" (community publishing requires it)
 #   fields      child fields of an object (ordered dict of nodes)
@@ -3607,6 +3612,11 @@ DEFS = {
                 'items': {
                     'type': 'string',
                     'min_len': 1,
+                    # A release before 0.36.0 cuts a block to its first three
+                    # octets and credits its maker with the whole shared block.
+                    'discovery_since_forms': (
+                        {'form': 'oui_block', 'says': 'Written as an MA-M or MA-S block', 'version': '0.36.0'},
+                    ),
                 },
             },
             'hostname': {
@@ -4152,6 +4162,11 @@ def node_doc(node: dict, values: object = None, tier: str = "yaml") -> str | Non
         named = ", ".join(f'"{k}"' for k in gate["keys"])
         parts.append(f"Alongside {named}, requires platform {gate['version']}.")
     parts.extend(note.format(node[key]) for key, note in _NO_FLOOR_NOTES if node.get(key))
+    parts.extend(
+        f"{form['says']}, discovery reads it from platform {form['version']}; it "
+        f"does not raise min_platform_version."
+        for form in node.get("discovery_since_forms") or ()
+    )
     return " ".join(parts) or None
 
 

@@ -318,6 +318,16 @@ def normalize_oui_prefix(value: str) -> str | None:
     digits = hex_digits(value)
     if len(digits) < 6:
         return None
-    if len(digits) in (7, 9):
+    if _is_block(digits):
         return colon_form(digits)
     return colon_form(digits[:6])
+
+
+def names_a_block(value: object) -> bool:
+    """Whether an OUI hint names an IEEE MA-M or MA-S block (exactly 7 or 9
+    hex digits), which keeps its length, rather than a three-octet prefix."""
+    return isinstance(value, str) and _is_block(hex_digits(value))
+
+
+def _is_block(digits: str) -> bool:
+    return len(digits) in (7, 9)

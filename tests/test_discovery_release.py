@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from openavc.drivers import spec
-from openavc.drivers.discovery_release import discovery_releases, discovery_requires
+from openavc.drivers.discovery_release import FORMS, discovery_releases, discovery_requires
 from openavc.drivers.spec import platform_requirements
 
 # What the first reader of the block (0.11.0) read, read off that release's
@@ -169,3 +169,57 @@ def test_the_release_reaches_the_published_documentation() -> None:
         "Discovery reads it from platform 0.24.0; it does not raise min_platform_version."
     )
     assert "0.24.0" not in cert_subject["doc"]
+
+
+# --- a form a later release reads ----------------------------------------------
+#
+# An OUI hint of 7 or 9 hex digits names a maker's IEEE MA-M or MA-S block. A
+# release before 0.36.0 cuts it to its first three octets and credits that maker
+# with every device in the whole shared block.
+
+
+@pytest.mark.parametrize(("oui", "releases"), [
+    (["18:66:96:1"], [("discovery.oui[0]", "0.36.0"), *_BLOCK]),
+    (["00:11:22", "70-B3-D5-75-D"], [("discovery.oui[1]", "0.36.0"), *_BLOCK]),
+    (["001122"], _BLOCK),
+    (["00:11:22:33:44:55"], _BLOCK),
+    (["00:11"], _BLOCK),
+    ([5], _BLOCK),
+])
+def test_an_oui_block_needs_the_release_that_reads_it_as_one(oui: list, releases: list) -> None:
+    assert discovery_releases({"oui": oui}) == releases
+
+
+def test_an_oui_block_is_stamped_and_a_three_octet_prefix_is_not() -> None:
+    assert discovery_requires({"oui": ["18:66:96:1"]}) == "0.36.0"
+    assert discovery_requires({"oui": ["00:11:22"]}) is None
+
+
+def test_the_form_s_release_reaches_the_published_documentation() -> None:
+    item = spec.DEFS["discoveryBlock"]["fields"]["oui"]["items"]
+    assert "0.36.0" in spec.node_doc(item)
+
+
+def _every_node(node: Any):
+    if not isinstance(node, dict):
+        return
+    yield node
+    if "ref" in node:
+        yield from _every_node(spec.DEFS[node["ref"]])
+    for sub in (node.get("fields") or {}).values():
+        yield from _every_node(sub)
+    for part in ("items", "extra"):
+        yield from _every_node(node.get(part))
+    for combinator in ("one_of", "any_of", "all_of"):
+        for branch in node.get(combinator, ()):
+            yield from _every_node(branch)
+
+
+def test_every_form_the_contract_names_has_its_test() -> None:
+    forms = [
+        form["form"]
+        for node in _every_node(spec.DEFS["discoveryBlock"])
+        for form in node.get("discovery_since_forms") or ()
+    ]
+    assert forms
+    assert [form for form in forms if form not in FORMS] == []
