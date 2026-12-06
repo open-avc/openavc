@@ -3299,7 +3299,7 @@ Everything else — the clean-slate reset, the connected declare and event, poll
 **The traffic of a session you own.** Every platform transport records what it sends and receives for its device, and a device audit reports that record.
 
 - **An `httpx` client** your driver creates is recorded too, with nothing to add: every request and response goes into the device's record exactly as the platform's HTTP transport records its own (method, target, headers with an `Authorization` header masked, status and body).
-- **Anything else** (a websocket library, a socket of its own) is invisible to that record unless you report it: call `self.record_traffic("tx", data)` after each send and `self.record_traffic("rx", data)` for each message you receive. `data` is bytes or text; an optional `meta` dict says what the bytes do not, such as a message type. A device audit of a driver that never reports such a session says so in its report rather than showing an empty record.
+- **Anything else** (a websocket library, a socket of its own) is invisible to that record unless you report it: call `self.record_traffic("tx", data)` as you hand each send over, before awaiting it, so a fast reply is never recorded ahead of the request it answers, and `self.record_traffic("rx", data)` for each message you receive. `data` is bytes or text; an optional `meta` dict says what the bytes do not, such as a message type. A device audit of a driver that never reports such a session says so in its report rather than showing an empty record.
 
 The device's credentials are masked when the traffic is shown, as on every other channel.
 
@@ -3324,8 +3324,8 @@ await udp.open(local_addr=ip)  # a UDPTransport you built yourself
 ```python
 async def _send_message(self, message: dict) -> None:
     frame = json.dumps(message)
-    await self._ws.send(frame)
     self.record_traffic("tx", frame)
+    await self._ws.send(frame)
 
 async def _on_frame(self, frame: str) -> None:
     self.record_traffic("rx", frame)

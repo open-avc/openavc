@@ -351,10 +351,12 @@ class BaseDriver(
         uses ``self.transport`` never needs this. A driver that owns its
         session instead (a websocket library, its own socket) is invisible
         to the device's communication monitor and to a device audit unless
-        it reports what it sends and receives here::
+        it reports what it sends and receives here. Report a send as it is
+        handed over, before awaiting it, so a fast reply is never recorded
+        ahead of the request it answers::
 
-            await self._ws.send(frame)
             self.record_traffic("tx", frame)
+            await self._ws.send(frame)
 
         ``direction`` is ``"tx"`` or ``"rx"``; text is recorded as UTF-8.
         ``meta`` says what the bytes do not (a topic, a message type).

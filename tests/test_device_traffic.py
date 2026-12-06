@@ -21,6 +21,7 @@ from openavc.core.device_traffic import (
     TrafficRedactor,
     get_traffic_recorder,
     header_pairs,
+    record_traffic,
     serialize_entry,
 )
 from openavc.utils.log_redaction import get_secret_registry, redact_bytes
@@ -376,6 +377,62 @@ async def test_http_masks_the_header_an_api_key_goes_in():
         await t.close()
     tx = _entries("acme_key")[0]
     assert ["x-device-key", "***"] in tx.meta["headers"]
+
+
+class _ReplyWhileDraining:
+    """A stream whose drain lets the event loop run, during which the device's
+    reply arrives (``on_drain`` records it): what a fast device can do while a
+    send is still flushing."""
+
+    def __init__(self, on_drain):
+        self.written = b""
+        self._on_drain = on_drain
+
+    def write(self, data):
+        self.written += data
+
+    async def drain(self):
+        await asyncio.sleep(0)
+        self._on_drain()
+
+
+async def test_a_send_is_recorded_before_a_reply_that_comes_while_it_drains():
+    """Every stream transport records what it sends as it hands the bytes
+    over, so a reply is never numbered ahead of the request it answers."""
+    from openavc.transport.serial_transport import SerialTransport
+    from openavc.transport.ssh import SSHTransport
+    from openavc.transport.tcp import TCPTransport
+
+    tcp = TCPTransport(
+        "127.0.0.1", 9, on_data=lambda d: None, on_disconnect=lambda: None,
+        delimiter=b"\r", timeout=1.0, inter_command_delay=0.0, name="acme_tcp",
+    )
+    tcp._writer = _ReplyWhileDraining(
+        lambda: record_traffic("acme_tcp", RX, b"PWR=1", channel="tcp"),
+    )
+    tcp._connected = True
+    await tcp.send(b"PWR?\r")
+
+    serial = SerialTransport(
+        "/dev/ttyACME0", 9600, on_data=lambda d: None, on_disconnect=lambda: None,
+        name="acme_serial",
+    )
+    serial._writer = _ReplyWhileDraining(
+        lambda: record_traffic("acme_serial", RX, b"OK", channel="serial"),
+    )
+    serial._connected = True
+    await serial.send(b"POWR1\r")
+
+    ssh = SSHTransport("127.0.0.1", 22, "admin", on_data=lambda d: None,
+                       on_disconnect=lambda: None, name="acme_ssh")
+    ssh._proc = type("Proc", (), {"stdin": _ReplyWhileDraining(lambda: ssh._deliver(b"1.0\n"))})()
+    ssh._connected = True
+    await ssh.send(b"show version\n")
+
+    for device, channel in (("acme_tcp", "tcp"), ("acme_serial", "serial"), ("acme_ssh", "ssh")):
+        assert [(e.direction, e.channel) for e in _entries(device)] == [
+            ("tx", channel), ("rx", channel),
+        ], device
 
 
 async def test_ssh_and_mqtt_record_their_payloads():

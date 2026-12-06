@@ -318,11 +318,13 @@ class TCPTransport:
             raise ConnectionError("Not connected")
         try:
             self._writer.write(data)
-            await drain_or_stalled(self._writer, self._name)
-            self.send_count += 1
+            # Recorded as the bytes are handed over, before the drain lets
+            # the loop run: a reply can never be numbered ahead of its request.
             if not wire_held(self._name, TX):
                 log.debug(f"[{self._name}] TX: {self._format_data(data, TX)}")
             record_traffic(self._traffic_name, TX, data, channel=self._traffic_channel)
+            await drain_or_stalled(self._writer, self._name)
+            self.send_count += 1
             if self._inter_command_delay > 0:
                 await sleep_at_least(self._inter_command_delay)
         except (ConnectionError, OSError) as e:

@@ -554,8 +554,10 @@ class SSHTransport:
                 raise ConnectionError("Not connected")
             try:
                 self._proc.stdin.write(data)
-                await drain_or_stalled(self._proc.stdin, self._name)
+                # Recorded as the bytes are handed over, before the drain
+                # lets the loop run: a reply is never numbered ahead of it.
                 record_traffic(self._traffic_name, TX, data, channel="ssh")
+                await drain_or_stalled(self._proc.stdin, self._name)
                 if self._inter_command_delay > 0:
                     await sleep_at_least(self._inter_command_delay)
             except (ConnectionError, OSError, BrokenPipeError) as e:
