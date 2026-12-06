@@ -258,7 +258,10 @@ class PluginPorts:
                 held[(e["port"], e["protocol"])] = plugin_holder(self._names[plugin_id])
         for key, names in self._devices().items():
             held[key] = device_holder(names)
-        held.update(_serving_web_ports())
+        try:
+            held.update(_serving_web_ports())
+        except Exception:  # Never fatal: a plugin's start must not fail on this
+            log.exception("Could not read which ports the web listeners use")
         return held
 
     def _devices(self) -> dict[PortKey, list[str]]:

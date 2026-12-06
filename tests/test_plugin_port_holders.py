@@ -357,3 +357,15 @@ async def test_the_loader_asks_the_engine_which_ports_its_devices_use(loader):
         assert _card(loader, "acme_cam")[0]["problems"] == {"network_ports": CAMERA_TAKEN}
     finally:
         await loader.stop_all()
+
+
+def test_web_ports_that_cannot_be_read_hold_nothing(monkeypatch, caplog):
+    def broken():
+        raise RuntimeError("no settings")
+
+    monkeypatch.setattr(plugin_ports, "_serving_web_ports", broken)
+    ports = PluginPorts()
+    with caplog.at_level(logging.ERROR, logger="openavc.core.plugin_loader"):
+        ports.judge("acme_video", _plugin("acme_video", "Acme Video", VIDEO))
+    assert _opened(ports) == [(8189, "udp", "acme_video")]
+    assert any("web listeners" in r.getMessage() for r in caplog.records)

@@ -10,7 +10,9 @@ api/plugin_ext.py does the mounting.
 
 A mount that does not fully work leaves the plugin running, so what went
 wrong is kept as the plugin's problem record, subject -> sentence, which both
-plugin listings serve as ``problems`` and its page shows whatever its status:
+plugin listings serve as ``problems`` and its page shows whatever its status
+(beside ``network_ports``, a port the plugin was refused, which
+core/plugin_ports.py keeps):
 
 * ``guest_alias``: its short guest address (PLUGIN_INFO ``guest_alias``) was
   not set up, because another running plugin or a route of the server's own

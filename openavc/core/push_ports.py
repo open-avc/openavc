@@ -7,8 +7,8 @@ joins a UDP group the device sends to (a mixer's level meters), and
 ``push: udp_listener`` opens a UDP port the device sends packets to (an SNMP
 agent's traps). On Linux,
 ``installer/firewall-sync.sh`` opens the instance's own listeners and the ports
-plugins declare (``core/plugin_ports.py``) in ufw or firewalld, and nothing
-else; with a host firewall on, these pushes were dropped. Polling still worked,
+the running plugins were given (``core/plugin_ports.py``) in ufw or firewalld,
+and nothing else; with a host firewall on, these pushes were dropped. Polling still worked,
 slower, so nothing looked broken except a feature that arrives only by push.
 
 So the server writes the ports here, beside ``plugin_ports.json``, and the
