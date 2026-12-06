@@ -37,14 +37,15 @@ override ``_silence_expected``, ``_poll_waits_on_device``, ``_silence_fault``,
 ``_parsed_count``, ``_framed_count`` and ``_unread_sample``, and read
 ``_io_counts()``. A reader that says how a device is polled (the Device
 Audit) asks ``running_poll_interval()`` and ``max_missed_polls()``, never the
-config. ``BaseDriver.__init__`` calls ``_init_polling()``. From its
+config, and ``drop_notice()`` for how soon a device that went quiet is
+noticed. ``BaseDriver.__init__`` calls ``_init_polling()``. From its
 host this needs ``DRIVER_INFO``, ``LAST_ERROR_PROPERTY``, ``device_id``,
 ``config``, ``events``, ``transport``, ``_connected``, ``_push_receives``,
 ``_last_error_writes``, ``_last_poll_started_at``, ``_connect_began_at``,
 ``poll()``, ``set_state()``, ``get_state()``, ``_effective_transport()``,
 ``_reads_replies()`` and ``_handle_transport_disconnect()`` (BaseDriver), and
-``_held``, ``_last_fault``, ``_health_enabled()``, ``_announce_held()``,
-``_refused_credential()``, ``_miss_log()``, ``_say_drop()`` and
+``_held``, ``_last_fault``, ``_health_enabled()``, ``probe_timing()``,
+``_announce_held()``, ``_refused_credential()``, ``_miss_log()``, ``_say_drop()`` and
 ``_drop_stopped_answering()`` (drivers/liveness.py).
 """
 
@@ -64,6 +65,7 @@ from openavc.core.connection_fault import (
 from openavc.core.device_errors import device_error_text
 from openavc.core.event_bus import detach_emit_chain
 from openavc.drivers.compiled_protocol import state_var_default
+from openavc.drivers.liveness import ProbeTiming
 from openavc.drivers.spec import SILENCE_CHECK_TRANSPORTS
 from openavc.drivers.usable_number import usable_number
 from openavc.utils.logger import get_logger
@@ -88,6 +90,15 @@ class IoCounts(NamedTuple):
     transport: Any
     sent: int
     received: int
+
+
+class DropNotice(NamedTuple):
+    """How a driver notices a device that went quiet, and the longest that
+    takes (PollLoop.drop_notice)."""
+
+    probe: ProbeTiming | None  # the liveness probe, when the driver has one
+    silence_polls: int  # silent polls in a row that drop it; 0 when the silence check does not watch
+    within: float  # seconds from the device going quiet to the drop, at most; 0.0 when neither watches
 
 
 def _heard_since(now: IoCounts | None, transport: Any, heard_before: int) -> bool:
@@ -283,6 +294,28 @@ class PollLoop:
                 await self._wait_out_interval(interval, watch.pending, watch.heard_cycles >= 1)
         except asyncio.CancelledError:
             return
+
+    def drop_notice(self, interval: float | None = None) -> DropNotice:
+        """THE answer to how this driver notices a device that went quiet,
+        and the longest that takes: its liveness probe when it has one
+        (probe_timing), else the silence check on its polls, else nothing
+        but a send that fails (``within`` 0.0).
+
+        ``interval`` is the poll interval to judge the silence check at,
+        running_poll_interval() when not given. The loop reads 0 just after
+        a connect, so a reader that kept the figure from a moment it ran
+        (the Device Audit's listen step) hands that in.
+        """
+        probe = self.probe_timing()
+        if probe is not None:
+            return DropNotice(probe, 0, round(probe.gives_up_within(), 1))
+        every = self.running_poll_interval() if interval is None else float(interval)
+        if every <= 0 or not self._watches_for_silence():
+            return DropNotice(None, 0, 0.0)
+        polls = self.max_missed_polls()
+        # The poll answered just before the device went is judged one
+        # interval later, then `polls` silent ones follow.
+        return DropNotice(None, polls, round((polls + 1) * every, 1))
 
     def max_missed_polls(self) -> int:
         """THE missed-poll limit: how many polls in a row the poll loop lets

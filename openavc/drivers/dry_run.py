@@ -475,14 +475,15 @@ async def _preview_poll(driver: Any, rec: _Recording) -> None:
 
 async def _preview_keep_alive(driver: Any, rec: _Recording) -> float:
     """The keep-alive probe, when the driver declares one; its interval."""
-    if not driver._health_enabled():
+    timing = driver.probe_timing()
+    if timing is None:
         return 0.0
     try:
         await driver._send_liveness_probe(driver._liveness_def)
     except Exception as exc:
         log.debug("Keep-alive preview failed: %s", exc)
     rec.drain("keep_alive")
-    return float(getattr(driver, "HEALTH_INTERVAL_S", 0) or 0)
+    return timing.every
 
 
 async def preview_connect(driver: Any) -> ConnectPreview:

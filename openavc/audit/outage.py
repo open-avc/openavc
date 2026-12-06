@@ -40,11 +40,13 @@ from the session's listeners.
 **The ceiling.** OpenAVC has ``NOTICE_CEILING_SECONDS`` from the moment the
 device went away to notice. Past it the result is "OpenAVC did not notice",
 a finding about the driver, said plainly: a driver with no liveness probe and
-no silence check (BaseDriver._watches_for_silence: polls in a row that draw no
-reply) notices a device that went quiet only when something it sends fails.
+no silence check (polls in a row that draw no reply) notices a device that went
+quiet only when something it sends fails. Which of them watches, and the
+longest each takes (``watch.notice_within``), is the driver's answer
+(drop_notice, drivers/polling.py), never worked out here.
 When the device is back and OpenAVC has not noticed it was gone, the test ends
 ``BACK_UNNOTICED_SECONDS`` later, or for a driver with a probe or the silence
-check once that has had time to fail (``watch.notice_within`` from when the
+check once that has had time to fail (``notice_within`` from when the
 device went): a device that reboots leaves the old connection dead, and the
 driver can notice after the device is back. Noticing then clears that deadline and
 the test waits for the reconnect.
@@ -59,6 +61,7 @@ import time
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from openavc.audit.session import AuditError, error_sentence
+from openavc.drivers.polling import DropNotice
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -131,6 +134,9 @@ MARK_ORDER = {
     POWER_CYCLE: "Press I turned it off first.",
     CABLE_PULL: "Press I unplugged it first.",
 }
+
+# No driver to ask: nothing watches the device.
+NOTHING_WATCHES = DropNotice(None, 0, 0.0)
 
 # Pings the audited device once; True when it answered.
 Pinger = Callable[[], Awaitable[bool]]
@@ -220,36 +226,19 @@ class OutageTest:
         # The status values that had a value going in: the ones that should
         # come back.
         self.before = {name: state.get(name) for name in declared if state.get(name) is not None}
-        # How this driver would notice a device that went quiet: a liveness
-        # probe (and how often), the poll loop's silence check (polls in a
-        # row with no reply), or only its sends failing.
-        driver = sandbox.driver
-        probe = bool(driver is not None and getattr(driver, "_health_enabled", lambda: False)())
-        every = float(getattr(driver, "HEALTH_INTERVAL_S", 0) or 0) if probe else 0.0
-        misses = max(int(getattr(driver, "HEALTH_MAX_FAILURES", 1) or 1), 1) if probe else 0
-        wait = float(getattr(driver, "HEALTH_TIMEOUT_S", 0) or 0) if probe else 0.0
+        # How this driver would notice a device that went quiet, asked of the
+        # driver: a liveness probe (and how often), the poll loop's silence
+        # check (polls in a row with no reply), or only its sends failing.
+        # Judged at the interval the listen step heard the loop run at.
         poll = float(run.listen.poll_interval or 0)
-        silence = bool(
-            not probe and poll > 0 and driver is not None
-            and getattr(driver, "_watches_for_silence", lambda: False)()
-        )
-        polls = driver.max_missed_polls() if silence else 0
-        if probe:
-            # The longest the probe takes to give up on a device that went:
-            # each missed probe's interval and its reply deadline.
-            notice_within = round(misses * (every + wait), 1)
-        elif silence:
-            # The poll answered just before the device went is judged one
-            # interval later, then `polls` silent ones follow.
-            notice_within = round((polls + 1) * poll, 1)
-        else:
-            notice_within = 0.0
+        driver = sandbox.driver
+        notice = driver.drop_notice(poll) if driver is not None else NOTHING_WATCHES
         self.watch = {
-            "liveness_probe": probe,
-            "probe_every": every,
-            "silence_check": silence,
-            "silence_polls": polls,
-            "notice_within": notice_within,
+            "liveness_probe": notice.probe is not None,
+            "probe_every": notice.probe.every if notice.probe is not None else 0.0,
+            "silence_check": notice.silence_polls > 0,
+            "silence_polls": notice.silence_polls,
+            "notice_within": notice.within,
             "poll_interval": poll,
         }
         self._handles: tuple[str, list[str]] | None = None

@@ -313,9 +313,9 @@ class ListenPass:
         self.sources = response_sources(sb.driver)
         # The driver's liveness check, if it has one: how often it asks the
         # device whether it is still there, apart from the polls.
-        health = getattr(sb.driver, "_health_enabled", None)
-        if callable(health) and health():
-            self.liveness_every = float(getattr(sb.driver, "HEALTH_INTERVAL_S", 0) or 0)
+        probe = sb.driver.probe_timing() if sb.driver is not None else None
+        if probe is not None:
+            self.liveness_every = probe.every
         guard = self.session.guard_callback
         sb.events.on(f"device.connected.{device_id}", guard(self._on_connected, fails=self.failed))
         sb.events.on(
@@ -419,7 +419,7 @@ class ListenPass:
     def _ask_poll_loop(self) -> None:
         """Ask the running driver how often it polls and how many polls in a
         row with no reply take the device offline (PollLoop's
-        running_poll_interval and max_missed_polls), once its poll loop runs.
+        running_poll_interval and drop_notice), once its poll loop runs.
 
         The loop starts after the device is reported connected, and a driver
         that fails its first connect starts it on a reconnect, so this is
@@ -435,9 +435,7 @@ class ListenPass:
         if every <= 0 or every == self.poll_interval:
             return
         self.poll_interval = every
-        self.silence_polls = (
-            driver.max_missed_polls() if driver._watches_for_silence() is True else 0
-        )
+        self.silence_polls = driver.drop_notice(every).silence_polls
         if self.status == LISTENING and self.ends_at is not None:
             self.ends_at = max(self.ends_at, self._window_end())
         self._dirty = True

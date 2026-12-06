@@ -52,7 +52,10 @@ The rules worth knowing before changing anything here:
 ``LivenessWatch`` is a mixin that ``BaseDriver`` inherits, so every name stays
 on the driver object: drivers override ``_liveness_probe``, ``_liveness_held``
 and the ``HEALTH_*`` attributes, call ``_force_disconnect`` and may read
-``held_offline``, and the device manager uses the doors above. ``BaseDriver.__init__``
+``held_offline``, and the device manager uses the doors above. The knobs are
+read in one place, ``probe_timing()``, which the probe loop runs on and a
+reader that says how a device is watched (the Device Audit, through the poll
+loop's ``drop_notice``) asks. ``BaseDriver.__init__``
 calls ``_init_liveness()``. From its host this needs ``device_id``,
 ``config``, ``events``, ``_last_fault``, ``set_state()``, ``get_state()``,
 ``_link_alive()``, ``_stash_fault()``, ``disconnect()`` and
@@ -66,6 +69,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from openavc.core.connection_fault import (
     AUTH_FAILED,
@@ -90,6 +94,21 @@ def _probe_miss_reason(exc: BaseException, deadline: float) -> str:
         if isinstance(exc, (asyncio.TimeoutError, TimeoutError))
         else type(exc).__name__
     )
+
+
+class ProbeTiming(NamedTuple):
+    """When the liveness probe runs and when it gives up: the ``HEALTH_*``
+    knobs as the probe loop reads them (LivenessWatch.probe_timing)."""
+
+    every: float  # seconds between probes (HEALTH_INTERVAL_S)
+    timeout: float  # each probe's reply deadline (HEALTH_TIMEOUT_S)
+    misses: int  # misses in a row that drop the connection (HEALTH_MAX_FAILURES, at least 1)
+
+    def gives_up_within(self) -> float:
+        """The longest the probe takes to drop a device that stopped
+        answering just after a probe it answered: each missed probe's
+        interval and its reply deadline."""
+        return self.misses * (self.every + self.timeout)
 
 
 @dataclass
@@ -197,6 +216,24 @@ class LivenessWatch:
         """
         return type(self)._liveness_probe is not LivenessWatch._liveness_probe
 
+    def probe_timing(self) -> ProbeTiming | None:
+        """THE reading of the probe's ``HEALTH_*`` knobs, the one the probe
+        loop runs on; None when this driver supplies no probe
+        (_health_enabled). A reader that says how the probe watches a device
+        (the Device Audit, the poll loop's ``drop_notice``) asks this rather
+        than reading the knobs."""
+        if not self._health_enabled():
+            return None
+        return self._probe_knobs()
+
+    def _probe_knobs(self) -> ProbeTiming:
+        """The knobs, read whether or not a probe runs."""
+        return ProbeTiming(
+            every=float(self.HEALTH_INTERVAL_S),
+            timeout=float(self.HEALTH_TIMEOUT_S),
+            misses=max(int(self.HEALTH_MAX_FAILURES), 1),
+        )
+
     async def _liveness_held(self) -> bool:
         """True when the device's own state holds the liveness probe back now
         (a unit in standby that any message would wake).
@@ -258,10 +295,9 @@ class LivenessWatch:
         the probe pauses and once when it resumes.
         """
         detach_emit_chain()  # a device-lifetime loop is a root, not a continuation
+        knobs = self._probe_knobs()
         probe = _ProbeWatch(
-            interval=float(self.HEALTH_INTERVAL_S),
-            timeout=float(self.HEALTH_TIMEOUT_S),
-            max_failures=max(int(self.HEALTH_MAX_FAILURES), 1),
+            interval=knobs.every, timeout=knobs.timeout, max_failures=knobs.misses,
         )
         # Seconds before the next probe: none on a held connection, which
         # exists to ask whether the device is back.
