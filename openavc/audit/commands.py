@@ -85,7 +85,7 @@ from typing import TYPE_CHECKING, Any
 
 from openavc.audit.changes import changed_values, current_values, moved_from
 from openavc.audit.command_catalog import command_catalog
-from openavc.audit.command_text import ANSWERS, params_text, trial_sentence
+from openavc.audit.command_text import ANSWERS, params_line, params_text, trial_sentence
 from openavc.audit.command_window import DONE, SENDING, WATCHING, WindowListener, WindowRecord
 from openavc.audit.driver_reading import AuditedDriver, model_for
 from openavc.audit.effects import (
@@ -180,6 +180,9 @@ class CommandTrial:
     secret_params: set[str] = field(default_factory=set)
     # What the driver declares about the command, as the catalog said.
     declared: dict[str, Any] = field(default_factory=dict)
+    # Its parameters as the catalog declared them when it was sent, which
+    # name each value in its parameter line.
+    param_defs: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
     # The previous command sent in this run: {"number", "command", "label", "seconds"}.
     since_previous: dict[str, Any] | None = None
     # The device's state when it was sent, and what changed in its window:
@@ -552,6 +555,7 @@ class CommandPass:
             sent_at=now,
             secret_params=secret_names,
             declared=_declared(entry),
+            param_defs=entry.get("params") if isinstance(entry.get("params"), dict) else {},
             since_previous=_since(previous, now),
             before=dict(self.run.listen.sandbox.device_state()),
             already_moving=moving,
@@ -559,7 +563,7 @@ class CommandPass:
         self.trials.append(trial)
         self.session.add_timeline(
             "command.sent",
-            f"Sent {trial.label}{params_text(trial.to_dict()['params'], entry.get('params'))}.",
+            f"Sent {trial.label}{params_text(trial.to_dict()['params'], trial.param_defs)}.",
             run=self.run.index, trial=trial.number, command=name,
         )
         self._publish(trial)
@@ -830,7 +834,9 @@ class CommandPass:
         """``trial`` as the wizard shows it (with ``every_entry``, as the
         report keeps it): its traffic, secrets masked, what it moved and,
         once its window has closed, what it did in words. The live view
-        keeps the newest ``LIVE_CHANGES`` changes and errors."""
+        keeps the newest ``LIVE_CHANGES`` changes and errors, and carries
+        the parameter line the wizard draws (``params_line``, from the
+        masked values); the report words its rows from ``params`` itself."""
         observer = self._observer(trial)
         redactor = observer.redactor() if observer is not None else None
         out = trial.to_dict()
@@ -843,6 +849,7 @@ class CommandPass:
         out["moved"] = moved_from(moves, trial.already_moving, self._reading().info)
         out["summary"] = trial_sentence(out) if trial.status == DONE else ""
         if not every_entry:
+            out["params_line"] = params_line(out["params"], trial.param_defs)
             out["changes"] = out["changes"][-LIVE_CHANGES:]
             out["device_errors"] = out["device_errors"][-LIVE_CHANGES:]
         return out

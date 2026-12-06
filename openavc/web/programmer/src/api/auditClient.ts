@@ -351,6 +351,11 @@ export interface AuditCommandTrial {
   command: string;
   label: string;
   params: Record<string, unknown>;
+  /** Live view only: the values it was sent with as a line reads them, each
+   *  named as its field is, in the server's words: "Level 40, Input ID hdmi1"
+   *  ("" for none). The timeline and the report say the same line; the
+   *  report keeps `params` and words its rows from them. */
+  params_line?: string;
   /** The how-manyth time this command was sent (1 = the first). */
   attempt: number;
   /** Sent with the status queries rather than on its own. */

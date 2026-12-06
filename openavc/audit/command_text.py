@@ -10,8 +10,10 @@ its record holds it (``CommandPass._trial_view``, and ``report.json``'s
 command whose parts are all silent gets one sentence about what moved anyway
 and what came back.
 
-:func:`params_text` is written the same way by the wizard's ``paramsText``:
-change one, change the other.
+:func:`params_line` is THE line a command's parameters read as: the wizard
+draws it from each trial's live record (``params_line``), and the timeline's
+"Sent" line and the report's command rows say it in brackets
+(:func:`params_text`).
 """
 
 from __future__ import annotations
@@ -70,14 +72,20 @@ def trial_outcome(trial: dict[str, Any]) -> str:
     return text[:1].upper() + text[1:]
 
 
-def params_text(params: dict[str, Any], defs: Any = None) -> str:
+def params_line(params: dict[str, Any], defs: Any = None) -> str:
     """A command's parameters as a line reads them, each named as its field
-    is (``param_labels.param_label``): " (Level 40, Input ID hdmi1)". The
-    wizard's ``paramsText`` writes the same line."""
-    if not params:
-        return ""
+    is (``param_labels.param_label``, from the command's declared ``defs``):
+    "Level 40, Input ID hdmi1"; "" for none. The wizard draws it as each
+    trial's live record carries it."""
     defs = defs if isinstance(defs, dict) else {}
-    return " (" + ", ".join(f"{param_label(k, defs.get(k))} {value_text(v)}" for k, v in params.items()) + ")"
+    return ", ".join(f"{param_label(k, defs.get(k))} {value_text(v)}" for k, v in params.items())
+
+
+def params_text(params: dict[str, Any], defs: Any = None) -> str:
+    """:func:`params_line` in brackets after a command's label, as the
+    timeline and the report's rows write it: " (Level 40, Input ID hdmi1)";
+    "" for none."""
+    return f" ({params_line(params, defs)})" if params else ""
 
 
 # -- the parts of the sentence, in the order it says them ----------------------

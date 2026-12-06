@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from openavc.audit.command_text import params_text, trial_outcome, trial_sentence
+from openavc.audit.command_text import params_line, params_text, trial_outcome, trial_sentence
 
 
 def _moved(key, label, first, last, **flags):
@@ -138,3 +138,13 @@ def test_a_commands_parameters_as_a_line_reads_them():
         {"level": 40, "input_id": "hdmi1", "on": True}, {"level": {"label": "Level"}},
     ) == " (Level 40, Input ID hdmi1, On Yes)"
     assert params_text({"x": None}, "not a dict") == " (X None)"
+
+
+def test_the_parameter_line_the_wizard_draws_is_the_one_in_the_brackets():
+    assert params_line({}) == ""
+    assert params_line(
+        {"lvl": 40.0, "gain_db": -6, "on": False}, {"lvl": {"type": "integer", "label": "Level"}},
+    ) == "Level 40, Gain (dB) -6, On No"
+    assert params_line({"x": None}) == "X None"
+    params = {"level": 40, "input_id": "hdmi1"}
+    assert params_text(params) == f" ({params_line(params)})"

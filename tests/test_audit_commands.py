@@ -351,6 +351,36 @@ async def test_the_status_queries_run_together_leave_out_one_that_asks_first(ask
         server.close()
 
 
+async def test_the_wizard_gets_each_commands_parameters_in_the_servers_words():
+    """The wizard draws a command's parameter line as the server words it,
+    each value named by the command's own declaration, so it reads as the
+    report's row and the timeline's "Sent" line; a command sent with none
+    has none."""
+    labelled = {**DRIVER, "commands": {**DRIVER["commands"], "set_volume": {
+        **DRIVER["commands"]["set_volume"],
+        "params": {"level": {"type": "integer", "label": "Zone volume", "required": True}},
+    }}}
+    _DRIVER_REGISTRY["acme_commands"] = create_configurable_driver_class(labelled)
+    server, port = await _fake_device()
+    session, run, heard = await _connected(port)
+    try:
+        commands = commands_for(session, run, **WINDOW)
+        await _sent(commands, "set_volume", {"level": 40})
+        await _sent(commands, "power_on")
+        lines = [t["params_line"] for t in commands.to_dict()["trials"]]
+        assert lines == ["Zone volume 40", ""]
+        published = [
+            t["params_line"] for m in heard if m["type"] == "audit.commands"
+            for t in m["commands"].get("trials", []) if t["number"] == 1
+        ]
+        assert published and set(published) == {"Zone volume 40"}
+        assert any(e.text == "Sent Set Volume (Zone volume 40)." for e in session.timeline)
+    finally:
+        await run.stop()
+        server.close()
+        _cleanup()
+
+
 @pytest.mark.parametrize("command,param", [("set_code", "pin"), ("set_psk", "psk")])
 async def test_a_secret_parameter_stays_out_of_every_record(driver, command, param):
     server, port = await _fake_device()
@@ -361,6 +391,7 @@ async def test_a_secret_parameter_stays_out_of_every_record(driver, command, par
         await _until(lambda: trial.status == DONE)
         view = commands.to_dict()["trials"][0]
         assert view["params"] == {param: "***"}
+        assert view["params_line"] == f"{param.capitalize()} ***"
         assert "tulip-7391" not in str(view)
         assert all("tulip-7391" not in e.text for e in session.timeline)
     finally:

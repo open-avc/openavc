@@ -270,6 +270,10 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     page.get_by_role("option", name=re.compile("^hdmi2")).click()
     dialog.get_by_role("button", name="Send", exact=True).click()
     dialog.get_by_role("button", name="Stop watching").click(timeout=EXPECT_TIMEOUT)
+    # The send names the value it went with, as the server words it.
+    expect(dialog.get_by_text("1. Set Input (Input hdmi2)", exact=True)).to_be_visible(
+        timeout=EXPECT_TIMEOUT,
+    )
     # The widget's polls answer inside the window too, so the sentence goes on.
     expect(dialog.get_by_text(
         re.compile(r"^Input is now hdmi2, as the driver says it should be"),

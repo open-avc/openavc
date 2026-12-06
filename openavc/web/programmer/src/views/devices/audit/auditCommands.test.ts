@@ -25,7 +25,6 @@ import {
   movingText,
   notTried,
   nowReading,
-  paramsText,
   sendWarning,
   skippedQueriesLine,
   splitChanged,
@@ -48,7 +47,8 @@ function command(name: string, extra: Partial<AuditCommandInfo> = {}): AuditComm
 
 function trial(extra: Partial<AuditCommandTrial> = {}): AuditCommandTrial {
   return {
-    number: 1, command: "set_volume", label: "Set Volume", params: { level: 40 }, attempt: 1,
+    number: 1, command: "set_volume", label: "Set Volume", params: { level: 40 }, params_line: "Level 40",
+    attempt: 1,
     batch: false, connect_attempt: 0, sent_at: 10, returned_at: 10.1, ends_at: 12,
     finished_at: 12, status: "done", result: null, error: "", error_type: "", watch_error: "",
     traffic: { sent: 1, received: 1, entries: [] }, since_previous: null, extended: 0,
@@ -242,14 +242,6 @@ describe("what a command did, in words", () => {
   it("gives the refusal when the command was not accepted", () => {
     expect(trialOutcome(trial({ error: "'set_volume': 'level' must be at most 100, got 150" })))
       .toBe("Not accepted: 'set_volume': 'level' must be at most 100, got 150");
-  });
-
-  it("writes parameters the way a line reads them, each named as its field is", () => {
-    expect(paramsText({ level: 40, input_id: "hdmi1" })).toBe("Level 40, Input ID hdmi1");
-    expect(
-      paramsText({ lvl: 40, gain_db: -6 }, { lvl: { type: "integer", label: "Level" } }),
-    ).toBe("Level 40, Gain (dB) -6");
-    expect(paramsText({})).toBe("");
   });
 });
 
