@@ -47,6 +47,14 @@ CATEGORIES: tuple[str, ...] = (
 # guide says what each means; a Device Audit suggests one by it.
 CONFIDENCE_LEVELS: tuple[str, ...] = ("full", "partial", "untested")
 
+# The text fields of the catalog's Driver test report issue form
+# (.github/ISSUE_TEMPLATE/driver-test-report.yml in the driver library), by
+# their ids, in the form's order: a Device Audit opens the form with each one
+# filled in, by its id in the link.
+TEST_REPORT_FIELDS: tuple[str, ...] = (
+    "driver", "models", "firmware", "transport", "worked", "didnt", "notes",
+)
+
 # Shared shape patterns (regex source strings). One definition so the
 # schema, the catalog validator, and the Builder agree on what a legal id,
 # version, tag, or reference URL looks like.

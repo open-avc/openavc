@@ -27,7 +27,7 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from openavc.drivers.spec import CONFIDENCE_LEVELS
+from openavc.drivers.spec import CONFIDENCE_LEVELS, TEST_REPORT_FIELDS
 
 # The catalog's confidence levels, strongest first. An audit suggests one of
 # the first two; untested is what the catalog says of a model nobody has run.
@@ -367,13 +367,12 @@ def driver_test_report(report: dict[str, Any], section: dict[str, Any]) -> dict[
 
 
 def _form_fields(report: dict[str, Any], section: dict[str, Any]) -> dict[str, str]:
-    """The form's fields by its ids, in its order, before any address is
-    taken out."""
+    """The issue's title, then the form's fields by their ids, in the form's
+    order (``spec.TEST_REPORT_FIELDS``), before any address is taken out."""
     driver = section.get("driver") or {}
     model = _identity_field(report, section, "model")
     lines = _result_lines(section)
-    return {
-        "title": f"[Test report] {driver.get('id')} on {model or 'unknown model'}",
+    values = {
         "driver": _driver_field(driver),
         "models": model,
         "firmware": _identity_field(report, section, "firmware"),
@@ -381,6 +380,10 @@ def _form_fields(report: dict[str, Any], section: dict[str, Any]) -> dict[str, s
         "worked": "\n".join(line for held, line in lines if held),
         "didnt": "\n".join(line for held, line in lines if not held),
         "notes": _notes_field(report, section),
+    }
+    return {
+        "title": f"[Test report] {driver.get('id')} on {model or 'unknown model'}",
+        **{field: values[field] for field in TEST_REPORT_FIELDS},
     }
 
 

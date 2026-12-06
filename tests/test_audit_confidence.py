@@ -17,7 +17,7 @@ import pytest
 
 from openavc.audit.confidence import TEST_REPORT_URL_MAX, driver_test_report, suggested_confidence
 from openavc.audit.limits import driver_limits
-from openavc.drivers.spec import CONFIDENCE_LEVELS
+from openavc.drivers.spec import CONFIDENCE_LEVELS, TEST_REPORT_FIELDS
 
 
 def _catalog(*names, **asks):
@@ -480,6 +480,14 @@ def test_the_test_report_with_nothing_to_name_the_model_or_level():
             "notes": "From an OpenAVC device audit (OpenAVC None).",
         },
     }
+
+
+def test_the_test_report_fills_the_form_s_own_fields_in_its_order():
+    """The link names each field by the id the catalog's form gives it
+    (``spec.TEST_REPORT_FIELDS``, which the driver library's tests hold its
+    form to), so a field the form renames cannot drop out unseen."""
+    filled = driver_test_report(_report(), _section())
+    assert list(filled["fields"]) == ["title", *TEST_REPORT_FIELDS]
 
 
 @pytest.mark.parametrize("source", ["imported", "built_in", None])
