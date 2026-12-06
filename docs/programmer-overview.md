@@ -140,6 +140,8 @@ The Settings view configures the server itself: networking, authentication, and 
 - **Advertise on the network**: lets the OpenAVC Panel app find this system in its list. Turned off, devices still connect by address
 - **Log level**: debug, info, warning, or error
 
+A saved change that takes a restart (who can connect, the HTTP port, Short URLs, the HTTPS settings, and a setting saved through the API such as the trusted proxies) is not in use until the server restarts. Until it does, a line at the top of Settings says so, with **Restart now**, each time Settings is opened. This holds on a system running a version later than v0.41.0; on v0.41.0 or earlier, only a change of who can connect is said again once Settings is closed.
+
 See the [Deployment Guide](deployment.md) for the full configuration reference and environment variable overrides.
 
 ## Updates
