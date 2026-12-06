@@ -249,7 +249,7 @@ async def test_a_send_just_after_the_call_counts_and_a_later_poll_does_not():
 
     conn.call = queued
     trial = await commands.send("power_on")
-    conn.sent("PWR 1\r")
+    conn.sent("PWR 1\r", t=trial.returned_at + 0.1)
     await _done(trial)
     assert trial.sent_nothing is False
 

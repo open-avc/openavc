@@ -736,7 +736,8 @@ class ListenPass:
             return True
         if self.first_rx_seq is None:
             return False
-        return prop in self.sandbox.written_after(self.first_rx_seq)
+        written = self.sandbox.state.written_seq.get(f"device.{self.sandbox.device_id}.{prop}")
+        return written is not None and written > self.first_rx_seq
 
     def _reported_count(self) -> tuple[int, int]:
         """(reported by the device, set by the driver) among the declared values."""
