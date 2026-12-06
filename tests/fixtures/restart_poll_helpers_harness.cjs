@@ -1,19 +1,24 @@
 "use strict";
-// Loads the restart-dialog poll helpers (restartPollHelpers.ts — zero-import
-// pure logic) and checks the cert-error decision. The dialog used to flip to
+// Loads the restart-dialog poll helpers (restartPollHelpers.ts, pure logic,
+// bundled with what it imports) and checks the cert-error decision. The dialog used to flip to
 // the "browser rejecting cert" state after 5 consecutive fetch failures alone,
 // so a slow-but-healthy restart (server still rebinding) misdirected the user
 // to install a CA cert; the decision now also requires polling to have run past
 // the normal restart window. Mirrors project_import_harness.cjs. The Python
 // wrapper skips when the Node toolchain or esbuild is absent.
-const fs = require("fs");
 const path = require("path");
 
 const helpersPath = process.argv[2];
-const src = fs.readFileSync(helpersPath, "utf8");
-
 const esbuild = require("esbuild");
-const { code } = esbuild.transformSync(src, { loader: "ts", format: "cjs" });
+const built = esbuild.buildSync({
+  entryPoints: [helpersPath],
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  write: false,
+  logLevel: "silent",
+});
+const code = built.outputFiles[0].text;
 const moduleObj = { exports: {} };
 const fn = new Function("exports", "require", "module", "__filename", "__dirname", code);
 fn(moduleObj.exports, require, moduleObj, helpersPath, path.dirname(helpersPath));
