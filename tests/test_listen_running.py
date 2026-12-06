@@ -157,6 +157,11 @@ def test_the_status_asks_it(served, tmp_path):
 
     assert status["http_port"] == 8181
     assert status["listen"]["https_port"] == 8553
+    # What the Programmer's panel addresses read (views/panelAccessUrls.ts),
+    # by these names: a renamed key would offer http:// on this server again.
+    assert status["listen"]["http_port"] == 8181
+    assert status["listen"]["https_only"] is True
+    assert status["port80_active"] is False
 
 
 def test_the_setup_screen_asks_it(served):
