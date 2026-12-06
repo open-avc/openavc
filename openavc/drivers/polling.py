@@ -66,7 +66,7 @@ from openavc.core.device_errors import device_error_text
 from openavc.core.event_bus import detach_emit_chain
 from openavc.drivers.compiled_protocol import state_var_default
 from openavc.drivers.liveness import ProbeTiming
-from openavc.drivers.spec import SILENCE_CHECK_TRANSPORTS
+from openavc.drivers.spec import SILENCE_CHECK_TRANSPORTS, transport_has
 from openavc.drivers.usable_number import usable_number
 from openavc.utils.logger import get_logger
 
@@ -98,7 +98,8 @@ class DropNotice(NamedTuple):
 
     probe: ProbeTiming | None  # the liveness probe, when the driver has one
     silence_polls: int  # silent polls in a row that drop it; 0 when the silence check does not watch
-    within: float  # seconds from the device going quiet to the drop, at most; 0.0 when neither watches
+    failed_polls: int  # polls in a row that fail unanswered and drop it; 0 when its polls cannot fail so
+    within: float  # seconds from the device going quiet to the drop, at most; 0.0 when nothing watches
 
 
 def _heard_since(now: IoCounts | None, transport: Any, heard_before: int) -> bool:
@@ -298,24 +299,40 @@ class PollLoop:
     def drop_notice(self, interval: float | None = None) -> DropNotice:
         """THE answer to how this driver notices a device that went quiet,
         and the longest that takes: its liveness probe when it has one
-        (probe_timing), else the silence check on its polls, else nothing
-        but a send that fails (``within`` 0.0).
+        (probe_timing); else, while it polls, the silence check, or on a
+        link where a request nobody answers fails (HTTP, SNMP: the
+        ``request_reply`` transports) its failed polls; else nothing but a
+        send that fails (``within`` 0.0).
 
-        ``interval`` is the poll interval to judge the silence check at,
+        ``interval`` is the poll interval to judge the polls at,
         running_poll_interval() when not given. The loop reads 0 just after
         a connect, so a reader that kept the figure from a moment it ran
         (the Device Audit's listen step) hands that in.
         """
         probe = self.probe_timing()
         if probe is not None:
-            return DropNotice(probe, 0, round(probe.gives_up_within(), 1))
+            return DropNotice(probe, 0, 0, round(probe.gives_up_within(), 1))
         every = self.running_poll_interval() if interval is None else float(interval)
-        if every <= 0 or not self._watches_for_silence():
-            return DropNotice(None, 0, 0.0)
+        if every <= 0:
+            return DropNotice(None, 0, 0, 0.0)
         polls = self.max_missed_polls()
-        # The poll answered just before the device went is judged one
-        # interval later, then `polls` silent ones follow.
-        return DropNotice(None, polls, round((polls + 1) * every, 1))
+        if self._watches_for_silence():
+            # The poll answered just before the device went is judged one
+            # interval later, then `polls` silent ones follow.
+            return DropNotice(None, polls, 0, round((polls + 1) * every, 1))
+        if transport_has(self._effective_transport(), "request_reply"):
+            # Each poll fails once its request has waited its deadline out,
+            # and the next is due an interval after that.
+            within = polls * (every + self._request_deadline())
+            return DropNotice(None, 0, polls, round(within, 1))
+        return DropNotice(None, 0, 0, 0.0)
+
+    def _request_deadline(self) -> float:
+        """How long one of the link's requests waits before it fails, as the
+        transport says; 0.0 for a link that does not say (a driver-owned
+        session)."""
+        deadline = getattr(self.transport, "request_deadline", None)
+        return float(deadline()) if callable(deadline) else 0.0
 
     def max_missed_polls(self) -> int:
         """THE missed-poll limit: how many polls in a row the poll loop lets

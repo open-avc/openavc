@@ -269,6 +269,7 @@ class ListenPass:
         self.poll_interval = 0.0
         self.liveness_every = 0.0
         self.silence_polls = 0
+        self.failed_polls = 0
         # Drops and reconnects while listening, and after the window closed
         # (in a command's window or a power test, which each say their own).
         self.reconnects = 0
@@ -418,8 +419,9 @@ class ListenPass:
 
     def _ask_poll_loop(self) -> None:
         """Ask the running driver how often it polls and how many polls in a
-        row with no reply take the device offline (PollLoop's
-        running_poll_interval and drop_notice), once its poll loop runs.
+        row with no reply, or failing unanswered, take the device offline
+        (PollLoop's running_poll_interval and drop_notice), once its poll
+        loop runs.
 
         The loop starts after the device is reported connected, and a driver
         that fails its first connect starts it on a reconnect, so this is
@@ -435,7 +437,9 @@ class ListenPass:
         if every <= 0 or every == self.poll_interval:
             return
         self.poll_interval = every
-        self.silence_polls = driver.drop_notice(every).silence_polls
+        notice = driver.drop_notice(every)
+        self.silence_polls = notice.silence_polls
+        self.failed_polls = notice.failed_polls
         if self.status == LISTENING and self.ends_at is not None:
             self.ends_at = max(self.ends_at, self._window_end())
         self._dirty = True
@@ -831,6 +835,7 @@ class ListenPass:
             "poll_interval": self.poll_interval,
             "liveness_every": self.liveness_every,
             "silence_polls": self.silence_polls,
+            "failed_polls": self.failed_polls,
             "reconnects": self.reconnects,
             "drops": self.drops,
             "later_reconnects": self.later_reconnects,

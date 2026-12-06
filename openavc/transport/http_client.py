@@ -910,6 +910,11 @@ class HTTPClientTransport:
         # closed session.
         self._event_streams: list[SSEEventStream] = []
 
+    def request_deadline(self) -> float:
+        """The longest one request waits for the device before it fails:
+        the timeout every request carries (connecting, sending, reading)."""
+        return float(self.timeout)
+
     async def open(self) -> None:
         """Create the httpx.AsyncClient session with configured auth and TLS."""
         if self._client is not None:

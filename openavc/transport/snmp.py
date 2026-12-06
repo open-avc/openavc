@@ -129,6 +129,11 @@ class SNMPTransport:
         )
         self._request_id = random.randint(0, _MAX_REQUEST_ID)
 
+    def request_deadline(self) -> float:
+        """The longest one request waits for the device before it fails:
+        each attempt's timeout, the first and every retry (_exchange)."""
+        return float(self.timeout) * (self.retries + 1)
+
     # --- lifecycle -----------------------------------------------------
 
     async def open(self, local_addr: str | None = None) -> None:

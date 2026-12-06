@@ -563,13 +563,15 @@ export interface AuditOutage {
   notice_ceiling_seconds: number;
   ping: { used: boolean; why: string };
   /** How the driver notices a device that went: a liveness probe and how
-   *  often it probes, or the silence check (that many polls in a row with no
-   *  reply), and the longest either takes to give up (seconds). */
+   *  often it probes, the silence check (that many polls in a row with no
+   *  reply), or its polls failing unanswered (that many in a row, on HTTP
+   *  and SNMP), and the longest each takes to give up (seconds). */
   watch: {
     liveness_probe: boolean;
     probe_every: number;
     silence_check: boolean;
     silence_polls: number;
+    failed_polls: number;
     notice_within: number;
     poll_interval: number;
   };

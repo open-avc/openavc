@@ -1166,9 +1166,10 @@ function endsIn(o: AuditOutage, now: number): number | null {
 }
 
 /** Whether the driver checks on its own that the device is still there: a
- *  liveness probe, or the silence check on its polls. */
+ *  liveness probe, the silence check on its polls, or polls that fail when
+ *  nothing answers them. */
 function checksOnItsOwn(o: AuditOutage): boolean {
-  return o.watch.liveness_probe || o.watch.silence_check;
+  return o.watch.liveness_probe || o.watch.silence_check || o.watch.failed_polls > 0;
 }
 
 /** "1 poll" or "N polls". */
@@ -1179,10 +1180,14 @@ function pollCount(polls: number): string {
 /** How the driver notices, and the longest that takes. */
 function checkText(o: AuditOutage): string {
   const within = Math.ceil(o.watch.notice_within);
-  return o.watch.liveness_probe
-    ? `This driver checks every ${o.watch.probe_every} s, so it can take up to ${within} s.`
-    : `This driver polls every ${o.watch.poll_interval} s and notices after ` +
-        `${pollCount(o.watch.silence_polls)} with no reply, so it can take up to ${within} s.`;
+  if (o.watch.liveness_probe) {
+    return `This driver checks every ${o.watch.probe_every} s, so it can take up to ${within} s.`;
+  }
+  const after = o.watch.silence_check
+    ? `${pollCount(o.watch.silence_polls)} with no reply`
+    : `${o.watch.failed_polls === 1 ? "1 failed poll" : `${o.watch.failed_polls} failed polls`}`;
+  return `This driver polls every ${o.watch.poll_interval} s and notices after ${after}, ` +
+    `so it can take up to ${within} s.`;
 }
 
 /** A power cycle whose driver notices on its own, and has not yet: the

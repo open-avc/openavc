@@ -39,9 +39,10 @@ from the session's listeners.
 
 **The ceiling.** OpenAVC has ``NOTICE_CEILING_SECONDS`` from the moment the
 device went away to notice. Past it the result is "OpenAVC did not notice",
-a finding about the driver, said plainly: a driver with no liveness probe and
-no silence check (polls in a row that draw no reply) notices a device that went
-quiet only when something it sends fails. Which of them watches, and the
+a finding about the driver, said plainly: a driver with no liveness probe, no
+silence check (polls in a row that draw no reply) and no polls that fail
+unanswered (HTTP, SNMP) notices a device that went quiet only when something
+it sends fails. Which of them watches, and the
 longest each takes (``watch.notice_within``), is the driver's answer
 (drop_notice, drivers/polling.py), never worked out here.
 When the device is back and OpenAVC has not noticed it was gone, the test ends
@@ -136,7 +137,7 @@ MARK_ORDER = {
 }
 
 # No driver to ask: nothing watches the device.
-NOTHING_WATCHES = DropNotice(None, 0, 0.0)
+NOTHING_WATCHES = DropNotice(None, 0, 0, 0.0)
 
 # Pings the audited device once; True when it answered.
 Pinger = Callable[[], Awaitable[bool]]
@@ -228,7 +229,8 @@ class OutageTest:
         self.before = {name: state.get(name) for name in declared if state.get(name) is not None}
         # How this driver would notice a device that went quiet, asked of the
         # driver: a liveness probe (and how often), the poll loop's silence
-        # check (polls in a row with no reply), or only its sends failing.
+        # check (polls in a row with no reply), its polls failing where a
+        # request nobody answers fails (HTTP, SNMP), or only its sends failing.
         # Judged at the interval the listen step heard the loop run at.
         poll = float(run.listen.poll_interval or 0)
         driver = sandbox.driver
@@ -238,6 +240,7 @@ class OutageTest:
             "probe_every": notice.probe.every if notice.probe is not None else 0.0,
             "silence_check": notice.silence_polls > 0,
             "silence_polls": notice.silence_polls,
+            "failed_polls": notice.failed_polls,
             "notice_within": notice.within,
             "poll_interval": poll,
         }

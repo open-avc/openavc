@@ -90,7 +90,9 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     interval the driver's poll loop ran at, 0 when it never polled),
     ``liveness_every`` (the driver's liveness probe interval, 0 for none),
     ``silence_polls`` (polls in a row with no reply that take it offline,
-    0 when the silence check does not watch it), ``reconnects`` and ``drops``
+    0 when the silence check does not watch it), ``failed_polls`` (polls in
+    a row that fail unanswered and take it offline, where a request nobody
+    answers fails: HTTP, SNMP; 0 otherwise), ``reconnects`` and ``drops``
     while listening, ``later_reconnects`` and
     ``later_drops`` after the window closed, ``offline`` (``code``, ``detail``,
     ``next_step``), ``declared``, ``reported`` (by the device: a value
@@ -208,9 +210,10 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     held), ``not_noticed_at`` (the ``notice_ceiling_seconds`` passed first),
     ``ends_at``, ``finished_at``; ``watch`` (``liveness_probe``,
     ``probe_every``, ``silence_check`` and ``silence_polls``: the poll loop
-    drops it after that many polls in a row with no reply,
-    ``notice_within``: the longest the probe or the silence check can take
-    to notice, ``poll_interval``: how the driver notices a device that went
+    drops it after that many polls in a row with no reply, ``failed_polls``:
+    after that many polls in a row that fail unanswered (HTTP, SNMP),
+    ``notice_within``: the longest the probe or those polls can take to
+    notice, ``poll_interval``: how the driver notices a device that went
     quiet); ``reason`` (the first offline reason after it noticed: ``code``,
     ``detail``) and every one in ``reasons``; ``measured``, in seconds
     (``noticed_after``, negative when OpenAVC noticed before the device
@@ -1370,6 +1373,12 @@ def _attempt_timing_rows(attempt: dict[str, Any]) -> list[str]:
             else f"{polls} polls in a row with no reply take"
         )
         rows.append(_row("Silence check", _e(
+            f"{rule} the device offline: how the driver notices a device that stopped answering"
+        )))
+    elif attempt.get("failed_polls"):
+        polls = attempt["failed_polls"]
+        rule = "1 failed poll takes" if polls == 1 else f"{polls} failed polls in a row take"
+        rows.append(_row("Failed polls", _e(
             f"{rule} the device offline: how the driver notices a device that stopped answering"
         )))
     return rows

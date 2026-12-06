@@ -23,6 +23,8 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.liveness import ProbeTiming
+from openavc.transport.http_client import HTTPClientTransport
+from openavc.transport.snmp import SNMPTransport
 
 OPENAVC_PACKAGE = Path(__file__).resolve().parents[1] / "openavc"
 
@@ -79,6 +81,27 @@ class _AcmeTold(BaseDriver):
         return None
 
 
+class _AcmeWeb(BaseDriver):
+    """Polls over HTTP, where a request nobody answers fails."""
+
+    DRIVER_INFO: dict[str, Any] = {"id": "acme_web", "transport": "http"}
+
+    async def send_command(self, command: str, params: dict | None = None) -> None:
+        return None
+
+
+class _Requests:
+    """A request/reply link whose requests each wait up to 4 s for an answer."""
+
+    connected = True
+
+    def request_deadline(self) -> float:
+        return 4.0
+
+    async def close(self) -> None:
+        self.connected = False
+
+
 def _driver(cls: type[BaseDriver], **config: Any) -> BaseDriver:
     drv = cls("acme1", {"host": "192.0.2.5", "port": 5000, **config}, StateStore(), EventBus())
     drv.transport = _Link()
@@ -123,12 +146,35 @@ def test_silence_reads_the_limit_as_the_poll_loop_does(configured: Any, polls: i
 
 def test_a_driver_that_polls_nothing_has_no_silence_to_notice():
     notice = _driver(_AcmePolled).drop_notice(0.0)
-    assert (notice.probe, notice.silence_polls, notice.within) == (None, 0, 0.0)
+    assert notice == (None, 0, 0, 0.0)
 
 
 def test_a_driver_that_reads_no_replies_has_no_silence_to_notice():
     notice = _driver(_AcmeTold).drop_notice(5.0)
-    assert (notice.probe, notice.silence_polls, notice.within) == (None, 0, 0.0)
+    assert notice == (None, 0, 0, 0.0)
+
+
+def test_failed_polls_notice_a_device_whose_requests_go_unanswered():
+    """Each poll's request fails after its deadline, the next is due an
+    interval later, and the missed-poll limit of them drops the device."""
+    drv = _driver(_AcmeWeb, max_missed_polls=3)
+    drv.transport = _Requests()
+    notice = drv.drop_notice(10.0)
+    assert (notice.probe, notice.silence_polls) == (None, 0)
+    assert notice.failed_polls == 3
+    assert notice.within == 42.0
+
+
+def test_a_request_link_that_polls_nothing_has_nothing_to_fail():
+    drv = _driver(_AcmeWeb)
+    drv.transport = _Requests()
+    assert drv.drop_notice(0.0) == (None, 0, 0, 0.0)
+
+
+def test_a_request_waits_out_its_transports_deadline():
+    assert HTTPClientTransport("http://192.0.2.5", timeout=7).request_deadline() == 7.0
+    assert SNMPTransport("192.0.2.5", timeout=2.0, retries=1).request_deadline() == 4.0
+    assert SNMPTransport("192.0.2.5", timeout=1.5, retries=0).request_deadline() == 1.5
 
 
 async def test_with_no_interval_given_it_asks_the_running_poll_loop():
