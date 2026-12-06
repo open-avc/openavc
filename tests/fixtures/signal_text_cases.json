@@ -305,7 +305,7 @@
       "line": "Hostname acme-1 observed"
     },
     {
-      "source": "port_open:23",
+      "source": "open_port:23",
       "line": "Port 23 is open"
     },
     {
@@ -344,7 +344,7 @@
       "line": "mDNS announcement on _x._tcp"
     },
     {
-      "source": "port_open:23",
+      "source": "open_port:23",
       "data": {
         "kind": 0
       },

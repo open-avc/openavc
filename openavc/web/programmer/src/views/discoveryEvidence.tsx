@@ -195,7 +195,7 @@ const SOURCE_SAYS = new Map<string, (rest: string) => string>([
   ["oui", (rest) => `MAC address prefix ${rest} seen`],
   ["snmp_pen", (rest) => `SNMP enterprise number ${rest}`],
   ["hostname", (rest) => `Hostname ${rest} observed`],
-  ["port_open", (rest) => `Port ${rest} is open`],
+  ["open_port", (rest) => `Port ${rest} is open`],
 ]);
 const CHECK_ANSWERED = new Map<string, string>([
   ["probe", "A TCP identification check answered"],

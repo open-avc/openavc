@@ -30,7 +30,7 @@ _SIGNAL_PREFIXES = {
     "oui": "MAC address prefix {} seen",
     "snmp_pen": "SNMP enterprise number {}",
     "hostname": "Hostname {} observed",
-    "port_open": "Port {} is open",
+    "open_port": "Port {} is open",
 }
 
 _CHECK_ANSWERED = {
