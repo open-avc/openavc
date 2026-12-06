@@ -791,8 +791,7 @@ class CommandPass:
         entry = self._declaration(trial)
         trial.effects.extend(judged_effects(entry, trial, readout))
         if trial.declared.get("query_for"):
-            heard_back = trial.heard is not None and trial.heard.heard_back()
-            trial.query = query_answer(entry, trial, readout, heard_back)
+            trial.query = query_answer(entry, trial, readout)
 
     def _declaration(self, trial: CommandTrial) -> dict[str, Any]:
         """What the command declares, with its parameters, as the effect

@@ -164,19 +164,21 @@ def effect_outcome(effect: dict[str, Any], reading: VariableReading) -> str:
     return "different" if reading.changed else "unchanged"
 
 
-def query_answer(
-    entry: dict[str, Any], trial: Any, readout: Readout, answered: bool,
-) -> dict[str, Any]:
-    """What a status query's reply reported for its ``query_for`` value
-    (``answered``: anything came back after its own message, the window
-    record's ``heard_back``)."""
+def query_answer(entry: dict[str, Any], trial: Any, readout: Readout) -> dict[str, Any]:
+    """What a status query's reply reported for its ``query_for`` value, as
+    its window record (``trial.heard``) answers: whether anything came back
+    after its own message (``heard_back``), and whether the value was
+    written since the query was sent (``answered_with``). A value nothing
+    wrote while the query was watched was not reported by it, whatever it
+    already read."""
     query_for = entry["query_for"]
     key = _state_key(_addressed_child(entry, trial.params, readout.reading), query_for)
     value = readout.state.get(key)
-    if not answered:
+    heard = trial.heard
+    if heard is None or not heard.heard_back():
         outcome = "no_reply"
     else:
-        outcome = "reported" if value is not None else "not_reported"
+        outcome = "reported" if value is not None and key in heard.answered_with() else "not_reported"
     return {
         "state": query_for, "state_key": key, "label": state_label(readout.info, key),
         "value": recorded(value),

@@ -152,7 +152,9 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     ``outcome``, one of ``confirmed``, ``already``, ``different``,
     ``unchanged``, ``not_reported``, ``no_value``), ``query`` (a status
     query's ``state``, ``state_key``, ``label``, ``value``, ``changed`` and
-    ``outcome``: ``reported``, ``not_reported`` or ``no_reply``),
+    ``outcome``: ``reported`` when the value was written after the query
+    was sent, a value written again included, ``not_reported`` when a reply
+    came but it was not, or ``no_reply``),
     ``refusals``: the signs of a refusal inside the command's own exchange
     (``device_errors`` and ``last_error_writes`` counted, ``last_error`` the
     text), ``later`` (each refusal of a request the driver sent on its own

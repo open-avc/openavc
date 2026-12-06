@@ -337,6 +337,48 @@ async def test_a_status_query_is_answered_only_by_what_came_after_its_own_messag
     assert trial.query["outcome"] == "reported"
 
 
+async def test_a_status_query_reports_only_a_value_written_after_it_was_sent():
+    """A reply coming back is not an answer by itself: the value the query
+    asks for has to be written after the query was sent, a write of the value
+    it already held included, and one answered by the first of two requests
+    the query sends. A reply the driver wrote nothing from, or a value the
+    store refused, reported nothing, whatever OpenAVC already showed."""
+    conn = _Connection()
+    conn.report("power", True)
+    commands = _pass(conn)
+
+    async def unread(command, params):
+        conn.sent("QPWR?\r")
+        conn.heard("PWR=1\r")
+
+    async def refused(command, params):
+        conn.sent("QPWR?\r")
+        conn.heard("PWR=1\r")
+        conn.report("power", {"on": True})
+
+    async def two_requests(command, params):
+        conn.sent("QPWR?\r")
+        conn.heard("PWR=1\r")
+        conn.report("power", True)
+        conn.sent("QMODEL?\r")
+        conn.heard("MODEL=X1\r")
+
+    async def written_again(command, params):
+        conn.sent("QPWR?\r")
+        conn.heard("PWR=1\r")
+        conn.report("power", True)
+
+    for call in (unread, refused, written_again, two_requests):
+        conn.call = call
+        await _done(await commands.send("query_power"))
+    assert [(t.query["value"], t.query["outcome"]) for t in commands.trials] == [
+        (True, "not_reported"), (True, "not_reported"), (True, "reported"), (True, "reported"),
+    ]
+    summaries = [t["summary"] for t in commands.to_dict()["trials"]]
+    assert all("a reply came, but Power was not reported" in s for s in summaries[:2]), summaries
+    assert all("it reported Power as Yes" in s for s in summaries[2:]), summaries
+
+
 async def test_a_restart_window_is_never_cut_short_by_a_read_back():
     """A command that restarts the device and declares a value is watched for
     the whole window, whatever was read back."""

@@ -20,7 +20,7 @@ each contract event counted. Each status value's changes are folded
 last, how many times) however many there were; ``changes`` itself, the
 report's copy, keeps the first ``CHANGES_KEPT``.
 
-Three answers are the record's, and every verdict a window reaches asks it
+Four answers are the record's, and every verdict a window reaches asks it
 rather than reading traffic or the store itself. Each places by position
 (the observer's number for traffic, the store's write number for a status
 value), never by the clock, and asks ``audit/exchange.py`` which message was
@@ -40,6 +40,12 @@ the window's own:
   command was sent can carry the old value), a value written again
   included; for a setting write's record, which ends at its call, since it
   opened.
+- :meth:`WindowRecord.answered_with`: which of the device's status values
+  were written since the window opened, as the command was sent, a value
+  written again included: what a status query was answered with, its reply
+  during the driver's call included (a query may send more than one
+  request). A reply the driver wrote nothing from answered nothing, whatever
+  the value already read.
 
 A window has three states: ``sending`` until the driver's call returns,
 ``watching`` while it is open, ``done`` once it has closed. Nothing is heard
@@ -146,7 +152,7 @@ class WindowRecord:
             self.traffic_to = self.observer.heard
             self.observer.unfollow(self)
 
-    # -- the window's three answers ----------------------------------------------
+    # -- the window's four answers -----------------------------------------------
 
     def sent(self) -> bool:
         """Did the window's own message go out: before the driver's call
@@ -174,6 +180,11 @@ class WindowRecord:
         when its return is not marked, a value written again included."""
         since = self.writes_returned if self.writes_returned is not None else self.writes_from
         return self.sandbox.written_after(since)
+
+    def answered_with(self) -> set[str]:
+        """The device's status values (without the ``device.<id>.`` prefix)
+        written since the window opened, a value written again included."""
+        return self.sandbox.written_after(self.writes_from)
 
     # -- the report's copy ---------------------------------------------------------
 

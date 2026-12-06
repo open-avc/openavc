@@ -190,9 +190,10 @@ def test_a_property_every_child_has_is_the_addressed_childs():
     assert declared_effects(entry, {"ch": "1"}, driver) == [
         {"state": "online", "state_key": "channel.01.online", "expected": True, "has_value": True},
     ]
-    trial = NS(params={"ch": "1"})
+    replied = _heard([_entry(TX, 100.1), _entry(RX, 100.2)], written=("channel.01.online",))
+    trial = NS(params={"ch": "1"}, heard=replied)
     readout = Readout(state={"channel.01.online": True}, changed={"channel.01.online"}, reading=driver)
-    answer = query_answer({**commands["query_online"], "name": "query_online"}, trial, readout, True)
+    answer = query_answer({**commands["query_online"], "name": "query_online"}, trial, readout)
     assert (answer["state_key"], answer["outcome"]) == ("channel.01.online", "reported")
 
 
@@ -245,11 +246,12 @@ def _moved(trial, keys):
         fold_change(trial.moves, change)
 
 
-def _heard(traffic=(), events=()):
+def _heard(traffic=(), events=(), written=()):
     """What a window heard: ``traffic`` and the contract ``events`` (kind,
-    detail), handed to the observer as the recorder and the driver hand them."""
+    detail), handed to the observer as the recorder and the driver hand them,
+    and the status values ``written`` after every send."""
     observer = AuditObserver("audit-x")
-    heard = WindowRecord(NS(observer=observer, state=NS(seq=0), written_after=lambda _seq: set()))
+    heard = WindowRecord(NS(observer=observer, state=NS(seq=0), written_after=lambda _seq: set(written)))
     for entry in traffic:
         observer._on_traffic(entry)
     for kind, detail in events:
@@ -290,7 +292,10 @@ def test_each_declared_outcome():
 
 def test_a_query_reads_its_childs_value():
     reply = [_entry(TX, 100.1), _entry(RX, 100.2)]
-    answered = _trial("query_mute", {"ch": "2"}, changes=("channel.02.mute",), heard=_heard(reply))
+    answered = _trial(
+        "query_mute", {"ch": "2"}, changes=("channel.02.mute",),
+        heard=_heard(reply, written=("channel.02.mute",)),
+    )
     _pass({"channel.02.mute": True})._conclude(answered)
     assert answered.query == {
         "state": "mute", "state_key": "channel.02.mute", "label": "Channel 02 Mute",
