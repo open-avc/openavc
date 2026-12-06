@@ -165,11 +165,9 @@ const CALLOUT = { border: "1px solid rgba(76, 175, 80, 0.45)", background: "rgba
 /** A prominent callout while paired and not enrolled, the certificate's
  *  progress once enrolled, and nothing when there is no pairing and nothing
  *  enrolled. */
-export function TrustedCertificateCard({ page, tlsStatus, tlsPort, adapters, hold }: {
+export function TrustedCertificateCard({ page, tlsStatus, adapters, hold }: {
   page: TrustedCertificatePage;
   tlsStatus: TlsStatus | null;
-  /** The HTTPS port on screen, for an answer that does not say its own. */
-  tlsPort: number | undefined;
   adapters: NetworkAdapter[];
   hold: EnvHold;
 }) {
@@ -195,7 +193,7 @@ export function TrustedCertificateCard({ page, tlsStatus, tlsPort, adapters, hol
         <TrustedCertificateProgress
           cloudCert={cloudCert}
           httpsRunning={!!tlsStatus?.enabled}
-          port={tlsStatus?.port ?? tlsPort ?? 8443}
+          port={tlsStatus?.port}
           adapters={adapters}
           trusted={trusted}
           hold={hold}
@@ -265,7 +263,8 @@ const WAITING_LINES: Partial<Record<TrustedCertState, string>> = {
 function TrustedCertificateProgress({ cloudCert, httpsRunning, port, adapters, trusted, hold }: {
   cloudCert: CloudCertStatus;
   httpsRunning: boolean;
-  port: number;
+  /** The port HTTPS is served on, which the server says while it runs. */
+  port: number | undefined;
   adapters: NetworkAdapter[];
   trusted: TrustedCertificate;
   hold: EnvHold;
@@ -281,7 +280,7 @@ function TrustedCertificateProgress({ cloudCert, httpsRunning, port, adapters, t
         </div>
       )}
       {WAITING_LINES[state] && <div style={quietLine}>{WAITING_LINES[state]}</div>}
-      {state === "serving" && <ServingLines cloudCert={cloudCert} port={port} adapters={adapters} />}
+      {state === "serving" && port !== undefined && <ServingLines cloudCert={cloudCert} port={port} adapters={adapters} />}
       {state === "failed" && <FailedLines cloudCert={cloudCert} trusted={trusted} />}
 
       <HeldNote hold={hold} variable={held} style={{ marginBottom: "var(--space-sm)" }} />

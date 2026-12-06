@@ -10,6 +10,7 @@ import { useState } from "react";
 import * as api from "../../api/restClient";
 import type { ListenPreview, SystemConfig } from "../../api/restClient";
 import { ApiError, parseApiError } from "../../api/errors";
+import { tlsPortOf } from "../../api/listenDefaults";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import { REDACTED } from "./settingsControls";
@@ -76,7 +77,7 @@ export function questionUrls(
   addresses: string[],
 ): { programmerUrls: string[]; localUrl: string } {
   const scheme = tls?.enabled ? "https" : "http";
-  const port = tls?.enabled ? (tls.port ?? 8443) : httpPort;
+  const port = tls?.enabled ? tlsPortOf(tls) : httpPort;
   return {
     programmerUrls: addresses.map((ip) => `${scheme}://${ip}:${port}/programmer`),
     localUrl: `${scheme}://localhost:${port}/programmer`,

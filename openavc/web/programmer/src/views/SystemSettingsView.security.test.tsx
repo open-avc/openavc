@@ -497,7 +497,7 @@ describe("The trusted certificate", () => {
   it("stays on screen once switched on, even with the pairing gone", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ paired: false, enabled: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ paired: false, enabled: true }) };
     await renderLoaded(<SystemSettingsView />);
     expect(screen.getByRole("button", { name: "Turn off trusted certificate" })).toBeTruthy();
   });
@@ -539,10 +539,10 @@ describe("The trusted certificate", () => {
 
   it("asks the cloud for one when HTTPS is on, and watches until it settles", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
     });
@@ -552,7 +552,7 @@ describe("The trusted certificate", () => {
     await act(async () => { vi.advanceTimersByTime(2000); });
     expect(api.getTlsStatus.mock.calls.length).toBe(asked + 1);
     expect(screen.getByText(/Requesting a certificate from the cloud/)).toBeTruthy();
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, active: true }) };
     await act(async () => { vi.advanceTimersByTime(2000); });
     expect(screen.getByText(/Serving a trusted certificate for/)).toBeTruthy();
     const settled = api.getTlsStatus.mock.calls.length;
@@ -562,7 +562,7 @@ describe("The trusted certificate", () => {
 
   it("stops watching after two minutes of no answer", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
     api.getTlsStatus.mockRejectedValue(new Error("down"));
@@ -579,10 +579,10 @@ describe("The trusted certificate", () => {
 
   it("stops watching after two minutes of an issuance that never settles", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
     });
@@ -596,10 +596,10 @@ describe("The trusted certificate", () => {
 
   it("stops watching when Settings closes", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     const { unmount } = await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
     });
@@ -611,10 +611,10 @@ describe("The trusted certificate", () => {
 
   it("keeps watching while HTTPS is switched off on screen", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, phase: "issuing" }) };
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
     });
@@ -626,7 +626,7 @@ describe("The trusted certificate", () => {
 
   it("says the cloud's message when it does not start at once", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     api.enableCloudCert.mockResolvedValueOnce({ status: "ok", enabled: true, started: false, message: "Waiting for the cloud." } as never);
     await renderLoaded(<SystemSettingsView />);
     fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
@@ -635,7 +635,7 @@ describe("The trusted certificate", () => {
 
   it("says Enrollment queued when the cloud gives no message", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     api.enableCloudCert.mockResolvedValueOnce({ status: "ok", enabled: true, started: false } as never);
     await renderLoaded(<SystemSettingsView />);
     fireEvent.click(screen.getByRole("button", { name: "Get a trusted certificate" }));
@@ -644,7 +644,7 @@ describe("The trusted certificate", () => {
 
   it("says why enrollment could not start, and is ready to try again", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     api.enableCloudCert.mockRejectedValueOnce(new Error("not paired"));
     await renderLoaded(<SystemSettingsView />);
     const get = screen.getByRole("button", { name: "Get a trusted certificate" });
@@ -672,7 +672,7 @@ describe("The trusted certificate", () => {
   it("shows the error's detail and tries again now", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, last_error: "timeout", last_error_detail: "no answer in 60 s" }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, last_error: "timeout", last_error_detail: "no answer in 60 s" }) };
     await renderLoaded(<SystemSettingsView />);
     expect(screen.getByText("no answer in 60 s")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again now" }));
@@ -706,18 +706,10 @@ describe("The trusted certificate", () => {
     expect(screen.getByText("https://10.20.30.5:9443/")).toBeTruthy();
   });
 
-  it("gives the port on screen when the server does not say its own", async () => {
-    served.config.tls = { ...served.config.tls, enabled: true, cloud_cert: true, port: 7443 };
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
-    served.adapters = [{ name: "eth0", ip: "10.20.30.5" }];
-    await renderLoaded(<SystemSettingsView />);
-    expect(screen.getByText("https://10.20.30.5:7443/")).toBeTruthy();
-  });
-
   it("gives no certified address without an IPv4 to put in it", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, active: true }) };
     await renderLoaded(<SystemSettingsView />);
     expect(screen.getByText(/Serving a trusted certificate for/)).toBeTruthy();
     expect(screen.queryByText(/Certified address:/)).toBeNull();
@@ -727,7 +719,7 @@ describe("The trusted certificate", () => {
   it("turns off, and reads the config again", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, active: true }) };
     await renderLoaded(<SystemSettingsView />);
     fireEvent.click(screen.getByRole("button", { name: "Turn off trusted certificate" }));
     await waitFor(() => expect(toast.showSuccess).toHaveBeenCalledWith("Trusted certificate turned off."));
@@ -738,7 +730,7 @@ describe("The trusted certificate", () => {
   it("says why it could not turn off", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, active: true }) };
     api.disableCloudCert.mockRejectedValueOnce(new Error("busy"));
     await renderLoaded(<SystemSettingsView />);
     fireEvent.click(screen.getByRole("button", { name: "Turn off trusted certificate" }));

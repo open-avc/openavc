@@ -150,7 +150,7 @@ describe("Each field the environment can hold", () => {
 
   it("leaves the trusted certificate free once HTTPS is on, even with its switch held", async () => {
     served.config.tls.enabled = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert() };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert() };
     hold({ "tls.enabled": "OPENAVC_TLS" });
     await renderLoaded(<SystemSettingsView />);
     expect(screen.getByRole("button", { name: "Get a trusted certificate" })).not.toBeDisabled();
@@ -160,7 +160,7 @@ describe("Each field the environment can hold", () => {
   it("locks turning the trusted certificate off when its own flag is held", async () => {
     served.config.tls.enabled = true;
     served.config.tls.cloud_cert = true;
-    served.tls = { enabled: true, cloud_cert: cloudCert({ enabled: true, active: true }) };
+    served.tls = { enabled: true, port: 8443, cloud_cert: cloudCert({ enabled: true, active: true }) };
     hold({ "tls.cloud_cert": "OPENAVC_CLOUD_CERT" });
     await renderLoaded(<SystemSettingsView />);
     const off = screen.getByRole("button", { name: "Turn off trusted certificate" });

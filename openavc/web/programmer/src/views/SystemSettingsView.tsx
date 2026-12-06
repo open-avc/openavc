@@ -116,7 +116,6 @@ export function SystemSettingsView() {
         <TrustedCertificateCard
           page={trustedCertPage}
           tlsStatus={certificate.status}
-          tlsPort={tls?.port}
           adapters={adapters.adapters}
           hold={hold}
         />

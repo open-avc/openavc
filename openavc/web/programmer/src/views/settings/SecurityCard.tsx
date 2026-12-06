@@ -7,6 +7,7 @@ import { AlertTriangle } from "lucide-react";
 import { EnvLock, HeldNote, heldSetting, type EnvHold } from "../../components/system/EnvHeldNote";
 import { cardStyle, fieldRow, helpText, inputStyle, labelStyle, warningBox } from "../../components/system/settingsStyles";
 import type { SystemConfig, TlsStatus } from "../../api/restClient";
+import { DEFAULT_TLS_PORT, redirectsHttp, tlsPortOf } from "../../api/listenDefaults";
 import { FieldRow, NumberBox, SwitchRow } from "./settingsControls";
 import { CertificateMadeHere, useCertificateMadeHere, type CertificateMadeHereView } from "./CertificateMadeHere";
 import { CertificateStatus } from "./CertificateStatus";
@@ -103,7 +104,7 @@ function SchemeChangeWarning({ tls, savedTlsEnabled, httpPort }: { tls: Tls; sav
           <AlertTriangle size={16} style={{ color: "rgb(255, 152, 0)", flexShrink: 0, marginTop: 2 }} />
           <span>
             You're enabling HTTPS while connected over <code>http://</code>. After restart, this page will be at{" "}
-            <code>https://&lt;server&gt;:{tls?.port ?? 8443}/programmer</code>. Your browser will show a warning
+            <code>https://&lt;server&gt;:{tlsPortOf(tls)}/programmer</code>. Your browser will show a warning
             until you install the CA certificate (button appears below after restart).
           </span>
         </div>
@@ -147,7 +148,7 @@ function HttpsSettings({ tls, httpPort, tlsStatus, updateTls, hold, tlsPortError
 
       <HttpsPortField port={tls.port} error={tlsPortError} hold={hold} updateTls={updateTls} />
 
-      <RedirectField checked={!!tls.redirect_http} httpPort={httpPort} hold={hold} updateTls={updateTls} />
+      <RedirectField checked={redirectsHttp(tls)} httpPort={httpPort} hold={hold} updateTls={updateTls} />
 
       <CertificateStatus tlsStatus={tlsStatus} />
 
@@ -233,7 +234,7 @@ function HttpsPortField({ port, error, hold, updateTls }: {
           borderColor: error ? "rgb(244, 67, 54)" : (inputStyle.borderColor as string),
         }}
         value={port}
-        fallback={8443}
+        fallback={DEFAULT_TLS_PORT}
         onChange={(n) => updateTls("port", n)}
       />
     </FieldRow>

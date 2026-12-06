@@ -3,6 +3,7 @@
  *  announces this system. Who can connect is the listen choice's
  *  (listenChoice.ts); this card draws it, and what announcing means for it. */
 import type { ListenMode } from "../../api/restClient";
+import { DEFAULT_HTTP_PORT, redirectsHttp, tlsPortOf } from "../../api/listenDefaults";
 import { heldSetting, type EnvHold } from "../../components/system/EnvHeldNote";
 import { AcceptConnectionsField, ReachDevicesField } from "../../components/system/NetworkChoiceFields";
 import { adapterName } from "../../components/system/adapterChoice";
@@ -49,7 +50,7 @@ export function NetworkCard({ draft, listen, adapters, hold }: {
         <NumberBox
           id="cfg-http-port"
           value={net.http_port}
-          fallback={8080}
+          fallback={DEFAULT_HTTP_PORT}
           onChange={(n) => update("network", "http_port", n)}
         />
       </FieldRow>
@@ -96,8 +97,8 @@ function AcceptField({ draft, listen, adapters, hold }: {
         // prints the port.
         port80: false,
         tlsEnabled: !!tls?.enabled,
-        tlsPort: tls?.port ?? 8443,
-        redirectHttp: tls?.redirect_http !== false,
+        tlsPort: tlsPortOf(tls),
+        redirectHttp: redirectsHttp(tls),
       }}
       onChange={(mode, adapter) => {
         draft.update("network", "accept_connections_from", mode);

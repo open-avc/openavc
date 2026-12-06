@@ -2,6 +2,8 @@
 // addresses it waits at and the cert-error heuristic are unit-testable
 // without React. The wait itself is restartWait.ts.
 
+import { httpPortOf, tlsPortOf } from "../../api/listenDefaults";
+
 /** Where the page is: its origin, and the path prefix its own requests go
  *  through there (the cloud's remote access, `api/base.ts`; "" direct). */
 export interface PageAt {
@@ -38,7 +40,7 @@ export function configuredOrigin(
 ): string {
   const url = new URL(current);
   url.protocol = config?.tls?.enabled ? "https:" : "http:";
-  url.port = String(config?.tls?.enabled ? (config.tls.port ?? 8443) : (config?.network?.http_port ?? 8080));
+  url.port = String(config?.tls?.enabled ? tlsPortOf(config.tls) : httpPortOf(config?.network));
   return url.origin;
 }
 
