@@ -2613,6 +2613,10 @@ class PanelApp {
      * null) the control's own definition is drawn as it is.
      */
     _drawLookIcon(element, elementDef, appearance) {
+        // The layout is rebuilt around the node the words sit in, so an edit
+        // in flight holds it as it holds the words (_setLabelText): the node
+        // the caret is in stays, and the edit's own keys still reach it.
+        if (this._textEditor.holds(element)) return;
         drawIcon(element, appearance ? this._withLookIcon(elementDef, appearance) : elementDef);
     }
 

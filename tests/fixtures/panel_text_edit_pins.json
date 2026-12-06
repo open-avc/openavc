@@ -1460,20 +1460,40 @@
         "st": 16
       },
       {
-        "c": {
-          "r.1@": "span class",
-          "r.1@data-avc-text-editing": null
-        },
+        "ce": [
+          null,
+          "plaintext-only"
+        ],
         "f": null,
         "sel": "",
         "st": 16
       },
       {
+        "m": [
+          {
+            "type": "openavc:editor-text-commit",
+            "elementId": "b",
+            "path": [
+              "bindings",
+              "show",
+              "look",
+              "states",
+              "on",
+              "label"
+            ],
+            "value": "Lit"
+          }
+        ],
+        "c": {
+          "r.1@": "span class",
+          "r.1@data-avc-text-editing": null,
+          "r.1#": "ON"
+        },
         "f": null,
         "sel": "",
         "st": 16,
-        "d": "default",
-        "b": "reached the page"
+        "d": "prevented",
+        "b": "stopped"
       },
       {
         "f": null,

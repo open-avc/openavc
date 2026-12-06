@@ -9157,7 +9157,7 @@ Object.assign(tests, {
                 });
             run('btn_look_icon_mid_edit', [btn('b', { icon: 'power', bindings: { show: { look: LOOK_LABELS } } })], 'b',
                 { state: { 'var.v': 'on' } }, (m) => {
-                    m.open(); m.type('Lit'); m.set('var.v', 'off'); m.key('Escape'); m.set('var.v', 'on');
+                    m.open(); m.type('Lit'); m.set('var.v', 'off'); m.key('Enter'); m.set('var.v', 'on');
                 });
             run('btn_look_unnamed_state', [btn('b', { bindings: { show: { look: LOOK_LABELS } } })], 'b',
                 { state: { 'var.v': 'other' } }, (m) => { m.open(); m.key('Enter'); });
