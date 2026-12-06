@@ -198,15 +198,12 @@ def _handled_reason(attempts: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _commands_reason(section: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """Whether every command tried was confirmed, and whether any was. A
-    driver with no commands has nothing to try."""
+    """Whether every command tried was confirmed, and whether any was."""
     tried, silent_about = _tally(section)
     confirmed = [name for name, yes in tried.items() if yes]
     unconfirmed = [name for name, yes in tried.items() if not yes]
-    if not tried and (section.get("commands") or {}).get("catalog") == []:
-        return _reason(True, "The driver has no commands."), False
     if not tried:
-        return _reason(False, "No command was tried."), False
+        return _nothing_tried(section), False
     if not unconfirmed:
         return _reason(True, f"Every command tried was confirmed ({len(tried)})."), True
     text = (
@@ -215,6 +212,14 @@ def _commands_reason(section: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         + _only_a_yes([name for name in unconfirmed if name in silent_about])
     )
     return _reason(False, text), bool(confirmed)
+
+
+def _nothing_tried(section: dict[str, Any]) -> dict[str, Any]:
+    """No command was tried: all a driver with no commands can do, and short
+    of full for any other."""
+    if (section.get("commands") or {}).get("catalog") == []:
+        return _reason(True, "The driver has no commands.")
+    return _reason(False, "No command was tried.")
 
 
 def _tried_every_reason(section: dict[str, Any]) -> dict[str, Any] | None:
@@ -228,37 +233,40 @@ def _tried_every_reason(section: dict[str, Any]) -> dict[str, Any] | None:
     if not catalog or not sent:
         return None
     left = [entry for entry in catalog if entry.get("name") not in sent]
+    return _coverage_reason(len(catalog) - len(left), len(catalog), left)
+
+
+def _coverage_reason(tried: int, total: int, left: list[dict[str, Any]]) -> dict[str, Any]:
+    """``tried`` of the driver's ``total`` commands were sent; ``left`` are
+    the others, of which only those that do not ask first keep it from full."""
     not_tried = [_label(entry) for entry in left if not _asks_first(entry)]
     asked = [_label(entry) for entry in left if _asks_first(entry)]
-    tried = len(catalog) - len(left)
     if not_tried:
-        return _reason(False, (
-            f"{tried} of {len(catalog)} commands were tried. Not tried: {_some(not_tried)}."
-            + (f" {_ask_first_words(asked)}, so full support does not need "
-               f"{'it' if len(asked) == 1 else 'them'}." if asked else "")
-        ))
-    if not asked:
-        return _reason(True, f"Every command was tried ({len(catalog)}).")
-    return _reason(True, (
-        f"Every command was tried but {_in_words(asked)}, which "
-        f"{_ask_first_words(asked, named=False)} ({tried} of {len(catalog)})."
-    ))
+        aside = f" {_in_words(asked)} {_not_needed(asked)}" if asked else ""
+        return _reason(False, f"{tried} of {total} commands were tried. Not tried: {_some(not_tried)}.{aside}")
+    if asked:
+        return _reason(True, f"Every command was tried except {_in_words(asked)}, which {_not_needed(asked)}")
+    return _reason(True, f"Every command was tried ({total}).")
+
+
+# What a command list entry says when the command asks before it is sent: a
+# confirmation (one that erases or resets), a restart, a file to give or take.
+_ASKS_FIRST = ("confirm", "restarts_device_for", "takes_file", "returns_file")
 
 
 def _asks_first(entry: dict[str, Any]) -> bool:
-    """The command asks before it is sent: a confirmation (one that erases or
-    resets), a restart, or a file to give or take."""
-    return bool(
-        entry.get("confirm") or entry.get("restarts_device_for")
-        or entry.get("takes_file") or entry.get("returns_file")
-    )
+    """The command asks before it is sent (:data:`_ASKS_FIRST`)."""
+    return any(entry.get(key) for key in _ASKS_FIRST)
 
 
-def _ask_first_words(labels: list[str], *, named: bool = True) -> str:
-    """``X and Y ask before they are sent``; without ``named``, from the verb."""
+def _not_needed(labels: list[str]) -> str:
+    """Why the commands ``labels`` name may go untried, from the verb:
+    ``ask before they are sent, so Full support does not need them.``"""
     one = len(labels) == 1
-    words = f"{'asks' if one else 'ask'} before {'it is' if one else 'they are'} sent"
-    return f"{_in_words(labels)} {words}" if named else words
+    return (
+        f"{'asks' if one else 'ask'} before {'it is' if one else 'they are'} sent, "
+        f"so {LEVEL_WORDS[FULL]} does not need {'it' if one else 'them'}."
+    )
 
 
 def _label(entry: dict[str, Any]) -> str:

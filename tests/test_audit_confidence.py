@@ -297,8 +297,8 @@ CONFIDENCE_CASES = {
         }),
         "full",
         [*GOOD_START, (True, "Every command tried was confirmed (1)."),
-         (True, "Every command was tried but Factory Reset, Reboot, Load Preset and Save "
-                "Backup, which ask before they are sent (1 of 5)."),
+         (True, "Every command was tried except Factory Reset, Reboot, Load Preset and Save "
+                "Backup, which ask before they are sent, so Full support does not need them."),
          SETTING_BACK],
     ),
     "one that asks first, named beside the ones not tried": (
@@ -308,7 +308,7 @@ CONFIDENCE_CASES = {
         "partial",
         [*GOOD_START, (True, "Every command tried was confirmed (1)."),
          (False, "1 of 3 commands were tried. Not tried: Mute. Reboot asks before it is "
-                 "sent, so full support does not need it."),
+                 "sent, so Full support does not need it."),
          SETTING_BACK],
     ),
     "one that asks first, once tried, must be confirmed like any other": (

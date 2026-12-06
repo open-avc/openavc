@@ -447,6 +447,28 @@ async def test_stopping_the_driver_ends_the_command_being_watched(driver):
     assert record["trials"][0]["traffic"]["entries"][0]["text"] == "PWR 1\r"
 
 
+async def test_the_report_names_each_command_not_tried_from_the_drivers_own_list(driver):
+    """The suggested confidence counts the commands the run's own list holds,
+    matched to the trials by name: one command sent of nine is not full, and
+    the one that restarts the device is left out of what full needs."""
+    server, port = await _fake_device()
+    session, run, _ = await _connected(port)
+    try:
+        commands = commands_for(session, run, **WINDOW)
+        trial = await commands.send("power_on")
+        await _until(lambda: trial.status == DONE)
+    finally:
+        await run.stop()
+        server.close()
+    confidence = build_report(session)["drivers"][0]["suggested_confidence"]
+    assert confidence["level"] != "full"
+    assert {"held": False, "text": (
+        "1 of 9 commands were tried. Not tried: Set Volume, Query Power, Query Volume, "
+        "Set Code, Set PSK and more. Reboot asks before it is sent, so Full support does "
+        "not need it."
+    )} in confidence["reasons"]
+
+
 def test_the_request_declares_every_field():
     assert set(AuditCommandRequest.model_fields) == {"params", "again", "files"}
     assert set(AuditAnswerRequest.model_fields) == {"trial", "answer", "note"}
