@@ -1194,6 +1194,7 @@ class PluginLoader:
             "platforms": info.get("platforms", ["all"]),
             "capabilities": info.get("capabilities", []),
             "sandbox_permissions": sandbox_permissions(plugin_id, plugin_class),
+            "guest_alias": info.get("guest_alias", ""),
             "dependencies": info.get("dependencies", []),
             "installed": True,
             "compatible": self.is_platform_compatible(plugin_class),
