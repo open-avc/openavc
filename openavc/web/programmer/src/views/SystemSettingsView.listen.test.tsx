@@ -315,7 +315,7 @@ describe("Accept connections from", () => {
           accept_connections_adapter: { name: "Ethernet", mac: ETHERNET.mac },
         },
         _listen: { ...RUNNING_ANY, restart_needed: true },
-        _restart: { ...baseConfig()._restart, pending: WAITING_CHOICE },
+        _restart: { ...(baseConfig()._restart as object), pending: WAITING_CHOICE },
       };
       return {
         status: "ok", updated_sections: ["network"], restart_pending: WAITING_CHOICE,
@@ -518,7 +518,7 @@ describe("Why the network is not listened on", () => {
         ...RUNNING_ANY, mode: "adapter", adapter: { name: "Ethernet", mac: ETHERNET.mac }, adapter_name: "Ethernet",
         local_only: true, problem, restart_needed: true,
       },
-      _restart: { ...baseConfig()._restart, pending: ["network.accept_connections_from", "network.accept_connections_adapter"] },
+      _restart: { ...(baseConfig()._restart as object), pending: ["network.accept_connections_from", "network.accept_connections_adapter"] },
     };
     await renderSettings();
     expect(screen.getByTestId("restart-banner")).toBeTruthy();
