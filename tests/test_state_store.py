@@ -341,6 +341,17 @@ def test_set_batch_skips_non_primitive_keeps_valid(state):
     assert "var.bad" not in state.snapshot()
 
 
+def test_a_write_says_whether_the_store_took_it(state):
+    """A write of the value a key already holds is taken (it changes
+    nothing, and a caller counting reports still hears it); only a value
+    that is not flat is refused."""
+    assert state.set("var.a", 1) is True
+    assert state.set("var.a", 1) is True
+    assert state.set("var.a", {"nested": 1}) is False
+    assert state.set_batch({"var.a": 1, "var.b": [1], "var.c": "x", "var.d": {}}) == ("var.b", "var.d")
+    assert state.set_batch({"var.a": 2}) == ()
+
+
 # --- get_history count clamp ---
 
 

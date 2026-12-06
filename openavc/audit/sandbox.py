@@ -31,10 +31,11 @@ remove it, and simulation redirects the engine's devices only.
 - Its log lines carry the ``[audit-...]`` prefix; its web-UI probe runs, as
   in production.
 
-**Its state store notes every write** (:class:`AuditStateStore`): a state
-store tells its listeners only about changes, and a device that reports the
-same value again after a reconnect has still reported it. The store is the
-sandbox's own, so production's is untouched.
+**Its state store notes every write it took** (:class:`AuditStateStore`): a
+state store tells its listeners only about changes, and a device that reports
+the same value again after a reconnect has still reported it. A value the
+store refuses (one that is not flat) was never written, so it is not noted.
+The store is the sandbox's own, so production's is untouched.
 
 **Nothing is written on connect**: the device carries no pending settings.
 
@@ -85,7 +86,8 @@ class AuditStateStore(StateStore):
     last written, a write of the value it already had included, and handing
     every ``last_error`` write to the windows that follow them (a poll that
     is refused again writes the same text, which changes nothing a
-    subscriber would hear)."""
+    subscriber would hear). Only a write the store took is noted: one it
+    refuses (a value that is not flat) wrote nothing."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -119,15 +121,20 @@ class AuditStateStore(StateStore):
             for hear in tuple(self._error_followers):
                 hear(now, key, value, position)
 
-    def set(self, key: str, value: Any, source: str = "system") -> None:
-        self._note(key, value, time.time())
-        super().set(key, value, source)
-
-    def set_batch(self, updates: dict[str, Any], source: str = "system") -> None:
+    def set(self, key: str, value: Any, source: str = "system") -> bool:
         now = time.time()
-        for key, value in updates.items():
+        took = super().set(key, value, source)
+        if took:
             self._note(key, value, now)
-        super().set_batch(updates, source)
+        return took
+
+    def set_batch(self, updates: dict[str, Any], source: str = "system") -> tuple[str, ...]:
+        now = time.time()
+        refused = super().set_batch(updates, source)
+        for key, value in updates.items():
+            if key not in refused:
+                self._note(key, value, now)
+        return refused
 
 
 def audit_device_id(session_id: str) -> str:

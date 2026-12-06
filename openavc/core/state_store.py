@@ -377,9 +377,10 @@ class StateStore:
     # Writes
     # ------------------------------------------------------------------
 
-    def set(self, key: str, value: Any, source: str = "system") -> None:
+    def set(self, key: str, value: Any, source: str = "system") -> bool:
         """
-        Set a state value. If the value actually changed:
+        Set a state value, and say whether the store took it (False only for
+        a value that is not flat). If the value actually changed:
         1. Update internal store
         2. Record in history
         3. Notify matching listeners
@@ -400,6 +401,10 @@ class StateStore:
         has taken yet writes exactly that, and its key has to exist for a
         binding picker, the live state list and a ``$device.…`` reference to
         find it.
+
+        A write of the value the key already holds is taken: it changes
+        nothing, and a caller counting what a device reported (the Device
+        Audit's store) still counts it.
         """
         if not is_flat_primitive(value):
             log.warning(
@@ -407,14 +412,14 @@ class StateStore:
                 "state values must be flat primitives (str, int, float, bool, None)",
                 key, type(value).__name__, source,
             )
-            return
+            return False
 
         if not key.startswith(VALID_KEY_PREFIXES):
             log.debug("State key '%s' has unknown namespace prefix (source=%s)", key, source)
 
         old_value = self._store.get(key)
         if key in self._store and old_value == value and type(old_value) is type(value):
-            return  # No change, skip notifications
+            return True  # No change, skip notifications
 
         self._store[key] = value
         self._history.append(HistoryEntry(key, old_value, value, source))
@@ -426,15 +431,20 @@ class StateStore:
         change = (key, old_value, value, source)
         self._notify([change])
         self._emit_events([change])
+        return True
 
-    def set_batch(self, updates: dict[str, Any], source: str = "system") -> None:
+    def set_batch(self, updates: dict[str, Any], source: str = "system") -> tuple[str, ...]:
         """
         Atomically set multiple values — all state is updated before any
         notifications fire. Listeners and triggers see the complete batch,
         not partial intermediate states.
+
+        Returns the keys it refused (each value that is not flat), in order;
+        it took every other one, as ``set`` does.
         """
         # Phase 1: apply all changes, collect what actually changed.
         changes: list[tuple[str, Any, Any, str]] = []
+        refused: tuple[str, ...] = ()
         store = self._store
         history = self._history
         for key, value in updates.items():
@@ -444,6 +454,7 @@ class StateStore:
                     "state values must be flat primitives (str, int, float, bool, None)",
                     key, type(value).__name__, source,
                 )
+                refused += (key,)
                 continue
             old_value = store.get(key)
             if key in store and old_value == value and type(old_value) is type(value):
@@ -453,7 +464,7 @@ class StateStore:
             changes.append((key, old_value, value, source))
 
         if not changes:
-            return
+            return refused
 
         if log.isEnabledFor(10):
             for key, old_value, new_value, _ in changes:
@@ -465,6 +476,7 @@ class StateStore:
 
         # Phase 3: emit events.
         self._emit_events(changes)
+        return refused
 
     def delete(self, key: str, source: str = "system") -> None:
         """Remove a key from the store entirely (not just set to None).

@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from openavc.audit.sandbox import (
     SERIAL_REFUSED,
     AuditProjectView,
+    AuditStateStore,
     DriverSandbox,
     audit_device_id,
     unpaused_devices_at,
@@ -295,3 +296,49 @@ async def test_a_project_save_and_simulation_never_reach_the_audit_device(driver
     finally:
         await sandbox.stop()
         server.close()
+
+
+def test_the_audit_store_notes_only_a_write_the_store_took():
+    """A value that is not flat never reaches the store, so the device never
+    reported it; a write of the value the key already holds did reach it,
+    and counts as reported again."""
+    store = AuditStateStore()
+    errors: list = []
+    store.follow_error_writes(lambda _t, key, value, _position: errors.append((key, value)))
+    store.set("device.d.input", "hdmi2")
+    mark = store.seq
+
+    store.set("device.d.input", {"name": "hdmi1"})
+    store.set("device.d.last_error", ["no signal"])
+    store.set_batch({
+        "device.d.input": ["hdmi1"], "device.d.last_error": {"code": 4}, "device.d.power": True,
+    })
+
+    assert store.get("device.d.input") == "hdmi2"
+    assert store.seq == mark + 1
+    assert store.written_seq == {"device.d.input": mark, "device.d.power": mark + 1}
+    assert set(store.written) == {"device.d.input", "device.d.power"}
+    assert errors == []
+
+    store.set_batch({"device.d.input": "hdmi2", "device.d.last_error": "no signal"})
+    assert store.written_seq["device.d.input"] == mark + 2
+    assert errors == [("device.d.last_error", "no signal")]
+
+
+async def test_a_value_the_store_refuses_is_not_written_after_the_mark(driver_class):
+    """Through the driver's own door: a reply handler that writes a
+    structured value wrote nothing, so the audit does not read it as the
+    device reporting that value."""
+    sandbox = DriverSandbox(audit_device_id("s9"), DRIVER_ID, {"host": "127.0.0.1", "port": 1})
+    try:
+        await sandbox.start()
+        sandbox.driver.set_state("power", True)
+        mark = sandbox.state.seq
+        notes = (dict(sandbox.state.written), dict(sandbox.state.written_seq))
+        sandbox.driver.set_state("power", {"on": False})
+        sandbox.driver.set_states({"power": ["off"]})
+        assert sandbox.device_state()["power"] is True
+        assert "power" not in sandbox.written_after(mark)
+        assert (sandbox.state.written, sandbox.state.written_seq) == notes
+    finally:
+        await sandbox.stop()

@@ -705,3 +705,45 @@ async def test_a_listen_that_fails_puts_every_changed_setting_back_first(driver)
     finally:
         await run.stop()
         server.close()
+
+
+async def test_a_structured_value_the_store_refuses_is_not_the_device_reporting(
+    driver, monkeypatch,
+):
+    """A driver whose reply handler writes an object or a list to state has
+    written nothing: the store refuses it. The fresh read before the write
+    then heard no reply, and putting the setting back, to the value OpenAVC
+    already shows, proves nothing."""
+    import openavc.audit.settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "QUERY_WINDOW_SECONDS", 0.3)
+    server, port = await _fake_device()
+    session, run = await _connected(port, poll_interval=60)
+    try:
+        settings = settings_for(session, run)
+        sandbox = run.listen.sandbox
+        # The connect-time poll is over (the device answers each of its two
+        # queries with both values), so nothing reports the name again.
+        await _until(lambda: sum(e.direction == "rx" for e in sandbox.observer.frames()) >= 4)
+        sandbox.manager._confirm_window = lambda _driver: 0.6
+        drv = sandbox.driver
+
+        async def reply_is_structured(_device_id, _command, _params):
+            drv.set_state("device_name", {"text": "Lobby"})
+
+        async def ack_is_structured(_key, value):
+            drv.set_states({"device_name": [value]})
+
+        sandbox.manager.send_command = reply_is_structured
+        drv.set_device_setting = ack_is_structured
+        trial = await settings.write("device_name", "Boardroom")
+        await _until(lambda: trial.status == DONE)
+
+        read = [e.text for e in session.timeline if e.kind == "setting.read"]
+        assert len(read) == 1 and "no reply" in read[0]
+        assert not trial.write["confirmed"]
+        assert trial.restore["confirmed"] and trial.restore["unchanged"]
+        assert sandbox.device_state()["device_name"] == "Lobby"
+    finally:
+        await run.stop()
+        server.close()
