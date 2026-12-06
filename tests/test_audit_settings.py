@@ -573,6 +573,43 @@ async def test_the_fresh_read_waits_for_a_write_after_the_question_on_one_clock_
         server.close()
 
 
+async def test_a_refused_write_does_not_count_a_poll_sent_just_before_it_on_one_clock_tick(
+    driver, monkeypatch,
+):
+    """Windows before Python 3.13 ticks time.time() every 15.6 ms, so a poll
+    sent just before the write can carry the moment the write began. What a
+    refused write sent is what went out after its call began, by order, not
+    by clock."""
+    import time
+    from types import SimpleNamespace
+
+    import openavc.audit.settings as settings_mod
+    import openavc.core.device_traffic as traffic_mod
+    from openavc.core.device_traffic import TX
+
+    frozen = SimpleNamespace(time=lambda: 1_700_000_000.0, monotonic=time.monotonic)
+    server, port = await _fake_device()
+    session, run = await _connected(port, poll_interval=60)
+    try:
+        settings = settings_for(session, run)
+        sandbox = run.listen.sandbox
+
+        async def refuses(key, value):
+            raise ConnectionError("not connected")
+
+        sandbox.driver.set_device_setting = refuses
+        monkeypatch.setattr(settings_mod, "time", frozen)
+        monkeypatch.setattr(traffic_mod, "time", frozen)
+        get_traffic_recorder().record(sandbox.device_id, TX, b"NAME?\r", channel="tcp")
+        trial = await settings.write("device_name", "Boardroom")
+        await _until(lambda: trial.status == DONE)
+        assert trial.write["error"] and trial.write["sent"] is False
+        assert trial.restore is None
+    finally:
+        await run.stop()
+        server.close()
+
+
 async def test_a_read_back_that_raises_says_so_and_the_setting_still_goes_back(driver):
     """Something the audit raises while it waits for the device (not the
     driver's write) is said on the setting, and the write, which went out,
