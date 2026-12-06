@@ -15,10 +15,10 @@ of these hold:
    credentials to its own ``fetch`` but can attach a token the platform injects
    into ``openavc:init``.
 
-The token is a stateless HMAC over ``plugin_id`` + expiry. The key is an
+The full token is a stateless HMAC over ``plugin_id`` + expiry. The key is an
 in-memory per-process secret mixed with a digest of the current admin
-credentials (so tokens naturally invalidate on restart, and a programmer
-password / API-key change invalidates every previously-minted token). It is
+credentials, so a restart ends every token and a programmer password /
+API-key / username change ends every full token minted before it. It is
 scoped to one ``plugin_id`` so a token minted for plugin A can't reach plugin
 B's routes.
 
@@ -28,6 +28,12 @@ device, the open mode, the console or a cloud tunnel). Every use asks the panel
 gate whether that still holds (``panel_access.still_admits``), so revoking a
 panel, or switching Panel access to approved panels only, ends its token at
 the next request instead of when it expires.
+
+When each token ends follows one rule: when what it was minted on ends. A full
+token is minted on the programmer credentials, so changing them ends it. A
+panel token is minted on the panel's admission, with no credential, so its key
+leaves the credentials out: the same panel would mint a new one at once with
+no password, and a password change would only drop wall-panel media.
 
 Nothing sensitive lands on disk: the secret is never persisted, and because
 the token can also ride the ``_plugin_token`` query param (for iframe contexts
@@ -157,10 +163,11 @@ def _plugin_signing_key() -> bytes:
     verify both key off whatever credentials are configured at call time, so no
     explicit revocation bookkeeping is needed on the password-change path.
 
-    Guest tokens deliberately do NOT use this key (they stay on the bare
-    ``_SECRET``): they authenticate an external guest via a plugin-defined check
-    (a join code, a PIN), not the programmer credentials, so a programmer
-    password change must not evict live guest sessions.
+    Guest and panel tokens deliberately do NOT use this key (they stay on the
+    bare ``_SECRET``): a guest token is minted on a plugin-defined check (a
+    join code, a PIN) and a panel token on the panel gate's admission, neither
+    on the programmer credentials, so a programmer password change must not
+    evict live guest sessions or wall-panel media.
     """
     cred = (
         f"{_auth._get_username()}\x00{_auth._get_password()}\x00{_auth._get_api_key()}"
@@ -260,10 +267,12 @@ def verify_guest_token(token: str, plugin_id: str, scope: str) -> bool:
 # (``api/plugins.py`` ext-token); a panel still waiting for approval gets none.
 #
 # Panel tokens sign with the bare per-process ``_SECRET`` (like guest tokens,
-# domain-separated by the "panel:" prefix): they authenticate the panel
-# *surface*, not a credential, so a programmer password change must not kill
-# wall-panel media. Restart still kills them; panels re-fetch per iframe init
-# and can be re-inited via ``openavc:request-init``.
+# domain-separated by the "panel:" prefix), never the credential-bound key:
+# the panel gate admits a panel without a credential, so a password change
+# would end nothing the panel could not mint again at once, and would only
+# drop wall-panel media. What ends one is its panel's admission ending
+# (``verify_panel_token`` asks the gate on every use) or a restart; panels
+# re-fetch per iframe init and can be re-inited via ``openavc:request-init``.
 
 _PANEL_TOKEN_PREFIX = "panel"
 
