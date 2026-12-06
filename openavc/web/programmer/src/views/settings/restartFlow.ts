@@ -56,7 +56,7 @@ export function useRestart(config: SystemConfig | null) {
   // config read; it decides whether the page reached the server directly.
   const openedAt = useRef<string | null>(null);
   useEffect(() => {
-    if (config) openedAt.current ??= runningOrigin(config, window.location.origin);
+    if (config?._listen) openedAt.current ??= runningOrigin(config._listen, window.location.origin);
   }, [config]);
   const [asking, setAsking] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);

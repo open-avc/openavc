@@ -714,8 +714,14 @@ class Running:
 
     def to_dict(self) -> dict[str, Any]:
         """The plan, with the ports listened on (``https_port`` null while
-        HTTPS is off)."""
-        return {**self.plan.to_dict(), "http_port": self.http_port, "https_port": self.https_port}
+        HTTPS is off) and whether HTTPS is served alone: all the Programmer
+        builds a panel address from."""
+        return {
+            **self.plan.to_dict(),
+            "http_port": self.http_port,
+            "https_port": self.https_port,
+            "https_only": self.https_only,
+        }
 
 
 _certificate: bytes | None = None

@@ -45,6 +45,7 @@ const UNPLUGGED = { name: "Ethernet 2", mac: "00-11-22-33-44-55", addresses: [],
 const RUNNING_ANY = {
   mode: "any", adapter: {}, adapter_name: "", label: "Any network", addresses: ["0.0.0.0"],
   network_addresses: [], local_only: false, held_by: null, problem: null,
+  http_port: 8080, https_port: null, https_only: false,
   restart_needed: false, safety_net: null,
 };
 

@@ -46,18 +46,11 @@ export function configuredOrigin(
  *  for an https page when one runs, else its HTTP one, from the ports the
  *  server reports (`_listen`). A saved port does not move the running
  *  listener until the restart, so this, not the saved config, says whether
- *  the page reached the server directly. The saved config when the server
- *  does not report its ports. */
+ *  the page reached the server directly. */
 export function runningOrigin(
-  config: {
-    tls?: { enabled?: boolean; port?: number };
-    network?: { http_port?: number };
-    _listen?: { http_port?: number; https_port?: number | null };
-  } | null,
+  ports: { http_port: number; https_port: number | null },
   current: string,
 ): string {
-  const ports = config?._listen;
-  if (typeof ports?.http_port !== "number") return configuredOrigin(config, current);
   const url = new URL(current);
   if (url.protocol === "https:" && ports.https_port) {
     url.port = String(ports.https_port);

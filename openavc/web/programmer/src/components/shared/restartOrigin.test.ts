@@ -38,21 +38,17 @@ describe("restart destination", () => {
     // The saved port is the new one; the server still runs on the old.
     const saved = { network: { http_port: 8082 }, _listen: { http_port: 8080, https_port: null } };
     const page = "http://product:8080";
-    expect(restartOrigin(page, runningOrigin(saved, page), configuredOrigin(saved, page)))
+    expect(restartOrigin(page, runningOrigin(saved._listen, page), configuredOrigin(saved, page)))
       .toBe("http://product:8082");
   });
   it("still stays on a proxy whose address is not the running listener", () => {
     const saved = { network: { http_port: 8082 }, _listen: { http_port: 8080, https_port: null } };
     const page = "https://product";
-    expect(restartOrigin(page, runningOrigin(saved, page), configuredOrigin(saved, page)))
+    expect(restartOrigin(page, runningOrigin(saved._listen, page), configuredOrigin(saved, page)))
       .toBe("https://product");
   });
   it("reads an https page against the running HTTPS listener", () => {
-    expect(runningOrigin({ _listen: { http_port: 8080, https_port: 8443 } }, "https://product:8443"))
+    expect(runningOrigin({ http_port: 8080, https_port: 8443 }, "https://product:8443"))
       .toBe("https://product:8443");
-  });
-  it("falls back to the saved config when the server does not report its ports", () => {
-    expect(runningOrigin({ network: { http_port: 8080 } }, "http://product:8080"))
-      .toBe("http://product:8080");
   });
 });

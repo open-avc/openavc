@@ -371,6 +371,12 @@ export interface ListenRunning {
   /** The environment variable holding the choice, or null. */
   held_by: string | null;
   problem: ListenProblem | null;
+  /** The ports this server is listening on now; a saved change moves them at
+   *  the restart. `https_port` is null while HTTPS is off. */
+  http_port: number;
+  https_port: number | null;
+  /** HTTPS without the HTTP port's redirect: no http:// address answers. */
+  https_only: boolean;
 }
 
 /** While a change that cut off the browser making it waits to be confirmed. */
@@ -386,10 +392,6 @@ export interface ListenBlock extends ListenRunning {
   /** The saved choice waits for a restart: one of its two settings is in
    *  the config's `_restart.pending`. */
   restart_needed: boolean;
-  /** The ports this server is listening on now; a saved change moves them at
-   *  the restart. `https_port` is null while HTTPS is off. */
-  http_port?: number;
-  https_port?: number | null;
   safety_net: ListenSafetyNet | null;
 }
 

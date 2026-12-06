@@ -388,8 +388,9 @@ describe("Where the restart dialog waits", () => {
   });
 
   it("keeps where this page reached the server when Settings opened, through a save that moves the port", async () => {
-    // No ports from the server: the saved port says where this page reached it.
+    // The server runs on this page's port, so this page reached it directly.
     served.config.network.http_port = Number(PORT || 80);
+    served.config._listen = { ...served.config._listen, http_port: Number(PORT || 80) };
     await renderLoaded(<SystemSettingsView />);
     served.config.network.http_port = 9090;
     fireEvent.change(httpPort(), { target: { value: "9090" } });

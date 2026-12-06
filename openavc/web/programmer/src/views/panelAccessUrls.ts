@@ -82,20 +82,22 @@ export function panelAccess(
   // the first of them (the browser's origin without the tunnel's path) lands
   // on the cloud portal, which answers 200 and looks like it worked. So the
   // card is told to say so instead, and there is nothing here for it to print.
-  if (tunneled || localOnly) {
+  if (tunneled || localOnly || !listen) {
     return { tunneled, localOnly, problem, ...EMPTY };
   }
 
   const localIp = String(systemStatus.local_ip ?? "");
   const mdnsHost = resolvableHostname(String(systemStatus.hostname ?? ""));
-  const httpPort = Number(systemStatus.http_port ?? 8080);
+  // Where the server is listening, as it runs, from the status alone: the
+  // HTTPS status adds only the trusted certificate's name, and an address
+  // must not change with whether that read has come back.
+  const httpPort = listen.http_port;
   const port80 = systemStatus.port80_active === true;
-
-  const tlsEnabled = tlsStatus?.enabled === true;
-  const tlsPort = Number(tlsStatus?.port ?? 8443);
-  const redirectHttp = tlsStatus?.redirect_http !== false;
+  const tlsEnabled = listen.https_port !== null;
+  const tlsPort = listen.https_port ?? 0;
+  const redirectHttp = !listen.https_only;
   const cloudCert = tlsStatus?.cloud_cert;
-  const certSuffix = cloudCert?.active && cloudCert.hostname_suffix ? cloudCert.hostname_suffix : "";
+  const certSuffix = tlsEnabled && cloudCert?.active && cloudCert.hostname_suffix ? cloudCert.hostname_suffix : "";
 
   // The address the browser is actually using is ground truth. On multi-homed
   // machines (VPN, virtual/second adapters) the server's auto-detected local_ip

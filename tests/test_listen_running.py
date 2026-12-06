@@ -71,6 +71,15 @@ def test_the_record_carries_the_plan_and_the_ports_listened_on():
     assert _running().to_dict()["https_port"] is None
 
 
+def test_the_record_says_when_https_is_served_alone():
+    """The Programmer's panel addresses read the status's record alone: with
+    HTTPS served alone, no http:// address answers."""
+    use_plan("any")
+    assert _running(tls_enabled=True, redirect_http=False).to_dict()["https_only"] is True
+    assert _running(tls_enabled=True).to_dict()["https_only"] is False
+    assert _running(redirect_http=False).to_dict()["https_only"] is False
+
+
 # --- What it is built from ------------------------------------------------------
 
 

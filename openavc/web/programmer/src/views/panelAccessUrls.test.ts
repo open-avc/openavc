@@ -4,7 +4,7 @@ import { panelAccess, panelBase } from "./panelAccessUrls";
 const ANY = {
   mode: "any", adapter: {}, adapter_name: "", label: "Any network",
   addresses: ["0.0.0.0"], network_addresses: [], local_only: false,
-  held_by: null, problem: null,
+  held_by: null, problem: null, http_port: 8080, https_port: null, https_only: false,
 };
 const THIS_COMPUTER = {
   ...ANY, mode: "this_computer", label: "This computer only",
@@ -90,15 +90,23 @@ describe("panelAccess", () => {
   });
 
   it("publishes the certified address when a trusted cert is active", () => {
-    const a = panelAccess(LAN_STATUS, {
+    const a = panelAccess({ ...LAN_STATUS, listen: { ...ANY, https_port: 8443 } }, {
       enabled: true,
-      port: 8443,
-      redirect_http: true,
       cloud_cert: { active: true, hostname_suffix: "sys.openavc.net" },
     } as never, onLan);
     expect(a.panelUrl).toBe("https://192-168-1-50.sys.openavc.net:8443/panel");
     expect(a.certified).toBe(true);
     expect(a.shortPanelUrl).toBe("http://192.168.1.50:8080/panel");
+  });
+
+  it("publishes no certified address while HTTPS is not served", () => {
+    // Nothing answers on the HTTPS port then, whatever the certificate.
+    const a = panelAccess(LAN_STATUS, {
+      enabled: false,
+      cloud_cert: { active: true, hostname_suffix: "sys.openavc.net" },
+    } as never, onLan);
+    expect(a.certified).toBe(false);
+    expect(a.panelUrl).toBe("http://192.168.1.50:8080/panel");
   });
 
   it("keeps a hostname that already carries a domain", () => {
@@ -173,6 +181,19 @@ describe("panelAccess", () => {
       { hostname: "192.168.1.50", origin: "http://192.168.1.50:8080" },
     );
     expect(a.panelUrl).toBe("http://10.20.30.5:8080/panel");
+  });
+
+  it("offers HTTPS alone from the status, before the HTTPS status has come back", () => {
+    // Two reads fill the card, and the status says where the server listens.
+    // With HTTPS served alone no http:// address answers, so the QR code and
+    // the name address may not offer one while the other read is out.
+    const a = panelAccess(
+      { ...LAN_STATUS, listen: { ...ANY, https_port: 8443, https_only: true } },
+      null,
+      { hostname: "192.168.1.50", origin: "https://192.168.1.50:8443" },
+    );
+    expect(a.qrPanelUrl).toBe("https://192.168.1.50:8443/panel");
+    expect(a.hostnameUrl).toBe("https://AVC-LOBBY.local:8443/panel");
   });
 
   it("drops the port when a port-80 listener is up", () => {
