@@ -8,7 +8,10 @@ heard (``serial_numbers``: the network check's, and any value a driver
 reported under a name with "serial" in it). A ``Redactor`` replaces each one
 string by string, in its plain, JSON, HTML and hex forms (unspaced and in
 pairs). Report a problem builds its own list and redacts with the same
-``Redactor``.
+``Redactor``. An evidence record's line (``text``) is a reading of its data,
+cut at 80 characters with what is not printable blanked, so a secret there
+may not be whole in it: a redacted record's line is said again from its
+redacted data (``signal_text.evidence_text``).
 
 What is already public is left as it is: a string that is exactly one of the
 names the catalog and the drivers that ran publish (a driver's id, name and
@@ -43,6 +46,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from openavc.audit.session import footprint_of
+from openavc.audit.signal_text import evidence_text
 
 if TYPE_CHECKING:
     from openavc.audit.session import AuditSession
@@ -64,6 +68,9 @@ _DIGITS = re.compile(r"[0-9]+")
 # Where a record holds bytes as hex or a hash: only a secret's hex forms are
 # looked for there (its plain digits would match inside any hex run).
 _HEX_FIELDS = frozenset({"hex", "sha256", "catalog_sha256"})
+
+# An evidence record as ``Evidence.to_dict`` sends it.
+_EVIDENCE_KEYS = frozenset({"tier", "source", "data", "text", "at"})
 
 # How a plain form is bounded: not at all; by digits (a numeric PIN is
 # masked in "CODE1234" but never cut out of "12345" or "1.1234"); by hex
@@ -176,15 +183,24 @@ class Redactor:
         if isinstance(value, str):
             return value if value in self._public else self.text(value)
         if isinstance(value, dict):
-            return {
+            out = {
                 self.tree(k) if isinstance(k, str) else k:
                 self._replace(v, self._hex_pairs) if k in _HEX_FIELDS and isinstance(v, str)
                 else self.tree(v)
                 for k, v in value.items()
             }
+            return _said_again(out) if set(value) == _EVIDENCE_KEYS else out
         if isinstance(value, (list, tuple)):
             return [self.tree(v) for v in value]
         return value
+
+
+def _said_again(record: dict[str, Any]) -> dict[str, Any]:
+    """A redacted evidence record, its line said from its redacted data."""
+    data = record["data"]
+    if isinstance(data, dict):
+        record["text"] = evidence_text(str(record["source"]), data)
+    return record
 
 
 def redactions_for(session: "AuditSession") -> list[Redaction]:

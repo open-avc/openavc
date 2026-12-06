@@ -34,6 +34,7 @@ from openavc.discovery.hints import DiscoveryHint, build_signal_index
 from openavc.discovery.port_scanner import BASELINE_PORTS
 from openavc.discovery.result import (
     DeviceState,
+    Evidence,
     IdentificationMatch,
     IdentifyingDriver,
     PortClaimant,
@@ -143,7 +144,9 @@ def driver_profiles(drivers: list[dict[str, Any]]) -> dict[str, DriverProfile]:
 
 class DriverNames:
     """What each driver a scan reads is called, so an identified device is
-    named by the driver that identified it (``result.identity_of``).
+    named by the driver that identified it (``result.identity_of``), and a
+    manufacturer a driver's probe supplied names that driver
+    (``name_suppliers``).
 
     Built from the same copies the signal index is (``driver_copies``): a
     driver only the community catalog lists names a device as an installed
@@ -161,6 +164,16 @@ class DriverNames:
             for d in drivers
             if d.get("id") and isinstance(d.get("name"), str) and d["name"].strip()
         })
+
+    def name_suppliers(self, evidence: list[Evidence]) -> None:
+        """Put on each manufacturer a driver's probe supplied that driver's
+        name (``supplied_by_name``), when it has one, so the record's line
+        says which driver named it wherever it is shown."""
+        for ev in evidence:
+            supplier = ev.data.get("supplied_by") if ev.data.get("from_driver") else None
+            named = self._names.get(supplier) if isinstance(supplier, str) else None
+            if named:
+                ev.data["supplied_by_name"] = named[0]
 
     def identifying(self, match: IdentificationMatch | None) -> IdentifyingDriver | None:
         """The driver ``match`` identified a device as, or None when it names

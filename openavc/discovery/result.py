@@ -36,6 +36,8 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Any
 
+from openavc.audit.signal_text import evidence_text
+
 
 class DeviceState(str, Enum):
     """Identification state for a discovered device.
@@ -105,6 +107,10 @@ class Evidence:
     ``data`` is whatever raw evidence the signal produced (TXT records,
     response bytes, parsed sysObjectID, etc).
     ``at`` is a unix timestamp for ordering and audit.
+
+    Every record is sent with its line, ``text``: the signal in words, as
+    ``audit/signal_text.py`` says it, worded when it is sent and never stored.
+    The Discovery card and the audit's network check draw it as it comes.
     """
 
     tier: SignalTier
@@ -117,6 +123,7 @@ class Evidence:
             "tier": self.tier.value,
             "source": self.source,
             "data": self.data,
+            "text": evidence_text(self.source, self.data),
             "at": self.at,
         }
 

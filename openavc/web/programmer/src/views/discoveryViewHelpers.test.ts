@@ -1,11 +1,35 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 
-import { bannerDisplayText, cleanBannerText, readsAsText } from "./discoveryViewHelpers";
+import { bannerDisplayText, cleanBannerText } from "./discoveryViewHelpers";
 
-// The fixtures below are bytes captured from a real scanned device: a
-// Dante Bluetooth wallplate answering on ports 22 and 23. Each is run
-// through both decodes the server uses, because the card is fed by two
-// paths that disagree about the same bytes — the banner grab decodes
+// The server's banner rule (clean_banner in audit/signal_text.py, which a
+// probe's evidence line is worded with) runs the same cases:
+// tests/test_audit_signal_text.py. Read off disk: the corpus lives outside
+// this Vite project, and vitest runs with openavc/web/programmer as its cwd.
+type BannerCase = { raw: string; text: string; noise: number };
+const corpus = JSON.parse(readFileSync(
+  resolve(process.cwd(), "../../../tests/fixtures/signal_text_cases.json"), "utf-8",
+)) as { banners: BannerCase[] };
+
+describe("a reply's readable part, as the server reads it", () => {
+  it("has cases", () => {
+    expect(corpus.banners.length).toBeGreaterThan(5);
+  });
+
+  for (const c of corpus.banners) {
+    it(`reads the reply ${JSON.stringify(c.raw)} as ${JSON.stringify(c.text)}`, () => {
+      const { text, noise } = cleanBannerText(c.raw);
+      expect({ text, noise }).toEqual({ text: c.text, noise: c.noise });
+    });
+  }
+});
+
+// The fixtures below are bytes a scanned wall-plate audio device sent on
+// ports 22 and 23. Each is run through both decodes the server uses,
+// because the card is fed by two paths that disagree about the same
+// bytes — the banner grab decodes
 // UTF-8 and leaves U+FFFD where a byte wasn't valid, while a driver
 // probe decodes latin-1 and leaves the byte's own character. A reader
 // should not be able to tell which one produced the line.
@@ -85,15 +109,6 @@ describe("cleanBannerText", () => {
     for (const raw of [asUtf8(TELNET), asLatin1(TELNET), asUtf8(SSH), asLatin1(SSH)]) {
       expect(cleanBannerText(raw).text).not.toMatch(/[^\x20-\x7e]/);
     }
-  });
-
-  it("tells a reply that reads as text from a binary frame with a printable byte or two", () => {
-    expect(readsAsText("\xaa\xff\x01\x03N\x0b\x01]")).toBe(false);
-    expect(readsAsText("PJLINK 0")).toBe(true);
-    expect(readsAsText("READY\xff\xfb\x01OK")).toBe(true);
-    expect(readsAsText("\xff\xfb\x01\xff\xfb\x03login: ")).toBe(true);
-    expect(readsAsText("OK")).toBe(true);
-    expect(readsAsText("\x06")).toBe(false);
   });
 
   it("leaves an already readable banner alone", () => {

@@ -56,7 +56,8 @@ reader of it relies on are the report contract's (``support/report_contract.py``
   address and port, that page, read with one more GET (the same fields
   without ``tries`` or ``followed``; never a second redirect); else null. A
   redirect anywhere else is kept in ``location`` and not followed.
-- ``evidence``: the discovery Evidence records built from those observations.
+- ``evidence``: the discovery Evidence records built from those observations,
+  each with its line, ``text``, as the network check showed it.
 - ``verdict``: the matcher's identification, every driver each signal points
   at, and each named driver's declared signals judged against the device.
 - ``drivers``: one entry per driver chosen, in order:
@@ -827,7 +828,7 @@ def _summary_why(signals: list[dict[str, Any]], names: dict[str, Any]) -> list[s
         parts.append(
             "<p class=\"meta\">Also seen, and no catalog driver uses "
             f"{'it' if len(unused) == 1 else 'them'}: "
-            + "; ".join(_e(signal_text(sig, names)) for sig in unused) + ".</p>"
+            + "; ".join(_e(signal_text(sig)) for sig in unused) + ".</p>"
         )
     return parts
 
@@ -835,7 +836,7 @@ def _summary_why(signals: list[dict[str, Any]], names: dict[str, Any]) -> list[s
 def _why_item(sig: dict[str, Any], names: dict[str, Any]) -> str:
     drivers = [str(names.get(d, {}).get("name") or d) for d in sig["drivers"]]
     verb = "identifies" if sig.get("strong") else "suggests"
-    return f"<li>{_e(signal_text(sig, names))} {verb} {_e(_join(drivers))}</li>"
+    return f"<li>{_e(signal_text(sig))} {verb} {_e(_join(drivers))}</li>"
 
 
 _IDENTITY_ROWS = (

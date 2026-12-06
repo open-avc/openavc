@@ -143,6 +143,29 @@ describe("a scanned device's card", () => {
     expect(screen.queryByText("None identified")).toBeNull();
   });
 
+  it("says what identified it, and every signal under Why this match?, as the server words each one", async () => {
+    // The record's data reads otherwise, so a line worded in the browser would show.
+    const probe = {
+      tier: "active_probe",
+      source: "probe:custom_acme_widget_pro_tcp",
+      data: { kind: "probe", port: 17300, response: { text: "ACME" } },
+      text: "The line the server words",
+      at: 0,
+    };
+    mocks.results = {
+      ...mocks.results,
+      devices: [{
+        ...SCANNED,
+        identification: { ...SCANNED.identification, source: probe.source, evidence: [probe] },
+        evidence_log: [probe],
+      }],
+    };
+    await openCard();
+    expect(screen.getByText("The line the server words")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Why this match\?/ }));
+    expect(screen.getAllByText("The line the server words")).toHaveLength(2);
+  });
+
   it("is headed by the name the server gives the device, the model on its Model line", async () => {
     // An identified device is called by its driver's name, which the server
     // sends as `name` and Add to Project names the device too; the model

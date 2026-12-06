@@ -31,6 +31,7 @@ from openavc.audit.session import AuditManager, AuditOptions, AuditTarget
 from openavc.discovery.http_fetch import HttpExchange, parse_head
 from openavc.discovery.port_scanner import PortGreeting
 from openavc.discovery.result import DiscoveredDevice
+from openavc.discovery.tier_matcher import evidence_active_probe
 
 SECRET = "widget-community-7"
 SERIAL = "AW3-0042"
@@ -67,6 +68,9 @@ def _footprint(ip: str = "10.0.0.50") -> Footprint:
                                     "detail": "Connected; the device replied."}]},
         "catalog": {"used": "fresh", "driver_count": 2, "sha256": "ab" * 32},
     }
+    fp.evidence = [evidence_active_probe(
+        "custom_acme_widget_tcp", response={"text": f"login as {SECRET}"}, port=23,
+    )]
     fp.limits = [Limit("ipv6", "IPv6 was not checked.")]
     fp.finished_at = fp.started_at + 60
     return fp
@@ -102,6 +106,40 @@ def _forms(value: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def _evidence_records(value):
+    """Every evidence record anywhere in a report's tree."""
+    is_dict = isinstance(value, dict)
+    if is_dict and {"tier", "source", "data", "text"} <= set(value):
+        yield value
+    children = value.values() if is_dict else value if isinstance(value, list) else ()
+    for v in children:
+        yield from _evidence_records(v)
+
+
+async def test_every_record_s_line_in_the_report_is_said_from_its_redacted_reply():
+    """The line cuts a reply at 80 characters: a secret across the cut is
+    still gone from it, in the evidence and the verdict alike."""
+    from openavc.audit.signal_text import evidence_text
+
+    manager, session = await _session()
+    probe = evidence_active_probe(
+        "custom_acme_widget_tcp", response={"text": "x" * 76 + " " + SECRET}, port=23,
+    )
+    fp = session.footprint
+    fp.evidence = [probe]
+    fp.verdict["identification"]["evidence"] = [probe.to_dict()]
+    fp.verdict["explanation"]["signals"][0]["evidence"] = probe.to_dict()
+    try:
+        report = build_report(session)
+    finally:
+        await manager.shutdown()
+    records = list(_evidence_records(report))
+    assert len(records) == 3  # the evidence, the identification's, the explanation's
+    for record in records:
+        assert record["text"] == evidence_text(record["source"], record["data"])
+        assert SECRET[:3] not in record["text"]
+
+
 async def test_a_typed_secret_is_in_no_file_in_any_form(monkeypatch):
     from openavc import config
 
@@ -125,6 +163,8 @@ async def test_a_typed_secret_is_in_no_file_in_any_form(monkeypatch):
         for secret in SERVER_SECRETS:
             assert secret not in text, f"{fname} holds a server secret"
     report = json.loads(files["report.json"])
+    # The line the evidence record carries quotes the reply: redacted with it.
+    assert report["evidence"][0]["text"] == f'TCP probe on port 23 returned "login as {REDACTED}"'
     assert REDACTED in files["timeline.txt"]
     assert REDACTED in report["footprint"]["greetings"]["23"]["text"]
     # Hex of the replacement, so the hex view stays hex.
@@ -369,7 +409,8 @@ def test_a_manufacturer_one_drivers_probe_supplies_names_that_driver():
                  "drivers": ["acme_gadget", "acme_widget"],
                  "evidence": {"data": {"kind": "vendor_string", "value": "acme corp",
                                        "from_kind": "probe", "from_driver": True,
-                                       "supplied_by": "acme_widget"}}},
+                                       "supplied_by": "acme_widget",
+                                       "supplied_by_name": "Acme Widget"}}},
             ]},
         },
     }

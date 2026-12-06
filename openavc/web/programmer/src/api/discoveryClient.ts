@@ -14,6 +14,8 @@ export interface DiscoveryEvidence {
   tier: SignalTier;
   source: string;
   data: Record<string, unknown>;
+  /** The signal in words, as the server says it: the line drawn for it. */
+  text: string;
   at: number;
 }
 

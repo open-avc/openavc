@@ -107,7 +107,10 @@ export interface CleanedBanner {
 }
 
 /**
- * Reduce a captured banner to the part a person can read.
+ * Reduce a captured banner to the part a person can read: the server's own
+ * rule (``clean_banner`` in audit/signal_text.py, which words a probe's reply
+ * in its evidence line), held to this one by the banner cases in
+ * tests/fixtures/signal_text_cases.json that both run.
  *
  * Leading junk is dropped outright, since a preamble ahead of the first
  * readable character is negotiation or framing every time. After that the
@@ -153,18 +156,6 @@ export function cleanBannerText(raw: string): CleanedBanner {
   const noise = Array.from(kept).filter((ch) => !isPrintable(ch) && !SEPARATORS.includes(ch)).length;
 
   return { text, hadBinary, noise };
-}
-
-/**
- * Whether a reply reads as text: at least two readable characters, and no
- * more than half as many unprintable ones among them. A binary frame that
- * happens to hold a printable byte or two (a checksummed reply) is not
- * text, and is said by its pattern or its bytes instead.
- */
-export function readsAsText(raw: string): boolean {
-  const { text, noise } = cleanBannerText(raw);
-  const readable = text.replace(/\s/g, "").length;
-  return readable >= 2 && noise * 2 <= readable;
 }
 
 /**

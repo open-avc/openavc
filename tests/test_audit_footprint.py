@@ -999,6 +999,11 @@ async def test_a_manufacturer_one_drivers_probe_supplies_is_named_as_its_under_a
     [named] = [ev for ev in fp.evidence if ev.data.get("kind") == "vendor_string"
                and ev.data.get("from_driver")]
     assert named.data["supplied_by"] == "acme_widget"
+    # The line the network check draws names the driver whose probe it was,
+    # in the evidence and in the verdict's signals the driver list reads.
+    line = 'Manufacturer "acme corp" named by the Acme Widget driver when its probe matched'
+    assert named.to_dict()["text"] == line
+    assert line in [sig["evidence"]["text"] for sig in fp.verdict["explanation"]["signals"]]
     [gadget] = [c for c in fp.verdict["checks"]["acme_gadget"] if c["kind"] == "vendor_string"]
     assert gadget["status"] == "matched"
     assert gadget["detail"].startswith("The Acme Widget driver's probe names the manufacturer")

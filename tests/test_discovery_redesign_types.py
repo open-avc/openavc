@@ -66,6 +66,7 @@ class TestEvidence:
             "tier": "broadcast_probe",
             "source": "broadcast:custom_widget_udp",
             "data": {"hostname": "WIDGET-7F74F65F"},
+            "text": "A UDP identification check answered",
             "at": 12345.0,
         }
 

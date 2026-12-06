@@ -241,6 +241,31 @@ def test_a_sessions_public_strings_are_every_run_drivers(published):
 
 # ---------------------------------------------------------------- the redactor
 
+@pytest.mark.parametrize("reply", [
+    "x" * 76 + " widget-community-7",  # the secret crosses the line's 80-character cut
+    "login caf\xe9-community-7",  # an unprintable character the line blanks
+], ids=["across the cut", "unprintable"])
+def test_an_evidence_record_s_line_is_said_again_from_its_redacted_data(reply):
+    """A record's line cuts a reply at 80 characters and blanks what is not
+    printable, so a secret there would not be found in it whole and would
+    leave a piece of itself. Wherever a record is redacted, its line is said
+    from the redacted data instead."""
+    from openavc.audit.signal_text import evidence_text
+    from openavc.discovery.tier_matcher import evidence_active_probe
+
+    secret = reply.split()[-1]
+    record = evidence_active_probe("custom_acme_widget_tcp", response={"text": reply}, port=23).to_dict()
+    assert secret[:3] in record["text"]
+    out = Redactor([Redaction(secret)]).tree(
+        {"evidence": [record], "device": {"evidence_log": [record]}, "note": {"text": "kept"}},
+    )
+    for redacted in (out["evidence"][0], out["device"]["evidence_log"][0]):
+        assert REDACTED in redacted["data"]["response"]["text"]
+        assert redacted["text"] == evidence_text(redacted["source"], redacted["data"])
+        assert secret[:3] not in redacted["text"]
+    assert out["note"] == {"text": "kept"}
+
+
 def test_a_secret_shorter_than_the_minimum_is_never_looked_for():
     redactor = Redactor([Redaction("xy"), Redaction("xyz")])
     assert redactor.text("xy xyz xyzw") == f"xy {REDACTED} {REDACTED}w"

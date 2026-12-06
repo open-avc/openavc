@@ -1,11 +1,5 @@
 {
-  "about": "Each discovery signal as an evidence line says it: the device audit's report (openavc/audit/signal_text.py signal_text), and the IDE's network check and Discovery card (describeEvidence in discoveryEvidence.tsx, its headline). A case is an evidence record's source and data, read with names (the verdict's drivers, each driver id to its record) and said as line. A case with no data is a record said from its source alone. banners: a reply's readable part and how many unprintable characters sit inside it (clean_banner and cleanBannerText). Every reader runs every case: tests/test_audit_signal_text.py and discoveryEvidence.test.ts.",
-  "names": {
-    "acme_x": {
-      "name": "Acme X"
-    },
-    "acme_y": "not a dict"
-  },
+  "about": "Each discovery signal as an evidence line says it (openavc/audit/signal_text.py), the line every evidence record carries as its text (Evidence.to_dict), which the device audit's report, its network check and the Discovery card all show. A case is an evidence record's source and data, said as line. A case with no data is a record said from its source alone. A manufacturer a driver's probe supplied names that driver by supplied_by_name, the name the scan gave the record. banners: a reply's readable part and how many unprintable characters sit inside it (clean_banner, and cleanBannerText, which the Discovery card's replies are drawn with). tests/test_audit_signal_text.py runs every case; discoveryViewHelpers.test.ts the banners.",
   "signals": [
     {
       "data": {
@@ -199,7 +193,8 @@
         "kind": "vendor_string",
         "value": "Acme",
         "from_driver": true,
-        "supplied_by": "acme_x"
+        "supplied_by": "acme_x",
+        "supplied_by_name": "Acme X"
       },
       "line": "Manufacturer \"Acme\" named by the Acme X driver when its probe matched"
     },
@@ -404,6 +399,24 @@
         }
       },
       "line": "TCP probe on port 23 returned \"ACME W-100\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "response": {
+          "text": "READY\u00ff\u00fb\u0001OK"
+        }
+      },
+      "line": "TCP probe on port 23 returned \"READY OK\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "response": "a reply that is not a record"
+      },
+      "line": "TCP probe on port 23 answered"
     },
     {
       "source": "broadcast:custom_acme_widget_udp",

@@ -11,7 +11,7 @@ import {
 import * as audit from "../../../../api/auditClient";
 import { parseApiError } from "../../../../api/errors";
 import { useAuditStore } from "../../../../store/auditStore";
-import { describeEvidence, EvidenceList } from "../../../discoveryEvidence";
+import { EvidenceList } from "../../../discoveryEvidence";
 import {
   ACTIVITY_LABELS,
   ACTIVITY_ORDER,
@@ -111,7 +111,6 @@ export function NetworkCheckStep() {
             <EvidenceList
               evidence={result.evidence}
               pointsAt={(ev) => signalDrivers(result.verdict, ev)}
-              driverName={(id) => result.verdict.drivers[id]?.name}
             />
           )}
         </div>
@@ -197,9 +196,7 @@ function DriverList({ result }: { result: audit.AuditCheckResult }) {
           <li key={d.id}>
             {d.name}
             <div style={{ fontSize: "var(--font-size-xs)", color: "var(--text-secondary)", overflowWrap: "anywhere" }}>
-              {d.signals
-                .map((ev) => describeEvidence(ev, (id) => result.verdict.drivers[id]?.name).headline)
-                .join("; ")}
+              {d.signals.map((ev) => ev.text).join("; ")}
             </div>
           </li>
         ))}

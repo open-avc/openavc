@@ -1,17 +1,18 @@
-"""A discovery signal as a sentence, the way the device audit's evidence
-lines say it: what was seen, never a probe's own id.
+"""THE words for a discovery signal: what was seen, never a probe's own id.
 
-The words are the IDE's too: ``describeEvidence`` and ``vendorStringWhere``
-in ``discoveryEvidence.tsx``, and ``cleanBannerText`` and ``readsAsText`` in
-``discoveryViewHelpers.ts``, which the network check step and the Discovery
-card draw their lines with. One case table holds the two,
-``tests/fixtures/signal_text_cases.json``: ``tests/test_audit_signal_text.py``
-runs it here and ``discoveryEvidence.test.ts`` there, so a sentence or the
-banner rule changed on one side alone fails.
+Every evidence record carries its line (``Evidence.to_dict``'s ``text``, from
+``evidence_text``), which the Discovery card and the device audit's network
+check draw as it is sent; the audit's report says the same (``signal_text``).
+The IDE words no signal itself. A manufacturer a driver's probe supplied
+names that driver by the name put on the record as the device is identified
+(``supplied_by_name``, ``DriverNames.name_suppliers``).
+``tests/fixtures/signal_text_cases.json`` holds the lines and
+``tests/test_audit_signal_text.py`` runs them; its banner cases also hold
+``clean_banner`` to the IDE's ``cleanBannerText``, which the Discovery card's
+replies are drawn with.
 
-A signal carries its Evidence record's ``data``; one without (or of a kind
-not listed) is said from its ``source`` (``mdns:_acme._tcp``,
-``probe:custom_acme_tcp``).
+A record is said from its ``data``; one without (or of a kind not listed) is
+said from its ``source`` (``mdns:_acme._tcp``, ``probe:custom_acme_tcp``).
 """
 
 from __future__ import annotations
@@ -51,15 +52,26 @@ _KIND_WHERE = {
 }
 
 
-def signal_text(sig: dict[str, Any], names: dict[str, Any] | None = None) -> str:
-    """``sig`` as an evidence line says it. ``names`` is the verdict's
-    ``drivers``, for naming the driver whose probe supplied a manufacturer."""
-    data = (sig.get("evidence") or {}).get("data") or {}
+def signal_text(sig: dict[str, Any]) -> str:
+    """A verdict's signal (its record's ``source``, its ``data`` under
+    ``evidence``) as an evidence line says it."""
+    return evidence_text(
+        str(sig.get("source") or ""), (sig.get("evidence") or {}).get("data") or {},
+    )
+
+
+def evidence_text(source: str, data: Any) -> str:
+    """The line an evidence record with this ``source`` and ``data`` carries.
+    Any ``data`` reads, a reply that is not a mapping included: the line is
+    worded each time a record is sent, and a record built from what a
+    driver's discovery companion passed holds whatever it held."""
+    if not isinstance(data, dict):
+        return _from_source(source)
     kind = data.get("kind")
     say = _BY_KIND.get(kind) if isinstance(kind, str) else None
     if say is not None:
-        return say(data, names)
-    return _from_source(str(sig.get("source") or ""))
+        return say(data)
+    return _from_source(source)
 
 
 def _from_source(source: str) -> str:
@@ -74,29 +86,30 @@ def _on_port(data: dict[str, Any]) -> str:
     return f" on port {port}" if isinstance(port, int) else ""
 
 
-def _mdns(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _mdns(data: dict[str, Any]) -> str:
     return f"mDNS announcement on {data.get('source_id') or 'an unknown service'}"
 
 
-def _ssdp(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _ssdp(data: dict[str, Any]) -> str:
     return f"SSDP announcement for {data.get('source_id') or 'an unknown device type'}"
 
 
-def _amx_ddp(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _amx_ddp(data: dict[str, Any]) -> str:
     named = " ".join(str(v) for v in (data.get("make"), data.get("model")) if v)
     return f"AMX DDP beacon: {named}" if named else "AMX DDP beacon"
 
 
-def _broadcast(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _broadcast(data: dict[str, Any]) -> str:
     pattern = data.get("matched_pattern")
     return f"UDP probe{_on_port(data)} matched" + (f" {pattern}" if pattern else "")
 
 
-def _probe(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _probe(data: dict[str, Any]) -> str:
     """A TCP probe's reply when it reads as text, else the pattern it
     matched, else its bytes, else only that it answered."""
     on = _on_port(data)
-    response = data.get("response") or {}
+    response = data.get("response")
+    response = response if isinstance(response, dict) else {}
     text = _banner(str(response.get("text") or ""))
     if text is not None:
         return f"TCP probe{on} returned " + (f"'{text}'" if '"' in text else f'"{text}"')
@@ -107,31 +120,31 @@ def _probe(data: dict[str, Any], names: dict[str, Any] | None) -> str:
     return f"TCP probe{on} answered"
 
 
-def _oui(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _oui(data: dict[str, Any]) -> str:
     value, vendor = data.get("value"), data.get("vendor")
     return (f"MAC address prefix {value} belongs to {vendor}" if vendor
             else f"MAC address prefix {value} seen")
 
 
-def _hostname(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _hostname(data: dict[str, Any]) -> str:
     value, pattern = data.get("value"), data.get("matched_pattern")
     return (f"Hostname pattern {pattern} matched {value}" if pattern
             else f"Hostname {value} observed")
 
 
-def _snmp_pen(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _snmp_pen(data: dict[str, Any]) -> str:
     return f"SNMP enterprise number {data.get('value')}"
 
 
-def _vendor_string(data: dict[str, Any], names: dict[str, Any] | None) -> str:
-    return f'Manufacturer "{data.get("value")}" named {vendor_where(data, names)}'
+def _vendor_string(data: dict[str, Any]) -> str:
+    return f'Manufacturer "{data.get("value")}" named {vendor_where(data)}'
 
 
-def _open_port(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _open_port(data: dict[str, Any]) -> str:
     return f"Port {data.get('value')} is open"
 
 
-def _connected(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+def _connected(data: dict[str, Any]) -> str:
     """A device in the project whose driver is connected here: the scan left
     that port alone, so this stands in for the probe it skipped."""
     name = data.get("device_name")
@@ -139,7 +152,7 @@ def _connected(data: dict[str, Any], names: dict[str, Any] | None) -> str:
     return f"In the project as {named}, connected on port {data.get('port')}"
 
 
-_BY_KIND: dict[Any, Callable[[dict[str, Any], dict[str, Any] | None], str]] = {
+_BY_KIND: dict[Any, Callable[[dict[str, Any]], str]] = {
     "mdns": _mdns,
     "ssdp": _ssdp,
     "amx_ddp": _amx_ddp,
@@ -154,13 +167,14 @@ _BY_KIND: dict[Any, Callable[[dict[str, Any], dict[str, Any] | None], str]] = {
 }
 
 
-def vendor_where(data: dict[str, Any], names: dict[str, Any] | None = None) -> str:
+def vendor_where(data: dict[str, Any]) -> str:
     """Where a manufacturer string came from. A probe's own id is internal
-    and never shown. One a driver's probe supplied names that driver when its
-    name is known: the line lists every driver the manufacturer points at,
-    and only that one's probe matched."""
+    and never shown. One a driver's probe supplied names that driver when the
+    record carries its name: the line lists every driver the manufacturer
+    points at, and only that one's probe matched."""
     if data.get("from_driver"):
-        return _driver_named(data, names)
+        name = data.get("supplied_by_name")
+        return f"by the {name} driver when its probe matched" if isinstance(name, str) and name else DRIVER_NAMED
     source = str(data.get("source_probe_id") or "")
     what, _, port = source.partition(":")
     if port and what in _PORT_WHERE:
@@ -170,18 +184,10 @@ def vendor_where(data: dict[str, Any], names: dict[str, Any] | None = None) -> s
     return _KIND_WHERE.get(str(data.get("from_kind") or ""), "in a probe reply")
 
 
-def _driver_named(data: dict[str, Any], names: dict[str, Any] | None) -> str:
-    """The driver whose probe supplied the manufacturer, by its name when the
-    verdict knows it."""
-    entry = (names or {}).get(str(data.get("supplied_by") or ""))
-    name = entry.get("name") if isinstance(entry, dict) else None
-    return f"by the {name} driver when its probe matched" if name else DRIVER_NAMED
-
-
 def _banner(raw: str) -> str | None:
     """A reply's readable part, its first 80 characters, when the reply
     reads as text: two readable characters and no more than half as many
-    unprintable ones (``readsAsText``). None when it does not."""
+    unprintable ones. None when it does not."""
     text, noise = clean_banner(raw)
     readable = len("".join(text.split()))
     if readable >= 2 and noise * 2 <= readable:

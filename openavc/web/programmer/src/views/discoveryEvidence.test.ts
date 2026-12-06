@@ -1,73 +1,52 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { describeEvidence, portProbeLines } from "./discoveryEvidence";
-import { cleanBannerText } from "./discoveryViewHelpers";
+import { evidenceDetail, portProbeLines } from "./discoveryEvidence";
 import type { DiscoveryEvidence } from "../api/discoveryClient";
 
-const ev = (data: Record<string, unknown>): DiscoveryEvidence => ({ tier: "enrichment", source: "x", data, at: 0 });
-
-// The platform's case table: tests/test_audit_signal_text.py runs it against
-// audit/signal_text.py, the device audit report's evidence lines. Read off
-// disk: the corpus lives outside this Vite project, and vitest runs with
-// openavc/web/programmer as its cwd.
-type SignalCase = { source?: string; data?: Record<string, unknown>; line: string };
-type BannerCase = { raw: string; text: string; noise: number };
-const corpus = JSON.parse(readFileSync(
-  resolve(process.cwd(), "../../../tests/fixtures/signal_text_cases.json"), "utf-8",
-)) as { names: Record<string, unknown>; signals: SignalCase[]; banners: BannerCase[] };
-
-// The network check's driver names: the verdict's drivers, each id to its record.
-const driverName = (id: string): string | undefined => {
-  const entry = corpus.names[id];
-  return entry && typeof entry === "object" ? (entry as { name?: string }).name : undefined;
-};
-
-describe("each signal, as the audit report says it", () => {
-  it("has cases", () => {
-    expect(corpus.signals.length).toBeGreaterThan(40);
-    expect(corpus.banners.length).toBeGreaterThan(5);
-  });
-
-  for (const c of corpus.signals) {
-    it(c.line, () => {
-      const record: DiscoveryEvidence = { tier: "enrichment", source: c.source ?? "", data: c.data ?? {}, at: 0 };
-      expect(describeEvidence(record, driverName).headline).toBe(c.line);
-    });
-  }
-
-  for (const c of corpus.banners) {
-    it(`reads the reply ${JSON.stringify(c.raw)} as ${JSON.stringify(c.text)}`, () => {
-      const { text, noise } = cleanBannerText(c.raw);
-      expect({ text, noise }).toEqual({ text: c.text, noise: c.noise });
-    });
-  }
+// A record's line is the server's (its `text`, tests/test_audit_signal_text.py);
+// the detail beside it is read off the record's data here.
+const ev = (data: Record<string, unknown>): DiscoveryEvidence => ({
+  tier: "enrichment", source: "x", data, text: "", at: 0,
 });
 
 describe("the detail beside a line", () => {
   it("says who answered a UDP probe, never the probe's own id", () => {
-    expect(describeEvidence(ev({
+    expect(evidenceDetail(ev({
       kind: "broadcast", source_id: "custom_acme_widget_udp", port: 9131,
       response: { ip: "10.0.0.50" },
-    }))).toEqual({ headline: "UDP probe on port 9131 matched", detail: "response from 10.0.0.50" });
-    expect(describeEvidence(ev({
+    }))).toBe("response from 10.0.0.50");
+    expect(evidenceDetail(ev({
       kind: "probe", source_id: "custom_acme_widget_tcp", port: 23, response: { text: "ACME W-100" },
-    })).detail).toBeNull();
+    }))).toBeNull();
+  });
+
+  it("names an mDNS instance and the first of its TXT fields", () => {
+    expect(evidenceDetail(ev({
+      kind: "mdns", source_id: "_acme._tcp", instance: "Lobby", txt: { model: "W-100", fw: "2.1" },
+    }))).toBe("instance Lobby; TXT model=W-100, fw=2.1");
+    expect(evidenceDetail(ev({ kind: "mdns", source_id: "_acme._tcp", txt: {} }))).toBeNull();
   });
 
   it("names the SSDP fields in words", () => {
-    expect(describeEvidence(ev({
+    expect(evidenceDetail(ev({
       kind: "ssdp", source_id: "urn:acme:device:W:1", manufacturer: "Acme", friendly_name: "Lobby",
-    })).detail).toBe("manufacturer: Acme; name: Lobby");
+    }))).toBe("manufacturer: Acme; name: Lobby");
+  });
+
+  it("gives the SNMP description", () => {
+    expect(evidenceDetail(ev({ kind: "snmp_pen", value: 99999, sysdescr: "Acme Widget" }))).toBe("Acme Widget");
   });
 
   it("quotes a manufacturer's name as the device wrote it, when that differs", () => {
-    expect(describeEvidence(ev({
+    expect(evidenceDetail(ev({
       kind: "vendor_string", value: "acme", raw: "ACME Widget", source_probe_id: "greeting:23",
-    })).detail).toBe('"ACME Widget"');
-    expect(describeEvidence(ev({
+    }))).toBe('"ACME Widget"');
+    expect(evidenceDetail(ev({
       kind: "vendor_string", value: "acme widgets", raw: "Acme Widgets", source_probe_id: "http_server:80",
-    })).detail).toBeNull();
+    }))).toBeNull();
+  });
+
+  it("has none for a record said from its source alone", () => {
+    expect(evidenceDetail(ev({}))).toBeNull();
   });
 });
 

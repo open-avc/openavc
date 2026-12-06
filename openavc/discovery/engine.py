@@ -488,10 +488,13 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         is resolved from, ``result.identity_of``), and that driver's category.
         The scan's match, the re-match after a driver change and the Device
         Audit's network check all ask it. The device also takes the drivers
-        that declare each port as read now, which its ports are named from."""
+        that declare each port as read now, which its ports are named from,
+        and a manufacturer a driver's probe supplied takes that driver's name,
+        so its line says which driver named it."""
         match = self.tier_matcher.match(device.evidence_log)
         device.identification = match
         device.identified_by = self._driver_names.identifying(match)
+        self._driver_names.name_suppliers(device.evidence_log)
         device.port_claims = self._port_claims
         self._fill_category_from_match(device)
         return match

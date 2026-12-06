@@ -42,7 +42,7 @@ import {
   compareScannedNames,
   snmpCommunityField,
 } from "./discoveryViewHelpers";
-import { describeEvidence, EvidenceList, portProbeLines } from "./discoveryEvidence";
+import { EvidenceList, portProbeLines } from "./discoveryEvidence";
 import { DRIVER_CATEGORIES, type CatalogCategoryId } from "../components/driver-builder/driverCategories";
 
 const HIDDEN_KEY = "openavc_discovery_hidden_ips";
@@ -143,44 +143,19 @@ function stateTone(state: DeviceState): { bg: string; fg: string; label: string 
 // loaded / community-catalog driver lookup, so new drivers land in the
 // UI without per-driver code changes.
 
-// Generic fallbacks keyed by the kind prefix of an `ident.source`. Used
-// only when the device's evidence_log doesn't carry a record matching
-// the identification source — which shouldn't happen post-rewrite, but
-// we never want to leak the synthetic `custom_<driver_id>_*` source IDs
-// to the user.
-const SOURCE_KIND_FALLBACKS: Record<string, string> = {
-  mdns: "mDNS announcement",
-  ssdp: "SSDP announcement",
-  amx_ddp: "AMX DDP beacon",
-  broadcast: "UDP probe response",
-  probe: "TCP probe response",
-  oui: "MAC address prefix",
-  snmp_pen: "SNMP enterprise number",
-  hostname: "Hostname pattern",
-  vendor_string: "Manufacturer alias",
-  open_port: "Observed open port",
-  connected: "Connected device in the project",
-};
-
 /**
- * One-line description of the signal that produced an identification.
- *
- * Renders the same phrasing the "Why?" reveal uses, by finding the
- * evidence record whose namespaced `source` matches `ident.source` and
- * running it through {@link describeEvidence}. Falls back to a generic
- * kind-only label when no matching evidence is found, so synthetic
- * source IDs (`custom_<driver_id>_tcp` etc.) never reach the user.
+ * The line for the signal that produced an identification: the line the
+ * evidence record whose `source` matches `ident.source` carries, worded by
+ * the server as every other line of the card is. The device's evidence
+ * always holds that record; a generic phrase stands in if it ever does not,
+ * so a synthetic source id (`custom_<driver_id>_tcp`) never reaches the user.
  */
 function describeIdentificationSource(
   source: string,
   evidenceLog: api.DiscoveryEvidence[],
 ): string {
   if (!source) return "no signal";
-  const ev = evidenceLog.find((e) => e.source === source);
-  if (ev) return describeEvidence(ev).headline;
-  const colon = source.indexOf(":");
-  const kind = colon >= 0 ? source.slice(0, colon) : source;
-  return SOURCE_KIND_FALLBACKS[kind] ?? "discovery signal";
+  return evidenceLog.find((e) => e.source === source)?.text ?? "discovery signal";
 }
 
 type SortKey = "state" | "ip" | "manufacturer" | "category";
@@ -1176,10 +1151,7 @@ function DeviceCard({
               <HelpCircle size={12} /> {showWhy ? "Hide evidence" : "Why this match?"}
             </button>
             {showWhy && (
-              <EvidenceList
-                evidence={device.evidence_log}
-                driverName={(id) => driverNameLookup.get(id)?.name}
-              />
+              <EvidenceList evidence={device.evidence_log} />
             )}
           </div>
 

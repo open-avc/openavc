@@ -12,6 +12,7 @@ import asyncio
 from openavc.discovery.engine import THOROUGH_EXTRA_PORTS, DiscoveryEngine
 from openavc.discovery.hints import build_signal_index, parse_driver_discovery
 from openavc.discovery.http_fetch import HttpExchange, http_get, parse_head, same_origin_redirect
+from openavc.discovery.known_drivers import DriverNames
 from openavc.discovery.oui_database import OUIDatabase
 from openavc.discovery.port_scanner import BASELINE_PORTS, read_greeting
 from openavc.discovery.result import DeviceState
@@ -78,6 +79,30 @@ def test_derived_evidence_adds_claimed_ports_and_vendor_strings():
     records = derived_evidence([probe], [23, 5001], index)
     kinds = sorted(r.data["kind"] for r in records)
     assert kinds == ["open_port", "vendor_string"]
+
+
+def test_a_manufacturer_a_drivers_probe_supplied_names_that_driver():
+    """The record carries the supplier's name, so every line drawn from it
+    says which driver's probe named the manufacturer; a driver without a
+    name leaves the line saying "the driver"."""
+    index = build_signal_index([_hint("acme_gadget", {"manufacturer_alias": ["acme corp"]})])
+    probe = evidence_active_probe(
+        "custom_acme_widget_tcp", response={"manufacturer": "Acme Corp"}, port=23,
+        driver_supplied=["manufacturer"], supplied_by="acme_widget",
+    )
+    [named] = derived_evidence([probe], [], index)
+    DriverNames.of([{"id": "acme_widget", "name": "Acme Widget"}]).name_suppliers([probe, named])
+    assert named.data["supplied_by_name"] == "Acme Widget"
+    assert "supplied_by_name" not in probe.data  # the probe's own record names nobody
+    assert named.to_dict()["text"] == (
+        'Manufacturer "acme corp" named by the Acme Widget driver when its probe matched'
+    )
+    [unnamed] = derived_evidence([probe], [], index)
+    DriverNames.of([]).name_suppliers([unnamed])
+    assert "supplied_by_name" not in unnamed.data
+    assert unnamed.to_dict()["text"] == (
+        'Manufacturer "acme corp" named by the driver when its probe matched'
+    )
 
 
 def _vendor_index():

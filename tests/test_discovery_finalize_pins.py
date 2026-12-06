@@ -4,12 +4,13 @@ updates it sends, and the lines it logs when it drops devices."""
 
 from __future__ import annotations
 
+import json
 import logging
 
 import pytest
 
 from openavc.discovery.engine import DiscoveryEngine, PHASE_WEIGHTS
-from openavc.discovery.tier_matcher import evidence_mdns
+from openavc.discovery.tier_matcher import evidence_active_probe, evidence_mdns
 
 pytestmark = pytest.mark.asyncio
 
@@ -20,9 +21,16 @@ _GADGET = {
 }
 
 
+_WIDGET = {
+    "id": "acme_widget", "name": "Acme Widget", "manufacturer": "Acme",
+    "category": "audio", "transport": "tcp",
+    "discovery": {"manufacturer_alias": ["acme corp"]},
+}
+
+
 def _engine() -> tuple[DiscoveryEngine, list[dict]]:
     engine = DiscoveryEngine()
-    engine.load_driver_hints_from_registry([dict(_GADGET)])
+    engine.load_driver_hints_from_registry([dict(_GADGET), dict(_WIDGET)])
     events: list[dict] = []
 
     async def on_update(message: dict) -> None:
@@ -61,6 +69,28 @@ async def test_an_unidentified_device_gets_no_category():
     device = _alive(engine, "192.0.2.21")
     await engine._finalize_scan()
     assert device.category is None
+
+
+async def test_a_manufacturer_a_drivers_probe_supplied_names_that_driver_on_the_card(monkeypatch):
+    """The line reaches the card both ways it is sent: the live update and
+    the results the page loads, each as the JSON a client reads."""
+    from openavc.api import discovery as discovery_api
+
+    engine, events = _engine()
+    device = _alive(engine, "192.0.2.22")
+    device.evidence_log.append(evidence_active_probe(
+        "custom_acme_widget_tcp", response={"manufacturer": "Acme Corp"}, port=23,
+        driver_supplied=["manufacturer"], supplied_by="acme_widget",
+    ))
+    await engine._finalize_scan()
+    named = 'Manufacturer "acme corp" named by the Acme Widget driver when its probe matched'
+    [update] = [json.loads(json.dumps(e)) for e in events
+                if e.get("type") == "discovery.update" and e["device"]["ip"] == "192.0.2.22"]
+    assert named in [ev["text"] for ev in update["device"]["evidence_log"]]
+    monkeypatch.setattr(discovery_api, "_engine", engine)
+    results = json.loads(json.dumps(await discovery_api.get_results()))
+    [card] = [d for d in results["devices"] if d["ip"] == "192.0.2.22"]
+    assert named in [ev["text"] for ev in card["evidence_log"]]
 
 
 async def test_the_bar_ends_full_after_the_last_device():

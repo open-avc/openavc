@@ -75,7 +75,7 @@ SIGNALS = [
     _signal("hostname", value="widget-2"),
     _signal("snmp_pen", value=99999),
     _signal("vendor_string", drivers=["acme_widget"], value="Acme", from_driver=True,
-            supplied_by="acme_widget"),
+            supplied_by="acme_widget", supplied_by_name="Acme Widget"),
     _signal("vendor_string", drivers=["acme_widget"], value="Acme", from_driver=True,
             supplied_by="nobody"),
     _signal("vendor_string", drivers=["acme_widget"], value="Acme", source_probe_id="greeting:23"),
