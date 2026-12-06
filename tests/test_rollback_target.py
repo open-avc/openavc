@@ -5,7 +5,8 @@ whether Rollback is offered at all, the Rollback a person starts, the
 automatic rollback after a failed start, and the trim of the Windows
 installer cache once an update is confirmed. A rollback goes back to an
 earlier release than the one it leaves: the release the update came from
-when it is kept, else the newest earlier one. A release the update came from
+when it is kept, else the newest earlier one (on Linux and macOS a kept copy
+of the running version is offered too: it is a separate installation). A release the update came from
 that is later than the one running (a downgrade the cloud sent) is the one
 exception, so a failed start after it goes back up.
 
@@ -237,6 +238,15 @@ def test_linux_never_offers_a_later_copy(tmp_path):
     with _on("linux", "0.40.0"):
         assert can_rollback(app_dir) is False
         assert rollback_target_version(app_dir) == ""
+
+
+def test_linux_offers_a_copy_of_the_running_version(tmp_path):
+    """A reinstall over itself, or a build that shares the release's number,
+    keeps a separate installation; rolling back to it is still offered."""
+    app_dir = _linux_previous(tmp_path, "0.40.0")
+    with _on("linux", "0.40.0"):
+        assert can_rollback(app_dir) is True
+        assert rollback_target_version(app_dir) == "0.40.0"
 
 
 def test_linux_offers_a_copy_whose_version_cannot_be_read(tmp_path):

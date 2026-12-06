@@ -9,9 +9,11 @@ came from when it is kept, else the newest earlier one. Elsewhere it restores
 the copy of the earlier installation an update keeps beside this one, which
 the root helper swaps back in.
 
-Never the release it leaves, and never a later one: that is the release a
-rollback just left, or one downloaded and never applied, and going forward is
-an update. The release the pending update came from is the one exception: the
+Never the running release's own installer, and never a later one: that is
+the release a rollback just left, or one downloaded and never applied, and
+going forward is an update. A kept copy of the running version (a reinstall
+over itself, or a build that shares the release's number) is a separate
+installation and is still offered. The release the pending update came from is the one exception: the
 automatic rollback after a failed start passes it from the pending-update
 marker, and a downgrade the cloud sent came from a later release, which a
 failed start goes back up to. A version that does not read cannot be put in
@@ -92,7 +94,8 @@ def _kept_copy_target(
     if kept is None or not kept.is_dir():
         return None
     version = version_from_pyproject(_kept_pyproject(platform, kept))
-    if not _may_restore(read_version(version), came_from, left):
+    found = read_version(version)
+    if found != left and not _may_restore(found, came_from, left):
         return None
     return RollbackTarget(kept, version)
 
