@@ -49,11 +49,20 @@ beforeEach(() => {
   vi.mocked(showSuccess).mockClear();
 });
 
+/** The dialog, once the frame in which it puts focus in its first field has
+ *  run: a click into another field before then is undone by that frame, and
+ *  what is typed next lands in the first field. */
+async function openedDialog() {
+  const dialog = screen.getByRole("dialog");
+  await new Promise<void>((done) => requestAnimationFrame(() => done()));
+  return dialog;
+}
+
 async function openAdd(name: string) {
   render(<PresentManagementPanel running />);
   await screen.findByText("lobby");
   await userEvent.click(screen.getByRole("button", { name: /Add Display/ }));
-  const dialog = screen.getByRole("dialog");
+  const dialog = await openedDialog();
   await userEvent.type(within(dialog).getByPlaceholderText("Main Screen"), name);
   return dialog;
 }
@@ -96,7 +105,7 @@ describe("Edit Display", () => {
   it("an id box left empty keeps the id, with no warning that it changes", async () => {
     render(<PresentManagementPanel running />);
     await userEvent.click(await screen.findByTitle("Edit"));
-    const dialog = screen.getByRole("dialog");
+    const dialog = await openedDialog();
     const idBox = within(dialog).getByDisplayValue("lobby");
     await userEvent.clear(idBox);
     expect((idBox as HTMLInputElement).placeholder).toBe("lobby");
@@ -112,7 +121,7 @@ describe("Edit Display", () => {
   it("warns when a new id is typed", async () => {
     render(<PresentManagementPanel running />);
     await userEvent.click(await screen.findByTitle("Edit"));
-    const dialog = screen.getByRole("dialog");
+    const dialog = await openedDialog();
     const idBox = within(dialog).getByDisplayValue("lobby");
     await userEvent.clear(idBox);
     await userEvent.type(idBox, "foyer");
