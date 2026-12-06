@@ -103,11 +103,12 @@ def test_a_service_that_was_not_set_up_gets_no_link_to_the_server():
     read before the post-install step sets the service up, so it offered the
     link after the message saying OpenAVC is not running (seen on a run by
     hand)."""
-    browser = [line for line in _section(_setup_iss(), "Run") if "localhost:8080/programmer" in line]
-    assert len(browser) == 1
-    described = re.search(r'Description: "([^"]+)"', browser[0])
     declared = re.search(r"BrowserLinkDescription = '([^']+)';", _setup_iss())
-    assert described and declared and described.group(1) == declared.group(1)
+    browser = [line for line in _section(_setup_iss(), "Run") if "programmer" in line.lower() and "Description:" in line]
+    assert len(browser) == 2
+    for line in browser:
+        described = re.search(r'Description: "([^"]+)"', line)
+        assert described and declared and described.group(1) == declared.group(1)
     page = _procedure(_setup_iss(), "procedure CurPageChanged(")
     assert "(CurPageID <> wpFinished) or ServiceIsSetUp()" in page
     assert "WizardForm.RunList.ItemCaption[I] = BrowserLinkDescription" in page
@@ -115,6 +116,21 @@ def test_a_service_that_was_not_set_up_gets_no_link_to_the_server():
 
 
 # -- install-service.bat -------------------------------------------------------
+
+
+def test_the_finish_page_opens_the_programmer_where_the_server_recorded_it_listens():
+    """With the tray, the link goes through it (``--open``), as the
+    shortcuts do, so an update over a system whose port was changed, or
+    that serves HTTPS alone, opens the address it serves. Without the tray,
+    a plain link to the port a new install listens on."""
+    run = _section(_setup_iss(), "Run")
+    through_tray = [line for line in run if '"--open programmer"' in line]
+    plain = [line for line in run if '"http://localhost:8080/programmer"' in line]
+    assert len(through_tray) == 1 and "Components: tray" in through_tray[0]
+    assert 'Filename: "{app}\\openavc-tray.exe"' in through_tray[0]
+    assert len(plain) == 1 and "Components: not tray" in plain[0]
+    for line in through_tray + plain:
+        assert "postinstall" in line and "skipifsilent" in line
 
 
 def test_the_script_says_the_service_was_installed_only_at_its_end():

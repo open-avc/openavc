@@ -120,8 +120,11 @@ Name: "{commonstartup}\OpenAVC Tray"; Filename: "{app}\openavc-tray.exe"; Compon
 ; Launch tray app (a silent install that stopped it starts it again: StartTray below)
 Filename: "{app}\openavc-tray.exe"; Flags: nowait postinstall skipifsilent; Components: tray; Description: "Launch OpenAVC system tray"
 ; Open Programmer IDE in browser (greyed out when the service was not set up:
-; CurPageChanged below)
-Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Description: "Open Programmer IDE in browser"
+; CurPageChanged below, which finds it by its description). With the tray it
+; goes through it, as the shortcuts do, so it opens where the server recorded
+; it listens; without it, a plain link to the default port.
+Filename: "{app}\openavc-tray.exe"; Parameters: "--open programmer"; Flags: nowait postinstall skipifsilent; Components: tray; Description: "Open Programmer IDE in browser"
+Filename: "http://localhost:8080/programmer"; Flags: shellexec nowait postinstall skipifsilent; Components: not tray; Description: "Open Programmer IDE in browser"
 
 [UninstallRun]
 ; Stop and remove service

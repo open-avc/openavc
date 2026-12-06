@@ -36,9 +36,9 @@ REM `ping` is the delay, not `timeout`: timeout aborts with "input redirection
 REM is not supported" when stdin is redirected, which is how the installer
 REM invokes this (runhidden).
 REM
-REM The port is the 8080 default on purpose -- it is what the installer's own
-REM shortcuts and the Finish-page browser link use, so it is the only port this
-REM wait could be protecting. Whoever Settings > Network > Accept connections
+REM The port is the 8080 default on purpose -- it is where a new install
+REM listens, which the Finish-page browser link opens, so it is the only port
+REM this wait could be protecting. Whoever Settings > Network > Accept connections
 REM from lets in, the server listens on it either on every address
 REM (0.0.0.0:8080) or on this computer's own address (127.0.0.1:8080) beside
 REM the adapter it was given, so one of the two always shows up. An
