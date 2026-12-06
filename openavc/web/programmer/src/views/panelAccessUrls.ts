@@ -52,8 +52,14 @@ export interface PanelUrlFacts {
 const DEFAULT_PORTS: Record<string, number> = { http: 80, https: 443 };
 
 /** `scheme://host:port`, without a port the scheme assumes. */
-function base(scheme: "http" | "https", host: string, port: number): string {
+export function addressBase(scheme: "http" | "https", host: string, port: number): string {
   return port === DEFAULT_PORTS[scheme] ? `${scheme}://${host}` : `${scheme}://${host}:${port}`;
+}
+
+/** The name a trusted certificate gives an IPv4: its dots as dashes, under
+ *  the certificate's wildcard. */
+export function certifiedHost(ip: string, suffix: string): string {
+  return `${ip.split(".").join("-")}.${suffix}`;
 }
 
 /** The shortest working base URL for a panel at `host`: the HTTP listener
@@ -66,8 +72,8 @@ function base(scheme: "http" | "https", host: string, port: number): string {
  *  in tests/fixtures/panel_address_cases.json. */
 export function panelBase(host: string, f: PanelUrlFacts): string {
   if (!host) return "";
-  if (f.tlsEnabled && !f.redirectHttp) return base("https", host, f.tlsPort);
-  return base("http", host, f.port80 ? 80 : f.httpPort);
+  if (f.tlsEnabled && !f.redirectHttp) return addressBase("https", host, f.tlsPort);
+  return addressBase("http", host, f.port80 ? 80 : f.httpPort);
 }
 
 /** The addresses to publish for a panel, from the server's status and the page.
@@ -135,7 +141,7 @@ export function panelAccess(
   // Certified (green-lock) address: the browser-facing IPv4 dash-encoded under
   // the trusted cert's wildcard — same derivation as the Settings card.
   const certifiedBase = certSuffix && lanIp
-    ? base("https", `${lanIp.split(".").join("-")}.${certSuffix}`, tlsPort)
+    ? addressBase("https", certifiedHost(lanIp, certSuffix), tlsPort)
     : "";
 
   // Primary display URL: certified when active; otherwise the browser's own
@@ -143,7 +149,7 @@ export function panelAccess(
   // detected IP (never glue the page scheme onto the HTTP port).
   const originBase = !isLoopbackHost && pageServed
     ? loc.origin
-    : (lanIp && tlsEnabled ? base("https", lanIp, tlsPort) : shortBase);
+    : (lanIp && tlsEnabled ? addressBase("https", lanIp, tlsPort) : shortBase);
   const primaryBase = certifiedBase || originBase;
 
   const panelUrl = primaryBase ? `${primaryBase}/panel` : "";

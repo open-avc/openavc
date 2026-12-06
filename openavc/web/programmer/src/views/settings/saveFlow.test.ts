@@ -78,6 +78,11 @@ describe("questionUrls", () => {
     expect(questionUrls({ enabled: false, port: 9443 }, 8181, ["10.20.30.5"]).programmerUrls).toEqual(["http://10.20.30.5:8181/programmer"]);
     expect(questionUrls(undefined, 8181, []).localUrl).toBe("http://localhost:8181/programmer");
   });
+
+  it("leaves out the scheme's own port", () => {
+    expect(questionUrls({ enabled: true, port: 443 }, 8080, ["10.20.30.5"]).programmerUrls).toEqual(["https://10.20.30.5/programmer"]);
+    expect(questionUrls({ enabled: false }, 80, []).localUrl).toBe("http://localhost/programmer");
+  });
 });
 
 describe("saveFailure", () => {

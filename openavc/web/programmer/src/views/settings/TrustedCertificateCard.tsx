@@ -13,6 +13,7 @@ import { showError, showSuccess } from "../../store/toastStore";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { sectionAnchor } from "./openedSection";
+import { addressBase, certifiedHost } from "../panelAccessUrls";
 import type { CloudCertStatus, NetworkAdapter, SystemConfig, TlsStatus } from "../../api/restClient";
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -24,8 +25,8 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 export function certifiedAddresses(pageHost: string, adapters: NetworkAdapter[], suffix: string, port: number) {
   const ip = IPV4.test(pageHost) ? pageHost : adapters.find((a) => IPV4.test(a.ip))?.ip ?? null;
   return {
-    certifiedUrl: suffix && ip ? `https://${ip.split(".").join("-")}.${suffix}:${port}/` : null,
-    fallbackUrl: ip ? `https://${ip}:${port}/` : null,
+    certifiedUrl: suffix && ip ? `${addressBase("https", certifiedHost(ip, suffix), port)}/` : null,
+    fallbackUrl: ip ? `${addressBase("https", ip, port)}/` : null,
   };
 }
 

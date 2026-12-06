@@ -11,6 +11,7 @@ import * as api from "../../api/restClient";
 import type { ListenPreview, SystemConfig } from "../../api/restClient";
 import { ApiError, parseApiError } from "../../api/errors";
 import { tlsPortOf } from "../../api/listenDefaults";
+import { addressBase } from "../panelAccessUrls";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import { REDACTED } from "./settingsControls";
@@ -79,8 +80,8 @@ export function questionUrls(
   const scheme = tls?.enabled ? "https" : "http";
   const port = tls?.enabled ? tlsPortOf(tls) : httpPort;
   return {
-    programmerUrls: addresses.map((ip) => `${scheme}://${ip}:${port}/programmer`),
-    localUrl: `${scheme}://localhost:${port}/programmer`,
+    programmerUrls: addresses.map((ip) => `${addressBase(scheme, ip, port)}/programmer`),
+    localUrl: `${addressBase(scheme, "localhost", port)}/programmer`,
   };
 }
 

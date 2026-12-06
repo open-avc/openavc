@@ -27,6 +27,13 @@ describe("certifiedAddresses", () => {
     expect(certifiedAddresses("room.local", [], "abc.certs.example.net", 8443)).toEqual({ certifiedUrl: null, fallbackUrl: null });
     expect(certifiedAddresses("10.0.0.2", [], "", 8443)).toEqual({ certifiedUrl: null, fallbackUrl: "https://10.0.0.2:8443/" });
   });
+
+  it("leaves out HTTPS's own port, as the Dashboard and the setup screen do", () => {
+    expect(certifiedAddresses("10.0.0.2", [], "abc.certs.example.net", 443)).toEqual({
+      certifiedUrl: "https://10-0-0-2.abc.certs.example.net/",
+      fallbackUrl: "https://10.0.0.2/",
+    });
+  });
 });
 
 describe("trustedCertState", () => {
