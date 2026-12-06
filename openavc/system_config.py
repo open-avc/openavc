@@ -481,6 +481,14 @@ def applies_at_restart() -> list[str]:
 # one: never equal to any value, so the setting reads as waiting.
 _REPLACED = object()
 
+
+def _started_with(data: dict[str, Any]) -> dict[tuple[str, str], Any]:
+    """Each setting that applies at a restart, with its value in ``data``."""
+    return {
+        (section, key): copy.deepcopy(data.get(section, {}).get(key))
+        for section, key in (k for k, when in APPLIES.items() if when == RESTART)
+    }
+
 # Mapping: (section, key) -> (env_var, type)
 ENV_OVERRIDES: dict[tuple[str, str], tuple[str, type]] = {
     ("network", "http_port"): ("OPENAVC_PORT", int),
@@ -882,11 +890,7 @@ class SystemConfig:
 
         # What this server starts with: the values above, environment
         # included, read once by everything that applies them at start.
-        self._in_force = {
-            (section, key): copy.deepcopy(self._data.get(section, {}).get(key))
-            for (section, key), when in APPLIES.items()
-            if when == RESTART
-        }
+        self._in_force = _started_with(self._data)
         self._loaded = True
 
     def migrate_admin_password(self) -> bool:

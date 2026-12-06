@@ -836,82 +836,8 @@ async def update_system_config(request: Request) -> dict[str, Any]:
 
         cfg.save(raise_errors=True)
 
-    # If the admin password changed, re-sync the OS login on a Pi appliance
-    # (no-op everywhere else). C10.
-    if new_password is not None:
-        try:
-            from openavc import host_control
-            host_control.sync_os_password(new_password)
-        except Exception:  # noqa: BLE001 — OS sync must never fail the save
-            from openavc.utils.logger import get_logger
-            get_logger(__name__).warning("OS password sync after change failed", exc_info=True)
-
-    # ISC / mDNS-advertise toggles take effect immediately (no restart) by
-    # reconciling the live subsystems against the just-saved config.
-    if "isc" in body or "discovery" in body:
-        try:
-            await _get_engine().reconcile_runtime_services()
-        except Exception:  # noqa: BLE001 — reconcile must never fail the save
-            from openavc.utils.logger import get_logger
-            get_logger(__name__).warning(
-                "Runtime service reconcile after config change failed", exc_info=True
-            )
-
-    # Panel access applies live: switching to approved sends every panel
-    # that was in only because the mode was open to the waiting screen. A
-    # dismissed upgrade notice rides the same push, so every open Programmer
-    # drops it, not only the one that pressed Dismiss.
-    if isinstance(body.get("panels"), dict) and ("access" in body["panels"] or "upgrade_notice" in body["panels"]):
-        try:
-            await _get_engine().panel_access_changed()
-        except Exception:  # noqa: BLE001 — the setting is saved; the sockets catch up on reconnect
-            from openavc.utils.logger import get_logger
-            get_logger(__name__).warning(
-                "Applying the panel access change to live sockets failed", exc_info=True
-            )
-
-    # Log level applies live (no restart) so the "Settings saved" toast is
-    # truthful and switching to Debug actually engages verbose console logging.
-    if isinstance(body.get("logging"), dict) and "level" in body["logging"]:
-        from openavc.utils.logger import set_log_level
-        set_log_level(str(cfg.get("logging", "level", "info")))
-
-    # File-logging settings apply live too — toggling file logging off or
-    # changing the rotation size/count rebuilds the file handler now, so the
-    # controls aren't silent no-ops until the next restart.
-    if isinstance(body.get("logging"), dict) and any(
-        k in body["logging"] for k in ("file_enabled", "max_size_mb", "max_files")
-    ):
-        from openavc.utils.logger import set_file_logging
-        set_file_logging()
-
-    # Whether the automatic update checks run, and how often, apply now: the
-    # checks start again on what was just saved.
-    if isinstance(body.get("updates"), dict) and any(
-        k in body["updates"] for k in ("check_enabled", "auto_check_interval_hours")
-    ):
-        manager = getattr(_get_engine(), "update_manager", None)
-        if manager is not None:
-            try:
-                await manager.checks_changed()
-            except Exception:  # noqa: BLE001 — the setting is saved; the next start applies it
-                from openavc.utils.logger import get_logger
-                get_logger(__name__).warning(
-                    "Applying the update check settings failed", exc_info=True
-                )
-
-    # Mirror the effective update channel into state so the Updates view shows
-    # the new channel after a Settings change instead of a stale value until
-    # restart (system.update_channel is otherwise only written at boot).
-    if isinstance(body.get("updates"), dict) and "channel" in body["updates"]:
-        try:
-            _get_engine().state.set(
-                "system.update_channel",
-                cfg.get("updates", "channel", "stable"),
-                source="system",
-            )
-        except Exception:  # noqa: BLE001 — state mirror must never fail the save
-            pass
+    _sync_os_password(new_password)
+    await _apply_live(cfg, body)
 
     result: dict[str, Any] = {
         "status": "updated",
@@ -924,6 +850,106 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     if listen_choice is not None:
         result["safety_net"] = safety_net
     return result
+
+
+def _sent(body: dict[str, Any], section: str, keys: tuple[str, ...]) -> bool:
+    """Whether a save sent any of ``keys`` in ``section``."""
+    fields = body.get(section)
+    return isinstance(fields, dict) and any(k in fields for k in keys)
+
+
+def _sync_os_password(new_password: str | None) -> None:
+    """A changed admin password re-syncs the OS login on a Pi appliance
+    (no-op everywhere else)."""
+    if new_password is None:
+        return
+    try:
+        from openavc import host_control
+        host_control.sync_os_password(new_password)
+    except Exception:  # noqa: BLE001 — OS sync must never fail the save
+        from openavc.utils.logger import get_logger
+        get_logger(__name__).warning("OS password sync after change failed", exc_info=True)
+
+
+async def _apply_live(cfg: Any, body: dict[str, Any]) -> None:
+    """What a save applies at once, once it is written: every setting
+    ``system_config.APPLIES`` calls live that the running server holds
+    somewhere other than the config."""
+    # ISC / mDNS-advertise toggles take effect immediately (no restart) by
+    # reconciling the live subsystems against the just-saved config.
+    if "isc" in body or "discovery" in body:
+        await _reconcile_runtime_services()
+    if _sent(body, "panels", ("access", "upgrade_notice")):
+        await _panel_access_changed()
+    _apply_logging(cfg, body)
+    if _sent(body, "updates", ("check_enabled", "auto_check_interval_hours")):
+        await _restart_update_checks()
+    if _sent(body, "updates", ("channel",)):
+        _mirror_update_channel(cfg)
+
+
+async def _reconcile_runtime_services() -> None:
+    try:
+        await _get_engine().reconcile_runtime_services()
+    except Exception:  # noqa: BLE001 — reconcile must never fail the save
+        from openavc.utils.logger import get_logger
+        get_logger(__name__).warning(
+            "Runtime service reconcile after config change failed", exc_info=True
+        )
+
+
+async def _panel_access_changed() -> None:
+    """Panel access applies live: switching to approved sends every panel
+    that was in only because the mode was open to the waiting screen. A
+    dismissed upgrade notice rides the same push, so every open Programmer
+    drops it, not only the one that pressed Dismiss."""
+    try:
+        await _get_engine().panel_access_changed()
+    except Exception:  # noqa: BLE001 — the setting is saved; the sockets catch up on reconnect
+        from openavc.utils.logger import get_logger
+        get_logger(__name__).warning(
+            "Applying the panel access change to live sockets failed", exc_info=True
+        )
+
+
+def _apply_logging(cfg: Any, body: dict[str, Any]) -> None:
+    """The log level applies live (no restart) so the "Settings saved" toast
+    is truthful and switching to Debug actually engages verbose console
+    logging. File-logging settings apply live too: toggling file logging off
+    or changing the rotation size/count rebuilds the file handler now, so the
+    controls aren't silent no-ops until the next restart."""
+    if _sent(body, "logging", ("level",)):
+        from openavc.utils.logger import set_log_level
+        set_log_level(str(cfg.get("logging", "level", "info")))
+    if _sent(body, "logging", ("file_enabled", "max_size_mb", "max_files")):
+        from openavc.utils.logger import set_file_logging
+        set_file_logging()
+
+
+async def _restart_update_checks() -> None:
+    """Whether the automatic update checks run, and how often, apply now: the
+    checks start again on what was just saved."""
+    try:
+        manager = getattr(_get_engine(), "update_manager", None)
+        if manager is not None:
+            await manager.checks_changed()
+    except Exception:  # noqa: BLE001 — the setting is saved; the next start applies it
+        from openavc.utils.logger import get_logger
+        get_logger(__name__).warning("Applying the update check settings failed", exc_info=True)
+
+
+def _mirror_update_channel(cfg: Any) -> None:
+    """Mirror the effective update channel into state so the Updates view
+    shows the new channel after a Settings change instead of a stale value
+    until restart (system.update_channel is otherwise only written at boot)."""
+    try:
+        _get_engine().state.set(
+            "system.update_channel",
+            cfg.get("updates", "channel", "stable"),
+            source="system",
+        )
+    except Exception:  # noqa: BLE001 — state mirror must never fail the save
+        pass
 
 
 def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> dict | None:
