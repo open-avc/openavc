@@ -539,6 +539,44 @@ async def test_nothing_is_heard_once_the_window_has_closed():
     await commands.stop()
 
 
+async def test_a_write_the_store_refuses_is_nothing_the_window_heard():
+    """A value that is not flat never reached the store, alone or in a batch:
+    the window heard no change, no report and no refusal from it, and a
+    command waiting for the value it declares keeps waiting. A write of the
+    value already held did reach the store, and ends that wait."""
+    conn = _Connection(poll_interval=0.1)
+    conn.report("power", False)
+    # The read-back wait: 0.1 s + the reply window, within the 1.2 s ceiling.
+    commands = _pass(conn, window_seconds=0.1, max_window_seconds=1.2)
+    prefix = f"device.{conn.device_id}."
+
+    async def sends(command, params):
+        conn.sent("PWR 1\r")
+
+    conn.call = sends
+    refused = await commands.send("power_on")
+    conn.report("power", {"on": True})
+    conn.report("last_error", ["no signal"])
+    conn.state.set_batch({
+        f"{prefix}power": ["on"], f"{prefix}last_error": {"code": 4}, f"{prefix}title": "Lobby",
+    })
+    assert refused.heard.reported() == {"title"}
+    await _done(refused)
+    assert refused.finished_at - refused.returned_at > 1.1
+    assert [c["key"] for c in refused.changes] == ["title"] and list(refused.moves) == ["title"]
+    assert refused.error_writes == []
+    assert (refused.refusals["last_error"], refused.refusals["last_error_writes"]) == (None, 0)
+    [power] = refused.effects
+    assert (power["value"], power["outcome"]) == (False, "unchanged")
+
+    taken = await commands.send("power_on")
+    conn.report("power", False)
+    assert taken.heard.reported() == {"power"}
+    await _done(taken)
+    assert taken.finished_at - taken.returned_at < 0.9
+    assert taken.changes == [] and taken.effects[0]["outcome"] == "unchanged"
+
+
 async def test_a_restart_window_ends_soon_after_the_driver_is_back():
     conn = _Connection()
     commands = _pass(conn, restart_margin_seconds=10.0, after_reconnect_seconds=0.1)
