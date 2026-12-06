@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -80,7 +81,8 @@ EXTEND_SECONDS = 60.0
 FLUSH_SECONDS = 0.5
 # Traffic entries sent to the wizard per update (the report keeps them all).
 LIVE_BATCH = 200
-# State changes kept for the front-panel check and the report.
+# State changes kept: the report keeps the first as many, and the
+# front-panel check reads the newest as many, however many came between.
 CHANGES_KEPT = 2000
 
 CONNECTING = "connecting"
@@ -276,6 +278,7 @@ class ListenPass:
         self.offline: dict[str, str] | None = None
         self.first_reported: dict[str, float] = {}
         self.changes: list[dict[str, Any]] = []
+        self._latest_changes: deque[dict[str, Any]] = deque(maxlen=CHANGES_KEPT)
         self.front_panel: dict[str, Any] | None = None
         self.sources: dict[str, list[str]] = {}
         self._events_seen: set[str] = set()
@@ -478,7 +481,7 @@ class ListenPass:
         """The person changed something on the device: did OpenAVC show it?"""
         since = self.connected_at or self.started_at
         declared = set(self._declared())
-        seen = [c for c in self.changes if c["t"] >= since and c["key"] in declared]
+        seen = [c for c in self._latest_changes if c["t"] >= since and c["key"] in declared]
         self.front_panel = {"answer": answer, "note": note, "at": time.time(), "changes": seen}
         self._timeline(
             "listen.front_panel",
@@ -606,12 +609,10 @@ class ListenPass:
         prefix = f"device.{self.sandbox.device_id}."
         prop = key[len(prefix):] if key.startswith(prefix) else key
         now = time.time()
+        change = {"t": now, "key": prop, "old": recorded(old), "new": recorded(new)}
         if len(self.changes) < CHANGES_KEPT:
-            self.changes.append({
-                "t": now, "key": prop,
-                "old": recorded(old),
-                "new": recorded(new),
-            })
+            self.changes.append(change)
+        self._latest_changes.append(change)
         if (
             old is not None and new is not None and not is_platform_key(prop)
             and self.run.listen is self and not self.run.watching()
@@ -772,10 +773,7 @@ class ListenPass:
             return self._final_table
         info = self._driver_info()
         state = self.sandbox.device_state()
-        mismatches: dict[str, str] = {}
-        for event in self.sandbox.observer.events:
-            if event.kind == "type_mismatch":
-                mismatches[str(event.detail.get("state"))] = str(event.detail.get("problem", ""))
+        mismatches = self.sandbox.observer.mismatches
         variables = []
         for name, spec in (info.get("state_variables") or {}).items():
             spec = spec if isinstance(spec, dict) else {}

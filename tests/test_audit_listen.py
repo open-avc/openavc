@@ -32,7 +32,8 @@ from openavc.audit.listen import (
     next_step,
     start_listen,
 )
-from openavc.audit.observe import REPLY_WINDOW_SECONDS
+from openavc.audit.listen import CHANGES_KEPT as LISTEN_CHANGES_KEPT
+from openavc.audit.observe import EVENT_DETAIL_KEPT, REPLY_WINDOW_SECONDS
 from openavc.audit.passes import DriverRun
 from openavc.audit.session import AuditError, AuditOptions, AuditSession, AuditTarget
 from openavc.core.device_traffic import get_traffic_recorder
@@ -213,6 +214,33 @@ async def test_keep_listening_and_the_front_panel_check(driver):
         panel = listen.to_dict()["front_panel"]
         assert panel["answer"] == "showed" and panel["note"] == "turned the volume"
         assert any(c["key"] == "power" for c in panel["changes"])
+    finally:
+        await run.stop()
+        server.close()
+
+
+async def test_past_what_the_report_keeps_the_listen_still_says_what_it_heard(driver):
+    """A long, chatty attempt: the report keeps the first events of each kind
+    and the first changes, and the status table and the front-panel check
+    still read what came after."""
+    server, port = await _fake_device()
+    session, run, _ = _session_and_run(port)
+    try:
+        listen = await start_listen(session, run, **FAST)
+        await _until(lambda: listen.status == DONE)
+        sandbox = listen.sandbox
+        for i in range(EVENT_DETAIL_KEPT):
+            sandbox.observer._on_contract(
+                "type_mismatch", {"state": f"meter_{i}", "problem": "a number"},
+            )
+        sandbox.observer._on_contract("type_mismatch", {"state": "volume", "problem": "a word"})
+        rows = {v["name"]: v for v in listen.status_table()["variables"]}
+        assert rows["volume"]["problem"] == "a word"
+        for i in range(LISTEN_CHANGES_KEPT):
+            sandbox.state.set(f"device.{sandbox.device_id}.meter", i)
+        sandbox.state.set(f"device.{sandbox.device_id}.volume", 7)
+        listen.answer_front_panel("showed", "turned the volume")
+        assert any(c["key"] == "volume" for c in listen.front_panel["changes"])
     finally:
         await run.stop()
         server.close()
