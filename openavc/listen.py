@@ -321,7 +321,17 @@ class ListenPlan:
 
     @property
     def legacy_bind(self) -> str:
-        """The one address an earlier release would have bound for this."""
+        """This choice as one address, the ``bind_address`` field of
+        ``/api/status`` and ``/api/setup/status``: ``0.0.0.0`` for any
+        network, the adapter's first address for one adapter, ``127.0.0.1``
+        when nothing on the network can connect. Nothing in this release
+        reads it (``listen`` in ``/api/status`` is the whole answer); it is
+        kept for a client from before Accept connections from, such as an
+        earlier release's setup page left running on a kiosk screen through
+        an update, which names it in its local-only sentence.
+
+        Not the rollback mirror in ``system.json`` (:func:`mirror_for`),
+        which writes ``0.0.0.0`` for an adapter choice."""
         if self.mode == MODE_ANY:
             return WILDCARD
         if self.local_only:
@@ -768,6 +778,23 @@ def running() -> Running:
     )
 
 
+def adapter_addresses(plan: ListenPlan, detected: Iterable[str] = ()) -> list[str]:
+    """The chosen adapter's addresses, to offer or announce: those of
+    ``detected`` (this computer's addresses, best first) that the adapter's
+    listener holds, in that order, or the adapter's own when detection found
+    none of them (it ranks some adapters out) or was not asked. Empty when no
+    adapter address is listened on: this computer only, or a chosen adapter
+    that is missing.
+
+    The one narrowing to a chosen adapter. Whether to narrow at all is each
+    caller's own: the status narrows for every adapter choice, a missing
+    adapter included; the setup screen keeps the machine's addresses when
+    nothing on the network can connect; mDNS joins every adapter for any
+    network."""
+    own = plan.network_addresses
+    return [ip for ip in detected if ip in own] or list(own)
+
+
 def panel_addresses(plan: ListenPlan) -> list[str]:
     """The addresses a panel on the network can open under ``plan``, best
     first. Every reachable address for any network; the adapter's own for one
@@ -778,7 +805,7 @@ def panel_addresses(plan: ListenPlan) -> list[str]:
         from openavc.discovery.network_scanner import get_ranked_interface_ips
 
         return get_ranked_interface_ips()
-    return list(plan.network_addresses)
+    return adapter_addresses(plan)
 
 
 def certificate_addresses(plan: ListenPlan) -> list[str] | None:
@@ -786,7 +813,7 @@ def certificate_addresses(plan: ListenPlan) -> list[str] | None:
     None means every adapter (any network)."""
     if plan.mode == MODE_ANY:
         return None
-    return list(plan.network_addresses)
+    return adapter_addresses(plan)
 
 
 # ---------------------------------------------------------------------------

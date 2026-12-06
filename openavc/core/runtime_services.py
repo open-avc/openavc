@@ -328,7 +328,9 @@ class RuntimeServicesMixin:
                 tls_enabled=serving.tls_enabled,
                 tls_port=serving.tls_port,
                 interface_ips=(
-                    list(plan.network_addresses) if plan.mode == "adapter" else None
+                    listen.adapter_addresses(plan)
+                    if plan.mode == listen.MODE_ADAPTER
+                    else None
                 ),
                 tell=self.service_records["mdns_announcement"].mark,
             )

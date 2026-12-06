@@ -176,10 +176,8 @@ async def setup_status(
     # others are missing. With one adapter chosen, only its addresses work.
     plan = listen.running().plan
     local_only = plan.local_only
-    if plan.mode == "adapter" and not local_only:
-        all_ips = [ip for ip in all_ips if ip in plan.network_addresses] or list(
-            plan.network_addresses
-        )
+    if plan.mode == listen.MODE_ADAPTER and not local_only:
+        all_ips = listen.adapter_addresses(plan, all_ips)
         local_ip = all_ips[0]
 
     # The appliance's own screen shows only the panel: it has no address bar

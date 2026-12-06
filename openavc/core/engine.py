@@ -673,18 +673,15 @@ class Engine(
         if include_sensitive:
             local_ip, hostname, all_ips = self._detect_network_info()
             # Who can connect (openavc/listen.py). With one adapter chosen,
-            # only its addresses are offered as somewhere to open the panel.
+            # only its addresses are offered as somewhere to open the panel,
+            # and none while it is missing.
             plan = serving.plan
-            if plan.mode == "adapter":
-                all_ips = [ip for ip in all_ips if ip in plan.network_addresses] or list(
-                    plan.network_addresses
-                )
-                local_ip = all_ips[0] if all_ips else "127.0.0.1"
+            if plan.mode == listen.MODE_ADAPTER:
+                all_ips = listen.adapter_addresses(plan, all_ips)
+                local_ip = all_ips[0] if all_ips else listen.LOOPBACK
             status["hostname"] = hostname
             status["local_ip"] = local_ip
             status["local_ips"] = all_ips
-            # The one address an earlier client reads: 0.0.0.0, 127.0.0.1
-            # (also a chosen adapter that is missing), or the adapter's.
             status["bind_address"] = plan.legacy_bind
             status["listen"] = serving.to_dict()
         if self.isc:

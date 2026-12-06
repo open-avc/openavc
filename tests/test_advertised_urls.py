@@ -34,7 +34,15 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.main import app
 from openavc.middleware.startup_splash import RunState
-from tests.listen_helpers import use_bind
+from openavc.listen import Adapter
+from tests.listen_helpers import ETHERNET, WIFI, use_bind, use_plan
+
+TWO_SUBNETS = Adapter(
+    "Ethernet",
+    ETHERNET.mac,
+    (("10.20.30.5", "10.20.30.0/24"), ("172.16.4.9", "172.16.0.0/16")),
+    True,
+)
 
 EMPTY_PROJECT = {
     "project": {"id": "advertised_urls", "name": "Advertised URLs"},
@@ -273,6 +281,64 @@ class TestTheSetupScreenConsultsTheBind:
         )
         net = await _network(claimed, monkeypatch, bind="0.0.0.0", hostname="avc-1")
         assert net["programmer_url"] == f"http://{LAN_IP}:8080/programmer"
+
+
+class TestTheSetupScreenUnderOneAdapter:
+    """With one adapter chosen, only its addresses are offered; with that
+    adapter missing, the machine's addresses stay listed (they are true of
+    it) and no URL is built from them."""
+
+    async def _network_under(self, engine, monkeypatch, ips, mode, adapter, adapters=None):
+        use_plan(mode, adapter, adapters=adapters)
+        monkeypatch.setattr(
+            engine,
+            "refresh_network_info",
+            lambda: (ips[0] if ips else "127.0.0.1", "avc-1", list(ips)),
+        )
+        transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
+        async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+            resp = await c.get("/api/setup/status")
+            assert resp.status_code == 200
+            return resp.json()["network"]
+
+    async def test_only_the_adapters_address_is_offered(self, claimed, monkeypatch):
+        net = await self._network_under(
+            claimed, monkeypatch, [LAN_IP, "10.20.30.5"], "adapter", ETHERNET
+        )
+        assert (net["ip"], net["ips"]) == ("10.20.30.5", ["10.20.30.5"])
+        assert net["programmer_url"] == "http://10.20.30.5:8080/programmer"
+        assert net["other_programmer_urls"] == []
+        assert net["bind_address"] == "10.20.30.5"
+        assert net["listen_label"] == "Ethernet only"
+
+    async def test_an_adapters_addresses_keep_the_detected_order(self, claimed, monkeypatch):
+        net = await self._network_under(
+            claimed, monkeypatch, ["172.16.4.9", LAN_IP, "10.20.30.5"], "adapter", TWO_SUBNETS
+        )
+        assert (net["ip"], net["ips"]) == ("172.16.4.9", ["172.16.4.9", "10.20.30.5"])
+        assert net["other_programmer_urls"] == ["http://10.20.30.5:8080/programmer"]
+
+    async def test_an_adapter_detection_missed_offers_its_own(self, claimed, monkeypatch):
+        net = await self._network_under(claimed, monkeypatch, [LAN_IP], "adapter", TWO_SUBNETS)
+        assert (net["ip"], net["ips"]) == ("10.20.30.5", ["10.20.30.5", "172.16.4.9"])
+        assert net["programmer_url"] == "http://10.20.30.5:8080/programmer"
+
+    async def test_a_missing_adapter_keeps_the_machines_addresses(self, claimed, monkeypatch):
+        net = await self._network_under(
+            claimed, monkeypatch, [LAN_IP, "10.50.0.20"], "adapter", ETHERNET, adapters=[WIFI]
+        )
+        assert net["local_only"] is True
+        assert (net["ip"], net["ips"]) == (LAN_IP, [LAN_IP, "10.50.0.20"])
+        assert net["programmer_url"] == "http://localhost:8080/programmer"
+        assert net["other_programmer_urls"] == []
+        assert net["bind_address"] == "127.0.0.1"
+
+    async def test_this_computer_only_keeps_the_machines_addresses(self, claimed, monkeypatch):
+        net = await self._network_under(
+            claimed, monkeypatch, [LAN_IP, "10.50.0.20"], "this_computer", None
+        )
+        assert (net["ip"], net["ips"]) == (LAN_IP, [LAN_IP, "10.50.0.20"])
+        assert net["programmer_url"] == "http://localhost:8080/programmer"
 
 
 class TestTheSetupScreenAppendsTheSuffixOnce:

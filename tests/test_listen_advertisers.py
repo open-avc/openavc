@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from openavc import reach_devices
+from openavc import listen, reach_devices
 from openavc.core import isc as isc_module
 from openavc.core.state_store import StateStore
 from openavc.discovery import multicast
@@ -85,6 +85,7 @@ class TestMdns:
     @pytest.mark.parametrize("mode, adapter, wanted, interfaces", [
         ("any", None, True, None),
         ("adapter", ETHERNET, True, ["10.20.30.5"]),
+        ("adapter", TWO_SUBNETS, True, ["10.20.30.5", "172.16.4.9"]),
         ("this_computer", None, False, None),
     ])
     async def test_the_engine_advertises_where_panels_can_connect(
@@ -249,6 +250,90 @@ class TestStatus:
         status = _sensitive_status(engine)
         assert status["local_ips"] == ["192.168.1.40", "10.20.30.5"]
         assert status["bind_address"] == "0.0.0.0"
+
+    def test_this_computer_only_keeps_the_machines_addresses(self, monkeypatch):
+        """Nothing is narrowed: the addresses are still true of the machine."""
+        engine = _engine_detecting(monkeypatch, ["192.168.1.40", "10.20.30.5"])
+        use_plan("this_computer")
+        status = _sensitive_status(engine)
+        assert (status["local_ip"], status["local_ips"]) == (
+            "192.168.1.40", ["192.168.1.40", "10.20.30.5"]
+        )
+        assert status["bind_address"] == "127.0.0.1"
+
+    def test_a_missing_adapter_offers_no_address(self, monkeypatch):
+        engine = _engine_detecting(monkeypatch, ["192.168.1.40", "10.20.30.5"])
+        use_plan("adapter", ETHERNET, adapters=[WIFI])
+        status = _sensitive_status(engine)
+        assert (status["local_ip"], status["local_ips"]) == ("127.0.0.1", [])
+        assert status["bind_address"] == "127.0.0.1"
+
+    def test_an_adapters_addresses_keep_the_detected_order(self, monkeypatch):
+        engine = _engine_detecting(monkeypatch, ["172.16.4.9", "192.168.1.40", "10.20.30.5"])
+        use_plan("adapter", TWO_SUBNETS)
+        status = _sensitive_status(engine)
+        assert (status["local_ip"], status["local_ips"]) == (
+            "172.16.4.9", ["172.16.4.9", "10.20.30.5"]
+        )
+        assert status["bind_address"] == "10.20.30.5"
+
+    def test_an_adapter_detection_missed_offers_its_own_addresses(self, monkeypatch):
+        """Detection ranks adapters out (a VPN, a virtual one); the chosen one
+        is listened on all the same, so its own addresses are offered."""
+        engine = _engine_detecting(monkeypatch, ["192.168.1.40"])
+        use_plan("adapter", TWO_SUBNETS)
+        status = _sensitive_status(engine)
+        assert (status["local_ip"], status["local_ips"]) == (
+            "10.20.30.5", ["10.20.30.5", "172.16.4.9"]
+        )
+
+
+class TestTheAdapterNarrowing:
+    """listen.adapter_addresses: the one place a list of this computer's
+    addresses is narrowed to the chosen adapter's."""
+
+    def test_the_detected_order_is_kept(self):
+        plan = use_plan("adapter", TWO_SUBNETS)
+        assert listen.adapter_addresses(
+            plan, ["172.16.4.9", "192.168.1.40", "10.20.30.5"]
+        ) == ["172.16.4.9", "10.20.30.5"]
+
+    def test_nothing_detected_is_the_adapters_own(self):
+        plan = use_plan("adapter", TWO_SUBNETS)
+        assert listen.adapter_addresses(plan) == ["10.20.30.5", "172.16.4.9"]
+        assert listen.adapter_addresses(plan, ["192.168.1.40"]) == ["10.20.30.5", "172.16.4.9"]
+
+    def test_a_dropped_address_is_not_offered(self):
+        plan = use_plan("adapter", TWO_SUBNETS).without(["10.20.30.5"])
+        assert listen.adapter_addresses(plan, ["10.20.30.5", "172.16.4.9"]) == ["172.16.4.9"]
+
+    @pytest.mark.parametrize("mode, adapter, adapters", [
+        ("this_computer", None, None),
+        ("adapter", ETHERNET, [WIFI]),
+    ])
+    def test_no_adapter_listened_on_is_none(self, mode, adapter, adapters):
+        plan = use_plan(mode, adapter, adapters=adapters)
+        assert listen.adapter_addresses(plan, ["192.168.1.40", "10.20.30.5"]) == []
+
+    def test_the_panel_and_certificate_addresses_ask_it(self):
+        plan = use_plan("adapter", TWO_SUBNETS)
+        assert listen.panel_addresses(plan) == ["10.20.30.5", "172.16.4.9"]
+        assert listen.certificate_addresses(plan) == ["10.20.30.5", "172.16.4.9"]
+        assert listen.panel_addresses(use_plan("this_computer")) == []
+        assert listen.certificate_addresses(use_plan("this_computer")) == []
+        assert listen.certificate_addresses(use_plan("any")) is None
+
+
+def _engine_detecting(monkeypatch, ips: list[str]):
+    from openavc.core.engine import Engine
+
+    engine = Engine.__new__(Engine)
+    monkeypatch.setattr(
+        engine, "_detect_network_info",
+        lambda: (ips[0] if ips else "127.0.0.1", "avc-1", list(ips)),
+        raising=False,
+    )
+    return engine
 
 
 def _sensitive_status(engine) -> dict:
