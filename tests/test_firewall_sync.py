@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests import gates
 
 SCRIPT = Path(__file__).resolve().parents[1] / "installer" / "firewall-sync.sh"
@@ -151,13 +153,21 @@ def test_a_declared_udp_port_is_opened(tmp_path):
     assert "ufw allow 8189/udp comment OpenAVC (managed)" in planned
 
 
-def test_a_declared_port_defaults_to_tcp(tmp_path):
+def test_an_entry_is_read_as_the_server_writes_it_and_nothing_is_filled_in(tmp_path):
+    """The server writes every entry whole: a number, and "tcp" or "udp". What
+    a plugin may ask for is the server's rule (core/plugin_ports.py), not this
+    helper's, so an entry in any other shape is skipped rather than completed."""
     fields, _ = run_sync(
         tmp_path,
         config={"network": {"http_port": 8080}},
-        plugin_ports=[{"port": 9999, "reason": "r"}],
+        plugin_ports=[
+            {"port": 9999, "reason": "no protocol"},
+            {"port": 9998, "protocol": "UDP", "reason": "capitals"},
+            {"port": "9997", "protocol": "tcp", "reason": "a string"},
+            {"port": 9996, "protocol": "udp", "plugin": "acme", "reason": "as written"},
+        ],
     )
-    assert "9999/tcp" in fields["DESIRED"]
+    assert fields["DESIRED"] == "8080/tcp 9996/udp"
 
 
 def test_disabling_the_plugin_closes_its_port(tmp_path):
@@ -294,3 +304,33 @@ def test_a_malformed_push_entry_is_skipped(tmp_path):
         ],
     )
     assert fields["DESIRED"] == "8080/tcp 31004/tcp"
+
+
+# --- The web ports: this helper's and the server's agree ---
+#
+# The helper runs before the server, from system.json, so it works out the web
+# ports itself; the server holds the same ports against a plugin that asks for
+# one (core/plugin_ports.py web_ports). The two are held together here.
+
+
+@pytest.mark.parametrize("settings", [
+    {},
+    {"network": {"http_port": 9000}},
+    {"tls": {"enabled": True}},
+    {"tls": {"enabled": True, "port": 9443}, "network": {"port80_redirect": True}},
+    {"tls": {"enabled": True, "redirect_http": False}},
+    {"network": {"http_port": 80, "port80_redirect": True}},
+])
+def test_the_helper_opens_the_web_ports_the_server_keeps_from_plugins(tmp_path, settings):
+    from openavc.core.plugin_ports import web_ports
+    from openavc.system_config import DEFAULTS
+
+    network = {**DEFAULTS["network"], **settings.get("network", {})}
+    tls = {**DEFAULTS["tls"], **settings.get("tls", {})}
+    held = web_ports(
+        http_port=network["http_port"],
+        https_port=tls["port"] if tls["enabled"] else None,
+        short_urls=network["port80_redirect"],
+    )
+    fields, _ = run_sync(tmp_path, config=settings)
+    assert fields["DESIRED"] == " ".join(f"{port}/{proto}" for port, proto in sorted(held))

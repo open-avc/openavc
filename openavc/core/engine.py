@@ -219,7 +219,19 @@ class Engine(
         )
         # A plugin's own device is a project change (core/plugin_devices.py).
         loader.set_add_device_fn(functools.partial(plugin_devices.add, self))
+        # A port a device sends its updates to is not given to a plugin
+        # (core/plugin_ports.py).
+        loader.set_device_ports_fn(self._device_push_ports)
         return loader
+
+    def _device_push_ports(self) -> dict[tuple[int, str], list[str]]:
+        """Each port this project's devices send updates to, with the names of
+        the devices on it (``core/push_ports.py``)."""
+        from openavc.core import push_ports
+
+        if self.project is None:
+            return {}
+        return push_ports.holders(self.project.devices, self.resolved_device_config)
 
     def _init_simulation(self) -> None:
         """The simulation, and what the device manager asks it: whether a

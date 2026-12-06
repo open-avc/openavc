@@ -147,6 +147,22 @@ def test_devices_sharing_a_port_record_it_once():
     }]
 
 
+def test_the_devices_on_each_port_are_named_for_a_plugin_that_asks_for_it():
+    """What a plugin's page says when it asks for a port a device sends its
+    updates to (core/plugin_ports.py)."""
+    devices = [
+        _device("cam2", "acme_dialback_cam", "Camera 2"),
+        _device("cam1", "acme_dialback_cam", "Camera 1"),
+        _device("mix1", "acme_push_mixer", "Mixer"),
+        _device("cam_off", "acme_dialback_cam", "Spare", enabled=False),
+    ]
+    project = SimpleNamespace(devices=devices, connections={})
+    assert push_ports.holders(devices, lambda d: resolve_device_config(d, project)) == {
+        (17000, "udp"): ["Mixer"],
+        (31004, "tcp"): ["Camera 1", "Camera 2"],
+    }
+
+
 async def _listening_on_a_port_just_free() -> tuple:
     """A driver started on a port that was free a moment ago, and the port
     the record names for it."""
@@ -316,3 +332,36 @@ async def test_a_driver_reload_records_again():
     manager.on_driver_reloaded = lambda: calls.append(1)
     await manager.reload_driver("acme_dialback_cam")
     assert calls == [1]
+
+
+async def test_a_plugin_is_told_which_ports_the_projects_devices_use(engine, monkeypatch):
+    from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, register_plugin_class
+    from openavc.system import firewall
+
+    engine, _data_dir = engine
+    monkeypatch.setattr(firewall, "sync", lambda entries: {})
+
+    class _AcmeBridge:
+        PLUGIN_INFO = {
+            "id": "acme_cam_bridge", "name": "Acme Cam Bridge", "version": "1.0.0",
+            "author": "Acme", "description": "d", "category": "integration",
+            "license": "MIT", "platforms": ["all"], "capabilities": ["network_listen"],
+            "network_ports": [{"port": 31004, "protocol": "tcp", "reason": "Callbacks"}],
+        }
+
+        async def start(self, api):
+            return None
+
+        async def stop(self):
+            return None
+
+    register_plugin_class(_AcmeBridge)
+    try:
+        assert await engine.plugin_loader.start_plugin("acme_cam_bridge", {}) is True
+        problems = engine.plugin_loader.get_plugin_info("acme_cam_bridge")["problems"]
+        assert problems["network_ports"].startswith(
+            "Port 31004 (TCP) is where OpenAVC receives updates from Camera 1,"
+        )
+    finally:
+        await engine.plugin_loader.stop_all()
+        _PLUGIN_CLASS_REGISTRY.pop("acme_cam_bridge", None)

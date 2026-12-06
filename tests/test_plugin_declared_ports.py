@@ -21,7 +21,6 @@ import pytest
 
 from openavc.core.plugin_ports import (
     PORTS_FILENAME,
-    collect,
     declared_ports,
     read,
     validate_declaration,
@@ -117,27 +116,11 @@ def test_protocol_defaults_to_tcp():
     assert declared_ports(_plugin([{"port": 9000, "reason": "r"}]))[0]["protocol"] == "tcp"
 
 
-def test_two_plugins_wanting_one_port_open_it_once_and_both_are_named():
-    entries = collect({
-        "a": _plugin([{"port": 8189, "protocol": "udp", "reason": "video"}]),
-        "b": _plugin([{"port": 8189, "protocol": "udp", "reason": "also video"}]),
-    })
-    assert len(entries) == 1
-    assert entries[0]["plugins"] == ["a", "b"]
-    assert "video" in entries[0]["reason"] and "also video" in entries[0]["reason"]
-
-
-def test_collect_takes_instances_as_well_as_classes():
-    """The loader holds running instances, not classes."""
-    cls = _plugin([{"port": 8189, "protocol": "udp", "reason": "video"}])
-    assert collect({"a": cls()}) == collect({"a": cls})
-
-
 # ── The file the Linux helper reads ──────────────────────────────────────────
 
 
 def test_the_file_is_written_where_the_helper_looks(tmp_path):
-    entries = collect({"a": _plugin([{"port": 8189, "protocol": "udp", "reason": "v"}])})
+    entries = [{"port": 8189, "protocol": "udp", "plugin": "a", "reason": "v"}]
     path = write(tmp_path, entries)
     assert path == tmp_path / PORTS_FILENAME
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -151,7 +134,7 @@ def test_an_empty_list_is_still_written(tmp_path):
     declared would leave the last non-empty list standing forever, and a rule
     that outlives the plugin that asked for it is worse than never opening
     one."""
-    write(tmp_path, [{"port": 8189, "protocol": "udp", "plugins": ["a"], "reason": "v"}])
+    write(tmp_path, [{"port": 8189, "protocol": "udp", "plugin": "a", "reason": "v"}])
     write(tmp_path, [])
     assert read(tmp_path) == []
 
@@ -534,6 +517,8 @@ def _loader_holding(monkeypatch, tmp_path, plugin_id, ports):
     instance.stop = _stop
     loader._instances[plugin_id] = instance
     loader._status[plugin_id] = "running"
+    # A start gives the plugin its ports (core/plugin_ports.py).
+    loader._ports.judge(plugin_id, type(instance))
     return loader
 
 

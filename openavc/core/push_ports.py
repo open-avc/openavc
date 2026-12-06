@@ -74,14 +74,18 @@ def push_listen_port(driver_info: dict[str, Any], config: dict[str, Any]) -> tup
     return None
 
 
-def collect(devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]]) -> list[dict]:
-    """Every push port the enabled ``devices`` listen on, sorted, one entry a port.
+_Owners = dict[tuple[int, str], list[tuple[str, str]]]
+
+
+def _owners(devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]]) -> _Owners:
+    """Each push port the enabled ``devices`` listen on, with the ``(id,
+    name)`` of every device on it.
 
     ``resolve`` turns a project device into its resolved record (what
     ``Engine.resolved_device_config`` returns). A device whose driver is not
-    installed, or whose config cannot be resolved, has no port to record.
+    installed, or whose config cannot be resolved, has no port.
     """
-    owners: dict[tuple[int, str], list[tuple[str, str]]] = {}
+    owners: _Owners = {}
     for device in devices:
         if not getattr(device, "enabled", True):
             continue
@@ -99,6 +103,13 @@ def collect(devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]]) ->
             owners.setdefault(found, []).append(
                 (str(device.id), str(getattr(device, "name", "") or device.id)),
             )
+    return owners
+
+
+def collect(devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]]) -> list[dict]:
+    """Every push port the enabled ``devices`` listen on, sorted, one entry a
+    port (``_owners`` says which devices count)."""
+    owners = _owners(devices, resolve)
     return [
         {
             "port": port,
@@ -108,6 +119,17 @@ def collect(devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]]) ->
         }
         for port, proto in sorted(owners)
     ]
+
+
+def holders(
+    devices: Iterable[Any], resolve: Callable[[Any], dict[str, Any]],
+) -> dict[tuple[int, str], list[str]]:
+    """The names of the devices on each push port, sorted: what a plugin that
+    asks for one of these ports is told holds it (core/plugin_ports.py)."""
+    return {
+        key: sorted(name for _did, name in owned)
+        for key, owned in sorted(_owners(devices, resolve).items())
+    }
 
 
 def write(data_dir: Path, entries: list[dict]) -> Path | None:

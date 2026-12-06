@@ -8,11 +8,13 @@
 # effect, and this runs at exactly that moment — so enabling a feature in
 # Settings opens its port, and disabling it closes the port again.
 #
-# It ALSO opens ports a plugin declared, read from plugin_ports.json (written
-# by the server; see openavc/core/plugin_ports.py). A plugin that bundles a
-# sidecar listens on a port nothing else here knows about — the Video Panel's
-# MediaMTX binds UDP 8189 for WebRTC — and until it is open a panel on the
-# network gets no picture and no explanation.
+# It ALSO opens the ports the running plugins were given, read from
+# plugin_ports.json (written by the server; see openavc/core/plugin_ports.py,
+# which decides what a plugin may ask for and refuses a port the web
+# listeners, a device or another plugin already holds). A plugin that bundles
+# a sidecar listens on a port nothing else here knows about — the Video
+# Panel's MediaMTX binds UDP 8189 for WebRTC — and until it is open a panel on
+# the network gets no picture and no explanation.
 #
 # And it opens the ports the project's devices send updates to, read from
 # push_ports.json (written by the server; see openavc/core/push_ports.py): a
@@ -81,29 +83,34 @@ except Exception:
 network = cfg.get("network", {}) if isinstance(cfg, dict) else {}
 tls = cfg.get("tls", {}) if isinstance(cfg, dict) else {}
 
-# The instance's own listeners. All TCP; none of these is ever UDP.
+# The instance's own listeners. All TCP; none of these is ever UDP. The
+# server holds the same three against a plugin that asks for one
+# (openavc/core/plugin_ports.py web_ports; tests/test_firewall_sync.py holds
+# the two together).
 ports = {(int(network.get("http_port", 8080)), "tcp")}
 if tls.get("enabled", False):
     ports.add((int(tls.get("port", 8443)), "tcp"))
 if network.get("port80_redirect", False):
     ports.add((80, "tcp"))
 
-# Ports a plugin declared, then the ports devices push to. A malformed entry
-# (or file) is skipped rather than failing the whole sync: one bad entry must
-# not close the HTTP port.
+# The ports the running plugins were given, then the ports devices push to:
+# each file is the list the server exported, every entry whole (a port number,
+# and "tcp" or "udp"). Read as written: what may be asked for is the server's
+# to decide, and an entry in any other shape is skipped, since this runs as
+# root on a file the service account writes. A malformed entry (or file) is
+# skipped rather than failing the whole sync: one bad entry must not close the
+# HTTP port.
 for path in sys.argv[2:4]:
     try:
         with open(path) as f:
-            declared = json.load(f).get("ports") or []
+            exported = json.load(f).get("ports") or []
     except Exception:
-        declared = []
-    for entry in declared:
-        try:
-            port = int(entry["port"])
-            proto = str(entry.get("protocol", "tcp")).lower()
-        except (TypeError, ValueError, KeyError, AttributeError):
+        exported = []
+    for entry in exported:
+        if not isinstance(entry, dict):
             continue
-        if 1 <= port <= 65535 and proto in ("tcp", "udp"):
+        port, proto = entry.get("port"), entry.get("protocol")
+        if type(port) is int and 0 < port < 65536 and proto in ("tcp", "udp"):
             ports.add((port, proto))
 
 print(" ".join(f"{p}/{proto}" for p, proto in sorted(ports)))

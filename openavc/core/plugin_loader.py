@@ -54,6 +54,7 @@ from openavc.core.plugin_manifest import (
     validate_macro_actions as validate_macro_actions,
     validate_script_api as validate_script_api,
 )
+from openavc.core.plugin_ports import PluginPorts
 from openavc.core.plugin_registry import PluginRegistry
 from openavc.core.plugin_routes import PluginRoutes
 from openavc.core.plugin_stop import (
@@ -334,6 +335,16 @@ class PluginLoader:
         # main.py sets (it owns the app), and the problem record their mount
         # leaves for the plugin's card (core/plugin_routes.py).
         self._routes = PluginRoutes()
+        # The ports each running plugin was given, and the sentence for those
+        # it was refused because something here already holds them
+        # (core/plugin_ports.py).
+        self._ports = PluginPorts()
+
+    def set_device_ports_fn(self, fn) -> None:
+        """Set ``fn() -> {(port, protocol): [device names]}``, the ports the
+        project's devices send updates to, which a plugin starting is refused
+        (core/plugin_ports.py). Unset in a loader with no engine."""
+        self._ports.set_device_ports(fn)
 
     def sync_declared_ports(self) -> None:
         """Write out what the running plugins need open, and act on it.
@@ -355,11 +366,11 @@ class PluginLoader:
         if self._shutting_down:
             return
 
-        from openavc.core.plugin_ports import collect, write
+        from openavc.core.plugin_ports import write
         from openavc.system_config import get_data_dir
 
         try:
-            entries = collect(dict(self._instances))
+            entries = self._ports.entries()
             # Cheap when nothing moved, which is what lets this be called from
             # every lifecycle path without anyone having to reason about how
             # often it fires. Shelling out to a firewall per plugin at boot
@@ -629,6 +640,7 @@ class PluginLoader:
             self._apis[plugin_id] = api
             self._mark_running(plugin_id)
             self._routes.mount(plugin_id, registry, info.get("guest_alias"))
+            self._ports.judge(plugin_id, plugin_class)
             await self._events.emit("plugin.started", {"plugin_id": plugin_id})
             log.info(f"Plugin '{plugin_id}' started (v{info.get('version', '?')})")
             # A plugin that bundles a sidecar may need a port open in the host
@@ -751,8 +763,8 @@ class PluginLoader:
         first, so no macro or script in flight reaches a plugin that is
         half-way down; then the plugin's own stop(); then everything it
         registered, the tasks its API made, and any task still running under
-        its name. Its routes come down last, and a plugin whose own start
-        failed never had any mounted."""
+        its name. Its ports are given back and its routes come down last; a
+        plugin whose own start failed never had any routes mounted."""
         # A queued auto-disable for this run finds no epoch and does nothing.
         self._instance_epoch.pop(plugin_id, None)
         self._unregister_dispatch(plugin_id)
@@ -763,6 +775,7 @@ class PluginLoader:
         if run.api is not None:
             run.api._cancel_all_tasks()
         reap_named_tasks(plugin_id)
+        self._ports.release(plugin_id)
         if reason != START_FAILED:
             self._routes.unmount(plugin_id)
 
@@ -1077,10 +1090,17 @@ class PluginLoader:
         }
         if status == "error":
             entry["error"] = self._listed_error(plugin_id, for_cloud)
-        self._routes.add_problems(plugin_id, entry)
+        self._add_problems(plugin_id, entry)
         if is_part_of_system(plugin_id):
             entry["part_of_system"] = True
         return entry
+
+    def _add_problems(self, plugin_id: str, entry: dict[str, Any]) -> None:
+        """The plugin's problems on a listing, as ``problems``: what its
+        routes' mount left (core/plugin_routes.py), then a port it was
+        refused (core/plugin_ports.py)."""
+        self._routes.add_problems(plugin_id, entry)
+        self._ports.add_problems(plugin_id, entry)
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:
         if for_cloud:
@@ -1121,7 +1141,7 @@ class PluginLoader:
         }
         if status == "error":
             result["error"] = self._errors.get(plugin_id, "")
-        self._routes.add_problems(plugin_id, result)
+        self._add_problems(plugin_id, result)
         if is_part_of_system(plugin_id):
             result["part_of_system"] = True
         result.update(_described_declarations(plugin_class))

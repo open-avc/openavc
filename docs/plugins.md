@@ -67,7 +67,7 @@ If the plugin requires configuration before it can start (for example, an MQTT b
 
 If the plugin has sensible defaults for all settings, it starts immediately.
 
-A plugin that needs a port of its own, such as the Video Panel's UDP 8189, has that port opened in the host firewall while it runs; on Windows the rule is named like `OpenAVC plugin UDP 8189`. The [Network and Security Cut Sheet](it-network-guide.md) covers the cases where the port cannot be opened automatically.
+A plugin that needs a port of its own, such as the Video Panel's UDP 8189, has that port opened in the host firewall while it runs; on Windows the rule is named like `OpenAVC plugin UDP 8189`. The [Network and Security Cut Sheet](it-network-guide.md) covers the cases where the port cannot be opened automatically. A port that OpenAVC's own web server, a device's updates or a plugin that started earlier already uses is not given to the plugin, and the plugin's page says which port and what to do (see [Problems While Running](#problems-while-running)).
 
 ### Configure a Plugin
 
@@ -120,7 +120,7 @@ If a plugin crashes or repeatedly fails its health check, OpenAVC automatically 
 
 ### Problems While Running
 
-A plugin can run while part of its setup did not work. Its page then shows a yellow note saying what did not work and what to do. For example, a plugin's short guest address (such as `/present`) is not set up when another plugin with the same short address started first. Guests can still use the longer address the note gives, and the plugin's **Guest URL** under **Plugin Details** shows that address until the short one is set up.
+A plugin can run while part of its setup did not work. Its page then shows a yellow note saying what did not work and what to do. For example, a plugin's short guest address (such as `/present`) is not set up when another plugin with the same short address started first. Guests can still use the longer address the note gives, and the plugin's **Guest URL** under **Plugin Details** shows that address until the short one is set up. Likewise, a port the plugin needs is not given to it when something on this server already uses that port: OpenAVC's HTTP or HTTPS port, the port Short URLs use, the port a device sends its updates to, or a port a plugin that started earlier has. The note names the port and what uses it.
 
 ### Missing Plugins
 

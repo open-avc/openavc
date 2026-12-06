@@ -3,6 +3,9 @@
 Linux has a helper that runs as root before the service starts
 (``installer/firewall-sync.sh``); it reads the file
 :mod:`openavc.core.plugin_ports` writes and needs nothing from this module.
+Both act on the one list that module exports (``PluginPorts.entries``):
+the ports the running plugins were given, each entry whole, so neither
+judges an entry again.
 
 Windows has no equivalent, and its installer rule cannot cover this case: it is
 scoped to ``openavc-server.exe`` by program, and a bundled sidecar is a
@@ -128,7 +131,8 @@ def manual_command(port: int, protocol: str) -> str:
 
 
 def sync(entries: list[dict]) -> dict:
-    """Make the OpenAVC-plugin rules match ``entries``. Windows only.
+    """Make the OpenAVC-plugin rules match ``entries``, the list
+    ``core/plugin_ports.py`` exports. Windows only.
 
     Returns a small report rather than raising: a firewall that could not be
     updated is a degraded system, not a broken one, and the caller decides how
@@ -138,7 +142,7 @@ def sync(entries: list[dict]) -> dict:
     if not sys.platform.startswith("win"):
         return report
 
-    wanted = {(int(e["port"]), str(e.get("protocol", "tcp")).lower()) for e in entries}
+    wanted = {(e["port"], e["protocol"]) for e in entries}
 
     # What we opened before. Found by name so an administrator's own rules for
     # the same port are never mistaken for ours. A rule somebody disabled still
