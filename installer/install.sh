@@ -1279,6 +1279,46 @@ start_service() {
 
 # --- Main ---
 
+# Where another device opens the server: the start of its address, from where
+# the server recorded it at its last start (status/server.json, written by
+# openavc/status_folder.py), so a re-run over a system whose port was changed,
+# or that serves HTTPS alone, names the address it serves. This script
+# installs the latest release, whose server may record only its ports: then
+# HTTPS's port while HTTPS is on, else the HTTP port. Before a first start,
+# where a new install listens. The port the scheme implies is left out.
+open_address() {
+    local ip="$1" scheme port
+    read -r scheme port <<< "$("$PYTHON_BIN" - "$DATA_DIR/status/server.json" "$HTTP_PORT" 2>/dev/null <<'PYEOF' || echo "http $HTTP_PORT"
+import json, sys
+
+
+def usable(scheme, port):
+    return scheme in ("http", "https") and type(port) is int and 0 < port < 65536
+
+
+scheme, port = "http", int(sys.argv[2])
+try:
+    with open(sys.argv[1]) as f:
+        recorded = json.load(f)
+    there = recorded.get("other_devices") or {}
+    if usable(there.get("scheme"), there.get("port")):
+        scheme, port = there["scheme"], there["port"]
+    elif recorded.get("tls_enabled") is True and usable("https", recorded.get("tls_port")):
+        scheme, port = "https", recorded["tls_port"]
+    elif usable("http", recorded.get("http_port")):
+        scheme, port = "http", recorded["http_port"]
+except Exception:
+    pass
+print(scheme, port)
+PYEOF
+)"
+    if { [ "$scheme" = "http" ] && [ "$port" = "80" ]; } || { [ "$scheme" = "https" ] && [ "$port" = "443" ]; }; then
+        echo "${scheme}://${ip}"
+    else
+        echo "${scheme}://${ip}:${port}"
+    fi
+}
+
 main() {
     echo ""
     echo -e "${GREEN}============================================================${NC}"
@@ -1317,9 +1357,11 @@ main() {
     echo -e "${GREEN}  OpenAVC v${RELEASE_VERSION} installed successfully!${NC}"
     echo -e "${GREEN}============================================================${NC}"
     echo ""
-    echo -e "  Programmer IDE:  ${BLUE}http://${ip}:${HTTP_PORT}/programmer${NC}"
-    echo -e "  Panel UI:        ${BLUE}http://${ip}:${HTTP_PORT}/panel${NC}"
-    echo -e "  REST API:        ${BLUE}http://${ip}:${HTTP_PORT}/api${NC}"
+    local address
+    address=$(open_address "$ip")
+    echo -e "  Programmer IDE:  ${BLUE}${address}/programmer${NC}"
+    echo -e "  Panel UI:        ${BLUE}${address}/panel${NC}"
+    echo -e "  REST API:        ${BLUE}${address}/api${NC}"
     echo ""
     echo -e "  Service:         systemctl {start|stop|restart|status} $SERVICE_NAME"
     echo -e "  Logs:            journalctl -u $SERVICE_NAME -f"

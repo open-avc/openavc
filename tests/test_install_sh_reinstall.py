@@ -405,3 +405,43 @@ def test_the_whole_upgrade_leaves_a_unit_and_a_runnable_tree(tmp_path, fixture):
     assert proc.returncode == 0, _output(proc)
     assert box.unit.read_bytes() == SHIPPED_UNIT.read_bytes()
     assert (box.app / "openavc" / "main.py").read_text() == "# 2.0.0\n"
+
+
+# --- The closing message names the address the server serves ----------------
+
+
+@pytest.mark.parametrize("record, shown", [
+    ({"other_devices": {"scheme": "https", "port": 8444}}, "https://192.168.1.50:8444"),
+    ({"other_devices": {"scheme": "http", "port": 8090}}, "http://192.168.1.50:8090"),
+    ({"other_devices": {"scheme": "http", "port": 80}}, "http://192.168.1.50"),
+    ({"other_devices": {"scheme": "https", "port": 443}}, "https://192.168.1.50"),
+    # Written by a server from a release before the record said where to open
+    # it: this script installs the latest release, so it meets these.
+    ({"http_port": 8090, "tls_enabled": False, "tls_port": 8443}, "http://192.168.1.50:8090"),
+    ({"http_port": 8090, "tls_enabled": True, "tls_port": 8444}, "https://192.168.1.50:8444"),
+])
+def test_a_re_run_names_where_the_server_recorded_another_device_opens_it(tmp_path, record, shown):
+    """A re-run over a system whose port was changed, or that serves HTTPS
+    alone, names the address it serves (status/server.json, written by
+    openavc/status_folder.py)."""
+    import json
+
+    box = Box(tmp_path)
+    _write(box.data / "status" / "server.json", json.dumps(record))
+    proc = box.run("HTTP_PORT=8080; open_address 192.168.1.50")
+    assert proc.returncode == 0, _output(proc)
+    assert proc.stdout.strip() == shown
+
+
+@pytest.mark.parametrize("record", [None, "{not json", "[8090]", '{"http_port": "eighty"}'])
+def test_a_new_install_names_where_a_new_server_listens(tmp_path, record):
+    from openavc.system_config import DEFAULTS
+
+    box = Box(tmp_path)
+    if record is not None:
+        _write(box.data / "status" / "server.json", record)
+    defaults = INSTALL_SCRIPT.read_text(encoding="utf-8")
+    proc = box.run(f"{next(ln for ln in defaults.splitlines() if ln.startswith('HTTP_PORT='))}; open_address 192.168.1.50")
+    assert proc.returncode == 0, _output(proc)
+    assert not DEFAULTS["tls"]["enabled"]
+    assert proc.stdout.strip() == f"http://192.168.1.50:{DEFAULTS['network']['http_port']}"
