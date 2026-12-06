@@ -110,10 +110,12 @@ def _schtasks() -> str:
 
 # Every OpenAVCUpdate-* task in the root folder that is not running, removed
 # one at a time; State is an enum, the same in every language, where
-# schtasks' Status column is translated. One line out per task.
+# schtasks' Status column is translated. One line out per task. The folder is
+# listed and filtered by name: asked for a name no task has, Get-ScheduledTask
+# raises, and PowerShell ends with code 1 even when that is silenced.
 _LEFTOVER_TASKS_SCRIPT = (
-    "Get-ScheduledTask -TaskPath '\\' -TaskName '" + UPDATE_TASK_PREFIX + "*' "
-    "-ErrorAction SilentlyContinue | Where-Object { $_.State -ne 'Running' } | "
+    "Get-ScheduledTask -TaskPath '\\' | Where-Object { "
+    "$_.TaskName -like '" + UPDATE_TASK_PREFIX + "*' -and $_.State -ne 'Running' } | "
     "ForEach-Object { $name = $_.TaskName; try { "
     "Unregister-ScheduledTask -TaskName $name -TaskPath $_.TaskPath -Confirm:$false "
     "-ErrorAction Stop; 'removed ' + $name } catch { 'kept ' + $name + ': ' + "
@@ -345,7 +347,7 @@ def clear_pending_marker(data_dir: Path) -> None:
     marker_path = data_dir / PENDING_UPDATE_MARKER
     if marker_path.exists():
         marker_path.unlink()
-        log.info("Cleared pending-update marker (startup successful)")
+        log.info("Cleared the pending-update marker")
 
 
 class UpdateCannotUpdate(Exception):

@@ -19,6 +19,7 @@ and one running and checks only the first is removed.
 from __future__ import annotations
 
 import ast
+import logging
 import subprocess
 import sys
 import time
@@ -130,9 +131,19 @@ def test_the_cleanup_reports_what_it_removed(monkeypatch):
 
 def test_the_script_keeps_a_running_task_and_reads_the_state_not_the_status():
     script = rollback._LEFTOVER_TASKS_SCRIPT
-    assert "-TaskName 'OpenAVCUpdate-*'" in script
+    assert "$_.TaskName -like 'OpenAVCUpdate-*'" in script
     assert "$_.State -ne 'Running'" in script
     assert "Unregister-ScheduledTask" in script
+
+
+def test_the_script_lists_the_folder_rather_than_asking_for_a_name():
+    """Get-ScheduledTask asked for a name no task has is an error, even
+    silenced, and PowerShell then ends with code 1: every start with no
+    leftover task logged a warning. Listing the folder finds nothing
+    without one."""
+    script = rollback._LEFTOVER_TASKS_SCRIPT
+    assert "-TaskName '" not in script.split("|")[0]
+    assert "SilentlyContinue" not in script
 
 
 @pytest.mark.parametrize("failure", [
@@ -245,6 +256,20 @@ def test_a_launched_task_is_gone_once_it_has_run(live, tmp_path):
         assert not _exists(name), "the task is still registered after it ran"
     finally:
         _delete(name)
+
+
+def test_with_no_leftover_task_the_cleanup_says_nothing(live, caplog):
+    names = subprocess.run(
+        ["schtasks", "/query", "/fo", "csv", "/nh"], capture_output=True, text=True,
+        errors="replace", timeout=60,
+    ).stdout
+    if '"\\OpenAVCUpdate-' in names:
+        pytest.skip("this machine holds an update task")
+
+    with caplog.at_level(logging.WARNING, logger="openavc.updater.rollback"):
+        assert rollback.remove_leftover_update_tasks() == []
+
+    assert caplog.records == []
 
 
 def test_the_cleanup_removes_a_leftover_task_and_keeps_a_running_one(live):
