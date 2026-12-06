@@ -2133,6 +2133,16 @@ discovery:
 | `manufacturer_alias` | Hint | Manufacturer / make strings the device returns when a scan captures one (probe response, AMX DDP `make`, ONVIF Manufacturer field, etc.). Case-insensitive exact match after whitespace strip. The device's own words count too: what a port sends on connect, and a web or SSDP server's `Server` name. There an alias matches as a whole word or phrase; one of three letters or digits only at the start of a line, and a shorter one only as a whole line. List every variant. Multiple drivers may share an alias. |
 | `snmp_pen` | Hint | IANA Private Enterprise Number. |
 
+**Keys a later release added.** Some keys and forms are read only from a later
+OpenAVC release: an `ssdp` entry's `model`, `manufacturer` and `friendly_name`
+from 0.23.0, `cert_subject` from 0.24.0, a probe's `then:` step from 0.32.0, an
+`oui` entry written as a 7- or 9-digit block from 0.36.0, and `reply_port` from
+0.37.2. The published schema's description of each key names its release.
+None of them raises the driver's `min_platform_version`. The driver catalog
+writes the block with `requires:` set to the newest such release it uses, so an
+older OpenAVC that scans with the catalog skips that driver's hints instead of
+misreading them.
+
 **Identifying a device by what it does NOT answer.** Some product families are
 nested: the smaller model's command set is a strict subset of the bigger one's.
 When that happens there is no question only the small model answers, so a
