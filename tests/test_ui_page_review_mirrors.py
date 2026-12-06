@@ -560,8 +560,9 @@ def test_the_look_table_is_where_the_panel_reads_a_look(
     assert read["drawn"] == expected
     assert read["state"] == ["on words", [*look, LOOK_FORMS.states, "on", words]]
     # A look with a states map is in that form alone: the panel draws no on/off
-    # words from it, and the review reads none.
-    assert read["both"] == [None, None]
+    # words from it, and the review reads none. The button draws its own words
+    # instead, none for one with no label.
+    assert read["both"] == [None, ["", ["label"]]]
     both = {**{h.words: h.words for h in LOOK_FORMS.halves}, LOOK_FORMS.states: {"on": {}}}
     assert look_carried(both, "words") == []
     assert read["pictures"] == ["lit picture", *(f"{h.name} picture" for h in LOOK_FORMS.halves)]

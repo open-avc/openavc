@@ -11,9 +11,7 @@ import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS, afterNotReady } from './modules/not_ready.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
-import {
-    applyStyle, clearStateColours, dropFadedBackground, updateImageTint,
-} from './modules/paint.js';
+import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
 import { clearMatrixOverlays, createMatrix } from './modules/matrix.js';
 import { FaderControl, SliderControl } from './modules/level.js';
 import { boundedNumber, chosenWord, panelSetting } from './modules/project_values.js';
@@ -39,7 +37,7 @@ import { MacroRuns } from './modules/macro_runs.js';
 import { ProjectStylesheet } from './modules/stylesheet.js';
 import { attachPress, pressOf } from './modules/press.js';
 import {
-    drawFace, drawPicture, lookWords, redrawPicture, repaint, showsWords,
+    drawFace, lookWords, ownWords, redrawPicture, repaint, showsWords,
 } from './modules/button.js';
 import { toggleLit, toggleNamesWords, toggleWords } from './modules/toggle.js';
 import { litStyle } from './modules/lit.js';
@@ -2819,9 +2817,10 @@ class PanelApp {
 
     evaluateFeedback(b) {
         const { element, elementDef, binding } = b;
+        const own = ownWords(elementDef);
         const offline = this.availability.markReading(b);
         if (offline) {
-            this._drawButtonClaimingNoState(element, elementDef);
+            this._drawButtonClaimingNoState(element, elementDef, own);
             return;
         }
 
@@ -2830,7 +2829,7 @@ class PanelApp {
         const style = { ...rest, ...look.appearance };
         repaint(element, elementDef, rest, style);
         redrawPicture(element, elementDef, look.appearance.button_image, style.bg_color);
-        this._drawButtonWords(element, elementDef, lookWords(elementDef, binding, look, style));
+        this._drawButtonWords(element, elementDef, lookWords(elementDef, binding, look, style, own));
         this._drawLookIcon(element, elementDef, look.appearance);
     }
 
@@ -2846,17 +2845,15 @@ class PanelApp {
      * a value for, so a MUTED button staying red for an amplifier nobody can
      * reach would be the same fault, one property further down. And a state's
      * WORD is a claim as much as its colour: a button with no name of its own
-     * is left blank rather than still reading MUTED.
+     * is left blank rather than still reading MUTED. `words` are the control's
+     * own, the ones its look goes back to.
      */
-    _drawButtonClaimingNoState(element, elementDef) {
+    _drawButtonClaimingNoState(element, elementDef, words) {
         const own = elementDef.style || {};
         repaint(element, elementDef, own, this.theme.styleFor(elementDef.type, own));
-        if (own.bg_color) updateImageTint(element, own.bg_color);
-        this._drawButtonWords(element, elementDef, [elementDef.label || '', ['label']]);
+        this._drawButtonWords(element, elementDef, words);
         this._drawLookIcon(element, elementDef, null);
-        if (elementDef.button_image) {
-            drawPicture(element, elementDef, elementDef.button_image, own.bg_color);
-        }
+        redrawPicture(element, elementDef, null, own.bg_color);
     }
 
     /**

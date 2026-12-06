@@ -382,7 +382,6 @@ SCENARIOS = [
     "paint_writes_each_style_key_as_it_does_today",
     "paint_draws_a_faded_picture_as_one_reused_layer",
     "paint_draws_a_button_picture_in_each_mode",
-    "paint_retints_only_a_mask_or_blend_layer",
     "paint_frameless_and_the_state_colour_clear",
     "paint_sanitizes_and_resolves_as_it_does_today",
     "paint_draws_a_page_background_as_it_does_today",
@@ -626,6 +625,12 @@ SCENARIOS = [
     "a_state_with_no_icon_takes_the_last_states_icon_away",
     # A late answer from a picture the Image no longer shows changes nothing.
     "a_picture_the_image_no_longer_shows_changes_nothing_when_it_answers",
+    # A state naming no words shows the control's own; a button whose device
+    # is away draws its own picture only where its mode does, and no state's;
+    # a frameless button's picture has no gradient behind it.
+    "a_state_naming_no_words_shows_the_controls_own",
+    "an_away_button_draws_its_own_picture_only_where_its_mode_does",
+    "a_frameless_buttons_picture_draws_no_gradient",
 ]
 
 

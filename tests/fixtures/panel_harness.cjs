@@ -146,7 +146,6 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
 const paint = () => panelModule('paint.js');
 const paintStyle = (node, style) => paint().applyStyle(node, style);
 const paintPicture = (node, ref, opts) => paint().applyImageEffect(node, ref, opts);
-const paintTint = (node, colour) => paint().updateImageTint(node, colour);
 const paintFrameless = (node) => paint().applyFrameless(node);
 const clearColours = (node, rest) => paint().clearStateColours(node, rest);
 const sanitizeValue = (value) => paint().sanitizeCssValue(value);
@@ -7361,24 +7360,8 @@ const tests = {
         comparePins('picture', got, PAINT_PINS.picture);
     },
 
-    // Retint touches only a layer whose fill is the tint (a mask or a blend).
-    paint_retints_only_a_mask_or_blend_layer() {
-        const got = {};
-        for (const [name, opts] of Object.entries({
-            none: null, mask: { blend: 'mask', tintColor: '#111111' },
-            multiply: { blend: 'multiply', tintColor: '#111111' }, faded: { opacity: 0.5 },
-        })) {
-            const node = document.createElement('button');
-            if (opts) paintPicture(node, '/p.png', opts);
-            paintTint(node, '#ff0000');
-            const layer = node.querySelector('.panel-button-image-layer');
-            got[name] = layer ? layer.getAttribute('style') : `no layer: ${node.getAttribute('style')}`;
-        }
-        comparePins('tint', got, PAINT_PINS.tint);
-    },
-
-    // Frameless strips the chrome; a picture drawn after it still composes
-    // with a gradient the style named (as it draws today).
+    // Frameless strips the chrome, a gradient the style named included: a
+    // picture drawn after it stands alone.
     paint_frameless_and_the_state_colour_clear() {
         const got = {};
         let node = document.createElement('button');
@@ -7540,7 +7523,7 @@ const tests = {
                 bindings: { show: { look: states } } }, ['a', 'b']],
             ['state_label_null', { type: 'button', label: 'Own', bindings: { show: { look: { ...states, states: {
                 ...states.states, d: { label: null, bg_color: '#00ff00' } } } } } }, ['d', 'a']],
-            ['offline_retints_a_state_layer', { type: 'button', label: 'Own', image_blend_mode: 'mask',
+            ['offline_drops_a_state_layer', { type: 'button', label: 'Own', image_blend_mode: 'mask',
                 style: { bg_color: '#123456' }, bindings: { show: { look: { ...states, states: {
                     ...states.states, c: { bg_color: '#ff0000', button_image: '/c.png' } } } } } }, ['c']],
             ['state_artwork_layer_goes', { type: 'button', label: 'Own', image_blend_mode: 'multiply',
@@ -16402,6 +16385,89 @@ Object.assign(tests, {
             m.set({ 'device.d.connected': false, 'device.d.presence': 'offline' });
             const away = face(m.node());
             if (away.icons !== 0 || away.span || away.text !== 'Own') wrong.push(`${name}: away ${JSON.stringify(away)}`);
+        }
+        assert(wrong.length === 0, wrong.join(' ;; '));
+    },
+});
+
+// --- A button's own words, picture and chrome, after a state ---------------
+//
+// A state that names no words shows the button's own: none on a button with
+// no label, never the last state's. A button whose device is away draws its
+// own picture only in a display mode that draws one, and no state's picture.
+// A frameless button's picture stands alone, with no gradient behind it.
+
+Object.assign(tests, {
+    a_state_naming_no_words_shows_the_controls_own() {
+        const KEY = 'device.d.m';
+        const up = { 'device.d.connected': true, 'device.d.presence': 'online', [KEY]: 'on' };
+        const away = { 'device.d.connected': false, 'device.d.presence': 'offline' };
+        const look = { key: KEY, states: { on: { label: 'ON' }, off: { bg_color: '#010101' } } };
+        const two = { key: KEY, condition: { equals: 'on' }, label_active: 'Live', style_active: {}, style_inactive: {} };
+        const words = (node) => node.querySelector('.panel-label-span')?.textContent ?? node.textContent;
+        const rows = [
+            ['button', { type: 'button', label: '', bindings: { show: { look } } }, ''],
+            ['button_two_state', { type: 'button', label: '', bindings: { show: { look: two } } }, ''],
+        ];
+        const wrong = [];
+        for (const [name, def, own] of rows) {
+            const m = levelMount({ id: name, ...def }, { state: up });
+            const named = words(m.node());
+            if (named === own) wrong.push(`${name}: the named state drew its own words "${named}"`);
+            m.set(KEY, 'off');
+            if (words(m.node()) !== own) wrong.push(`${name}: a state naming none drew "${words(m.node())}", wanted "${own}"`);
+            m.set(KEY, 'on');
+            m.set(away);
+            if (words(m.node()) !== own) wrong.push(`${name}: away drew "${words(m.node())}", wanted "${own}"`);
+        }
+        assert(wrong.length === 0, wrong.join(' ;; '));
+    },
+
+    an_away_button_draws_its_own_picture_only_where_its_mode_does() {
+        const KEY = 'device.d.m';
+        const up = { 'device.d.connected': true, 'device.d.presence': 'online', [KEY]: 'a' };
+        const away = { 'device.d.connected': false, 'device.d.presence': 'offline' };
+        const look = { key: KEY, states: { a: { label: 'A', button_image: '/state.png' } } };
+        const pictures = (node) => [node.style.backgroundImage,
+            node.querySelector(':scope > .panel-button-image-layer')?.getAttribute('style') || ''].join(' | ');
+        const rows = [
+            ['text', { display_mode: 'text', button_image: '/own.png' }, false],
+            ['icon_only', { display_mode: 'icon_only', icon: 'power', button_image: '/own.png' }, false],
+            ['text_masked', { button_image: '/own.png', image_blend_mode: 'mask' }, false],
+            ['image', { display_mode: 'image', button_image: '/own.png' }, true],
+            ['image_text_masked', { display_mode: 'image_text', button_image: '/own.png', image_blend_mode: 'mask' }, true],
+            ['none_masked', { image_blend_mode: 'mask' }, false],
+        ];
+        const wrong = [];
+        for (const [name, own, drawsOwn] of rows) {
+            const m = levelMount({ id: name, type: 'button', label: 'Own', ...own, bindings: { show: { look } } }, { state: up });
+            if (!pictures(m.node()).includes('/state.png')) wrong.push(`${name}: the state drew no picture`);
+            m.set(away);
+            const seen = pictures(m.node());
+            if (seen.includes('/state.png')) wrong.push(`${name}: away kept the state's picture: ${seen}`);
+            if (seen.includes('/own.png') !== drawsOwn) {
+                wrong.push(`${name}: away ${drawsOwn ? 'drew no' : 'drew its'} own picture: ${seen}`);
+            }
+        }
+        assert(wrong.length === 0, wrong.join(' ;; '));
+    },
+
+    a_frameless_buttons_picture_draws_no_gradient() {
+        const KEY = 'device.d.m';
+        const up = { 'device.d.connected': true, 'device.d.presence': 'online', [KEY]: 'a' };
+        const gradient = { from: '#ff0000', to: '#0000ff' };
+        const look = { key: KEY, states: { a: { label: 'A', background_gradient: gradient }, b: { label: 'B' } } };
+        const rows = [
+            ['own', { display_mode: 'image', button_image: '/own.png', style: { background_gradient: gradient } }],
+            ['faded', { display_mode: 'image', button_image: '/own.png', image_opacity: 0.5, style: { background_gradient: gradient } }],
+            ['state', { display_mode: 'image', button_image: '/own.png', bindings: { show: { look } } }],
+        ];
+        const wrong = [];
+        for (const [name, def] of rows) {
+            const m = levelMount({ id: name, type: 'button', label: 'Own', frameless: true, ...def }, { state: up });
+            const seen = m.node().style.backgroundImage;
+            if (/gradient/.test(seen)) wrong.push(`${name}: drew ${seen}`);
+            if (name !== 'faded' && !seen.includes('/own.png')) wrong.push(`${name}: drew no picture: ${seen}`);
         }
         assert(wrong.length === 0, wrong.join(' ;; '));
     },

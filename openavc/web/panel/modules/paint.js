@@ -360,8 +360,12 @@ export function clearStateColours(node, rest) {
     if (rest.opacity == null) node.style.opacity = '';
 }
 
-/** Hide a button's chrome, so its picture is the button. */
+/**
+ * Hide a button's chrome, so its picture is the button. A gradient is chrome
+ * too: it is forgotten here, so the picture drawn after it stands alone.
+ */
 export function applyFrameless(node) {
+    gradientOf.set(node, null);
     node.style.backgroundColor = 'transparent';
     node.style.backgroundImage = 'none';
     node.style.borderWidth = '0';
@@ -461,15 +465,3 @@ export function applyImageEffect(node, imageRef, options = {}) {
     drawOverGradient(node, picture.urlCss, picture.sizeCss, 'center');
     node.style.isolation = '';
 }
-
-/**
- * Retint a button's effect layer in place. Only a mask or a blend fills with
- * the tint; a layer that only fades the picture is left alone.
- */
-export function updateImageTint(node, tintColor) {
-    const layer = node.querySelector(':scope > .panel-button-image-layer');
-    if (layer && fillsWithTint(layer)) layer.style.backgroundColor = tintColor;
-}
-
-const fillsWithTint = (layer) => Boolean(
-    layer.style.maskImage || layer.style.webkitMaskImage || layer.style.backgroundBlendMode);

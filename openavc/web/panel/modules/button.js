@@ -106,14 +106,19 @@ export function redrawPicture(node, elementDef, stateImage, tint) {
     drawPicture(node, elementDef, image, tint);
 }
 
+/** A button's own words, as [text, the field an edit of them writes]: its label, or none. */
+export function ownWords(elementDef) {
+    return [elementDef.label || '', ['label']];
+}
+
 /**
  * The words a button's look draws, as [text, the field an edit of them
- * writes]: what the look's form names, else the button's own label. Null
- * leaves the words as they are.
+ * writes]: what the look's form names, else the control's own (`own`), so a
+ * state that names none never keeps the last state's.
  */
-export function lookWords(elementDef, binding, look, style) {
+export function lookWords(elementDef, binding, look, style, own = ownWords(elementDef)) {
     const named = binding.states ? stateWords(look) : twoStateWords(binding, look, style);
-    return named || (elementDef.label ? [elementDef.label, ['label']] : null);
+    return named || own;
 }
 
 /** A state's own words, when it names any: a null label names none. */
