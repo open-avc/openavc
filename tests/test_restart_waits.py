@@ -94,7 +94,8 @@ class TestTheTable:
                 "network.trusted_proxies", "tls.enabled"} <= set(listed)
         # Applied as soon as they are saved, or by the kiosk as the computer
         # starts: a server restart is owed for none of them.
-        assert not {"logging.level", "tls.cloud_cert", "kiosk.target_url"} & set(listed)
+        assert not {"logging.level", "tls.cloud_cert", "kiosk.target_url",
+                    "updates.check_enabled"} & set(listed)
 
 
 class TestWhatIsWaiting:

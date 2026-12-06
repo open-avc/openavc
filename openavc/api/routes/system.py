@@ -885,6 +885,21 @@ async def update_system_config(request: Request) -> dict[str, Any]:
         from openavc.utils.logger import set_file_logging
         set_file_logging()
 
+    # Whether the automatic update checks run, and how often, apply now: the
+    # checks start again on what was just saved.
+    if isinstance(body.get("updates"), dict) and any(
+        k in body["updates"] for k in ("check_enabled", "auto_check_interval_hours")
+    ):
+        manager = getattr(_get_engine(), "update_manager", None)
+        if manager is not None:
+            try:
+                await manager.checks_changed()
+            except Exception:  # noqa: BLE001 — the setting is saved; the next start applies it
+                from openavc.utils.logger import get_logger
+                get_logger(__name__).warning(
+                    "Applying the update check settings failed", exc_info=True
+                )
+
     # Mirror the effective update channel into state so the Updates view shows
     # the new channel after a Settings change instead of a stale value until
     # restart (system.update_channel is otherwise only written at boot).

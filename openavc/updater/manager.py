@@ -1236,6 +1236,20 @@ class UpdateManager:
         self._say(RUNNING)
         log.info("Automatic update check every %d hour(s)", interval_hours)
 
+    async def checks_changed(self) -> None:
+        """Whether the automatic checks run, or how often, was saved: stop
+        them and start them again on what is saved now, so switching them off
+        stops them at once and a new interval holds from now. The maintenance
+        window is a separate loop, and stays as it is."""
+        task, self._auto_check_task = self._auto_check_task, None
+        if task and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        await self.start_auto_check()
+
     async def stop_auto_check(self) -> None:
         """Stop periodic background update checks and maintenance window task."""
         if self._auto_check_task and not self._auto_check_task.done():

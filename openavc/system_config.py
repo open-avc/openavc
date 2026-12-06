@@ -436,10 +436,10 @@ APPLIES: dict[tuple[str, str], str] = {
     ("logging", "file_enabled"): LIVE,
     ("logging", "max_size_mb"): LIVE,
     ("logging", "max_files"): LIVE,
-    # The automatic checks read these once, as they start.
-    ("updates", "check_enabled"): RESTART,
-    ("updates", "auto_check_interval_hours"): RESTART,
-    # Read at each check.
+    # A save starts the automatic checks again on what was saved; the
+    # channel and notify_only are read at each check.
+    ("updates", "check_enabled"): LIVE,
+    ("updates", "auto_check_interval_hours"): LIVE,
     ("updates", "channel"): LIVE,
     ("updates", "notify_only"): LIVE,
     # The pairing a start reads (cloud/config.py); pairing and unpairing
