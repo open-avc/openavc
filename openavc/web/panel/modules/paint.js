@@ -418,11 +418,13 @@ function pictureLayer(layer, { urlCss, sizeCss }, blendMode, tintColor) {
  * Draw a button's picture on an effect layer: under the text and icons
  * (z-index -1 inside the isolated node), over the node's own background, which
  * goes back to its gradient (or none). The tint is on the layer, not the node,
- * so a frameless button still tints.
+ * so a frameless button still tints. The node is made the layer's positioning
+ * context only when nothing has placed it already: a placed button is one,
+ * and a look redraws its picture on every state.
  */
 function drawOnEffectLayer(node, picture, { effect, blend, opacity, tintColor }) {
     node.style.backgroundImage = gradientOf.get(node) || 'none';
-    node.style.position = 'relative';
+    if (!node.style.position) node.style.position = 'relative';
     node.style.isolation = 'isolate';
     const layer = document.createElement('div');
     layer.className = 'panel-button-image-layer';

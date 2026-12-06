@@ -235,3 +235,65 @@ def test_a_state_with_no_icon_takes_the_last_states_icon_away(panel_page) -> Non
         assert seen[1]["off"] == plain["off"], (
             f"{position}: the words sit {seen[1]['off']}px from the middle, not {plain['off']}px"
         )
+
+
+# Buttons placed where the page puts them, each with a picture drawn on a
+# layer of its own (a mask, a blend, a fade), a look and a toggle; where each
+# sits before its first state and after two, relative to the stage.
+PLACE_PROBE_JS = r"""
+(defs) => {
+  const app = window.__openavcPanel;
+  app.editMode = false;
+  app.theme.elementDefaults = {};
+  const stage = document.getElementById('stage');
+  stage.querySelectorAll('[data-placed]').forEach((n) => n.remove());
+  app.bindings = [];
+  app.elementMap = {};
+  app.state = {};
+  const nodes = defs.map((extra, i) => {
+    const node = app.renderElement(Object.assign({ id: 'placed' + i, type: 'button' }, extra));
+    node.classList.add('panel-element');
+    node.dataset.placed = '1';
+    node.style.position = 'absolute';
+    node.style.left = (40 + 220 * i) + 'px'; node.style.top = (30 + 60 * i) + 'px';
+    node.style.width = '200px'; node.style.height = '100px';
+    stage.appendChild(node);
+    return node;
+  });
+  const origin = stage.getBoundingClientRect();
+  const where = () => nodes.map((n) => {
+    const r = n.getBoundingClientRect();
+    return [Math.round(r.left - origin.left), Math.round(r.top - origin.top)];
+  });
+  const seen = [where()];
+  for (const v of ['a', 'b']) {
+    app.state['__KEY__'] = v;
+    app.evaluateAllBindings(['__KEY__']);
+    seen.push(where());
+  }
+  return seen;
+}
+""".replace("__KEY__", KEY)
+
+
+def test_a_button_whose_picture_is_on_a_layer_stays_where_it_was_placed(panel_page) -> None:
+    """A masked, blended or faded picture is drawn on a layer inside the
+    button, and the button is made the layer's positioning context. A placed
+    button is one already: its look and its toggle redraw the picture on every
+    state, and none of them may take the button out of its place."""
+    picture = {"button_image": "/p.png", "display_mode": "image_text"}
+    look = {"bindings": {"show": {"look": {"key": KEY, "states": {"a": {"bg_color": "#ff0000"}, "b": {}}}}}}
+    toggle = {"bindings": {"do": {"press": [{
+        "action": "state.set", "key": KEY, "value": "a", "mode": "toggle", "toggle_key": KEY, "toggle_value": "a",
+    }]}}}
+    defs = [
+        {"label": "Mask", "image_blend_mode": "mask", **picture, **look},
+        {"label": "Blend", "image_blend_mode": "multiply", **picture, **look},
+        {"label": "Fade", "image_opacity": 0.5, **picture, **look},
+        {"label": "Toggle", "image_blend_mode": "mask", **picture, **toggle},
+    ]
+    placed = [[40 + 220 * i, 30 + 60 * i] for i in range(len(defs))]
+    seen = panel_page.evaluate(PLACE_PROBE_JS, defs)
+    for step, where in enumerate(seen):
+        assert where == placed, f"after {step} state(s) the buttons sat at {where}, placed at {placed}"
+
