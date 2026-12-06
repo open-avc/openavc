@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ import pytest
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
+from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.liveness import ProbeTiming
 from openavc.transport.http_client import HTTPClientTransport
 from openavc.transport.snmp import SNMPTransport
@@ -175,6 +177,63 @@ def test_a_request_waits_out_its_transports_deadline():
     assert HTTPClientTransport("http://192.0.2.5", timeout=7).request_deadline() == 7.0
     assert SNMPTransport("192.0.2.5", timeout=2.0, retries=1).request_deadline() == 4.0
     assert SNMPTransport("192.0.2.5", timeout=1.5, retries=0).request_deadline() == 1.5
+
+
+WEB_DRIVER = {
+    "id": "acme_web_yaml",
+    "name": "Acme Web",
+    "manufacturer": "Acme",
+    "category": "utility",
+    "transport": "http",
+    "default_config": {"port": 80},
+    "state_variables": {"power": {"type": "boolean"}},
+    "commands": {"status": {"label": "Status", "method": "GET", "path": "/api/status"}},
+    "polling": {"queries": ["status"]},
+    "responses": [],
+}
+
+
+async def _answer_ok(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Answer any request 200, then close."""
+    await reader.readuntil(b"\r\n\r\n")
+    writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    await writer.drain()
+    writer.close()
+
+
+async def _until(check, timeout: float) -> None:
+    async with asyncio.timeout(timeout):
+        while not check():
+            await asyncio.sleep(0.02)
+
+
+async def test_an_http_driver_whose_device_went_away_drops_within_its_notice():
+    """The runtime and the answer agree: a YAML HTTP driver on its real
+    transport says its failed polls notice, and when the device stops
+    answering its polls fail and drop it within the time it said."""
+    server = await asyncio.start_server(_answer_ok, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    state, events = StateStore(), EventBus()
+    state.set_event_bus(events)
+    config = {
+        "host": "127.0.0.1", "port": port, "poll_interval": 0.2,
+        "max_missed_polls": 3, "timeout": 1,
+    }
+    drv = create_configurable_driver_class(WEB_DRIVER)("acme1", config, state, events)
+    await drv.connect()
+    try:
+        await _until(lambda: drv.running_poll_interval() > 0, timeout=5)
+        notice = drv.drop_notice()
+        assert (notice.probe, notice.silence_polls, notice.failed_polls) == (None, 0, 3)
+        assert notice.within == 3.6
+        server.close()
+        await server.wait_closed()
+        gone = time.monotonic()
+        await _until(lambda: not drv.connected, timeout=notice.within + 2)
+        assert time.monotonic() - gone <= notice.within
+    finally:
+        server.close()
+        await drv.disconnect()
 
 
 async def test_with_no_interval_given_it_asks_the_running_poll_loop():
