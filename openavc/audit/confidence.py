@@ -228,12 +228,21 @@ def _tried_every_reason(section: dict[str, Any]) -> dict[str, Any] | None:
     does not need them. Nothing to say when no command was tried (the
     commands reason says so) or the record keeps no command list."""
     commands = section.get("commands") or {}
-    catalog = [entry for entry in commands.get("catalog") or [] if isinstance(entry, dict)]
-    sent = {trial.get("command") for trial in commands.get("trials") or []}
+    catalog, sent = _command_list(commands), _sent_names(commands)
     if not catalog or not sent:
         return None
     left = [entry for entry in catalog if entry.get("name") not in sent]
     return _coverage_reason(len(catalog) - len(left), len(catalog), left)
+
+
+def _command_list(commands: dict[str, Any]) -> list[dict[str, Any]]:
+    """The driver's commands as the record lists them."""
+    return [entry for entry in commands.get("catalog") or [] if isinstance(entry, dict)]
+
+
+def _sent_names(commands: dict[str, Any]) -> set[Any]:
+    """The name of each command sent, however many times."""
+    return {trial.get("command") for trial in commands.get("trials") or []}
 
 
 def _coverage_reason(tried: int, total: int, left: list[dict[str, Any]]) -> dict[str, Any]:
