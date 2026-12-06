@@ -1075,7 +1075,8 @@ class ISCManager:
         default to ``scheme="http"`` when the field is missing — so
         ISC_PROTOCOL_VERSION stays "1".
         """
-        from openavc import config
+        from openavc import listen
+
         body: dict[str, Any] = {
             "instance_id": self.instance_id,
             "name": self.instance_name,
@@ -1083,9 +1084,10 @@ class ISCManager:
             "version": _platform_version,
             "protocol": ISC_PROTOCOL_VERSION,
         }
-        if config.TLS_ENABLED:
+        serving = listen.running()
+        if serving.tls_enabled:
             body["scheme"] = "https"
-            body["tls_port"] = config.TLS_PORT
+            body["tls_port"] = serving.tls_port
         payload = json.dumps(body).encode()
         return DISCOVERY_MAGIC + payload
 

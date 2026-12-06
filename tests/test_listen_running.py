@@ -193,3 +193,43 @@ def test_a_plan_without_network_announces_nothing(monkeypatch):
     assert Engine.__new__(Engine)._mdns_wanted() is False
     listen.set_current(plan_for("any"))
     assert Engine.__new__(Engine)._mdns_wanted() is True
+
+
+def test_a_device_callback_asks_it(served):
+    from openavc.transport import http_listener
+
+    assert http_listener.callback_url("127.0.0.1", "/push/x").startswith("https://127.0.0.1:8553/")
+
+
+def test_the_push_listener_asks_it(served):
+    from openavc.listen_sockets import PushListeners
+
+    assert PushListeners()._port() == (8553, True)
+
+
+def test_the_ports_a_plugin_may_not_take_ask_it(served):
+    from openavc.core import plugin_ports
+
+    held = plugin_ports._serving_web_ports()
+
+    assert (8181, "tcp") in held and (8553, "tcp") in held
+
+
+def test_an_isc_beacon_asks_it(served):
+    import json
+
+    from openavc.core.isc import DISCOVERY_MAGIC, ISCManager
+
+    mesh = ISCManager.__new__(ISCManager)
+    mesh.instance_id, mesh.instance_name, mesh.http_port = "id", "Hall", 8181
+    body = json.loads(mesh._build_beacon()[len(DISCOVERY_MAGIC):])
+
+    assert (body["scheme"], body["tls_port"]) == ("https", 8553)
+
+
+def test_settings_listen_block_asks_it(served):
+    from openavc.api.routes.system import _listen_block
+
+    block = _listen_block(get_system_config())
+
+    assert (block["http_port"], block["https_port"]) == (8181, 8553)

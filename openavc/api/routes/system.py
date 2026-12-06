@@ -340,13 +340,11 @@ def _listen_block(cfg: Any) -> dict[str, Any]:
     answer for its two settings), and the safety net. Also the ports this
     process listens on, which a saved change does not move until the
     restart: the Settings page compares its own address with them to know
-    whether it reaches this server directly or through a proxy."""
-    from openavc import config, listen, listen_safety_net
+    whether it reaches this server directly or through a proxy
+    (``listen.running``)."""
+    from openavc import listen, listen_safety_net
 
-    plan = listen.current()
-    running = plan.to_dict()
-    running["http_port"] = config.HTTP_PORT
-    running["https_port"] = config.TLS_PORT if config.TLS_ENABLED else None
+    running = listen.running().to_dict()
     waiting = cfg.waiting_for_restart()
     running["restart_needed"] = any(
         f"network.{key}" in waiting for key in (listen.MODE_KEY, listen.ADAPTER_KEY)

@@ -175,15 +175,16 @@ def web_ports(
 
 
 def _serving_web_ports() -> dict[PortKey, Holder]:
-    """:func:`web_ports` for the listeners this process serves on: the
-    settings it started with (``openavc.config``), since a changed port
-    takes effect at a restart, which starts every plugin again."""
-    from openavc import config
+    """:func:`web_ports` for the listeners this process serves on
+    (``listen.running``), since a changed port takes effect at a restart,
+    which starts every plugin again."""
+    from openavc import listen
 
+    serving = listen.running()
     return web_ports(
-        http_port=config.HTTP_PORT,
-        https_port=config.TLS_PORT if config.TLS_ENABLED else None,
-        short_urls=config.PORT80_REDIRECT,
+        http_port=serving.http_port,
+        https_port=serving.https_port,
+        short_urls=serving.port80_redirect,
     )
 
 

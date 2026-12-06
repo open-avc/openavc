@@ -247,12 +247,9 @@ def callback_url(device_host: str, path: str) -> str:
     yields an https URL — most devices then need their certificate checks
     relaxed, which the driver's help text must call out.
     """
-    from openavc import config
+    from openavc import listen
 
-    if config.TLS_ENABLED and not config.TLS_REDIRECT_HTTP:
-        scheme, port = "https", config.TLS_PORT
-    else:
-        scheme, port = "http", config.HTTP_PORT
+    scheme, port = listen.running().plain_endpoint()
     return f"{scheme}://{_local_ip_for(device_host)}:{port}{path}"
 
 

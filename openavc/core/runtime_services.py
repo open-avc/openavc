@@ -253,7 +253,7 @@ class RuntimeServicesMixin:
                 auth_key=saved_isc_key(self.project, self.device_logins),
                 instance_id=instance_id,
                 instance_name=instance_name,
-                http_port=config.HTTP_PORT,
+                http_port=listen.running().http_port,
                 manual_peers=self.project.isc.peers,
                 allowed_remote_commands=self.project.isc.allowed_remote_commands,
                 tell=self.service_records["isc"].mark,

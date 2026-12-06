@@ -321,11 +321,14 @@ class PushListeners:
         self.__init__()
 
     def _port(self) -> tuple[int, bool]:
-        from openavc import config
+        """The port a device posts to, and whether it speaks TLS: HTTPS's
+        only while HTTPS is served alone (``listen.running``)."""
+        from openavc import listen
 
-        if config.TLS_ENABLED and not config.TLS_REDIRECT_HTTP:
-            return config.TLS_PORT, True
-        return self._http_port or config.HTTP_PORT, False
+        serving = listen.running()
+        if serving.https_only:
+            return serving.tls_port, True
+        return self._http_port or serving.http_port, False
 
     def serves(self, host: str) -> bool:
         """Whether a device posting to ``host`` reaches the push registry."""

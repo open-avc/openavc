@@ -148,7 +148,6 @@ def test_a_start_records_the_address_and_keeps_the_last_error(data_dir, monkeypa
     serving. A failed start's reason stays until a start finishes
     (tests/test_startup_sequence.py), through every bind before then."""
     from openavc import listen, listen_sockets
-    from openavc import listen
     from tests.listen_helpers import ETHERNET, plan_for
 
     monkeypatch.setattr(config, "HTTP_PORT", 8090)
