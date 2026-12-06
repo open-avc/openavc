@@ -1,6 +1,13 @@
 """What one driver run's results support: the suggested catalog confidence
 for the model, and the catalog's Driver test report filled in from them.
 
+The levels are the catalog's own (``drivers/spec.CONFIDENCE_LEVELS``), and
+``full`` means here what the driver library's contributing guide says it
+means: every command and status value the driver has worked on the device. A
+command that asks before it is sent (one that erases or resets, restarts the
+device, or takes or hands back a file) may be left untried; the reasons name
+each one that was.
+
 Both read a driver section of the record as ``report.json`` holds it, after
 redaction, so neither can carry a secret. ``build_report`` sets
 ``suggested_confidence`` on each section first; the test report then reads
@@ -19,6 +26,16 @@ from __future__ import annotations
 import re
 from typing import Any
 from urllib.parse import quote
+
+from openavc.drivers.spec import CONFIDENCE_LEVELS
+
+# The catalog's confidence levels, strongest first. An audit suggests one of
+# the first two; untested is what the catalog says of a model nobody has run.
+FULL, PARTIAL, UNTESTED = CONFIDENCE_LEVELS
+
+#: The catalog's words for each level, as Browse Drivers shows them
+#: (``components/shared/confidenceLevels.ts`` holds the Programmer's copy).
+LEVEL_WORDS = {FULL: "Full support", PARTIAL: "Partial support", UNTESTED: "Untested"}
 
 # The catalog's issue form for a driver test report, and the most a link may
 # carry (GitHub answers "URI Too Long" well before a browser gives up).
@@ -61,8 +78,9 @@ def suggested_confidence(section: dict[str, Any]) -> dict[str, Any]:
     """A suggestion for the catalog's per-model confidence, with every
     condition it rests on: ``level`` ``full`` (connected, every status value
     reported, nothing the driver could not handle, every command tried
-    confirmed, every setting written read back and put back), ``partial``
-    (connected and at least one command confirmed) or null; ``reasons``, each
+    confirmed, every command the driver has tried but the ones that ask first,
+    every setting written read back and put back), ``partial`` (connected and
+    at least one command confirmed) or null; ``reasons``, each
     ``{"held", "text"}``. A command is confirmed when the person said the
     device did it, every value it declares it sets read back, or, a status
     query, the value it asks for came back (:func:`_command_confirmed`)."""
@@ -81,6 +99,7 @@ def suggested_confidence(section: dict[str, Any]) -> dict[str, Any]:
             _values_reason(last, device_was_silent(traffic)),
             _handled_reason(attempts),
             commands,
+            _tried_every_reason(section),
             _settings_reason(section),
         )
         if reason is not None
@@ -92,8 +111,8 @@ def _level(reasons: list[dict[str, Any]], any_confirmed: bool) -> str | None:
     """``full`` when every reason held, else ``partial`` when a command was
     confirmed, else none."""
     if all(reason["held"] for reason in reasons):
-        return "full"
-    return "partial" if any_confirmed else None
+        return FULL
+    return PARTIAL if any_confirmed else None
 
 
 def _reason(held: bool, text: str) -> dict[str, Any]:
@@ -179,10 +198,13 @@ def _handled_reason(attempts: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _commands_reason(section: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """Whether every command tried was confirmed, and whether any was."""
+    """Whether every command tried was confirmed, and whether any was. A
+    driver with no commands has nothing to try."""
     tried, silent_about = _tally(section)
     confirmed = [name for name, yes in tried.items() if yes]
     unconfirmed = [name for name, yes in tried.items() if not yes]
+    if not tried and (section.get("commands") or {}).get("catalog") == []:
+        return _reason(True, "The driver has no commands."), False
     if not tried:
         return _reason(False, "No command was tried."), False
     if not unconfirmed:
@@ -193,6 +215,55 @@ def _commands_reason(section: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         + _only_a_yes([name for name in unconfirmed if name in silent_about])
     )
     return _reason(False, text), bool(confirmed)
+
+
+def _tried_every_reason(section: dict[str, Any]) -> dict[str, Any] | None:
+    """Whether every command the driver has was tried, each that asks before
+    it is sent (:func:`_asks_first`) aside: those are named, and full support
+    does not need them. Nothing to say when no command was tried (the
+    commands reason says so) or the record keeps no command list."""
+    commands = section.get("commands") or {}
+    catalog = [entry for entry in commands.get("catalog") or [] if isinstance(entry, dict)]
+    sent = {trial.get("command") for trial in commands.get("trials") or []}
+    if not catalog or not sent:
+        return None
+    left = [entry for entry in catalog if entry.get("name") not in sent]
+    not_tried = [_label(entry) for entry in left if not _asks_first(entry)]
+    asked = [_label(entry) for entry in left if _asks_first(entry)]
+    tried = len(catalog) - len(left)
+    if not_tried:
+        return _reason(False, (
+            f"{tried} of {len(catalog)} commands were tried. Not tried: {_some(not_tried)}."
+            + (f" {_ask_first_words(asked)}, so full support does not need "
+               f"{'it' if len(asked) == 1 else 'them'}." if asked else "")
+        ))
+    if not asked:
+        return _reason(True, f"Every command was tried ({len(catalog)}).")
+    return _reason(True, (
+        f"Every command was tried but {_in_words(asked)}, which "
+        f"{_ask_first_words(asked, named=False)} ({tried} of {len(catalog)})."
+    ))
+
+
+def _asks_first(entry: dict[str, Any]) -> bool:
+    """The command asks before it is sent: a confirmation (one that erases or
+    resets), a restart, or a file to give or take."""
+    return bool(
+        entry.get("confirm") or entry.get("restarts_device_for")
+        or entry.get("takes_file") or entry.get("returns_file")
+    )
+
+
+def _ask_first_words(labels: list[str], *, named: bool = True) -> str:
+    """``X and Y ask before they are sent``; without ``named``, from the verb."""
+    one = len(labels) == 1
+    words = f"{'asks' if one else 'ask'} before {'it is' if one else 'they are'} sent"
+    return f"{_in_words(labels)} {words}" if named else words
+
+
+def _label(entry: dict[str, Any]) -> str:
+    """A command list entry's label, else its name."""
+    return str(entry.get("label") or entry.get("name"))
 
 
 def _tally(section: dict[str, Any]) -> tuple[dict[str, bool], set[str]]:

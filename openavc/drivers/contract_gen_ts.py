@@ -629,7 +629,8 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "The catalog's driver categories (the Builder's labeled list in "
      "driverCategories.ts must cover exactly these)."),
     ("CONFIDENCE_LEVELS", _LIST, lambda: spec.CONFIDENCE_LEVELS,
-     "compatible_models confidence levels."),
+     "compatible_models confidence levels, strongest first (confidenceLevels.ts "
+     "words and ranks them)."),
     ("VALUE_TYPES", _LIST, lambda: spec.VALUE_TYPES,
      "Value types for state variables, child state variables, and device settings."),
     ("MAPPING_TYPES", _LIST, lambda: spec.MAPPING_TYPES,

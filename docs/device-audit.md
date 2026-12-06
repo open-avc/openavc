@@ -88,7 +88,13 @@ the one before.
    notices when the device goes away and how the driver reconnects when it comes back. The step
    says when to turn the device off or unplug it, and when to put it back. Each takes a few
    minutes.
-8. **Report.** A summary of what the audit found and what it could not see. Fill in **About
+8. **Report.** A summary of what the audit found and what it could not see, with the
+   confidence it suggests for this model in the driver catalog. **Full support** needs every
+   command the driver has tried and confirmed, every status value reported, and every device
+   setting written read back and put back. A command that asks before it is sent (one that
+   erases or resets, restarts the device, or takes or hands back a file) can be left out; the
+   report names it. **Partial support** needs at least one command confirmed. Under each
+   suggestion is what it rests on, and what kept it from Full support. Fill in **About
    you** if you want to (every field is optional), then **Send to OpenAVC** or **Download
    report**. **Test another driver** goes back to **Which driver?** and keeps these results.
    **Finish** ends the audit and reconnects any project device it paused.

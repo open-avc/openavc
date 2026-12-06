@@ -17,18 +17,30 @@ import pytest
 
 from openavc.audit.confidence import TEST_REPORT_URL_MAX, driver_test_report, suggested_confidence
 from openavc.audit.limits import driver_limits
+from openavc.drivers.spec import CONFIDENCE_LEVELS
+
+
+def _catalog(*names, **asks):
+    """The driver's command list: each name, labelled in title case; ``asks``
+    gives a name what it asks before it is sent (``confirm``,
+    ``restarts_device_for``, ``takes_file`` or ``returns_file``)."""
+    return [
+        {"name": name, "label": name.replace("_", " ").title(), **asks.get(name, {})}
+        for name in names
+    ]
 
 
 def _section(**over):
-    """A connected run: every value reported, nothing mishandled, two commands
-    (one answered Yes, one confirmed by its sets), one setting round-tripped."""
+    """A connected run: every value reported, nothing mishandled, the driver's
+    two commands tried (one answered Yes, one confirmed by its sets), one
+    setting round-tripped."""
     section = {
         "driver": {"id": "acme_widget", "name": "Acme Widget", "version": "1.2.0",
                    "source": "catalog", "files": [{"name": "acme_widget.avcdriver"}]},
         "entered": {"manufacturer": "Acme", "model": "W-100", "firmware": "2.1"},
         "connection": {"transport": "tcp", "config": {"host": "10.0.0.50", "port": 4999}},
         "attempts": [_attempt()],
-        "commands": {"trials": [
+        "commands": {"catalog": _catalog("power_on", "set_volume"), "trials": [
             {"label": "Power On", "command": "power_on", "answer": {"answer": "yes"},
              "summary": "Power went from off to on."},
             {"label": "Set Volume", "command": "set_volume", "answer": None,
@@ -80,6 +92,10 @@ COUNTS_AS = (
     "read back, or, for a status query, its value came back."
 )
 GOOD_START = [CONNECTED, ANSWERED, EVERY_VALUE, HANDLED]
+# The base run's commands: both tried, both confirmed.
+BOTH_COMMANDS = [(True, "Every command tried was confirmed (2)."),
+                 (True, "Every command was tried (2).")]
+POWER_ON_YES = {"label": "Power On", "command": "power_on", "answer": {"answer": "yes"}}
 
 
 def _not_captured_many_missing():
@@ -98,40 +114,39 @@ CONFIDENCE_CASES = {
         _attempts({"connected_at": None}, {}),
         None, [(False, "Did not connect.")],
     ),
-    "full": (_section(), "full", [*GOOD_START, (True, "Every command tried was confirmed (2)."),
-                                  SETTING_BACK]),
+    "full": (_section(), "full", [*GOOD_START, *BOTH_COMMANDS, SETTING_BACK]),
     "traffic not captured, more than five values missing, last_error unlabelled": (
         _not_captured_many_missing(),
         "partial",
         [CONNECTED, (False, "1 of 9 status values were reported. Never reported: Value 0, "
                             "Value 1, Value 2, Value 3, Value 4 and more (last_error aside: the "
                             "driver writes it only when something goes wrong)."),
-         HANDLED, (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         HANDLED, *BOTH_COMMANDS, SETTING_BACK],
     ),
     "two values missing, no last_error": (
         _attempts(_attempt(status_table=_variables(2))),
         "partial",
         [CONNECTED, ANSWERED,
          (False, "1 of 3 status values were reported. Never reported: Value 0, Value 1."),
-         HANDLED, (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         HANDLED, *BOTH_COMMANDS, SETTING_BACK],
     ),
     "last_error reported": (
         _attempts(_attempt(status_table=_variables(0, last_error_reported=True))),
         "full",
         [CONNECTED, ANSWERED, (True, "Every status value was reported (2 of 2)."), HANDLED,
-         (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         *BOTH_COMMANDS, SETTING_BACK],
     ),
     "the device sent nothing back": (
         _attempts(_attempt(traffic={"sent": 7, "received": 0, "not_captured": False})),
         "partial",
         [CONNECTED, (False, "The device sent nothing back to 7 messages."), SILENT_VALUES,
-         HANDLED, (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         HANDLED, *BOTH_COMMANDS, SETTING_BACK],
     ),
     "silent with no status table and no sent count": (
         _attempts(_attempt(traffic={"received": 0}, status_table=None)),
         "partial",
         [CONNECTED, (False, "The device sent nothing back to 0 messages."), SILENT_VALUES,
-         HANDLED, (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         HANDLED, *BOTH_COMMANDS, SETTING_BACK],
     ),
     "problems counted across every attempt, the last connected one read": (
         _attempts(
@@ -144,7 +159,7 @@ CONFIDENCE_CASES = {
         [CONNECTED, ANSWERED, EVERY_VALUE,
          (False, "The driver could not handle something 3 times (a reply that matched none "
                  "of its rules, a status value it does not list)."),
-         (True, "Every command tried was confirmed (2)."), SETTING_BACK],
+         *BOTH_COMMANDS, SETTING_BACK],
     ),
     "an error then a Yes for one command; the name falls back to the command": (
         _section(commands=_trials(
@@ -253,6 +268,70 @@ CONFIDENCE_CASES = {
         [*GOOD_START, (False, "No command was tried."),
          (False, "2 of 3 settings written were not both read back and put back.")],
     ),
+    "one command tried of the driver's four: partial, the rest named": (
+        _section(commands={"catalog": _catalog("power_on", "power_off", "set_volume", "mute"),
+                           "trials": [POWER_ON_YES]}),
+        "partial",
+        [*GOOD_START, (True, "Every command tried was confirmed (1)."),
+         (False, "1 of 4 commands were tried. Not tried: Power Off, Set Volume, Mute."),
+         SETTING_BACK],
+    ),
+    "a command sent twice counts once; past five untried, and more": (
+        _section(commands={"catalog": _catalog("power_on", *(f"c{i}" for i in range(6))),
+                           "trials": [POWER_ON_YES, POWER_ON_YES]}),
+        "partial",
+        [*GOOD_START, (True, "Every command tried was confirmed (1)."),
+         (False, "1 of 7 commands were tried. Not tried: C0, C1, C2, C3, C4 and more."),
+         SETTING_BACK],
+    ),
+    "every command that asks before it is sent may be left untried": (
+        _section(commands={
+            "catalog": _catalog(
+                "power_on", "factory_reset", "reboot", "load_preset", "save_backup",
+                factory_reset={"confirm": "Erase every setting?"},
+                reboot={"restarts_device_for": 30},
+                load_preset={"takes_file": True},
+                save_backup={"returns_file": True},
+            ),
+            "trials": [POWER_ON_YES],
+        }),
+        "full",
+        [*GOOD_START, (True, "Every command tried was confirmed (1)."),
+         (True, "Every command was tried but Factory Reset, Reboot, Load Preset and Save "
+                "Backup, which ask before they are sent (1 of 5)."),
+         SETTING_BACK],
+    ),
+    "one that asks first, named beside the ones not tried": (
+        _section(commands={"catalog": _catalog("power_on", "mute", "reboot",
+                                               reboot={"restarts_device_for": 30}),
+                           "trials": [POWER_ON_YES]}),
+        "partial",
+        [*GOOD_START, (True, "Every command tried was confirmed (1)."),
+         (False, "1 of 3 commands were tried. Not tried: Mute. Reboot asks before it is "
+                 "sent, so full support does not need it."),
+         SETTING_BACK],
+    ),
+    "one that asks first, once tried, must be confirmed like any other": (
+        _section(commands={"catalog": _catalog("power_on", "reboot",
+                                               reboot={"confirm": "Restart it?"}),
+                           "trials": [POWER_ON_YES,
+                                      {"label": "Reboot", "command": "reboot", "error": "x"}]}),
+        "partial",
+        [*GOOD_START,
+         (False, f"1 of 2 commands tried were confirmed. Not confirmed: Reboot. {COUNTS_AS}"),
+         (True, "Every command was tried (2)."),
+         SETTING_BACK],
+    ),
+    "a driver with no commands has none to try": (
+        _section(commands={"catalog": [], "trials": []}),
+        "full",
+        [*GOOD_START, (True, "The driver has no commands."), SETTING_BACK],
+    ),
+    "a driver with commands, none tried": (
+        _section(commands={"catalog": _catalog("power_on"), "trials": []}),
+        None,
+        [*GOOD_START, (False, "No command was tried."), SETTING_BACK],
+    ),
     "one command with no sets, a can't-tell answer": (
         _section(commands=_trials({"label": "Mute", "answer": {"answer": "cant_tell"}})),
         None,
@@ -275,6 +354,14 @@ def test_the_suggested_confidence_says_every_reason_in_order(name):
         "reasons": [{"held": held, "text": text} for held, text in reasons],
     }
     assert section == before  # read, never written
+
+
+def test_every_level_suggested_is_one_the_catalog_has():
+    """The audit suggests the catalog's own levels, its two strongest, so a
+    level the contract renames or reorders cannot drift from what the
+    catalog's checks accept."""
+    suggested = {level for _, level, _ in CONFIDENCE_CASES.values() if level is not None}
+    assert suggested == set(CONFIDENCE_LEVELS[:2])
 
 
 def _report(**over):

@@ -33,7 +33,10 @@ export const BRIDGE_PORT_KINDS = ["serial", "ir", "relay"] as const;
  */
 export const DRIVER_CATEGORY_IDS = ["projector", "display", "switcher", "audio", "camera", "video", "streaming", "lighting", "power", "utility"] as const;
 
-/** compatible_models confidence levels. */
+/**
+ * compatible_models confidence levels, strongest first (confidenceLevels.ts
+ * words and ranks them).
+ */
 export const CONFIDENCE_LEVELS = ["full", "partial", "untested"] as const;
 
 /** Value types for state variables, child state variables, and device settings. */

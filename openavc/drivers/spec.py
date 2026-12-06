@@ -41,8 +41,10 @@ CATEGORIES: tuple[str, ...] = (
     "video", "streaming", "lighting", "power", "utility",
 )
 
-# compatible_models confidence levels (how sure the author is that a listed
-# model works).
+# compatible_models confidence levels: how much of the driver has been
+# confirmed on a listed model, strongest first (the catalog and the
+# Programmer rank them in this order). The driver library's contributing
+# guide says what each means; a Device Audit suggests one by it.
 CONFIDENCE_LEVELS: tuple[str, ...] = ("full", "partial", "untested")
 
 # Shared shape patterns (regex source strings). One definition so the

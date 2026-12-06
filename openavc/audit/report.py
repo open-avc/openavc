@@ -194,7 +194,8 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     have landed and the original is not confirmed back) and ``summary``.
   - ``suggested_confidence``: ``level`` (``full``, ``partial`` or null) and
     the ``reasons`` it rests on, each ``{"held", "text"}`` (the rule is
-    ``audit.confidence``).
+    ``audit.confidence``: ``full`` needs every command the driver has tried
+    and confirmed, the ones that ask before they are sent aside).
   - ``test_report``: the catalog's Driver test report form filled in from
     this run (``fields`` by the form's ids, and the ``url`` that opens it),
     or null for a driver the catalog does not carry.
@@ -268,7 +269,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from openavc.audit.confidence import device_was_silent, driver_test_report, suggested_confidence
+from openavc.audit.confidence import (
+    LEVEL_WORDS,
+    device_was_silent,
+    driver_test_report,
+    suggested_confidence,
+)
 from openavc.audit.limits import report_limits
 from openavc.audit.redaction import Redactor, session_redactor
 from openavc.audit.report_text import (
@@ -1519,10 +1525,9 @@ def _render_confidence(section: dict[str, Any]) -> list[str]:
     if not confidence:
         return []
     level = confidence.get("level")
-    words = {"full": "Full support", "partial": "Partial support"}
     parts = [
         "<h3>Suggested confidence for this model</h3>",
-        f"<p>{_e(words.get(level, level)) if level else 'Not enough to suggest one'}</p><ul>",
+        f"<p>{_e(LEVEL_WORDS.get(level, level)) if level else 'Not enough to suggest one'}</p><ul>",
     ]
     for reason in confidence.get("reasons") or []:
         css = "matched" if reason.get("held") else "not_matched"
@@ -1746,7 +1751,10 @@ The driver test (drivers)
   commands.trials holds every command sent and what its window showed; each
   summary says it in a sentence.
   suggested_confidence is the catalog confidence these results support, with
-  every condition it rests on.
+  every condition it rests on. full needs every command the driver has tried
+  and confirmed, except one that asks before it is sent (it erases or resets,
+  restarts the device, or takes or hands back a file), along with every
+  status value reported; partial needs at least one command confirmed.
 """
 
 
