@@ -369,7 +369,8 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         Discovery's job is to suggest what driver to install, so the
         catalog (un-installed drivers) must contribute rules just like
         the installed registry does. For a driver both installed and in
-        the catalog, the newer copy is read (``known_drivers.driver_copies``);
+        the catalog, the newer copy is read, unless this release does not
+        read the newer copy's discovery block (``known_drivers.driver_copies``);
         where two drivers claim the same signal, the installed driver's
         claim registers first and wins.
 
@@ -398,7 +399,8 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         """Rebuild the SignalIndex from installed registry + community catalog.
 
         One copy of each driver is read (``known_drivers.driver_copies``: the
-        newer one, an installed copy on a tie). Catalog drivers with no installed
+        newer one, an installed copy on a tie or where this release does not
+        read the newer copy's discovery block). Catalog drivers with no installed
         counterpart fill in coverage for devices not yet installed -- that's
         how discovery surfaces "Install & Add" candidates. The matcher gets
         each driver's profile for breaking ties, an identification its

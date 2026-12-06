@@ -83,6 +83,80 @@ def test_catalog_only_driver_contributes():
     assert hints[0].tcp_probe is not None
 
 
+def _running(monkeypatch, version: str) -> None:
+    """Run the discovery parser as platform ``version``."""
+    monkeypatch.setattr("openavc.discovery.hints._platform_version", lambda: version)
+
+
+def test_a_newer_catalog_copy_this_release_cannot_read_keeps_the_installed_hints(monkeypatch):
+    # The catalog's 1.2.0 gates its block on a newer platform than this one,
+    # so this release reads none of it; the installed 1.1.0's block it reads.
+    # Dropping the installed copy for it would leave the device no hints.
+    _running(monkeypatch, "0.30.0")
+    newer = _entry("1.2.0", with_probe=True)
+    newer["discovery"]["requires"] = "0.32.0"
+    engine = DiscoveryEngine()
+    engine._installed_registry = [_entry("1.1.0", with_probe=False)]
+    engine._rebuild_signal_index([newer])
+
+    hints = _acme_hints(engine)
+    assert len(hints) == 1
+    assert hints[0].oui == ["aa:bb:cc"] and hints[0].tcp_probe is None  # the installed copy's
+
+
+def test_a_newer_catalog_copy_whose_block_this_release_refuses_keeps_the_installed_hints():
+    newer = _entry("1.2.0", with_probe=True)
+    newer["discovery"]["a_key_from_a_later_release"] = True
+    engine = DiscoveryEngine()
+    engine._installed_registry = [_entry("1.1.0", with_probe=False)]
+    engine._rebuild_signal_index([newer])
+
+    hints = _acme_hints(engine)
+    assert len(hints) == 1
+    assert hints[0].tcp_probe is None  # the installed copy's
+
+
+def test_the_installed_copy_kept_names_the_device(monkeypatch):
+    # The copy kept is the one each table reads, the driver's name included.
+    _running(monkeypatch, "0.30.0")
+    newer = {**_entry("1.2.0", with_probe=True), "name": "Acme Widget Mk II"}
+    newer["discovery"]["requires"] = "0.32.0"
+    installed, catalog = driver_copies([_entry("1.1.0", with_probe=False)], [newer])
+    assert [d["name"] for d in installed] == ["Acme Widget"] and catalog == []
+
+
+def test_a_newer_catalog_copy_this_release_reads_still_supersedes(monkeypatch):
+    # The gate at or below this release: the newer copy is read, as before.
+    _running(monkeypatch, "0.32.0")
+    newer = _entry("1.2.0", with_probe=True)
+    newer["discovery"]["requires"] = "0.32.0"
+    installed, catalog = driver_copies([_entry("1.1.0", with_probe=False)], [newer])
+    assert installed == [] and [d["version"] for d in catalog] == ["1.2.0"]
+
+
+def test_a_newer_catalog_copy_with_no_block_still_supersedes():
+    # A block that declares nothing is read: the newer copy replaces the
+    # installed one, which may name a device a newer copy no longer claims.
+    newer = _entry("1.2.0", with_probe=False)
+    del newer["discovery"]
+    installed, catalog = driver_copies([_entry("1.1.0", with_probe=True)], [newer])
+    assert installed == [] and [d["version"] for d in catalog] == ["1.2.0"]
+
+
+def test_a_catalog_only_driver_is_listed_whatever_its_block(monkeypatch):
+    # With nothing installed, the catalog copy is the driver's one copy: its
+    # name, category and profile stand even when this release skips its hints.
+    _running(monkeypatch, "0.30.0")
+    gated = _entry("1.2.0", with_probe=True)
+    gated["discovery"]["requires"] = "0.32.0"
+    engine = DiscoveryEngine()
+    engine._installed_registry = []
+    engine._rebuild_signal_index([gated])
+
+    assert _acme_hints(engine) == []
+    assert engine._driver_categories == {"acme_widget": "utility"}
+
+
 def _which_copy(installed_version, catalog_version) -> str:
     """Which copy of one driver Discovery reads: "installed" or "catalog"."""
     installed = [{"id": "acme_widget", "version": installed_version}]

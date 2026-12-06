@@ -6,9 +6,11 @@ and the drivers that declare each port (``port_claims``).
 The rules worth knowing before changing anything here:
 
 * One copy of each driver is read (``driver_copies``): an installed copy,
-  unless the catalog's version is newer. A tie keeps the installed copy,
-  which may carry local corrections; a stale install never masks a newer
-  catalog's fingerprints.
+  unless the catalog's version is newer and this release reads its
+  discovery block. A tie keeps the installed copy, which may carry local
+  corrections; a stale install never masks a newer catalog's fingerprints,
+  and a newer copy whose block this release skips (``requires:``) or
+  refuses never drops the installed copy's hints for none.
 * Which version is newer is the version rule's (``utils/version_rule.py``:
   a pre-release is older than its release); an unparseable or missing
   version sorts lowest, so a real catalog version supersedes a driver that
@@ -27,6 +29,7 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
+from openavc.discovery import hints as runtime_hints
 from openavc.discovery.hints import DiscoveryHint, build_signal_index
 from openavc.discovery.port_scanner import BASELINE_PORTS
 from openavc.discovery.result import (
@@ -37,6 +40,7 @@ from openavc.discovery.result import (
     PortClaims,
 )
 from openavc.discovery.tier_matcher import DriverProfile, SignalIndex
+from openavc.drivers.discovery_block import read_discovery_block
 from openavc.utils.version_rule import read_version
 
 # The discovery engine's own log, which the IDE's log view files these lines under.
@@ -56,15 +60,40 @@ def _catalog_is_newer(catalog_version: object, installed_version: object) -> boo
 
 def _catalog_copy_is_read(entry: Any, installed_by_id: dict[str, dict[str, Any]]) -> bool:
     """Whether discovery reads a catalog entry's copy of its driver: nothing
-    installed has its id, or the catalog's version is newer than the
-    installed one's. An element that is not an object, or has no id, is not
+    installed has its id, or the catalog's copy supersedes the installed one
+    (``_supersedes``). An element that is not an object, or has no id, is not
     read."""
     if not isinstance(entry, dict) or not entry.get("id"):
         return False
     installed = installed_by_id.get(str(entry["id"]))
-    return installed is None or _catalog_is_newer(
-        entry.get("version"), installed.get("version"),
+    return installed is None or _supersedes(entry, installed)
+
+
+def _supersedes(entry: dict[str, Any], installed: dict[str, Any]) -> bool:
+    """Whether a catalog copy replaces the installed copy of its driver: its
+    version is newer, and this release reads its discovery block. A newer
+    block this release skips (a ``requires:`` above it) or refuses would
+    leave the driver no hints, so the installed copy keeps its own."""
+    if not _catalog_is_newer(entry.get("version"), installed.get("version")):
+        return False
+    if _reads_discovery_block(entry):
+        return True
+    log.info(
+        "%s: this release does not read the discovery block of the catalog's "
+        "version %s; Discovery reads the installed version %s",
+        entry["id"], entry.get("version"), installed.get("version"),
     )
+    return False
+
+
+def _reads_discovery_block(driver_info: dict[str, Any]) -> bool:
+    """Whether this release reads a driver's ``discovery:`` block, judged at
+    the release the hints are parsed at (``hints._platform_version``): its
+    ``requires:`` names no newer platform, and nothing in it is refused. A
+    driver that declares no block, or a template, reads (it simply has
+    nothing to match on)."""
+    read = read_discovery_block(driver_info, platform_version=runtime_hints._platform_version())
+    return not read.skipped and not read.errors
 
 
 def driver_copies(
@@ -80,7 +109,9 @@ def driver_copies(
     that a clean machine would identify outright shows here only as a weak
     "possible" just because an older copy happens to be installed. The
     superseded installed copy is dropped so its hints can't shadow the
-    catalog's stronger signal.
+    catalog's stronger signal. A newer catalog copy whose discovery block
+    this release does not read is not read either, so the installed copy
+    keeps its hints.
 
     The cache filters non-object entries at the fetch boundary; one here
     anyway (or one with no id) is left out, so a malformed element from any
