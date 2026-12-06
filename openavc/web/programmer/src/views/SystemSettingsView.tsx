@@ -16,15 +16,15 @@ import { useListenChoice } from "./settings/listenChoice";
 import { useRestart } from "./settings/restartFlow";
 import { RestartBanner, RestartProgress, RestartQuestion } from "./settings/RestartDialogs";
 import { useSettingsSave } from "./settings/saveFlow";
-import { useSettingsDraft } from "./settings/settingsDraft";
+import { restartOwed, useSettingsDraft } from "./settings/settingsDraft";
 import { useOpenedSection } from "./settings/openedSection";
 import { CutOffQuestion, RebootQuestion, SaveButton } from "./settings/SaveDialogs";
 import { useProjectStore } from "../store/projectStore";
 
 export function SystemSettingsView() {
-  // The config, the changes not saved yet, and whether one needs a restart.
+  // The config, and the changes not saved yet.
   const draft = useSettingsDraft();
-  const { config, dirty, update, merged, restartNeeded } = draft;
+  const { config, dirty, update, merged } = draft;
   // Read when Settings opens, in this order after the config.
   const install = useInstallFacts();
   const ssh = useSshAccess();
@@ -43,6 +43,8 @@ export function SystemSettingsView() {
   // Accept connections from: the choice on screen, the server's answer for
   // it, and where it stands against the saved and the running choice.
   const listen = useListenChoice(config, dirty.network, hold.deploymentType);
+  // A restart owed for what is saved (the server's answer) or on screen.
+  const restartNeeded = restartOwed(config, dirty, listen.changed);
   // "Restart to apply changes?" and the restart itself.
   const restart = useRestart(config);
 
@@ -50,7 +52,6 @@ export function SystemSettingsView() {
   // system settings, and what follows.
   const save = useSettingsSave({
     dirty,
-    restartNeeded,
     kioskAvailable: install.kioskAvailable,
     listen,
     restart,
@@ -87,7 +88,7 @@ export function SystemSettingsView() {
     <>
     <ViewContainer title="System Settings" actions={<SaveButton save={save} blocked={checks.blocked} />}>
       <div style={{ maxWidth: 700 }}>
-        <RestartBanner needed={restartNeeded || listen.needsRestart} unsaved={save.hasChanges} restart={restart} />
+        <RestartBanner needed={restartNeeded} unsaved={save.hasChanges} restart={restart} />
         <NoCredentialWarning auth={auth} reachesNetwork={listen.reachesNetwork} />
 
         <h3 style={sectionTitle}>Appearance</h3>

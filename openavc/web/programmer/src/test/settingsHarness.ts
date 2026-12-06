@@ -13,6 +13,14 @@ export const RUNNING_ANY = {
   restart_needed: false, safety_net: null,
 };
 
+/** The settings the invented server applies only at a restart (its
+ *  `_restart.applies_at_restart`). */
+export const RESTART_SETTINGS = [
+  "network.http_port", "network.accept_connections_from", "network.accept_connections_adapter",
+  "network.port80_redirect", "network.trust_forwarded_for", "network.trusted_proxies",
+  "tls.enabled", "tls.port", "tls.auto_generate", "tls.cert_file", "tls.key_file", "tls.redirect_http",
+];
+
 export function baseConfig(): Record<string, any> {
   return {
     network: {
@@ -31,7 +39,28 @@ export function baseConfig(): Record<string, any> {
     _environment: { deployment_type: "linux_package", overrides: {} },
     _listen: RUNNING_ANY,
     _reach_devices: { mode: "every", adapter: {}, adapter_name: "", address: "", connected: true, label: "Every connected adapter" },
+    _restart: { pending: [] as string[], applies_at_restart: RESTART_SETTINGS },
   };
+}
+
+/** What the invented server answers a save with, as the real one does: every
+ *  saved setting it applies at a restart and is not running yet. It runs what
+ *  `baseConfig` holds, so a value put back to that clears the setting. The
+ *  answer becomes the config's own, read again after the save. */
+function savedAndWaiting(patch: unknown): string[] {
+  const running = baseConfig();
+  const pending = new Set<string>(served.config._restart?.pending ?? []);
+  for (const [section, fields] of Object.entries((patch ?? {}) as Record<string, Record<string, unknown>>)) {
+    for (const [key, value] of Object.entries(fields)) {
+      const name = `${section}.${key}`;
+      if (!RESTART_SETTINGS.includes(name)) continue;
+      if (JSON.stringify(value) === JSON.stringify(running[section]?.[key])) pending.delete(name);
+      else pending.add(name);
+    }
+  }
+  const answer = RESTART_SETTINGS.filter((name) => pending.has(name));
+  served.config._restart = { ...served.config._restart, pending: answer };
+  return answer;
 }
 
 export const CERT = {
@@ -74,7 +103,9 @@ const answers = {
   getNetworkAdapters: async () => ({ adapters: served.adapters, interfaces: [] }),
   getTlsStatus: async () => (served.tls ? structuredClone(served.tls) : null),
   previewListen: async () => null,
-  updateSystemConfig: async (_patch?: unknown) => ({ status: "ok", updated_sections: [] }),
+  updateSystemConfig: async (patch?: unknown) => ({
+    status: "ok", updated_sections: [], restart_pending: savedAndWaiting(patch),
+  }),
   restartSystem: async () => ({ status: "restarting", mode: "graceful", delay_seconds: 2 }),
   rebootSystem: async () => ({ status: "rebooting" }),
   setSsh: async (enabled: boolean) => ({ success: true, enabled }),

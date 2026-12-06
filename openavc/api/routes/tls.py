@@ -393,6 +393,12 @@ async def upload_tls_cert(
         key_tmp.unlink(missing_ok=True)
         raise _api_error(500, "Could not write the certificate files.", exc) from None
 
+    # Written over the files of the last upload: a server serving those
+    # still serves the old certificate until it restarts.
+    sys_cfg = get_system_config()
+    sys_cfg.replaced_in_place("tls", "cert_file", str(cert_path))
+    sys_cfg.replaced_in_place("tls", "key_file", str(key_path))
+
     if os.name == "posix":
         try:
             os.chmod(key_path, 0o600)

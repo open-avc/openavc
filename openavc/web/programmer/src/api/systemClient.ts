@@ -383,13 +383,22 @@ export interface ListenSafetyNet {
 }
 
 export interface ListenBlock extends ListenRunning {
-  /** The saved choice differs from the running one. */
+  /** The saved choice waits for a restart: one of its two settings is in
+   *  the config's `_restart.pending`. */
   restart_needed: boolean;
   /** The ports this server is listening on now; a saved change moves them at
    *  the restart. `https_port` is null while HTTPS is off. */
   http_port?: number;
   https_port?: number | null;
   safety_net: ListenSafetyNet | null;
+}
+
+/** The restart, as the server sees it: settings named `"section.key"`. */
+export interface RestartBlock {
+  /** Saved, and not in force until the server restarts. */
+  pending: string[];
+  /** Every setting a change to which waits for a restart. */
+  applies_at_restart: string[];
 }
 
 /** Reach devices through, resolved now. */
@@ -442,6 +451,9 @@ export interface SystemConfig {
   _listen?: ListenBlock;
   /** Not a system.json section: Reach devices through, resolved now. */
   _reach_devices?: ReachDevicesBlock | null;
+  /** Not a system.json section: which settings wait for a restart, and which
+   *  saved ones the running server does not have yet. */
+  _restart?: RestartBlock;
 }
 
 export async function getSystemVersion(): Promise<{
@@ -465,7 +477,14 @@ export async function getSystemConfig(): Promise<SystemConfig> {
 
 export async function updateSystemConfig(
   data: Partial<SystemConfig>
-): Promise<{ status: string; updated_sections: string[]; safety_net?: ListenSafetyNet | null }> {
+): Promise<{
+  status: string;
+  updated_sections: string[];
+  /** Every saved setting the running server does not have yet, this save's
+   *  and any earlier one's. */
+  restart_pending: string[];
+  safety_net?: ListenSafetyNet | null;
+}> {
   return request("/system/config", {
     method: "PATCH",
     body: JSON.stringify(data),

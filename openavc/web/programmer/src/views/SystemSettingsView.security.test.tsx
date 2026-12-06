@@ -483,6 +483,21 @@ describe("The trusted certificate", () => {
     );
   });
 
+  it("asks the cloud straight away when the server still runs the HTTPS switched off since", async () => {
+    // Saved off, and not restarted since: turning it back on is what runs.
+    served.config._restart.pending = ["tls.enabled"];
+    served.tls = { enabled: false, cloud_cert: cloudCert() };
+    api.updateSystemConfig.mockImplementationOnce(async () => ({
+      status: "ok", updated_sections: ["tls"], restart_pending: [],
+    }));
+    await renderLoaded(<SystemSettingsView />);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on HTTPS & get a trusted certificate" }));
+    await waitFor(() => expect(api.enableCloudCert).toHaveBeenCalled());
+    expect(api.updateSystemConfig).toHaveBeenCalledWith({ tls: { enabled: true, cloud_cert: true } });
+    expect(screen.queryByText("Restart to apply changes?")).toBeNull();
+    expect(toast.showSuccess).toHaveBeenCalledWith("Requesting a trusted certificate...");
+  });
+
   it("asks the cloud for one when HTTPS is on, and watches until it settles", async () => {
     served.config.tls.enabled = true;
     served.tls = { enabled: true, cloud_cert: cloudCert() };

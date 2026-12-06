@@ -1,7 +1,19 @@
 import { describe, it, expect } from "vitest";
-import { afterSave, changesToSend, questionUrls, saveFailure } from "./saveFlow";
+import { afterSave, changesToSend, questionUrls, saveFailure, sentAndWaiting } from "./saveFlow";
 import { ApiError } from "../../api/errors";
 import type { SystemConfig } from "../../api/restClient";
+
+describe("sentAndWaiting", () => {
+  it("is true when a setting the save sent is one the server is not running yet", () => {
+    expect(sentAndWaiting({ network: { http_port: 9090 } }, ["network.http_port"])).toBe(true);
+  });
+
+  it("is false for a restart owed by an earlier save, or none", () => {
+    expect(sentAndWaiting({ logging: { level: "debug" } }, ["network.http_port"])).toBe(false);
+    expect(sentAndWaiting({ network: { http_port: 8080 } }, [])).toBe(false);
+    expect(sentAndWaiting({ network: { http_port: 8080 } }, undefined)).toBe(false);
+  });
+});
 
 describe("changesToSend", () => {
   it("sends every change, section by section", () => {

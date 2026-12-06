@@ -85,7 +85,8 @@ function AcceptField({ draft, listen, adapters, hold }: {
       mode={listen.mode}
       adapter={listen.adapter}
       runningName={listen.running?.adapter_name ?? ""}
-      problem={listen.needsRestart ? null : (listen.running?.problem ?? null)}
+      // The running choice's problem, unless the saved choice waits to replace it.
+      problem={listen.running?.restart_needed ? null : (listen.running?.problem ?? null)}
       preview={listen.preview}
       changed={listen.changed}
       hold={hold}

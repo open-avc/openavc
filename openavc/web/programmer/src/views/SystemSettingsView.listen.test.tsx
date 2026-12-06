@@ -66,7 +66,20 @@ function baseConfig(): Record<string, unknown> {
     _environment: { deployment_type: "linux_package", overrides: {} },
     _listen: RUNNING_ANY,
     _reach_devices: { mode: "every", adapter: {}, adapter_name: "", address: "", connected: true, label: "Every connected adapter" },
+    _restart: { pending: [] as string[], applies_at_restart: ["network.http_port", ...WHO_CAN_CONNECT] },
   };
+}
+
+const WHO_CAN_CONNECT = ["network.accept_connections_from", "network.accept_connections_adapter"];
+
+/** What the server answers a save with: a choice other than the one it runs
+ *  (any network) waits for the restart, and the config read again says so. */
+function savedAndWaiting(patch: { network?: Choice } | undefined): string[] {
+  const choice = patch?.network?.accept_connections_from;
+  if (choice === undefined) return [];
+  const pending = choice === "any" ? [] : WHO_CAN_CONNECT;
+  served.config = { ...served.config, _restart: { ...(served.config._restart as object), pending } };
+  return pending;
 }
 
 type Choice = { accept_connections_from: string; accept_connections_adapter?: { name?: string; mac?: string } };
@@ -114,7 +127,9 @@ vi.mock("../api/restClient", () => ({
   getNetworkAdapters: vi.fn(async () => ({ adapters: [], interfaces: [ETHERNET, WIFI, UNPLUGGED] })),
   getTlsStatus: vi.fn(async () => null),
   previewListen: vi.fn(async (choice: Choice) => previewFor(choice, served.cutOff, served.cloud, served.appliance)),
-  updateSystemConfig: vi.fn(async () => ({ status: "ok", updated_sections: ["network"] })),
+  updateSystemConfig: vi.fn(async (patch?: { network?: Choice }) => ({
+    status: "ok", updated_sections: ["network"], restart_pending: savedAndWaiting(patch),
+  })),
   restartSystem: vi.fn(async () => ({ status: "restarting", mode: "graceful", delay_seconds: 2 })),
   downloadCertificate: vi.fn(),
 }));
@@ -289,6 +304,7 @@ describe("Accept connections from", () => {
   });
 
   it("restarts and hands over the new address once agreed", async () => {
+    const WAITING_CHOICE = ["network.accept_connections_from", "network.accept_connections_adapter"];
     vi.mocked(api.updateSystemConfig).mockImplementation(async () => {
       // What the server holds after the save: a choice waiting for a restart.
       served.config = {
@@ -299,8 +315,12 @@ describe("Accept connections from", () => {
           accept_connections_adapter: { name: "Ethernet", mac: ETHERNET.mac },
         },
         _listen: { ...RUNNING_ANY, restart_needed: true },
+        _restart: { ...baseConfig()._restart, pending: WAITING_CHOICE },
       };
-      return { status: "ok", updated_sections: ["network"], safety_net: { previous: "Any network", choice: "Ethernet only", running: false, deadline: null } };
+      return {
+        status: "ok", updated_sections: ["network"], restart_pending: WAITING_CHOICE,
+        safety_net: { previous: "Any network", choice: "Ethernet only", running: false, deadline: null },
+      };
     });
     await renderSettings();
     await choose("Ethernet · 10.20.30.5 · 10.20.30.0/24");
@@ -494,7 +514,11 @@ describe("Why the network is not listened on", () => {
     };
     served.config = {
       ...baseConfig(),
-      _listen: { ...RUNNING_ANY, mode: "adapter", adapter: { name: "Ethernet", mac: ETHERNET.mac }, adapter_name: "Ethernet", local_only: true, problem },
+      _listen: {
+        ...RUNNING_ANY, mode: "adapter", adapter: { name: "Ethernet", mac: ETHERNET.mac }, adapter_name: "Ethernet",
+        local_only: true, problem, restart_needed: true,
+      },
+      _restart: { ...baseConfig()._restart, pending: ["network.accept_connections_from", "network.accept_connections_adapter"] },
     };
     await renderSettings();
     expect(screen.getByTestId("restart-banner")).toBeTruthy();

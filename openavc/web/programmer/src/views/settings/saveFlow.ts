@@ -13,6 +13,7 @@ import { ApiError, parseApiError } from "../../api/errors";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import { REDACTED } from "./settingsControls";
+import { settingNames } from "./settingsDraft";
 import type { ListenChoice } from "./listenChoice";
 import type { Restart } from "./restartFlow";
 
@@ -28,6 +29,16 @@ export function changesToSend(dirty: Partial<SystemConfig>): Record<string, Reco
     if (Object.keys(clean).length > 0) payload[section] = clean;
   }
   return payload;
+}
+
+/** A setting this save sent is among the ones the server says it is not
+ *  running yet, so the save is followed by asking for the restart. A restart
+ *  owed for an earlier save is left to the banner. */
+export function sentAndWaiting(
+  sent: Record<string, Record<string, unknown>>,
+  pending: string[] | undefined,
+): boolean {
+  return settingNames(sent).some((name) => (pending ?? []).includes(name));
 }
 
 /** What follows a save that went through. The kiosk's reboot question
@@ -77,8 +88,6 @@ export function questionUrls(
 export function useSettingsSave(page: {
   /** The system settings changed and not saved. */
   dirty: Partial<SystemConfig>;
-  /** A change that needs a restart was made since Settings opened. */
-  restartNeeded: boolean;
   kioskAvailable: boolean;
   listen: ListenChoice;
   restart: Restart;
@@ -86,7 +95,7 @@ export function useSettingsSave(page: {
    *  nothing left unsaved. */
   saved: (fresh: SystemConfig) => void;
 }) {
-  const { dirty, restartNeeded, kioskAvailable, listen, restart } = page;
+  const { dirty, kioskAvailable, listen, restart } = page;
   // The Panel Display and Devices settings live in the PROJECT, so the one
   // Save button saves the project too.
   const projectDirty = useProjectStore((s) => s.dirty);
@@ -122,13 +131,15 @@ export function useSettingsSave(page: {
     }
   };
 
-  /** Send the system settings, read the config again, and do what follows. */
-  const send = async (payload: Record<string, Record<string, unknown>>, needsRestart: boolean, cutOffConfirmed: boolean) => {
+  /** Send the system settings, read the config again, and do what follows:
+   *  the server's answer says whether a setting sent waits for a restart. */
+  const send = async (payload: Record<string, Record<string, unknown>>, cutOffConfirmed: boolean) => {
     setSaving(true);
     let wentThrough = false;
     try {
-      await api.updateSystemConfig(payload as Partial<SystemConfig>);
+      const answer = await api.updateSystemConfig(payload as Partial<SystemConfig>);
       wentThrough = true;
+      const needsRestart = sentAndWaiting(payload, answer.restart_pending);
       showSuccess("Settings saved" + (needsRestart ? ". Restart required for some changes to take effect." : "."));
       const fresh = await api.getSystemConfig();
       page.saved(fresh);
@@ -153,7 +164,7 @@ export function useSettingsSave(page: {
     }
     const payload = changesToSend(dirty);
     if (Object.keys(payload).length === 0) return;
-    await send(payload, restartNeeded || listen.saving, cutOffConfirmed);
+    await send(payload, cutOffConfirmed);
   };
 
   return {

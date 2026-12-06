@@ -46,6 +46,11 @@ LISTEN_KEY = "_listen"
 # address device traffic binds to now, and whether it is connected.
 REACH_KEY = "_reach_devices"
 
+# And for the restart: the saved settings not in force until the server
+# restarts, and every setting that waits for one (system_config.APPLIES), so
+# Settings can say a change it has not saved yet will need one too.
+RESTART_KEY = "_restart"
+
 @open_router.get("/startup-status")
 @endpoint_policy(EndpointPolicy(HostCategory.RUNTIME))
 async def startup_status(request: Request) -> dict[str, Any]:
@@ -308,6 +313,11 @@ async def get_system_config_endpoint() -> dict[str, Any]:
         "overrides": cfg.env_overrides(),
     }
     data[LISTEN_KEY] = _listen_block(cfg)
+    from openavc.system_config import applies_at_restart
+    data[RESTART_KEY] = {
+        "pending": cfg.waiting_for_restart(),
+        "applies_at_restart": applies_at_restart(),
+    }
     from openavc.updater.host import get_firmware_host
     if get_firmware_host():
         data[ENVIRONMENT_KEY]["configuration_owner"] = "firmware"
@@ -326,9 +336,10 @@ async def get_system_config_endpoint() -> dict[str, Any]:
 def _listen_block(cfg: Any) -> dict[str, Any]:
     """Who can connect, as running: what the listeners bound (which can
     differ from the saved choice until a restart, or when the chosen adapter
-    is missing), whether a restart is waiting, and the safety net. Also the
-    ports this process listens on, which a saved change does not move until
-    the restart: the Settings page compares its own address with them to know
+    is missing), whether a saved choice waits for a restart (the config's
+    answer for its two settings), and the safety net. Also the ports this
+    process listens on, which a saved change does not move until the
+    restart: the Settings page compares its own address with them to know
     whether it reaches this server directly or through a proxy."""
     from openavc import config, listen, listen_safety_net
 
@@ -336,9 +347,9 @@ def _listen_block(cfg: Any) -> dict[str, Any]:
     running = plan.to_dict()
     running["http_port"] = config.HTTP_PORT
     running["https_port"] = config.TLS_PORT if config.TLS_ENABLED else None
-    saved = listen.ListenChoice.from_config(cfg)
-    running["restart_needed"] = (
-        saved.mode != plan.choice.mode or saved.adapter != plan.choice.adapter
+    waiting = cfg.waiting_for_restart()
+    running["restart_needed"] = any(
+        f"network.{key}" in waiting for key in (listen.MODE_KEY, listen.ADAPTER_KEY)
     )
     running["safety_net"] = listen_safety_net.status(cfg.data_dir)
     return running
@@ -887,7 +898,14 @@ async def update_system_config(request: Request) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 — state mirror must never fail the save
             pass
 
-    result: dict[str, Any] = {"status": "updated", "updated_sections": updated_sections}
+    result: dict[str, Any] = {
+        "status": "updated",
+        "updated_sections": updated_sections,
+        # Every saved setting the running server does not have yet, this
+        # save's and any earlier one's: Settings asks for the restart when
+        # one it just sent is among them.
+        "restart_pending": cfg.waiting_for_restart(),
+    }
     if listen_choice is not None:
         result["safety_net"] = safety_net
     return result

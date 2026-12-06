@@ -120,15 +120,15 @@ describe("listenStatus", () => {
   const any = { mode: "any" as const, adapter: {} };
   const ethernet = { mode: "adapter" as const, adapter: ETHERNET };
 
-  it("is unchanged, not saving and needing no restart on the saved, running choice", () => {
-    expect(listenStatus(any, config({}, {}), undefined)).toEqual({ changed: false, saving: false, needsRestart: false });
+  it("is unchanged and not saving on the saved choice", () => {
+    expect(listenStatus(any, config({}, {}), undefined)).toEqual({ changed: false, saving: false });
   });
 
   it("is being saved once a field of a changed choice was edited", () => {
     const c = config({}, {});
-    expect(listenStatus(ethernet, c, { accept_connections_from: "adapter" })).toEqual({ changed: true, saving: true, needsRestart: true });
-    expect(listenStatus(ethernet, c, { accept_connections_adapter: ETHERNET })).toEqual({ changed: true, saving: true, needsRestart: true });
-    expect(listenStatus(ethernet, c, { http_port: 9090 })).toEqual({ changed: true, saving: false, needsRestart: true });
+    expect(listenStatus(ethernet, c, { accept_connections_from: "adapter" })).toEqual({ changed: true, saving: true });
+    expect(listenStatus(ethernet, c, { accept_connections_adapter: ETHERNET })).toEqual({ changed: true, saving: true });
+    expect(listenStatus(ethernet, c, { http_port: 9090 })).toEqual({ changed: true, saving: false });
     expect(listenStatus(ethernet, c, undefined).saving).toBe(false);
   });
 
@@ -136,19 +136,18 @@ describe("listenStatus", () => {
     expect(listenStatus(any, config({}, {}), { accept_connections_from: "any" }).saving).toBe(false);
   });
 
-  it("needs a restart against what the server runs, not what is saved", () => {
+  it("is changed against what is saved, whatever the server runs", () => {
     const savedEthernet = config({ accept_connections_from: "adapter", accept_connections_adapter: ETHERNET }, {});
-    expect(listenStatus(ethernet, savedEthernet, undefined)).toEqual({ changed: false, saving: false, needsRestart: true });
-    expect(listenStatus(any, savedEthernet, { accept_connections_from: "any" })).toEqual({ changed: true, saving: true, needsRestart: false });
+    expect(listenStatus(ethernet, savedEthernet, undefined)).toEqual({ changed: false, saving: false });
+    expect(listenStatus(any, savedEthernet, { accept_connections_from: "any" })).toEqual({ changed: true, saving: true });
   });
 
   it("compares adapters by identity", () => {
-    const runningEthernet = config({ accept_connections_from: "adapter", accept_connections_adapter: ETHERNET }, { mode: "adapter", adapter: { name: "Ethernet", mac: "50:eb:f6:d2:fc:29" } });
-    expect(listenStatus(ethernet, runningEthernet, undefined).needsRestart).toBe(false);
+    const savedByName = config({ accept_connections_from: "adapter", accept_connections_adapter: { name: "Ethernet", mac: "50:eb:f6:d2:fc:29" } }, {});
+    expect(listenStatus(ethernet, savedByName, undefined).changed).toBe(false);
   });
 
-  it("knows nothing before the config is read, and needs no restart when the server does not say what it runs", () => {
-    expect(listenStatus(any, null, { accept_connections_from: "adapter" })).toEqual({ changed: false, saving: false, needsRestart: false });
-    expect(listenStatus(ethernet, config({}, null), undefined)).toEqual({ changed: true, saving: false, needsRestart: false });
+  it("knows nothing before the config is read", () => {
+    expect(listenStatus(any, null, { accept_connections_from: "adapter" })).toEqual({ changed: false, saving: false });
   });
 });

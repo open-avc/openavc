@@ -21,7 +21,10 @@ constant form.
 The mirror is a snapshot — that is the sharp edge. Editing settings at
 runtime updates the ``SystemConfig`` singleton, not these constants, so the
 two views can disagree until restart. Code that must see a live value calls
-``get_system_config()``; nothing writes back into these constants. The cloud
+``get_system_config()``; nothing writes back into these constants. Whether a
+setting waits for a restart, and which saved ones do now, is
+``system_config.APPLIES`` and ``SystemConfig.waiting_for_restart()``, never a
+comparison with a constant here. The cloud
 pairing has no constant here: it changes while the server runs, so
 ``cloud/config.held_pairing`` reads it where it is kept each time.
 

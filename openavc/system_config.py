@@ -5,10 +5,17 @@ Implements the layered config system per Implementation Design Section 10.4:
   defaults -> system.json -> environment variables
 
 system.json is stored in the data directory and persists across application updates.
+
+THE rule for when a saved change takes effect: ``APPLIES`` says, for every
+setting, whether it applies live, at the server's next start or at the
+computer's, and ``SystemConfig`` keeps what this server started with, so
+``waiting_for_restart()`` names the saved settings it does not run yet. The
+config API reports that list, and Settings' restart banner reads it.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -391,6 +398,89 @@ REMOVED_KEYS: tuple[tuple[str, str], ...] = (
     ("isc", "discovery_enabled"),
 )
 
+# When a saved change to each setting takes effect. THE table every reader
+# asks whether a setting waits for a restart: the config API reports the
+# saved ones not in force yet (``SystemConfig.waiting_for_restart``), and
+# Settings' restart banner and its question after a save read that answer.
+LIVE = "live"        # as soon as it is saved: nothing waits for a restart
+RESTART = "restart"  # at this server's next start, which reads it once
+REBOOT = "reboot"    # at the computer's next start: the kiosk reads it as it
+                     # starts, so a server restart does not apply it either
+
+APPLIES: dict[tuple[str, str], str] = {
+    # The listeners bind these once, at start (openavc/main.py, listen.py).
+    ("network", "http_port"): RESTART,
+    ("network", "accept_connections_from"): RESTART,
+    ("network", "accept_connections_adapter"): RESTART,
+    ("network", "port80_redirect"): RESTART,
+    # A rollback's mirrors: nothing in this release reads them.
+    ("network", "bind_address"): LIVE,
+    ("network", "control_interface"): LIVE,
+    # The next connection or scan binds to it (openavc/reach_devices.py).
+    ("network", "reach_devices_through"): LIVE,
+    # utils/request_origin.py reads config.py's mirror, taken at start.
+    ("network", "trust_forwarded_for"): RESTART,
+    ("network", "trusted_proxies"): RESTART,
+    # Loaded the first time the host network is asked about, then kept.
+    ("network", "backend_module"): RESTART,
+    # Read at every sign-in and request (openavc/api/auth.py).
+    ("auth", "programmer_username"): LIVE,
+    ("auth", "programmer_password"): LIVE,
+    ("auth", "api_key"): LIVE,
+    ("auth", "allow_anonymous"): LIVE,
+    # A save reconciles the mesh and the mDNS advertiser.
+    ("isc", "enabled"): LIVE,
+    ("discovery", "advertise"): LIVE,
+    # A save sets the level and rebuilds the file handler.
+    ("logging", "level"): LIVE,
+    ("logging", "file_enabled"): LIVE,
+    ("logging", "max_size_mb"): LIVE,
+    ("logging", "max_files"): LIVE,
+    # The automatic checks read these once, as they start.
+    ("updates", "check_enabled"): RESTART,
+    ("updates", "auto_check_interval_hours"): RESTART,
+    # Read at each check.
+    ("updates", "channel"): LIVE,
+    ("updates", "notify_only"): LIVE,
+    # The pairing a start reads (cloud/config.py); pairing and unpairing
+    # never write here.
+    ("cloud", "enabled"): RESTART,
+    ("cloud", "endpoint"): RESTART,
+    ("cloud", "system_key"): RESTART,
+    ("cloud", "system_id"): RESTART,
+    ("kiosk", "enabled"): REBOOT,
+    ("kiosk", "target_url"): REBOOT,
+    ("kiosk", "cursor_visible"): REBOOT,
+    ("panels", "access"): LIVE,
+    ("panels", "upgrade_notice"): LIVE,
+    ("plugins", "part_of_system"): LIVE,
+    # Read at each reconnect attempt, and at each simulation start.
+    ("devices", "reconnect_interval_seconds"): LIVE,
+    ("simulation", "ui_port"): LIVE,
+    ("simulation", "device_port_base"): LIVE,
+    # The HTTPS listener and its certificate are built once, at start.
+    ("tls", "enabled"): RESTART,
+    ("tls", "port"): RESTART,
+    ("tls", "auto_generate"): RESTART,
+    ("tls", "cert_file"): RESTART,
+    ("tls", "key_file"): RESTART,
+    ("tls", "redirect_http"): RESTART,
+    # The listener chooses the trusted certificate per connection, so one
+    # installed or removed while it runs is served at once.
+    ("tls", "cloud_cert"): LIVE,
+}
+
+
+def applies_at_restart() -> list[str]:
+    """Every setting a saved change to which waits for a restart, as
+    ``"section.key"``, in the table's order."""
+    return [f"{s}.{k}" for (s, k), when in APPLIES.items() if when == RESTART]
+
+
+# What a setting's file was replaced with while this server runs on the old
+# one: never equal to any value, so the setting reads as waiting.
+_REPLACED = object()
+
 # Mapping: (section, key) -> (env_var, type)
 ENV_OVERRIDES: dict[tuple[str, str], tuple[str, type]] = {
     ("network", "http_port"): ("OPENAVC_PORT", int),
@@ -690,6 +780,10 @@ class SystemConfig:
         # that actually took effect: an unparseable value is ignored by load(),
         # so it holds nothing and is not reported as holding anything.
         self._env_held: dict[tuple[str, str], str] = {}
+        # (section, key) -> the value this server started with, for every
+        # setting that applies at a restart: what it runs with until the next
+        # start, whatever is saved since (``waiting_for_restart``).
+        self._in_force: dict[tuple[str, str], Any] = {}
         self._data_dir: Path = get_data_dir()
         self._log_dir: Path = get_log_dir()
         self._file_path: Path = self._data_dir / "system.json"
@@ -786,6 +880,13 @@ class SystemConfig:
             )
             self._env_held[("network", "reach_devices_through")] = CONTROL_INTERFACE_VARIABLE
 
+        # What this server starts with: the values above, environment
+        # included, read once by everything that applies them at start.
+        self._in_force = {
+            (section, key): copy.deepcopy(self._data.get(section, {}).get(key))
+            for (section, key), when in APPLIES.items()
+            if when == RESTART
+        }
         self._loaded = True
 
     def migrate_admin_password(self) -> bool:
@@ -1010,7 +1111,11 @@ class SystemConfig:
         unless an environment override holds that key. For a decision the
         server makes once and writes down (``settle_access_default``), where
         an operator's env var must keep winning at runtime and must not be
-        overwritten in the file either. Call save() afterwards."""
+        overwritten in the file either. Call save() afterwards.
+
+        The value counts as one this server started with, as if it had been
+        loaded: a start that writes the install's default (who can connect,
+        ``listen.settle_choice``) runs with it, so no restart waits on it."""
         if section not in self._file_data:
             self._file_data[section] = {}
         self._file_data[section][key] = value
@@ -1022,6 +1127,27 @@ class SystemConfig:
         if section not in self._data:
             self._data[section] = {}
         self._data[section][key] = value
+        if (section, key) in self._in_force:
+            self._in_force[(section, key)] = copy.deepcopy(value)
+
+    def waiting_for_restart(self) -> list[str]:
+        """The saved settings not in force yet, as ``"section.key"`` in
+        ``APPLIES``' order: each one that applies at a restart and has a
+        value other than the one this server started with. A setting the
+        environment holds never waits: its value cannot change here."""
+        return [
+            f"{section}.{key}"
+            for (section, key), started in self._in_force.items()
+            if self._data.get(section, {}).get(key) != started
+        ]
+
+    def replaced_in_place(self, section: str, key: str, value: Any) -> None:
+        """The file ``value`` names was replaced with new content. When this
+        server started with that file for ``section.key``, it still runs with
+        the old content, so that setting waits for a restart though its value
+        is unchanged (a new certificate uploaded over the one being served)."""
+        if self._in_force.get((section, key), _REPLACED) == value:
+            self._in_force[(section, key)] = _REPLACED
 
     def to_dict(self) -> dict[str, Any]:
         """Return the full config as a dict."""

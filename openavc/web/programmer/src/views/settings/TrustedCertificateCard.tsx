@@ -88,14 +88,20 @@ function useTrustedCertificate(page: TrustedCertificatePage) {
 
   // HTTPS is off: turn it on and record the enrollment intent in one save.
   // After the restart the cloud connection sees the intent and installs the
-  // certificate on its own.
+  // certificate on its own. A server still running HTTPS (it was switched off
+  // and not restarted since) needs no restart: the certificate is asked for
+  // now.
   const turnOnHttpsFirst = async () => {
-    await api.updateSystemConfig({
+    const answer = await api.updateSystemConfig({
       tls: { enabled: true, cloud_cert: true },
     } as unknown as Partial<SystemConfig>);
     const fresh = await api.getSystemConfig();
     setConfig(fresh);
     loadTlsStatus();
+    if (!answer.restart_pending.includes("tls.enabled")) {
+      await request();
+      return;
+    }
     showSuccess(
       "HTTPS enabled. Restart to finish; the trusted certificate installs automatically after the restart."
     );

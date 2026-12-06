@@ -1,16 +1,18 @@
 /** The Settings page's edit buffer: the config the server sent, the changes
  *  not saved yet (by section and key, so a save sends only what changed), the
- *  two merged as the screen shows them, and whether a change made since
- *  Settings opened needs a restart to take effect.
+ *  two merged as the screen shows them, and whether a restart is owed
+ *  (`restartOwed`).
  *
- *  Nothing clears that restart flag: it is still owed after the save, and
- *  only opening Settings again starts it unset. (The banner that says so
- *  hides once a restart hands the page over; the flag stays.) */
+ *  Which settings wait for a restart, and which saved ones the running
+ *  server does not have yet, are the server's answer (`_restart` on the
+ *  config), so a restart still owed is said every time Settings opens, until
+ *  it happens. */
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../../api/restClient";
 import type { SystemConfig } from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { showError } from "../../store/toastStore";
+import { LISTEN_SETTINGS } from "./listenChoice";
 
 /** Change one setting on screen, by section and key. */
 export type UpdateSetting = <S extends keyof SystemConfig>(
@@ -19,20 +21,34 @@ export type UpdateSetting = <S extends keyof SystemConfig>(
   value: SystemConfig[S][keyof SystemConfig[S]],
 ) => void;
 
-/** A changed setting takes effect only at a restart: the HTTP port, Short
- *  URLs, and every HTTPS setting (the server reads its certificate and ports
- *  only at startup). Who can connect needs one too, tracked against what the
- *  server runs (listenChoice.ts), so choosing the running choice again clears
- *  it. Reach devices through applies with no restart. */
-export function changeNeedsRestart(section: string, key: string): boolean {
-  if (section === "tls") return true;
-  return section === "network" && (key === "http_port" || key === "port80_redirect");
+/** Every setting in a partial config, as the server names them
+ *  (`"network.http_port"`). */
+export function settingNames(sections: object | null | undefined): string[] {
+  return Object.entries(sections ?? {}).flatMap(([section, fields]) =>
+    Object.keys((fields as Record<string, unknown>) ?? {}).map((key) => `${section}.${key}`));
+}
+
+/** A restart is owed: the server is not running a saved setting yet, or a
+ *  change not saved yet is to a setting the server applies only at a
+ *  restart. Who can connect is one choice, compared by adapter identity
+ *  (listenChoice.ts `listenStatus`), so choosing the saved one again is no
+ *  change; any other edit counts until it is saved. */
+export function restartOwed(
+  config: SystemConfig | null,
+  unsaved: Partial<SystemConfig>,
+  listenChanged: boolean,
+): boolean {
+  const restart = config?._restart;
+  if (!restart) return false;
+  if (restart.pending.length > 0) return true;
+  const edited = settingNames(unsaved).filter((name) => !LISTEN_SETTINGS.includes(name));
+  if (listenChanged) edited.push(...LISTEN_SETTINGS);
+  return edited.some((name) => restart.applies_at_restart.includes(name));
 }
 
 export function useSettingsDraft() {
   const [config, setConfig] = useState<SystemConfig | null>(null);
   const [dirty, setDirty] = useState<Partial<SystemConfig>>({});
-  const [restartNeeded, setRestartNeeded] = useState(false);
 
   useEffect(() => {
     api.getSystemConfig()
@@ -45,7 +61,6 @@ export function useSettingsDraft() {
       ...prev,
       [section]: { ...(prev[section] as Record<string, unknown> ?? {}), [key]: value },
     }));
-    if (changeNeedsRestart(section, String(key))) setRestartNeeded(true);
   }, []);
 
   /** A section as on screen: saved, with any unsaved change over it. */
@@ -64,7 +79,6 @@ export function useSettingsDraft() {
     dirty,
     update,
     merged,
-    restartNeeded,
     /** A save went through: the fresh config, with nothing left unsaved. */
     saved: (fresh: SystemConfig) => {
       setConfig(fresh);

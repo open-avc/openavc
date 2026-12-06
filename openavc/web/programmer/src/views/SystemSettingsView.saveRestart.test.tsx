@@ -228,6 +228,37 @@ describe("Which changes ask for a restart", () => {
     expect(within(banner()!).getByRole("button", { name: "Restart now" })).toBeTruthy();
   });
 
+  it("is still owed when Settings opens again, for any saved setting the server names", async () => {
+    // Saved earlier, not from this screen, and not restarted since.
+    served.config._restart.pending = ["network.trusted_proxies"];
+    await renderLoaded(<SystemSettingsView />);
+    expect(banner()?.textContent).toContain("Saved. Restart the server to apply network or security changes.");
+    expect(within(banner()!).getByRole("button", { name: "Restart now" })).toBeTruthy();
+  });
+
+  it("is no longer owed once a save puts back what the server runs", async () => {
+    served.config.network.http_port = 9090;
+    served.config._restart.pending = ["network.http_port"];
+    await renderLoaded(<SystemSettingsView />);
+    expect(banner()).toBeTruthy();
+    fireEvent.change(httpPort(), { target: { value: "8080" } });
+    await saveAndSettle();
+    expect(api.updateSystemConfig).toHaveBeenCalledWith({ network: { http_port: 8080 } });
+    expect(toast.showSuccess).toHaveBeenCalledWith("Settings saved.");
+    expect(screen.queryByText("Restart to apply changes?")).toBeNull();
+    expect(banner()).toBeNull();
+  });
+
+  it("is asked for after a save only for a setting that save sent", async () => {
+    served.config._restart.pending = ["network.trusted_proxies"];
+    await renderLoaded(<SystemSettingsView />);
+    fireEvent.change(logLevel(), { target: { value: "debug" } });
+    await saveAndSettle();
+    expect(toast.showSuccess).toHaveBeenCalledWith("Settings saved.");
+    expect(screen.queryByText("Restart to apply changes?")).toBeNull();
+    expect(banner()?.textContent).toContain("Saved. Restart the server to apply network or security changes.");
+  });
+
   it.each([
     ["the log level", () => fireEvent.change(logLevel(), { target: { value: "debug" } })],
     ["Reach devices through", () => fireEvent.change(screen.getByLabelText("Reach devices through"), { target: { value: "" } })],
@@ -321,9 +352,13 @@ describe("Kiosk settings", () => {
 
 describe("Where the restart dialog waits", () => {
   /** A saved choice of who can connect that the server is not running yet,
-   *  so the banner offers Restart now with nothing unsaved. */
+   *  so the banner offers Restart now with nothing unsaved. When the server
+   *  says no choice waits, a saved port does, so the banner is still up. */
   function waitingChoice(listen: Record<string, unknown> = {}) {
     served.config._listen = { ...RUNNING_ANY, mode: "this_computer", label: "This computer only", ...listen };
+    served.config._restart.pending = served.config._listen.restart_needed
+      ? ["network.accept_connections_from"]
+      : ["network.http_port"];
   }
 
   async function restartFromBanner() {

@@ -1,14 +1,13 @@
 /** Settings > Network > Accept connections from: the choice on screen against
- *  the one saved and the one the server runs, the server's answer for it (the
- *  preview), and what the "Change who can connect?" question and the restart
- *  dialog say about it.
+ *  the one saved, the server's answer for it (the preview), and what the
+ *  "Change who can connect?" question and the restart dialog say about it.
  *
- *  Each comparison means something different. Against the saved choice: the
- *  choice has changed, and once one of its fields was edited it is being
- *  saved, so Save asks the server first whether it cuts this browser off.
- *  Against the running choice: it needs a restart, so choosing the running
- *  one again stops asking for one. The server reads an adapter by identity,
- *  so two choices are compared by `sameListenChoice`, never as objects. */
+ *  Against the saved choice: the choice has changed, and once one of its
+ *  fields was edited it is being saved, so Save asks the server first whether
+ *  it cuts this browser off. The server reads an adapter by identity, so two
+ *  choices are compared by `sameListenChoice`, never as objects. Whether a
+ *  saved choice waits for a restart is the server's answer
+ *  (`_listen.restart_needed`), like every other setting's. */
 import { useEffect, useState } from "react";
 import * as api from "../../api/restClient";
 import type { AdapterIdentity, ListenBlock, ListenMode, ListenPreview, SystemConfig } from "../../api/restClient";
@@ -16,6 +15,9 @@ import type { CutOffFacts } from "../../components/system/ListenCutOff";
 import { ownScreenOpensProgrammer, sameListenChoice } from "../../components/system/adapterChoice";
 
 type Network = SystemConfig["network"];
+
+/** The two settings that hold the choice, as the server names them. */
+export const LISTEN_SETTINGS = ["network.accept_connections_from", "network.accept_connections_adapter"];
 
 /** A choice of who can connect, as the preview and PATCH take it. */
 export function listenBody(mode: ListenMode, adapter: AdapterIdentity) {
@@ -78,13 +80,12 @@ function choiceEdited(unsaved: Partial<Network> | undefined): boolean {
   return !!unsaved && ("accept_connections_from" in unsaved || "accept_connections_adapter" in unsaved);
 }
 
-/** Where the choice on screen stands against the saved one and the running one. */
+/** Where the choice on screen stands against the saved one. */
 export function listenStatus(
   choice: { mode: ListenMode; adapter: AdapterIdentity },
   config: SystemConfig | null,
   unsaved: Partial<Network> | undefined,
 ) {
-  const running = config?._listen;
   const changed = !!config && !sameListenChoice(
     choice,
     { mode: config.network.accept_connections_from, adapter: config.network.accept_connections_adapter },
@@ -93,8 +94,6 @@ export function listenStatus(
     changed,
     /** A change the screen shows and the server does not have saved yet. */
     saving: changed && choiceEdited(unsaved),
-    /** Not what the server runs, so it takes effect at a restart. */
-    needsRestart: !!running && !sameListenChoice(choice, { mode: running.mode, adapter: running.adapter }),
   };
 }
 
