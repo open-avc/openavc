@@ -1,8 +1,7 @@
 """What a driver run's results support, pinned whole: the suggested catalog
 confidence (every reason, in order, and the level), the catalog's driver test
 report filled in from them (every field, the link, how a long one is cut),
-what the report says the driver test could not see, and each discovery signal
-as the report's evidence lines say it.
+and what the report says the driver test could not see.
 
 Each case states the full result, never one sentence of it: a reordered
 reason, a changed count or a field that moved is a failure here.
@@ -18,7 +17,6 @@ import pytest
 
 from openavc.audit.confidence import TEST_REPORT_URL_MAX, driver_test_report, suggested_confidence
 from openavc.audit.limits import driver_limits
-from openavc.audit.signal_text import signal_text
 
 
 def _section(**over):
@@ -531,101 +529,6 @@ def test_a_push_limit_is_said_once_per_run(monkeypatch):
     ]
 
 
-# ---------------------------------------------------------------------------
-# A discovery signal as the evidence lines say it
-# ---------------------------------------------------------------------------
-
-
-def _sig(data=None, source=None):
-    out = {}
-    if data is not None:
-        out["evidence"] = {"data": data}
-    if source is not None:
-        out["source"] = source
-    return out
-
-
-def _vendor(**data):
-    return _sig({"kind": "vendor_string", "value": "Acme", **data})
-
-
-NAMES = {"acme_x": {"name": "Acme X"}, "acme_y": "not a dict"}
-
-SIGNAL_CASES = [
-    (_sig({"kind": "mdns", "source_id": "_acme._tcp"}), "mDNS announcement on _acme._tcp"),
-    (_sig({"kind": "mdns"}), "mDNS announcement on an unknown service"),
-    (_sig({"kind": "ssdp", "source_id": "urn:acme:device:Widget:1"}),
-     "SSDP announcement for urn:acme:device:Widget:1"),
-    (_sig({"kind": "ssdp"}), "SSDP announcement for an unknown device type"),
-    (_sig({"kind": "amx_ddp", "make": "Acme", "model": "W1"}), "AMX DDP beacon: Acme W1"),
-    (_sig({"kind": "amx_ddp", "make": "Acme", "model": None}), "AMX DDP beacon: Acme"),
-    (_sig({"kind": "amx_ddp"}), "AMX DDP beacon"),
-    (_sig({"kind": "broadcast", "port": 9131, "matched_pattern": "ACME.*"}),
-     "UDP probe on port 9131 matched ACME.*"),
-    (_sig({"kind": "broadcast", "port": "9131"}), "UDP probe matched"),
-    (_sig({"kind": "probe", "port": 23, "response": {"text": "\x00\x01Welcome  to  Acme\r\n"}}),
-     'TCP probe on port 23 returned "Welcome to Acme"'),
-    (_sig({"kind": "probe", "port": 23, "response": {"text": 'say "hi"'}}),
-     "TCP probe on port 23 returned 'say \"hi\"'"),
-    (_sig({"kind": "probe", "port": 23, "response": {"text": "A" * 100}}),
-     f'TCP probe on port 23 returned "{"A" * 80}"'),
-    (_sig({"kind": "probe", "port": 23, "matched_pattern": "^\\x02",
-           "response": {"text": "\x02a\x03\x04b\x05", "hex": "02610304"}}),
-     "TCP probe on port 23 matched ^\\x02"),
-    (_sig({"kind": "probe", "response": {"text": "\x02\x03", "hex": "0203" * 50}}),
-     "TCP probe returned hex " + " ".join(["02 03"] * 20)),
-    (_sig({"kind": "probe", "response": {"text": "a\x01b"}}), 'TCP probe returned "a b"'),
-    (_sig({"kind": "probe", "response": {"text": "a\x01\x01b"}}), "TCP probe answered"),
-    (_sig({"kind": "probe", "port": 23}), "TCP probe on port 23 answered"),
-    (_sig({"kind": "probe", "port": 1, "response": {"text": "A"}}), "TCP probe on port 1 answered"),
-    (_sig({"kind": "oui", "value": "00:11:22", "vendor": "Acme"}),
-     "MAC address prefix 00:11:22 belongs to Acme"),
-    (_sig({"kind": "oui", "value": "00:11:22"}), "MAC address prefix 00:11:22 seen"),
-    (_sig({"kind": "hostname", "value": "acme-1", "matched_pattern": "^acme"}),
-     "Hostname pattern ^acme matched acme-1"),
-    (_sig({"kind": "hostname", "value": "acme-1"}), "Hostname acme-1 observed"),
-    (_sig({"kind": "snmp_pen", "value": 9999}), "SNMP enterprise number 9999"),
-    (_vendor(from_driver=True, supplied_by="acme_x"),
-     'Manufacturer "Acme" named by the Acme X driver when its probe matched'),
-    (_vendor(from_driver=True, supplied_by="acme_y"),
-     'Manufacturer "Acme" named by the driver when its probe matched'),
-    (_vendor(from_driver=True), 'Manufacturer "Acme" named by the driver when its probe matched'),
-    (_vendor(source_probe_id="greeting:23"), 'Manufacturer "Acme" named in the greeting on port 23'),
-    (_vendor(source_probe_id="http_server:80"),
-     'Manufacturer "Acme" named by the web server on port 80'),
-    (_vendor(source_probe_id="ssdp_server"), 'Manufacturer "Acme" named in the SSDP server name'),
-    (_vendor(from_kind="ssdp"), 'Manufacturer "Acme" named in the SSDP description'),
-    (_vendor(from_kind="mdns"), 'Manufacturer "Acme" named in an mDNS announcement'),
-    (_vendor(from_kind="amx_ddp"), 'Manufacturer "Acme" named in the AMX DDP beacon'),
-    (_vendor(source_probe_id="greeting:"), 'Manufacturer "Acme" named in a probe reply'),
-    (_sig({"kind": "open_port", "value": 4999}), "Port 4999 is open"),
-    (_sig({}, source="mdns:_acme._tcp"), "mDNS announcement on _acme._tcp"),
-    (_sig(None, source="ssdp:urn:x"), "SSDP announcement for urn:x"),
-    (_sig(None, source="oui:00:11:22"), "MAC address prefix 00:11:22 seen"),
-    (_sig(None, source="snmp_pen:9999"), "SNMP enterprise number 9999"),
-    (_sig(None, source="hostname:acme-1"), "Hostname acme-1 observed"),
-    (_sig(None, source="port_open:23"), "Port 23 is open"),
-    (_sig(None, source="mdns:"), "mdns:"),
-    (_sig(None, source="probe:custom_acme_tcp"), "A TCP identification check answered"),
-    (_sig(None, source="broadcast:x"), "A UDP identification check answered"),
-    (_sig(None, source="weird"), "weird"),
-    (_sig(None), "A signal"),
-    (_sig({"kind": "new_thing"}, source="new_thing:x"), "new_thing:x"),
-    (_sig({"kind": ["mdns"]}, source="mdns:_x._tcp"), "mDNS announcement on _x._tcp"),
-    (_sig({"kind": 0}, source="port_open:23"), "Port 23 is open"),
-]
-
-
-@pytest.mark.parametrize("sig,text", SIGNAL_CASES)
-def test_each_signal_reads_as_the_evidence_lines_say_it(sig, text):
-    assert signal_text(sig, NAMES) == text
-
-
-def test_a_signal_without_the_verdict_s_names_names_no_driver():
-    sig = _vendor(from_driver=True, supplied_by="acme_x")
-    assert signal_text(sig) == 'Manufacturer "Acme" named by the driver when its probe matched'
-
-
 class _Footprint:
     """A network check's footprint carrying one limit of its own."""
 
@@ -654,20 +557,3 @@ def test_the_report_s_limits_are_the_check_s_state_then_its_own_then_the_drivers
     check_state, ids,
 ):
     assert _limits_of(check_state) == ids
-
-
-@pytest.mark.parametrize("raw,cleaned", [
-    ("\x00\x01\x02\x03\x04Hi", ("Hi", 0)),               # the preamble goes
-    ("Hello\x01\x02\x03World", ("Hello World", 3)),      # a short run reads as a space
-    ("Hello\x01\x02\x03\x04World", ("Hello", 0)),        # four end the message
-    ("Hello\x01\t\x02\x03World", ("Hello World", 3)),    # a tab neither counts nor breaks a run
-    ("Hi\x7f\x7f\x7f\x7fThere", ("Hi", 0)),              # DEL is not printable
-    ("\r\nOK\r\n", ("OK", 0)),
-    ("A\x1fB", ("A B", 1)),
-    ("\x01\x02", ("", 0)),
-    ("", ("", 0)),
-])
-def test_a_reply_s_readable_part_follows_the_ide_s_rule(raw, cleaned):
-    from openavc.audit.signal_text import clean_banner
-
-    assert clean_banner(raw) == cleaned

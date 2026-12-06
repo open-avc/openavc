@@ -4,7 +4,9 @@ import { cleanBannerText, readsAsText } from "./discoveryViewHelpers";
 // --- Evidence list ("Why?" reveal) ---
 //
 // Shared by the Discovery results and the device audit, so a signal reads
-// the same wherever it is shown.
+// the same wherever it is shown. The headlines are the device audit report's
+// words too (audit/signal_text.py): tests/fixtures/signal_text_cases.json
+// holds the two, run here by discoveryEvidence.test.ts.
 //
 // Renders each evidence record using the user-facing phrasing below,
 // dispatched on `data.kind` rather than the
@@ -33,7 +35,7 @@ export function describeEvidence(
 
   switch (kind) {
     case "mdns": {
-      const service = sourceId ?? "(unknown service)";
+      const service = sourceId ?? "an unknown service";
       const txt = data.txt && typeof data.txt === "object" ? (data.txt as Record<string, unknown>) : null;
       const instance = typeof data.instance === "string" ? (data.instance as string) : null;
       const parts: string[] = [];
@@ -45,7 +47,7 @@ export function describeEvidence(
       };
     }
     case "ssdp": {
-      const urn = sourceId ?? "(unknown device type)";
+      const urn = sourceId ?? "an unknown device type";
       const fields: string[] = [];
       const names = { manufacturer: "manufacturer", model: "model", friendly_name: "name", server: "server" };
       for (const [f, name] of Object.entries(names)) {
@@ -181,8 +183,32 @@ export function describeEvidence(
       };
     }
     default:
-      return { headline: ev.source || "(no signal)", detail: null };
+      return { headline: signalFromSource(ev.source ?? ""), detail: null };
   }
+}
+
+// A signal said from its source alone (``mdns:_acme._tcp``), for a record
+// whose data carries no kind worded above.
+const SOURCE_SAYS = new Map<string, (rest: string) => string>([
+  ["mdns", (rest) => `mDNS announcement on ${rest}`],
+  ["ssdp", (rest) => `SSDP announcement for ${rest}`],
+  ["oui", (rest) => `MAC address prefix ${rest} seen`],
+  ["snmp_pen", (rest) => `SNMP enterprise number ${rest}`],
+  ["hostname", (rest) => `Hostname ${rest} observed`],
+  ["port_open", (rest) => `Port ${rest} is open`],
+]);
+const CHECK_ANSWERED = new Map<string, string>([
+  ["probe", "A TCP identification check answered"],
+  ["broadcast", "A UDP identification check answered"],
+]);
+
+function signalFromSource(source: string): string {
+  const colon = source.indexOf(":");
+  const prefix = colon < 0 ? source : source.slice(0, colon);
+  const rest = colon < 0 ? "" : source.slice(colon + 1);
+  const say = SOURCE_SAYS.get(prefix);
+  if (say && rest) return say(rest);
+  return CHECK_ANSWERED.get(prefix) ?? (source || "A signal");
 }
 
 /** Where a manufacturer string came from, as a line reads it. The server keys

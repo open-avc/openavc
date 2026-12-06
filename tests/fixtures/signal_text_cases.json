@@ -1,0 +1,599 @@
+{
+  "about": "Each discovery signal as an evidence line says it: the device audit's report (openavc/audit/signal_text.py signal_text), and the IDE's network check and Discovery card (describeEvidence in discoveryEvidence.tsx, its headline). A case is an evidence record's source and data, read with names (the verdict's drivers, each driver id to its record) and said as line. A case with no data is a record said from its source alone. banners: a reply's readable part and how many unprintable characters sit inside it (clean_banner and cleanBannerText). Every reader runs every case: tests/test_audit_signal_text.py and discoveryEvidence.test.ts.",
+  "names": {
+    "acme_x": {
+      "name": "Acme X"
+    },
+    "acme_y": "not a dict"
+  },
+  "signals": [
+    {
+      "data": {
+        "kind": "mdns",
+        "source_id": "_acme._tcp"
+      },
+      "line": "mDNS announcement on _acme._tcp"
+    },
+    {
+      "data": {
+        "kind": "mdns"
+      },
+      "line": "mDNS announcement on an unknown service"
+    },
+    {
+      "data": {
+        "kind": "ssdp",
+        "source_id": "urn:acme:device:Widget:1"
+      },
+      "line": "SSDP announcement for urn:acme:device:Widget:1"
+    },
+    {
+      "data": {
+        "kind": "ssdp"
+      },
+      "line": "SSDP announcement for an unknown device type"
+    },
+    {
+      "data": {
+        "kind": "amx_ddp",
+        "make": "Acme",
+        "model": "W1"
+      },
+      "line": "AMX DDP beacon: Acme W1"
+    },
+    {
+      "data": {
+        "kind": "amx_ddp",
+        "make": "Acme",
+        "model": null
+      },
+      "line": "AMX DDP beacon: Acme"
+    },
+    {
+      "data": {
+        "kind": "amx_ddp"
+      },
+      "line": "AMX DDP beacon"
+    },
+    {
+      "data": {
+        "kind": "broadcast",
+        "port": 9131,
+        "matched_pattern": "ACME.*"
+      },
+      "line": "UDP probe on port 9131 matched ACME.*"
+    },
+    {
+      "data": {
+        "kind": "broadcast",
+        "port": "9131"
+      },
+      "line": "UDP probe matched"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "response": {
+          "text": "\u0000\u0001Welcome  to  Acme\r\n"
+        }
+      },
+      "line": "TCP probe on port 23 returned \"Welcome to Acme\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "response": {
+          "text": "say \"hi\""
+        }
+      },
+      "line": "TCP probe on port 23 returned 'say \"hi\"'"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "response": {
+          "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "line": "TCP probe on port 23 returned \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23,
+        "matched_pattern": "^\\x02",
+        "response": {
+          "text": "\u0002a\u0003\u0004b\u0005",
+          "hex": "02610304"
+        }
+      },
+      "line": "TCP probe on port 23 matched ^\\x02"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "response": {
+          "text": "\u0002\u0003",
+          "hex": "02030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203020302030203"
+        }
+      },
+      "line": "TCP probe returned hex 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03 02 03"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "response": {
+          "text": "a\u0001b"
+        }
+      },
+      "line": "TCP probe returned \"a b\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "response": {
+          "text": "a\u0001\u0001b"
+        }
+      },
+      "line": "TCP probe answered"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 23
+      },
+      "line": "TCP probe on port 23 answered"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 1,
+        "response": {
+          "text": "A"
+        }
+      },
+      "line": "TCP probe on port 1 answered"
+    },
+    {
+      "data": {
+        "kind": "oui",
+        "value": "00:11:22",
+        "vendor": "Acme"
+      },
+      "line": "MAC address prefix 00:11:22 belongs to Acme"
+    },
+    {
+      "data": {
+        "kind": "oui",
+        "value": "00:11:22"
+      },
+      "line": "MAC address prefix 00:11:22 seen"
+    },
+    {
+      "data": {
+        "kind": "hostname",
+        "value": "acme-1",
+        "matched_pattern": "^acme"
+      },
+      "line": "Hostname pattern ^acme matched acme-1"
+    },
+    {
+      "data": {
+        "kind": "hostname",
+        "value": "acme-1"
+      },
+      "line": "Hostname acme-1 observed"
+    },
+    {
+      "data": {
+        "kind": "snmp_pen",
+        "value": 9999
+      },
+      "line": "SNMP enterprise number 9999"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_driver": true,
+        "supplied_by": "acme_x"
+      },
+      "line": "Manufacturer \"Acme\" named by the Acme X driver when its probe matched"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_driver": true,
+        "supplied_by": "acme_y"
+      },
+      "line": "Manufacturer \"Acme\" named by the driver when its probe matched"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_driver": true
+      },
+      "line": "Manufacturer \"Acme\" named by the driver when its probe matched"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "source_probe_id": "greeting:23"
+      },
+      "line": "Manufacturer \"Acme\" named in the greeting on port 23"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "source_probe_id": "http_server:80"
+      },
+      "line": "Manufacturer \"Acme\" named by the web server on port 80"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "source_probe_id": "ssdp_server"
+      },
+      "line": "Manufacturer \"Acme\" named in the SSDP server name"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_kind": "ssdp"
+      },
+      "line": "Manufacturer \"Acme\" named in the SSDP description"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_kind": "mdns"
+      },
+      "line": "Manufacturer \"Acme\" named in an mDNS announcement"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_kind": "amx_ddp"
+      },
+      "line": "Manufacturer \"Acme\" named in the AMX DDP beacon"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "source_probe_id": "greeting:"
+      },
+      "line": "Manufacturer \"Acme\" named in a probe reply"
+    },
+    {
+      "data": {
+        "kind": "open_port",
+        "value": 4999
+      },
+      "line": "Port 4999 is open"
+    },
+    {
+      "source": "mdns:_acme._tcp",
+      "data": {},
+      "line": "mDNS announcement on _acme._tcp"
+    },
+    {
+      "source": "ssdp:urn:x",
+      "line": "SSDP announcement for urn:x"
+    },
+    {
+      "source": "oui:00:11:22",
+      "line": "MAC address prefix 00:11:22 seen"
+    },
+    {
+      "source": "snmp_pen:9999",
+      "line": "SNMP enterprise number 9999"
+    },
+    {
+      "source": "hostname:acme-1",
+      "line": "Hostname acme-1 observed"
+    },
+    {
+      "source": "port_open:23",
+      "line": "Port 23 is open"
+    },
+    {
+      "source": "mdns:",
+      "line": "mdns:"
+    },
+    {
+      "source": "probe:custom_acme_tcp",
+      "line": "A TCP identification check answered"
+    },
+    {
+      "source": "broadcast:x",
+      "line": "A UDP identification check answered"
+    },
+    {
+      "source": "weird",
+      "line": "weird"
+    },
+    {
+      "line": "A signal"
+    },
+    {
+      "source": "new_thing:x",
+      "data": {
+        "kind": "new_thing"
+      },
+      "line": "new_thing:x"
+    },
+    {
+      "source": "mdns:_x._tcp",
+      "data": {
+        "kind": [
+          "mdns"
+        ]
+      },
+      "line": "mDNS announcement on _x._tcp"
+    },
+    {
+      "source": "port_open:23",
+      "data": {
+        "kind": 0
+      },
+      "line": "Port 23 is open"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 1515,
+        "response": {
+          "text": "\u00aa\u00ff\u0001\u0003N\u000b\u0001]",
+          "hex": "aaff01034e0b015d"
+        },
+        "matched_pattern": "hex aa ff"
+      },
+      "line": "TCP probe on port 1515 matched hex aa ff"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 1515,
+        "response": {
+          "text": "\u00aa\u00ff\u0001\u0003N\u000b\u0001]",
+          "hex": "aaff01034e0b015d"
+        }
+      },
+      "line": "TCP probe on port 1515 returned hex aa ff 01 03 4e 0b 01 5d"
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 1515,
+        "response": {
+          "text": "\u00ff\u00fb\u0001login: "
+        }
+      },
+      "line": "TCP probe on port 1515 returned \"login:\""
+    },
+    {
+      "data": {
+        "kind": "probe",
+        "port": 4321,
+        "response": {
+          "text": "/acme/model \"W-100\"\n"
+        }
+      },
+      "line": "TCP probe on port 4321 returned '/acme/model \"W-100\"'"
+    },
+    {
+      "source": "probe:custom_acme_widget_tcp",
+      "data": {
+        "kind": "probe",
+        "source_id": "custom_acme_widget_tcp",
+        "port": 23,
+        "response": {
+          "text": "ACME W-100"
+        }
+      },
+      "line": "TCP probe on port 23 returned \"ACME W-100\""
+    },
+    {
+      "source": "broadcast:custom_acme_widget_udp",
+      "data": {
+        "kind": "broadcast",
+        "source_id": "custom_acme_widget_udp",
+        "port": 9131,
+        "response": {
+          "ip": "10.0.0.50"
+        },
+        "txt": {
+          "model": "W-100"
+        },
+        "driver_supplied": [
+          "manufacturer"
+        ],
+        "supplied_by": "acme_x"
+      },
+      "line": "UDP probe on port 9131 matched"
+    },
+    {
+      "data": {
+        "kind": "broadcast",
+        "matched_pattern": "regex:ACME"
+      },
+      "line": "UDP probe matched regex:ACME"
+    },
+    {
+      "source": "mdns:_acme._tcp.local.",
+      "data": {
+        "kind": "mdns",
+        "source_id": "_acme._tcp.local.",
+        "instance": "Lobby Widget",
+        "txt": {
+          "model": "W-100"
+        },
+        "port": 4352
+      },
+      "line": "mDNS announcement on _acme._tcp.local."
+    },
+    {
+      "source": "ssdp:urn:acme:device:W:1",
+      "data": {
+        "kind": "ssdp",
+        "source_id": "urn:acme:device:W:1",
+        "manufacturer": "Acme",
+        "friendly_name": "Lobby"
+      },
+      "line": "SSDP announcement for urn:acme:device:W:1"
+    },
+    {
+      "source": "amx_ddp:Acme/W-100",
+      "data": {
+        "kind": "amx_ddp",
+        "source_id": "Acme/W-100",
+        "make": "Acme",
+        "model": "W-100",
+        "raw": "AMXB<-Make=Acme>"
+      },
+      "line": "AMX DDP beacon: Acme W-100"
+    },
+    {
+      "source": "oui:00:11:22",
+      "data": {
+        "kind": "oui",
+        "value": "00:11:22",
+        "mac": "00:11:22:33:44:55",
+        "vendor": null
+      },
+      "line": "MAC address prefix 00:11:22 seen"
+    },
+    {
+      "source": "snmp_pen:9999",
+      "data": {
+        "kind": "snmp_pen",
+        "value": 9999,
+        "sysdescr": "Acme Widget"
+      },
+      "line": "SNMP enterprise number 9999"
+    },
+    {
+      "source": "open_port:23",
+      "data": {
+        "kind": "open_port",
+        "value": 23
+      },
+      "line": "Port 23 is open"
+    },
+    {
+      "source": "vendor_string:acme",
+      "data": {
+        "kind": "vendor_string",
+        "value": "acme",
+        "raw": "ACME Widget",
+        "source_probe_id": "greeting:23"
+      },
+      "line": "Manufacturer \"acme\" named in the greeting on port 23"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "acme",
+        "raw": "Acme",
+        "source_probe_id": "custom_acme_widget_tcp",
+        "from_kind": "probe"
+      },
+      "line": "Manufacturer \"acme\" named in a probe reply"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "acme",
+        "raw": "Acme",
+        "source_probe_id": "urn:acme:device:W:1",
+        "from_kind": "ssdp"
+      },
+      "line": "Manufacturer \"acme\" named in the SSDP description"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "acme",
+        "raw": "Acme",
+        "source_probe_id": "custom_acme_widget_tcp",
+        "from_kind": "probe",
+        "from_driver": true
+      },
+      "line": "Manufacturer \"acme\" named by the driver when its probe matched"
+    },
+    {
+      "source": "connected:1515",
+      "data": {
+        "kind": "connected",
+        "driver_id": "acme_widget",
+        "device_name": "Lobby Widget",
+        "port": 1515
+      },
+      "line": "In the project as Lobby Widget, connected on port 1515"
+    },
+    {
+      "source": "",
+      "data": {},
+      "line": "A signal"
+    }
+  ],
+  "banners": [
+    {
+      "raw": "\u0000\u0001\u0002\u0003\u0004Hi",
+      "text": "Hi",
+      "noise": 0
+    },
+    {
+      "raw": "Hello\u0001\u0002\u0003World",
+      "text": "Hello World",
+      "noise": 3
+    },
+    {
+      "raw": "Hello\u0001\u0002\u0003\u0004World",
+      "text": "Hello",
+      "noise": 0
+    },
+    {
+      "raw": "Hello\u0001\t\u0002\u0003World",
+      "text": "Hello World",
+      "noise": 3
+    },
+    {
+      "raw": "Hi\u007f\u007f\u007f\u007fThere",
+      "text": "Hi",
+      "noise": 0
+    },
+    {
+      "raw": "\r\nOK\r\n",
+      "text": "OK",
+      "noise": 0
+    },
+    {
+      "raw": "A\u001fB",
+      "text": "A B",
+      "noise": 1
+    },
+    {
+      "raw": "\u0001\u0002",
+      "text": "",
+      "noise": 0
+    },
+    {
+      "raw": "",
+      "text": "",
+      "noise": 0
+    }
+  ]
+}

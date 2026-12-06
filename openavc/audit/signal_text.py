@@ -3,9 +3,11 @@ lines say it: what was seen, never a probe's own id.
 
 The words are the IDE's too: ``describeEvidence`` and ``vendorStringWhere``
 in ``discoveryEvidence.tsx``, and ``cleanBannerText`` and ``readsAsText`` in
-``discoveryViewHelpers.ts``, which the network check step draws its lines
-with. They are kept in step by hand, so a change to a sentence or to the
-banner rule here is made there in the same change.
+``discoveryViewHelpers.ts``, which the network check step and the Discovery
+card draw their lines with. One case table holds the two,
+``tests/fixtures/signal_text_cases.json``: ``tests/test_audit_signal_text.py``
+runs it here and ``discoveryEvidence.test.ts`` there, so a sentence or the
+banner rule changed on one side alone fails.
 
 A signal carries its Evidence record's ``data``; one without (or of a kind
 not listed) is said from its ``source`` (``mdns:_acme._tcp``,
@@ -129,6 +131,14 @@ def _open_port(data: dict[str, Any], names: dict[str, Any] | None) -> str:
     return f"Port {data.get('value')} is open"
 
 
+def _connected(data: dict[str, Any], names: dict[str, Any] | None) -> str:
+    """A device in the project whose driver is connected here: the scan left
+    that port alone, so this stands in for the probe it skipped."""
+    name = data.get("device_name")
+    named = name if isinstance(name, str) else "a device"
+    return f"In the project as {named}, connected on port {data.get('port')}"
+
+
 _BY_KIND: dict[Any, Callable[[dict[str, Any], dict[str, Any] | None], str]] = {
     "mdns": _mdns,
     "ssdp": _ssdp,
@@ -140,6 +150,7 @@ _BY_KIND: dict[Any, Callable[[dict[str, Any], dict[str, Any] | None], str]] = {
     "snmp_pen": _snmp_pen,
     "vendor_string": _vendor_string,
     "open_port": _open_port,
+    "connected": _connected,
 }
 
 
