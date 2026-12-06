@@ -129,7 +129,7 @@ class PluginTestHarness:
         if capabilities is None:
             capabilities = info.get("capabilities", [])
 
-        registry = PluginRegistry(plugin_id)
+        registry = PluginRegistry(plugin_id, guest_alias=info.get("guest_alias"))
         api = PluginAPI(
             plugin_id=plugin_id,
             capabilities=capabilities,

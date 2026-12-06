@@ -1267,6 +1267,25 @@ class TestPluginTestHarness:
         await harness.stop_plugin(plugin)
 
     @pytest.mark.asyncio
+    async def test_guest_path_is_the_short_address_as_on_the_server(self):
+        class AliasPlugin:
+            PLUGIN_INFO = {
+                "id": "acme_alias", "name": "Acme Alias", "version": "1.0.0",
+                "author": "Acme", "description": "A guest alias.", "category": "utility",
+                "license": "MIT", "capabilities": ["guest_endpoints"], "guest_alias": "acme",
+            }
+
+            async def start(self, api):
+                self.api = api
+
+            async def stop(self):
+                pass
+
+        harness = PluginTestHarness()
+        api = await harness.start_plugin(AliasPlugin())
+        assert api.guest_path() == "/acme"
+
+    @pytest.mark.asyncio
     async def test_log_tracking(self):
         harness = PluginTestHarness()
         plugin = SamplePlugin()
