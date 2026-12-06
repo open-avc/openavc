@@ -3,17 +3,20 @@ covers, decided once when it starts.
 
 The rules worth knowing before changing anything here:
 
-* ``ScanScope`` is the one place a scan's subnets are checked.
-  ``DiscoveryEngine.start_scan`` builds it from the ``ScanRequest`` a door
-  hands over as it was asked (the Discovery tab's POST /api/discovery/scan, the
-  assistant's ``start_discovery_scan``); neither door checks a subnet itself.
+* ``ScanScope`` is the one place a scan's subnets are checked, and what every
+  phase asks before it contacts an address (``covers``,
+  ``udp_probe_targets``, ``network_edges``); no phase is handed a list of
+  subnets. ``DiscoveryEngine.start_scan`` builds it from the ``ScanRequest`` a
+  door hands over as it was asked (the Discovery tab's POST
+  /api/discovery/scan, the assistant's ``start_discovery_scan``), neither door
+  checking a subnet itself, and holds it as the running scan's ``_scope``.
   A request is refused whole, before any Discovery setting is stored, when it
   asks for more than ``MAX_SUBNETS`` subnets, for one that is not an IPv4
   range, or for one larger than the Max subnet size setting.
 * A subnet this computer is on that is larger than the limit is skipped, not
   refused: the scan still lists the devices that announce themselves, and its
   warnings name the subnet in the same sentence a refusal gives
-  (``too_large``). The scan's subnets leave it out, so no phase after the
+  (``too_large``). The scope's subnets leave it out, so no phase after the
   sweep reaches an address inside it.
 * The passive listeners hear devices anywhere on the attached networks, and
   those are listed from what they announced, but nothing is sent to them: no
@@ -31,7 +34,7 @@ The rules worth knowing before changing anything here:
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -98,7 +101,14 @@ class ScanRequest:
 @dataclass(frozen=True)
 class ScanScope:
     """The subnets a scan covers, in the order it reports them, and the
-    subnets of this computer it skipped as larger than ``limit``."""
+    subnets of this computer it skipped as larger than ``limit``.
+
+    Every phase asks it before contacting an address: ``covers`` (a host to
+    ping again, port-scan or probe, a UDP reply's sender, an address a
+    companion names, an SSDP description to fetch), ``udp_probe_targets``
+    (where a driver's UDP probe goes) and ``network_edges`` (the addresses
+    that are not hosts). A skipped subnet is in none of them.
+    """
 
     subnets: tuple[str, ...]
     skipped: tuple[str, ...] = ()
@@ -108,6 +118,32 @@ class ScanScope:
     def warnings(self) -> list[str]:
         """One sentence for each skipped subnet, for the scan's warnings."""
         return [too_large(cidr, self.limit) for cidr in self.skipped]
+
+    def covers(self, ip: str) -> bool:
+        """True if ``ip`` parses as an address inside one of the subnets.
+
+        A malformed ``ip`` or subnet is not covered: the parse is guarded so
+        one bad value can't raise into the probe path.
+        """
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        for cidr in self.subnets:
+            try:
+                if addr in ipaddress.ip_network(cidr, strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    def udp_probe_targets(self) -> list[str]:
+        """Where a driver's UDP probe goes (``udp_probe_targets_for``)."""
+        return udp_probe_targets_for(self.subnets)
+
+    def network_edges(self) -> set[str]:
+        """The addresses that are not hosts (``network_edges_for``)."""
+        return network_edges_for(self.subnets)
 
 
 def scope_for(
@@ -175,26 +211,7 @@ def _within_and_over(subnets: list[str], limit: int) -> tuple[list[str], list[st
     return within, over
 
 
-def ip_in_subnets(ip: str, subnets: list[str]) -> bool:
-    """True if ``ip`` parses as an address inside one of ``subnets``.
-
-    A malformed ``ip`` or CIDR is treated as "not in range": the parse is
-    guarded so one bad value can't raise into the probe path.
-    """
-    try:
-        addr = ipaddress.ip_address(ip)
-    except ValueError:
-        return False
-    for cidr in subnets:
-        try:
-            if addr in ipaddress.ip_network(cidr, strict=False):
-                return True
-        except ValueError:
-            continue
-    return False
-
-
-def _networks_with_edges(subnets: list[str]) -> Iterator[ipaddress.IPv4Network]:
+def _networks_with_edges(subnets: Iterable[str]) -> Iterator[ipaddress.IPv4Network]:
     """Each CIDR that parses and has a network and broadcast address, in
     order: everything below /31. Invalid CIDRs are skipped."""
     for cidr in subnets:
@@ -203,7 +220,7 @@ def _networks_with_edges(subnets: list[str]) -> Iterator[ipaddress.IPv4Network]:
             yield net
 
 
-def broadcast_addresses_for(subnets: list[str]) -> list[str]:
+def broadcast_addresses_for(subnets: Iterable[str]) -> list[str]:
     """Return the directed broadcast address for each CIDR.
 
     Skips invalid CIDRs and prefixes with no meaningful broadcast
@@ -212,7 +229,7 @@ def broadcast_addresses_for(subnets: list[str]) -> list[str]:
     return [str(net.broadcast_address) for net in _networks_with_edges(subnets)]
 
 
-def network_edges_for(subnets: list[str]) -> set[str]:
+def network_edges_for(subnets: Iterable[str]) -> set[str]:
     """The network and broadcast address of each CIDR, which are not hosts.
 
     None for a /31 or /32, whose addresses are the hosts themselves (a /32
@@ -225,7 +242,7 @@ def network_edges_for(subnets: list[str]) -> set[str]:
     return edges
 
 
-def udp_probe_targets_for(subnets: list[str]) -> list[str]:
+def udp_probe_targets_for(subnets: Sequence[str]) -> list[str]:
     """Where a driver's UDP probe goes for these subnets.
 
     The directed broadcast address where a subnet has one. A /31 or /32 has

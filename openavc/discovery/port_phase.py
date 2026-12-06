@@ -19,10 +19,10 @@ The rules worth knowing before changing anything here:
 
 ``PortScan`` is a mixin that ``DiscoveryEngine`` inherits, so every name stays
 on the engine. From its host it needs ``discovery_hints``,
-``community_index``, ``results``, ``scan_status``, ``_budget``, ``_guard``,
-``_scan_source_ip``, ``_port_scanned``, ``_set_phase()``, ``_apply_plan()``,
-``_run_budgeted()``, ``_get_or_create()``, ``_emit_device_update()`` and
-``_update_intra_progress()``.
+``community_index``, ``results``, ``scan_status``, ``_scope``, ``_budget``,
+``_guard``, ``_scan_source_ip``, ``_port_scanned``, ``_set_phase()``,
+``_apply_plan()``, ``_run_budgeted()``, ``_get_or_create()``,
+``_emit_device_update()`` and ``_update_intra_progress()``.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.port_scanner import BASELINE_PORTS, grab_banners, scan_host_ports
 from openavc.discovery.result import DiscoveredDevice, merge_device_info
 from openavc.discovery.scan_budget import DepthPolicy
-from openavc.discovery.scan_scope import ip_in_subnets
 
 # The discovery engine's own log, which the IDE's log view files these lines under.
 log = logging.getLogger("discovery")
@@ -207,14 +206,14 @@ class PortScan:
         custom-probe pass sees their open ports. "Not scanned yet" is the
         test, not "no open ports": an mDNS SRV port already sits in
         open_ports, and a device that drops ping but advertises one service
-        must still have its other ports found and probed. Only inside the
-        scanned subnets (``ip_in_subnets``).
+        must still have its other ports found and probed. Only those the
+        scan's scope covers (``ScanScope.covers``).
         """
         ping_found = set(alive_ips) if alive_ips else set()
         passive_only = [
             ip for ip, dev in self.results.items()
             if dev.alive and ip not in ping_found and ip not in self._port_scanned
-            and ip_in_subnets(ip, self.scan_status.subnets)
+            and self._scope.covers(ip)
         ]
         if passive_only:
             log.info(

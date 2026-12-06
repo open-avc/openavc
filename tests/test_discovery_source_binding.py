@@ -22,6 +22,7 @@ from openavc.discovery.port_scanner import grab_banner, scan_host_ports
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
 from openavc.discovery.snmp_scanner import SNMPScanner
 from openavc.discovery.ssdp_scanner import SSDPResult, SSDPScanner, _http_get
+from openavc.discovery.scan_scope import ScanScope
 
 UNBINDABLE = "192.0.2.1"
 
@@ -156,8 +157,8 @@ class TestEngineWiring:
              patch("openavc.discovery.passive_phase.MDNSScanner", listener("start")), \
              patch("openavc.discovery.passive_phase.SSDPScanner", listener("scan")), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", listener("start")):
-            engine.scan_status.subnets = ["10.77.0.0/24"]
-            await engine._scan_pipeline_inner(["10.77.0.0/24"])
+            engine._scope = ScanScope(("10.77.0.0/24",))
+            await engine._scan_pipeline_inner()
 
         assert ports.await_args.kwargs["source_ip"] == "10.77.0.2"
         assert banners.await_args.kwargs["source_ip"] == "10.77.0.2"

@@ -22,6 +22,7 @@ from openavc.discovery.engine import DiscoveryEngine, PortScanSettings
 from openavc.discovery.mdns_scanner import BASELINE_SERVICE_TYPES
 from openavc.discovery.network_scanner import _parse_cidr
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
+from openavc.discovery.scan_scope import ScanScope
 from openavc.discovery.tier_matcher import SignalIndex
 
 # Where each phase looks its scanners up.
@@ -93,7 +94,7 @@ class _Run:
         self.scanned.append((ip, list(ports)))
         return list(self.open_ports.get(ip, []))
 
-    async def _probes(self, subnets, control_ip, max_tcp_jobs=None):
+    async def _probes(self, scope, control_ip, max_tcp_jobs=None):
         if self.probe_warning:
             self.engine.scan_status.warnings.append(self.probe_warning)
 
@@ -128,7 +129,8 @@ class _Run:
         for p in patches:
             p.start()
         try:
-            await engine._scan_pipeline_inner(list(subnets))
+            engine._scope = ScanScope(tuple(subnets))
+            await engine._scan_pipeline_inner()
         finally:
             for p in reversed(patches):
                 p.stop()

@@ -18,6 +18,7 @@ from openavc.discovery import passive_phase as passive_mod
 from openavc.discovery.amx_ddp_scanner import AMXDDPScanner
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
+from openavc.discovery.scan_scope import ScanScope
 
 BEACON_IP = "10.77.0.40"
 BEACON = b"AMXB<-UUID=0011aabb><-SDKClass=Widget><-Make=Acme><-Model=Widget 3000>"
@@ -79,9 +80,9 @@ class TestListenWindow:
              patch("openavc.discovery.passive_phase.MDNSScanner", _instant_listener("start")), \
              patch("openavc.discovery.passive_phase.SSDPScanner", _instant_listener("scan")), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", lambda control_ip="": listener):
-            engine.scan_status.subnets = ["10.77.0.0/24"]
+            engine._scope = ScanScope(("10.77.0.0/24",))
             started = time.monotonic()
-            await engine._scan_pipeline_inner(["10.77.0.0/24"])
+            await engine._scan_pipeline_inner()
             took = time.monotonic() - started
 
         device = engine.results.get(BEACON_IP)

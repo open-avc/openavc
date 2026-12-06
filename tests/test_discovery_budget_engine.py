@@ -17,6 +17,7 @@ from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.probe_runner import ProbeObservation
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
 from openavc.discovery.tier_matcher import SignalTier, evidence_active_probe
+from openavc.discovery.scan_scope import ScanScope
 
 
 def _mock_passive_scanners():
@@ -88,9 +89,9 @@ class _Pipeline:
             self.inflight -= 1
         return []
 
-    async def _fake_probes(self, subnets, control_ip, max_tcp_jobs=None):
+    async def _fake_probes(self, scope, control_ip, max_tcp_jobs=None):
         self.probe_calls.append(
-            {"subnets": subnets, "max_tcp_jobs": max_tcp_jobs}
+            {"scope": scope, "max_tcp_jobs": max_tcp_jobs}
         )
 
     async def run(self, subnets=("10.77.0.0/24",)):
@@ -114,7 +115,8 @@ class _Pipeline:
              patch("openavc.discovery.passive_phase.SSDPScanner", ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls):
-            await engine._scan_pipeline_inner(list(subnets))
+            engine._scope = ScanScope(tuple(subnets))
+            await engine._scan_pipeline_inner()
 
 
 def _answer_every_check(host, port, specs, on_observation):
@@ -308,7 +310,7 @@ class TestTheProbeWaitsAreCounted:
     def test_the_waits_come_from_the_probes_that_will_run(self):
         engine = self._engine()
         tcp_jobs, udp_sends, companions, udp_listen, tcp_wait = (
-            engine._count_probe_jobs(["10.77.0.0/24"])
+            engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))
         )
         assert (tcp_jobs, udp_sends, companions) == (2, 2, 0)
         # The UDP probe with no timeout_ms takes the 2s default.
@@ -320,7 +322,7 @@ class TestTheProbeWaitsAreCounted:
 
     def test_checks_on_one_port_add_up_and_hosts_do_not(self):
         engine = self._engine()
-        one_port = engine._count_probe_jobs(["10.77.0.0/24"])[4]
+        one_port = engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))[4]
         # A second driver probing the same port: its check runs after the
         # first on each host, so the slowest port takes both.
         engine.load_driver_hints_from_registry([
@@ -339,14 +341,14 @@ class TestTheProbeWaitsAreCounted:
                  "timeout_ms": 1000,
              }}},
         ])
-        tcp_jobs, _, _, _, tcp_wait = engine._count_probe_jobs(["10.77.0.0/24"])
+        tcp_jobs, _, _, _, tcp_wait = engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))
         assert tcp_jobs == 4
         # Two hosts run side by side; on each, acme_dsp's 1 s follows the rest.
         assert tcp_wait == one_port + 1.0
 
     def test_no_probes_to_run_means_no_waits(self):
         engine = _engine()
-        assert engine._count_probe_jobs(["10.77.0.0/24"]) == (0, 0, 0, 0.0, 0.0)
+        assert engine._count_probe_jobs(ScanScope(("10.77.0.0/24",))) == (0, 0, 0, 0.0, 0.0)
 
 
 class TestProbesThatMatchedSurviveACut:
@@ -378,17 +380,17 @@ class TestProbesThatMatchedSurviveACut:
                 await asyncio.sleep(30)  # still waiting when the phase ends
             return _answer_every_check(host, port, specs, on_observation)
 
-        async def fake_pipeline(subnets):
+        async def fake_pipeline():
             await engine._run_budgeted(
                 budgeting.PHASE_PROBE, 0.2,
-                engine._run_custom_probes(subnets, ""),
+                engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), ""),
                 "Driver probes ran out of their share of the scan time.",
             )
 
         engine.scan_status.started_at = 0.0
         with patch("openavc.discovery.probe_phase.observe_port_probes", fake_port_probes), \
              patch.object(engine, "_scan_pipeline", side_effect=fake_pipeline):
-            await engine._run_scan(["10.77.0.0/24"], timeout=60.0)
+            await engine._run_scan(timeout=60.0)
 
     async def test_the_probe_that_matched_still_identifies_its_device(self):
         engine = self._engine()
@@ -419,7 +421,7 @@ class TestProbesThatMatchedSurviveACut:
             return _answer_every_check(host, port, specs, on_observation)
 
         with patch("openavc.discovery.probe_phase.observe_port_probes", fake_port_probes):
-            await engine._run_custom_probes(["10.77.0.0/24"], "")
+            await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
 
         # Nothing left for the recovery pass: the normal path merged it all.
         for ip in ("10.77.0.5", "10.77.0.6"):
@@ -433,13 +435,13 @@ class TestNarrowedScansAreNotComplete:
         pipeline = _Pipeline(engine)
         pipeline.ping_delay = 30.0
 
-        async def fake_pipeline(subnets):
-            await pipeline.run(subnets=subnets)
+        async def fake_pipeline():
+            await pipeline.run()
 
         engine.scan_status.started_at = 0.0
         engine._budget = ScanBudget(resolve_policy("standard"), 12.0)
         with patch.object(engine, "_scan_pipeline", side_effect=fake_pipeline):
-            await engine._run_scan(["10.77.0.0/24"], timeout=60.0)
+            await engine._run_scan(timeout=60.0)
 
         # Results that cover less of the network than was asked for are not a
         # complete scan, even though nothing errored and the outer deadline
@@ -452,11 +454,11 @@ class TestNarrowedScansAreNotComplete:
         pipeline = _Pipeline(engine)
         pipeline.alive = ["10.77.0.5"]
 
-        async def fake_pipeline(subnets):
-            await pipeline.run(subnets=subnets)
+        async def fake_pipeline():
+            await pipeline.run()
 
         engine.scan_status.started_at = 0.0
         with patch.object(engine, "_scan_pipeline", side_effect=fake_pipeline):
-            await engine._run_scan(["10.77.0.0/24"], timeout=60.0)
+            await engine._run_scan(timeout=60.0)
 
         assert engine.scan_status.status == "complete"

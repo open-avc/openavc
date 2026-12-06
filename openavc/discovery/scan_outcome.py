@@ -50,6 +50,9 @@ class ScanStatus:
         self.progress: float = 0.0
         self.started_at: float = 0.0
         self.duration: float = 0.0
+        # The subnets the scan covers, reported from its scope
+        # (discovery/scan_scope.py); what a phase may contact is the
+        # scope's to say, not this list's.
         self.subnets: list[str] = []
         self.total_hosts_scanned: int = 0
         self.active_adapter: dict[str, str] | None = None

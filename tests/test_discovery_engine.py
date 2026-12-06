@@ -12,6 +12,7 @@ import pytest
 from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery.engine import DiscoveryEngine, ScanStatus
 from openavc.discovery.result import DiscoveredDevice
+from openavc.discovery.scan_scope import ScanScope
 
 
 def _rematched(engine: DiscoveryEngine, ip: str) -> dict | None:
@@ -209,7 +210,7 @@ class TestStopScan:
         self.engine = DiscoveryEngine()
 
     async def test_stop_sets_cancelled(self):
-        async def slow_scan(subnets, timeout):
+        async def slow_scan(timeout):
             await asyncio.sleep(10)
 
         with patch.object(self.engine, "_run_scan", side_effect=slow_scan):
@@ -310,7 +311,7 @@ class TestRunScan:
         self.engine.scan_status.scan_id = "test_scan"
 
         with patch.object(self.engine, "_scan_pipeline", new_callable=AsyncMock):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         assert self.engine.scan_status.status == "complete"
         assert self.engine.scan_status.duration >= 0
@@ -325,11 +326,11 @@ class TestRunScan:
         self.engine.scan_status.started_at = time.time()
         self.engine.scan_status.scan_id = "test_scan"
 
-        async def slow_pipeline(subnets):
+        async def slow_pipeline():
             await asyncio.sleep(10)
 
         with patch.object(self.engine, "_scan_pipeline", side_effect=slow_pipeline):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=0.1)
+            await self.engine._run_scan(timeout=0.1)
 
         assert self.engine.scan_status.status == "partial"
         assert any(
@@ -347,14 +348,14 @@ class TestRunScan:
         self.engine.scan_status.started_at = time.time()
         self.engine.scan_status.scan_id = "test_scan"
 
-        async def slow_pipeline(subnets):
+        async def slow_pipeline():
             await asyncio.sleep(10)
 
         with patch.object(self.engine, "_scan_pipeline", side_effect=slow_pipeline), \
              patch.object(
                  self.engine, "_finalize_scan", new_callable=AsyncMock
              ) as finalize:
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=0.1)
+            await self.engine._run_scan(timeout=0.1)
 
         finalize.assert_awaited_once()
 
@@ -370,7 +371,7 @@ class TestRunScan:
 
         calls = []
 
-        async def slow_pipeline(subnets):
+        async def slow_pipeline():
             await asyncio.sleep(10)
 
         async def record_merge():
@@ -383,7 +384,7 @@ class TestRunScan:
         with patch.object(self.engine, "_scan_pipeline", side_effect=slow_pipeline), \
              patch.object(self.engine, "merge_passive_results", side_effect=record_merge), \
              patch.object(self.engine, "_finalize_scan", side_effect=record_finalize):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=0.1)
+            await self.engine._run_scan(timeout=0.1)
 
         assert calls == ["merge", "finalize"]
 
@@ -398,7 +399,7 @@ class TestRunScan:
                  self.engine, "merge_passive_results", new_callable=AsyncMock
              ) as merge, \
              patch.object(self.engine, "_finalize_scan", new_callable=AsyncMock):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         merge.assert_not_awaited()
 
@@ -408,7 +409,7 @@ class TestRunScan:
         self.engine.scan_status.started_at = time.time()
         self.engine.scan_status.scan_id = "test_scan"
 
-        async def slow_pipeline(subnets):
+        async def slow_pipeline():
             await asyncio.sleep(10)
 
         with patch.object(self.engine, "_scan_pipeline", side_effect=slow_pipeline), \
@@ -419,7 +420,7 @@ class TestRunScan:
              patch.object(
                  self.engine, "_finalize_scan", new_callable=AsyncMock
              ) as finalize:
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=0.1)
+            await self.engine._run_scan(timeout=0.1)
 
         finalize.assert_awaited_once()
         assert self.engine.scan_status.status == "partial"
@@ -437,7 +438,7 @@ class TestRunScan:
             self.engine, "_finalize_scan", new_callable=AsyncMock
         ) as finalize:
             with pytest.raises(asyncio.CancelledError):
-                await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+                await self.engine._run_scan(timeout=10.0)
 
         finalize.assert_not_awaited()
 
@@ -451,7 +452,7 @@ class TestRunScan:
             self.engine, "_scan_pipeline",
             new_callable=AsyncMock, side_effect=RuntimeError("boom")
         ):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         assert self.engine.scan_status.status == "partial"
         assert any(
@@ -472,7 +473,7 @@ class TestRunScan:
                  self.engine, "_finalize_scan",
                  new_callable=AsyncMock, side_effect=RuntimeError("matcher boom")
              ):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         assert any(e["type"] == "discovery.complete" for e in events)
         assert any(
@@ -488,11 +489,11 @@ class TestRunScan:
         events = []
         self.engine.on_update = AsyncMock(side_effect=lambda msg: events.append(msg))
 
-        async def slow_pipeline(subnets):
+        async def slow_pipeline():
             await asyncio.sleep(10)
 
         with patch.object(self.engine, "_scan_pipeline", side_effect=slow_pipeline):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=0.1)
+            await self.engine._run_scan(timeout=0.1)
 
         complete = [e for e in events if e["type"] == "discovery.complete"]
         assert len(complete) == 1
@@ -508,7 +509,7 @@ class TestRunScan:
         self.engine.on_update = AsyncMock(side_effect=lambda msg: events.append(msg))
 
         with patch.object(self.engine, "_scan_pipeline", new_callable=AsyncMock):
-            await self.engine._run_scan(["192.168.1.0/24"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         complete_events = [e for e in events if e.get("type") == "discovery.complete"]
         assert len(complete_events) == 1
@@ -559,7 +560,8 @@ class TestScanPipeline:
              patch("openavc.discovery.passive_phase.AMXDDPScanner", mock_amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", mock_snmp_cls), \
              patch("openavc.discovery.arp_phase._resolve_hostnames", new_callable=AsyncMock, return_value={}):
-            await self.engine._scan_pipeline(["192.168.1.0/30"])
+            self.engine._scope = ScanScope(("192.168.1.0/30",))
+            await self.engine._scan_pipeline()
 
         # Should complete without error, even with no devices
         assert self.engine.get_status()["devices_found"] == 0
@@ -585,7 +587,8 @@ class TestScanPipeline:
                 "192.168.1.20": [4352],
             }.get(ip, [])
 
-            await self.engine._scan_pipeline(["192.168.1.0/24"])
+            self.engine._scope = ScanScope(("192.168.1.0/24",))
+            await self.engine._scan_pipeline()
 
         assert len(self.engine.results) == 2
         d1 = self.engine.results["192.168.1.10"]
@@ -611,7 +614,8 @@ class TestScanPipeline:
              patch("openavc.discovery.passive_phase.AMXDDPScanner", mock_amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", mock_snmp_cls), \
              patch("openavc.discovery.arp_phase._resolve_hostnames", new_callable=AsyncMock, return_value={}):
-            await self.engine._scan_pipeline(["192.168.1.0/24"])
+            self.engine._scope = ScanScope(("192.168.1.0/24",))
+            await self.engine._scan_pipeline()
             # Stale removal is part of phase 8, which _run_scan drives
             # separately so it survives a deadline overrun.
             await self.engine._finalize_scan()
@@ -631,8 +635,9 @@ class TestScanPipeline:
              patch("openavc.discovery.passive_phase.SSDPScanner", mock_ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", mock_amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", mock_snmp_cls):
+            self.engine._scope = ScanScope(("192.168.1.0/24",))
             with pytest.raises(asyncio.CancelledError):
-                await self.engine._scan_pipeline(["192.168.1.0/24"])
+                await self.engine._scan_pipeline()
 
     async def test_passive_scanners_bound_to_control_interface(self):
         """All three passive scanners (mDNS, SSDP, AMX DDP) must be bound to
@@ -652,7 +657,8 @@ class TestScanPipeline:
              patch("openavc.discovery.passive_phase.AMXDDPScanner", mock_amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", mock_snmp_cls), \
              patch("openavc.discovery.arp_phase._resolve_hostnames", new_callable=AsyncMock, return_value={}):
-            await self.engine._scan_pipeline(["192.168.1.0/30"])
+            self.engine._scope = ScanScope(("192.168.1.0/30",))
+            await self.engine._scan_pipeline()
 
         # All three constructors should have received the control_ip.
         mdns_kwargs = mock_mdns_cls.call_args.kwargs
@@ -994,12 +1000,12 @@ class TestStartScanEdges:
     async def test_extra_subnets_join_the_asked_ones_once(self):
         asked = ["192.0.2.0/24"]
         with patch.object(self.engine, "_get_control_interface", return_value=""), \
-             patch.object(self.engine, "_run_scan", new=AsyncMock()) as run:
+             patch.object(self.engine, "_run_scan", new=AsyncMock()):
             await self.engine.start_scan(ScanRequest(
                 subnets=asked, extra_subnets=["192.0.2.0/24", "198.51.100.0/24"],
             ))
         assert self.engine.scan_status.subnets == ["192.0.2.0/24", "198.51.100.0/24"]
-        assert run.call_args.args[0] == ["192.0.2.0/24", "198.51.100.0/24"]
+        assert self.engine._scope.subnets == ("192.0.2.0/24", "198.51.100.0/24")
         assert asked == ["192.0.2.0/24"]  # the door's own list is left as it sent it
 
     @pytest.mark.asyncio
@@ -1060,7 +1066,8 @@ class TestBackgroundScansStartAsAsked:
              patch("openavc.discovery.passive_phase.SSDPScanner", ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls):
-            await engine._scan_pipeline_inner(["192.0.2.0/24"])
+            engine._scope = ScanScope(("192.0.2.0/24",))
+            await engine._scan_pipeline_inner()
         return classes, list(BASELINE_SERVICE_TYPES)
 
     async def test_listeners_ask_for_the_drivers_services_and_fetch_in_scope(self):

@@ -14,8 +14,8 @@ so on multi-homed hosts the probe leaves through the right NIC and
 replies route back the same way. This is non-negotiable: the runner
 refuses to send if it can't bind. The one exception is a UDP probe's
 ``reply_port`` listener, which must bind the wildcard address to hear a
-broadcast at all (``_ReplyPortListener``) and so keeps only replies from
-the networks scanned.
+broadcast at all (``_ReplyPortListener``) and so keeps only the replies
+its scan's scope covers.
 
 A shared ``RateLimiter`` caps custom probes at 10 sends/sec globally
 so a single scan can't flood the network — the UDP broadcast runner
@@ -51,7 +51,6 @@ sent. A port a connected project device holds gets nothing at all.
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import logging
 import socket
 import ssl
@@ -305,7 +304,7 @@ class _ReplyPortListener:
     control adapter's: Linux delivers no broadcast to a socket bound to a
     unicast address (the reason the mDNS, SSDP and DDP listeners bind
     ``("", port)`` too). A wildcard socket hears every network this computer
-    is on, so each probe keeps only the replies from the networks it scanned
+    is on, so each probe keeps only the replies its scan's scope covers
     (``accept_from``).
 
     Two probes naming one port share this socket and each gets every
@@ -391,26 +390,6 @@ def _leave_reply_port(port: int, queue: asyncio.Queue) -> None:
         listener.close()
 
 
-def _networks(cidrs: Sequence[str] | None) -> list[ipaddress.IPv4Network] | None:
-    if cidrs is None:
-        return None
-    out: list[ipaddress.IPv4Network] = []
-    for cidr in cidrs:
-        try:
-            out.append(ipaddress.IPv4Network(cidr, strict=False))
-        except ValueError:
-            continue
-    return out
-
-
-def _within(ip: str, networks: list[ipaddress.IPv4Network]) -> bool:
-    try:
-        addr = ipaddress.IPv4Address(ip)
-    except ValueError:
-        return False
-    return any(addr in net for net in networks)
-
-
 def _make_udp_socket(source_ip: str, *, broadcast: bool) -> socket.socket | None:
     """Create a UDP socket bound to ``(source_ip, 0)``.
 
@@ -440,7 +419,7 @@ async def run_udp_broadcast_probe(
     targets: Sequence[str],
     source_ip: str,
     rate_limiter: RateLimiter,
-    accept_from: Sequence[str] | None = None,
+    accept_from: Callable[[str], bool] | None = None,
 ) -> dict[str, Evidence]:
     """Send ``spec.send`` to each target, collect matching replies.
 
@@ -474,7 +453,7 @@ async def observe_udp_probe(
     targets: Sequence[str],
     source_ip: str,
     rate_limiter: RateLimiter,
-    accept_from: Sequence[str] | None = None,
+    accept_from: Callable[[str], bool] | None = None,
 ) -> list[ProbeObservation]:
     """``run_udp_broadcast_probe``, returning every reply as an observation.
 
@@ -487,7 +466,8 @@ async def observe_udp_probe(
     With a ``reply_port`` the answer is read from that port's shared
     listener (``_ReplyPortListener``), opened before anything is sent, and
     the probe is not sent at all when the port cannot be listened on.
-    ``accept_from`` (CIDRs) drops a reply from any other address unseen.
+    ``accept_from`` is asked of each reply's sender (a scan's
+    ``ScanScope.covers``): a reply it refuses is dropped unseen.
     """
     if spec.kind != "udp":
         raise ValueError(f"run_udp_broadcast_probe got non-udp spec: {spec.kind!r}")
@@ -496,7 +476,6 @@ async def observe_udp_probe(
 
     sent_to = tuple(targets)
     observations: list[ProbeObservation] = []
-    networks = _networks(accept_from)
 
     def _nothing(error: str, miss: str) -> list[ProbeObservation]:
         return [ProbeObservation(
@@ -592,7 +571,7 @@ async def observe_udp_probe(
             if got is None:
                 break
             data, sender_ip = got
-            if networks is not None and not _within(sender_ip, networks):
+            if accept_from is not None and not accept_from(sender_ip):
                 log.debug(
                     "probe_runner: %s ignored a reply from %s, outside the "
                     "networks scanned", spec.probe_id, sender_ip,

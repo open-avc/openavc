@@ -22,12 +22,11 @@ from unittest.mock import patch, AsyncMock, MagicMock
 
 import pytest
 
-from openavc.discovery.scan_scope import ScanRequest
+from openavc.discovery.scan_scope import ScanRequest, ScanScope
 from openavc.discovery import passive_phase as passive_mod
 from openavc.discovery.passive_phase import BackgroundScans
 from openavc.discovery import probe_phase
 from openavc.discovery.engine import DiscoveryEngine, PortScanSettings
-from openavc.discovery.scan_scope import ip_in_subnets
 from openavc.discovery.result import (
     DiscoveredDevice,
     Evidence,
@@ -116,7 +115,8 @@ class TestBackgroundTaskCleanup:
              patch.object(engine, "_collect_passive_results",
                           side_effect=RuntimeError("boom")):
             with pytest.raises(RuntimeError, match="boom"):
-                await engine._scan_pipeline_inner(["10.77.0.0/24"])
+                engine._scope = ScanScope(("10.77.0.0/24",))
+                await engine._scan_pipeline_inner()
 
         tasks = [t for t in captured["tasks"] if t is not None]
         assert len(tasks) == 4  # mdns, ssdp, amx, snmp all created
@@ -138,7 +138,8 @@ class TestBackgroundTaskCleanup:
              patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls):
             with pytest.raises(RuntimeError, match="ping failed"):
-                await engine._scan_pipeline_inner(["10.77.0.0/24"])
+                engine._scope = ScanScope(("10.77.0.0/24",))
+                await engine._scan_pipeline_inner()
 
         mdns_t, ssdp_t, amx_t, snmp_t = captured["tasks"]
         assert snmp_t is None  # never launched
@@ -236,8 +237,8 @@ class TestEvidenceResetOnScanStart:
             await on_found("10.77.0.7")
             return ["10.77.0.7"]
 
-        async def fake_run_scan(subnets, timeout):
-            await engine._scan_pipeline_inner(subnets)
+        async def fake_run_scan(timeout):
+            await engine._scan_pipeline_inner()
 
         async def run_one():
             with patch.object(engine, "_run_scan", fake_run_scan), \
@@ -275,14 +276,14 @@ class TestEvidenceResetOnScanStart:
 
 
 class TestCompanionSubnetGuard:
-    def test_ip_in_subnets(self):
-        nets = ["10.77.0.0/24", "192.168.5.0/25"]
-        assert ip_in_subnets("10.77.0.42", nets)
-        assert ip_in_subnets("192.168.5.10", nets)
-        assert not ip_in_subnets("8.8.8.8", nets)
-        assert not ip_in_subnets("192.168.5.200", nets)  # outside the /25
-        assert not ip_in_subnets("not-an-ip", nets)
-        assert not ip_in_subnets("10.77.0.1", ["garbage/99"])  # bad CIDR skipped
+    def test_the_scope_covers_only_addresses_inside_its_subnets(self):
+        scope = ScanScope(("10.77.0.0/24", "192.168.5.0/25"))
+        assert scope.covers("10.77.0.42")
+        assert scope.covers("192.168.5.10")
+        assert not scope.covers("8.8.8.8")
+        assert not scope.covers("192.168.5.200")  # outside the /25
+        assert not scope.covers("not-an-ip")
+        assert not ScanScope(("garbage/99",)).covers("10.77.0.1")  # bad CIDR skipped
 
     async def test_companion_offsubnet_host_ignored(self):
         engine = DiscoveryEngine()
@@ -294,7 +295,7 @@ class TestCompanionSubnetGuard:
 
         engine._discovery_companions = {"acme_probe": probe}
 
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
 
         assert "10.77.0.50" in engine.results
         assert "8.8.8.8" not in engine.results
@@ -332,15 +333,15 @@ class TestScanContactsOnlyItsSubnets:
             probed.append(host)
             return []
 
-        assert engine._count_probe_jobs(["10.77.0.5/32"])[0] == 1
+        assert engine._count_probe_jobs(ScanScope(("10.77.0.5/32",)))[0] == 1
         with patch.object(probe_phase, "observe_port_probes", fake_port_probes):
-            await engine._run_custom_probes(["10.77.0.5/32"], "")
+            await engine._run_custom_probes(ScanScope(("10.77.0.5/32",)), "")
         assert probed == ["10.77.0.5"]
         assert "192.168.9.12" in engine.results  # still listed
 
     async def test_follow_up_port_scan_stays_inside(self):
         engine = DiscoveryEngine()
-        engine.scan_status.subnets = ["10.77.0.0/24"]
+        engine._scope = ScanScope(("10.77.0.0/24",))
         for ip in ("10.77.0.20", "192.168.9.12"):  # both heard, neither pinged
             engine._get_or_create(ip).alive = True
         scanned: list[str] = []
@@ -363,7 +364,7 @@ class TestScanContactsOnlyItsSubnets:
         both missed, announces each one it scans, and the late ARP read runs
         after it."""
         engine = DiscoveryEngine()
-        engine.scan_status.subnets = ["10.77.0.0/24"]
+        engine._scope = ScanScope(("10.77.0.0/24",))
         for ip in ("10.77.0.20", "10.77.0.21", "10.77.0.22"):
             engine._get_or_create(ip).alive = True
         engine._port_scanned.add("10.77.0.21")
@@ -391,7 +392,7 @@ class TestScanContactsOnlyItsSubnets:
     async def test_upnp_description_fetched_only_in_scope(self):
         from openavc.discovery.ssdp_scanner import SSDPResult, SSDPScanner
 
-        scanner = SSDPScanner(fetch_scope=lambda ip: ip_in_subnets(ip, ["10.77.0.0/24"]))
+        scanner = SSDPScanner(fetch_scope=ScanScope(("10.77.0.0/24",)).covers)
         for ip in ("10.77.0.30", "192.168.9.12"):
             scanner._results[ip] = SSDPResult(ip=ip, location=f"http://{ip}:49152/d.xml")
         fetched: list[str] = []
@@ -495,7 +496,7 @@ class TestMergePriority:
             )
 
         engine._discovery_companions = {"acme_probe": probe}
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
 
         assert engine.results["10.77.0.60"].manufacturer == "Acme"
 
@@ -563,7 +564,8 @@ class TestMergePriority:
              patch("openavc.discovery.passive_phase.SSDPScanner", ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls):
-            await engine._scan_pipeline_inner(["10.77.0.0/24"])
+            engine._scope = ScanScope(("10.77.0.0/24",))
+            await engine._scan_pipeline_inner()
 
         d = engine.results["10.77.0.61"]
         assert d.hostname == "projector-b.example.edu"  # refreshed this scan
@@ -606,7 +608,7 @@ class TestTcpProbeRateLimit:
             return []
 
         with patch.object(probe_phase, "observe_port_probes", fake_port_probes):
-            await engine._run_custom_probes(["10.77.0.0/24"], "10.77.0.1")
+            await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "10.77.0.1")
 
         # Before the fix this was None (no limiter threaded through the TCP
         # path); the shared cap only applied to UDP.
@@ -642,7 +644,8 @@ class TestPingTotalAccounting:
              patch("openavc.discovery.arp_phase._resolve_hostnames",
                    new_callable=AsyncMock, return_value={}):
             # Must NOT raise on the malformed CIDR.
-            await engine._scan_pipeline_inner(subnets)
+            engine._scope = ScanScope(tuple(subnets))
+            await engine._scan_pipeline_inner()
             # ping_sweep still receives the raw subnet list (it filters too).
             assert mock_ping.await_count == 1
 

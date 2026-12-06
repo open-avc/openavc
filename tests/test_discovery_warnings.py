@@ -20,6 +20,7 @@ from openavc.api import discovery as discovery_api
 from openavc.cloud.tools.system_tools import SystemToolsMixin
 from openavc.discovery import icmp
 from openavc.discovery.engine import DiscoveryEngine, ScanStatus
+from openavc.discovery.scan_scope import ScanScope
 
 
 def _mock_passive_scanners(
@@ -82,7 +83,8 @@ class TestScanWarnings:
              patch("openavc.discovery.passive_phase.SNMPScanner", snmp_cls), \
              patch("openavc.discovery.arp_phase._resolve_hostnames",
                    new_callable=AsyncMock, return_value={}):
-            await self.engine._scan_pipeline_inner(["192.168.1.0/30"])
+            self.engine._scope = ScanScope(("192.168.1.0/30",))
+            await self.engine._scan_pipeline_inner()
 
     async def test_no_ping_method_produces_warning(self):
         fake_ping = _make_fake_ping(icmp.METHOD_NONE, total=254, errors=254)
@@ -128,11 +130,11 @@ class TestScanWarnings:
         self.engine.scan_status.started_at = time.time()
         self.engine.scan_status.scan_id = "test_scan"
 
-        async def run_inner(subnets):
+        async def run_inner():
             await self._run_pipeline(fake_ping, _mock_passive_scanners())
 
         with patch.object(self.engine, "_scan_pipeline", side_effect=run_inner):
-            await self.engine._run_scan(["192.168.1.0/30"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         status = self.engine.get_status()
         assert any("Host scan could not run" in w for w in status["warnings"])
@@ -174,6 +176,7 @@ class TestListenerWarningsOnEveryEnding:
         self.engine.scan_status.started_at = time.time()
         self.engine.scan_status.scan_id = "cut_short"
         self.engine.scan_status.status = "running"
+        self.engine._scope = ScanScope(("192.0.2.0/30",))
         self.events: list[dict] = []
 
         async def on_update(message: dict) -> None:
@@ -195,7 +198,7 @@ class TestListenerWarningsOnEveryEnding:
             await asyncio.Event().wait()
 
         with _scan_that_reaches_the_arp_phase(self.engine, hangs):
-            await self.engine._run_scan(["192.0.2.0/30"], timeout=0.3)
+            await self.engine._run_scan(timeout=0.3)
 
     async def test_a_scan_cut_short_by_its_time_limit_says_which_listener_failed(self):
         await self._cut_short_by_the_ceiling()
@@ -208,7 +211,7 @@ class TestListenerWarningsOnEveryEnding:
             raise RuntimeError("arp table unreadable")
 
         with _scan_that_reaches_the_arp_phase(self.engine, fails):
-            await self.engine._run_scan(["192.0.2.0/30"], timeout=10.0)
+            await self.engine._run_scan(timeout=10.0)
 
         self._assert_ended("partial")
         assert any("unexpected error" in w for w in self.engine.outcome().warnings)
@@ -222,7 +225,7 @@ class TestListenerWarningsOnEveryEnding:
 
         with _scan_that_reaches_the_arp_phase(self.engine, hangs):
             self.engine._scan_task = asyncio.create_task(
-                self.engine._run_scan(["192.0.2.0/30"], timeout=10.0),
+                self.engine._run_scan(timeout=10.0),
             )
             await asyncio.wait_for(started.wait(), 5.0)
             await self.engine.stop_scan()

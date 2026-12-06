@@ -43,13 +43,13 @@ def _complete(events: list[dict]) -> dict:
 async def test_an_unexpected_error_ends_partial_with_its_sentence(caplog):
     engine, events = _engine_with_events()
 
-    async def broken(subnets):
+    async def broken():
         raise RuntimeError("boom")
 
     with patch.object(engine, "_scan_pipeline", side_effect=broken), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock) as finalize, \
          caplog.at_level(logging.ERROR, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert engine.scan_status.status == "partial"
     assert engine.scan_status.warnings == [
@@ -66,12 +66,12 @@ async def test_the_ceiling_sentence_names_the_limit_and_the_phase_message():
     engine.scan_status.phase = "port_scan"
     engine.scan_status.message = "Scanning ports..."
 
-    async def slow(subnets):
+    async def slow():
         await asyncio.sleep(10)
 
     with patch.object(engine, "_scan_pipeline", side_effect=slow), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock):
-        await engine._run_scan(["192.0.2.0/24"], timeout=0.1)
+        await engine._run_scan(timeout=0.1)
 
     assert engine.scan_status.warnings == [
         "Scan stopped at its 0s limit during \"Scanning ports...\". Devices found "
@@ -87,7 +87,7 @@ async def test_the_complete_event_carries_the_count_and_the_duration():
 
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     event = _complete(events)
     assert event == {
@@ -109,7 +109,7 @@ async def test_a_failed_matcher_still_counts_and_says_so(caplog):
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock), \
          patch.object(engine, "_finalize_scan", side_effect=RuntimeError("matcher")), \
          caplog.at_level(logging.ERROR, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert engine.get_status()["devices_found"] == 1
     assert engine.scan_status.status == "complete"
@@ -128,7 +128,7 @@ async def test_a_failed_probe_recovery_is_logged_and_the_matcher_still_runs(capl
          patch.object(engine, "merge_probe_results", side_effect=RuntimeError("probe")), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock) as finalize, \
          caplog.at_level(logging.ERROR, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert "Probe result recovery failed" in caplog.messages
     finalize.assert_awaited_once()
@@ -138,7 +138,7 @@ async def test_a_failed_probe_recovery_is_logged_and_the_matcher_still_runs(capl
 async def test_a_failed_passive_recovery_is_logged_and_the_probes_still_merge(caplog):
     engine, _ = _engine_with_events()
 
-    async def slow(subnets):
+    async def slow():
         await asyncio.sleep(10)
 
     with patch.object(engine, "_scan_pipeline", side_effect=slow), \
@@ -147,7 +147,7 @@ async def test_a_failed_passive_recovery_is_logged_and_the_probes_still_merge(ca
                       return_value=0) as probes, \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock) as finalize, \
          caplog.at_level(logging.ERROR, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=0.1)
+        await engine._run_scan(timeout=0.1)
 
     assert "Passive result recovery failed" in caplog.messages
     probes.assert_awaited_once()
@@ -157,7 +157,7 @@ async def test_a_failed_passive_recovery_is_logged_and_the_probes_still_merge(ca
 async def test_recovered_counts_are_logged(caplog):
     engine, _ = _engine_with_events()
 
-    async def slow(subnets):
+    async def slow():
         await asyncio.sleep(10)
 
     with patch.object(engine, "_scan_pipeline", side_effect=slow), \
@@ -165,7 +165,7 @@ async def test_recovered_counts_are_logged(caplog):
          patch.object(engine, "merge_probe_results", new_callable=AsyncMock, return_value=2), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock), \
          caplog.at_level(logging.INFO, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=0.1)
+        await engine._run_scan(timeout=0.1)
 
     assert "Recovered 3 passive result(s) from a truncated scan" in caplog.messages
     assert (
@@ -177,7 +177,7 @@ async def test_recovered_counts_are_logged(caplog):
 async def test_nothing_recovered_logs_nothing(caplog):
     engine, _ = _engine_with_events()
 
-    async def slow(subnets):
+    async def slow():
         await asyncio.sleep(10)
 
     with patch.object(engine, "_scan_pipeline", side_effect=slow), \
@@ -185,7 +185,7 @@ async def test_nothing_recovered_logs_nothing(caplog):
          patch.object(engine, "merge_probe_results", new_callable=AsyncMock, return_value=0), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock), \
          caplog.at_level(logging.INFO, logger="discovery"):
-        await engine._run_scan(["192.0.2.0/24"], timeout=0.1)
+        await engine._run_scan(timeout=0.1)
 
     assert not any("Recovered" in m or "Kept" in m for m in caplog.messages)
 
@@ -196,7 +196,7 @@ async def test_a_completed_scan_never_merges_the_listeners_again():
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock), \
          patch.object(engine, "merge_passive_results", new_callable=AsyncMock) as passive, \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     passive.assert_not_awaited()
 
@@ -205,14 +205,14 @@ async def test_a_cancelled_scan_still_reports_and_emits_then_raises():
     engine, events = _engine_with_events()
     engine.results["192.0.2.10"] = DiscoveredDevice(ip="192.0.2.10")
 
-    async def cancelled(subnets):
+    async def cancelled():
         raise asyncio.CancelledError()
 
     with patch.object(engine, "_scan_pipeline", side_effect=cancelled), \
          patch.object(engine, "merge_probe_results", new_callable=AsyncMock) as probes, \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock) as finalize:
         with pytest.raises(asyncio.CancelledError):
-            await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+            await engine._run_scan(timeout=10.0)
 
     probes.assert_not_awaited()
     finalize.assert_not_awaited()
@@ -225,7 +225,7 @@ async def test_a_cancelled_scan_still_reports_and_emits_then_raises():
 
 async def _stopped_while(engine: DiscoveryEngine, started: asyncio.Event) -> None:
     """Start the scan as start_scan does, wait for ``started``, press Stop."""
-    engine._scan_task = asyncio.create_task(engine._run_scan(["192.0.2.0/24"], timeout=10.0))
+    engine._scan_task = asyncio.create_task(engine._run_scan(timeout=10.0))
     await asyncio.wait_for(started.wait(), 5.0)
     await engine.stop_scan()
 
@@ -234,7 +234,7 @@ async def test_a_stopped_scan_tells_every_client_it_was_cancelled():
     engine, events = _engine_with_events()
     started = asyncio.Event()
 
-    async def scanning(subnets):
+    async def scanning():
         started.set()
         await asyncio.Event().wait()
 
@@ -269,7 +269,7 @@ async def test_a_narrowed_scan_that_finished_reports_partial():
 
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert engine.scan_status.status == "partial"
     assert _complete(events)["status"] == "partial"
@@ -281,6 +281,6 @@ async def test_a_status_already_cancelled_stays_cancelled():
 
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock), \
          patch.object(engine, "_finalize_scan", new_callable=AsyncMock):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert _complete(events)["status"] == "cancelled"

@@ -46,6 +46,7 @@ from openavc.discovery.probe_runner import (
     observe_tcp_active_probe,
     port_probe_seconds,
 )
+from openavc.discovery.scan_scope import ScanScope
 
 HOST = "127.0.0.1"
 LOGIN_GREETING = b"Acme Widget 3000\r\nUser-name: "
@@ -268,7 +269,7 @@ class TestTheScanLeavesConnectedDevicesAlone:
             assert device.open_ports == [free.port]
             # An announcement can name a port the scan never opened.
             device.open_ports = [held.port, free.port]
-            await engine._run_custom_probes([f"{HOST}/32"], "")
+            await engine._run_custom_probes(ScanScope((f"{HOST}/32",)), "")
             await engine._finalize_scan()
             await asyncio.sleep(0.1)
 
@@ -306,7 +307,7 @@ class TestTheScanLeavesConnectedDevicesAlone:
             offered.update(ctx.hosts_by_open_port)
 
         engine._discovery_companions = {"acme_widget": probe}
-        await engine._run_custom_probes([f"{HOST}/32"], "")
+        await engine._run_custom_probes(ScanScope((f"{HOST}/32",)), "")
         assert offered == {80: (HOST,)}
 
 
@@ -590,7 +591,7 @@ class TestOneConnectionPerPort:
             device = engine._get_or_create(HOST)
             device.alive = True
             device.open_ports = [dev.port]
-            await engine._run_custom_probes([f"{HOST}/32"], "")
+            await engine._run_custom_probes(ScanScope((f"{HOST}/32",)), "")
         assert dev.accepted == 6
         assert dev.most_open == 1
 

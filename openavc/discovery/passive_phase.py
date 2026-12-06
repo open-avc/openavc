@@ -33,7 +33,7 @@ The rules worth knowing before changing anything here:
 
 ``PassiveCollection`` is a mixin that ``DiscoveryEngine`` inherits, so every
 name stays on the engine. From its host it needs ``config``, ``results``,
-``scan_status``, ``signal_index``, ``discovery_hints``, ``_budget``,
+``scan_status``, ``signal_index``, ``discovery_hints``, ``_scope``, ``_budget``,
 ``_passive_scanners``, ``_passive_merged``, ``_passive_sources_created``,
 ``_passive_cap_warned``, ``_get_or_create()``, ``_set_phase()``,
 ``_apply_plan()``, ``_run_budgeted()``, ``_cancel_background_tasks()``,
@@ -55,7 +55,6 @@ from openavc.discovery.mdns_scanner import BASELINE_SERVICE_TYPES, MDNSScanner
 from openavc.discovery.port_phase import PortScanSettings
 from openavc.discovery.result import DiscoveredDevice, merge_device_info
 from openavc.discovery.scan_evidence import mdns_hostname_evidence
-from openavc.discovery.scan_scope import ip_in_subnets
 from openavc.discovery.snmp_scanner import SNMPScanner
 from openavc.discovery.ssdp_scanner import SSDPScanner
 
@@ -174,9 +173,10 @@ class PassiveCollection:
         return list(BASELINE_SERVICE_TYPES) + driver_service_types
 
     async def _open_listeners(
-        self, subnets: list[str], control_ip: str,
+        self, control_ip: str,
     ) -> tuple[MDNSScanner, SSDPScanner, AMXDDPScanner]:
-        """Phase 2: the passive listeners, built for this scan.
+        """Phase 2: the passive listeners, built for this scan. SSDP fetches
+        a description only from an address the scan's scope covers.
 
         Kept where _run_scan can reach them, so a truncated scan can still
         merge what they heard: their tasks get cancelled, which zeroes the
@@ -186,7 +186,7 @@ class PassiveCollection:
         mdns_scanner = MDNSScanner(service_types=self.mdns_service_types(), control_ip=control_ip)
         ssdp_scanner = SSDPScanner(
             control_ip=control_ip,
-            fetch_scope=lambda ip: ip_in_subnets(ip, subnets),
+            fetch_scope=self._scope.covers,
         )
         amx_ddp_scanner = AMXDDPScanner(control_ip=control_ip)
         self._passive_scanners = (mdns_scanner, ssdp_scanner, amx_ddp_scanner)

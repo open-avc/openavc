@@ -18,6 +18,7 @@ from openavc.discovery.network_scanner import (
 )
 from openavc.discovery.port_scanner import BANNER_PORTS, BASELINE_PORTS
 from openavc.discovery.engine import DiscoveryEngine, ScanStatus
+from openavc.discovery.scan_scope import ScanScope
 
 
 # ===== OUI Database Tests =====
@@ -321,7 +322,8 @@ class TestDiscoveryEngine:
                             mock_snmp.scan_devices = AsyncMock(return_value={})
                             mock_snmp_cls.return_value = mock_snmp
 
-                            await self.engine._scan_pipeline(["192.168.1.0/24"])
+                            self.engine._scope = ScanScope(("192.168.1.0/24",))
+                            await self.engine._scan_pipeline()
                             # Matching is phase 8, which _run_scan drives
                             # outside the scan deadline.
                             await self.engine._finalize_scan()

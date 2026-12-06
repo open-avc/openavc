@@ -27,6 +27,7 @@ from openavc.discovery.probe_runner import (
     observe_udp_probe,
     run_udp_broadcast_probe,
 )
+from openavc.discovery.scan_scope import ScanScope
 
 
 def _hint(driver_id: str, **discovery):
@@ -122,7 +123,7 @@ async def test_the_answer_on_the_reply_port_identifies_the_device():
     results = await run_udp_broadcast_probe(
         _probe("acme_pdu", device.port, reply_port, expect="ACME-PDU"),
         targets=["127.0.0.1"], source_ip="127.0.0.1",
-        rate_limiter=RateLimiter(20), accept_from=["127.0.0.0/8"],
+        rate_limiter=RateLimiter(20), accept_from=ScanScope(("127.0.0.0/8",)).covers,
     )
     ev = results["127.0.0.1"]
     assert ev.data["txt"]["model"] == "4KB"
@@ -153,7 +154,7 @@ async def test_an_answer_from_outside_the_scanned_networks_is_dropped():
     observed = await observe_udp_probe(
         _probe("acme_pdu", device.port, reply_port, expect="ACME-PDU"),
         targets=["127.0.0.1"], source_ip="127.0.0.1",
-        rate_limiter=RateLimiter(20), accept_from=["10.77.0.0/24"],
+        rate_limiter=RateLimiter(20), accept_from=ScanScope(("10.77.0.0/24",)).covers,
     )
     assert device.queried.is_set()
     # Not even recorded: the wildcard socket hears every network this
@@ -171,12 +172,12 @@ async def test_two_drivers_naming_one_reply_port_each_hear_every_answer():
         run_udp_broadcast_probe(
             _probe("acme_a", first.port, reply_port, expect="ACME-A"),
             targets=["127.0.0.1"], source_ip="127.0.0.1",
-            rate_limiter=RateLimiter(50), accept_from=["127.0.0.0/8"],
+            rate_limiter=RateLimiter(50), accept_from=ScanScope(("127.0.0.0/8",)).covers,
         ),
         run_udp_broadcast_probe(
             _probe("acme_b", second.port, reply_port, expect="ACME-B"),
             targets=["127.0.0.1"], source_ip="127.0.0.1",
-            rate_limiter=RateLimiter(50), accept_from=["127.0.0.0/8"],
+            rate_limiter=RateLimiter(50), accept_from=ScanScope(("127.0.0.0/8",)).covers,
         ),
     )
     # One socket for both, so neither answer went to the other driver alone
@@ -239,7 +240,7 @@ async def test_the_scan_says_which_port_it_could_not_listen_on_and_is_not_partia
                 "expect": "ACME-B", "timeout_ms": 1500,
             }),
         ]
-        await engine._run_custom_probes(["127.0.0.1/32"], "127.0.0.1")
+        await engine._run_custom_probes(ScanScope(("127.0.0.1/32",)), "127.0.0.1")
     [warning] = engine.scan_status.warnings
     assert warning.startswith(
         f"Could not listen on UDP port {port} for the Acme acme_a identification check ("
@@ -262,5 +263,6 @@ async def test_the_scan_keeps_only_answers_from_the_networks_it_scanned():
         return {}
 
     with patch.object(probe_phase, "run_udp_broadcast_probe", fake_runner):
-        await engine._run_custom_probes(["10.77.0.0/24"], "10.77.0.1")
-    assert seen["accept_from"] == ["10.77.0.0/24"]
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "10.77.0.1")
+    assert seen["accept_from"]("10.77.0.9")
+    assert not seen["accept_from"]("10.88.0.9")

@@ -30,12 +30,15 @@ The rules worth knowing before changing anything here:
   drivers once, as it begins.
 * A probe enriches the device's empty fields and never replaces what the
   passive listeners or SNMP already said (``result.SOURCE_TRUST``).
-* Every record names a host on a scanned subnet (discovery/scan_scope.py): a
-  companion's host outside them is dropped.
+* What the phase contacts, and which answers it keeps, is what the scan's
+  scope covers (``_scope``, discovery/scan_scope.py), read once as the phase
+  begins: the UDP probes' targets and the replies they keep, the hosts a TCP
+  probe or a companion is given, and every record a companion emits (a host
+  outside it is dropped). A companion's ``target_subnets`` are the scope's.
 
 ``DriverProbes`` is a mixin that ``DiscoveryEngine`` inherits, so every name
 stays on the engine. From its host it needs ``discovery_hints``, ``results``,
-``scan_status``, ``_budget``, ``_discovery_companions``, ``_probe_finished``,
+``scan_status``, ``_scope``, ``_budget``, ``_discovery_companions``, ``_probe_finished``,
 ``_probe_merged``, ``_guard``, ``_apply_plan()``, ``_run_budgeted()``,
 ``_get_or_create()`` and ``_emit_device_update()``.
 """
@@ -62,7 +65,7 @@ from openavc.discovery.probe_runner import (
     run_udp_broadcast_probe,
 )
 from openavc.discovery.result import Evidence, device_info_from_evidence, merge_device_info
-from openavc.discovery.scan_scope import ip_in_subnets, udp_probe_targets_for
+from openavc.discovery.scan_scope import ScanScope
 
 # The discovery engine's own log, which the IDE's log view files these lines under.
 log = logging.getLogger("discovery")
@@ -75,7 +78,7 @@ _PORT_STAGGER_SECONDS = 0.020
 class _ProbeRun:
     """What every probe in one run of the phase shares."""
 
-    subnets: list[str]
+    scope: ScanScope
     control_ip: str
     rate_limiter: RateLimiter
 
@@ -92,7 +95,7 @@ def _runner_failed(outcome: object) -> bool:
 class DriverProbes:
     """The driver probe phase (see the module docstring)."""
 
-    async def _driver_probe_phase(self, subnets: list[str], control_ip: str) -> None:
+    async def _driver_probe_phase(self, control_ip: str) -> None:
         """The driver-declared probes, once the full host inventory is known.
 
         UDP broadcasts, TCP probes against every host whose port scan found
@@ -102,9 +105,10 @@ class DriverProbes:
         reserved up front: the point of budgeting by share rather than in
         pipeline order.
         """
+        scope = self._scope
         (
             tcp_jobs, udp_sends, companions, udp_listen, tcp_wait,
-        ) = self._count_probe_jobs(subnets)
+        ) = self._count_probe_jobs(scope)
         probe_plan = budgeting.plan_probes(
             self._budget, tcp_jobs, udp_sends, companions,
             udp_listen=udp_listen, tcp_wait=tcp_wait,
@@ -118,7 +122,7 @@ class DriverProbes:
         await self._run_budgeted(
             budgeting.PHASE_PROBE, probe_plan.budget,
             self._run_custom_probes(
-                subnets, control_ip, max_tcp_jobs=probe_plan.max_tcp_jobs,
+                scope, control_ip, max_tcp_jobs=probe_plan.max_tcp_jobs,
             ),
             "Driver probes ran out of their share of the scan time. Some "
             "devices may show as possible rather than identified.",
@@ -134,15 +138,15 @@ class DriverProbes:
     def _tcp_probe_specs(self) -> list[Any]:
         return [h.tcp_probe for h in self.discovery_hints if h.tcp_probe is not None]
 
-    def _hosts_with_port_open(self, port: int, subnets: list[str]) -> list[str]:
-        """The scanned hosts whose port scan found ``port`` open."""
+    def _hosts_with_port_open(self, port: int, scope: ScanScope) -> list[str]:
+        """The hosts ``scope`` covers whose port scan found ``port`` open."""
         return [
             ip for ip, dev in self.results.items()
-            if port in (dev.open_ports or []) and ip_in_subnets(ip, subnets)
+            if port in (dev.open_ports or []) and scope.covers(ip)
         ]
 
     def _tcp_probe_jobs(
-        self, tcp_specs: list[Any], subnets: list[str],
+        self, tcp_specs: list[Any], scope: ScanScope,
     ) -> list[tuple[Any, str]]:
         """Every (spec, host) pair a TCP probe runs against, in the order the
         phase runs them and the budget counts them: driver by driver, then
@@ -150,11 +154,11 @@ class DriverProbes:
         return [
             (spec, ip)
             for spec in tcp_specs
-            for ip in self._hosts_with_port_open(spec.port, subnets)
+            for ip in self._hosts_with_port_open(spec.port, scope)
         ]
 
     def _count_probe_jobs(
-        self, subnets: list[str],
+        self, scope: ScanScope,
     ) -> tuple[int, int, int, float, float]:
         """(tcp probe jobs, udp broadcast sends, companions, udp listen
         seconds, tcp wait seconds) for this scan.
@@ -170,11 +174,11 @@ class DriverProbes:
         are left out.
         """
         udp_specs = self._udp_probe_specs()
-        udp_sends = len(udp_probe_targets_for(subnets)) * len(udp_specs)
+        udp_sends = len(scope.udp_probe_targets()) * len(udp_specs)
         udp_listen = 0.0
         if udp_sends:
             udp_listen = max(spec.timeout_ms for spec in udp_specs) / 1000.0
-        jobs = self._tcp_probe_jobs(self._tcp_probe_specs(), subnets)
+        jobs = self._tcp_probe_jobs(self._tcp_probe_specs(), scope)
         by_port: dict[tuple[str, int], list] = {}
         for spec, ip in jobs:
             by_port.setdefault((ip, spec.port), []).append(spec)
@@ -186,7 +190,7 @@ class DriverProbes:
 
     async def _run_custom_probes(
         self,
-        subnets: list[str],
+        scope: ScanScope,
         control_ip: str,
         max_tcp_jobs: int | None = None,
     ) -> None:
@@ -203,7 +207,7 @@ class DriverProbes:
         # removed while the UDP probes wait for answers changes nothing here.
         udp_specs = self._udp_probe_specs()
         tcp_specs = self._tcp_probe_specs()
-        run = _ProbeRun(subnets, control_ip, RateLimiter(rate_per_sec=10.0))
+        run = _ProbeRun(scope, control_ip, RateLimiter(rate_per_sec=10.0))
         position = 0
         if udp_specs:
             position = await self._run_udp_probes(run, udp_specs)
@@ -216,9 +220,9 @@ class DriverProbes:
 
     async def _run_udp_probes(self, run: _ProbeRun, udp_specs: list[Any]) -> int:
         """Send every driver's UDP probe and keep what answers. Returns the
-        position the next probe starts at: none was started when the subnets
-        give the probes nowhere to go."""
-        targets = udp_probe_targets_for(run.subnets)
+        position the next probe starts at: none was started when the scope
+        gives the probes nowhere to go."""
+        targets = run.scope.udp_probe_targets()
         if not targets:
             return 0
         outcomes = await asyncio.gather(
@@ -237,7 +241,7 @@ class DriverProbes:
             targets=targets,
             source_ip=run.control_ip,
             rate_limiter=run.rate_limiter,
-            accept_from=run.subnets,
+            accept_from=run.scope.covers,
         )
         if isinstance(result, dict) and result:
             self._probe_finished[at] = [
@@ -284,7 +288,7 @@ class DriverProbes:
         the budget's cap cuts the job list before it is grouped by port."""
         jobs = [
             (first + i, spec, ip)
-            for i, (spec, ip) in enumerate(self._tcp_probe_jobs(tcp_specs, run.subnets))
+            for i, (spec, ip) in enumerate(self._tcp_probe_jobs(tcp_specs, run.scope))
         ]
         if max_tcp_jobs is not None:
             jobs = jobs[:max_tcp_jobs]
@@ -335,11 +339,11 @@ class DriverProbes:
         surfacing here is the runner's (the worker thread failed to start, for
         one), so it is logged rather than swallowed.
         """
-        hosts_by_open_port = self._hosts_by_open_port(run.subnets)
+        hosts_by_open_port = self._hosts_by_open_port(run.scope)
         companion_logger = logging.getLogger("discovery.companion.run")
 
         async def _emit_for_host(host: str, ev: Evidence) -> None:
-            await self._record_companion_evidence(run.subnets, host, ev)
+            await self._record_companion_evidence(run.scope, host, ev)
 
         driver_ids = list(self._discovery_companions)
         outcomes = await asyncio.gather(
@@ -347,7 +351,7 @@ class DriverProbes:
                 run_companion(driver_id, probe_fn, ProbeContext(
                     driver_id=driver_id,
                     source_ip=run.control_ip,
-                    target_subnets=tuple(run.subnets),
+                    target_subnets=run.scope.subnets,
                     timeout_seconds=DEFAULT_PROBE_TIMEOUT_SECONDS,
                     log=companion_logger,
                     _emit_for_host=_emit_for_host,
@@ -365,13 +369,13 @@ class DriverProbes:
                     driver_id, outcome,
                 )
 
-    def _hosts_by_open_port(self, subnets: list[str]) -> dict[int, tuple[str, ...]]:
-        """Port -> the hosts on the scanned ``subnets`` with it open, built
-        once and shared by every companion. A host only heard outside them is
-        left out, and so is a port a connected project device holds (an mDNS
-        SRV record can put either in open_ports without a port scan)."""
+    def _hosts_by_open_port(self, scope: ScanScope) -> dict[int, tuple[str, ...]]:
+        """Port -> the hosts ``scope`` covers with it open, built once and
+        shared by every companion. A host only heard outside it is left out,
+        and so is a port a connected project device holds (an mDNS SRV
+        record can put either in open_ports without a port scan)."""
         hosts: dict[int, list[str]] = {}
-        scanned = ((ip, dev) for ip, dev in self.results.items() if ip_in_subnets(ip, subnets))
+        scanned = ((ip, dev) for ip, dev in self.results.items() if scope.covers(ip))
         for ip, dev in scanned:
             for port in dev.open_ports or ():
                 if self._guard.held_by(ip, port) is not None:
@@ -381,19 +385,19 @@ class DriverProbes:
         return {port: tuple(ips) for port, ips in hosts.items()}
 
     async def _record_companion_evidence(
-        self, subnets: list[str], host: str, ev: Evidence,
+        self, scope: ScanScope, host: str, ev: Evidence,
     ) -> None:
         """One record a companion emitted.
 
         Companion code is community-trust (the same tier as a Python driver)
         and passes the host string verbatim, so the engine-wide rule that
-        every result is a host on a scanned subnet is enforced here: without
+        every result is a host the scan's scope covers is enforced here: without
         it a buggy or hostile companion could fabricate a record, even an
         identified one, for an address that was never scanned. The built-in
         probes are constrained already (UDP keys off the recorded sender; TCP
         only targets hosts already in results).
         """
-        if not ip_in_subnets(host, subnets):
+        if not scope.covers(host):
             log.warning(
                 "Discovery companion emitted host %r outside the "
                 "scanned subnets; ignoring", host,

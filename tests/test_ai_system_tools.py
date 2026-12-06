@@ -364,7 +364,7 @@ async def test_a_scan_the_assistant_starts_reaches_an_open_discovery_page(monkey
     discovery_module.set_discovery_engine(engine)
     discovery_module.set_broadcast_fn(broadcast)
 
-    async def one_phase(subnets):
+    async def one_phase():
         await engine._set_phase(1, "ping_sweep", "Scanning for live hosts...")
         await engine._on_ping_found("10.77.0.2")
 

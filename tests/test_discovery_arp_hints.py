@@ -18,6 +18,7 @@ from openavc.discovery import icmp
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.result import DiscoveredDevice, Evidence, SignalTier
 from openavc.discovery.scan_budget import ArpPlan
+from openavc.discovery.scan_scope import ScanScope
 
 _ARP = "openavc.discovery.arp_phase"
 
@@ -81,7 +82,7 @@ async def test_an_arp_host_with_only_its_card_maker_and_a_dns_name_is_dropped():
     # records every probation host gets: a cache entry and a PTR record are
     # not the device answering.
     engine = DiscoveryEngine()
-    engine.scan_status.subnets = ["192.168.4.0/24"]
+    engine._scope = ScanScope(("192.168.4.0/24",))
     engine._ping_method = icmp.METHOD_DGRAM
     with patch.object(icmp, "ping_host", side_effect=_quiet_ping), \
          patch(f"{_ARP}.harvest_arp_table", return_value={"192.168.4.47": "00:60:9f:aa:bb:cc"}), \
@@ -101,7 +102,7 @@ async def test_an_arp_host_that_answered_netbios_is_kept():
     # A NetBIOS name is the device answering, though its record is the same
     # host-name record reverse DNS leaves.
     engine = DiscoveryEngine()
-    engine.scan_status.subnets = ["192.168.4.0/24"]
+    engine._scope = ScanScope(("192.168.4.0/24",))
     engine._ping_method = icmp.METHOD_DGRAM
     with patch.object(icmp, "ping_host", side_effect=_quiet_ping), \
          patch(f"{_ARP}.harvest_arp_table", return_value={"192.168.4.48": "00:60:9f:aa:bb:cd"}), \

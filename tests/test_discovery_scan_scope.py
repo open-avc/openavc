@@ -5,7 +5,8 @@ they were asked for; the engine decides once which subnets the scan covers.
 A subnet larger than the Max subnet size setting is refused when someone
 asked for it, and skipped, with a warning naming it, when it is the
 computer's own network. The phases after the sweep only ever see what the
-scan covers.
+scan covers, and they ask the scan's scope itself, never the subnets the scan
+reports.
 """
 
 from __future__ import annotations
@@ -18,13 +19,13 @@ from fastapi.testclient import TestClient
 from openavc.api import discovery as discovery_api
 from openavc.cloud.tools.system_tools import SystemToolsMixin
 from openavc.discovery.engine import DiscoveryEngine
+from openavc.discovery.port_phase import PortScanSettings
 from openavc.discovery.scan_scope import (
     ScanRequest,
+    ScanScope,
     ScopeRefused,
-    ip_in_subnets,
     scope_for,
     size_limit,
-    udp_probe_targets_for,
 )
 from openavc.main import app
 
@@ -76,9 +77,9 @@ async def test_no_later_phase_reaches_a_skipped_subnet(engine, detected):
     detected[:] = ["10.1.0.0/16"]
     await engine.start_scan()
 
-    subnets = engine.scan_status.subnets
-    assert not ip_in_subnets("10.1.2.3", subnets)
-    assert udp_probe_targets_for(subnets) == []
+    assert not engine._scope.covers("10.1.2.3")
+    assert engine._scope.udp_probe_targets() == []
+    assert engine._scope.network_edges() == set()
 
 
 async def test_a_scan_with_every_detected_subnet_over_the_limit_still_listens(engine, detected):
@@ -266,3 +267,56 @@ def test_an_extra_subnet_sent_twice_is_scanned_once():
         20, _never_detects,
     )
     assert scope.subnets == ("192.0.2.0/24", "198.51.100.0/24")
+
+
+# --- Every phase asks the scope -------------------------------------------
+# The subnets a scan reports are the scope's, for the person reading them; a
+# phase asks the scope itself. Here the report lists one subnet more than the
+# scope covers, and each phase follows the scope.
+
+SCOPED = "10.20.0.0/24"
+REPORTED_ONLY = "10.30.0.0/24"
+
+
+def _engine_reporting_more_than_its_scope() -> DiscoveryEngine:
+    engine = DiscoveryEngine()
+    engine._scope = ScanScope((SCOPED,))
+    engine.scan_status.subnets = [SCOPED, REPORTED_ONLY]
+    return engine
+
+
+def test_the_arp_second_look_asks_the_scope():
+    engine = _engine_reporting_more_than_its_scope()
+    table = {"10.20.0.9": "02:ac:3e:00:00:09", "10.30.0.9": "02:ac:3e:00:00:0a"}
+
+    assert engine._arp_only_addresses(table) == ["10.20.0.9"]
+
+
+async def test_the_follow_up_port_scan_asks_the_scope(monkeypatch):
+    # A device heard announcing itself is port-scanned only inside the scope.
+    engine = _engine_reporting_more_than_its_scope()
+    for ip in ("10.20.0.7", "10.30.0.7"):
+        engine._get_or_create(ip).alive = True
+    scanned: list[str] = []
+
+    async def port_scan_hosts(hosts, settings, **kwargs):
+        scanned.extend(hosts)
+
+    monkeypatch.setattr(engine, "_port_scan_hosts", port_scan_hosts)
+    await engine._port_scan_passive_only([], PortScanSettings(ports=[80], concurrency=1, gentle=False))
+
+    assert scanned == ["10.20.0.7"]
+
+
+def test_a_phase_run_with_no_scan_started_fails_rather_than_guess():
+    engine = DiscoveryEngine()
+
+    with pytest.raises(AttributeError):
+        engine._arp_only_addresses({"10.20.0.9": "02:ac:3e:00:00:09"})
+
+
+def test_the_scope_says_where_a_udp_probe_goes_and_which_addresses_are_not_hosts():
+    scope = ScanScope(("10.77.0.0/24", "10.77.1.8/31", "10.77.2.5/32"))
+
+    assert scope.udp_probe_targets() == ["10.77.0.255", "10.77.1.8", "10.77.1.9", "10.77.2.5"]
+    assert scope.network_edges() == {"10.77.0.0", "10.77.0.255"}

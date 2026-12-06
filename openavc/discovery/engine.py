@@ -285,6 +285,10 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         # can re-ping a short list without re-running the selection probe.
         self._ping_method: str = ""
         self._scan_source_ip: str = ""
+        # What the running scan may contact (discovery/scan_scope.py), set as
+        # it starts: every phase asks it. None until a scan starts, so a phase
+        # run without one fails rather than contacting nothing or everything.
+        self._scope: ScanScope | None = None
         # Hosts the ARP table vouched for that answered no ping. They are
         # scanned like any other host but must EARN their place; anything
         # still mute at the end is dropped as the scan settles
@@ -546,13 +550,12 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
             policy, total_seconds = self._scan_policy(request.timeout)
 
             self._scan_ignores_pin = ignore_pin
+            self._scope = scope
             self._begin_status(scan_id, scope, total_seconds, control_ip)
             self._reset_for_scan(policy, total_seconds)
             await self._emit(self.scan_status.started_event())
 
-            self._scan_task = asyncio.create_task(
-                self._run_scan(list(scope.subnets), total_seconds)
-            )
+            self._scan_task = asyncio.create_task(self._run_scan(total_seconds))
             return scan_id
 
     def apply_settings(self, settings: Mapping[str, Any]) -> None:
@@ -612,7 +615,8 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
     ) -> None:
         """A fresh, running ``scan_status`` for this scan: the subnets it
         covers, a warning for each it skipped, and the adapter it scans
-        through for the UI when one is chosen."""
+        through for the UI when one is chosen. The subnets are reported from
+        the scope; no phase reads them."""
         self.scan_status = ScanStatus()
         self.scan_status.scan_id = scan_id
         self.scan_status.status = "running"
@@ -676,8 +680,8 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
             if self.scan_status.status == "running":
                 await self._end_scan(truncated=False, cancelled=True)
 
-    async def _run_scan(self, subnets: list[str], timeout: float) -> None:
-        """Execute the full scan pipeline.
+    async def _run_scan(self, timeout: float) -> None:
+        """Execute the full scan pipeline over the scan's scope (``_scope``).
 
         The deadline covers the network-bound phases (1-7) only. Phase 8 — the
         matcher — runs afterwards, unbudgeted, because it is CPU-only over
@@ -701,7 +705,7 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         truncated = False
         cancelled = False
         try:
-            truncated = not await self._run_phases(subnets, timeout)
+            truncated = not await self._run_phases(timeout)
             await self._match_what_was_observed(truncated)
         except asyncio.CancelledError:
             cancelled = True
@@ -710,12 +714,12 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         finally:
             await self._end_scan(truncated, cancelled)
 
-    async def _run_phases(self, subnets: list[str], timeout: float) -> bool:
+    async def _run_phases(self, timeout: float) -> bool:
         """Phases 1-7 under the scan's ceiling: True when they ran to the end,
         False when the ceiling or an unexpected error cut them short, with the
         warning that says which. A cancel propagates."""
         try:
-            await asyncio.wait_for(self._scan_pipeline(subnets), timeout=timeout)
+            await asyncio.wait_for(self._scan_pipeline(), timeout=timeout)
             return True
         except asyncio.TimeoutError:
             phase = self.scan_status.phase or "startup"
@@ -800,14 +804,14 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         self.scan_status.duration = time.time() - self.scan_status.started_at
         return self._end_probation(self._connected_evidence())
 
-    async def _scan_pipeline(self, subnets: list[str]) -> None:
+    async def _scan_pipeline(self) -> None:
         # Refresh the SignalIndex with the latest community catalog so
         # un-installed drivers contribute deterministic rules — that's
         # how discovery proposes what to install.
         await self.refresh_signal_index_with_catalog()
         self._held = await self._held_ports()
         self._guard = PortGuard({key: conn.name for key, conn in self._held.items()})
-        return await self._scan_pipeline_inner(subnets)
+        return await self._scan_pipeline_inner()
 
     async def _held_ports(self) -> dict[tuple[str, int], Any]:
         """``(address, port)`` -> the connection, for every connected project
@@ -838,8 +842,9 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
             )
         return held
 
-    async def _scan_pipeline_inner(self, subnets: list[str]) -> None:
-        """The core scan phases.
+    async def _scan_pipeline_inner(self) -> None:
+        """The core scan phases, each asking the scan's scope (``_scope``)
+        what it may contact.
 
         Phase layout:
           1: Subnet detection (already done)
@@ -872,7 +877,7 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         self._scan_source_ip = control_ip
 
         await self._set_phase(1, "subnet_detection", "Detecting network interfaces...")
-        listeners = await self._open_listeners(subnets, control_ip)
+        listeners = await self._open_listeners(control_ip)
 
         # The listeners run through every active phase and are stopped in
         # phase 7, when the scan is ready to collect them. Their tasks are
@@ -881,12 +886,12 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         background = BackgroundScans()
         try:
             self._start_listeners(listeners, background)
-            alive_ips = await self._sweep_phase(subnets, gentle)
+            alive_ips = await self._sweep_phase(gentle)
             await self._arp_harvest_phase(alive_ips, policy)
             followup = await self._port_phase(alive_ips, policy, gentle)
             await self._launch_snmp(background, alive_ips, snmp)
             await self._passive_collect_phase(background, alive_ips, followup)
-            await self._driver_probe_phase(subnets, control_ip)
+            await self._driver_probe_phase(control_ip)
             # Phase 8 (the matcher) deliberately does NOT run here — it runs
             # in _run_scan, outside the scan deadline. See _finalize_scan.
         finally:

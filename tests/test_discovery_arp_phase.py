@@ -22,6 +22,7 @@ from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.result import DiscoveredDevice
 from openavc.discovery.scan_budget import ArpPlan
 from openavc.discovery.tier_matcher import KIND_HOSTNAME, KIND_OUI
+from openavc.discovery.scan_scope import ScanScope
 
 # Where phase 4 looks up the ARP table, the names and its own ceilings.
 PHASE = "openavc.discovery.arp_phase"
@@ -35,7 +36,7 @@ OTHER_MAC = "06:00:00:00:00:09"
 def _engine(*, subnets=(SUBNET,), ping_method=icmp.METHOD_DGRAM) -> DiscoveryEngine:
     engine = DiscoveryEngine()
     engine.oui_db.add_prefix(ACME_PREFIX, "Acme", "display")
-    engine.scan_status.subnets = list(subnets)
+    engine._scope = ScanScope(tuple(subnets))
     engine._ping_method = ping_method
     engine._scan_source_ip = "10.20.0.2"
     return engine

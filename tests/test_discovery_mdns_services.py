@@ -32,6 +32,7 @@ from openavc.discovery.probe_runner import ProbeObservation
 from openavc.discovery.result import DeviceState, Evidence, SignalTier
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
 from openavc.discovery.tier_matcher import TierMatcher
+from openavc.discovery.scan_scope import ScanScope
 
 DEVICE_IP = "10.77.0.9"
 VENDOR_TYPE = "_acmewidget._tcp.local."
@@ -320,8 +321,8 @@ class TestPassiveOnlyFollowUp:
              patch("openavc.discovery.passive_phase.MDNSScanner", mdns_cls), \
              patch("openavc.discovery.passive_phase.SSDPScanner", ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", amx_cls):
-            engine.scan_status.subnets = ["10.77.0.0/24"]
-            await engine._scan_pipeline_inner(["10.77.0.0/24"])
+            engine._scope = ScanScope(("10.77.0.0/24",))
+            await engine._scan_pipeline_inner()
 
         assert scanned == [DEVICE_IP]
         assert sorted(engine.results[DEVICE_IP].open_ports) == [23, 4999]

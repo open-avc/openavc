@@ -93,11 +93,11 @@ async def test_the_results_hold_back_a_host_on_probation_as_the_feed_does():
 async def test_a_finished_scan_reports_one_count_on_every_exit():
     engine, events = _engine()
 
-    async def pipeline(subnets):
+    async def pipeline():
         await _mid_scan(engine)
 
     with patch.object(engine, "_scan_pipeline", side_effect=pipeline):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert _agree(engine, events) == 2
     assert QUIET not in engine.results
@@ -106,13 +106,13 @@ async def test_a_finished_scan_reports_one_count_on_every_exit():
 async def test_a_stopped_scan_ends_the_probation_like_a_finished_one():
     engine, events = _engine()
 
-    async def pipeline(subnets):
+    async def pipeline():
         await _mid_scan(engine)
         raise asyncio.CancelledError()
 
     with patch.object(engine, "_scan_pipeline", side_effect=pipeline):
         with pytest.raises(asyncio.CancelledError):
-            await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+            await engine._run_scan(timeout=10.0)
 
     assert _complete(events)["status"] == "cancelled"
     assert _agree(engine, events) == 2
@@ -124,12 +124,12 @@ async def test_a_stopped_scan_ends_the_probation_like_a_finished_one():
 async def test_a_failed_matcher_still_ends_the_probation():
     engine, events = _engine()
 
-    async def pipeline(subnets):
+    async def pipeline():
         await _mid_scan(engine)
 
     with patch.object(engine, "_scan_pipeline", side_effect=pipeline), \
          patch.object(engine, "_match_each_device", side_effect=RuntimeError("matcher")):
-        await engine._run_scan(["192.0.2.0/24"], timeout=10.0)
+        await engine._run_scan(timeout=10.0)
 
     assert _agree(engine, events) == 2
     assert QUIET not in engine.results
@@ -138,7 +138,7 @@ async def test_a_failed_matcher_still_ends_the_probation():
 async def test_a_scan_stopped_before_it_began_still_tells_every_client():
     engine, events = _engine()
     with patch.object(engine, "_scan_pipeline", new_callable=AsyncMock):
-        engine._scan_task = asyncio.create_task(engine._run_scan(["192.0.2.0/24"], 10.0))
+        engine._scan_task = asyncio.create_task(engine._run_scan(10.0))
         await engine.stop_scan()
 
     assert engine.get_status()["status"] == "cancelled"

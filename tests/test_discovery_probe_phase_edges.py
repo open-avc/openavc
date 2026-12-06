@@ -23,6 +23,7 @@ from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.hints import parse_driver_discovery
 from openavc.discovery.probe_runner import ReplyPortUnavailable
 from openavc.discovery.result import Evidence, SignalTier
+from openavc.discovery.scan_scope import ScanScope
 
 _LOGGER = "discovery"
 
@@ -123,7 +124,7 @@ async def test_udp_probes_with_nowhere_to_go_start_nothing_and_tcp_numbers_from_
 
     with patch.object(probes_mod, "run_udp_broadcast_probe", fake_udp), \
             patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["fd00::/64"], "")
+        await engine._run_custom_probes(ScanScope(("fd00::/64",)), "")
     assert sent == []
     assert list(engine._probe_finished) == [0]
 
@@ -140,7 +141,7 @@ async def test_udp_probes_are_numbered_ahead_of_the_tcp_probes() -> None:
 
     with patch.object(probes_mod, "run_udp_broadcast_probe", fake_udp), \
             patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["10.77.0.0/24"], "10.77.0.1")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "10.77.0.1")
     assert sorted(engine._probe_finished) == [0, 1]
     assert engine._probe_finished[0][0][0] == "10.77.0.9"
     assert engine._probe_finished[0][0][2] == "broadcast_probe"
@@ -155,7 +156,7 @@ async def test_a_udp_probe_that_hears_nothing_keeps_nothing() -> None:
         return {}
 
     with patch.object(probes_mod, "run_udp_broadcast_probe", fake_udp):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert engine._probe_finished == {}
 
 
@@ -172,7 +173,7 @@ async def test_a_failed_udp_probe_is_a_debug_line_and_a_busy_port_a_warning(capl
         raise ReplyPortUnavailable(4400 if spec.driver_id != "acme_c" else 4300, "in use")
 
     with patch.object(probes_mod, "run_udp_broadcast_probe", fake_udp):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert engine.scan_status.warnings == [
         "Could not listen on UDP port 4300 for the Acme acme_c identification "
         "check (in use). Another program on this computer may be using it.",
@@ -195,9 +196,9 @@ async def test_the_budget_cap_keeps_the_first_tcp_probes_in_order() -> None:
     async def fake_port_probes(host, port, specs, **kwargs):
         probed.append(host)
 
-    assert engine._count_probe_jobs(["10.77.0.0/24"])[0] == 3
+    assert engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))[0] == 3
     with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["10.77.0.0/24"], "", max_tcp_jobs=2)
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "", max_tcp_jobs=2)
     assert sorted(probed) == ["10.77.0.5", "10.77.0.6"]
 
 
@@ -212,7 +213,7 @@ async def test_a_port_two_drivers_probe_runs_their_checks_together() -> None:
         on_observation(0, type("Obs", (), {"evidence": None})())
 
     with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert calls == [("10.77.0.5", 4321, ["acme_a", "acme_b"])]
     assert list(engine._probe_finished) == [1]
     assert engine.results["10.77.0.5"].model == "B"
@@ -233,7 +234,7 @@ async def test_the_ports_start_twenty_milliseconds_apart() -> None:
 
     with patch.object(probes_mod, "observe_port_probes", fake_port_probes), \
             patch("asyncio.sleep", recording_sleep):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert sorted(pauses) == pytest.approx([0.020, 0.040])
 
 
@@ -247,7 +248,7 @@ async def test_a_failed_tcp_probe_is_a_debug_line_and_the_rest_still_merge(caplo
         on_observation(0, type("Obs", (), {"evidence": _evidence(model="Six")})())
 
     with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert engine.results["10.77.0.6"].model == "Six"
     assert engine._probe_merged == {1}
     failed = [r for r in caplog.records if r.getMessage() == "Custom TCP probe failed"]
@@ -258,7 +259,7 @@ async def test_no_host_with_the_port_open_probes_and_merges_nothing() -> None:
     engine = _engine(_hint("acme_ctl", tcp_probe=_tcp()), hosts=("10.77.0.5",), port=80)
     engine._probe_finished[7] = [("10.77.0.5", _evidence(model="Earlier"), "protocol_probe")]
     with patch.object(probes_mod, "observe_port_probes", side_effect=AssertionError):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert engine._probe_merged == set()
 
 
@@ -277,7 +278,7 @@ async def test_a_companion_is_handed_the_scan_and_its_open_ports() -> None:
         )
 
     engine._discovery_companions = {"acme_probe": probe}
-    await engine._run_custom_probes(["10.77.0.0/24"], "10.77.0.1")
+    await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "10.77.0.1")
     assert seen == {
         "driver_id": "acme_probe", "source_ip": "10.77.0.1",
         "target_subnets": ("10.77.0.0/24",),
@@ -297,7 +298,7 @@ async def test_a_companion_is_handed_no_host_outside_the_scan() -> None:
         seen.update(ctx.hosts_by_open_port)
 
     engine._discovery_companions = {"acme_probe": probe}
-    await engine._run_custom_probes(["10.77.0.0/24"], "")
+    await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert seen == {4321: ("10.77.0.5",)}
 
 
@@ -311,7 +312,7 @@ async def test_a_companion_record_with_nothing_to_lift_still_lands() -> None:
     engine._discovery_companions = {"acme_probe": probe}
     updates = _Updates()
     with patch.object(engine, "_emit_device_update", updates):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     device = engine.results["10.77.0.50"]
     assert device.alive is True
     assert device.evidence_log == [ev]
@@ -330,7 +331,7 @@ async def test_a_companion_record_lifts_what_it_names_without_replacing() -> Non
         await ctx._emit_for_host("10.77.0.50", ev)
 
     engine._discovery_companions = {"acme_probe": probe}
-    await engine._run_custom_probes(["10.77.0.0/24"], "")
+    await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert (device.manufacturer, device.model) == ("Acme Passive", "W-1")
 
 
@@ -351,7 +352,7 @@ async def test_a_companion_runner_that_fails_is_a_warning(caplog) -> None:
         return None
 
     with patch.object(probes_mod, "run_companion", fake_run_companion):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     warned = [r.getMessage() for r in caplog.records
               if r.levelno == logging.WARNING and "runner failed" in r.getMessage()]
     assert warned == ["Discovery companion acme_bad runner failed: RuntimeError('worker thread')"]
@@ -361,8 +362,8 @@ async def test_nothing_declared_runs_nothing() -> None:
     engine = _engine(hosts=("10.77.0.5",))
     with patch.object(probes_mod, "observe_port_probes", side_effect=AssertionError), \
             patch.object(probes_mod, "run_udp_broadcast_probe", side_effect=AssertionError):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
-    assert engine._count_probe_jobs(["10.77.0.0/24"]) == (0, 0, 0, 0.0, 0.0)
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
+    assert engine._count_probe_jobs(ScanScope(("10.77.0.0/24",))) == (0, 0, 0, 0.0, 0.0)
 
 
 def test_the_count_projects_the_udp_sends_and_the_slowest_waits() -> None:
@@ -374,7 +375,7 @@ def test_the_count_projects_the_udp_sends_and_the_slowest_waits() -> None:
     )
     engine._discovery_companions = {"acme_a": None, "acme_b": None}
     tcp_jobs, udp_sends, companions, udp_listen, tcp_wait = engine._count_probe_jobs(
-        ["10.77.0.0/24", "10.77.1.8/31"],
+        ScanScope(("10.77.0.0/24", "10.77.1.8/31")),
     )
     assert (tcp_jobs, udp_sends, companions) == (2, 6, 2)
     assert udp_listen == 1.5
@@ -397,5 +398,5 @@ async def test_the_tcp_probes_are_the_drivers_installed_when_the_phase_began() -
 
     with patch.object(probes_mod, "run_udp_broadcast_probe", fake_udp), \
             patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(["10.77.0.0/24"], "")
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
     assert probed == ["acme_b"]

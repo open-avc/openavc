@@ -18,7 +18,7 @@ from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.probe_runner import ProbeObservation
 from openavc.discovery.result import Evidence, SignalTier
 from openavc.discovery.scan_budget import ScanBudget, resolve_policy
-from openavc.discovery.scan_scope import host_count, udp_probe_targets_for
+from openavc.discovery.scan_scope import ScanScope, host_count, udp_probe_targets_for
 
 TARGET = "10.77.0.9"
 
@@ -101,7 +101,6 @@ class TestSingleHostScan:
             udp_targets.append(list(targets))
             return {}
 
-        subnets = [f"{TARGET}/32"]
         with patch("openavc.discovery.sweep_phase.ping_sweep", side_effect=silent_sweep), \
              patch("openavc.discovery.arp_phase.harvest_arp_table", new_callable=AsyncMock,
                    return_value={TARGET: "00:11:22:33:44:55"}), \
@@ -117,8 +116,8 @@ class TestSingleHostScan:
              patch("openavc.discovery.passive_phase.MDNSScanner", _instant("start")), \
              patch("openavc.discovery.passive_phase.SSDPScanner", _instant("scan")), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", _instant("start")):
-            engine.scan_status.subnets = subnets
-            await engine._scan_pipeline_inner(subnets)
+            engine._scope = ScanScope((f"{TARGET}/32",))
+            await engine._scan_pipeline_inner()
             await engine._finalize_scan()
 
         assert engine.scan_status.total_hosts_scanned == 1

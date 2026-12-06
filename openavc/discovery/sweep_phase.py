@@ -12,12 +12,13 @@ The rules worth knowing before changing anything here:
   is not an empty network, and the scan's warnings say so.
 * Hosts scanned is what the sweep pings: the same subnets it expands
   (``network_scanner.sweep_size``), or the budget's cap.
-* The subnets it is handed are the scan's scope (``scan_scope``), already
-  held to Max subnet size; the sweep does not check their size again.
+* It sweeps the subnets of the scan's scope (``_scope``, discovery/
+  scan_scope.py), already held to Max subnet size; the sweep does not check
+  their size again.
 
 ``HostSweep`` is a mixin that ``DiscoveryEngine`` inherits, so every name
 stays on the engine. It sets ``_ping_method`` for the ARP phase. From its host
-it needs ``scan_status``, ``_budget``, ``_scan_source_ip``,
+it needs ``scan_status``, ``_scope``, ``_budget``, ``_scan_source_ip``,
 ``_set_phase()``, ``_apply_plan()``,
 ``_run_budgeted()``, ``_alive_ips()``, ``_get_or_create()``,
 ``_emit_device_update()`` and ``_update_intra_progress()``.
@@ -49,10 +50,11 @@ _OVERRUN = (
 class HostSweep:
     """Phase 3: which addresses answer a ping."""
 
-    async def _sweep_phase(self, subnets: list[str], gentle: bool) -> list[str]:
-        """Sweep ``subnets`` from the scan's source address; the hosts that
-        answered."""
+    async def _sweep_phase(self, gentle: bool) -> list[str]:
+        """Sweep the scope's subnets from the scan's source address; the
+        hosts that answered."""
         await self._set_phase(3, "ping_sweep", "Scanning for live hosts...")
+        subnets = list(self._scope.subnets)
         ping_total = sweep_size(subnets)
         plan = budgeting.plan_ping_sweep(self._budget, ping_total, gentle)
         self._apply_plan(budgeting.PHASE_PING, plan.warnings)

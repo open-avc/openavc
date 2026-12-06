@@ -24,7 +24,7 @@ The rules worth knowing before changing anything here:
 
 ``ArpHarvest`` is a mixin that ``DiscoveryEngine`` inherits, so every name
 stays on the engine. From its host it needs ``results``, ``scan_status``,
-``oui_db``, ``_budget``, ``_ping_method`` (the sweep sets it),
+``_scope``, ``oui_db``, ``_budget``, ``_ping_method`` (the sweep sets it),
 ``_scan_source_ip``, ``_arp_provisional``, ``_set_phase()``,
 ``_apply_plan()``, ``_run_budgeted()``, ``_get_or_create()`` and
 ``_emit_device_update()``.
@@ -43,7 +43,6 @@ from openavc.discovery.result import DiscoveredDevice, SignalTier, merge_device_
 from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.scan_budget import ArpPlan, DepthPolicy
 from openavc.discovery.scan_evidence import mac_info_and_evidence, names_and_mac
-from openavc.discovery.scan_scope import ip_in_subnets, network_edges_for
 
 # The discovery engine's own log, which the IDE's log view files these lines under.
 log = logging.getLogger("discovery")
@@ -149,19 +148,19 @@ class ArpHarvest:
                 await self._emit_device_update(device, "arp_harvest")
 
     def _arp_only_addresses(self, arp_table: dict[str, str]) -> list[str]:
-        """The addresses the ARP table names inside the scanned subnets that
+        """The addresses the ARP table names inside the scan's scope that
         the sweep did not find, in the table's order.
 
         A subnet's network and broadcast addresses are not hosts and are left
-        out (``network_edges_for``).
+        out (``ScanScope.network_edges``).
         """
-        subnets = self.scan_status.subnets
-        edges = network_edges_for(subnets)
+        scope = self._scope
+        edges = scope.network_edges()
         return [
             ip for ip in arp_table
             if ip not in self.results
             and ip not in edges
-            and ip_in_subnets(ip, subnets)
+            and scope.covers(ip)
         ]
 
     async def _second_look(self, candidates: list[str], alive_ips: list[str]) -> None:
