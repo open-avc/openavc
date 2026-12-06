@@ -42,9 +42,13 @@ def server_address(server_file: Path) -> dict:
         scheme, port = recorded['scheme'], recorded['port']
     except (OSError, ValueError, TypeError, KeyError):
         return dict(NEW_SERVER_ADDRESS)
-    if scheme not in SCHEMES or type(port) is not int or not 0 < port < 65536:
-        return dict(NEW_SERVER_ADDRESS)
-    return {'scheme': scheme, 'port': port}
+    if scheme in SCHEMES and _is_port(port):
+        return {'scheme': scheme, 'port': port}
+    return dict(NEW_SERVER_ADDRESS)
+
+
+def _is_port(value) -> bool:
+    return type(value) is int and 0 < value < 65536
 
 
 def listen_problem(server_file: Path) -> str:

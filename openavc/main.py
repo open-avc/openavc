@@ -852,9 +852,8 @@ async def _run_tls(sockets: list) -> None:
     HTTP port's (this machine served the same app as HTTPS, the rest
     redirected) when the redirect is on, and the port-80 redirect.
 
-    ``sockets`` are the HTTPS port's, already bound by ``main()``. The
-    auxiliary listeners are best-effort: one that cannot bind logs a warning
-    and never blocks startup.
+    ``sockets`` are the HTTPS port's, bound by ``main()``. The listeners beside
+    it are best-effort: one that cannot bind logs a warning, never a failure.
     """
     from openavc import listen_sockets
 
