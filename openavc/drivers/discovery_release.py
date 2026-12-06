@@ -21,9 +21,12 @@ of the rule that owns it. This reads it all for one block:
 
 None of them raises the floor the platform computes for a driver
 (``spec.platform_requirements``): a release that skips the block still installs
-and runs the driver, without its discovery hints. The one floor the stamp asks
-is the catalog's, of a YAML file that writes ``requires:`` (the release that
-first reads the key), in ``discovery_stamp_errors``.
+and runs the driver, without its discovery hints. The floors a block does ask
+are the catalog's, of a YAML file, in ``discovery_stamp_errors``: a YAML loader
+from the block's first reader refuses the whole driver over a key its reader
+does not know, so a YAML file that writes ``requires:`` declares the release
+that first reads the stamp, and one that uses a key first read before any
+release read the stamp declares that key's release.
 
 Standard library, the contract's own ``spec``, the discovery shapes
 (``discovery_hint``) and the version rule (``utils/version_rule.py``) only: the
@@ -36,7 +39,7 @@ from itertools import chain
 from typing import Any, Callable, Iterator
 
 from openavc.drivers.discovery_hint import names_a_block
-from openavc.drivers.spec import DEFS, parse_version
+from openavc.drivers.spec import DEFS, parse_version, yaml_discovery_floor
 from openavc.utils.version_rule import read_version
 
 # The first release that reads ``requires:`` itself. An older one refuses the
@@ -97,6 +100,10 @@ def discovery_stamp_errors(driver: Any, tier: str = "yaml") -> list[str]:
     the first release that reads ``requires:`` refuses the whole driver over
     the key, so a YAML file that writes one declares that release at least;
     such a release skips a Python driver's hints over it and runs the driver.
+    The same loader refuses the whole driver over any key its reader does not
+    know, so a YAML block with no stamp that uses a key first read before the
+    stamp could be read declares that key's release: no ``requires:`` reaches
+    the releases in between.
 
     A floor or a stamp that is no version is its own check's to refuse, and
     gets no sentence here. ``tier`` is the driver's format, "yaml" (a
@@ -109,6 +116,7 @@ def discovery_stamp_errors(driver: Any, tier: str = "yaml") -> list[str]:
     return [
         *_unstamped_errors(discovery, floor, stamp),
         *_below_the_reader_errors(floor, stamp, tier),
+        *_unskippable_errors(discovery, floor, stamp, tier),
     ]
 
 
@@ -148,6 +156,27 @@ def _below_the_reader_errors(floor: Any, stamp: Any, tier: str) -> list[str]:
     return [_stamp_below_its_reader(floor)]
 
 
+def _unskippable_errors(discovery: dict[str, Any], floor: Any, stamp: Any, tier: str) -> list[str]:
+    """A YAML block with no stamp that uses a key that floors a YAML driver
+    (``spec.yaml_discovery_floor``: first read after the block's first reader
+    and before the stamp's), with a floor older than that key.
+
+    A stamped block is left to the stamp's own floor, which is newer."""
+    if tier != "yaml" or stamp is not None:
+        return []
+    unskippable = [
+        version for _where, version in _parts_needing(discovery) if yaml_discovery_floor(version)
+    ]
+    if not unskippable or _covers(floor, unskippable[0]):
+        return []
+    return [_unskippable(discovery, floor, unskippable[0])]
+
+
+def _parts_needing(discovery: dict[str, Any]) -> list[tuple[str, str]]:
+    """``discovery_releases`` of the block, the stamp left out."""
+    return discovery_releases({k: v for k, v in discovery.items() if k != "requires"})
+
+
 def _no_version(value: Any, absent: tuple[Any, ...]) -> bool:
     """Whether a written value is one the version rule cannot read."""
     return value not in absent and read_version(value) is None
@@ -164,16 +193,15 @@ def _floor_is(floor: Any) -> str:
     return f'min_platform_version is "{floor}"'
 
 
-def _unstamped(discovery: dict[str, Any], floor: Any, stamp: Any, gate: str) -> str:
-    parts = [
-        where
-        for where, version in discovery_releases(
-            {k: v for k, v in discovery.items() if k != "requires"}
-        )
-        if version == gate
-    ]
+def _uses(discovery: dict[str, Any], gate: str) -> tuple[str, str]:
+    """The block's parts at ``gate``, named, and "which need(s) platform <gate>"."""
+    parts = [where for where, version in _parts_needing(discovery) if version == gate]
     named = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
-    needs = f"which {'needs' if len(parts) == 1 else 'need'} platform {gate}"
+    return named, f"which {'needs' if len(parts) == 1 else 'need'} platform {gate}"
+
+
+def _unstamped(discovery: dict[str, Any], floor: Any, stamp: Any, gate: str) -> str:
+    named, needs = _uses(discovery, gate)
     if stamp is not None:
         return (
             f'discovery.requires is "{stamp}", but the block uses {named}, '
@@ -184,6 +212,20 @@ def _unstamped(discovery: dict[str, Any], floor: Any, stamp: Any, gate: str) -> 
         f'Add requires: "{gate}" to the discovery block, so a release before '
         f"{gate} still installs the driver and skips only its discovery hints, "
         f'or raise min_platform_version to "{gate}".'
+    )
+
+
+def _unskippable(discovery: dict[str, Any], floor: Any, gate: str) -> str:
+    named, needs = _uses(discovery, gate)
+    remedy = (
+        f'add min_platform_version: "{gate}"'
+        if floor in (None, "")
+        else f'raise min_platform_version to "{gate}"'
+    )
+    return (
+        f"discovery uses {named}, {needs}, but {_floor_is(floor)}. A release "
+        f"before {gate} that reads discovery blocks refuses the whole driver over "
+        f"it and reads no requires:, so {remedy}."
     )
 
 

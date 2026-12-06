@@ -44,12 +44,26 @@ def test_committed_artifact_matches_registry(rel_path: str) -> None:
     )
 
 
+def _state_yaml_discovery_floors_as_python(schema: dict) -> None:
+    """A discovery key that floors a YAML driver only (spec.yaml_discovery_floor)
+    is stated without a floor in the Python schema."""
+    floors = [
+        (def_name, key, field)
+        for def_name, definition in spec.DEFS.items()
+        for key, field in (definition.get("fields") or {}).items()
+        if spec.yaml_discovery_floor(field.get("discovery_since"))
+    ]
+    for def_name, key, field in floors:
+        schema["$defs"][def_name]["properties"][key]["description"] = spec.node_doc(field, tier="python")
+
+
 def test_python_variant_differs_only_in_the_python_tier() -> None:
     """The Python-driver schema is the YAML schema plus exactly the
     Python-tier widenings: the Python-only transports, kind:"setup" actions,
     the Python-only param types ("file"), the platform floors that belong
     to a Python-only value, and a YAML-only floor (``yaml_since_values``),
-    which the Python schema states as an enhancement. And one YAML-only
+    which the Python schema states as an enhancement, as it does a discovery
+    key that floors a YAML driver only. And one YAML-only
     reading: a definition's top-level field left null is absent, and so is a
     simulator setting left null, while a DRIVER_INFO is read as written."""
     from openavc.drivers.contract_gen import _node_to_schema
@@ -77,6 +91,7 @@ def test_python_variant_differs_only_in_the_python_tier() -> None:
     push_type["description"] = spec.node_doc(
         spec.DEFS["pushBlock"]["fields"]["type"], push_type["enum"], "python",
     )
+    _state_yaml_discovery_floors_as_python(yaml_schema)
     # A YAML driver reads a null as absent for each simulator setting
     # (spec.NULL_AS_ABSENT_WITHIN); a DRIVER_INFO is read as written.
     for name in spec.NULL_AS_ABSENT_WITHIN.values():

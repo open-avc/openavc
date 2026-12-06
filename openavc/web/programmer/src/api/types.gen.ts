@@ -1206,7 +1206,8 @@ export interface DriverDiscoveryProbe {
   /**
    * Wrap the connection in TLS (no cert verification) before send/read, for an
    * HTTPS-only device. Default false. tcp_probe only. Discovery reads it from
-   * platform 0.15.0; it does not raise min_platform_version.
+   * platform 0.15.0; an older release refuses a YAML driver that uses it, so
+   * it raises the driver's min_platform_version.
    */
   tls?: boolean;
   /**

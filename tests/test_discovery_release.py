@@ -288,11 +288,61 @@ def test_a_release_candidate_floor_is_older_than_its_release() -> None:
 
 
 def test_a_block_every_release_it_reaches_reads_needs_no_stamp() -> None:
-    """Read from 0.15.0, before any release read ``requires:``: there is no
-    stamp to write, and none is asked for."""
-    tls = {"tcp_probe": {"port": 443, "tls": True}}
-    assert discovery_stamp_errors(_driver(tls, "0.6.0")) == []
     assert discovery_stamp_errors(_driver({"oui": ["00:11:22"]}, ...)) == []
+    assert discovery_stamp_errors(_driver({"oui": ["00:11:22"]}, "0.6.0")) == []
+
+
+# --- a key read before any release reads requires: ------------------------------
+#
+# ``tls`` is read from 0.15.0. From 0.11.0, the first release whose reader read a
+# block, a YAML loader refuses the whole driver over a key its reader does not
+# know, and none of them reads ``requires:``, so only the floor keeps those
+# releases out. A Python driver's hints are skipped there and the driver runs.
+
+_TLS = {"tcp_probe": {"port": 443, "tls": True, "send_ascii": "ID?", "expect": "ACME"}}
+
+
+def test_a_yaml_floor_covers_a_key_read_before_the_stamp_s_reader() -> None:
+    assert discovery_stamp_errors(_driver(_TLS, "0.9.0")) == [
+        'discovery uses discovery.tcp_probe.tls, which needs platform 0.15.0, but '
+        'min_platform_version is "0.9.0". A release before 0.15.0 that reads '
+        "discovery blocks refuses the whole driver over it and reads no requires:, "
+        'so raise min_platform_version to "0.15.0".'
+    ]
+
+
+def test_an_undeclared_yaml_floor_covers_a_key_read_before_the_stamp_s_reader() -> None:
+    assert discovery_stamp_errors(_driver(_TLS, ...)) == [
+        "discovery uses discovery.tcp_probe.tls, which needs platform 0.15.0, but "
+        "min_platform_version is not declared. A release before 0.15.0 that reads "
+        "discovery blocks refuses the whole driver over it and reads no requires:, "
+        'so add min_platform_version: "0.15.0".'
+    ]
+
+
+@pytest.mark.parametrize("floor", ["0.15.0", "0.15", "0.23.0"])
+def test_a_yaml_floor_at_the_key_s_release_is_enough(floor: str) -> None:
+    assert discovery_stamp_errors(_driver(_TLS, floor)) == []
+
+
+def test_a_python_driver_s_floor_does_not_cover_a_key_read_before_the_stamp_s_reader() -> None:
+    assert discovery_stamp_errors(_driver(_TLS, "0.9.0"), "python") == []
+
+
+def test_a_key_the_block_s_first_reader_read_asks_no_floor() -> None:
+    """A release before the block's first reader reads none of it, and refuses none."""
+    first = {"tcp_probe": {"port": 23, "send_ascii": "ID?", "expect": "ACME"}}
+    assert discovery_stamp_errors(_driver(first, "0.6.0")) == []
+
+
+def test_a_stamped_yaml_block_is_asked_only_the_stamp_s_floor() -> None:
+    """The stamp's own floor (its reader, 0.23.0) already covers the key."""
+    probe = {**_THEN["tcp_probe"], "tls": True}
+    assert discovery_stamp_errors(_driver({"requires": "0.32.0", "tcp_probe": probe}, "0.9.0")) == [
+        'discovery.requires is read from platform 0.23.0, and a release before it '
+        'refuses the whole driver over it, but min_platform_version is "0.9.0". '
+        'Raise min_platform_version to "0.23.0".'
+    ]
 
 
 def test_a_block_with_no_floor_is_offered_to_every_release() -> None:
@@ -350,3 +400,22 @@ def test_what_is_not_a_block_or_a_version_is_left_to_its_own_check(driver: Any) 
 
 def test_a_stamp_written_with_no_value_is_no_stamp() -> None:
     assert len(discovery_stamp_errors(_driver({"requires": None, **_THEN}))) == 1
+
+
+def test_the_yaml_floor_reaches_the_published_documentation() -> None:
+    tls = spec.DEFS["tcpProbe"]["fields"]["tls"]
+    assert spec.node_doc(tls).endswith(
+        "Discovery reads it from platform 0.15.0; an older release refuses a YAML "
+        "driver that uses it, so it raises the driver's min_platform_version."
+    )
+    assert spec.node_doc(tls, tier="python").endswith(
+        "Discovery reads it from platform 0.15.0; it does not raise min_platform_version."
+    )
+
+
+@pytest.mark.parametrize(("version", "floors"), [
+    ("0.11.0", False), ("0.15.0", True), ("0.22.9", True), ("0.23.0", False),
+    ("0.32.0", False), (None, False), ("soon", False),
+])
+def test_which_discovery_release_floors_a_yaml_driver(version: Any, floors: bool) -> None:
+    assert spec.yaml_discovery_floor(version) is floors

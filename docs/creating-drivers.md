@@ -2161,6 +2161,12 @@ driver catalog refuses a block that needs `requires:` and does not have it, and
 a YAML driver that writes `requires:` with a `min_platform_version` below
 0.23.0, since an older release refuses the key.
 
+A probe's `tls` is read from 0.15.0, before any release reads `requires:`, and
+OpenAVC 0.11.0 to 0.14 refuses a YAML driver that uses it. A YAML driver that
+sets `tls` declares `min_platform_version: "0.15.0"` or later; the driver
+catalog refuses one that does not. A Python driver's floor does not move: an
+older release skips its discovery hints and runs it.
+
 **Identifying a device by what it does NOT answer.** Some product families are
 nested: the smaller model's command set is a strict subset of the bigger one's.
 When that happens there is no question only the small model answers, so a

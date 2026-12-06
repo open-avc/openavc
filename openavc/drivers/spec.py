@@ -4163,7 +4163,7 @@ def node_doc(node: dict, values: object = None, tier: str = "yaml") -> str | Non
     for gate in node.get("since_with") or ():
         named = ", ".join(f'"{k}"' for k in gate["keys"])
         parts.append(f"Alongside {named}, requires platform {gate['version']}.")
-    parts.extend(note.format(node[key]) for key, note in _NO_FLOOR_NOTES if node.get(key))
+    parts.extend(_no_floor_note(key, note, node[key], tier) for key, note in _NO_FLOOR_NOTES if node.get(key))
     parts.extend(
         f"{form['says']}, discovery reads it from platform {form['version']}; it "
         f"does not raise min_platform_version."
@@ -4181,6 +4181,42 @@ _NO_FLOOR_NOTES: tuple[tuple[str, str], ...] = (
     ("discovery_since",
      "Discovery reads it from platform {}; it does not raise min_platform_version."),
 )
+
+
+def _no_floor_note(key: str, note: str, version: str, tier: str) -> str:
+    """The sentence a no-floor annotation is published as, except a discovery
+    key that floors a YAML driver (``yaml_discovery_floor``), published as one
+    in the YAML surface."""
+    if key == "discovery_since" and _floors_this_tier(version, tier):
+        return (
+            f"Discovery reads it from platform {version}; an older release refuses "
+            f"a YAML driver that uses it, so it raises the driver's "
+            f"min_platform_version."
+        )
+    return note.format(version)
+
+
+def _floors_this_tier(version: str, tier: str) -> bool:
+    """Whether a discovery key read from ``version`` floors a ``tier`` driver."""
+    return tier == "yaml" and yaml_discovery_floor(version)
+
+
+def yaml_discovery_floor(version: object) -> bool:
+    """Whether a discovery key first read at ``version`` is a YAML driver's floor.
+
+    From the release whose reader first read a ``discovery:`` block, a YAML
+    loader refuses the whole driver over a key its reader does not know, and a
+    ``requires:`` stamp keeps a release out only from the release that first
+    reads the stamp. A key first read in between reaches releases no stamp
+    reaches, so a YAML driver that uses it declares its release. A Python
+    driver's hints are skipped there and the driver runs, so its floor does
+    not move. ``discovery_release.discovery_stamp_errors`` asks it of a file.
+    """
+    block = DEFS["discoveryBlock"]
+    read = parse_version(version)
+    first = parse_version(block["discovery_since"])
+    stamp = parse_version(block["fields"]["requires"]["discovery_since"])
+    return read is not None and first < read < stamp
 
 
 def _published(floors: dict | None, published: set | None) -> list[tuple[str, str]]:
