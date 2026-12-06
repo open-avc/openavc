@@ -83,26 +83,28 @@ def _generate_test_cert(data_dir: Path) -> Path:
 
 
 def test_certificate_404_when_tls_off(client, monkeypatch):
-    _set_cfg(monkeypatch, "tls", enabled=False)
+    _tls_running(monkeypatch, enabled=False)
     resp = client.get("/api/certificate")
     assert resp.status_code == 404
 
 
 def test_certificate_404_when_provided_mode(client, monkeypatch, tls_dir):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=False)
+    _tls_running(monkeypatch, enabled=True, auto_generate=False,
+                 cert_file="/srv/c.pem", key_file="/srv/k.pem")
+    _generate_test_cert(tls_dir.parent)
     resp = client.get("/api/certificate")
     assert resp.status_code == 404
 
 
 def test_certificate_404_when_ca_file_missing(client, monkeypatch, tls_dir):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True)
+    _tls_running(monkeypatch, enabled=True, auto_generate=True)
     # No cert generated → ca.crt does not exist.
     resp = client.get("/api/certificate")
     assert resp.status_code == 404
 
 
 def test_certificate_returns_pem_when_enabled(client, monkeypatch, tls_dir):
-    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True)
+    _tls_running(monkeypatch, enabled=True, auto_generate=True)
     _generate_test_cert(tls_dir.parent)
 
     resp = client.get("/api/certificate")
@@ -110,6 +112,24 @@ def test_certificate_returns_pem_when_enabled(client, monkeypatch, tls_dir):
     assert resp.headers["content-type"] == "application/x-pem-file"
     assert 'filename="openavc-ca.crt"' in resp.headers["content-disposition"]
     assert resp.content.startswith(b"-----BEGIN CERTIFICATE-----")
+
+
+def test_certificate_is_served_while_https_saved_off_waits(client, monkeypatch, tls_dir):
+    """HTTPS still runs on the certificate made here until the restart, so a
+    panel can still fetch the CA that signed it."""
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+    _generate_test_cert(tls_dir.parent)
+    _set_cfg(monkeypatch, "tls", enabled=False)
+
+    assert client.get("/api/certificate").status_code == 200
+
+
+def test_certificate_404_while_https_saved_on_waits(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=False)
+    _generate_test_cert(tls_dir.parent)
+    _set_cfg(monkeypatch, "tls", enabled=True, auto_generate=True)
+
+    assert client.get("/api/certificate").status_code == 404
 
 
 # ---------------------------------------------------------------------------

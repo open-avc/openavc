@@ -9,11 +9,12 @@ Certificate reading, generation, and the SNI-served cloud-cert holder live in
 ``openavc/tls.py``; the cloud side of issuance is
 ``openavc/cloud/cert_manager.py``. This module is the HTTP surface over both.
 
-The status describes the HTTPS listener as it runs (``listen.running``), and
-names your own certificate saved since and waiting for the restart. The other
-routes read *live* system config rather than the import-time constants: the
-trusted certificate is chosen per connection, and an upload or a download
-acts on the files as they are now.
+The status and the CA download describe the HTTPS listener as it runs
+(``listen.running``), and the status names your own certificate saved since
+and waiting for the restart. The trusted-certificate routes and the upload
+read *live* system config rather than the import-time constants: the trusted
+certificate is chosen per connection, and an upload writes the files a save
+then points at.
 """
 
 from typing import Any
@@ -36,20 +37,23 @@ async def download_ca_certificate():
     HTTPS without warnings.
 
     404 when:
-      - TLS is off (no CA exists).
-      - TLS is on with a user-provided cert (caller brings their own CA).
-      - TLS is on with auto_generate but the CA file is missing.
+      - HTTPS is not running (no CA signs what is served).
+      - HTTPS runs your own certificate (caller brings their own CA).
+      - HTTPS runs a certificate made here but the CA file is missing.
+
+    As the listener runs (``listen.running``): HTTPS saved on or off since
+    the start changes what is served only at the restart.
     """
     from fastapi.responses import Response
+
+    from openavc import listen
     from openavc.system_config import get_system_config
 
-    # Read live config (not the import-time constants) so a just-saved TLS
-    # change is reflected without waiting for a restart.
-    sys_cfg = get_system_config()
-    if not sys_cfg.get("tls", "enabled") or not sys_cfg.get("tls", "auto_generate"):
+    serving = listen.running()
+    if not serving.tls_enabled or serving.certificate_mode != "auto":
         raise HTTPException(status_code=404, detail="No CA certificate available")
 
-    ca_path = sys_cfg.data_dir / "tls" / "ca.crt"
+    ca_path = get_system_config().data_dir / "tls" / "ca.crt"
     if not ca_path.exists():
         raise HTTPException(status_code=404, detail="CA certificate not found")
 
