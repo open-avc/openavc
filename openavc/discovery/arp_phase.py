@@ -258,15 +258,16 @@ class ArpHarvest:
     async def _late_arp_harvest(self) -> None:
         """Harvest a MAC + OUI for alive devices the phase-4 ARP pass missed.
 
-        Passive-discovered devices (mDNS/SSDP) on a subnet the ping sweep
-        skipped — e.g. a switch at its factory-default link-local /16, which
-        exceeds ``max_subnet_size`` — never went through phase 4, so they carry
-        no MAC and thus no OUI enrichment, and an OUI-only driver hint can never
-        surface them. By now the unicast traffic from the passive-only port
-        scan (and the passive exchange) has populated the OS ARP cache for them,
-        so a second read picks up the MAC and emits the same OUI evidence +
-        vendor lookup phase 4 does. Only touches devices without a MAC, so
-        ping-swept hosts already harvested in phase 4 are left untouched.
+        Devices only the listeners found (mDNS, SSDP, AMX DDP) never went
+        through phase 4, so they carry no MAC and thus no OUI enrichment, and
+        an OUI-only driver hint can never surface them. For one inside the
+        scan's scope, the passive-only port scan's unicast traffic has by now
+        put it in the OS ARP cache, so a second read picks up the MAC and emits
+        the same OUI evidence + vendor lookup phase 4 does. One outside it (a
+        switch at its factory-default link-local /16, larger than Max subnet
+        size) is sent nothing, so it gets a MAC only when the cache already
+        holds one. Only touches devices without a MAC, so ping-swept hosts
+        already harvested in phase 4 are left untouched.
         """
         mac_missing = [
             ip for ip, dev in self.results.items()

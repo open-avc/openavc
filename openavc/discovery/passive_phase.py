@@ -280,8 +280,8 @@ class PassiveCollection:
         await self._collect_snmp_results(background.snmp, background.snmp_scanner)
         await self._port_scan_passive_only(alive_ips, followup)
 
-        # Pick up a MAC + OUI for passive-discovered devices the phase-4
-        # ARP harvest missed (found via mDNS/SSDP on a ping-skipped subnet).
+        # Pick up a MAC + OUI for the devices only the listeners found,
+        # which the phase-4 ARP harvest never saw.
         await self._late_arp_harvest()
 
     async def _release_listeners(
