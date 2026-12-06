@@ -308,29 +308,54 @@ def test_a_malformed_push_entry_is_skipped(tmp_path):
 
 # --- The web ports: this helper's and the server's agree ---
 #
-# The helper runs before the server, from system.json, so it works out the web
-# ports itself; the server holds the same ports against a plugin that asks for
-# one (core/plugin_ports.py web_ports). The two are held together here.
+# The helper runs before the server starts, so the ports to open are the ones
+# the coming start binds: what system.json holds, under any variable the
+# service sets (an override made with `systemctl edit`), over the shipped
+# defaults. It works them out itself, since it runs as root and imports
+# nothing the service account can write. The server's own load of the same
+# file under the same variables (system_config.py), and the ports it then
+# holds against a plugin that asks for one (core/plugin_ports.py web_ports),
+# are held to it here.
+
+# Each listener setting a variable can hold, by the field it holds, so the
+# variable's name is the server's (ENV_OVERRIDES).
+LISTENER_FIELDS = [
+    ("network", "http_port"), ("network", "port80_redirect"), ("tls", "enabled"), ("tls", "port"),
+]
 
 
-@pytest.mark.parametrize("settings", [
-    {},
-    {"network": {"http_port": 9000}},
-    {"tls": {"enabled": True}},
-    {"tls": {"enabled": True, "port": 9443}, "network": {"port80_redirect": True}},
-    {"tls": {"enabled": True, "redirect_http": False}},
-    {"network": {"http_port": 80, "port80_redirect": True}},
+@pytest.mark.parametrize("settings, variables", [
+    ({}, {}),
+    ({"network": {"http_port": 9000}}, {}),
+    ({"tls": {"enabled": True}}, {}),
+    ({"tls": {"enabled": True, "port": 9443}, "network": {"port80_redirect": True}}, {}),
+    ({"tls": {"enabled": True, "redirect_http": False}}, {}),
+    ({"network": {"http_port": 80, "port80_redirect": True}}, {}),
+    ({"network": {"http_port": 9000}}, {("network", "http_port"): "9090"}),
+    ({"network": {"http_port": 9000}}, {("network", "http_port"): "not a port"}),
+    ({"tls": {"port": 9443}}, {("tls", "enabled"): "yes"}),
+    ({"tls": {"enabled": True}}, {("tls", "enabled"): "off"}),
+    ({"tls": {"enabled": True}}, {("tls", "enabled"): "TRUE", ("tls", "port"): "9553"}),
+    ({}, {("network", "port80_redirect"): "1"}),
+    ({"network": {"port80_redirect": True}}, {("network", "port80_redirect"): "false"}),
 ])
-def test_the_helper_opens_the_web_ports_the_server_keeps_from_plugins(tmp_path, settings):
+def test_the_helper_opens_the_web_ports_the_coming_start_binds(tmp_path, monkeypatch, settings, variables):
     from openavc.core.plugin_ports import web_ports
-    from openavc.system_config import DEFAULTS
+    from openavc.system_config import ENV_OVERRIDES, SystemConfig
 
-    network = {**DEFAULTS["network"], **settings.get("network", {})}
-    tls = {**DEFAULTS["tls"], **settings.get("tls", {})}
-    held = web_ports(
-        http_port=network["http_port"],
-        https_port=tls["port"] if tls["enabled"] else None,
-        short_urls=network["port80_redirect"],
-    )
+    for field in LISTENER_FIELDS:
+        monkeypatch.delenv(ENV_OVERRIDES[field][0], raising=False)
+    for field, value in variables.items():
+        monkeypatch.setenv(ENV_OVERRIDES[field][0], value)
+
     fields, _ = run_sync(tmp_path, config=settings)
+
+    coming = SystemConfig()
+    coming._data_dir, coming._file_path = tmp_path, tmp_path / "system.json"
+    coming.load()
+    held = web_ports(
+        http_port=coming.get("network", "http_port"),
+        https_port=coming.get("tls", "port") if coming.get("tls", "enabled") else None,
+        short_urls=coming.get("network", "port80_redirect"),
+    )
     assert fields["DESIRED"] == " ".join(f"{port}/{proto}" for port, proto in sorted(held))

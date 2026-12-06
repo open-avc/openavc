@@ -33,9 +33,12 @@
 #
 # - The "+" prefix runs this script as root (ufw/firewall-cmd need it)
 # - The "-" prefix ensures non-zero exit doesn't block service startup
-# - Environment= variables are NOT available to ExecStartPre (systemd #2545),
-#   so the data directory is passed as a command-line argument and ports are
-#   read from system.json (the file Settings writes) with shipped defaults
+# - It acts on what the coming start binds, never on the status folder's
+#   record of the last start (that is a restart behind a port just changed):
+#   system.json (the file Settings writes) over the shipped defaults, with a
+#   variable the service sets (Environment=, which reaches ExecStartPre too,
+#   as in an override made with `systemctl edit`) winning as it does for the
+#   server. The data directory is passed as a command-line argument.
 # - No active firewall (no ufw, no firewalld, or both inactive) -> no-op.
 #   Only ports this script opened earlier (tracked in $DATA_DIR/.firewall_ports)
 #   are ever removed; rules an admin added by hand are never touched.
@@ -67,11 +70,15 @@ log() {
     fi
 }
 
-# --- Desired ports from system.json (defaults match openavc/system_config.py) ---
+# --- Desired ports: system.json and the service's variables, over the defaults ---
+#
+# The defaults, the variables and how a variable is read are the server's
+# (DEFAULTS, ENV_OVERRIDES and _parse_env_value in openavc/system_config.py);
+# tests/test_firewall_sync.py holds the two together.
 
 desired_ports() {
     "$PYTHON" - "$CONFIG_FILE" "$PLUGIN_PORTS_FILE" "$PUSH_PORTS_FILE" <<'PYEOF'
-import json, sys
+import json, os, sys
 
 cfg = {}
 try:
@@ -83,14 +90,35 @@ except Exception:
 network = cfg.get("network", {}) if isinstance(cfg, dict) else {}
 tls = cfg.get("tls", {}) if isinstance(cfg, dict) else {}
 
+
+def setting(saved, variable):
+    """A variable set for the service wins over the saved value, read as the
+    server reads it: a number that is not one leaves the saved value, and a
+    switch is on only for true, 1 or yes."""
+    raw = os.environ.get(variable)
+    if raw is None:
+        return saved
+    if isinstance(saved, bool):
+        return raw.lower() in ("true", "1", "yes")
+    try:
+        return int(raw)
+    except ValueError:
+        return saved
+
+
+http_port = setting(int(network.get("http_port", 8080)), "OPENAVC_PORT")
+short_urls = setting(bool(network.get("port80_redirect", False)), "OPENAVC_PORT80_REDIRECT")
+https = setting(bool(tls.get("enabled", False)), "OPENAVC_TLS_ENABLED")
+https_port = setting(int(tls.get("port", 8443)), "OPENAVC_TLS_PORT")
+
 # The instance's own listeners. All TCP; none of these is ever UDP. The
 # server holds the same three against a plugin that asks for one
 # (openavc/core/plugin_ports.py web_ports; tests/test_firewall_sync.py holds
 # the two together).
-ports = {(int(network.get("http_port", 8080)), "tcp")}
-if tls.get("enabled", False):
-    ports.add((int(tls.get("port", 8443)), "tcp"))
-if network.get("port80_redirect", False):
+ports = {(http_port, "tcp")}
+if https:
+    ports.add((https_port, "tcp"))
+if short_urls:
     ports.add((80, "tcp"))
 
 # The ports the running plugins were given, then the ports devices push to:
