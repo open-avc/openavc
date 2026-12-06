@@ -11,7 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-from openavc.updater.rollback import _version_from_pyproject, rollback_target_version
+from openavc.updater.rollback import rollback_target_version
+from openavc.updater.rollback_target import version_from_pyproject
 
 PYPROJECT = '[project]\nname = "openavc"\nversion = "0.24.1"\n'
 
@@ -24,19 +25,19 @@ def _write(path: Path, text: str = PYPROJECT) -> Path:
 
 class TestVersionFromPyproject:
     def test_reads_the_recorded_version(self, tmp_path):
-        assert _version_from_pyproject(_write(tmp_path / "pyproject.toml")) == "0.24.1"
+        assert version_from_pyproject(_write(tmp_path / "pyproject.toml")) == "0.24.1"
 
     def test_missing_file_is_blank_not_an_error(self, tmp_path):
         # The caller reports availability separately, so "" must stay a label
         # problem and never escalate into a failed rollback.
-        assert _version_from_pyproject(tmp_path / "nope.toml") == ""
+        assert version_from_pyproject(tmp_path / "nope.toml") == ""
 
     def test_malformed_file_is_blank_not_an_error(self, tmp_path):
-        assert _version_from_pyproject(_write(tmp_path / "pyproject.toml", "not [ toml")) == ""
+        assert version_from_pyproject(_write(tmp_path / "pyproject.toml", "not [ toml")) == ""
 
     def test_absent_version_key_is_blank(self, tmp_path):
         text = '[project]\nname = "openavc"\n'
-        assert _version_from_pyproject(_write(tmp_path / "pyproject.toml", text)) == ""
+        assert version_from_pyproject(_write(tmp_path / "pyproject.toml", text)) == ""
 
 
 class TestMacOSRollbackTarget:

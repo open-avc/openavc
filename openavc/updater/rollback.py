@@ -7,6 +7,7 @@ manual rollback (user-initiated via API).
 An automatic rollback puts the projects back from the pre-update backup
 before the earlier version (``restore_pre_update_data``), and stops, saying
 why, when a file it holds cannot be written back (``RollbackStopped``).
+Which release a rollback restores is ``updater/rollback_target.py``'s rule.
 """
 
 from __future__ import annotations
@@ -21,7 +22,13 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 from openavc.utils.spawn import CREATE_NO_WINDOW
-from openavc.utils.version_rule import Version, read_version
+from openavc.updater.rollback_target import (
+    RollbackTarget,
+    cached_installers,
+    is_installer_of,
+    rollback_target,
+)
+from openavc.utils.version_rule import read_version
 
 log = logging.getLogger(__name__)
 
@@ -433,11 +440,11 @@ def prune_installer_cache(
     in setup.iss). Nothing else ever deleted one, so a PC updated a dozen times
     held a dozen installers and hundreds of MB. A rollback needs two: the
     running version's own (the target of a rollback after the next update) and
-    the one it would restore now, the version this update came from. Those
-    stay and the rest go, so Rollback offers ``from_version`` afterwards.
+    the one ``rollback_target`` names, the version this update came from.
+    Those stay and the rest go, so Rollback offers ``from_version`` afterwards.
 
-    When ``from_version`` has no installer here, the newest other one stays,
-    which is what Rollback offered already. So does one written after
+    When ``from_version`` has no installer here, the newest earlier one stays,
+    which is what Rollback offers. So does one written after
     ``written_by``: an update the cloud pushed while the engine started may
     have downloaded it and not yet run it. A file whose name does not carry a
     version is not one of ours and is left alone. Called once an update is
@@ -445,13 +452,17 @@ def prune_installer_cache(
     Nothing here can stop the server starting: every failure is logged and the
     list comes back short.
     """
+    from openavc.version import __version__
+
+    cache_dir = data_dir / "update-cache"
     try:
-        installers = _cached_installers(data_dir / "update-cache")
+        installers = cached_installers(cache_dir)
+        target = _cache_target(data_dir, from_version, __version__)
     except OSError:
         log.warning("Could not read the installer cache; leaving it as it is", exc_info=True)
         return []
     removed = _remove_cached_files([
-        inst for inst in _installers_no_rollback_uses(installers, from_version)
+        inst for inst in _installers_no_rollback_uses(installers, target, __version__)
         if written_by is None or _written_by(inst, written_by)
     ])
     if removed:
@@ -549,35 +560,16 @@ def _archives_still_named(data_dir: Path) -> set[str] | None:
     return names
 
 
-def _cached_installers(cache_dir: Path) -> list[Path]:
-    """The installers in the cache whose names carry a version, oldest first
-    by the version rule (a release candidate before its release). A file
-    whose name carries no version is not one of ours and is not listed."""
-    readable = (
-        inst for inst in cache_dir.glob("OpenAVC-Setup-*.exe")
-        if _installer_version(inst) is not None
-    )
-    return sorted(readable, key=_installer_version)
-
-
-def _names(installer: Path, version: Version | None) -> bool:
-    """Whether ``installer`` is ``version``'s, in either spelling
-    (``0.41.0-rc1`` and ``0.41.0rc1`` are one release). A version that does
-    not read names no installer."""
-    return version is not None and _installer_version(installer) == version
-
-
-def _installers_no_rollback_uses(installers: list[Path], from_version: str) -> list[Path]:
-    """All but the running version's installer and the one a rollback restores:
-    ``from_version``'s, else the newest other one."""
-    from openavc.version import __version__
-
-    running = read_version(__version__)
-    others = [inst for inst in installers if not _names(inst, running)]
-    wanted = read_version(from_version)
-    previous = [inst for inst in others if _names(inst, wanted)]
-    keep = (previous or others)[-1:]
-    return [inst for inst in others if inst not in keep]
+def _installers_no_rollback_uses(
+    installers: list[Path], target: RollbackTarget | None, running: str,
+) -> list[Path]:
+    """All but the running version's installer and ``target``'s, the one a
+    rollback restores (``rollback_target``)."""
+    running_version = read_version(running)
+    return [
+        inst for inst in installers
+        if not is_installer_of(inst, running_version) and (target is None or inst != target.path)
+    ]
 
 
 def _remove_cached_files(installers: list[Path]) -> list[str]:
@@ -739,17 +731,6 @@ def _find_pre_update_backup(data_dir: Path, marker: dict) -> Path | None:
     return candidates[-1] if candidates else None
 
 
-def _installer_version(installer: Path) -> Version | None:
-    """The version an ``OpenAVC-Setup-<version>.exe`` file name carries, by
-    the version rule; None when it carries none.
-
-    Compare these rather than file names: ``0.10.3-rc.1``, ``0.10.3-rc1`` and
-    ``0.10.3rc1`` name one release, and a release candidate is older than
-    its release.
-    """
-    return read_version(installer.stem.removeprefix("OpenAVC-Setup-"))
-
-
 def _macos_previous_bundle(app_dir: Path) -> Path | None:
     """The ``OpenAVC.app.previous`` snapshot the macOS rollback restores.
 
@@ -766,25 +747,33 @@ def _macos_previous_bundle(app_dir: Path) -> Path | None:
 
 
 def can_rollback(app_dir: Path) -> bool:
-    """Check if a previous version is available for rollback."""
+    """Whether this system has a release to roll back to: ``rollback_target``
+    names one. The Updates card offers Rollback, and a person's Rollback
+    runs, only then."""
+    return _target_here(app_dir) is not None
+
+
+def _target_here(app_dir: Path) -> RollbackTarget | None:
+    """The release a Rollback a person starts restores, from the release
+    running: on Windows from the installer cache in the data folder, on
+    macOS the ``OpenAVC.app.previous`` bundle the launchd wrapper snapshots,
+    on Linux ``<app_dir>.previous``."""
+    from openavc.version import __version__
+
     if sys.platform == "win32":
-        # Windows: a cached installer for a version OTHER than the running one
-        # must exist. The fresh-install path caches the running version's own
-        # installer, which is not a rollback target.
         from openavc.system_config import get_system_config
-        from openavc.version import __version__
-        cache_dir = get_system_config().data_dir / "update-cache"
-        if not cache_dir.exists():
-            return False
-        current = read_version(__version__)
-        return any(not _names(inst, current) for inst in _cached_installers(cache_dir))
+        return _cache_target(get_system_config().data_dir, None, __version__)
     if sys.platform == "darwin":
-        # macOS: the wrapper snapshots the whole .app to OpenAVC.app.previous.
-        previous = _macos_previous_bundle(app_dir)
-        return previous is not None and previous.is_dir()
-    # Linux: check for /opt/openavc.previous/
-    previous = app_dir.parent / f"{app_dir.name}.previous"
-    return previous.is_dir()
+        kept = _macos_previous_bundle(app_dir)
+    else:
+        kept = app_dir.parent / f"{app_dir.name}.previous"
+    return rollback_target(sys.platform, kept, leaving=__version__)
+
+
+def _cache_target(data_dir: Path, from_version: str | None, leaving: str) -> RollbackTarget | None:
+    """The cached installer a Windows rollback leaving ``leaving`` runs
+    (``rollback_target``): the card's, the run's and the trim's."""
+    return rollback_target("win32", data_dir / "update-cache", from_version, leaving=leaving)
 
 
 def perform_rollback(
@@ -835,29 +824,13 @@ def _rollback_reason(automatic: bool, from_version: str, to_version: str) -> str
 def _rollback_windows(
     data_dir: Path, from_version: str, to_version: str, automatic: bool = False,
 ) -> bool:
-    """Rollback on Windows by re-running a cached previous installer."""
-    cache_dir = data_dir / "update-cache"
-    if not cache_dir.exists():
-        log.error("Rollback failed: no update-cache directory")
+    """Rollback on Windows by re-running the cached installer
+    ``rollback_target`` names, leaving ``to_version``."""
+    target = _cache_target(data_dir, from_version, to_version)
+    if target is None:
+        log.error("Rollback failed: no installer for a release before v%s is kept", to_version)
         return False
-
-    # The cached installer for the version we're rolling back to, matched by
-    # the version rule so "0.10.3-rc.1" finds "0.10.3rc1".
-    installers = _cached_installers(cache_dir)
-    if not installers:
-        log.error("Rollback failed: no cached installer found")
-        return False
-
-    # Prefer from_version's installer; else the newest that isn't to_version's.
-    target = read_version(from_version)
-    leaving = read_version(to_version)
-    installer = next((inst for inst in installers if _names(inst, target)), None)
-    if installer is None:
-        candidates = [i for i in installers if not _names(i, leaving)]
-        if not candidates:
-            log.error("Rollback failed: no suitable installer (only v%s cached)", to_version)
-            return False
-        installer = candidates[-1]
+    installer = target.path
     log.warning(
         "Rollback (%s): scheduling cached installer %s -- %s",
         "automatic" if automatic else "manual",
@@ -906,62 +879,11 @@ def _rollback_linux(
 
 
 def rollback_target_version(app_dir: Path) -> str:
-    """Best-effort version that ``perform_rollback`` would restore to.
-
-    Display-only. Derived from the same source the rollback actually uses (the
-    highest cached installer on Windows, the ``.previous`` tree on Linux) rather
-    than update history — history could name the version just rejected, or one
-    with no cached installer. Returns "" when the target can't be determined
-    (rollback may still be possible; the caller reports availability separately).
-    """
-    from openavc.version import __version__
-
-    if sys.platform == "win32":
-        from openavc.system_config import get_system_config
-        cache_dir = get_system_config().data_dir / "update-cache"
-        if not cache_dir.exists():
-            return ""
-        current = read_version(__version__)
-        candidates = [
-            inst for inst in _cached_installers(cache_dir) if not _names(inst, current)
-        ]
-        if not candidates:
-            return ""
-        return candidates[-1].stem.removeprefix("OpenAVC-Setup-")
-
-    if sys.platform == "darwin":
-        # The .app.previous snapshot carries the same bundled pyproject.toml the
-        # Linux tree does, one level deeper: the frozen payload sits under
-        # Contents/Resources/server/_internal/. This used to return "" because
-        # that path was not settled, which put "Rollback to v?" on the one
-        # screen where a person most wants to know what they are agreeing to.
-        previous = _macos_previous_bundle(app_dir)
-        if previous is None:
-            return ""
-        return _version_from_pyproject(
-            previous / "Contents" / "Resources" / "server" / "_internal" / "pyproject.toml"
-        )
-
-    # Linux: read the version recorded in the .previous install tree if present.
-    previous = app_dir.parent / f"{app_dir.name}.previous"
-    return _version_from_pyproject(previous / "pyproject.toml")
-
-
-def _version_from_pyproject(pyproject: Path) -> str:
-    """The ``project.version`` recorded in a bundled pyproject.toml, or "".
-
-    Shared by the macOS and Linux rollback-target lookups: both snapshot the
-    previous install as a whole tree, and both carry the pyproject that names
-    its version. Returns "" for a missing or unreadable file — the caller
-    reports rollback AVAILABILITY separately, so a blank label never means
-    "cannot roll back".
-    """
-    if not pyproject.is_file():
-        return ""
-    try:
-        import tomllib
-        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-        return str(data.get("project", {}).get("version", "") or "")
-    except (OSError, ValueError) as e:
-        log.debug("Could not read rollback target version: %s", e)
-        return ""
+    """The version a Rollback a person starts restores, for the Updates card
+    and the run's history row: ``rollback_target``'s, never update history
+    (which can name the release just left, or one with no installer kept).
+    "" when there is none, or the kept copy does not say its version; whether
+    Rollback is offered is ``can_rollback``'s answer, so "" alone never means
+    it cannot run."""
+    target = _target_here(app_dir)
+    return target.version if target else ""

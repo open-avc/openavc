@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
-from openavc.updater import rollback
+from openavc.updater import rollback, rollback_target
 from openavc.utils.version_rule import read_version
 
 CORPUS = json.loads(
@@ -84,25 +84,25 @@ def _on_windows(data_dir: Path, running: str):
 
 @pytest.mark.parametrize("rank,text", SPELLINGS, ids=[repr(t) for _, t in SPELLINGS])
 def test_an_installer_name_reads_as_its_version(rank, text):
-    assert rollback._installer_version(_installer(text)) == read_version(ASCENDING[rank])
+    assert rollback_target.installer_version(_installer(text)) == read_version(ASCENDING[rank])
 
 
 @pytest.mark.parametrize("text", UNREADABLE, ids=[repr(t) for t in UNREADABLE])
 def test_an_installer_name_that_carries_no_version_reads_as_none(text):
-    assert rollback._installer_version(_installer(text)) is None
+    assert rollback_target.installer_version(_installer(text)) is None
 
 
 def test_the_cache_lists_its_installers_in_the_rules_order(tmp_path):
     """Release candidates below their release, development builds below
     both, and Python's spellings listed with the rest."""
     cache = _cache(tmp_path, *reversed(ASCENDING), *UNREADABLE)
-    listed = [rollback._installer_version(p) for p in rollback._cached_installers(cache)]
+    listed = [rollback_target.installer_version(p) for p in rollback_target.cached_installers(cache)]
     assert listed == [read_version(v) for v in ASCENDING]
 
 
 def test_pythons_spelling_of_a_release_candidate_is_a_cached_installer(tmp_path):
     cache = _cache(tmp_path, "0.40.0rc2", "0.41.0.dev1")
-    names = [p.name for p in rollback._cached_installers(cache)]
+    names = [p.name for p in rollback_target.cached_installers(cache)]
     assert names == ["OpenAVC-Setup-0.40.0rc2.exe", "OpenAVC-Setup-0.41.0.dev1.exe"]
 
 
@@ -165,7 +165,7 @@ def test_the_rollback_finds_the_version_it_left_in_either_spelling(tmp_path):
     assert _run_rollback(tmp_path, "0.40.0-rc2", "0.41.0") == "OpenAVC-Setup-0.40.0rc2.exe"
 
 
-def test_with_no_installer_for_the_version_it_left_the_newest_other_one_runs(tmp_path):
+def test_with_no_installer_for_the_version_it_left_the_newest_earlier_one_runs(tmp_path):
     """0.10.0 is newer than 0.9.0, though its name sorts first as text."""
     _cache(tmp_path, "0.9.0", "0.10.0", "0.11.0")
     assert _run_rollback(tmp_path, "0.8.0", "0.11.0") == "OpenAVC-Setup-0.10.0.exe"
@@ -190,7 +190,7 @@ def test_the_trim_keeps_the_running_release_and_the_one_it_came_from(tmp_path):
     ]
 
 
-def test_with_no_installer_for_the_version_it_came_from_the_trim_keeps_the_newest_other(tmp_path):
+def test_with_no_installer_for_the_version_it_came_from_the_trim_keeps_the_newest_earlier(tmp_path):
     cache = _cache(tmp_path, "0.40.0-rc1", "0.40.0", "0.41.0")
     with patch("openavc.version.__version__", "0.41.0"):
         rollback.prune_installer_cache(tmp_path, "0.39.0")

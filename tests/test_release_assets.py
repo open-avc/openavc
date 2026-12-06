@@ -43,7 +43,7 @@ from openavc.updater.platform import (
     offline_update_instructions,
     update_instructions,
 )
-from openavc.updater.rollback import _installer_version
+from openavc.updater.rollback_target import installer_version
 from openavc.utils.version_rule import read_version
 from tests import gates
 
@@ -306,7 +306,7 @@ def test_the_windows_rollback_reads_the_installers_version():
     installers = [name for name, row in BUILT.items() if row["kind"] == "installer"]
     assert installers
     for name in installers:
-        assert _installer_version(Path(name)) == read_version(VERSION)
+        assert installer_version(Path(name)) == read_version(VERSION)
 
 
 def _named_files(text: str) -> list[str]:

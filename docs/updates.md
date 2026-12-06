@@ -242,7 +242,9 @@ When an update is rolled back, its entry in Update History changes to **reverted
 
 From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. This restores the previous application code and restarts the server. Your projects, drivers, and configuration are preserved as they are. Manual rollback does not rewind your project data.
 
-On Windows, rollback runs an installer kept in `C:\ProgramData\OpenAVC\update-cache`. Once an update has started up, that folder holds two installers: the running version's and the version the update came from, which is the one **Rollback** restores. Older installers are deleted.
+In releases after OpenAVC 0.41.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
+
+On Windows, rollback runs an installer kept in `C:\ProgramData\OpenAVC\update-cache`. Once an update has started up, that folder holds two installers: the running version's and the version the update came from, which is the one **Rollback** restores. The rest are deleted.
 
 On Linux, the Raspberry Pi and macOS, an update downloads its archive to the `update-cache` folder in the data folder (`/var/lib/openavc/update-cache` on Linux). Rollback there restores a copy of the previous version kept beside the installation, not an archive, so once an update has started up its archive is deleted. An archive for an update that is still waiting to be retried stays.
 

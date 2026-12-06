@@ -106,7 +106,7 @@ def test_a_release_tag_that_differs_from_the_running_version_does_not_hide_the_t
     assert _rollback_target(tmp_path, "2.0.1") == "1.0.0"
 
 
-def test_without_the_previous_installer_the_newest_other_one_stays(tmp_path):
+def test_without_the_previous_installer_the_newest_earlier_one_stays(tmp_path):
     """No installer for the version the update came from: keep the one
     Rollback already offered rather than leave it nothing to offer."""
     _cache(tmp_path, "0.9.0", "1.1.0", "2.0.0")

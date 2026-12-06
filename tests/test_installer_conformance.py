@@ -41,7 +41,7 @@ from pathlib import Path
 
 import pytest
 
-from openavc.updater import rollback
+from openavc.updater import rollback_target
 from openavc.updater.platform import DeploymentType
 from openavc.updater.release_files import artifact_name
 from openavc.utils.version_rule import read_version
@@ -351,8 +351,8 @@ def test_every_windows_install_caches_itself_where_rollback_finds_it(tmp_path):
     cache = tmp_path / "update-cache"
     cache.mkdir()
     (cache / cached).write_bytes(b"")
-    assert rollback._cached_installers(cache) == [cache / cached]
-    assert rollback._installer_version(cache / cached) == read_version("0.41.0rc1")
+    assert rollback_target.cached_installers(cache) == [cache / cached]
+    assert rollback_target.installer_version(cache / cached) == read_version("0.41.0rc1")
 
     post_install = re.search(
         r"if CurStep = ssPostInstall then\s*begin(.*?)end;", _code_routine("CurStepChanged"), re.S,
