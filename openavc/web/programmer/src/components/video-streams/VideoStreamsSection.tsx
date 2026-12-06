@@ -97,17 +97,15 @@ const iconBtnStyle: CSSProperties = {
   cursor: "pointer",
 };
 
-function slugify(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return s || "stream";
+// An add names the id the plugin picked: the one panels bind to, which the
+// integrator may not have typed.
+function addedMessage(id: string | undefined): string {
+  return id ? `Stream added. Its ID is ${id}.` : "Stream added.";
 }
 
-// Map a probe's detected codec to a stored codec_hint. The server uses this to
-// decide whether "auto" transcoding kicks in (HEVC -> transcode). An unknown or
-// failed probe stays "auto" (treated as passthrough).
+// Map a probe's detected codec to a stored codec_hint. With Transcode on Auto
+// the plugin passes a stream through only when its hint is "h264"; HEVC, and
+// an unknown or failed probe (which stays "auto"), are transcoded.
 function codecHintFromProbe(result: ProbeResult | null): string {
   if (!result || !result.success || !result.codec) return "auto";
   const c = result.codec.toLowerCase();
@@ -165,8 +163,9 @@ function StreamForm({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(stream?.name ?? "");
+  // Left empty, the plugin picks the id: one made from the name on an add
+  // (a second "Front Door" is front_door_2), the stream's own on an edit.
   const [streamId, setStreamId] = useState(stream?.stream_id ?? "");
-  const [streamIdTouched, setStreamIdTouched] = useState(!!stream);
   const [rtspUrl, setRtspUrl] = useState(stream?.rtsp_url ?? "");
   const [username, setUsername] = useState(stream?.username ?? "");
   // The server never sends a saved password: it sends the marker, shown as
@@ -182,8 +181,7 @@ function StreamForm({
   const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const effectiveId = (streamIdTouched ? streamId : slugify(name)).trim();
-  const valid = name.trim() && rtspUrl.includes("://") && effectiveId;
+  const valid = name.trim() && rtspUrl.includes("://");
 
   async function probe(): Promise<ProbeResult> {
     setProbing(true);
@@ -204,11 +202,12 @@ function StreamForm({
     return result;
   }
 
-  // The server needs a codec_hint so "auto" transcoding can tell HEVC apart. An
-  // explicit Test this session wins; otherwise keep a previously detected codec;
-  // otherwise, for auto-transcode, probe now so HEVC sources just work without
-  // the user clicking Test. A best-effort probe of an unreachable source stays
-  // "auto" (passthrough), which it would be anyway.
+  // The server needs a codec_hint so "auto" transcoding can tell an H.264
+  // source apart. An explicit Test this session wins; otherwise keep a
+  // previously detected codec; otherwise, for auto-transcode, probe now so an
+  // H.264 source is passed through without the user clicking Test. A
+  // best-effort probe of an unreachable source stays "auto", which is
+  // transcoded.
   async function resolveCodecHint(): Promise<string> {
     const tested = codecHintFromProbe(probeResult);
     if (tested !== "auto") return tested;
@@ -223,7 +222,7 @@ function StreamForm({
     try {
       const payload = {
         name: name.trim(),
-        stream_id: effectiveId,
+        stream_id: streamId.trim(),
         rtsp_url: rtspUrl.trim(),
         username,
         password: passwordToSend,
@@ -231,9 +230,13 @@ function StreamForm({
         transcode,
         hardware_accel: hwAccel,
       };
-      if (stream) await streamsApi.updateStream(stream.stream_id, payload);
-      else await streamsApi.createStream(payload);
-      showSuccess(stream ? "Stream updated." : "Stream added.");
+      if (stream) {
+        await streamsApi.updateStream(stream.stream_id, payload);
+        showSuccess("Stream updated.");
+      } else {
+        const created = await streamsApi.createStream(payload);
+        showSuccess(addedMessage(created.stream_id));
+      }
       onSaved();
     } catch (err) {
       showError(streamsApi.errorMessage(err));
@@ -251,11 +254,9 @@ function StreamForm({
         <Field label="Stream ID">
           <input
             style={inputStyle}
-            value={effectiveId}
-            onChange={(e) => {
-              setStreamIdTouched(true);
-              setStreamId(e.target.value);
-            }}
+            value={streamId}
+            placeholder={stream ? stream.stream_id : "Made from the name"}
+            onChange={(e) => setStreamId(e.target.value)}
           />
         </Field>
         <Field

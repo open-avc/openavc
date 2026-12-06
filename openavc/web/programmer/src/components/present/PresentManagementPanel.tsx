@@ -18,8 +18,8 @@ import type { HostOutputs, PresentDisplay, PresentStatus } from "../../api/prese
 // plugin-management-panel slot only if a second plugin needs one.
 
 // How often the panel refreshes who's presenting and what each display shows
-// while it is on screen. Matches the plugin's own presence poll cadence
-// closely enough to feel live without hammering the server.
+// while it is on screen. The plugin polls presence every 2 s; 3 s here is
+// close enough to feel live without hammering the server.
 const REFRESH_MS = 3000;
 
 // Display add/edit/delete and routing persist into the project's plugin
@@ -81,12 +81,10 @@ const iconBtnStyle: CSSProperties = {
   cursor: "pointer",
 };
 
-function slugify(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return s || "display";
+// An add names the id the plugin picked: the one bindings and the display
+// link use, which the integrator may not have typed.
+function addedMessage(id: string | undefined): string {
+  return id ? `Display added. Its ID is ${id}.` : "Display added.";
 }
 
 // The plugin returns a site-relative Display URL (key included); the copyable
@@ -162,8 +160,9 @@ function DisplayForm({
   onSaved: () => void;
 }) {
   const [label, setLabel] = useState(display?.label ?? "");
+  // Left empty, the plugin picks the id: one made from the name on an add
+  // (a second "Lobby" is lobby_2), the display's own on an edit.
   const [displayId, setDisplayId] = useState(display?.id ?? "");
-  const [idTouched, setIdTouched] = useState(!!display);
   const [kind, setKind] = useState(display?.kind ?? "browser");
   const [localOutput, setLocalOutput] = useState(display?.local_output ?? "");
   // null = still loading; the picker renders once the answer is in.
@@ -179,8 +178,8 @@ function DisplayForm({
       .catch(() => setHostOutputs({ supported: false, reason: "", outputs: [] }));
   }, []);
 
-  const effectiveId = (idTouched ? displayId : slugify(label)).trim();
-  const valid = label.trim() && effectiveId;
+  const typedId = displayId.trim();
+  const valid = !!label.trim();
 
   // Non-primary outputs first: the primary is usually the console/panel
   // screen, so the natural pick sits at the top of the list.
@@ -196,14 +195,18 @@ function DisplayForm({
     try {
       const payload = {
         label: label.trim(),
-        display_id: effectiveId,
+        display_id: typedId,
         kind,
         // Always sent: "" clears. A stream display never keeps one.
         local_output: kind === "browser" ? localOutput : "",
       };
-      if (display) await presentApi.updateDisplay(display.id, payload);
-      else await presentApi.createDisplay(payload);
-      showSuccess(display ? "Display updated." : "Display added.");
+      if (display) {
+        await presentApi.updateDisplay(display.id, payload);
+        showSuccess("Display updated.");
+      } else {
+        const created = await presentApi.createDisplay(payload);
+        showSuccess(addedMessage(created.id));
+      }
       onSaved();
     } catch (err) {
       showError(presentApi.errorMessage(err));
@@ -227,11 +230,9 @@ function DisplayForm({
         <Field label="Display ID">
           <input
             style={inputStyle}
-            value={effectiveId}
-            onChange={(e) => {
-              setIdTouched(true);
-              setDisplayId(e.target.value);
-            }}
+            value={displayId}
+            placeholder={display ? display.id : "Made from the name"}
+            onChange={(e) => setDisplayId(e.target.value)}
           />
         </Field>
         <Field label="Type">
@@ -291,7 +292,7 @@ function DisplayForm({
             above.
           </p>
         )}
-        {display && effectiveId !== display.id && (
+        {display && typedId && typedId !== display.id && (
           <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--color-warning, #b26a00)" }}>
             Changing the display ID changes its display link
             {display.kind === "stream" ? " and its stream addresses" : ""}. Any
