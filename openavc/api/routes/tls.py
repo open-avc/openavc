@@ -156,111 +156,14 @@ async def get_tls_status() -> dict[str, Any]:
     trusted certificate per connection, so this block is the saved setting.
     """
     from openavc import listen
+    from openavc.api import tls_status
     from openavc.system_config import get_system_config
 
     sys_cfg = get_system_config()
-    serving = listen.running()
-    if not serving.tls_enabled:
-        status: dict[str, Any] = {"enabled": False}
-    else:
-        status = {
-            "enabled": True,
-            "port": serving.tls_port,
-            "redirect_http": serving.redirect_http,
-            "mode": serving.certificate_mode,
-            "cert": None,
-        }
-        _describe(status, *_served_certificate(serving, sys_cfg.data_dir))
+    status = tls_status.listener(listen.running(), sys_cfg.data_dir)
     status["cloud_cert"] = _cloud_cert_block(sys_cfg)
-    status["waiting"] = _waiting_certificate(sys_cfg)
+    status["waiting"] = tls_status.waiting(sys_cfg)
     return status
-
-
-def _served_certificate(serving, data_dir) -> tuple[Any, str | None]:
-    """The facts of the certificate the HTTPS listener serves, or None and
-    why they could not be read: the one it loaded at the start, else (a
-    server that did not load one here) the file it names."""
-    from pathlib import Path
-
-    from openavc import tls as tls_module
-
-    if serving.certificate is not None:
-        try:
-            return tls_module.pem_cert_info(serving.certificate), None
-        except ValueError as exc:
-            return None, f"Could not read certificate: {exc}"
-    if serving.certificate_mode == "provided":
-        cert_path = Path(serving.cert_file)
-    else:
-        cert_path = data_dir / "tls" / "server.crt"
-    return _read_certificate(cert_path)
-
-
-def _read_certificate(cert_path) -> tuple[Any, str | None]:
-    from openavc import tls as tls_module
-
-    if not cert_path.exists():
-        return None, f"Certificate file not found: {cert_path}"
-    try:
-        return tls_module.read_cert_info(cert_path), None
-    except (ValueError, OSError) as exc:
-        return None, f"Could not read certificate: {exc}"
-
-
-def _waiting_certificate(sys_cfg) -> dict[str, Any] | None:
-    """Your own certificate saved since the start and not served yet
-    (HTTPS turned on with it, it chosen over the one made here, or its files
-    replaced: ``SystemConfig.waiting_for_restart``), or None."""
-    from pathlib import Path
-
-    cert_file = str(sys_cfg.get("tls", "cert_file") or "").strip()
-    key_file = str(sys_cfg.get("tls", "key_file") or "").strip()
-    if not (sys_cfg.get("tls", "enabled") and cert_file and key_file):
-        return None
-    waiting = set(sys_cfg.waiting_for_restart())
-    if not waiting & {"tls.enabled", "tls.cert_file", "tls.key_file"}:
-        return None
-    block: dict[str, Any] = {"mode": "provided", "cert": None}
-    _describe(block, *_read_certificate(Path(cert_file)))
-    return block
-
-
-def _describe(block: dict[str, Any], info, error: str | None) -> None:
-    """Put a certificate's facts in ``block["cert"]``, or why they could not
-    be read in ``block["error"]``."""
-    if info is None:
-        block["error"] = error
-        return
-    warnings = list(info.warnings)
-    if _names_none_of_this_servers_addresses(info.sans):
-        warnings.append("hostname-mismatch")
-    block["cert"] = {
-        "subject": info.subject,
-        "issuer": info.issuer,
-        "expires_at": info.expires_at.isoformat(),
-        "days_until_expiry": info.days_until_expiry,
-        "fingerprint": info.fingerprint_sha256,
-        "sans": info.sans,
-        "warnings": warnings,
-    }
-
-
-def _names_none_of_this_servers_addresses(sans: list[str]) -> bool:
-    """The certificate names none of the names and addresses this server is
-    reached at now, loopback aside (the addresses listened on, not a choice
-    saved since: a change waiting for a restart has not moved the listener).
-    Diagnostic only: a failure to look them up says nothing."""
-    from openavc import listen
-    from openavc import tls as tls_module
-
-    try:
-        hostnames, ips = tls_module.collect_local_identifiers(
-            listen.certificate_addresses(listen.current())
-        )
-    except Exception:  # noqa: BLE001 — diagnostic-only, never block the endpoint
-        return False
-    current = (set(hostnames) | set(ips)) - {"127.0.0.1", "localhost", "::1"}
-    return bool(current) and not current.intersection(sans)
 
 
 @router.post("/system/tls/cloud-cert/enable")

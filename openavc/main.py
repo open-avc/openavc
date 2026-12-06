@@ -74,7 +74,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.requests import Request
 
-from openavc import config, listen_sockets, restart, runtime_flags, start_retry, status_folder
+from openavc import config, listen, listen_sockets, restart, runtime_flags, start_retry, status_folder
 from openavc.api import rest, ws, isc_ws, discovery as discovery_api, plugins as plugins_api, assets as assets_api, themes as themes_api, ai_proxy as ai_proxy_api, ir_learn_ws
 from openavc.api import driver_catalog, simulator_proxy
 from openavc.api.host_policy import (
@@ -280,11 +280,7 @@ def _watch_listen_choice() -> asyncio.Task:
 
 def _log_banner(plan) -> None:
     """The addresses to open, logged once the engine is ready: the only
-    instruction a manual or checkout run ever gets. Where this server is
-    listening (``listen.running``); ``plan`` is None when who can connect
-    could not be worked out, and then no network address is offered."""
-    from openavc import listen
-
+    instruction a manual or checkout run ever gets."""
     serving = listen.running()
     scheme, port = serving.scheme, serving.port
     log.info("=" * 60)
@@ -778,22 +774,8 @@ def _certificate_files():
         print(f"\n*** {msg} ***\n", file=sys.stderr)
         status_folder.write_run_state(FAILED, __version__, msg, "tls_error")
         raise SystemExit(1) from exc
-    _note_served_certificate(files[0])
+    listen.note_certificate(files[0])
     return files
-
-
-def _note_served_certificate(cert_path) -> None:
-    """The certificate the HTTPS listener loads, for what it says it serves
-    (``listen.running``): an upload can write over the file while it runs.
-    Unreadable here, the status reads the file instead."""
-    from pathlib import Path
-
-    from openavc import listen
-
-    try:
-        listen.note_certificate(Path(cert_path).read_bytes())
-    except OSError:
-        log.debug("Could not keep the served certificate's contents", exc_info=True)
 
 
 def _main_https_config(cert_path, key_path) -> "uvicorn.Config":
@@ -875,16 +857,12 @@ async def _run_tls(sockets: list) -> None:
     _mark_if_port_80(config.TLS_PORT)
 
     if config.TLS_REDIRECT_HTTP and not _start_aux_listener(
-        tasks,
-        build_http_listener_app(_served_app(), build_redirect_app(config.TLS_PORT)),
+        tasks, build_http_listener_app(_served_app(), build_redirect_app(config.TLS_PORT)),
         config.HTTP_PORT,
         f"HTTP redirect listener could not bind to port {config.HTTP_PORT} (%s); "
         "old http:// links will not auto-redirect.",
     ):
-        # No http:// address answers: every surface offers HTTPS's.
-        from openavc import listen
-
-        listen.note_http_port_refused()
+        listen.note_http_port_refused()  # no http:// address answers
     if _port80_redirect_beside_https():
         _start_port80_redirect(tasks, config.TLS_PORT, "https")
 
@@ -929,8 +907,6 @@ def _bind_primary_port(plan):
     after it exits, so the bind retries through that window.
     """
     from openavc import listen_sockets
-
-    from openavc import listen
 
     port = listen.running().port
     retries = _replacement_bind_retries() if os.environ.get("OPENAVC_RESTARTING") == "1" else 1

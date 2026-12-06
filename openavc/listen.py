@@ -730,11 +730,18 @@ def note_http_port_refused() -> None:
     _http_port_refused = True
 
 
-def note_certificate(pem: bytes | None) -> None:
-    """The certificate the HTTPS listener loaded (``main._certificate_files``):
-    what :func:`running` says it serves, whatever replaces the file later."""
+def note_certificate(path: Any) -> None:
+    """The certificate the HTTPS listener loads, read from ``path`` now
+    (``main._certificate_files``): what :func:`running` says it serves,
+    whatever an upload writes over the file later. Unreadable here, the
+    status reads the file instead."""
     global _certificate
-    _certificate = pem
+    from pathlib import Path
+
+    try:
+        _certificate = Path(path).read_bytes()
+    except OSError:
+        log.debug("Could not keep the served certificate's contents", exc_info=True)
 
 
 def running() -> Running:

@@ -91,10 +91,18 @@ def test_it_says_which_listener_holds_port_80(monkeypatch):
     assert listen.running().port80 is True
 
 
-def test_the_certificate_loaded_is_kept_until_forgotten():
-    listen.note_certificate(b"-----BEGIN CERTIFICATE-----")
+def test_the_certificate_loaded_is_kept_until_forgotten(tmp_path):
+    cert = tmp_path / "server.crt"
+    cert.write_bytes(b"-----BEGIN CERTIFICATE-----")
+    listen.note_certificate(cert)
+    cert.write_bytes(b"replaced")
     assert listen.running().certificate == b"-----BEGIN CERTIFICATE-----"
     listen.reset()
+    assert listen.running().certificate is None
+
+
+def test_a_certificate_that_cannot_be_read_is_left_to_the_file(tmp_path):
+    listen.note_certificate(tmp_path / "missing.crt")
     assert listen.running().certificate is None
 
 

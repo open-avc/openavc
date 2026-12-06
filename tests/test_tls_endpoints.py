@@ -422,7 +422,7 @@ def test_a_certificate_uploaded_over_the_served_one_waits(client, monkeypatch, t
     first = _upload(client, first_pem, first_key).json()
     _tls_running(monkeypatch, enabled=True, port=8443, redirect_http=True, auto_generate=False,
                  cert_file=first["cert_path"], key_file=first["key_path"])
-    listen.note_certificate(first_pem)
+    listen.note_certificate(first["cert_path"])
     second_pem, second_key = _make_cert_key_pair()
     _upload(client, second_pem, second_key)
 
