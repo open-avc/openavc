@@ -35,16 +35,35 @@ def _stand_in(bin_dir: Path, name: str, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
-def _launch(tmp_path, system: dict, curl_answers: bool) -> tuple[list[str], str]:
-    """Run the launcher; what curl was asked and what chromium opened."""
+def _recorded(data: Path, scheme: str, port: int) -> None:
+    """server.json as a server listening there wrote it (status_folder.py)."""
+    status = data / "status"
+    status.mkdir(exist_ok=True)
+    (status / "server.json").write_text(json.dumps({
+        "http_port": port, "tls_enabled": scheme == "https", "tls_port": port,
+        "this_computer": {"scheme": scheme, "port": port},
+    }), encoding="utf-8")
+
+
+def _launch(tmp_path, system: dict, curl_answers: bool, recorded=None, curl=None) -> tuple[list[str], str]:
+    """Run the launcher; what curl was asked and what chromium opened.
+
+    ``recorded`` is where the server recorded it listens, (scheme, port), or
+    the record's text as written, or None for no record yet; ``curl``
+    replaces the stand-in's answer."""
     data = tmp_path / "data"
     data.mkdir()
     (data / "system.json").write_text(json.dumps(system), encoding="utf-8")
+    if isinstance(recorded, str):
+        (data / "status").mkdir()
+        (data / "status" / "server.json").write_text(recorded, encoding="utf-8")
+    elif recorded:
+        _recorded(data, *recorded)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     asked = tmp_path / "asked"
     opened = tmp_path / "opened"
-    _stand_in(bin_dir, "curl", f'echo "$@" >> "{asked}"\nexit {0 if curl_answers else 7}')
+    _stand_in(bin_dir, "curl", f'echo "$@" >> "{asked}"\n' + (curl or f"exit {0 if curl_answers else 7}"))
     _stand_in(bin_dir, "sleep", "exit 0")
     _stand_in(bin_dir, "chromium", f'for last; do :; done\necho "$last" > "{opened}"')
     env = dict(os.environ, OPENAVC_DATA_DIR=str(data), PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
@@ -53,20 +72,69 @@ def _launch(tmp_path, system: dict, curl_answers: bool) -> tuple[list[str], str]
     return asked.read_text(encoding="utf-8").splitlines(), opened.read_text(encoding="utf-8").strip()
 
 
-def test_it_opens_the_page_once_the_server_answers_on_the_configured_port(tmp_path):
-    asked, opened = _launch(tmp_path, {"network": {"http_port": 8090}}, curl_answers=True)
+def test_it_opens_the_page_once_the_server_answers_where_it_recorded_it_listens(tmp_path):
+    """The server records the ports it bound, a variable that set one
+    included; system.json holds what was saved, which may wait for a restart."""
+    asked, opened = _launch(
+        tmp_path, {"network": {"http_port": 8090}}, curl_answers=True, recorded=("http", 8091),
+    )
 
-    assert asked == ["-sf -k http://localhost:8090/api/startup-status"]
-    assert opened == "http://localhost:8090/setup"
+    assert asked == ["-sf -k http://localhost:8091/api/startup-status"]
+    assert opened == "http://localhost:8091/setup"
 
 
-def test_with_kiosk_mode_on_it_opens_the_panel_over_https_when_https_is_on(tmp_path):
-    system = {"kiosk": {"enabled": True}, "tls": {"enabled": True, "port": 8444}}
+def test_with_kiosk_mode_on_it_opens_the_panel_over_https_when_https_is_served(tmp_path):
+    system = {"kiosk": {"enabled": True}, "tls": {"enabled": False}}
 
-    asked, opened = _launch(tmp_path, system, curl_answers=True)
+    asked, opened = _launch(tmp_path, system, curl_answers=True, recorded=("https", 8444))
 
     assert asked == ["-sf -k https://localhost:8444/api/startup-status"]
     assert opened == "https://localhost:8444/panel"
+
+
+def test_a_page_set_in_kiosk_settings_is_opened_as_set(tmp_path):
+    system = {"kiosk": {"enabled": True, "target_url": "http://localhost:8091/panel?page=lobby"}}
+
+    _, opened = _launch(tmp_path, system, curl_answers=True, recorded=("http", 8091))
+
+    assert opened == "http://localhost:8091/panel?page=lobby"
+
+
+def test_a_record_the_last_start_left_is_read_again_once_this_start_replaces_it(tmp_path):
+    """The screen starts with the computer, beside the server: until this
+    start's listeners are bound, the record is the last start's. Here the
+    port was changed in Settings before the computer restarted."""
+    data = tmp_path / "data"
+    curl = (
+        'case "$*" in *:8091/*) exit 0 ;; esac\n'
+        f'mkdir -p "{data}/status"\n'
+        f"printf '%s' '{{\"this_computer\": {{\"scheme\": \"http\", \"port\": 8091}}}}'"
+        f' > "{data}/status/server.json"\n'
+        "exit 7"
+    )
+
+    asked, opened = _launch(tmp_path, {}, curl_answers=False, recorded=("http", 8090), curl=curl)
+
+    assert asked == [
+        "-sf -k http://localhost:8090/api/startup-status",
+        "-sf -k http://localhost:8091/api/startup-status",
+    ]
+    assert opened == "http://localhost:8091/setup"
+
+
+@pytest.mark.parametrize("record", [None, "{not json", '{"http_port": 8090}'])
+def test_with_no_record_it_waits_where_a_new_server_listens(tmp_path, record):
+    """No start has recorded where it listens (or one from before the record
+    said where to open it): where a server with nothing saved listens, not
+    the port saved for the next start."""
+    from openavc.system_config import DEFAULTS
+
+    asked, opened = _launch(tmp_path, {"network": {"http_port": 8090}}, curl_answers=True, recorded=record)
+
+    assert not DEFAULTS["tls"]["enabled"]
+    port = DEFAULTS["network"]["http_port"]
+    assert asked == [f"-sf -k http://localhost:{port}/api/startup-status"]
+    assert opened == f"http://localhost:{port}/setup"
 
 
 def test_the_fallback_page_asks_the_server_the_same_question():

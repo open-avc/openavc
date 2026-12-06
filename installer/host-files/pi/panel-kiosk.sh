@@ -18,74 +18,68 @@
 # Touch input (USB HID) is handled by the Linux kernel automatically.
 # No special drivers needed for HDMI + USB touch displays.
 
-CONFIG_FILE="${OPENAVC_DATA_DIR:-/var/lib/openavc}/system.json"
+DATA_DIR="${OPENAVC_DATA_DIR:-/var/lib/openavc}"
+CONFIG_FILE="$DATA_DIR/system.json"
+# Where the server records where it listens once its listeners are bound
+# (openavc/status_folder.py): "this_computer" is where to open it here.
+SERVER_FILE="$DATA_DIR/status/server.json"
 FALLBACK_PAGE="/tmp/openavc-fallback.html"
 
-# --- Read settings from system.json ---
+# --- This screen's own settings, from system.json ---
 
 read_config() {
-    python3 -c "
+    python3 - "$CONFIG_FILE" <<'PYEOF'
 import json, sys
 try:
-    with open('$CONFIG_FILE') as f:
-        config = json.load(f)
-    kiosk = config.get('kiosk', {})
-    network = config.get('network', {})
-    tls = config.get('tls') or {}
-    tls_enabled = bool(tls.get('enabled', False))
-    proto = 'https' if tls_enabled else 'http'
-    effective_port = int(tls.get('port', 8443)) if tls_enabled else int(network.get('http_port', 8080))
-    default_url = f'{proto}://localhost:{effective_port}/panel'
-    print(kiosk.get('enabled', False))
-    print(kiosk.get('target_url', default_url))
-    print(kiosk.get('cursor_visible', False))
-    print(int(network.get('http_port', 8080)))
-    print(proto)
-    print(effective_port)
+    with open(sys.argv[1]) as f:
+        kiosk = json.load(f).get('kiosk') or {}
 except Exception:
-    print('False')
-    print('http://localhost:8080/panel')
-    print('False')
-    print('8080')
-    print('http')
-    print('8080')
-"
+    kiosk = {}
+print(kiosk.get('enabled', False))
+print(kiosk.get('target_url') or '')
+print(kiosk.get('cursor_visible', False))
+PYEOF
+}
+
+# --- Where to open the server, as it recorded it ---
+#
+# Prints "scheme port". The screen starts with the computer, beside the
+# server, so until this start's listeners are bound the record is the last
+# start's: it is read again at every attempt of the wait below. With no
+# record yet, where a server with nothing saved listens.
+
+read_address() {
+    python3 - "$SERVER_FILE" <<'PYEOF'
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        here = json.load(f)['this_computer']
+    scheme, port = here['scheme'], here['port']
+    if scheme not in ('http', 'https') or type(port) is not int or not 0 < port < 65536:
+        raise ValueError(port)
+except Exception:
+    scheme, port = 'http', 8080
+print(scheme, port)
+PYEOF
 }
 
 CONFIG_OUTPUT=$(read_config)
 KIOSK_ENABLED=$(echo "$CONFIG_OUTPUT" | sed -n '1p')
 TARGET_URL=$(echo "$CONFIG_OUTPUT" | sed -n '2p')
 CURSOR_VISIBLE=$(echo "$CONFIG_OUTPUT" | sed -n '3p')
-PORT=$(echo "$CONFIG_OUTPUT" | sed -n '4p')
-PROTO=$(echo "$CONFIG_OUTPUT" | sed -n '5p')
-EFFECTIVE_PORT=$(echo "$CONFIG_OUTPUT" | sed -n '6p')
-
-# --- Determine what this display should show ---
-#
-# Kiosk mode: the configured target (the panel by default).
-# Otherwise:  the server-served setup screen. It renders live network info
-# and first-run instructions from /api/setup/status.
-
-SETUP_URL="${PROTO}://localhost:${EFFECTIVE_PORT}/setup"
-
-if [ "$KIOSK_ENABLED" = "True" ]; then
-    NEXT_URL="$TARGET_URL"
-    echo "Kiosk mode enabled. Target: $NEXT_URL"
-else
-    NEXT_URL="$SETUP_URL"
-    echo "Kiosk mode disabled. Showing setup screen."
-fi
 
 # --- Wait for the OpenAVC server to answer ---
 #
-# When TLS is on, the server's cert is self-signed by default — curl's -k skips
-# verification during the boot wait loop. The flag is a no-op for plain http://.
+# When HTTPS is served, the server's cert is self-signed by default — curl's
+# -k skips verification during the boot wait loop. The flag is a no-op for
+# plain http://.
 
 echo "Waiting for OpenAVC server..."
 ATTEMPTS=0
 MAX_ATTEMPTS=60
 
 while [ $ATTEMPTS -lt $MAX_ATTEMPTS ]; do
+    read -r PROTO EFFECTIVE_PORT <<< "$(read_address)"
     if curl -sf -k ${PROTO}://localhost:${EFFECTIVE_PORT}/api/startup-status > /dev/null 2>&1; then
         echo "Server is answering."
         break
@@ -93,6 +87,20 @@ while [ $ATTEMPTS -lt $MAX_ATTEMPTS ]; do
     ATTEMPTS=$((ATTEMPTS + 1))
     sleep 2
 done
+
+# --- Determine what this display should show ---
+#
+# Kiosk mode: the configured target (the panel by default).
+# Otherwise:  the server-served setup screen. It renders live network info
+# and first-run instructions from /api/setup/status.
+
+if [ "$KIOSK_ENABLED" = "True" ]; then
+    NEXT_URL="${TARGET_URL:-${PROTO}://localhost:${EFFECTIVE_PORT}/panel}"
+    echo "Kiosk mode enabled. Target: $NEXT_URL"
+else
+    NEXT_URL="${PROTO}://localhost:${EFFECTIVE_PORT}/setup"
+    echo "Kiosk mode disabled. Showing setup screen."
+fi
 
 if [ $ATTEMPTS -eq $MAX_ATTEMPTS ]; then
     # Server didn't answer. Show a local fallback page that keeps asking and
