@@ -60,6 +60,7 @@ from openavc.core.device_config import (
 )
 from openavc.drivers.spec import transport_has, transport_traits
 from openavc.drivers.transport_choice import effective_transport
+from openavc.drivers.transport_ladder import in_the_authors_words
 from openavc.transport.binary_helpers import encode_escape_sequences, has_incomplete_byte_escape
 from openavc.transport.endpoint import HttpEndpoint, UnusablePort, http_endpoint
 from openavc.transport.http_line import body_parts, read_http_line
@@ -429,7 +430,7 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
                 "sent": None,
                 "received": [display_text(b) for b in received_chunks],
                 "state_changes": {},
-                "error": f"Connect failed: {e}",
+                "error": f"Connect failed: {in_the_authors_words(e)}",
                 **heard.result_fields(),
             }
 
@@ -619,13 +620,14 @@ async def _test_raw(body: TestCommandRequest) -> dict:
 
 
 def _not_opened(body: TestCommandRequest, error: BaseException) -> dict:
-    """A raw probe whose transport could not be opened."""
+    """A raw probe whose transport could not be opened, a refused setting
+    named where the draft's author changes it."""
     return {
         "success": False,
         "sent": body.command_string,
         "received": [],
         "state_changes": {},
-        "error": str(error),
+        "error": in_the_authors_words(error),
     }
 
 

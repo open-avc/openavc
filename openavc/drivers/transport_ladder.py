@@ -26,6 +26,9 @@ The rules worth knowing before changing anything here:
   types any ``ValueError`` or ``TypeError`` they raise; the checks below that
   know the setting raise the typed refusal themselves, in words. The dial is
   outside it: a failure once a transport opens is the transport's to word.
+  Each refusal is written once (:class:`SettingRefused`) and says where to
+  change the setting in its reader's words: Edit Device on the device card,
+  the draft's Connection tab in the Driver Builder (``in_the_authors_words``).
 * THE line settings a serial port opens with are
   :func:`serial_line_settings`' (read by the contract's table in
   ``serial_line.py``, refused as above). The tests that open a port without
@@ -101,6 +104,45 @@ def _refused(message: str) -> ConnectionFaultError:
     return ConnectionFaultError(message, code=INVALID_CONFIG)
 
 
+# Where each reader of a refusal changes the setting it names. The device card
+# and Test Connection are read by someone who changes the device's own
+# settings; the Driver Builder's Live Test by a driver's author, whose settings
+# are the draft's, on its Connection tab, except the port a test dials, which
+# is typed in Live Test itself.
+_DEVICE_PLACES = {
+    "settings": "in Edit Device",
+    "line_ending": "on the device page",
+    "framing": "in its settings or its driver",
+    "port": "in the device's Connection Settings",
+}
+_AUTHOR_PLACES = {
+    **dict.fromkeys(_DEVICE_PLACES, "on the Connection tab"),
+    "port": "in Live Test's Port field",
+}
+
+
+class SettingRefused(ConnectionFaultError):
+    """A setting no connection can be built from (``invalid_config``), written
+    once, as a template over the places a reader changes it, and worded for
+    each reader: ``str()`` for the device card's, ``for_author`` for the
+    Driver Builder's (:func:`in_the_authors_words`)."""
+
+    def __init__(self, template: str, **fields: Any) -> None:
+        super().__init__(template.format(**fields, **_DEVICE_PLACES), code=INVALID_CONFIG)
+        self.for_author = template.format(**fields, **_AUTHOR_PLACES)
+
+
+def in_the_authors_words(exc: BaseException) -> str:
+    """``exc`` as the Driver Builder tells a driver's author: a setting
+    refusal in its cause chain worded for them, anything else as it is."""
+    node: BaseException | None = exc
+    while node is not None:
+        if isinstance(node, SettingRefused):
+            return node.for_author
+        node = node.__cause__ or node.__context__
+    return str(exc)
+
+
 def _in_words(exc: BaseException) -> str:
     return (str(exc).strip() or type(exc).__name__).rstrip(".")
 
@@ -117,16 +159,16 @@ def _refusing_unusable(sentence: str) -> Iterator[None]:
     try:
         yield
     except (ValueError, TypeError) as exc:
-        raise _refused(sentence.format(reason=_in_words(exc))) from exc
+        raise SettingRefused(sentence, reason=_in_words(exc)) from exc
 
 
 _FRAMING_UNUSABLE = (
     "This device's message framing can't be used: {reason}. Check the line "
-    "ending and packet framing in its settings or its driver."
+    "ending and packet framing {framing}."
 )
 _SETTINGS_UNUSABLE = (
     "This device's connection settings can't be used: {reason}. Check them "
-    "in Edit Device."
+    "{settings}."
 )
 
 
@@ -142,23 +184,24 @@ def _port_number(port: object) -> int:
 
 
 def _not_a_port(port: object) -> ConnectionFaultError:
-    return _refused(
-        f"This device's Port setting is {port!r}, which is not a port "
-        f"number. Enter a number from 1 to 65535 in the device's "
-        f"Connection Settings."
+    return SettingRefused(
+        "This device's Port setting is {value!r}, which is not a port "
+        "number. Enter a number from 1 to 65535 {port}.",
+        value=port,
     )
 
 
-def _delimiter_not_text(delimiter: object, from_driver: bool) -> str:
+def _delimiter_not_text(delimiter: object, from_driver: bool) -> ConnectionFaultError:
     if from_driver:
-        return (
+        return _refused(
             f"This device's driver sets its line ending to {delimiter!r}, which "
             f"is not text, so the device can't be connected. The driver's "
             f"delimiter must be text, such as \\r or \\r\\n."
         )
-    return (
-        f"This device's line ending is set to {delimiter!r}, which is not "
-        f"text. Choose a line ending on the device page."
+    return SettingRefused(
+        "This device's line ending is set to {value!r}, which is not "
+        "text. Choose a line ending {line_ending}.",
+        value=delimiter,
     )
 
 
@@ -171,10 +214,10 @@ def _delimiter_not_text(delimiter: object, from_driver: bool) -> str:
 
 def _serial_refused(key: str, value: object) -> ConnectionFaultError:
     setting = SERIAL_LINE_SETTINGS[key]
-    label = setting["label"]
-    return _refused(
-        f"This device's {label} setting is {value!r}, which a serial port "
-        f"can't use. {label} must be {setting['allowed']}. Set it in Edit Device."
+    return SettingRefused(
+        "This device's {label} setting is {value!r}, which a serial port "
+        "can't use. {label} must be {allowed}. Set it {settings}.",
+        label=setting["label"], value=value, allowed=setting["allowed"],
     )
 
 
@@ -603,9 +646,10 @@ class TransportLadder:
         )
         build = _BUILDERS.get(transport_type) if isinstance(transport_type, str) else None
         if build is None:
-            raise _refused(
-                f"This device's Connection is set to {transport_type!r}, which "
-                f"OpenAVC can't connect over. Choose another in Edit Device."
+            raise SettingRefused(
+                "This device's Connection is set to {value!r}, which "
+                "OpenAVC can't connect over. Choose another {settings}.",
+                value=transport_type,
             )
         settings, dial = build
         with _refusing_unusable(_SETTINGS_UNUSABLE):
@@ -702,7 +746,7 @@ class TransportLadder:
         try:
             return effective_delimiter(self.DRIVER_INFO, self.config)
         except LineEndingNotText as e:
-            raise _refused(_delimiter_not_text(e.value, e.from_driver)) from None
+            raise _delimiter_not_text(e.value, e.from_driver) from None
 
     async def _ssh_key_path(self, auth_method: str) -> str | None:
         """The private key an SSH connection signs in with.

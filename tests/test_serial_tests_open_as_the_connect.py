@@ -77,6 +77,7 @@ def test_the_reading_refuses_in_the_connects_words():
     with pytest.raises(ConnectionFaultError, match=r"^This device's Parity setting is 'Q'") as caught:
         serial_line_settings({"parity": "Q"})
     assert caught.value.fault_code == "invalid_config"
+    assert str(caught.value).endswith("Set it in Edit Device.")
 
 
 # --- The Driver Builder's raw Send ---------------------------------------------
@@ -173,6 +174,31 @@ async def test_raw_send_refuses_a_setting_the_connect_refuses(opened):
     assert opened == []
 
 
+async def test_raw_send_names_the_drafts_connection_tab_not_edit_device(opened):
+    """The setting is the draft's: its author has no device to edit."""
+    result = await driver_test._test_raw(_raw(definition=_draft({"parity": "Q"})))
+
+    assert result["error"].endswith("Set it on the Connection tab.")
+    assert "Edit Device" not in result["error"]
+
+
+async def test_a_defined_command_names_the_drafts_connection_tab_not_edit_device(opened):
+    definition = {
+        **_draft({"parity": "Q"}),
+        "commands": {"power_query": {"label": "Power?", "send": "PWR?\\r"}},
+    }
+    body = TestCommandRequest(
+        transport="serial", port=PORT, definition=definition, command_name="power_query",
+    )
+
+    result = await driver_test._test_via_configurable_driver(body)
+
+    assert result["success"] is False
+    assert result["error"].startswith("Connect failed: This device's Parity setting is 'Q'")
+    assert result["error"].endswith("Set it on the Connection tab.")
+    assert opened == []
+
+
 # --- Test Connection ----------------------------------------------------------
 
 
@@ -255,3 +281,24 @@ async def test_the_test_connection_door_opens_at_the_drivers_line_settings(
     assert result["success"] is True, result
     assert probed[0]["port"] == PORT
     assert _line(probed[0]) == ACME_OPENED
+
+
+async def test_a_port_no_socket_takes_names_live_tests_port_field():
+    """A test dials the port typed in Live Test, not one the draft sets."""
+    definition = {
+        "id": "acme_widget",
+        "name": "Acme Widget",
+        "transport": "tcp",
+        "default_config": {"host": "", "port": 23},
+        "commands": {"power_query": {"label": "Power?", "send": "PWR?\\r"}},
+    }
+    body = TestCommandRequest(
+        transport="tcp", host="192.0.2.10", port=70000, definition=definition,
+        command_name="power_query",
+    )
+
+    result = await driver_test._test_via_configurable_driver(body)
+
+    assert result["success"] is False
+    assert result["error"].startswith("Connect failed: This device's Port setting is 70000")
+    assert result["error"].endswith("in Live Test's Port field.")
