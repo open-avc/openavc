@@ -1878,15 +1878,21 @@ class _CommandRead:
     def read_from_names(self, cmd_name: str, state_vars: set[str]) -> None:
         """A param named after a variable writes it (the addressed child
         type's variables first, flat second), else the command's own name
-        says the variable it reports and what it sets. Captures are numbered
-        in the order the params are declared."""
-        self._decode_captures({name: idx for idx, name in enumerate(self.params, start=1)})
-        for group_idx, param_name in enumerate(self.params, start=1):
-            self._param_by_name(param_name, group_idx, state_vars)
+        says the variable it reports and what it sets. Each param reads the
+        capture its placeholder makes (``send_param_groups``, template
+        order, as a declared command's do); a param the template does not
+        carry has none and writes nothing. Params are read in the order they
+        are declared, which decides the reply variable."""
+        param_groups = send_param_groups(self.send_template, self.params)
+        self._decode_captures(param_groups)
+        for param_name in self.params:
+            group = param_groups.get(param_name)
+            if group:
+                self._param_by_name(param_name, group, state_vars)
         if not self.state_changes:
             # Also how a command with no params is read as a query for the
             # variable its name says.
-            self._read_command_name(cmd_name, state_vars)
+            self._read_command_name(cmd_name, state_vars, param_groups)
 
     def _param_by_name(self, param_name: str, group: int, state_vars: set[str]) -> None:
         if param_name == self.child_param_name:
@@ -1906,7 +1912,9 @@ class _CommandRead:
             if is_child:
                 self.response_is_child = True
 
-    def _read_command_name(self, cmd_name: str, state_vars: set[str]) -> None:
+    def _read_command_name(
+        self, cmd_name: str, state_vars: set[str], param_groups: dict[str, int]
+    ) -> None:
         """What a command's name says it does: the variable it reports, and
         the value a switching word sets, nothing for a toggle, or the first
         param that is not the child id."""
@@ -1922,7 +1930,7 @@ class _CommandRead:
             self.state_changes[target] = value
         elif not switches and self.params:
             # set_X with params: the first param that is not the child id
-            self._write_first_value_param(target)
+            self._write_first_value_param(target, param_groups)
         # A toggle reports the current value and sets nothing.
 
     def _name_target(self, cmd_name: str, state_vars: set[str]) -> str | None:
@@ -1935,11 +1943,13 @@ class _CommandRead:
             or infer_state_var(cmd_name, state_vars)
         )
 
-    def _write_first_value_param(self, target: str) -> None:
+    def _write_first_value_param(self, target: str, param_groups: dict[str, int]) -> None:
+        """``target`` written from the first declared param that is not the
+        child id and that the template carries, at its own capture."""
         value_group = next(
             (
-                idx for idx, pname in enumerate(self.params, start=1)
-                if pname != self.child_param_name
+                param_groups[pname] for pname in self.params
+                if pname != self.child_param_name and param_groups.get(pname)
             ),
             0,
         )

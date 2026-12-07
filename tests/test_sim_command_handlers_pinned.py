@@ -211,27 +211,33 @@ def test_two_child_id_params_route_nothing_to_a_child():
 # ── read from names ──
 
 
-def test_a_param_named_after_a_variable_writes_it_in_declaration_order():
-    # The template puts {input} first, but the heuristic numbers captures by
-    # the order the params are declared in.
-    view = _one({"route": {
+def test_a_param_named_after_a_variable_writes_it_from_its_own_capture():
+    # The template puts {input} first and the params declare level first:
+    # each param reads the capture its placeholder makes, in template order,
+    # as a declared command's do. The reply variable is still the first param
+    # declared that names one.
+    sim = _sim({"route": {
         "send": "R{input}*{level:02X}",
         "params": {"level": {"type": "integer", "scale": 2}, "input": {"type": "integer"}},
     }})
-    assert view == _h(
+    assert _views(sim) == [_h(
         "route", r"^R(-?\d+)\*([0-9a-fA-F]+)$",
-        state_changes={"level": 1, "input": 2}, response_var="level",
-        group_bases={1: 16}, group_conversions={1: {"scale": 2}},
-    )
+        state_changes={"level": 2, "input": 1}, response_var="level",
+        group_bases={2: 16}, group_conversions={2: {"scale": 2}},
+    )]
+    assert sim.handle_command(b"R3*0A") == b"LVL20\r"
+    assert (sim._state["input"], sim._state["level"]) == (3, 20)
 
 
-def test_a_param_missing_from_the_template_still_takes_a_group_number():
-    view = _one({"set_level": {
+def test_a_param_missing_from_the_template_takes_no_capture():
+    sim = _sim({"set_level": {
         "send": "L{level}",
         "params": {"ghost": {"type": "string"}, "level": {"type": "integer"}},
-    }})
-    assert view["state_changes"] == {"level": 2}
+    }}, state_variables={"ghost": {"type": "string"}, "level": {"type": "integer"}})
+    view = _views(sim)[0]
+    assert view["state_changes"] == {"level": 1}
     assert view["response_var"] == "level"
+    assert sim.handle_command(b"L7") == b"LVL7\r"
 
 
 def test_a_name_that_switches_sets_its_value():
@@ -251,6 +257,10 @@ def test_a_name_that_switches_sets_its_value():
 def test_a_set_name_with_params_takes_the_first_param_that_is_not_the_child_id():
     view = _one({"set_level": {"send": "VOL {v}", "params": {"v": {"type": "integer"}}}})
     assert (view["state_changes"], view["response_var"]) == ({"level": 1}, "level")
+    # the first one the template carries, at its own capture
+    view = _one({"set_level": {"send": "VOL {b} {a}", "params": {
+        "ghost": {"type": "integer"}, "a": {"type": "integer"}, "b": {"type": "integer"}}}})
+    assert (view["state_changes"], view["response_var"]) == ({"level": 2}, "level")
     sim = _sim({"set_input": {
         "send": "IN {out}",
         "params": {"out": {"type": "child_id", "child_type": "output"}},
@@ -281,6 +291,7 @@ def test_a_child_variable_name_is_read_against_the_child_type_first():
 
 
 def test_a_child_param_named_after_a_child_variable():
+    # level is declared but not in the template: it has no capture to write
     sim = _sim({"route": {
         "send": "{output}*{gain}",
         "params": {"output": {"type": "child_id", "child_type": "output"},
@@ -289,7 +300,7 @@ def test_a_child_param_named_after_a_child_variable():
     view = _views(sim)[0]
     assert (view["state_changes"], view["response_var"], view["child_state_keys"],
             view["response_is_child"], view["child_id_group"]) == (
-        {"gain": 2, "level": 3}, "gain", {"gain"}, True, 1)
+        {"gain": 2}, "gain", {"gain"}, True, 1)
 
 
 def test_a_query_name_with_no_params_reports_its_variable(caplog):
@@ -304,9 +315,9 @@ def test_a_query_name_with_no_params_reports_its_variable(caplog):
 
 
 def test_a_heuristic_child_command_with_no_id_capture_drops_its_child_writes():
-    # The child_id param is not in the template, but the names are numbered
-    # by declaration order, so it still takes group 1 (the gain's capture)
-    # and the writes keep group numbers the pattern does not have.
+    # The child_id param is not in the template, so no capture holds the id:
+    # the child's own write is dropped and the command routes flat. level is
+    # not in the template either, so it writes nothing.
     sim = _sim({"set_gain": {
         "send": "GAIN {gain}",
         "params": {"out": {"type": "child_id", "child_type": "output"},
@@ -315,7 +326,8 @@ def test_a_heuristic_child_command_with_no_id_capture_drops_its_child_writes():
     view = _views(sim)[0]
     assert (view["state_changes"], view["response_var"], view["child_type"],
             view["child_state_keys"], view["response_is_child"], view["child_id_group"]) == (
-        {"gain": 2, "level": 3}, "gain", "output", {"gain"}, True, 1)
+        {}, "gain", None, set(), False, 0)
+    assert sim.handle_command(b"GAIN 5") is None
 
 
 def test_a_child_id_param_whose_type_is_not_declared_is_a_plain_param():
@@ -407,18 +419,18 @@ def test_a_declared_query_for_wins_the_reply_over_what_the_command_sets():
     assert (view["state_changes"], view["response_var"]) == ({"level": 1}, "power")
 
 
-def test_a_flat_param_after_a_child_variable_with_an_empty_name_keeps_the_child_reply():
-    # A child variable named "" is the one name that leaves the reply
-    # variable falsy once set: the flat param after it takes the reply
-    # variable, and the reply stays the child's.
+def test_a_param_no_placeholder_can_name_writes_nothing():
+    # A child variable named "" has no placeholder ("{}" is literal text), so
+    # it has no capture: the flat param after it takes the reply variable,
+    # and nothing marks the reply as the child's.
     sim = _sim({"set_x": {
         "send": "X {o} {} {level}",
         "params": {"o": {"type": "child_id", "child_type": "out"},
                    "": {"type": "integer"}, "level": {"type": "integer"}},
     }}, child_entity_types={"out": {"state_variables": {"": {"type": "integer"}}}})
     view = _views(sim)[0]
-    assert (view["response_var"], view["response_is_child"], view["child_type"],
-            view["child_state_keys"]) == ("level", True, "out", {""})
+    assert (view["state_changes"], view["response_var"], view["response_is_child"],
+            view["child_type"], view["child_state_keys"]) == ({"level": 2}, "level", False, None, set())
 
 
 def test_a_declared_param_missing_from_the_template_decodes_nothing():
