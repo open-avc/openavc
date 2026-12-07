@@ -41,6 +41,25 @@ log = get_logger(__name__)
 _ACTIVATION_WAIT_S = 20
 _SCAN_TIMEOUT_S = 45
 _CONNECT_TIMEOUT_S = 60
+# How long a WiFi join waits for NetworkManager's verdict. It gives a wrong
+# password up about 25 s into the join (measured on the Pi image), so a
+# shorter wait ran out while it was still trying, and left it trying.
+_WIFI_JOIN_WAIT_S = 40
+
+
+def _join_failure(ssid: str, password_given: bool, said: str) -> str | None:
+    """The sentence a WiFi join NetworkManager gave up on shows, or None for
+    any other failure (shown as nmcli said it). It gives up the same two ways
+    on a wrong password and on a network that stopped answering (measured on
+    the Pi image): secrets it says were not provided, or a wait that ran out."""
+    secrets = "Secrets were required" in said
+    if not secrets and "Error: Timeout" not in said:
+        return None
+    if password_given:
+        return f"Could not join {ssid}. Check the password and that the network is in range, then try again."
+    if secrets:
+        return f"{ssid} needs a password."
+    return f"Could not join {ssid}. Check that the network is in range, then try again."
 
 
 # --- Terse-output parsing (nmcli -t) ---
@@ -240,8 +259,10 @@ class NmcliBackend(NetworkBackend):
 
     @staticmethod
     def _error_text(err: str, out: str) -> str:
-        text = (err or out).strip()
-        return text.splitlines()[0] if text else "nmcli failed"
+        lines = (err or out).strip().splitlines()
+        # nmcli can print a Warning before the Error it ends on.
+        error = next((line for line in lines if line.startswith("Error:")), None)
+        return error or (lines[0] if lines else "nmcli failed")
 
     # --- status ---
 
@@ -531,10 +552,11 @@ class NmcliBackend(NetworkBackend):
 
     async def _joined(self, ssid: str, psk: str | None, *join: str) -> dict:
         rc, out, err = await self._run(
-            "--wait", str(_ACTIVATION_WAIT_S), *join, timeout=_CONNECT_TIMEOUT_S
+            "--wait", str(_WIFI_JOIN_WAIT_S), *join, timeout=_CONNECT_TIMEOUT_S
         )
         if rc != 0:
-            return {"ok": False, "error": self._error_text(err, out)}
+            error = _join_failure(ssid, bool(psk), f"{err}\n{out}") or self._error_text(err, out)
+            return {"ok": False, "error": error}
         return {"ok": True}
 
     async def wifi_set_enabled(self, enabled: bool) -> dict:

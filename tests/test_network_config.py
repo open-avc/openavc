@@ -252,11 +252,54 @@ async def test_wifi_scan_dedupes_and_sorts(backend):
 
 async def test_wifi_connect_surfaces_error(backend):
     backend._fake.responses["device wifi connect"] = (
-        4, "", "Error: Secrets were required, but not provided.\nmore noise",
+        4, "", "Error: Connection activation failed: no carrier.\nmore noise",
     )
-    result = await backend.wifi_connect("ShopNet", "wrong-psk")
+    result = await backend.wifi_connect("ShopNet", "the-psk")
     assert result["ok"] is False
-    assert result["error"] == "Error: Secrets were required, but not provided."
+    assert result["error"] == "Error: Connection activation failed: no carrier."
+
+
+async def test_a_warning_before_the_error_is_not_what_the_screen_shows(backend):
+    backend._fake.responses["device wifi connect"] = (
+        4, "", "Warning: nmcli cannot ask without '--ask' option.\n"
+               "Error: Connection activation failed: no carrier.\n",
+    )
+    result = await backend.wifi_connect("ShopNet", "the-psk")
+    assert result["error"] == "Error: Connection activation failed: no carrier."
+
+
+# How nmcli ends a join NetworkManager gave up on, as the Pi image printed
+# them for a wrong password: secrets it says were not provided (after a
+# Warning line), or a wait that ran out, in either of two wordings.
+_GAVE_UP = {
+    "secrets": (4, "", "Warning: password for '802-11-wireless-security.psk' not given in "
+                       "'passwd-file' and nmcli cannot ask without '--ask' option.\n"
+                       "Error: Connection activation failed: Secrets were required, but not provided.\n"),
+    "join wait": (3, "", "Error: Timeout 40 sec expired.\n"),
+    "up wait": (3, "", "Error: Timeout expired (40 seconds)\n"),
+}
+_CHECK_THE_PASSWORD = "Could not join ShopNet. Check the password and that the network is in range, then try again."
+
+
+@pytest.mark.parametrize("gave_up", list(_GAVE_UP))
+async def test_a_join_networkmanager_gave_up_on_says_to_check_the_password(backend, gave_up):
+    backend._fake.responses["device wifi connect"] = _GAVE_UP[gave_up]
+    result = await backend.wifi_connect("ShopNet", "wrong-psk")
+    assert result == {"ok": False, "error": _CHECK_THE_PASSWORD}
+
+
+async def test_a_secured_network_joined_with_no_password_says_it_needs_one(backend):
+    backend._fake.responses["device wifi connect"] = _GAVE_UP["secrets"]
+    result = await backend.wifi_connect("ShopNet", None)
+    assert result == {"ok": False, "error": "ShopNet needs a password."}
+
+
+async def test_a_join_waits_longer_than_networkmanager_takes_to_give_up_on_a_password(backend):
+    # It gives a wrong password up about 25 s into the join; a shorter wait
+    # ran out first and left it trying in the background.
+    await backend.wifi_connect("ShopNet", "the-psk")
+    (join,) = _joins(backend)
+    assert int(join[join.index("--wait") + 1]) > 30
 
 
 # NetworkManager refuses `device wifi connect` against a network whose saved
@@ -339,6 +382,13 @@ async def test_rejoining_a_saved_network_with_no_password_keeps_the_saved_one(ba
     _saved(backend)
     assert await backend.wifi_connect("ShopNet", None) == {"ok": True}
     assert _modifies(backend) == []
+
+
+async def test_a_saved_network_that_refuses_the_new_password_says_to_check_it(backend):
+    _saved(backend)
+    backend._fake.up_results = [_GAVE_UP["up wait"]]
+    result = await backend.wifi_connect("ShopNet", "wrong-psk")
+    assert result == {"ok": False, "error": _CHECK_THE_PASSWORD}
 
 
 async def test_a_profile_that_cannot_take_the_password_is_not_brought_up(backend):
