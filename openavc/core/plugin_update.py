@@ -53,6 +53,10 @@ from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
+#: The reason given when a failure says nothing itself (an exception with no
+#: text): the Log has its type and where it was raised.
+_SEE_THE_LOG = "the Log has the details"
+
 
 def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
     """The catalog an update of ``plugin_id`` from ``file_url`` installs from:
@@ -165,14 +169,25 @@ class _Update:
         try:
             result = await installer._do_install(self.plugin_id, self.file_url)
         except Exception as e:  # Catch-all: any failure of the install keeps the working version
-            return str(e)
+            log.warning(f"Plugin '{self.plugin_id}' new version was not installed: {type(e).__name__}: {e}")
+            return str(e).strip() or f"The new version could not be installed: {_SEE_THE_LOG}"
         if result.get("status") != "installed":
             return f"The new version did not load: {result.get('error')}"
         if self.run is None:
             refusal = _start_refusal(self.plugin_id)
             return f"The new version cannot start: {refusal}" if refusal else None
-        why = await self.run.start()
-        return f"The new version did not start: {why}" if why else None
+        why = await self._start()
+        return None if why is None else f"The new version did not start: {why}"
+
+    async def _start(self) -> str | None:
+        """``run.start()``: None once the plugin runs, else why not. A start
+        that raised, or answered with no reason, did not run it."""
+        try:
+            why = await self.run.start()
+        except Exception as e:  # Catch-all: whatever raised, the plugin is not running
+            log.exception(f"Plugin '{self.plugin_id}' could not be started")
+            return str(e).strip() or _SEE_THE_LOG
+        return None if why is None else why.strip() or _SEE_THE_LOG
 
     async def _put_back(self, refusal: str) -> dict[str, Any]:
         """The previous version back in place and loaded; the answer says what
@@ -203,7 +218,7 @@ class _Update:
             return f"The previous version is back but did not load: {loaded['error']}", False
         if self.run is None:
             return "The previous version is still installed.", False
-        why = await self.run.start()
+        why = await self._start()
         if why is None:
             return "The previous version is running again.", True
         return f"The previous version is back but did not start either: {why}", False

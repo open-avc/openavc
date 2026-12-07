@@ -82,7 +82,10 @@ class UpdateRun:
     """What an update does to the running plugin, for a door that holds the
     engine (core/plugin_update.py ``PluginRun``): stopped for the update,
     started again with its entry's settings in whichever version the update
-    leaves, and saved turned off when neither starts."""
+    leaves, and saved turned off when neither starts. Why a start failed is
+    answered as the Programmer's card shows it, which can be the plugin's
+    own exception text: a door that answers the cloud words it for the cloud
+    (``PluginLoader.why_not_running``)."""
 
     def __init__(self, engine, plugin_id: str) -> None:
         self._engine = engine

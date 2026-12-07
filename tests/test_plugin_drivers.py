@@ -394,6 +394,70 @@ async def test_an_update_that_fails_puts_the_old_drivers_back(repo, followed, mo
     assert followed == [(DISPLAY,)]
 
 
+class _Run:
+    """The running system's half of an update: each start notes the version
+    of the plugin's display driver it found, and answers the next of
+    ``answers`` (None runs the plugin)."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.saw: list[str] = []
+
+    async def stop(self):
+        return True
+
+    async def start(self):
+        self.saw.append(get_driver_class(DISPLAY).DRIVER_INFO["version"])
+        return self.answers.pop(0)
+
+    async def turn_off(self):
+        pass
+
+
+def _installs_v2(monkeypatch) -> None:
+    """The update's install: version 2.0.0 of the plugin's display driver."""
+
+    async def install(plugin_id, file_url):
+        folder = _write_plugin(plugin_installer.PLUGIN_REPO_DIR / plugin_id, {
+            f"{DISPLAY}.avcdriver": _definition(DISPLAY, "2.0.0"),
+        })
+        plugin_installer._register_installed_plugin(plugin_id, folder)
+        return {"status": "installed", "plugin_id": plugin_id}
+
+    monkeypatch.setattr(plugin_installer, "_do_install", install)
+
+
+async def test_an_updated_plugin_starts_with_its_new_drivers(repo, followed, monkeypatch):
+    plugin_installer._register_installed_plugin(
+        PLUGIN_ID, _write_plugin(repo / PLUGIN_ID, {f"{DISPLAY}.avcdriver": _definition(DISPLAY)}),
+    )
+    _installs_v2(monkeypatch)
+    run = _Run(None)
+
+    result = await plugin_update.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"), run)
+
+    assert result["status"] == "installed"
+    assert run.saw == ["2.0.0"]
+    assert followed == [(DISPLAY,)]
+
+
+async def test_a_put_back_plugin_starts_with_its_old_drivers(repo, followed, monkeypatch):
+    """The new version's start failed, so the previous one is started again
+    with the drivers it came with, and the devices follow once."""
+    plugin_installer._register_installed_plugin(
+        PLUGIN_ID, _write_plugin(repo / PLUGIN_ID, {f"{DISPLAY}.avcdriver": _definition(DISPLAY)}),
+    )
+    _installs_v2(monkeypatch)
+    run = _Run("Acme Widget could not start.", None)
+
+    result = await plugin_update.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"), run)
+
+    assert result["status"] == "update_failed"
+    assert run.saw == ["2.0.0", "1.0.0"]
+    assert get_driver_class(DISPLAY).DRIVER_INFO["version"] == "1.0.0"
+    assert followed == [(DISPLAY,)]
+
+
 # --- what a project that uses one depends on ---------------------------------------------
 
 

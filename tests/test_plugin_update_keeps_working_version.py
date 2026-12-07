@@ -24,7 +24,7 @@ import pytest
 
 from openavc.api import plugins as plugin_routes
 from openavc.api import rest
-from openavc.core import plugin_installer
+from openavc.core import plugin_installer, plugin_update
 from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, get_platform_id
 from openavc.core.project_loader import PluginConfig, ProjectConfig, ProjectMeta
@@ -323,3 +323,75 @@ async def test_a_stopped_plugin_is_not_started_by_its_update(engine, client, cat
     assert answer["restarted"] is False
     assert not engine.plugin_loader.is_running(PLUGIN_ID)
     assert _version() == "2.0.0"
+
+
+# --- what the answer says when a failure says nothing itself ---------------------------
+
+
+class _Run:
+    """The running system's half of an update, without an engine: each start
+    answers the next of ``answers`` (None runs it; an exception is raised)."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.turned_off = False
+
+    async def stop(self):
+        return True
+
+    async def start(self):
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def turn_off(self):
+        self.turned_off = True
+
+
+async def test_an_install_failure_with_no_text_still_says_what_happened(catalog, repo, monkeypatch):
+    catalog.source = _source("1.0.0")
+    await plugin_installer.install_plugin(PLUGIN_ID, URL)
+
+    async def times_out(plugin_id, file_url):
+        raise TimeoutError()
+
+    monkeypatch.setattr(plugin_installer, "_do_install", times_out)
+
+    answer = await plugin_update.update_plugin(PLUGIN_ID, URL)
+
+    assert answer["error"] == (
+        "The new version could not be installed: the Log has the details. "
+        "The previous version is still installed."
+    )
+    assert _version() == "1.0.0"
+
+
+async def test_a_start_that_raises_is_a_start_that_did_not_run(catalog, repo):
+    catalog.source = _source("1.0.0")
+    await plugin_installer.install_plugin(PLUGIN_ID, URL)
+    catalog.source = _source("2.0.0")
+    run = _Run(RuntimeError("the start broke"), None)
+
+    answer = await plugin_update.update_plugin(PLUGIN_ID, URL, run)
+
+    assert answer["status"] == "update_failed"
+    assert answer["restarted"] is True
+    assert answer["error"] == "The new version did not start: the start broke. The previous version is running again."
+    assert _version() == "1.0.0"
+    assert not (repo / f".{PLUGIN_ID}.update-bak").exists()
+
+
+async def test_a_start_that_gives_no_reason_did_not_run(catalog, repo):
+    catalog.source = _source("1.0.0")
+    await plugin_installer.install_plugin(PLUGIN_ID, URL)
+    catalog.source = _source("2.0.0")
+    run = _Run("", RuntimeError())
+
+    answer = await plugin_update.update_plugin(PLUGIN_ID, URL, run)
+
+    assert answer["error"] == (
+        "The new version did not start: the Log has the details. The previous version is back "
+        "but did not start either: the Log has the details. The plugin is turned off in the project."
+    )
+    assert run.turned_off
