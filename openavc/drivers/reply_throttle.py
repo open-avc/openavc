@@ -141,14 +141,16 @@ class ReplyThrottle:
 
     def _flush_held(self, tstate: dict[str, Any], scope: str) -> None:
         """Write a scope's held update when its window lapses. The flush counts
-        as the scope's fire, so a frame inside the next window is held again.
+        as the scope's fire, so a frame inside the next window is held again;
+        that window holds the children the first one did, so a child
+        registered while the write was held is not held by it.
         A key something else wrote since the hold keeps that newer value."""
         tstate.get("timers", {}).pop(scope, None)
         held = tstate.get("pending", {}).pop(scope, None)
         if held is None:
             return
         flat, children, flat_before, child_before = held
-        self._open_window(tstate, scope, time.monotonic())
+        tstate["last"][scope] = time.monotonic()
         try:
             self._write_held_flat(flat, flat_before)
             for ctype, local_id, updates in children:

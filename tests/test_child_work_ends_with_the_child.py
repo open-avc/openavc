@@ -314,3 +314,20 @@ async def test_the_other_child_of_a_held_page_still_lands() -> None:
         assert not driver.is_child_registered("output", 7)
     finally:
         _close_windows(driver)
+
+
+async def test_a_child_on_the_roster_when_a_held_page_lands_is_not_held_by_the_window() -> None:
+    """The page's window opened while the device reported four outputs, so
+    for output 2 alone; output 7 came onto the roster while a page was held.
+    The held page landing does not move when the window opened: output 7's
+    next reading is written at once."""
+    driver, _link = _driver(_matrix())
+    try:
+        await _frames(driver, "OUTS=4", "PAIR2 1 7 1", "PAIR2 4 7 9", "OUTS=8")
+        page = _windows(driver)[1]
+        (scope,) = page["timers"]
+        driver._flush_held(page, scope)
+        await _frames(driver, "PAIR2 5 7 3")
+        assert _level(driver, 7) == 3
+    finally:
+        _close_windows(driver)
