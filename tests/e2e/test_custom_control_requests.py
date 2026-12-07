@@ -121,6 +121,15 @@ def _boot(server_factory, page: Page, *, control_file: str = CONTROL_PATH,
     return handle, fetched
 
 
+def _requests_to_draw_it(page: Page) -> list[str]:
+    """What drawing one control costs in this browser: its frame's own request,
+    and, where the browser's timeline will not say what status that request got
+    (WebKit, so Safari and the iPad), the panel's one request beside it to find
+    out. Asked of the panel, which made the same check when it started."""
+    reads_status = page.evaluate("() => window.__openavcPanel._frameStatus.reading")
+    return ["document"] if reads_status else ["document", "fetch"]
+
+
 def test_a_custom_control_is_fetched_once_to_draw_it_once(
     server_factory, page: Page,
 ) -> None:
@@ -131,7 +140,8 @@ def test_a_custom_control_is_fetched_once_to_draw_it_once(
     first pass and changes element defaults, so every iframe on the page is
     built, torn down and built again), and each frame fired a second
     ``fetch(src, {cache: 'no-store'})`` beside itself purely to find out
-    whether the file was there.
+    whether the file was there. That second request is still made where the
+    browser cannot say what status the frame's own request got, and only there.
     """
     _handle, fetched = _boot(server_factory, page)
 
@@ -142,7 +152,7 @@ def test_a_custom_control_is_fetched_once_to_draw_it_once(
     # settle window well past that is what makes a passing count mean anything.
     page.wait_for_timeout(1500)
 
-    assert len(fetched) == 1, (
+    assert sorted(fetched) == _requests_to_draw_it(page), (
         f"the panel fetched the control's file {len(fetched)} times to draw it "
         f"once: {fetched}"
     )
@@ -172,7 +182,7 @@ def test_a_missing_file_still_says_so_in_the_box(
     fault.wait_for(timeout=READY_TIMEOUT)
     assert fault.inner_text() == f"{CONTROL_PATH} could not be loaded (404)"
 
-    # And it is still one request: knowing it was missing cost nothing extra.
-    assert len(fetched) == 1, (
+    # And knowing it was missing cost nothing more than drawing it does.
+    assert sorted(fetched) == _requests_to_draw_it(page), (
         f"finding out the file was missing cost {len(fetched)} requests: {fetched}"
     )

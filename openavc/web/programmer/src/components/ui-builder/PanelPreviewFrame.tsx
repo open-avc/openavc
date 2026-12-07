@@ -73,8 +73,9 @@ export function PanelPreviewFrame({
     // The preview iframe is served from this same origin; target it explicitly
     // rather than "*" so credential-bearing project config isn't broadcast.
     // The panel reads a matrix as two finished lists and has no expander, so
-    // what goes over is the resolved copy (matrix plan D6).
-    void resolveProjectMatrices(projectRef.current).then((resolved) =>
+    // what goes over is the resolved copy (matrix plan D6). The post is a
+    // statement, never the arrow's value, for the reason Canvas gives.
+    void resolveProjectMatrices(projectRef.current).then((resolved) => {
       iframeRef.current?.contentWindow?.postMessage(
         {
           type: "openavc:editor-init",
@@ -85,8 +86,8 @@ export function PanelPreviewFrame({
           inlineTheme: inlineThemeRef.current,
         },
         window.location.origin,
-      ),
-    );
+      );
+    });
   };
 
   useEffect(() => {

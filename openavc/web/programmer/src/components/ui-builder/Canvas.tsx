@@ -145,7 +145,11 @@ export function Canvas({
     // as two finished lists rather than expanding a generator itself (D6).
     // Every message to the frame names this origin, which the panel is served
     // from: if the frame were ever on another page, the project stays here.
-    void resolveProjectMatrices(p).then((resolved) =>
+    // The post is a statement, never the arrow's value: Safari's engine drops
+    // a callback's frame when it ends in a call, and then names the frame the
+    // message went to as its sender, which the panel refuses (it takes only
+    // its parent's).
+    void resolveProjectMatrices(p).then((resolved) => {
       iframe.contentWindow?.postMessage(
         {
           type: "openavc:editor-init",
@@ -157,8 +161,8 @@ export function Canvas({
           uiFilesVersion, themesVersion,
         },
         window.location.origin,
-      ),
-    );
+      );
+    });
     setIframeReady(true);
   }, [showGrid, uiFilesVersion, themesVersion]);
 
