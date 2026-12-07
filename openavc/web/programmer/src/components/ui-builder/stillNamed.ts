@@ -1,5 +1,5 @@
 /**
- * What a delete of a control or a master in the UI Builder says afterwards:
+ * What a delete of a control, a master or a page in the UI Builder says afterwards:
  * the places the project still names each control it took (a control, a
  * master, a macro's steps, a trigger, a variable: `controlReferences`, the
  * rename's own walk) and the scripts whose source reads, writes or watches
@@ -10,7 +10,7 @@
  * (openavc/ui/control_references.py).
  */
 import { getScriptReferences } from "../../api/stateClient";
-import type { ProjectConfig, ScriptReference } from "../../api/types";
+import type { ProjectConfig, ScriptReference, UIPage } from "../../api/types";
 import { controlReferences, type ControlReference } from "./projectRewrites";
 import { takenElementIds } from "./takenElementIds";
 import { showLastingWarning } from "../../store/toastStore";
@@ -78,4 +78,15 @@ export function sayWhatStillNames(project: ProjectConfig, ids: string[]): void {
     return;
   }
   getScriptReferences().then(say, () => say([]));
+}
+
+/** Say what still names the controls a page delete took: `project` as it was,
+ *  the page deleted, and what the delete changed (`patch`). */
+export function sayWhatAPageDeleteLeft(
+  project: ProjectConfig | null,
+  page: UIPage | undefined,
+  patch: Partial<ProjectConfig>,
+): void {
+  if (!project || !page) return;
+  sayWhatStillNames({ ...project, ...patch }, page.elements.map((el) => el.id));
 }
