@@ -679,7 +679,11 @@ async def changed(*driver_ids: str, gone: Collection[str] = ()) -> Changed:
     2. **The devices.** Each device on one of ``driver_ids`` is built again
        from the class that serves it now, and one waiting for it comes up
        (``reload_driver``); then every device waiting for a driver that is
-       registered now comes up. A device on a ``gone`` id is left as it is.
+       registered now comes up; then every project device is worked out
+       again and each whose record moved is added again
+       (``Engine.follow_driver_change``): a device wired through a bridge
+       whose driver just arrived, or gained the port it is wired to. A device
+       on a ``gone`` id is left as it is.
     3. **Discovery.** The drivers installed now are its list of installed
        drivers, which the next scan's catalog fold reads too; their driver
        hints and discovery files are read again, and every device a scan
@@ -696,6 +700,7 @@ async def changed(*driver_ids: str, gone: Collection[str] = ()) -> Changed:
         restarting = await _tell_the_simulation(engine, driver_ids)
         if driver_ids:
             outcome = await _rebuild_devices(engine.devices, driver_ids)
+            await _work_out_devices_again(engine)
         if restarting:
             _ask_for_a_bringup_round(engine.devices)
     await _refresh_discovery()
@@ -763,6 +768,17 @@ async def _rebuild_devices(devices: Any, driver_ids: Collection[str]) -> Changed
     activated = list(dict.fromkeys([d for d in reconnected if d in waiting] + list(swept)))
     not_reconnected = [d for d in using if d not in reconnected and d not in activated]
     return Changed(reconnected, activated, not_reconnected)
+
+
+async def _work_out_devices_again(engine: Any) -> None:
+    """``Engine.follow_driver_change``, its failure logged."""
+    follow = getattr(engine, "follow_driver_change", None)
+    if follow is None:
+        return
+    try:
+        await follow()
+    except Exception:
+        log.exception("Could not work the devices out again after a driver change")
 
 
 def _devices_on(devices: Any, driver_ids: Collection[str]) -> tuple[list[str], set[str]]:

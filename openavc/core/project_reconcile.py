@@ -380,6 +380,17 @@ class ProjectReconcileMixin:
         # already failed against the device's real address.
         self._schedule_device_bringup()
 
+    async def follow_driver_change(self) -> None:
+        """Work every project device out again once a driver arrived or
+        changed (``driver_change.changed``), and bring up each whose resolved
+        record moved. A device wired through a bridge is resolved with what
+        the bridge's driver said then (whether it was installed, which ports
+        it has), so that driver arriving, or a reload that adds or renames a
+        port, changes the device too. Under the change lock, as a change is."""
+        async with self._lock_for_a_change():
+            await self._sync_devices(defer_connect=True)
+            self._schedule_device_bringup()
+
     async def _resync_devices(self, run: ReconcileRun) -> None:
         """The devices back on the previous project's, dialed by the
         bring-up like any other change."""

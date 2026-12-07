@@ -39,6 +39,10 @@ class _Engine:
         self.devices = devices
         self.simulation = SimpleNamespace(drivers_changed=self._simulation)
 
+    async def follow_driver_change(self):
+        self.events.append(("work out",))
+        self._raise("work out")
+
     def _raise(self, part: str) -> None:
         if part in self.fail:
             raise RuntimeError(f"{part} failed")
@@ -97,6 +101,7 @@ async def test_a_changed_driver_s_devices_are_built_again_and_the_waiting_ones_n
         ("simulation", (DRIVER_ID,)),
         ("reload", DRIVER_ID),
         ("retry",),
+        ("work out",),
         ("refresh",),
         ("announce", DRIVER_ID),
     ]
@@ -105,7 +110,7 @@ async def test_a_changed_driver_s_devices_are_built_again_and_the_waiting_ones_n
 async def test_simulated_devices_on_it_ask_for_a_round_once_the_devices_are_built(world):
     world.restarting = True
     await driver_change.changed(DRIVER_ID)
-    assert world.events.index(("round",)) == world.events.index(("retry",)) + 1
+    assert world.events.index(("round",)) == world.events.index(("work out",)) + 1
 
 
 async def test_a_driver_that_went_leaves_the_devices_as_they_are(world):
@@ -124,7 +129,7 @@ async def test_a_renamed_driver_builds_both_ids_and_names_the_new_one(world):
     ]
 
 
-@pytest.mark.parametrize("part", ["simulation", "using", "reload", "retry", "refresh"])
+@pytest.mark.parametrize("part", ["simulation", "using", "reload", "retry", "work out", "refresh"])
 async def test_no_part_that_fails_stops_the_rest(world, part):
     world.statuses = {"acme_widget_1": RUNNING}
     world.fail = {part}
@@ -132,6 +137,7 @@ async def test_no_part_that_fails_stops_the_rest(world, part):
     assert ("announce", DRIVER_ID) == world.events[-1]
     assert ("refresh",) in world.events
     assert ("retry",) in world.events
+    assert ("work out",) in world.events
 
 
 async def test_before_the_engine_starts_only_discovery_and_the_announcement_run(monkeypatch, world):

@@ -475,3 +475,58 @@ async def test_giving_the_bridge_an_address_resolves_the_devices_on_it(tmp_path)
         assert route() == binding_rule.PASSTHROUGH
     finally:
         await engine.devices.disconnect_all()
+
+
+async def test_installing_the_bridge_s_driver_resolves_the_devices_on_it(tmp_path, monkeypatch):
+    """A project opened where the bridge's driver is not installed: the
+    device on it is refused with "the driver for the bridge is not
+    installed". Installing that driver, at any door, follows with
+    ``driver_change.changed``, and the device is resolved again through the
+    bridge there and then, not at the next edit, reload or restart."""
+    import json
+
+    from openavc.core.engine import Engine
+    from openavc.core.project_loader import load_project
+    from openavc.drivers import driver_change
+
+    path = tmp_path / "project.avc"
+    path.write_text(json.dumps({
+        "openavc_version": "0.17.0",
+        "project": {"id": "p", "name": "Bridge record"},
+        "devices": [
+            {"id": "rack", "driver": "acme_bb_bridge", "name": "Rack Bridge", "config": {}},
+            {"id": "screen", "driver": "acme_bb_serial", "name": "Screen", "config": {}},
+        ],
+        "connections": {
+            "rack": {"host": "192.0.2.40"},
+            "screen": {"bridge": "rack", "bridge_port": "serial_1"},
+        },
+    }), encoding="utf-8")
+    engine = Engine(str(path))
+    engine.project = load_project(engine.project_path)
+    engine._running = True
+    engine._schedule_device_bringup = lambda: None  # nothing here is dialled
+    monkeypatch.setattr(driver_change, "_running_engine", lambda: engine)
+
+    async def no_discovery() -> None:
+        return None
+
+    monkeypatch.setattr(driver_change, "_refresh_discovery", no_discovery)
+    monkeypatch.setattr(driver_change, "announce", lambda driver_id=None: no_discovery())
+
+    def route() -> str:
+        return bridge_binding(engine.devices.get_device_config("screen")["config"]).route
+
+    bridge_driver = next(c for c in _DRIVERS if c.DRIVER_INFO["id"] == "acme_bb_bridge")
+    unregister_driver("acme_bb_bridge")
+    try:
+        await engine._sync_devices(defer_connect=True)
+        assert route() == binding_rule.BRIDGE_DRIVER_MISSING
+
+        register_driver(bridge_driver)
+        await driver_change.changed("acme_bb_bridge")
+
+        assert route() == binding_rule.PASSTHROUGH
+        assert engine.devices.get_device_config("screen")["config"]["host"] == "192.0.2.40"
+    finally:
+        await engine.devices.disconnect_all()
