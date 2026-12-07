@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 import pytest
 
+from openavc.core.connection_fault import ConnectionFaultError
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
@@ -58,18 +59,18 @@ async def equipment_peer(tmp_path, monkeypatch):
         serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(pem)
-    peer = {"protocol": PROTOCOL, "session": "first", "model": _built_model(),
+    peer = {"protocol": PROTOCOL, "identity": "example-unit", "session": "first", "model": _built_model(),
             "commands": [], "descriptions": [], "snapshot_session": None, "children": []}
 
     async def description(request):
         peer["descriptions"].append((peer["session"], peer["protocol"]))
-        return web.json_response({"protocol": peer["protocol"], "identity": "example-unit",
+        return web.json_response({"protocol": peer["protocol"], "identity": peer["identity"],
             "session": peer["session"], "capabilities": peer["model"]})
 
     async def snapshot(request):
         if peer.get("snapshot_fails"):
             return web.json_response({"message": "Not now."}, status=500)
-        return web.json_response({"identity": "example-unit",
+        return web.json_response({"identity": peer["identity"],
             "session": peer["snapshot_session"] or peer["session"],
             "state": {"counter": len(peer["commands"])}, "children": peer["children"]})
 
@@ -128,7 +129,7 @@ async def test_new_session_rechecks_protocol_and_capabilities_before_control(equ
         await driver.send_command("increment")
     assert len(peer["commands"]) == 1
     if change == "protocol":
-        with pytest.raises(ValueError, match="protocol does not match"):
+        with pytest.raises(ConnectionFaultError, match="unsupported-example"):
             await driver.connect()
         assert not driver._connected
     else:
@@ -344,3 +345,47 @@ async def test_a_refused_model_says_why_on_the_device_card_and_connects_once_cor
         async with asyncio.timeout(10):
             while not state.get("device.amp.connected"):
                 await asyncio.sleep(.05)
+
+
+@pytest.mark.asyncio
+async def test_a_product_on_another_protocol_says_which_on_its_card_and_keeps_trying(
+        equipment_peer, monkeypatch):
+    driver, peer = equipment_peer
+    peer["protocol"] = "openavc-device-9"
+    async with _managed(driver, monkeypatch) as (_manager, state):
+        async with asyncio.timeout(10):
+            while len(peer["descriptions"]) < 2:
+                await asyncio.sleep(.05)
+        assert state.get("device.amp.offline_reason") == "no_response"
+        assert state.get("device.amp.offline_detail") == (
+            f"This product uses device protocol 'openavc-device-9', and this OpenAVC uses "
+            f"'{PROTOCOL}'. Update the product's firmware or OpenAVC so the two match."
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_different_unit_at_the_address_is_named_on_the_card_at_every_try(
+        equipment_peer, monkeypatch):
+    """The poll meets it first, then every reconnect's description: the card
+    names both units each time, never a dropped connection."""
+    driver, peer = equipment_peer
+    # Unit IDs clear of the fixture's username, which the card masks.
+    peer["identity"] = "unit-a"
+    async with _managed(driver, monkeypatch) as (_manager, state):
+        assert state.get("device.amp.connected") is True
+        peer["identity"] = "unit-b"
+        async with asyncio.timeout(10):
+            while len(peer["descriptions"]) < 3:
+                await asyncio.sleep(.05)
+        assert state.get("device.amp.connected") is False
+        assert state.get("device.amp.offline_reason") == "no_response"
+        assert state.get("device.amp.offline_detail") == (
+            "A different unit answers at this address: Equipment ID 'unit-b', where this "
+            "device connected to 'unit-a'. If the unit moved, correct its Host. If this unit "
+            "replaced it, restart OpenAVC to connect to it."
+        )
+    # What a restart does: the device built again from its saved settings,
+    # which hold no unit, connects to the one that answers.
+    async with _managed(driver, monkeypatch) as (_manager, state):
+        assert state.get("device.amp.connected") is True
+        assert state.get("device.amp._sdk_identity") == "unit-b"

@@ -52,3 +52,23 @@ async def test_invalid_local_connection_is_actionable_without_any_request(config
     result = await check_connection({"identity": "unit-a", "connection": config})
     assert result["success"] is False
     assert "firmware settings" in result["error"]
+
+
+@pytest.mark.parametrize(("protocol", "identity", "said"), [
+    ("openavc-device-9", "unit-a", "This product uses device protocol 'openavc-device-9', and this OpenAVC "
+                                   "uses 'openavc-device-1'. Update the product's firmware or OpenAVC so the two match."),
+    ("openavc-device-1", "unit-b", "This product reports Equipment ID 'unit-b', where its firmware configuration "
+                                   "names 'unit-a'. Check the product's firmware configuration."),
+])
+async def test_a_protocol_or_unit_mismatch_says_which(monkeypatch, protocol, identity, said):
+    """The same sentences the device card gives, not one for both."""
+    def respond(request):
+        return httpx.Response(200, json={"protocol": protocol, "identity": identity,
+                                         "capabilities": {"id": "acme_amplifier"}})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs))
+    result = await check_connection({"identity": "unit-a", "integration": "acme_amplifier", "connection": {
+        "url": "https://local.invalid", "token": "fixture-private-token"}})
+    assert result["success"] is False
+    assert result["error"] == said

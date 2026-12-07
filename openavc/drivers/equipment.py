@@ -128,6 +128,37 @@ def _refused_model(issues):
     )
 
 
+def protocol_mismatch(found):
+    """What a product on another version of the device protocol reads as: the
+    device card's sentence, and the built-in product's Test's."""
+    return (f"This product uses device protocol '{found}', and this OpenAVC uses '{PROTOCOL}'. "
+            "Update the product's firmware or OpenAVC so the two match.")
+
+
+def unit_mismatch(local, expected, found):
+    """What a description or snapshot from a unit other than the one expected
+    reads as. Over the network the unit a device connected to is pinned only
+    while OpenAVC runs (the driver's own config), so a restart takes a
+    replacement on; the built-in product's is its firmware configuration's."""
+    if local:
+        return (f"This product reports Equipment ID '{found}', where its firmware configuration "
+                f"names '{expected}'. Check the product's firmware configuration.")
+    return (f"A different unit answers at this address: Equipment ID '{found}', where this "
+            f"device connected to '{expected}'. If the unit moved, correct its Host. If this "
+            "unit replaced it, restart OpenAVC to connect to it.")
+
+
+def _other_protocol(found):
+    """Retried: updated firmware, or an updated OpenAVC, connects with no one
+    pressing Reconnect."""
+    return ConnectionFaultError(protocol_mismatch(found), code="no_response")
+
+
+def _other_unit(local, expected, found):
+    """Retried, as the unit it expects can answer again."""
+    return ConnectionFaultError(unit_mismatch(local, expected, found), code="no_response")
+
+
 def _listed(items, joiner=", "):
     """Up to _NAMED_AT_MOST items, then how many more."""
     items = list(items)
@@ -397,13 +428,10 @@ class EquipmentDriver(BaseDriver):
                 timeout=aiohttp.ClientTimeout(total=2),
             )
             description = await self._request("/v1/description")
-            if (
-                description["protocol"] != PROTOCOL
-                or (self.config.get("identity") and description["identity"] != self.config["identity"])
-            ):
-                raise ValueError(
-                    "Endpoint identity or protocol does not match the installed product."
-                )
+            if description["protocol"] != PROTOCOL:
+                raise _other_protocol(description["protocol"])
+            if self.config.get("identity") and description["identity"] != self.config["identity"]:
+                raise _other_unit(local, self.config["identity"], description["identity"])
             self.config["identity"] = description["identity"]
             self._sdk_identity = description["identity"]
             info = self._check_model(description["capabilities"])
@@ -481,9 +509,7 @@ class EquipmentDriver(BaseDriver):
     async def _refresh(self):
         snapshot = await self._request("/v1/snapshot")
         if snapshot["identity"] != self._sdk_identity:
-            raise ValueError(
-                "The product identity changed. Recommission the replacement."
-            )
+            raise _other_unit("token" in self.config, self._sdk_identity, snapshot["identity"])
         if snapshot["session"] != self._sdk_session:
             # A new session can describe different firmware or capabilities.
             # Reconnect through description validation before accepting it.

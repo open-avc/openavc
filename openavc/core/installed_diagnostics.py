@@ -7,6 +7,7 @@ import ssl
 import time
 
 import httpx
+from openavc.drivers.equipment import protocol_mismatch, unit_mismatch
 from openavc.drivers.equipment_protocol import MAX_MESSAGE_BYTES, PROTOCOL
 
 
@@ -46,8 +47,10 @@ async def test_connection(manifest):
                     return value
 
             description = await read("/v1/description")
-            if description.get("identity") != manifest["identity"] or description.get("protocol") != PROTOCOL:
-                return failed("The product hardware identity does not match the product firmware configuration.")
+            if description.get("protocol") != PROTOCOL:
+                return failed(protocol_mismatch(description.get("protocol")))
+            if description.get("identity") != manifest["identity"]:
+                return failed(unit_mismatch(True, manifest["identity"], description.get("identity")))
             capabilities = description.get("capabilities")
             if manifest.get("integration") and (
                 not isinstance(capabilities, dict) or capabilities.get("id") != manifest["integration"]
@@ -55,7 +58,7 @@ async def test_connection(manifest):
                 return failed("The product hardware model does not match the product firmware configuration.")
             snapshot = await read("/v1/snapshot")
             if snapshot.get("identity") != manifest["identity"]:
-                return failed("The product hardware identity changed. Check the product firmware configuration.")
+                return failed(unit_mismatch(True, manifest["identity"], snapshot.get("identity")))
     except (TimeoutError, httpx.TimeoutException):
         return failed("The product hardware did not respond within five seconds. Check the product's status and try again.")
     except httpx.HTTPError:

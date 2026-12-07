@@ -15,7 +15,14 @@ devices.
 
 After the equipment restarts, OpenAVC reconnects and reads its current protocol
 and capabilities before accepting more commands. An incompatible product stays
-disconnected. Commands interrupted by the restart are not replayed.
+disconnected, and its card names the protocol it uses and the one this OpenAVC
+uses: update the product's firmware or OpenAVC so they match. Commands
+interrupted by the restart are not replayed.
+
+If a different unit answers at the product's address while OpenAVC runs, the
+device stays offline and its card names both units. Correct the device's
+**Host** if the product moved; if the new unit replaced it, restart OpenAVC to
+connect to the new unit. OpenAVC keeps trying meanwhile.
 
 A product that describes settings OpenAVC does not use, or describes itself
 with a mistake OpenAVC can work around, still connects, and its device page
