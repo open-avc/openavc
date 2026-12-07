@@ -15,6 +15,8 @@ import { DeviceListItem } from "./devices/DeviceListItem";
 import { useDropRemovedSelection } from "./devices/useDropRemovedSelection";
 import { AddDeviceDialog, EditDeviceDialog } from "./devices/DeviceDialogs";
 import { findDeviceReferences } from "./devices/deviceUtils";
+import { PLUGIN_SETTINGS_UNKNOWN } from "./devices/DeviceUses";
+import { pluginReferences } from "../api/pluginReferences";
 import { devicesOnBridgePort } from "./devices/bridgePorts";
 import { STATUS_CHIPS, computeStatusCounts, deviceStatusOf, type DeviceListStatus } from "./deviceViewHelpers";
 
@@ -197,20 +199,23 @@ export function DeviceView() {
     reloadProject();
   }, [reloadProject]);
 
-  const handleBulkDelete = useCallback(() => {
+  const handleBulkDelete = useCallback(async () => {
+    if (selectedIds.size === 0 || !selectionDeletable) return;
+    // What the plugins' saved settings name; the project is read after, as it stands then.
+    const settings = await pluginReferences();
     const project = useProjectStore.getState().project;
-    if (!project || selectedIds.size === 0 || !selectionDeletable) return;
-    const allRefs: string[] = [];
-    for (const id of selectedIds) {
-      allRefs.push(...findDeviceReferences(project, id));
-    }
+    if (!project) return;
+    const allRefs = [...selectedIds].flatMap((id) => findDeviceReferences(project, id, settings ?? []));
     const message = (
       <>
         <div>Delete {selectedIds.size} device(s)? This cannot be undone.</div>
         {allRefs.length > 0 && (
           <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-secondary)" }}>
-            Warning: These devices are referenced in {allRefs.length} place(s) (macros, triggers, UI bindings).
+            Warning: These devices are referenced in {allRefs.length} place(s) (macros, triggers, UI bindings, plugin settings).
           </div>
+        )}
+        {settings === undefined && (
+          <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>{PLUGIN_SETTINGS_UNKNOWN}</div>
         )}
       </>
     );
@@ -524,7 +529,7 @@ export function DeviceView() {
               )}
               <span style={{ color: "var(--border-color)" }}>|</span>
               <button
-                onClick={handleBulkDelete}
+                onClick={() => void handleBulkDelete()}
                 disabled={selectedIds.size === 0 || !selectionDeletable}
                 style={{
                   padding: "2px var(--space-sm)",

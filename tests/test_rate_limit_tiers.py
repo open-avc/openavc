@@ -78,6 +78,8 @@ EXPECTED_CONTROL = {
     ("GET", "/api/devices/{device_id}/setup-runs/{run_id}"),
     ("GET", "/api/devices"),
     ("GET", "/api/devices/missing-drivers"),
+    # What the plugins' settings name, read by the device delete's warning.
+    ("GET", "/api/devices/plugin-references"),
     # OpenAVC's SSH public key, read by the device page of an SSH device.
     ("GET", "/api/devices/ssh-key"),
     ("GET", "/api/devices/{device_id}"),

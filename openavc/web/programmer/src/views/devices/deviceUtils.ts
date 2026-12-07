@@ -1,3 +1,4 @@
+import type { PluginSetting } from "../../api/pluginReferences";
 import type { ElementGrant, MacroStep, ProjectConfig, UIElement } from "../../api/types";
 import { referencedKey } from "../../api/conditionEval";
 import { resolveMatrixAxis } from "../../components/ui-builder/matrixModel";
@@ -137,7 +138,38 @@ function uiReferences(project: ProjectConfig, deviceId: string): string[] {
   return refs;
 }
 
-export function findDeviceReferences(project: ProjectConfig, deviceId: string): string[] {
+/** Whether a plugin setting names the device: typed as a device, with its
+ *  id; or typed as a state key, on one of its keys. A command is named beside
+ *  its device, which is the reference. Mirrors `_setting_names_device` in
+ *  core/device_references.py. */
+function settingNamesDevice(setting: PluginSetting, deviceId: string): boolean {
+  if (setting.type === "device_ref") return setting.value === deviceId;
+  return setting.type === "state_key" && keyTargetsDevice(setting.value, deviceId);
+}
+
+/** Each plugin setting that names the device, one per place, as the platform
+ *  words it: `Plugin "<name>": <place>`. */
+function pluginReferences(settings: readonly PluginSetting[], deviceId: string): string[] {
+  const placed = new Set<string>();
+  const refs: string[] = [];
+  for (const setting of settings) {
+    const place = JSON.stringify([setting.plugin_id, setting.place]);
+    if (placed.has(place) || !settingNamesDevice(setting, deviceId)) continue;
+    placed.add(place);
+    refs.push(`Plugin "${setting.plugin_name}": ${setting.place}`);
+  }
+  return refs;
+}
+
+/** What still names the device, as sentences in the platform's order. The
+ *  project is the one on screen, unsaved; `pluginSettings` is what the
+ *  plugins' saved settings name (`api/pluginReferences.ts`), which only the
+ *  platform can read. */
+export function findDeviceReferences(
+  project: ProjectConfig,
+  deviceId: string,
+  pluginSettings: readonly PluginSetting[],
+): string[] {
   const refs: string[] = [];
 
   // Device group membership — a group.command acts on this device, and a
@@ -175,5 +207,6 @@ export function findDeviceReferences(project: ProjectConfig, deviceId: string): 
   }
 
   refs.push(...uiReferences(project, deviceId));
+  refs.push(...pluginReferences(pluginSettings, deviceId));
   return refs;
 }

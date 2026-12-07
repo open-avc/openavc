@@ -29,6 +29,7 @@ vi.mock("../../api/restClient", () => ({
   setDeviceSetting: vi.fn(),
 }));
 vi.mock("../../api/auditClient", () => ({ getAuditDeviceTarget: mocks.getAuditDeviceTarget }));
+vi.mock("../../api/pluginReferences", () => ({ pluginReferences: () => Promise.resolve([]) }));
 
 const liveState: Record<string, unknown> = {};
 vi.mock("../../store/connectionStore", () => ({

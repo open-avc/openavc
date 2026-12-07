@@ -43,8 +43,8 @@ What names a macro
 - **A plugin's settings.** A setting its schema types as a macro
   (``macro_ref``), a group's or a list row's included, and a macro the plugin
   names in a layout of its own (a control surface's keys), as
-  ``plugin_config.config_references`` reads them: one finding per setting, in
-  the place a person finds it. A plugin switched off is read too, since
+  ``plugin_config.project_config_references`` lists them: one finding per
+  setting, in the place a person finds it. A plugin switched off is read too, since
   switching it on runs its settings; one that is not installed is not, since
   nothing says how to read its settings.
 - **A script.** Python the platform does not parse, so it is a plain text
@@ -72,8 +72,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from openavc.core.custom_ui_review import control_text_reader
-from openavc.core.device_references import find_script_references
-from openavc.core.plugin_config import ConfigReference, config_references, plugin_name
+from openavc.core.device_references import find_script_references, plugin_finding
+from openavc.core.plugin_config import project_config_references
 from openavc.core.project_unit import SCRIPTS_DIR, UI_DIR
 from openavc.ui.page_references import custom_file_places
 
@@ -283,24 +283,14 @@ def _custom_code_references(
 
 
 def _plugin_references(project: Any, macro_id: str) -> list[MacroReference]:
-    """Each plugin setting that names the macro, plugin by plugin in the
-    project's order, each in the place a person finds it."""
+    """Each plugin setting that runs the macro, plugin by plugin in the
+    project's order, each in the place a person finds it, worded as the
+    device walk words one (``device_references.plugin_finding``)."""
     return [
-        _plugin_reference(plugin_id, ref)
-        for plugin_id, entry in (getattr(project, "plugins", None) or {}).items()
-        for ref in config_references(plugin_id, getattr(entry, "config", None))
-        if ref.type == "macro_ref" and ref.value == macro_id
+        MacroReference("plugin", *plugin_finding(setting))
+        for setting in project_config_references(getattr(project, "plugins", None))
+        if setting["type"] == "macro_ref" and setting["value"] == macro_id
     ]
-
-
-def _plugin_reference(plugin_id: str, ref: ConfigReference) -> MacroReference:
-    """The finding for one plugin setting that runs the macro; ``field``,
-    its path in the saved config, for a setting the plugin's schema types."""
-    name = plugin_name(plugin_id)
-    where = {"plugin_id": plugin_id, "plugin_name": name, "place": ref.where}
-    if ref.field:
-        where["field"] = ref.field
-    return MacroReference(kind="plugin", message=f'Plugin "{name}": {ref.where}', where=where)
 
 
 def find_macro_references(

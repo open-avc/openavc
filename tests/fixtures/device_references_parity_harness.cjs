@@ -12,7 +12,9 @@
 // drift the moment either is edited, silently, because each looks right alone.
 //
 // argv[2] = path to deviceUtils.ts
-// argv[3] = path to a JSON file: { "<case name>": {project, device_id}, ... }
+// argv[3] = path to a JSON file:
+//   { "<case name>": {project, device_id, plugin_settings}, ... }
+//   plugin_settings is what GET /api/devices/plugin-references serves for the project.
 const fs = require("fs");
 const path = require("path");
 
@@ -38,8 +40,8 @@ const U = moduleObj.exports;
 
 const cases = JSON.parse(fs.readFileSync(casesPath, "utf8"));
 const out = {};
-for (const [name, { project, device_id }] of Object.entries(cases)) {
-  out[name] = U.findDeviceReferences(project, device_id);
+for (const [name, { project, device_id, plugin_settings }] of Object.entries(cases)) {
+  out[name] = U.findDeviceReferences(project, device_id, plugin_settings);
 }
 
 process.stdout.write(JSON.stringify(out));

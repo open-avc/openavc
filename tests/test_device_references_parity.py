@@ -19,6 +19,12 @@ Not in the corpus: script references. The Builder cannot read a script file at
 all, so there is nothing to compare; that half is a deliberate substring grep
 covered by ``test_device_references.py``.
 
+A plugin's settings are in it, read once: what they name is the platform's
+answer alone (``plugin_config.project_config_references``, a plugin's own hook
+included), which ``GET /api/devices/plugin-references`` serves the Builder. Both
+sides are handed that one list and each picks out the settings naming the
+device, so what is compared is the pick and the sentence.
+
 Every device, macro and page here is invented. This tests a platform capability.
 """
 
@@ -35,6 +41,8 @@ import pytest
 from tests import gates
 
 from openavc.core.device_references import find_device_references
+from openavc.core.plugin_config import project_config_references
+from openavc.core.plugin_loader import register_plugin_class, unregister_plugin_class
 from openavc.core.project_loader import ProjectConfig
 
 OPENAVC_ROOT = Path(__file__).resolve().parents[1]
@@ -322,8 +330,8 @@ _case("custom_control_grant_elsewhere", _project(ui={"pages": [_page("home", "Ho
 ])]}))
 
 # Order is part of the contract: groups, then each macro's steps and triggers in
-# turn, then page elements, then master elements. A caller renders the list as
-# it comes.
+# turn, then page elements, then master elements, then plugin settings. A caller
+# renders the list as it comes.
 _case("order_of_the_whole_walk", _project(
     device_groups=[{"id": "wall", "name": "Video Wall", "device_ids": ["probe"]}],
     macros=[
@@ -356,7 +364,82 @@ _case("order_of_the_whole_walk", _project(
              "bindings": {"show.text": {"key": "device.probe.status"}}},
         ],
     },
+    plugins={"acme_bridge": {"config": {"connection": {"watch_device": "probe"}}}},
 ))
+
+
+class _AcmeBridge:
+    """A message bridge whose rows send to a device or publish a state key."""
+
+    PLUGIN_INFO = {"id": "acme_bridge", "name": "Acme Bridge", "version": "1.0.0"}
+    CONFIG_SCHEMA = {
+        "outbound": {"type": "mapping_list", "label": "Outbound", "item_schema": {
+            "state_key": {"type": "state_key", "label": "State Key"},
+        }},
+        "inbound": {"type": "mapping_list", "label": "Inbound", "item_schema": {
+            "action": {"type": "select", "label": "Action"},
+            "device_id": {"type": "device_ref", "label": "Device",
+                          "visible_when": {"action": "device_command"}},
+            "command": {"type": "command_ref", "label": "Command",
+                        "visible_when": {"action": "device_command"}},
+        }},
+        "connection": {"type": "group", "label": "Connection", "fields": {
+            "watch_device": {"type": "device_ref", "label": "Watch"},
+        }},
+    }
+
+
+class _AcmeKeypad:
+    """A layout no schema describes: each key names what it sends to and
+    what it shows, in the plugin's own words."""
+
+    PLUGIN_INFO = {"id": "acme_keypad", "name": "Acme Keypad", "version": "1.0.0"}
+    CONFIG_SCHEMA: dict = {}
+
+    @staticmethod
+    def config_references(config):
+        refs = []
+        for i, key in enumerate(config.get("keys", [])):
+            refs += [{"type": "device_ref", "value": d, "where": f"Key {i + 1}"} for d in key.get("devices", [])]
+            if key.get("shows"):
+                refs.append({"type": "state_key", "value": key["shows"], "where": f"Key {i + 1}"})
+        return refs
+
+
+PLUGIN_CLASSES = (_AcmeBridge, _AcmeKeypad)
+
+# Each setting that names probe: a device column its row shows, a state key on
+# one of its keys, a field in a group, and a key that sends to it twice and
+# shows one of its keys, which is one place.
+_case("plugin_settings", _project(plugins={
+    "acme_bridge": {"config": {
+        "outbound": [{"state_key": "device.probe.power"}, {"state_key": "var.mode"}],
+        "inbound": [
+            {"action": "set_variable", "device_id": "probe"},
+            {"action": "device_command", "device_id": "probe", "command": "power_on"},
+        ],
+        "connection": {"watch_device": "probe"},
+    }},
+    "acme_keypad": {"enabled": False, "config": {"keys": [
+        {"devices": ["other"]},
+        {"devices": ["probe", "probe"], "shows": "$device.probe.input"},
+    ]}},
+}))
+
+# A sibling's id and keys, a column its row hides, a command that happens to
+# share the id, and a plugin that is not installed name nothing.
+_case("plugin_settings_elsewhere", _project(plugins={
+    "acme_bridge": {"config": {
+        "outbound": [{"state_key": "device.probe10.power"}, {"state_key": "var.probe"}],
+        "inbound": [
+            {"action": "set_variable", "device_id": "probe"},
+            {"action": "device_command", "device_id": "probe10", "command": "probe"},
+        ],
+        "connection": {"watch_device": "probe10"},
+    }},
+    "acme_keypad": {"config": {"keys": [{"devices": ["probe10"], "shows": "device.probe10.input"}]}},
+    "acme_missing": {"config": {"device_id": "probe"}},
+}))
 
 
 def _toolchain_reason() -> str | None:
@@ -387,9 +470,21 @@ def verdicts(tmp_path_factory) -> dict[str, tuple[list[str], list[str]]]:
     projects = {
         name: ProjectConfig.model_validate(case["project"]) for name, case in CASES.items()
     }
+    for plugin_class in PLUGIN_CLASSES:
+        register_plugin_class(plugin_class)
+    try:
+        settings = {name: project_config_references(projects[name].plugins) for name in CASES}
+        server = {
+            name: [r.message for r in find_device_references(projects[name], CASES[name]["device_id"])]
+            for name in CASES
+        }
+    finally:
+        for plugin_class in PLUGIN_CLASSES:
+            unregister_plugin_class(plugin_class.PLUGIN_INFO["id"])
     dumps = {
         name: {"project": projects[name].model_dump(mode="json"),
-               "device_id": case["device_id"]}
+               "device_id": case["device_id"],
+               "plugin_settings": settings[name]}
         for name, case in CASES.items()
     }
 
@@ -416,13 +511,7 @@ def verdicts(tmp_path_factory) -> dict[str, tuple[list[str], list[str]]]:
             f"could not parse harness output:\n{proc.stdout}\n---\n{proc.stderr}"
         ) from exc
 
-    return {
-        name: (
-            [r.message for r in find_device_references(projects[name], CASES[name]["device_id"])],
-            builder[name],
-        )
-        for name in CASES
-    }
+    return {name: (server[name], builder[name]) for name in CASES}
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
@@ -456,6 +545,10 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
         'UI page "Lobby"',                        # a custom page's grant
         'UI page "Home" element "Room Map"',      # a custom control's grant
         'UI master element "Clock"',              # a custom master's grant
+        'Plugin "Acme Bridge": Outbound, row 1, State Key',  # a plugin's state key
+        'Plugin "Acme Bridge": Inbound, row 2, Device',      # a plugin's device field
+        'Plugin "Acme Bridge": Connection, Watch',           # one in a group
+        'Plugin "Acme Keypad": Key 2',                       # a plugin's own layout
     ):
         assert any(fragment in s for s in server_sentences), (
             f"no case in the corpus produces {fragment!r} -- the branch that emits it "
@@ -474,6 +567,23 @@ def test_a_grant_names_the_device_by_its_own_id_only(verdicts) -> None:
     assert server == ['UI page "Lobby"', 'UI page "Home" element "Room Map"', 'UI master element "Clock"']
 
 
+def test_a_plugin_setting_is_one_finding_per_place(verdicts) -> None:
+    """A key that sends to the device twice and shows one of its keys is one
+    place; a column its row hides is none."""
+    server, _ = verdicts["plugin_settings"]
+    assert server == [
+        'Plugin "Acme Bridge": Outbound, row 1, State Key',
+        'Plugin "Acme Bridge": Inbound, row 2, Device',
+        'Plugin "Acme Bridge": Connection, Watch',
+        'Plugin "Acme Keypad": Key 2',
+    ]
+
+
+def test_plugin_settings_come_last(verdicts) -> None:
+    server, _ = verdicts["order_of_the_whole_walk"]
+    assert server[-2:] == ['UI master element "Status"', 'Plugin "Acme Bridge": Connection, Watch']
+
+
 def test_the_corpus_also_produces_silence(verdicts) -> None:
     """And a rule that reported everything would pass it too."""
     silent = {
@@ -485,6 +595,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "master_element_without_the_device",
         "condition_value_written_as_text",
         "custom_control_grant_elsewhere",
+        "plugin_settings_elsewhere",
     }
     for case in silent:
         server, builder = verdicts[case]

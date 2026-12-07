@@ -26,6 +26,7 @@ from openavc.api.models import (
 from openavc.core.device_errors import DeviceNotOrphanedError
 from openavc.core.device_manager import DeviceNotFoundError
 from openavc.core.pending_settings import SecretSettingNotQueued, shown_settings
+from openavc.core.plugin_config import project_config_references
 from openavc.reach_devices import AdapterUnavailable
 from openavc.core.project_loader import ChildEntityConfig, DeviceConfig
 from openavc.core.device_config import split_connection_fields
@@ -106,6 +107,27 @@ def sanitize_device_name(name: str) -> str:
 async def list_devices() -> dict[str, Any]:
     """List all devices with status."""
     return {"devices": _get_engine().devices.list_devices()}
+
+
+@router.get("/devices/plugin-references")
+async def list_plugin_references() -> dict[str, Any]:
+    """What each plugin's saved settings name in the project, which the
+    Programmer's device delete reads to list the settings that name a device.
+
+    Each is ``{"plugin_id", "plugin_name", "type", "value", "place"}``, plus
+    ``field``, its path in the saved config, for a setting the plugin's
+    schema types; ``type`` is ``device_ref``, ``state_key``, ``macro_ref`` or
+    ``command_ref``. Plugin by plugin in the project's order, a plugin
+    switched off included (``plugin_config.project_config_references``). The
+    delete's own walk runs on the project on screen, unsaved; a plugin's
+    settings are saved as they are edited, and only the platform can read a
+    plugin's own layout. Declared before /devices/{device_id} so the literal
+    path wins routing.
+    """
+    engine = _get_engine()
+    if not engine.project:
+        raise HTTPException(status_code=503, detail="No project loaded")
+    return {"references": project_config_references(engine.project.plugins)}
 
 
 @router.get("/devices/missing-drivers")

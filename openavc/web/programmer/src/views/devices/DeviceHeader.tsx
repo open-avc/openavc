@@ -22,10 +22,9 @@ import type { DeviceConfig, DeviceInfo } from "../../api/types";
 import { CopyButton } from "../../components/shared/CopyButton";
 import { DeviceStatusDot } from "../../components/shared/DeviceStatusDot";
 import { driverLabel } from "../../components/shared/driverLabel";
-import { ReferencesWarning } from "../../components/shared/ReferencesWarning";
 import { useProjectStore } from "../../store/projectStore";
 import type { DeviceAway } from "./deviceAway";
-import { findDeviceReferences } from "./deviceUtils";
+import { DeviceUses } from "./DeviceUses";
 import { DriverUpdateLine } from "./DriverUpdateLine";
 import type { DeviceChecks } from "./useDeviceChecks";
 
@@ -307,7 +306,7 @@ function DeleteDevice({ question }: { question: DeleteQuestion }) {
           Cancel
         </button>
       </div>
-      {project && <ReferencesWarning subject="device" refs={findDeviceReferences(project, deviceId)} />}
+      {project && <DeviceUses project={project} deviceId={deviceId} />}
     </div>
   );
 }

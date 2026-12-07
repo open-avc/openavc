@@ -39,8 +39,10 @@ them. Both doors refuse a save that adds one of those problems and save one
 that only carries problems the stored config already had, so a project that
 arrived with one can still be edited.
 
-What a saved config names in the project (``config_references``) is read for
-the reference walks the delete doors ask (``core/macro_references.py``): each
+What a saved config names in the project (``config_references``, and
+``project_config_references`` for every plugin of a project) is read for the
+reference walks the delete doors ask (``core/macro_references.py``,
+``core/device_references.py``): each
 field typed as naming a part (``NAMING_TYPES``: the macro it runs, the device
 or command it sends to, the state key it reads), a group's and a list row's
 included, then what the plugin's own optional ``config_references(config)``
@@ -339,6 +341,37 @@ def config_references(plugin_id: str, config: Any) -> list[ConfigReference]:
     refs = _typed_references(schema_for_plugin(plugin_id), config)
     answer = _hook_answer(plugin_id, REFERENCES_HOOK, config)
     return refs + [ref for ref in map(_hook_reference, answer) if ref is not None]
+
+
+def project_config_references(plugins: Any) -> list[dict[str, str]]:
+    """Each part the project's plugins' saved settings name (``plugins``, the
+    project's plugins section), plugin by plugin in the project's order,
+    switched on or off: ``config_references``' answer, each as
+    ``{"plugin_id", "plugin_name", "type", "value", "place"}``, plus
+    ``field``, its path in the saved config, for a setting the schema types.
+
+    The macro and device walks read it, and ``GET /api/devices/plugin-references``
+    serves it to the Programmer, whose delete warning runs on unsaved
+    project state but reads a plugin's settings as saved: the settings form
+    saves as it is edited."""
+    return [
+        _project_setting(plugin_id, ref)
+        for plugin_id, entry in (plugins or {}).items()
+        for ref in config_references(plugin_id, getattr(entry, "config", None))
+    ]
+
+
+def _project_setting(plugin_id: str, ref: ConfigReference) -> dict[str, str]:
+    setting = {
+        "plugin_id": plugin_id,
+        "plugin_name": plugin_name(plugin_id),
+        "type": ref.type,
+        "value": ref.value,
+        "place": ref.where,
+    }
+    if ref.field:
+        setting["field"] = ref.field
+    return setting
 
 
 def shown_fields(schema: Any, config: Any) -> Iterator[tuple[SchemaField, dict | None]]:

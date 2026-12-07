@@ -65,6 +65,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from openavc.core.plugin_config import project_config_references
 from openavc.core.ui_events import DESTINATION_ROUTE
 from openavc.core.value_resolver import referenced_key
 from openavc.ui.matrix_model import resolve_axis
@@ -387,6 +388,40 @@ def find_device_references(project: Any, device_id: str) -> list[DeviceReference
         if ref is not None:
             refs.append(ref)
 
+    return refs + _plugin_references(project, device_id)
+
+
+def plugin_finding(setting: dict[str, str]) -> tuple[str, dict[str, str]]:
+    """The sentence and the ids for one plugin setting a walk reports
+    (``plugin_config.project_config_references``): ``Plugin "<name>":
+    <place>``, and the plugin, its name, the place and, for a setting its
+    schema types, the field. The macro walk reports one the same way."""
+    where = {key: value for key, value in setting.items() if key not in ("type", "value")}
+    return f'Plugin "{setting["plugin_name"]}": {setting["place"]}', where
+
+
+def _setting_names_device(setting: dict[str, str], device_id: str) -> bool:
+    """Whether a plugin setting names the device: typed as a device, with its
+    id; or typed as a state key, on one of its keys (``_key_targets_device``).
+    A command is named beside its device, which is the reference."""
+    if setting["type"] == "device_ref":
+        return setting["value"] == device_id
+    return setting["type"] == "state_key" and _key_targets_device(setting["value"], device_id)
+
+
+def _plugin_references(project: Any, device_id: str) -> list[DeviceReference]:
+    """Each plugin setting that names the device, plugin by plugin in the
+    project's order, one finding per place: a control surface's key that
+    sends to the device and shows one of its keys is one place."""
+    refs: list[DeviceReference] = []
+    placed: set[tuple[str, str]] = set()
+    for setting in project_config_references(getattr(project, "plugins", None)):
+        place = (setting["plugin_id"], setting["place"])
+        if place in placed or not _setting_names_device(setting, device_id):
+            continue
+        placed.add(place)
+        message, where = plugin_finding(setting)
+        refs.append(DeviceReference(kind="plugin", message=message, where=where))
     return refs
 
 
