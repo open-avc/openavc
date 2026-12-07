@@ -263,7 +263,7 @@ def fill(
     """``config`` with each marker replaced by its saved login from ``saved``
     ((item, {field: login}) pairs), and every marker left blanked to ``""``.
     Returned as it is when it holds no marker."""
-    if not _holds_marker(config):
+    if not holds_marker(config):
         return config
     out = copy.deepcopy(config)
     for item, fields in saved:
@@ -276,11 +276,13 @@ def fill(
     return _blanked(out)
 
 
-def _holds_marker(value: Any) -> bool:
+def holds_marker(value: Any) -> bool:
+    """Whether the marker is anywhere in ``value`` (a plugin's config), at
+    any depth."""
     if isinstance(value, dict):
-        return any(_holds_marker(v) for v in value.values())
+        return any(holds_marker(v) for v in value.values())
     if isinstance(value, list):
-        return any(_holds_marker(v) for v in value)
+        return any(holds_marker(v) for v in value)
     return value == SAVED_LOGIN
 
 

@@ -38,7 +38,7 @@ from openavc.cloud.command_handler import CommandHandler
 from openavc.cloud.protocol import BACKUP_LOGINS_CHANGED, COMMAND_RESULT, PROJECT_DATA
 from openavc.core import login_bundle
 from openavc.core.cloud_backup_logins import BackupLogins
-from openavc.core.device_logins import SAVED_LOGIN, DeviceLogins
+from openavc.core.device_logins import PLUGIN, SAVED_LOGIN, DeviceLogins, FoundLogin
 from openavc.core.project_loader import DeviceConfig, ProjectConfig, ProjectMeta
 from openavc.drivers import registry
 from openavc.drivers.base import BaseDriver
@@ -291,6 +291,47 @@ async def test_a_wrong_passphrase_changes_nothing_and_a_skip_forgets_them(engine
     engine.backup_logins.drop_restored()
     assert engine.backup_logins.restored_sealed_at() is None
     assert engine.logins_needed() == [{"id": "proj1", "name": "Proj1"}]
+
+
+async def test_a_login_for_a_driver_not_installed_here_waits_with_its_passphrase(engine, tmp_path):
+    """A replacement system often has no driver for a device yet: the device
+    is not running, so it is not named as waiting for its login, but the
+    backup's sealed login for it is still kept, and the passphrase files it,
+    ready for when the driver is installed."""
+    absent = "acme_not_installed_here"
+    document = _document("proj1")
+    document["devices"][0]["driver"] = absent
+    system_a = DeviceLogins(tmp_path / "system_a_absent")
+    system_a.save("proj1", absent, {"password": PASSWORD})
+    backup = BackupLogins(system_a)
+    backup.turn_on(PASSPHRASE)
+
+    answer = await _push(engine, _Agent(), document, sealed_logins=backup.bundle_for(document),
+                         report_logins_needed=True)
+
+    assert answer["result"]["needs_login"]["needs_login"] == []
+    assert answer["result"]["sealed_logins_waiting"] is True
+    assert engine.backup_logins.restored_sealed_at()
+    await engine.open_restored_logins(PASSPHRASE)
+    assert engine.device_logins.login("proj1", absent, "password") == PASSWORD
+
+
+async def test_a_login_for_a_plugin_not_installed_here_waits_with_its_passphrase(engine, tmp_path):
+    plugin_login = FoundLogin("acme_absent_bridge", "", {"api_key": "acme-key-1"}, PLUGIN)
+    document = _document()
+    document["plugins"] = {"acme_absent_bridge": {"enabled": True, "config": {"api_key": SAVED_LOGIN}}}
+    system_a = DeviceLogins(tmp_path / "system_a_plugin")
+    system_a.store([plugin_login], typed=True)
+    backup = BackupLogins(system_a)
+    backup.turn_on(PASSPHRASE)
+
+    answer = await _push(engine, _Agent(), document, sealed_logins=backup.bundle_for(document),
+                         report_logins_needed=True)
+
+    assert answer["result"]["needs_login"]["plugins_need_login"] == []
+    assert answer["result"]["sealed_logins_waiting"] is True
+    await engine.open_restored_logins(PASSPHRASE)
+    assert engine.device_logins.secret(plugin_login.owner, "api_key") == "acme-key-1"
 
 
 async def test_a_system_that_has_every_login_is_asked_nothing(engine, tmp_path):

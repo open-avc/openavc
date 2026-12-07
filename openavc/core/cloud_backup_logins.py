@@ -31,7 +31,9 @@ kept as ``restored_logins.sealed.json`` (it is sealed, and says when) until
 somebody enters its passphrase (``open_restored``), skips it, or another
 project arrives, through restarts, since a restore from the portal can land
 while nobody has the Programmer open. Nothing else holds the passphrase:
-neither the cloud, which never sees it, nor this file.
+neither the cloud, which this system never sends it to and which keeps none
+(typed in a Remote Programming session, it passes through the cloud's tunnel
+like any request), nor this file.
 """
 
 from __future__ import annotations
@@ -45,12 +47,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from openavc.core import login_bundle
+from openavc.core import login_bundle, plugin_secrets
 from openavc.core.device_logins import (
     DeviceLogins,
     FoundLogin,
     LoginFileUnreadable,
     StoreView,
+    plugin_configs,
+    plugin_logins_waiting,
     saved_logins_of,
 )
 from openavc.utils.fileio import atomic_write_text
@@ -169,6 +173,29 @@ class BackupLogins:
         """Whether ``project`` marks a login this system has saved."""
         return bool(saved_logins_of(project, StoreView(self._logins)))
 
+    def lacks_logins(self, project: Any) -> bool:
+        """Whether ``project`` marks a login this system has nothing saved
+        for, read from the project alone, so a device whose driver or a
+        plugin that is not installed here counts too (the lists of what
+        waits leave those out: nothing of theirs is running). What a
+        restored backup's sealed logins are kept for."""
+        misses = _Misses(self._logins)
+        saved_logins_of(project, misses)
+        return misses.missed or any(
+            self._plugin_lacks(plugin_id, config) for plugin_id, config in plugin_configs(project)
+        )
+
+    def _plugin_lacks(self, plugin_id: str, config: Any) -> bool:
+        """Whether a plugin's config marks a login this system lacks: one the
+        installed plugin names as waiting, or any while this system holds
+        none of that plugin's logins (a plugin not installed here declares
+        nothing to look up)."""
+        if not plugin_secrets.holds_marker(config):
+            return False
+        return not self._logins.plugin_items(plugin_id) or bool(
+            plugin_logins_waiting(plugin_id, config, self._logins)
+        )
+
     # --- a restored copy's logins ----------------------------------------------
 
     def keep_restored(self, bundle: str) -> None:
@@ -213,3 +240,19 @@ class BackupLogins:
         except OSError:
             log.warning("The restored backup's sealed logins could not be read")
             return None
+
+
+class _Misses(StoreView):
+    """This system's saved logins, noting each marked login it has nothing
+    for as ``saved_logins_of`` walks a project: every device setting and
+    connection field holding the marker, the mesh key, each saved command
+    value, and each plugin login this system has an entry for."""
+
+    def __init__(self, logins: DeviceLogins) -> None:
+        super().__init__(logins)
+        self.missed = False
+
+    def secret(self, owner: Any, field: str) -> str | None:
+        value = super().secret(owner, field)
+        self.missed = self.missed or not value
+        return value
