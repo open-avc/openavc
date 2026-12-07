@@ -9,6 +9,12 @@
  * `pluginSchemaFields.ts`: the fields of each level, a group's values nested
  * under the group, and which fields hold a login.
  *
+ * The values are the config the server answers (`GET /plugins/{id}/config`),
+ * which holds each setting's default where the saved config holds no value,
+ * as the plugin runs with it (core/plugin_config.py `with_defaults`). A
+ * field draws the value it is given and keeps no default of its own; a list
+ * row's columns are the exception, since the server fills no row.
+ *
  * A login (a field the walk says holds one, at the top level or in a group)
  * never shows a value: the server sends the "saved on this system"
  * marker in its place, shown as "Saved on this system" with Change. With
@@ -573,7 +579,7 @@ function SchemaFieldInput({
     case "select":
       input = (
         <SearchableSelect
-          value={String(value ?? field.default ?? "")}
+          value={String(value ?? "")}
           onChange={onChange}
           options={(field.options ?? []).map((opt) => ({
             value: String(opt.value),
@@ -608,7 +614,7 @@ function SchemaFieldInput({
     case "color":
       input = (
         <InlineColorPicker
-          value={typeof value === "string" ? value : String(field.default ?? "")}
+          value={typeof value === "string" ? value : ""}
           onChange={(c) => onChange(c)}
         />
       );

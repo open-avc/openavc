@@ -118,3 +118,35 @@ describe("a login in a group inside a group", () => {
     expect(onSaveLogin).toHaveBeenCalledWith(["connection", "auth", "password"], "pw");
   });
 });
+
+// The form draws the config the server answers, which already holds each
+// setting's default where the saved config holds no value (as the plugin
+// runs with it). A value it is served is drawn as it is: the form keeps no
+// default of its own, which would show one where the plugin runs without it
+// (a null the integrator saved).
+describe("a value the form is served", () => {
+  it("is drawn as it is: a choice or a colour with no value shows none, not the schema's default", () => {
+    render(
+      <SchemaFormRenderer
+        schema={{
+          mode: {
+            type: "select",
+            label: "Mode",
+            default: "cloud",
+            options: [
+              { value: "cloud", label: "Cloud" },
+              { value: "local", label: "Local" },
+            ],
+          },
+          accent: { type: "color", label: "Accent", default: "#ff0000" },
+        } as Record<string, SchemaField>}
+        values={{ mode: null, accent: null }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Select...")).toBeTruthy();
+    expect(screen.queryByText("Cloud")).toBeNull();
+    expect(screen.queryByDisplayValue("#ff0000")).toBeNull();
+  });
+});
