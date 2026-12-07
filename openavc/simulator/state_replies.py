@@ -179,16 +179,24 @@ def render_first(
     each of its wire forms, with the rule's other variables read through
     ``read``, the first rendering its rule reads back; None when none
     does."""
-    lines = []
-    for template, rule, slots in templates:
-        if rule is None:
-            continue
-        for fill in sibling_fills(rule.siblings, read):
-            for wire in wire_forms(value, conversion):
-                line, captures = _filled_line(template, {**slots, "value": wire}, fill)
-                captures[rule.group] = value_text(template, wire)
-                lines.append((line, captures, rule.pattern))
-    return first_read_back(lines)
+    forms = wire_forms(value, conversion)
+    return first_read_back([
+        line
+        for entry in templates if entry[1] is not None
+        for line in _renderings(entry, forms, read)
+    ])
+
+
+def _renderings(
+    entry: tuple[str, Rule, dict[str, Any]], forms: list[Any], read: Read | None
+) -> Iterator[tuple[str, dict[int, str], re.Pattern]]:
+    """A ``(template, rule, other slots)`` filled with each sibling fill and
+    each of the value's wire ``forms``, with the text each group must
+    capture."""
+    template, rule, slots = entry
+    for fill, wire in itertools.product(sibling_fills(rule.siblings, read), forms):
+        line, captures = _filled_line(template, {**slots, "value": wire}, fill)
+        yield line, {**captures, rule.group: value_text(template, wire)}, rule.pattern
 
 
 def completed_reply(

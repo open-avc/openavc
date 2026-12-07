@@ -396,21 +396,19 @@ def _child_set_id_group(entry: dict) -> tuple[int | None, dict[str, str] | None]
     return None, None
 
 
+@dataclass(frozen=True)
 class _ChildValue:
     """One child_set property expression read into its table: a capture ref
     is the ``{value}`` template, a mapped capture one reply per mapped value,
     a static value (bare or ``{value: ...}``) a whole reply carrying only the
     child id."""
 
-    def __init__(
-        self, pattern: str, id_group: int, wire_id_map: dict[str, str] | None,
-        captured: Captured, conversion: Callable[[str], dict | None],
-    ):
-        self.pattern = pattern
-        self.id_group = id_group
-        self.wire_id_map = wire_id_map
-        self.captured = captured
-        self.conversion = conversion
+    pattern: str
+    id_group: int
+    wire_id_map: dict[str, str] | None
+    #: The entry's properties read from a capture, each a sibling of the rest.
+    captured: Captured
+    conversion: Callable[[str], dict | None]
 
     def read_into(self, sr: ChildStateResponse, expr: Any) -> None:
         if names_a_capture(expr):
