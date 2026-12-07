@@ -608,7 +608,8 @@ class TestSequencerReconnect:
         assert msgs == []
 
     def test_reset_for_new_session(self):
-        """Reset clears counters (incl. last_ack_seq) but preserves the buffer."""
+        """Reset clears counters (incl. last_ack_seq) but preserves the buffer,
+        renumbered into the new session from 1."""
         seq = Sequencer()
         seq.assign_seq({"type": "heartbeat"})
         seq.assign_seq({"type": "heartbeat"})
@@ -620,10 +621,11 @@ class TestSequencerReconnect:
         seq.assign_seq({"type": "state_batch"})
 
         seq.reset_for_new_session()
-        assert seq.next_seq == 1
-        assert seq.last_downstream_seq == 0
-        # Buffer is preserved for message replay after reconnection.
+        # Buffer is preserved for message replay after reconnection, as seq 1.
         assert seq.buffer_count == 1
+        assert seq.get_unacked_messages()[0]["seq"] == 1
+        assert seq.next_seq == 2
+        assert seq.last_downstream_seq == 0
         # last_ack_seq resets to 0 — the new session's acks restart from seq 1.
         assert seq.last_ack_seq == 0
 

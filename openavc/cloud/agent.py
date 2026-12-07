@@ -708,14 +708,16 @@ class CloudAgent:
             # since the buffer holds only unacked messages anyway.
             prior_last_ack = self._sequencer.last_ack_seq
 
-            # Reset sequencer for new session
+            # Reset sequencer for new session: what it holds is renumbered
+            # from 1, a message dropped unacknowledged leaving its number out.
             self._sequencer.reset_for_new_session()
 
             # Handle reconnection resume. Resume failure (e.g. cloud restarted
             # and lost the prior session) must not tear down the fresh session
             # we just established — drop the buffered messages and continue.
             # Buffered payloads are heartbeats and state batches; losing them
-            # is acceptable, looping the connection forever is not.
+            # is acceptable, looping the connection forever is not. Their
+            # numbers stay used, so the next message shows the cloud the gap.
             is_reconnect = self._disconnect_time is not None
             if is_reconnect and self._sequencer.buffer_count > 0:
                 buffered = self._sequencer.buffer_count
@@ -1543,27 +1545,23 @@ class CloudAgent:
     # --- Replay ---
 
     async def _replay_buffered(self, replay_from_seq: int) -> None:
-        """Replay buffered messages after reconnection."""
+        """Replay buffered messages after reconnection, under the numbers
+        ``reset_for_new_session`` gave them in the new session (a message
+        dropped unacknowledged left its number out, so the cloud sees the
+        gap), signed again for it. They stay buffered until the cloud acks
+        them, so a second reconnect before that ack replays them again.
+        Nothing takes a number before the last of them is sent: send_message
+        and send_owned wait for the connected flag, set after the replay, and
+        the receive loop (pong, gap_report) starts after it too."""
         messages = self._sequencer.get_replay_messages(replay_from_seq)
         if not messages:
             log.info("Cloud agent: no messages to replay")
             return
 
-        # Drop the stale pre-reconnect buffer entries up front. `assign_seq`
-        # below re-buffers each replayed message under its new seq, so the
-        # buffer ends up holding exactly the replayed set (not duplicated old +
-        # new entries). Crucially we do NOT clear after the loop: the re-buffered
-        # messages must be retained until the cloud acks them, so a second
-        # reconnect before that ack can replay them again (retain-until-acked).
-        self._sequencer.clear_buffer()
-
         log.info(f"Cloud agent: replaying {len(messages)} buffered message(s)")
         for msg in messages:
-            # Re-assign sequence numbers for the new session
-            msg.pop("seq", None)
             msg.pop("sig", None)
             msg.pop("session", None)
-            self._sequencer.assign_seq(msg)
             if self._session:
                 self._session.sign_outgoing(msg)
             await self._send_raw(msg)

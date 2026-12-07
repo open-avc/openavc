@@ -28,6 +28,13 @@ class Sequencer:
     - Assigns monotonically increasing sequence numbers starting at 1.
     - Retains sent messages in a buffer until acknowledged by the server.
     - On buffer overflow, drops lowest-priority messages first.
+    - A message dropped before the cloud acknowledged it (an eviction, or
+      the whole buffer when a resume is refused) keeps its number as a hole
+      until an ack passes it. A new session renumbers what is held from 1 in
+      its old order with each hole in its place, so the cloud, which counts
+      each connection from 1, logs the gap. A number ``number`` gave a
+      message its owner keeps, or one ``take`` dropped on the cloud's word,
+      is no hole: neither leaves a gap.
 
     Downstream (cloud → agent):
     - Tracks the last seen downstream sequence number.
@@ -42,6 +49,9 @@ class Sequencer:
         # Ordered dict: seq -> (message_dict, priority)
         self._send_buffer: OrderedDict[int, tuple[dict[str, Any], int]] = OrderedDict()
         self._last_ack_seq: int = 0
+        # The numbers of messages dropped before the cloud acknowledged them,
+        # at most max_buffer_size (the newest kept).
+        self._holes: set[int] = set()
 
         # Downstream
         self._last_downstream_seq: int = 0
@@ -114,9 +124,11 @@ class Sequencer:
 
     def take(self, seq: int) -> dict[str, Any] | None:
         """Remove the buffered message sent under ``seq``, which the cloud
-        did not take, and answer it; None when none is buffered under it."""
+        did not take, and answer it; None when none is buffered under it.
+        The cloud named it, so it leaves no gap either way."""
         with self._lock:
             entry = self._send_buffer.pop(seq, None)
+            self._holes.discard(seq)
         return entry[0] if entry else None
 
     def handle_ack(self, msg: dict[str, Any]) -> None:
@@ -142,6 +154,9 @@ class Sequencer:
             seqs_to_remove = [s for s in self._send_buffer if s <= acked_seq]
             for s in seqs_to_remove:
                 del self._send_buffer[s]
+            # The cloud has taken a message past each of these, so it has
+            # seen the gap, or taken the one dropped here before the drop.
+            self._holes = {s for s in self._holes if s > acked_seq}
 
         if seqs_to_remove:
             log.debug(
@@ -227,26 +242,67 @@ class Sequencer:
         """
         Reset sequence counters for a new session.
 
-        Called after a fresh handshake. The send buffer is preserved so
-        messages can be replayed with new sequence numbers.
+        Called after a fresh handshake. The send buffer is preserved and
+        renumbered into the new session from 1, in its old order, each hole
+        taking a number of its own that nothing is sent under: the cloud
+        counts the new connection from 1, so a dropped message shows it a
+        gap, and the next number assigned is above every one kept. A hole
+        stays a hole through every renumbering until an ack passes it.
 
         The caller must read ``last_ack_seq`` for the resume message *before*
-        calling this: the new session numbers its upstream from seq 1 (replayed
-        messages are re-assigned via ``assign_seq``), and the cloud acks from 1,
-        so the ack accounting has to restart too. Left un-reset, ``handle_ack``
-        would early-return on every new-session ack (``acked_seq`` <= the stale
-        prior-session ``last_ack_seq``), the buffer would never drain, and
-        priority eviction would start dropping real messages.
+        calling this: the new session numbers its upstream from seq 1, and the
+        cloud acks from 1, so the ack accounting has to restart too. Left
+        un-reset, ``handle_ack`` would early-return on every new-session ack
+        (``acked_seq`` <= the stale prior-session ``last_ack_seq``), the buffer
+        would never drain, and priority eviction would start dropping real
+        messages.
         """
         with self._lock:
-            self._next_seq = 1
+            self._renumber_from_one()
             self._last_downstream_seq = 0
             self._last_ack_seq = 0
+        if self._holes:
+            log.info(
+                f"Sequencer: {len(self._holes)} message(s) dropped before OpenAVC "
+                f"Cloud acknowledged them are not sent again; the new session "
+                f"leaves their numbers out, so the cloud sees them missing"
+            )
+
+    def _renumber_from_one(self) -> None:
+        """Number the buffer and the holes from 1 in their old order, and the
+        next message after them.
+
+        Must be called while holding self._lock.
+        """
+        buffer: OrderedDict[int, tuple[dict[str, Any], int]] = OrderedDict()
+        holes: set[int] = set()
+        for new_seq, old_seq in enumerate(sorted(self._send_buffer.keys() | self._holes), 1):
+            entry = self._send_buffer.get(old_seq)
+            if entry is None:
+                holes.add(new_seq)
+                continue
+            entry[0]["seq"] = new_seq
+            buffer[new_seq] = entry
+        self._send_buffer, self._holes = buffer, holes
+        self._next_seq = len(buffer) + len(holes) + 1
 
     def clear_buffer(self) -> None:
-        """Clear the send buffer (e.g., after successful replay)."""
+        """Drop every buffered message, each leaving its number as a hole:
+        the cloud never acknowledged them, so the next message shows it the
+        gap (a refused resume)."""
         with self._lock:
+            for seq in self._send_buffer:
+                self._add_hole(seq)
             self._send_buffer.clear()
+
+    def _add_hole(self, seq: int) -> None:
+        """Keep ``seq`` as a hole, dropping the oldest past the bound.
+
+        Must be called while holding self._lock.
+        """
+        self._holes.add(seq)
+        if len(self._holes) > self._max_buffer_size:
+            self._holes.remove(min(self._holes))
 
     def _evict_lowest_priority(self) -> None:
         """
@@ -272,6 +328,7 @@ class Sequencer:
         if min_seq is not None:
             evicted_msg = self._send_buffer[min_seq][0]
             del self._send_buffer[min_seq]
+            self._add_hole(min_seq)
             log.debug(
                 f"Sequencer: buffer overflow — evicted {evicted_msg.get('type')} "
                 f"seq {min_seq} (priority {min_priority})"

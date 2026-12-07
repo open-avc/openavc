@@ -943,9 +943,10 @@ class TestSequencer:
         assert seq.next_seq == 3
 
         seq.reset_for_new_session()
-        assert seq.next_seq == 1
+        # Buffer preserved for replay after reconnect, renumbered from 1
+        assert [m["seq"] for m in seq.get_unacked_messages()] == [1, 2]
+        assert seq.next_seq == 3
         assert seq.last_downstream_seq == 0
-        # Buffer preserved for replay after reconnect
         assert seq.buffer_count == 2
 
     def test_clear_buffer(self):
