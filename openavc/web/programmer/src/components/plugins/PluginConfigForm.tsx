@@ -114,6 +114,7 @@ export function SchemaFormRenderer({
             key={key}
             field={field}
             value={values[key]}
+            siblings={values}
             onChange={(v) => onChange(key, v)}
           />
         );
@@ -320,7 +321,7 @@ function SchemaFieldMappingList({
         return (
           <CommandRefPicker
             value={String(value ?? "")}
-            deviceId={String(items[rowIndex]?.[col.device_field ?? "device_id"] ?? "")}
+            deviceId={commandDevice(col, items[rowIndex])}
             onChange={(v) => updateCell(rowIndex, key, v)}
             style={cellPickerStyle}
           />
@@ -523,13 +524,23 @@ function SchemaLoginField({
   );
 }
 
+/** The device a command_ref field lists the commands of: the one the field
+ *  beside it names, `device_field` or else `device_id` (a list's row
+ *  reads its own other columns). */
+function commandDevice(field: SchemaField, beside: Record<string, unknown> | undefined): string {
+  return String(beside?.[field.device_field ?? "device_id"] ?? "");
+}
+
 function SchemaFieldInput({
   field,
   value,
+  siblings,
   onChange,
 }: {
   field: SchemaField;
   value: unknown;
+  /** The values beside this field, in its group or at the top level. */
+  siblings: Record<string, unknown>;
   onChange: (value: unknown) => void;
 }) {
   const inputStyle: React.CSSProperties = {
@@ -619,6 +630,16 @@ function SchemaFieldInput({
 
     case "device_ref":
       input = <DeviceRefPicker value={String(value ?? "")} onChange={(v) => onChange(v)} />;
+      break;
+
+    case "command_ref":
+      input = (
+        <CommandRefPicker
+          value={String(value ?? "")}
+          deviceId={commandDevice(field, siblings)}
+          onChange={(v) => onChange(v)}
+        />
+      );
       break;
 
     case "text":
