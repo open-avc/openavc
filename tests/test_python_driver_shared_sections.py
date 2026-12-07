@@ -364,3 +364,49 @@ def test_a_discovery_block_is_refused_where_written_and_a_notice_where_it_loads(
 def test_a_discovery_block_the_reader_could_not_see_is_not_judged() -> None:
     info = {**BASE, "discovery": {"tcp_probe": {"port": UNEVALUATED, "cert_subject": "("}}}
     assert list(check_python_driver_info(info, strict=True).errors) == []
+
+
+# --- the bridge: and default_config blocks -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sections, refusal",
+    [
+        (
+            {"bridge": {"ports": {"p1": {"kind": "serial"}}}},
+            "bridge.ports: must be a list; write a single entry as a one-item list",
+        ),
+        ({"bridge": 5}, "bridge: must be a mapping with ports"),
+        ({"bridge": {"ports": [{"kind": "serial"}]}}, "bridge.ports[0]: missing required 'id'"),
+        ({"default_config": "port=23"}, "default_config: must be a mapping"),
+        ({"default_config": ["port", 23]}, "default_config: must be a mapping"),
+    ],
+)
+def test_a_bridge_or_default_config_of_the_wrong_shape_is_refused_where_it_is_written(
+    sections, refusal
+) -> None:
+    assert refusal in issues(**sections)
+    loaded = check_python_driver_info(info(**sections))
+    assert refusal not in loaded.errors and refusal in loaded.notices
+
+
+def test_a_bridge_and_default_config_of_the_right_shape_draw_nothing() -> None:
+    found = issues(
+        bridge={"ports": [{"id": "p1", "kind": "serial", "passthrough_port": 4999}]},
+        default_config={"port": 23, "poll_interval": 5},
+    )
+    assert not [m for m in found if m.startswith(("bridge", "default_config"))]
+
+
+@pytest.mark.parametrize(
+    "sections",
+    [
+        {"bridge": UNEVALUATED},
+        {"bridge": {"ports": UNEVALUATED}},
+        {"default_config": UNEVALUATED},
+        {"default_config": {"port": UNEVALUATED, UNEVALUATED_KEY: True}},
+    ],
+)
+def test_a_computed_bridge_or_default_config_is_not_judged(sections) -> None:
+    found = issues(**sections)
+    assert not [m for m in found if m.startswith(("bridge", "default_config"))]

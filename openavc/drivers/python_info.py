@@ -64,7 +64,7 @@ from openavc.drivers.python_driver_class import driver_class_info
 from openavc.drivers.python_source import SourceDecodeError, python_source
 from openavc.drivers.restart_window import restart_problems
 from openavc.drivers.serial_line import SERIAL_LINE_SETTINGS, line_setting_errors
-from openavc.drivers.shape_checks import transport_refusal
+from openavc.drivers.shape_checks import shape_of, transport_refusal
 from openavc.drivers.spec import CONFIG_FIELD_SOURCES
 from openavc.drivers.state_variable_checks import DEVICE_VARIABLE, state_variable_errors
 
@@ -274,8 +274,8 @@ def check_python_driver_info(
     has always been held to here (``_PythonWalk``). The checks of the sections
     both kinds of driver declare alike (``_SHARED_SECTIONS``: the state
     variables, the child types, each command's parameter aids and its
-    ``sets:`` and ``query_for:``, a secret parameter's type, the push block, the serial line settings in
-    ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
+    ``sets:`` and ``query_for:``, a secret parameter's type, the push block, the shape of ``default_config``
+    and of ``bridge``, the serial line settings in ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
     (``drivers.check``, catalog CI, the Code view's save). Where a driver is
     loaded or a device connects they are the ``notices``, so a driver that
     worked before still does and the door can say what is wrong with it. A
@@ -620,6 +620,26 @@ def _transport_section(info: dict[str, Any], coverage: _Coverage) -> list[str]:
     return [refusal] if refusal else []
 
 
+def _shaped_section(name: str) -> Callable[[dict[str, Any], _Coverage], list[str]]:
+    """A section held to the kinds the contract declares for it, by the shape
+    walk a YAML driver's gets (``shape_checks.shape_of``). The registry's
+    readers of ``bridge`` and ``default_config`` take the shapes it passes and
+    raise on others. A section the reader could not see is not judged; one of
+    the wrong kind is said whatever it holds, and a refusal inside one holding
+    a value the reader could not see is the skip (``judged``)."""
+    def section(info: dict[str, Any], coverage: _Coverage) -> list[str]:
+        if not coverage.section_seen(name):
+            return []
+        value = info[name]
+        refusals = shape_of(name, value, "python")
+        if not refusals:
+            return []
+        if any(place == name for place, _ in refusals) or coverage.judged(name, value):
+            return [message for _, message in refusals]
+        return []
+    return section
+
+
 # A block judged whole by ``check`` (push_block_checks, discovery_block), unless
 # the reader could not see it or a section it names into (``reads``).
 def _whole_block(name: str, check: Callable[[dict[str, Any]], list[str]], reads=lambda _: ()):
@@ -636,7 +656,9 @@ _SHARED_SECTIONS: tuple[tuple[str, Callable[[dict[str, Any], _Coverage], list[st
     ("commands", _command_section),
     ("commands", lambda info, coverage: secret_type_errors(info, coverage.judged)),
     ("push", _whole_block("push", push_block_errors, lambda block: _push_reads(block))),
+    ("default_config", _shaped_section("default_config")),
     ("default_config", _line_setting_section),
+    ("bridge", _shaped_section("bridge")),
     ("discovery", _whole_block("discovery", discovery_refusals)),
     ("routing", _whole_block("routing", routing_block_authored_errors, lambda block: _routing_reads(block))),
     ("transport", _transport_section),
