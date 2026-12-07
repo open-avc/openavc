@@ -64,7 +64,9 @@ class ProjectDiff:
         after. Two reasons a section lands here: its reconcile deletes state
         keys (``var.*``, ``device.*``, ``plugin.*``) that a state_change
         trigger could otherwise fire on mid-cleanup, or it carries the
-        trigger definitions themselves (macros)."""
+        trigger definitions themselves (macros). A UI change pauses them
+        only when it removes a control that holds ``ui.*`` keys, which the
+        sections cannot say (``project_reconcile.pauses_triggers``)."""
         return (
             self.variables
             or self.devices

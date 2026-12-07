@@ -5,6 +5,9 @@ Pins the scoped-reconcile contract of Engine.apply_project:
 - a UI-only edit cancels no running macros, stops no triggers, never
   re-fires startup triggers, and never rescans the driver library or
   touches devices — but still broadcasts the new UI definition
+- a control the edit removes (deleted or renamed) takes its ui. keys with
+  it, with the triggers paused while they go when it held any; a key whose
+  id never named a control stays
 - a macro or device-group edit broadcasts it too: a control's action_devices
   are worked out through them
 - macro edits cancel running macros and rebuild triggers WITHOUT re-firing
@@ -46,8 +49,8 @@ STARTUP_MACRO = {
 
 
 def _project_dict(*, name="P", variables=None, macros=None, scripts=None,
-                  ui_elements=None, devices=None, connections=None):
-    return {
+                  ui_elements=None, devices=None, connections=None, masters=None):
+    project = {
         "openavc_version": "0.8.0",
         "project": {"id": "p", "name": name},
         "variables": variables or [],
@@ -75,6 +78,9 @@ def _project_dict(*, name="P", variables=None, macros=None, scripts=None,
         },
         "isc": {"enabled": False, "shared_state": [], "peers": [], "auth_key": ""},
     }
+    if masters is not None:
+        project["ui"]["master_elements"] = masters
+    return project
 
 
 def _make_engine(tmp_path, **kwargs) -> Engine:
@@ -365,6 +371,123 @@ async def test_variable_edit_seeds_and_sweeps_without_device_sync(tmp_path):
     assert eng.state.get("var.old_var") is None, "orphaned var key not swept"
     assert "sync_devices" not in counters, "variable edit synced devices"
 
+    await eng.triggers.stop()
+
+
+# ── A control removed: its ui. keys go with it ──
+
+
+def _button(element_id: str) -> dict:
+    return {"id": element_id, "type": "button", "grid_area": {"col": 1, "row": 1}}
+
+
+def _label_master(element_id: str) -> dict:
+    return {"id": element_id, "type": "label", "text": "Room",
+            "placements": {"landscape": {"x": 0, "y": 0, "w": 10, "h": 5}}}
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_controls_ui_keys_go_and_the_rest_stay(tmp_path):
+    """The keys of a control the edit deletes go, every property of it; a
+    control still in the project keeps its, and a key whose id never named a
+    control (an outside client's own) is kept."""
+    eng = _make_engine(tmp_path, ui_elements=[_button("power_btn"), _button("status_btn")])
+    eng.state.set("ui.power_btn.visible", False, source="test")
+    eng.state.set("ui.power_btn.label", "Off", source="test")
+    eng.state.set("ui.status_btn.label", "Ready", source="test")
+    eng.state.set("ui.flow_status.text", "kept", source="test")
+
+    await eng.apply_project(ProjectConfig(**_project_dict(ui_elements=[_button("status_btn")])))
+
+    assert eng.state.get_namespace("ui.power_btn.") == {}
+    assert eng.state.get("ui.status_btn.label") == "Ready"
+    assert eng.state.get("ui.flow_status.text") == "kept"
+    await eng.triggers.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_renamed_controls_ui_keys_go(tmp_path):
+    eng = _make_engine(tmp_path, ui_elements=[_button("btn1")])
+    eng.state.set("ui.btn1.visible", False, source="test")
+
+    await eng.apply_project(ProjectConfig(**_project_dict(ui_elements=[_button("power_btn")])))
+
+    assert eng.state.get_namespace("ui.btn1.") == {}
+    assert eng.state.get_namespace("ui.power_btn.") == {}
+    await eng.triggers.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_masters_ui_keys_go(tmp_path):
+    eng = _make_engine(tmp_path, masters=[_label_master("room_name")])
+    eng.state.set("ui.room_name.label", "Board Room", source="test")
+
+    await eng.apply_project(ProjectConfig(**_project_dict(masters=[])))
+
+    assert eng.state.get("ui.room_name.label") is None
+    await eng.triggers.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_trigger_on_a_deleted_controls_key_does_not_fire(tmp_path):
+    """Deleting the control is not a change of its value: a trigger watching
+    one of its keys stays quiet while the key goes."""
+    watcher = {
+        "id": "m_watch", "name": "Watch",
+        "steps": [{"action": "delay", "duration": 0.01}],
+        "triggers": [{"id": "trg_watch", "type": "state_change",
+                      "state_key": "ui.power_btn.label", "state_operator": "any"}],
+    }
+    eng = _make_engine(tmp_path, macros=[watcher], ui_elements=[_button("power_btn")])
+    fire_count = await _prime_triggers(eng)
+    eng.state.set("ui.power_btn.label", "Off", source="test")
+    await wait_for_condition(lambda: fire_count["n"] == 1,
+                             message="the trigger did not fire on a write")
+
+    await eng.apply_project(ProjectConfig(**_project_dict(macros=[watcher])))
+    await asyncio.sleep(0.1)
+
+    assert eng.state.get("ui.power_btn.label") is None
+    assert fire_count["n"] == 1, "deleting the control fired the trigger on its key"
+    await eng.triggers.stop()
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_control_with_no_keys_leaves_the_triggers_running(tmp_path):
+    """A delete in the UI Builder is a UI save like a drag: unless the control
+    leaves keys behind, the triggers are not paused and rebuilt for it."""
+    eng = _make_engine(tmp_path, macros=[STARTUP_MACRO], ui_elements=[_button("power_btn")])
+    await _prime_triggers(eng)
+    counters: dict = {}
+    real_stop = eng.triggers.stop
+    eng.triggers.pause = _spy(counters, "triggers_pause")
+
+    await eng.apply_project(ProjectConfig(**_project_dict(macros=[STARTUP_MACRO])))
+
+    assert counters == {}
+    await real_stop()
+
+
+@pytest.mark.asyncio
+async def test_a_whole_project_coming_in_ends_the_keys_of_controls_it_lacks(tmp_path):
+    """A project that replaces the running one keeps the keys of the controls
+    it still has (a reload of the same file keeps every one) and ends the rest."""
+    from openavc.core.project_diff import ProjectOrigin
+
+    eng = _make_engine(tmp_path, ui_elements=[_button("power_btn"), _button("status_btn")])
+    eng.state.set("ui.power_btn.visible", False, source="test")
+    eng.state.set("ui.status_btn.label", "Ready", source="test")
+
+    await eng.reload_project()
+    assert eng.state.get("ui.power_btn.visible") is False
+    assert eng.state.get("ui.status_btn.label") == "Ready"
+
+    await eng.apply_project(
+        ProjectConfig(**_project_dict(ui_elements=[_button("status_btn")])),
+        origin=ProjectOrigin.LOAD,
+    )
+    assert eng.state.get("ui.power_btn.visible") is None
+    assert eng.state.get("ui.status_btn.label") == "Ready"
     await eng.triggers.stop()
 
 

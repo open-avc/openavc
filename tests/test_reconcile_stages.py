@@ -5,7 +5,7 @@ system where it was before the change: every stage it entered is undone,
 last first, the one that raised included. The parametrized test fails the
 apply right after each stage in turn, for an edit and for a whole new
 project, and compares what the system runs (variables and their saved
-values, devices, plugins, macros, groups, triggers, scripts, the mesh
+values, the ui. keys of the controls the change removes, devices, plugins, macros, groups, triggers, scripts, the mesh
 settings, the advertised name, the project file) with what it ran before. A
 stage added without an undo that puts back what it changed fails here. The
 file is written only once every stage has run, so a change whose write fails
@@ -160,15 +160,20 @@ def _before() -> dict:
         "scripts": [{"id": "s_kept", "file": "kept.py"},
                     {"id": "s_old", "file": "old.py"}],
         "plugins": {"acme_plugin": {"enabled": True, "config": {"level": 1}}},
-        "ui": {"settings": {}, "pages": []},
+        "ui": {"settings": {}, "pages": [{
+            "id": "main", "name": "Main",
+            "elements": [{"id": "power_btn", "type": "button"},
+                         {"id": "status_btn", "type": "button"}],
+        }]},
         "isc": {"enabled": True, "shared_state": ["var.a*"], "peers": [], "auth_key": ""},
     }
 
 
 def _after() -> dict:
     """A change to every section: a variable deleted and one added, a
-    trigger deleted and one added, macros, groups, devices, connections,
-    plugins, scripts, the mesh and the name."""
+    trigger deleted and one added, a control deleted and one renamed,
+    macros, groups, devices, connections, plugins, scripts, the mesh and the
+    name."""
     project = _before()
     project["project"]["name"] = "New"
     project["variables"] = [
@@ -192,6 +197,7 @@ def _after() -> dict:
     project["plugins"] = {"acme_plugin": {"enabled": True, "config": {"level": 2}},
                           "other_plugin": {"enabled": True, "config": {}}}
     project["isc"]["shared_state"] = ["var.b*"]
+    project["ui"]["pages"][0]["elements"] = [{"id": "ready_btn", "type": "button"}]
     return project
 
 
@@ -216,6 +222,9 @@ async def _running_engine(tmp_path) -> Engine:
     eng._load_project_drivers = lambda: None
 
     eng._start_variables()
+    # What a script and a panel left on the two controls the change takes away.
+    eng.state.set("ui.power_btn.visible", False, source="test")
+    eng.state.set("ui.status_btn.label", "Ready", source="test")
     await eng._sync_devices(defer_connect=True)
     await eng._sync_plugins()
     eng._load_macro_definitions(macros=True, groups=True)
@@ -234,6 +243,7 @@ def _what_runs(eng) -> dict:
     triggers = eng.triggers
     return {
         "variables": eng.state.get_namespace("var."),
+        "ui keys": eng.state.get_namespace("ui."),
         "persisted keys": eng.persister.persistent_keys,
         "state.json": json.loads((eng.project_path.parent / "state.json").read_text()),
         "devices": copy.deepcopy(eng.devices.running),
@@ -272,7 +282,8 @@ def _fail_right_after(eng, stage_name: str) -> None:
 def _stage_cases():
     for stage in RECONCILE_STAGES:
         for origin in ProjectOrigin:
-            run = ReconcileRun(ProjectDiff.all_dirty(), origin)
+            # A control leaving with keys, as the change below takes two.
+            run = ReconcileRun(ProjectDiff.all_dirty(), origin, controls_leaving=frozenset({"power_btn"}))
             if stage.needed(run):
                 yield pytest.param(stage.name, origin, id=f"{stage.name}-{origin.value}")
 

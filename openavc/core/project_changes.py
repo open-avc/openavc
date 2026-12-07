@@ -97,7 +97,12 @@ from openavc.core.project_loader import (
     refresh_crash_copy,
     save_project_async,
 )
-from openavc.core.project_reconcile import FailedPart, ReconcileRun, plugins_turned_on
+from openavc.core.project_reconcile import (
+    FailedPart,
+    ReconcileRun,
+    controls_leaving,
+    plugins_turned_on,
+)
 from openavc.core.project_replace import ProjectReplaceMixin
 from openavc.core.project_revision import (  # noqa: F401 -- ProjectRevisionConflictError is imported from here
     ProjectRevisionConflictError,
@@ -650,7 +655,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         )
         # Fresh for this apply: a swap that fails before the reconcile has
         # entered no stage, so the rollback undoes none.
-        run = ReconcileRun(diff, origin, plugins_on_before=plugins_turned_on(self.project))
+        run = ReconcileRun(
+            diff, origin, plugins_on_before=plugins_turned_on(self.project),
+            controls_leaving=controls_leaving(self.state, self.project, taken.project),
+        )
         try:
             # Swapping self.project IS the UI reload: UI dispatch looks
             # elements up at event time, so a UI-only change needs nothing

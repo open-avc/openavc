@@ -4,13 +4,24 @@ fails; the device and plugin syncs the stages use; and the bring-up worker
 that puts the devices a sync registered on the wire.
 
 ``RECONCILE_STAGES`` is the reconcile, in order, and the order is the
-contract: triggers stop before any stage deletes state keys, variables and
-devices come before the scripts that subscribe to their keys at import, and
-macros load before the triggers rebuild. ``core/engine_lifecycle.py``'s start
+contract: triggers stop before any stage deletes state keys (``var.*``, a
+removed control's ``ui.*``, ``device.*``, ``plugin.*``; ``pauses_triggers``),
+variables and devices come before the scripts that subscribe to their keys at
+import, and macros load before the triggers rebuild. ``core/engine_lifecycle.py``'s start
 runs the same steps in the same order, so a change to one is checked against
 the other. A stage runs when the change touches what it follows, and is
 entered in the change's ``ReconcileRun`` before it runs, so a stage that
-raises half-way is undone too. ``_rollback_reconcile`` runs the undo of every
+raises half-way is undone too.
+
+THE end of a ``ui.<element id>.<property>`` key is here: a control the
+change removes (deleted, or renamed, so its old id is gone) takes every key
+under its id with it, the overrides a script, a macro or the AI wrote and
+the value its own panel input left alike. The controls are read before the
+swap and after it through ``ui/overrides.project_controls``, masters and
+sub-pages included, and only a control that held keys pauses the triggers,
+so a UI save that removes none does not rebuild them. A ``ui.`` key whose id
+never named a control (an outside client's own) stays: a change ends only
+the keys of a control it took away. ``_rollback_reconcile`` runs the undo of every
 stage the run entered, last first, once ``core/project_changes.py`` has put
 the previous project back; an undo that fails is logged and the rest still
 run. A stage is added with both directions: tests/test_reconcile_stages.py
@@ -60,6 +71,7 @@ from openavc.core.device_sync import (
 )
 from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
+from openavc.ui.overrides import OVERRIDE_PREFIX, project_controls
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -117,6 +129,33 @@ class ReconcileRun:
     # The plugins the project turned on before the change
     # (``plugins_turned_on``): one of them it turns off was switched off.
     plugins_on_before: frozenset[str] = frozenset()
+    # The controls the change takes away whose ui. keys the state held then
+    # (``controls_leaving``), and each key the control keys stage ended with
+    # the value it had, for its undo.
+    controls_leaving: frozenset[str] = frozenset()
+    control_keys_before: dict[str, Any] = field(default_factory=dict)
+
+
+def controls_leaving(state, before, after) -> frozenset[str]:
+    """The ids of the controls ``before`` has and ``after`` does not, a
+    control deleted or renamed, that hold a ``ui.<id>.`` key in ``state``:
+    the controls whose keys the change ends. None for no project before."""
+    if before is None:
+        return frozenset()
+    gone = project_controls(before).keys() - project_controls(after).keys()
+    return frozenset(
+        element_id for element_id in gone
+        if state.get_namespace(f"{OVERRIDE_PREFIX}{element_id}.")
+    )
+
+
+def pauses_triggers(run: ReconcileRun) -> bool:
+    """Whether the change pauses the triggers before its stages and rebuilds
+    them after: a section whose stage deletes state keys or holds the
+    trigger definitions (``ProjectDiff.requires_trigger_rebuild``), or a
+    control leaving with keys, so a trigger watching one does not fire as
+    the key goes."""
+    return run.diff.requires_trigger_rebuild or bool(run.controls_leaving)
 
 
 def plugins_turned_on(project) -> frozenset[str]:
@@ -143,19 +182,21 @@ class Stage(NamedTuple):
 RECONCILE_STAGES: tuple[Stage, ...] = (
     Stage("driver library", lambda run: run.origin is ProjectOrigin.LOAD,
           "_rescan_driver_library", "_keep_found_drivers"),
-    Stage("trigger pause", lambda run: run.diff.requires_trigger_rebuild,
+    Stage("trigger pause", pauses_triggers,
           "_pause_triggers", "_restart_previous_triggers"),
     Stage("macro cancel", lambda run: run.diff.macros or run.diff.device_groups,
           "_cancel_running_macros", "_leave_macros_cancelled"),
     Stage("variables", lambda run: run.diff.variables,
           "_follow_variables", "_restore_variables"),
+    Stage("control keys", lambda run: bool(run.controls_leaving),
+          "_end_leaving_control_keys", "_restore_control_keys"),
     Stage("devices", lambda run: run.diff.devices_to_sync,
           "_reconcile_devices", "_resync_devices", "_devices_not_running"),
     Stage("plugins", lambda run: run.diff.plugins,
           "_follow_plugins", "_resync_plugins", "_plugins_not_running"),
     Stage("macro definitions", lambda run: run.diff.macros or run.diff.device_groups,
           "_follow_definitions", "_follow_definitions"),
-    Stage("trigger restart", lambda run: run.diff.requires_trigger_rebuild,
+    Stage("trigger restart", pauses_triggers,
           "_start_changed_triggers", "_stop_triggers"),
     Stage("variable bindings", lambda run: run.diff.variables,
           "_follow_bindings", "_restore_bindings"),
@@ -218,8 +259,8 @@ class ProjectReconcileMixin:
         previous project can use it as well."""
 
     async def _pause_triggers(self, run: ReconcileRun) -> None:
-        # Before any stage that deletes state keys (var.*, device.*,
-        # plugin.*), so a state_change trigger cannot fire on a key that is
+        # Before any stage that deletes state keys (var.*, a removed
+        # control's ui.*, device.*, plugin.*), so a state_change trigger cannot fire on a key that is
         # mid-cleanup. Macro changes land here too: the trigger definitions
         # live in the macros. What each trigger has kept is taken first: the
         # rebuild drops a deleted trigger's cooldown and last run, and the
@@ -284,6 +325,26 @@ class ProjectReconcileMixin:
                 self.state.set(f"var.{var_id}", value, source="system")
         if self.persister and persisted is not None:
             self.persister.restore_keys(persisted)
+
+    async def _end_leaving_control_keys(self, run: ReconcileRun) -> None:
+        """Every ``ui.<id>.`` key of each control the change takes away,
+        deleted, each kept with its value for the undo first."""
+        for element_id in sorted(run.controls_leaving):
+            prefix = f"{OVERRIDE_PREFIX}{element_id}."
+            for prop, value in self.state.get_namespace(prefix).items():
+                run.control_keys_before[f"{prefix}{prop}"] = value
+        for key in run.control_keys_before:
+            self.state.delete(key)
+        if run.control_keys_before:
+            log.info(
+                f"Cleared {len(run.control_keys_before)} ui. key(s) of "
+                f"{len(run.controls_leaving)} removed control(s)"
+            )
+
+    async def _restore_control_keys(self, run: ReconcileRun) -> None:
+        """Each key the stage ended, back on the value it had."""
+        for key, value in run.control_keys_before.items():
+            self.state.set(key, value, source="system")
 
     async def _reconcile_devices(self, run: ReconcileRun) -> None:
         # Always the whole sync, never a per-device diff: a bridge edit
