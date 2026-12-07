@@ -26,7 +26,7 @@ Standard library only (``tests/test_compiled_protocol_purity.py``).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 
@@ -172,7 +172,9 @@ def _capture_for(param_type: Any, spec: str) -> str:
     return _BASE_CAPTURES[base] if base else digits
 
 
-def send_regex(template: str, params: dict[str, Any]) -> str:
+def send_regex(
+    template: str, params: dict[str, Any], text_ids: Collection[str] = ()
+) -> str:
     """Invert a command send template into the regex source that matches
     the wire form ``safe_substitute`` produces on the send path.
 
@@ -180,7 +182,10 @@ def send_regex(template: str, params: dict[str, Any]) -> str:
     to recognize an incoming command line. Placeholders for declared params
     ({name} and {name:spec} alike) become typed capture groups — one group
     per occurrence, in template order; everything else matches literally.
-    Trailing terminators are dropped (``_without_terminators``).
+    ``text_ids`` names the ``child_id`` params whose child type takes text
+    ids, which the caller reads (``child_ids.text_id_params``): their
+    capture is a text id's characters, not digits. Trailing terminators are
+    dropped (``_without_terminators``).
     """
     result = _without_terminators(template)
     # Escape the literal text BEFORE the capture groups go in, so a literal
@@ -194,7 +199,7 @@ def send_regex(template: str, params: dict[str, Any]) -> str:
         out.append(_escape_literal(result[pos:m.start()]))
         name = m.group(1)
         if name in params:
-            out.append(_param_capture(params[name], m.group(2) or ""))
+            out.append(_param_capture(params[name], m.group(2) or "", name in text_ids))
         else:
             out.append(_escape_literal(m.group(0)))
         pos = m.end()
@@ -202,15 +207,16 @@ def send_regex(template: str, params: dict[str, Any]) -> str:
     return "".join(out)
 
 
-def _param_capture(pdef: Any, spec: str) -> str:
+def _param_capture(pdef: Any, spec: str, text_id: bool) -> str:
     """The capture one declared param's placeholder inverts to: its type's
-    (``_capture_for``), widened by the words of its ``map:``. The runtime
-    sends the device's word for a value the map names
-    (``compiled_protocol.map_word``) and a value it does not name as itself,
-    so the capture takes either."""
+    (``_capture_for``; a child id of a text-id type, ``_TEXT_ID``), widened
+    by the words of its ``map:``. The runtime sends the device's word for a
+    value the map names (``compiled_protocol.map_word``) and a value it does
+    not name as itself, so the capture takes either."""
     if not isinstance(pdef, dict):
         return _capture_for("string", spec)
-    own = _capture_for(pdef.get("type", "string"), spec)
+    ptype = pdef.get("type", "string")
+    own = _TEXT_ID if text_id and ptype == "child_id" else _capture_for(ptype, spec)
     words = _map_words(pdef.get("map"))
     if not words or own == _ANYTHING:
         return own
@@ -219,6 +225,10 @@ def _param_capture(pdef: Any, spec: str) -> str:
 
 #: The capture of a param that goes on the wire as anything at all.
 _ANYTHING = r"(.+)"
+
+#: The capture of a child id whose type takes text ids: the characters a text
+#: id is made of (``child_entities``' rule, ``[A-Za-z0-9_-]``).
+_TEXT_ID = r"([A-Za-z0-9_-]+)"
 
 
 def _map_words(value_map: Any) -> list[str]:

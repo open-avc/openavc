@@ -28,6 +28,7 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from openavc.drivers.child_ids import text_id_params
 from openavc.drivers.command_form import command_form
 from openavc.drivers.driver_model import runs_as_command
 from openavc.drivers.send_framing import framed_send
@@ -45,14 +46,19 @@ from openavc.simulator.send_templates import is_passthrough_send, send_regex
 from openavc.simulator.validation_result import ValidationResult
 
 
-def auto_handler_pattern(template: str, params: dict) -> re.Pattern | None:
-    """The regex the auto-gen simulator builds for a command's send.
+def auto_handler_pattern(
+    template: str, params: dict, child_types: Any = None
+) -> re.Pattern | None:
+    """The regex the auto-gen simulator builds for a command's send, a child
+    id of a text-id type among ``child_types`` captured as one.
 
     Delegates to the shared inversion so this check stays byte-for-byte in
     step with the handler patterns yaml_auto actually builds.
     """
     try:
-        return re.compile(f"^{send_regex(template, params)}$")
+        return re.compile(
+            f"^{send_regex(template, params, text_id_params(params, child_types))}$"
+        )
     except re.error:
         return None
 
@@ -61,11 +67,12 @@ class SimulatorAnswers:
     """Who in the simulator answers a line, as the validator models it: its
     hand-written handlers in list order, then the ones it builds from the
     driver's commands, each with ``config`` filled into its send as the
-    simulator fills it."""
+    simulator fills it, and its child ids read by the driver's child types."""
 
-    def __init__(self, sim_handlers: list, commands: dict, config: dict):
+    def __init__(self, sim_handlers: list, driver_def: dict, config: dict):
         self._handlers = _compile_handler_patterns(sim_handlers)
-        self._commands = commands
+        self._commands = driver_def.get("commands", {})
+        self._child_types = driver_def.get("child_entity_types")
         self._config = config
 
     def hand_written(self, line: str) -> dict | None:
@@ -80,7 +87,7 @@ class SimulatorAnswers:
         its send with the config filled in (``driver_sends.with_config``),
         read backwards."""
         filled = with_config(send_template, self._config, params)
-        auto_pattern = auto_handler_pattern(filled, params)
+        auto_pattern = auto_handler_pattern(filled, params, self._child_types)
         return bool(auto_pattern and auto_pattern.match(sample))
 
     def built_from_any_command(self, query_text: Any, sample: str) -> bool:
@@ -123,7 +130,7 @@ def check_command_coverage(
 ) -> None:
     """Check every command has a matching handler in the simulator."""
     config = effective_config(driver_def)
-    answers = SimulatorAnswers(sim_handlers, commands, config)
+    answers = SimulatorAnswers(sim_handlers, driver_def, config)
 
     for cmd_name, cmd_def in commands.items():
         send_template = _framed_send(cmd_def, driver_def, config)
@@ -177,7 +184,7 @@ def check_poll_coverage(
     (``driver_sends.polled_queries``) has a matching simulator handler."""
     commands = driver_def.get("commands", {})
     config = effective_config(driver_def)
-    answers = SimulatorAnswers(sim_handlers, commands, config)
+    answers = SimulatorAnswers(sim_handlers, driver_def, config)
     transport = declared_transport(driver_def)
 
     for label, query in _each_query(polled_queries(driver_def, queries)):
@@ -236,7 +243,7 @@ def query_answering_handlers(sim_handlers: list, driver_def: dict) -> set[int]:
     ones the response check reads replies from."""
     commands = driver_def.get("commands", {})
     config = effective_config(driver_def)
-    answers = SimulatorAnswers(sim_handlers, commands, config)
+    answers = SimulatorAnswers(sim_handlers, driver_def, config)
     transport = declared_transport(driver_def)
 
     answering: set[int] = set()

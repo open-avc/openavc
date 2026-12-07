@@ -53,6 +53,7 @@ from typing import Any, NamedTuple
 import yaml
 
 from openavc.drivers.capture_ref import capture_group, names_a_capture
+from openavc.drivers.child_ids import text_id_params
 from openavc.drivers.command_form import command_form
 from openavc.drivers.declared_names import child_writable_props
 from openavc.drivers.http_commands import request_target
@@ -1064,7 +1065,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         for cmd_name, cmd_def in self._commands_to_build():
             authored = cmd_name in self._authored_commands
             template = _framed_send(cmd_def, self._driver_def, config, authored=authored)
-            wire = self._command_wire(cmd_name, template, cmd_def, config)
+            wire = self._command_wire(cmd_name, template, cmd_def, config, self._child_types())
             if wire is None:
                 continue
             send_template, params, pattern = wire
@@ -1093,7 +1094,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
 
     @staticmethod
     def _command_wire(
-        cmd_name: str, send_template: Any, cmd_def: dict, config: dict
+        cmd_name: str, send_template: Any, cmd_def: dict, config: dict, child_types: dict
     ) -> tuple[str, Any, re.Pattern] | None:
         """A command's send template as the wire carries it, its params, and
         the pattern that matches it; None for a command this chain cannot
@@ -1101,7 +1102,8 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         put on the wire, a raw passthrough, a pattern that will not compile).
         The device's config is filled in as the driver fills it
         (``driver_sends.with_config``: a placeholder a parameter is named
-        for stays the parameter's)."""
+        for stays the parameter's); a child id of a text-id type is captured
+        as one (``child_ids.text_id_params``)."""
         if not send_template or not isinstance(send_template, str):
             return None
         params = cmd_def.get("params", {})
@@ -1116,7 +1118,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
 
         # Convert send template to regex — the shared inversion of the
         # same placeholder shapes the runtime substitutes on send.
-        pattern_str = send_regex(send_template, params)
+        pattern_str = send_regex(send_template, params, text_id_params(params, child_types))
         body = ""
         if command_form(cmd_def) == "http":
             body, params = ANY_BODY, _params_in_line(send_template, params)

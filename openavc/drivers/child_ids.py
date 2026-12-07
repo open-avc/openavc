@@ -53,6 +53,22 @@ def child_id_kind(type_def: dict[str, Any] | None) -> str:
     return kind if isinstance(kind, str) else DEFAULT_CHILD_ID_KIND
 
 
+def text_id_params(params: Any, child_types: Any) -> frozenset[str]:
+    """The ``child_id`` params of a command whose child type takes text ids
+    (``id_format: {type: string}``): the ones a reader of the command's
+    send (the simulator's inversion, ``send_templates.send_regex``) must
+    take as a text id rather than digits. A param naming a type the driver
+    does not declare is none of them."""
+    if not isinstance(params, dict) or not isinstance(child_types, dict):
+        return frozenset()
+    return frozenset(
+        name for name, pdef in params.items()
+        if isinstance(pdef, dict) and pdef.get("type") == "child_id"
+        and isinstance(child_types.get(pdef.get("child_type")), dict)
+        and child_id_kind(child_types[pdef["child_type"]]) != DEFAULT_CHILD_ID_KIND
+    )
+
+
 def coerce_child_local_id(
     type_def: dict[str, Any] | None, raw: Any,
 ) -> int | str | None:

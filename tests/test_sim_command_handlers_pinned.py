@@ -530,3 +530,34 @@ def test_a_typed_param_sent_as_a_mapped_word_is_matched_and_read_back():
     sim.handle_command(b"IN DP")
     assert sim._state["input"] == 2
 
+
+# ── a child type with text ids ──
+
+
+def test_a_command_addressed_to_a_text_id_child_is_answered():
+    sim = _sim({"route": {
+        "send": "R{output}={input}",
+        "params": {"output": {"type": "child_id", "child_type": "output"},
+                   "input": {"type": "integer"}},
+        "sets": {"input": "{input}"},
+    }}, child_entity_types={"output": {
+        "id_format": {"type": "string"}, "instances": {"ids": ["B2", "dante_1"]},
+        "state_variables": {"input": {"type": "integer"}}}})
+    assert _views(sim)[0]["pattern"] == r"^R([A-Za-z0-9_-]+)=(-?\d+)$"
+    sim.handle_command(b"RB2=5")
+    sim.handle_command(b"Rdante_1=6")
+    assert (sim._state["output.B2.input"], sim._state["output.dante_1.input"]) == (5, 6)
+
+
+def test_the_validator_reads_a_text_id_child_as_the_simulator_does():
+    from openavc.simulator.send_coverage import auto_handler_pattern
+
+    params = {"output": {"type": "child_id", "child_type": "output"},
+              "input": {"type": "integer"}}
+    types = {"output": {"id_format": {"type": "string"}, "instances": {"ids": ["B2"]},
+                        "state_variables": {"input": {"type": "integer"}}}}
+    sim = _sim({"route": {"send": "R{output}={input}", "params": params,
+                          "sets": {"input": "{input}"}}}, child_entity_types=types)
+    assert auto_handler_pattern("R{output}={input}", params, types).pattern == _views(sim)[0]["pattern"]
+    # an integer-id type, or none declared, keeps the digits
+    assert auto_handler_pattern("R{output}={input}", params).pattern == r"^R(\d+)=(-?\d+)$"
