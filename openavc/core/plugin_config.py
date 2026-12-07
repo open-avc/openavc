@@ -9,9 +9,12 @@ inside it are saved nested under the group's key (``connection.host`` is
 needs: its type, its default, whether it is required, whether it holds a login
 (``drivers/spec.is_secret_setting``). The readers that take a schema ask it:
 the type check and the required check below, the defaults an enable writes and
-the setup fields (``core/project_loader.py``), and where the logins sit
-(``core/plugin_secrets.py``). ``FIELD_TYPES`` is the one list of the types a
-field may declare, and what a saved value of each must be.
+the setup fields (``core/project_loader.py``), where the logins sit
+(``core/plugin_secrets.py``), and the AI's plugin tools
+(``cloud/tools/plugin_tools.py``: the settings ``get_plugin_config`` lists as
+required, and a refused login's name, found by ``field_named``).
+``FIELD_TYPES`` is the one list of the types a field may declare, and what a
+saved value of each must be.
 
 The REST endpoint (openavc/api/plugins.py) and the cloud AI tool
 (openavc/cloud/tools/plugin_tools.py) both persist plugin config; they must
@@ -149,6 +152,13 @@ def schema_fields(schema: Any, _prefix: tuple[str, ...] = ()) -> Iterator[Schema
             yield from schema_fields(definition.get("fields"), field.path)
 
 
+def field_named(schema: Any, name: str) -> SchemaField | None:
+    """The field ``schema`` declares at ``name``, its path through groups
+    written dotted (``connection.host``), or None where it declares none: a
+    field that is not a group holds no fields, whatever it carries."""
+    return next((field for field in schema_fields(schema) if field.name == name), None)
+
+
 def _holder(config: Any, field: SchemaField) -> dict | None:
     """The dict in ``config`` that holds ``field``'s value: the config for a
     top-level field, its group's dict for one inside a group, an empty one
@@ -280,7 +290,7 @@ def config_references(plugin_id: str, config: Any) -> list[ConfigReference]:
     """
     if not isinstance(config, dict) or _plugin_class(plugin_id) is None:
         return []
-    refs = _typed_references(_schema_for_plugin(plugin_id), config)
+    refs = _typed_references(schema_for_plugin(plugin_id), config)
     answer = _hook_answer(plugin_id, REFERENCES_HOOK, config)
     return refs + [ref for ref in map(_hook_reference, answer) if ref is not None]
 
@@ -399,7 +409,9 @@ def _hook_answer(plugin_id: str, name: str, config: dict) -> list | tuple:
     return answer
 
 
-def _schema_for_plugin(plugin_id: str) -> dict | None:
+def schema_for_plugin(plugin_id: str) -> dict | None:
+    """The installed plugin's ``CONFIG_SCHEMA``, as written; None when it is
+    not installed or declares no schema that is a dict."""
     plugin_class = _plugin_class(plugin_id)
     if plugin_class is None:
         return None
@@ -416,7 +428,7 @@ def validate_config_for_plugin(plugin_id: str, config: dict) -> str | None:
     schema) validates clean — config for missing plugins is stored as-is so
     it survives until the plugin is installed.
     """
-    schema = _schema_for_plugin(plugin_id)
+    schema = schema_for_plugin(plugin_id)
     if schema is None:
         return None
     return validate_plugin_config(config, schema)
@@ -427,7 +439,7 @@ def missing_required_for_plugin(plugin_id: str, config: dict) -> list[str]:
 
     Empty for a plugin that isn't installed or declares no schema.
     """
-    schema = _schema_for_plugin(plugin_id)
+    schema = schema_for_plugin(plugin_id)
     if schema is None:
         return []
     return missing_required_fields(config, schema)

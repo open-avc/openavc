@@ -49,19 +49,15 @@ def _typed_logins(plugin_id: str, incoming: Any, stored: Any) -> list[str]:
     its name."""
     from openavc.core import plugin_secrets
     from openavc.core.device_logins import SAVED_LOGIN
-    from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
+    from openavc.core.plugin_config import field_named, schema_for_plugin
     from openavc.drivers.param_labels import param_label
 
-    schema = getattr(_PLUGIN_CLASS_REGISTRY.get(plugin_id), "CONFIG_SCHEMA", None) or {}
+    schema = schema_for_plugin(plugin_id)
 
     def label(path: str) -> str:
-        node: Any = {"fields": schema}
-        for part in path.split("."):
-            fields = node.get("fields") if isinstance(node, dict) else None
-            node = fields.get(part) if isinstance(fields, dict) else None
-            if node is None:
-                return path
-        return param_label(path.rsplit(".", 1)[-1], node)
+        """The setting's label where the schema declares it, else its path."""
+        field = field_named(schema, path)
+        return param_label(field.path[-1], field.definition) if field else path
 
     names: list[str] = []
     declared = plugin_secrets.declared_for(plugin_id)
@@ -309,21 +305,17 @@ class PluginToolsMixin:
             return {"error": f"Plugin '{plugin_id}' not in project"}
 
         # Also get schema/setup fields if the plugin class is available
+        from openavc.core.plugin_config import schema_fields, schema_for_plugin
         from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
-        from openavc.core.project_loader import get_plugin_setup_fields
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
-        schema = {}
-        setup_fields = []
+        schema = schema_for_plugin(plugin_id) or {}
         result: dict[str, Any] = {
             "plugin_id": plugin_id,
             **_masked(entry.config),
         }
 
         if plugin_class:
-            schema = getattr(plugin_class, "CONFIG_SCHEMA", {}) or {}
-            setup_fields = get_plugin_setup_fields(schema)
-
             # A surface layout, and how that kind of surface is written: a
             # surface with buttons by its config's buttons array, a routing
             # matrix by its plugin's actions.
@@ -338,8 +330,9 @@ class PluginToolsMixin:
                 result["ai_guide"] = ai_guide
 
         result["schema"] = schema
-        # Keyed by the setting's name.
-        result["required_fields"] = list(setup_fields)
+        # Each by its dotted path through groups, as the save's
+        # missing_required names it.
+        result["required_fields"] = [f.name for f in schema_fields(schema) if f.required]
         return result
 
     async def _update_plugin_config(self, input: dict) -> Any:
