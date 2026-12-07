@@ -250,6 +250,14 @@ async def test_a_wrong_secret_is_still_refused(claimed):
 
 
 @pytest.mark.asyncio
+async def test_a_secret_that_is_not_ascii_is_refused_like_a_wrong_one(claimed):
+    cloud_session.open_session("t-live")
+    resp = await _get("/api/project", headers={TUNNEL_HEADER: "1", CLOUD_SESSION_HEADER: b"\xe9t\xe9"})
+    assert resp.status_code == 401
+    assert cloud_session.is_active("été") is False
+
+
+@pytest.mark.asyncio
 async def test_a_closed_session_is_refused(claimed):
     """Same request, same secret, after the grant ended."""
     secret = cloud_session.open_session("t-live")

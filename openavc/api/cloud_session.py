@@ -100,8 +100,10 @@ def is_active(secret: str) -> bool:
         live = list(_sessions.values())
     # compare_digest against every live secret rather than a dict lookup: the
     # set is one or two entries, and this keeps the check off the hash table's
-    # timing.
-    return any(secrets.compare_digest(secret, s) for s in live)
+    # timing. As UTF-8 bytes, because compare_digest raises on two str
+    # arguments that are not both ASCII, and a header can carry any byte.
+    supplied = secret.encode("utf-8", "surrogatepass")
+    return any(secrets.compare_digest(supplied, s.encode("utf-8")) for s in live)
 
 
 def active_count() -> int:
