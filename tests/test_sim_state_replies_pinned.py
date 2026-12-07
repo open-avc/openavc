@@ -208,22 +208,27 @@ def test_an_unknown_key_has_no_reply_and_a_script_reply_reads_state():
 
 
 def test_first_read_back_takes_the_first_line_its_rule_reads_exactly():
-    rule = (re.compile(r"V(\d+)"), 1)
-    lines = [("V1x", "2", rule), ("V2", "2", rule), ("V3", "3", rule)]
+    rule = re.compile(r"V(\d+)")
+    lines = [("V1x", {1: "2"}, rule), ("V2", {1: "2"}, rule), ("V3", {1: "3"}, rule)]
     assert _first_read_back(lines) == "V2"
 
 
 def test_first_read_back_with_no_reader_sends_nothing():
-    rule = (re.compile(r"V(\d+)"), 1)
-    assert _first_read_back([("A", "1", rule), ("B", "2", rule)]) is None
+    rule = re.compile(r"V(\d+)")
+    assert _first_read_back([("A", {1: "1"}, rule), ("B", {1: "2"}, rule)]) is None
     assert _first_read_back([]) is None
 
 
 def test_first_read_back_a_line_with_no_rule_is_never_sent():
-    rule = (re.compile(r"V(\d+)"), 1)
-    assert _first_read_back([("X", "1", None), ("V1", "1", rule)]) == "V1"
-    assert _first_read_back([("Q", "9", rule), ("X", "1", None), ("V1", "1", rule)]) == "V1"
-    assert _first_read_back([("Q", "9", rule), ("X", "1", None)]) is None
+    rule = re.compile(r"V(\d+)")
+    assert _first_read_back([("X", {1: "1"}, None), ("V1", {1: "1"}, rule)]) == "V1"
+    assert _first_read_back([("Q", {1: "9"}, rule), ("X", {1: "1"}, None), ("V1", {1: "1"}, rule)]) == "V1"
+    assert _first_read_back([("Q", {1: "9"}, rule), ("X", {1: "1"}, None)]) is None
+
+
+def test_first_read_back_holds_every_group_it_is_given():
+    rule = re.compile(r"V(\d+),(\d*)")
+    assert _first_read_back([("V1,", {1: "1", 2: "7"}, rule), ("V1,7", {1: "1", 2: "7"}, rule)]) == "V1,7"
 
 
 @pytest.mark.parametrize(
@@ -332,9 +337,102 @@ def test_a_child_template_and_a_static_value_share_one_table():
                         "state": {"input": "$2", "mute": {"value": False}}}]},
     ])
     assert sim._child_state_responses[("output", "input")].template == "Out{child_id} In{value} All"
-    # the static value's reply fills the other group with the shortest text
-    # its pattern takes
-    assert sim._child_state_responses[("output", "mute")].value_map == {"false": "Out{child_id} In0 All"}
+    # the static value's reply carries the input the line also reports, from
+    # the child's own state, never a stand-in the pattern happens to take
+    assert sim._child_state_responses[("output", "mute")].value_map == {"false": "Out{child_id} In{s2} All"}
+    sim.set_state("output.2.input", 7)
+    assert sim._format_state_reply("output.2.mute", False) == "Out2 In7 All"
+
+
+# ── a line that reports several values ──
+#
+# A rule can read several variables off one line. Whichever of them is
+# reported, the line carries the others from the device's current state, in
+# their own wire forms, each read back by the rule; when one of them holds no
+# value, that rule's line is not sent.
+
+
+def _channel(**overrides) -> YAMLAutoSimulator:
+    d = {
+        "child_entity_types": {"input": {
+            "label": "Input",
+            "id_format": {"type": "integer", "min": 1, "max": 3},
+            "instances": {"count": 3},
+            "state_variables": {
+                "gain": {"type": "integer"},
+                "level": {"type": "integer", "scale": 0.5},
+                "mute": {"type": "boolean"},
+                "source": {"type": "enum", "values": ["mic", "line"]},
+            },
+        }},
+        "responses": [{
+            "match": r"MD notice \S+ ([0-2]),(\d*),[^,]*,(\d*),([01]?),([AB])",
+            "child_set": [{"type": "input", "id": {"group": 1, "map": {"0": 1, "1": 2, "2": 3}},
+                           "state": {"gain": "$2", "level": "$3", "mute": "$4",
+                                     "source": {"group": 5, "map": {"A": "mic", "B": "line"}}}}],
+        }],
+    }
+    d.update(overrides)
+    return _sim(**d)
+
+
+def test_a_child_value_goes_out_with_the_others_its_line_reports():
+    sim = _channel()
+    for key, value in (("input.2.gain", 12), ("input.2.level", 200), ("input.2.mute", True),
+                       ("input.2.source", "line")):
+        sim.set_state(key, value)
+    # level in the device's numbers (scale 0.5), mute as the rule's digit,
+    # source as the rule's word
+    assert sim._format_state_reply("input.2.gain", 15) == "MD notice 0 1,15,,400,1,B"
+    assert sim._format_state_reply("input.2.mute", False) == "MD notice 0 1,12,,400,0,B"
+    assert sim._format_state_reply("input.2.source", "mic") == "MD notice 0 1,12,,400,1,A"
+
+
+def test_a_child_line_whose_other_value_is_unknown_is_not_sent():
+    sim = _channel()
+    sim.set_state("input.1.source", "aux")  # a word the rule's map does not write
+    assert sim._format_state_reply("input.1.gain", 3) is None
+    sim._state.pop("input.1.source")
+    assert sim._format_state_reply("input.1.gain", 3) is None
+
+
+def test_a_command_answered_with_a_child_line_carries_its_other_values():
+    sim = _channel(commands={"set_gain": {
+        "send": "SG {ch},{gain}",
+        "params": {"ch": {"type": "child_id", "child_type": "input"},
+                   "gain": {"type": "integer"}},
+        "sets": {"gain": "{gain}"},
+    }})
+    sim.set_state("input.3.level", 100)
+    sim.set_state("input.3.source", "mic")
+    assert sim.handle_command(b"SG 3,9") == b"MD notice 0 2,9,,200,0,A\r"
+
+
+def test_a_pushed_child_change_carries_its_other_values():
+    sim = _channel(simulator={"push_state": True})
+    sent = []
+    sim._control_link_open = lambda: True
+    sim._send_on_control_link = sent.append
+    sim.set_state("input.1.level", 50)
+    sim.set_state("input.1.mute", True)
+    assert sent == [b"MD notice 0 0,0,,100,0,A\r", b"MD notice 0 0,0,,100,1,A\r"]
+
+
+def test_a_flat_value_goes_out_with_the_others_its_line_reports():
+    sim = _sim(
+        state_variables={"volume": {"type": "integer"}, "mute": {"type": "boolean"},
+                         "input": {"type": "string"}},
+        responses=[{"match": r"STATUS (\d+),([01]),(HDMI|VGA)",
+                    "mappings": [{"group": 1, "state": "volume"}, {"group": 2, "state": "mute"},
+                                 {"group": 3, "state": "input",
+                                  "map": {"HDMI": "hdmi", "VGA": "vga"}}]}],
+    )
+    sim.set_state("mute", True)
+    sim.set_state("input", "vga")
+    assert sim._format_state_reply("volume", 40) == "STATUS 40,1,VGA"
+    assert sim._format_state_reply("input", "hdmi") == "STATUS 0,1,HDMI"
+    sim.set_state("input", "dvi")
+    assert sim._format_state_reply("volume", 40) is None
 
 
 # ── list replies ──

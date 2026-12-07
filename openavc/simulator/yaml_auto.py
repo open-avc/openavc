@@ -951,7 +951,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         """How the device reports a flat variable's current value; None when
         no response rule describes it or none reads that value back."""
         resp = self._state_responses.get(var)
-        return None if resp is None else resp.format(self._state.get(var))
+        return None if resp is None else resp.format(self._state.get(var), self._state.get)
 
     def _child_reply_text(self, ctype: str, child_id: str, var: str) -> str | None:
         """How the device reports one child's variable; None when no rule
@@ -959,7 +959,14 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         resp = self._child_state_responses.get((ctype, var))
         if resp is None:
             return None
-        return resp.format(child_id, self._state.get(f"{ctype}.{child_id}.{var}"))
+        return resp.format(
+            child_id, self._state.get(f"{ctype}.{child_id}.{var}"), self._child_reader(ctype, child_id)
+        )
+
+    def _child_reader(self, ctype: str, child_id: str) -> Callable[[str], Any]:
+        """One child's variables, read by name: what a line reporting one of
+        them carries of the others (``state_replies.Sibling``)."""
+        return lambda prop: self._state.get(f"{ctype}.{child_id}.{prop}")
 
     def _fire_state_machine_triggers(self, trigger_name: str) -> bool:
         """Drive every state machine with a command-name trigger.
@@ -1536,12 +1543,12 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         StateResponse, dotted child keys through the (type, prop) child
         table. None when nothing derivable represents the value."""
         if key in self._state_responses:
-            return self._state_responses[key].format(value)
+            return self._state_responses[key].format(value, self._state.get)
         parts = key.split(".")
         if len(parts) == 3:
             resp = self._child_state_responses.get((parts[0], parts[2]))
             if resp is not None and parts[1] in self._child_roster.get(parts[0], []):
-                return resp.format(parts[1], value)
+                return resp.format(parts[1], value, self._child_reader(parts[0], parts[1]))
         return None
 
     # ── Helpers ──

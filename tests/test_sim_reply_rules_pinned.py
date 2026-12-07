@@ -100,9 +100,11 @@ def test_a_capture_reference_picks_its_group_and_a_bad_one_gives_nothing():
         {"match": "Z(\\d+)", "set": {"zed": "$zz", "zero": "$0"}},
         {"match": "LIT", "set": {"vol": "5"}},
     ])
+    # each template carries the rule's other variable in a slot of its own,
+    # filled from state when it is sent
     assert _flat(sim) == {
-        "vol": ("V{value} M0", [], {"5": "LIT"}),
-        "mode": ("V0 M{value}", [], {}),
+        "vol": ("V{value} M{s2}", [], {"5": "LIT"}),
+        "mode": ("V{s1} M{value}", [], {}),
         "zero": (None, [], {}),
     }
 
@@ -134,14 +136,17 @@ def test_a_child_capture_a_mapped_capture_and_a_static_value():
             "audio": {"value": 7},
         }},
     ]}], child_entity_types=_OUTPUT)
+    # every reply carries the entry's other captured properties in slots of
+    # their own; a fixed value (audio) is read from no capture, so no line
+    # carries it
     assert _child(sim) == {
-        ("output", "input"): ("Out{child_id} In{value} M0 L0", [], {}, None),
+        ("output", "input"): ("Out{child_id} In{value} M{s3} L{s4}", [], {}, None),
         ("output", "mute"): (None, [], {
-            "true": "Out{child_id} In0 M1 L0",
-            "false": "Out{child_id} In0 M0 L0",
+            "true": "Out{child_id} In{s2} M1 L{s4}",
+            "false": "Out{child_id} In{s2} M0 L{s4}",
         }, None),
-        ("output", "level"): ("Out{child_id} In0 M0 L{value}", [], {}, None),
-        ("output", "audio"): (None, [], {"7": "Out{child_id} In0 M0 L0"}, None),
+        ("output", "level"): ("Out{child_id} In{s2} M{s3} L{value}", [], {}, None),
+        ("output", "audio"): (None, [], {"7": "Out{child_id} In{s2} M{s3} L{s4}"}, None),
     }
 
 

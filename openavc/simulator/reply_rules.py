@@ -8,7 +8,9 @@ variable's ``ChildStateResponse`` from each ``child_set:``, and a
 ``ChildListAnswer`` from each ``child_list:``. A rule is read backwards: its
 pattern becomes the reply, with the value's capture as the ``{value}`` slot
 (and the child id's as ``{child_id}``), a mapped capture as one reply per
-value, and a fixed value as a whole reply.
+value, and a fixed value as a whole reply. Every other variable the rule reads
+from a capture is a ``Sibling`` slot of that reply (``_siblings``), filled from
+state when it is sent; one the walk cannot place on the line is left off it.
 
 Which rule wins when several write one variable is part of the reply, and
 differs by table, as the pins hold it:
@@ -57,6 +59,7 @@ from openavc.simulator.reply_templates import (
 from openavc.simulator.state_replies import (
     ChildListAnswer,
     ChildStateResponse,
+    Sibling,
     StateResponse,
     first_read_back,
     rule_pattern,
@@ -106,6 +109,55 @@ def _slot(ref: Any) -> int | None:
     (``capture_ref``), when it is a numbered capture (1 or more)."""
     group = capture_group(ref, default=None)
     return group if group else None
+
+
+#: A variable a rule reads from a numbered capture: its group and the rule's
+#: map for it (wire token -> value), if any.
+Captured = dict[str, tuple[int, Any]]
+
+
+def _siblings(
+    captured: Captured, var: str, taken: set[int | None], conversion: Callable[[str], dict | None]
+) -> tuple[Sibling, ...]:
+    """The other variables ``var``'s reply carries: each one ``captured``
+    names but ``var``, at a group no slot of the reply already holds
+    (``taken``), the first named for a group."""
+    out: list[Sibling] = []
+    for other, (group, value_map) in captured.items():
+        if other == var or group in taken:
+            continue
+        taken = taken | {group}
+        out.append(Sibling(f"s{group}", group, other, _words(value_map), conversion(other)))
+    return tuple(out)
+
+
+def _words(value_map: Any) -> dict[str, str] | None:
+    """A rule's map (wire token -> value) turned round: each value, spelled
+    ``value_words``, to the first token written for it."""
+    if not isinstance(value_map, dict) or not value_map:
+        return None
+    words: dict[str, str] = {}
+    for token, value in value_map.items():
+        words.setdefault(value_words(value), str(token))
+    return words
+
+
+def _emitted(
+    pattern: str, slots: dict[int, str], siblings: tuple[Sibling, ...]
+) -> tuple[str | None, tuple[Sibling, ...]]:
+    """The reply ``pattern`` gives with ``slots`` and a slot for each
+    sibling, and the siblings it carries: one the walk cannot place on the
+    line (an optional part it leaves out) is left off, so the line does not
+    carry it at all."""
+    placed = tuple(
+        sibling for sibling in siblings
+        if emit_template_multi(pattern, {**slots, sibling.group: "{%s}" % sibling.slot})
+    )
+    with_siblings = {**slots, **{s.group: "{%s}" % s.slot for s in placed}}
+    template = emit_template_multi(pattern, with_siblings)
+    if template is None and placed:
+        return emit_template_multi(pattern, slots), ()
+    return template, placed
 
 
 # ── flat variables ──
@@ -163,6 +215,19 @@ class _FlatRule:
         self.set_dict = mappings_to_set(list(mappings))
         self.map_reversals = [m for m in mappings if _reversible(m)]
         self.has_captures = bool(re.search(r"\(.*\)", self.pattern))
+        maps = {str(m["state"]): m["map"] for m in self.map_reversals}
+        self.captured: Captured = {}
+        for key, set_value in self.set_dict.items():
+            group = _slot(set_value) if names_a_capture(set_value) else None
+            if group:
+                self.captured[key] = (group, maps.get(key))
+        self._conversion: Callable[[str], dict | None] = lambda key: None
+
+    def _template(self, key: str, group: int) -> tuple[str | None, tuple[Sibling, ...]]:
+        """``key``'s reply with its value at ``group``, and the rule's other
+        variables it carries."""
+        siblings = _siblings(self.captured, key, {group}, self._conversion)
+        return _emitted(self.pattern, {group: "{value}"}, siblings)
 
     @property
     def reads_one_variable(self) -> bool:
@@ -176,6 +241,7 @@ class _FlatRule:
         with captures is the template with that capture as the value (a
         reference that is no number gives none); any other value is the
         pattern's literal text, filed under the value."""
+        self._conversion = lambda key: conversion_of(var_def_for(key))
         for state_key, set_value in self.set_dict.items():
             if state_key not in tables:
                 tables[state_key] = StateResponse(
@@ -196,16 +262,16 @@ class _FlatRule:
             return
         literal = emit_literal(self.pattern)
         if literal:
-            sr.value_map[set_value] = literal
+            sr.file_reply(set_value, literal, replace=True)
 
     def _is_template(self, set_value: str) -> bool:
         return self.has_captures and names_a_capture(set_value)
 
     def _add_template(self, sr: StateResponse, set_value: str) -> None:
         group = _slot(set_value)
-        template = emit_template(self.pattern, group) if group else None
+        template, siblings = self._template(sr.state_key, group) if group else (None, ())
         if template:
-            sr.add_template(template, rule_pattern(self.pattern, group))
+            sr.add_template(template, rule_pattern(self.pattern, group, siblings))
 
     def _reverse_map(self, tables: dict[str, StateResponse], mapping: dict) -> None:
         """A mapping's ``map:`` stores the friendly value in state (the wire
@@ -219,12 +285,20 @@ class _FlatRule:
         if sr is None:
             return
         rule = rule_pattern(self.pattern, group)
+        full, siblings = self._template(sr.state_key, group)
+        full_rule = rule_pattern(self.pattern, group, siblings)
         for raw, friendly in mapping["map"].items():
-            reply = first_read_back([
-                (fill_template(template, {"value": raw}), value_text(template, raw), rule)
-            ])
+            # read back on the line without the other variables, which are
+            # filled (and read back) when it is sent
+            reply = first_read_back([(
+                fill_template(template, {"value": raw}),
+                {group: value_text(template, raw)},
+                None if rule is None else rule.pattern,
+            )])
             if reply is not None:
-                sr.value_map.setdefault(value_words(friendly), reply)
+                if full is not None and siblings:
+                    reply = fill_template(full, {"value": raw})
+                sr.file_reply(value_words(friendly), reply, full_rule)
 
 
 # ── child variables ──
@@ -281,7 +355,8 @@ def _read_child_entry(
     if id_group is None:
         return
     ctype = entry["type"]
-    reader = _ChildValue(pattern, id_group, wire_id_map)
+    reader = _ChildValue(pattern, id_group, wire_id_map, _child_captured(entry["state"]),
+                         lambda prop: conversion_of(child_vars(ctype).get(prop)))
     for prop, expr in entry["state"].items():
         key = (ctype, prop)
         if key not in tables:
@@ -289,6 +364,22 @@ def _read_child_entry(
                 ctype, prop, conversion_of(child_vars(ctype).get(prop))
             )
         reader.read_into(tables[key], expr)
+
+
+def _child_captured(state: dict) -> Captured:
+    """Each property a ``child_set`` entry reads from a numbered capture,
+    read as ``_ChildValue.read_into`` reads it: its group and its map."""
+    captured: Captured = {}
+    for prop, expr in state.items():
+        if names_a_capture(expr):
+            group, value_map = _slot(expr), None
+        elif isinstance(expr, dict) and "group" in expr:
+            group, value_map = _slot(capture_group(expr["group"], default=None)), expr.get("map")
+        else:
+            continue
+        if group:
+            captured[prop] = (group, value_map)
+    return captured
 
 
 def _child_set_id_group(entry: dict) -> tuple[int | None, dict[str, str] | None]:
@@ -311,10 +402,15 @@ class _ChildValue:
     a static value (bare or ``{value: ...}``) a whole reply carrying only the
     child id."""
 
-    def __init__(self, pattern: str, id_group: int, wire_id_map: dict[str, str] | None):
+    def __init__(
+        self, pattern: str, id_group: int, wire_id_map: dict[str, str] | None,
+        captured: Captured, conversion: Callable[[str], dict | None],
+    ):
         self.pattern = pattern
         self.id_group = id_group
         self.wire_id_map = wire_id_map
+        self.captured = captured
+        self.conversion = conversion
 
     def read_into(self, sr: ChildStateResponse, expr: Any) -> None:
         if names_a_capture(expr):
@@ -341,12 +437,22 @@ class _ChildValue:
         for wire_tok, value in value_map.items():
             self._reply(sr, value, {self.id_group: "{child_id}", group: str(wire_tok)})
 
+    def _with_siblings(
+        self, sr: ChildStateResponse, slots: dict[int, str], group: int | None
+    ) -> tuple[str | None, tuple[Sibling, ...]]:
+        """The reply with ``slots``, and the entry's other captured
+        properties it carries."""
+        siblings = _siblings(self.captured, sr.var, {self.id_group, group}, self.conversion)
+        return _emitted(self.pattern, slots, siblings)
+
     def _template(self, sr: ChildStateResponse, group: int) -> None:
-        template = emit_template_multi(
-            self.pattern, {self.id_group: "{child_id}", group: "{value}"}
+        template, siblings = self._with_siblings(
+            sr, {self.id_group: "{child_id}", group: "{value}"}, group
         )
         if template:
-            sr.add_template(template, rule_pattern(self.pattern, group), self.wire_id_map)
+            sr.add_template(
+                template, rule_pattern(self.pattern, group, siblings), self.wire_id_map
+            )
 
     def _reply(self, sr: ChildStateResponse, value: Any, slots: dict[int, str]) -> None:
         """File ``value``'s whole reply, unless an earlier rule did; the id
@@ -354,9 +460,10 @@ class _ChildValue:
         vkey = value_words(value)
         if vkey in sr.value_map:
             return
-        reply = emit_template_multi(self.pattern, slots)
+        value_group = next((group for group in slots if group != self.id_group), None)
+        reply, siblings = self._with_siblings(sr, slots, value_group)
         if reply:
-            sr.value_map[vkey] = reply
+            sr.file_reply(vkey, reply, rule_pattern(self.pattern, value_group or 0, siblings))
             if sr.id_wire_map is None:
                 sr.id_wire_map = self.wire_id_map
 

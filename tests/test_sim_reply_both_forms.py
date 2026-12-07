@@ -44,18 +44,26 @@ def test_the_simulator_has_a_reply_for_each_variable_the_rule_writes():
 
 
 def test_the_mapped_variable_replies_with_its_wire_token():
-    power = _sim()._state_responses["power"]
-    assert power.format(True).startswith("P=1 ")
-    assert power.format(False).startswith("P=0 ")
+    sim = _sim()
+    sim.set_state("input", "hdmi2")
+    power = sim._state_responses["power"]
+    # the line also reports the input, from the device's state
+    assert power.format(True, sim._state.get) == "P=1 I=hdmi2"
+    assert power.format(False, sim._state.get) == "P=0 I=hdmi2"
+    # with nothing to read the input from, the line is not sent
+    assert power.format(True) is None
 
 
 async def test_the_runtime_reads_the_simulated_reply_back_as_the_value_it_was():
-    reply = _sim()._state_responses["power"].format(True)
+    sim = _sim()
+    sim.set_state("input", "hdmi2")
+    reply = sim._format_state_reply("power", True)
     state, events = StateStore(), EventBus()
     state.set_event_bus(events)
     drv = create_configurable_driver_class(_DEFINITION)("acme1", {}, state, events)
     await drv.on_data_received(reply.encode())
     assert state.get("device.acme1.power") is True
+    assert state.get("device.acme1.input") == "hdmi2"
 
 
 # A broad status rule with both forms, ahead of a rule that reads one of its
@@ -87,7 +95,11 @@ def test_a_rule_reading_one_variable_reports_it_before_a_broader_rule():
     sim = YAMLAutoSimulator("s1", {}, driver_def=_NARROW_AFTER_BROAD)
     audio = sim._state_responses["audio_mute"]
     assert (audio.format(True), audio.format(False)) == ("A1", "A0")
-    assert sim._state_responses["video_mute"].format(True) == "In0 A0 V1"
+    # the broad line reports the input and audio mute the device holds
+    assert sim._format_state_reply("video_mute", True) == "In0 A0 V1"
+    sim.set_state("input", 3)
+    sim.set_state("audio_mute", True)
+    assert sim._format_state_reply("video_mute", True) == "In3 A1 V1"
 
 
 async def test_the_narrow_reply_writes_only_its_own_variable():
