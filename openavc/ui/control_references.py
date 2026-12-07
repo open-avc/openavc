@@ -10,7 +10,8 @@ A control is named elsewhere by its id, in four forms:
   ``state_key`` and a variable's ``source_key``;
 - ``$ui.<id>.<property>``, a value read from that key when it runs: in any
   other text field at those depths, as a step's value, a condition's value
-  and a trigger's own value (``state_value``);
+  and a trigger's own value (``state_value``), and inside the sentence of a
+  help request's message (``value_resolver.embedded_refs``);
 - ``ui.<event>.<id>``, an event the panel sends when it is touched, as a
   trigger's event pattern;
 - a Sub-page Container's id, as the ``container`` of a Show Sub-page action
@@ -23,9 +24,10 @@ scripts beside the project that name one of its keys (a plain text search,
 ``core/device_references.find_script_references``); the AI's delete of a
 control or a master answers with it (``cloud/tools/ui_tools``), and the
 reconcile ends the control's keys (``core/project_reconcile``). What to do
-about a step or a binding is the author's. The Builder's delete asks its twin, ``controlReferences`` in
-``components/ui-builder/projectRewrites.ts``, which reads the rename's own
-walk: a place that names the control is a place a rename of it rewrites.
+about a step or a binding is the author's. The Builder's delete asks its
+twin, ``controlReferences`` in ``components/ui-builder/projectRewrites.ts``,
+which reads the rename's own walk: a place that names the control is a place
+a rename of it rewrites.
 ``tests/fixtures/control_reference_cases.json`` holds the two to one answer.
 A project model is read as its JSON (``model_dump``), so the walk reads
 plain values only and any JSON reads without raising.
@@ -38,6 +40,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from openavc.core.value_resolver import embedded_refs
 from openavc.ui.overrides import OVERRIDE_PREFIX, project_controls
 
 #: The fields whose text is a state key, wherever they sit in bindings or a
@@ -46,6 +49,9 @@ STATE_KEY_FIELDS = frozenset({"key", "state_key", "source_key"})
 
 #: The action and step that switch a Sub-page Container, by its id.
 SUBPAGE_SWITCH = "ui.subpage"
+
+#: The step whose message resolves references inside its sentence.
+HELP_REQUEST = "help.request"
 
 _PANEL_EVENT = re.compile(r"^ui\.([^.]+)\.([^.]+)$")
 
@@ -122,11 +128,18 @@ class _Named:
             self.step(inner) for branch in ("then_steps", "else_steps") for inner in _items(step, branch)
         )
 
+    def help_message(self, step: Any) -> bool:
+        """A help request whose message names one of its values inside the sentence."""
+        return _get(step, "action") == HELP_REQUEST and any(
+            self.key(key) for key in embedded_refs(_get(step, "message"))
+        )
+
     def _step_itself(self, step: Any) -> bool:
         return (
             self.switch(step)
             or self.key(_get(step, "key"))
             or self.value(_get(step, "value"))
+            or self.help_message(step)
             or self.tree(_get(step, "params"))
             or self.condition(_get(step, "condition"))
             or self.condition(_get(step, "skip_if"))

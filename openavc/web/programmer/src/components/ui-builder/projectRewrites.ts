@@ -9,7 +9,8 @@
  * trigger's state key and conditions, and by a variable's source key; a
  * `$ui.<id>.` value reference by any other text field in bindings and a step's
  * params, by a step's value, and by a condition's value in a step or a
- * trigger and a trigger's own value; and its panel events (`ui.<event>.<id>`) by a
+ * trigger and a trigger's own value, and inside a help request's message
+ * sentence (`EMBEDDED_REF`); and its panel events (`ui.<event>.<id>`) by a
  * trigger's event pattern. A Sub-page Container's id is held, besides, by the
  * `container` of each Show Sub-page action and macro step that switches it
  * (`renamedSwitch`), in a control's bindings and a matrix row's own route.
@@ -153,6 +154,22 @@ function renamedField(field: string, value: unknown, rename: IdRename): unknown 
   return STATE_KEY_FIELDS.has(field) ? renamedStateKey(value, rename) : renamedValueRef(value, rename);
 }
 
+/** A `$` reference inside a sentence, as the server's resolver reads one in a
+ *  help request's message (`_EMBEDDED_REF` in openavc/core/value_resolver.py,
+ *  held to this by tests/test_ui_control_references.py). */
+const EMBEDDED_REF = /\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/g;
+
+/** A help request with each `$ui.<oldId>.<rest>` its message names inside the
+ *  sentence renamed; any other step, or a message naming none, as it was. */
+function renamedHelpMessage(step: MacroStep, rename: IdRename): MacroStep {
+  if (step.action !== "help.request") return step;
+  return withField(step, "message", (message) =>
+    typeof message === "string"
+      ? message.replace(EMBEDDED_REF, (_whole, key: string) => `$${renamedStateKey(key, rename)}`)
+      : message,
+  );
+}
+
 /** `$ui.<oldId>.<rest>`, a value read from that state key when the action or
  *  step runs, as `$ui.<newId>.<rest>`; anything else as it was. */
 function renamedValueRef<V>(value: V, rename: IdRename): V {
@@ -193,15 +210,16 @@ function renamedCondition<C extends { key?: string; value?: unknown }>(c: C, ren
   return withField(next, "value", (v) => renamedValueRef(v, rename));
 }
 
-/** A macro step with its keys renamed: its own key, its params, its condition
- *  and skip guard, and every step in its branches; and the container a Show
- *  Sub-page step switches. */
+/** A macro step with its keys renamed: its own key, its value, a help
+ *  request's message, its params, its condition and skip guard, and every step
+ *  in its branches; and the container a Show Sub-page step switches. */
 function renamedStep(step: MacroStep, rename: IdRename): MacroStep {
   const key = (k: string) => renamedStateKey(k, rename);
   const guard = (c: StepCondition) => renamedCondition(c, rename);
   const branch = (steps: MacroStep[]) => mapPreserve(steps, (s) => renamedStep(s, rename));
   let next = withField(renamedSwitch(step, rename), "key", key);
   next = withField(next, "value", (v) => renamedValueRef(v, rename));
+  next = renamedHelpMessage(next, rename);
   next = withField(next, "params", (p) => renamedRefsDeep(p, rename) as Record<string, unknown>);
   next = withField(next, "condition", guard);
   next = withField(next, "skip_if", guard);

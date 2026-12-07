@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from openavc.core.project_loader import ProjectConfig
+from openavc.core.value_resolver import _EMBEDDED_REF
 from openavc.ui.control_references import find_control_references
 
 CASES = json.loads(
@@ -48,3 +49,11 @@ def test_any_json_reads_without_raising():
     for project in ({}, {"ui": None}, {"ui": {"pages": [None, {"elements": [None, 3]}]}},
                     {"macros": [{"steps": [None], "triggers": [None]}], "variables": [None]}):
         assert find_control_references(project, "power_btn") == []
+
+
+def test_the_builders_reading_of_a_reference_inside_a_sentence_is_the_resolvers():
+    """The Builder's rename and delete find a ``$ui.<id>.`` reference inside a
+    help request's message by their own copy of the resolver's pattern."""
+    source = (Path(__file__).parents[1] / "openavc" / "web" / "programmer" / "src" / "components"
+              / "ui-builder" / "projectRewrites.ts").read_text(encoding="utf-8")
+    assert f"const EMBEDDED_REF = /{_EMBEDDED_REF.pattern}/g;" in source

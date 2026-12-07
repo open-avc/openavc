@@ -1,5 +1,5 @@
 {
-  "_about": "What a project still names a deleted control from: each case's project is the one the delete leaves, and 'references' is the answer, in the project's order. A control is named by one of its ui.<id>.<property> keys in a key, state_key or source_key field (bindings, a matrix's matrix_config, a control's visibility, a step's params), a step's key, a condition's key, a trigger's state_key or a variable's source_key; by a $ui.<id>.<property> value in any other text field there, a step's value, a condition's value or a trigger's state_value; by its panel event ui.<event>.<id> as a trigger's event pattern; and, a Sub-page Container, as the container of a Show Sub-page action or step. find_control_references in openavc/ui/control_references.py (the AI's delete, tests/test_ui_control_references.py) and controlReferences in projectRewrites.ts (the UI Builder's delete, projectRewrites.test.ts) each give it.",
+  "_about": "What a project still names a deleted control from: each case's project is the one the delete leaves, and 'references' is the answer, in the project's order. A control is named by one of its ui.<id>.<property> keys in a key, state_key or source_key field (bindings, a matrix's matrix_config, a control's visibility, a step's params), a step's key, a condition's key, a trigger's state_key or a variable's source_key; by a $ui.<id>.<property> value in any other text field there, a step's value, a condition's value or a trigger's state_value, or inside a help request's message sentence; by its panel event ui.<event>.<id> as a trigger's event pattern; and, a Sub-page Container, as the container of a Show Sub-page action or step. find_control_references in openavc/ui/control_references.py (the AI's delete, tests/test_ui_control_references.py) and controlReferences in projectRewrites.ts (the UI Builder's delete, projectRewrites.test.ts) each give it.",
   "cases": [
     {
       "name": "a label shows one of its keys",
@@ -450,6 +450,62 @@
           "macro_id": "compare"
         }
       ]
+    },
+    {
+      "name": "a help request's message names one of its values inside the sentence",
+      "control": "issue_in",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "variables": [],
+        "macros": [
+          {
+            "id": "ask",
+            "name": "Ask",
+            "steps": [
+              {
+                "action": "help.request",
+                "message": "Room 4 needs help: $ui.issue_in.value (from the panel)"
+              }
+            ],
+            "triggers": []
+          }
+        ]
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "ask"
+        }
+      ]
+    },
+    {
+      "name": "a message on a step that is not a help request is not read",
+      "control": "issue_in",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "variables": [],
+        "macros": [
+          {
+            "id": "other",
+            "name": "Other",
+            "steps": [
+              {
+                "action": "delay",
+                "seconds": 1,
+                "message": "$ui.issue_in.value"
+              }
+            ],
+            "triggers": []
+          }
+        ]
+      },
+      "references": []
     },
     {
       "name": "a Show Sub-page step switches the container",

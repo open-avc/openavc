@@ -106,6 +106,17 @@ describe("renameElement", () => {
     });
   });
 
+  it("rewrites a reference inside a help request's message, and no other step's message", () => {
+    const steps = [
+      { action: "help.request", message: "Needs help: $ui.btn.value, not $ui.btn2.value ($var.room)" },
+      { action: "delay", seconds: 1, message: "$ui.btn.value" },
+    ];
+    const { r } = rename({ macros: [macro("m", { steps })] });
+    expect(r.macros[0].steps.map((s) => s.message)).toEqual([
+      "Needs help: $ui.go.value, not $ui.btn2.value ($var.room)", "$ui.btn.value",
+    ]);
+  });
+
   it("rewrites a condition's value that names the control's key, in a step and in a trigger", () => {
     const step = {
       action: "conditional",
