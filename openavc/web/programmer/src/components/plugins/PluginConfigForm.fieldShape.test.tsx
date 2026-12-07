@@ -47,6 +47,19 @@ describe("a settings field that is not an object", () => {
     expect(screen.getByText("Advanced")).toBeTruthy();
     expect(document.querySelectorAll("input")).toHaveLength(1);
   });
+
+  it("draws a list's other columns when one of them is not an object", () => {
+    renderForm({
+      routes: {
+        type: "mapping_list",
+        label: "Routes",
+        item_schema: { topic: { type: "string", label: "Topic" }, broken: null },
+      },
+    });
+
+    expect(screen.getByText("Routes")).toBeTruthy();
+    expect(screen.getByText("Topic")).toBeTruthy();
+  });
 });
 
 // A group's values are saved nested under the group's key, where the

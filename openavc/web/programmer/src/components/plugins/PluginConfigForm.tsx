@@ -196,8 +196,8 @@ function SchemaFieldMappingList({
   items: Record<string, unknown>[];
   onChange: (value: Record<string, unknown>[]) => void;
 }) {
-  const schema = field.item_schema!;
-  const columns = Object.entries(schema);
+  // A column that is not an object is passed over, as a field is.
+  const columns = schemaLevel(field.item_schema).map(({ key, field: column }) => [key, column] as const);
 
   const buildDefaultRow = (): Record<string, unknown> => {
     const row: Record<string, unknown> = {};
