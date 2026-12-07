@@ -97,8 +97,8 @@ NOT_A_CONTRACT_KEY = {
                 "an author chooses.",
     "poll_interval": "A default_config key. The contract declares the "
                      "polling block; the cadence is a config value.",
-    "tcp_keepalive": "A default_config key that turns on OS-level socket "
-                     "keepalive.",
+    "tcp_keepalive": "A default_config key that turns off OS-level socket "
+                     "keepalive, which is on by default.",
     "verify_timeout": "A default_config key that bounds the pre-connect "
                       "reachability probe.",
     "signal": "A routing command's own parameter name, quoted in the routing "

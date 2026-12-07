@@ -588,11 +588,39 @@ async def test_tcp_keepalive_opt_in_sets_socket_option(silent_server) -> None:
 
 
 @pytest.mark.asyncio
-async def test_tcp_keepalive_off_by_default(silent_server) -> None:
+async def test_tcp_keepalive_on_by_default(silent_server) -> None:
+    """A device that is only ever told things has no reply to miss, so the
+    socket itself notices a dead network: probed after a minute of silence,
+    given up on after three probes go unanswered, about 90 seconds in all,
+    and the same 90 seconds where a command is still waiting to be taken."""
     _server, port = silent_server
     transport = await TCPTransport.create(
         host="127.0.0.1", port=port,
         on_data=lambda d: None, on_disconnect=lambda: None,
+    )
+    try:
+        sock = transport._writer.get_extra_info("socket")
+        assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) != 0
+        idle = getattr(socket, "TCP_KEEPIDLE", None) or getattr(socket, "TCP_KEEPALIVE", None)
+        if idle is not None:
+            assert sock.getsockopt(socket.IPPROTO_TCP, idle) == 60
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL) == 10
+        if hasattr(socket, "TCP_KEEPCNT"):
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT) == 3
+        if hasattr(socket, "TCP_USER_TIMEOUT"):
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 90_000
+    finally:
+        await transport.close()
+
+
+@pytest.mark.asyncio
+async def test_tcp_keepalive_can_be_turned_off(silent_server) -> None:
+    _server, port = silent_server
+    transport = await TCPTransport.create(
+        host="127.0.0.1", port=port,
+        on_data=lambda d: None, on_disconnect=lambda: None,
+        keepalive=False,
     )
     try:
         sock = transport._writer.get_extra_info("socket")

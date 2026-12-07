@@ -69,6 +69,7 @@ from openavc.core.connection_fault import (
 )
 from openavc.drivers.serial_line import SERIAL_LINE_SETTINGS, read_line_setting
 from openavc.drivers.spec import transport_has
+from openavc.drivers.truth_words import read_truth
 from openavc.transport.frame_parsers import FrameParser
 from openavc.utils.logger import get_logger
 
@@ -359,7 +360,9 @@ async def _tcp(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         timeout=config.get("timeout", 5.0),
         ssl=config.get("ssl", False),
         ssl_verify=config.get("verify_ssl", True),
-        keepalive=bool(config.get("tcp_keepalive", False)),
+        # On unless the device or driver says a false word (truth_words): a
+        # device only ever told things has no other way to see its network die.
+        keepalive=read_truth(config.get("tcp_keepalive")) is not False,
     )
     return kwargs
 

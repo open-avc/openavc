@@ -129,7 +129,7 @@ async def test_tcp_with_a_host_and_port(monkeypatch, control_ip):
         "timeout": 5.0,
         "ssl": False,
         "ssl_verify": True,
-        "keepalive": False,
+        "keepalive": True,
     }
 
 
@@ -148,6 +148,26 @@ async def test_tcp_with_tls_keepalive_pacing_and_its_own_line_ending(monkeypatch
     assert kwargs["timeout"] == 2.5
     assert kwargs["inter_command_delay"] == 0.2
     assert kwargs["delimiter"] == b"\n"
+
+
+@pytest.mark.parametrize("off", [False, "false", "off", "No", 0])
+async def test_tcp_keepalive_is_turned_off_by_a_false_word(monkeypatch, control_ip, off):
+    _driver_, kwargs = await _build_created(
+        monkeypatch, "openavc.transport.tcp.TCPTransport.create", "tcp",
+        {"host": "192.0.2.10", "port": 23, "tcp_keepalive": off},
+    )
+    assert kwargs["keepalive"] is False
+
+
+@pytest.mark.parametrize("unread", [None, "", "maybe"])
+async def test_tcp_keepalive_a_value_that_is_no_word_leaves_it_on(
+    monkeypatch, control_ip, unread,
+):
+    _driver_, kwargs = await _build_created(
+        monkeypatch, "openavc.transport.tcp.TCPTransport.create", "tcp",
+        {"host": "192.0.2.10", "port": 23, "tcp_keepalive": unread},
+    )
+    assert kwargs["keepalive"] is True
 
 
 async def test_tcp_without_a_port_is_refused_as_the_connection_test_words_it(

@@ -148,6 +148,25 @@ def test_unreachable_no_route():
     assert "10.0.0.9:22" in fault.message
 
 
+@pytest.mark.parametrize("said", [
+    "[Errno 60] Operation timed out",  # macOS
+    "[Errno 110] Connection timed out",  # Linux
+    "[WinError 121] The semaphore timeout period has expired",  # Windows
+    "[WinError 10060] A connection attempt failed because the connected party "
+    "did not properly respond after a period of time",  # Windows
+])
+def test_a_live_connection_the_socket_gave_up_on_reads_unreachable(said):
+    # The socket's own check of an idle connection: its network died (a
+    # switch, a cable) and nothing closed the connection, so the reader
+    # fails with a timeout and no connect wrapper. The card says to check
+    # the network, not the driver.
+    fault = classify_connection_fault(
+        last_error=said, exc=None, host="10.0.0.9", port=23, transport="tcp",
+    )
+    assert fault.code == UNREACHABLE
+    assert fault.message == "Can't reach 10.0.0.9:23. Check the IP address and network."
+
+
 def test_unreachable_ssh_connect_timeout():
     fault = classify_connection_fault(
         last_error="ssh: connect to host 10.0.0.9 port 22: Connection timed out",

@@ -30,16 +30,25 @@ from .types import Callback
 
 log = get_logger(__name__)
 
-# Best-effort TCP keepalive tuning applied when a driver opts in (config
-# `tcp_keepalive: true`): start probing after 60s of idle, probe every 10s,
-# give up after 3 misses — a dead peer is declared in ~90s instead of the OS
-# default (~2 hours). Option constants vary by platform (Linux exposes
-# TCP_KEEPIDLE, macOS calls the idle knob TCP_KEEPALIVE, some platforms lack
-# the tuning knobs entirely); missing ones are skipped and SO_KEEPALIVE alone
-# still applies with OS-default timing.
+# TCP keepalive, on for every connection unless a driver or device turns it
+# off (config `tcp_keepalive: false`). A device that is only ever told things
+# has no reply to miss, and when its switch, cable or PoE dies no FIN arrives,
+# so without this the connection reads open for as long as nothing is sent.
+# Start probing after 60s of idle, probe every 10s, give up after 3 misses: a
+# dead peer is declared in ~90s instead of the OS default (~2 hours). A busy
+# connection is never idle, so it is never probed. Where the platform offers
+# it (Linux's TCP_USER_TIMEOUT), the same 90s also bounds a command sent into
+# the outage, which otherwise waits out the kernel's retransmissions (~15
+# minutes) before anything gives up. Option constants vary by platform (Linux
+# exposes TCP_KEEPIDLE, macOS calls the idle knob TCP_KEEPALIVE, some
+# platforms lack the tuning knobs entirely); missing ones are skipped and
+# SO_KEEPALIVE alone still applies with OS-default timing.
 KEEPALIVE_IDLE_S = 60
 KEEPALIVE_PROBE_INTERVAL_S = 10
 KEEPALIVE_PROBE_COUNT = 3
+KEEPALIVE_GIVE_UP_MS = (
+    KEEPALIVE_IDLE_S + KEEPALIVE_PROBE_INTERVAL_S * KEEPALIVE_PROBE_COUNT
+) * 1000
 
 
 _log_task_exception = failure_logger(log, "Unhandled exception in TCP on_data task")
@@ -83,7 +92,7 @@ class TCPTransport:
         ssl_context: ssl_module.SSLContext | None = None,
         name: str | None = None,
         local_addr: tuple[str, int] | None = None,
-        keepalive: bool = False,
+        keepalive: bool = True,
         traffic_channel: str = "tcp",
     ):
         self.host = host
@@ -171,7 +180,7 @@ class TCPTransport:
         ssl_verify: bool = True,
         name: str | None = None,
         local_addr: tuple[str, int] | None = None,
-        keepalive: bool = False,
+        keepalive: bool = True,
         traffic_channel: str = "tcp",
     ) -> "TCPTransport":
         """
@@ -194,10 +203,11 @@ class TCPTransport:
                   Defaults to host:port.
             local_addr: Optional (ip, port) tuple to bind the outgoing
                         connection to a specific network adapter.
-            keepalive: Enable OS-level TCP keepalive (SO_KEEPALIVE) on the
-                       socket, with best-effort aggressive timing (see the
+            keepalive: OS-level TCP keepalive (SO_KEEPALIVE) on the socket,
+                       with best-effort aggressive timing (see the
                        KEEPALIVE_* module constants), so a silently-dead peer
-                       is detected at the transport layer.
+                       is detected at the transport layer. On by default;
+                       False turns it off.
             traffic_channel: The channel the traffic recorder files this
                        connection's bytes under (default "tcp").
 
@@ -254,7 +264,7 @@ class TCPTransport:
 
         Timing knobs are platform-specific: the idle threshold is TCP_KEEPIDLE
         on Linux/Windows but TCP_KEEPALIVE on macOS; TCP_KEEPINTVL/TCP_KEEPCNT
-        are absent on some platforms. Whatever isn't available is skipped —
+        are absent on some platforms, and TCP_USER_TIMEOUT is Linux's alone. Whatever isn't available is skipped —
         SO_KEEPALIVE alone still detects a dead peer, just on OS-default
         timing. Failures are logged at debug and never abort the connection.
         """
@@ -283,6 +293,7 @@ class TCPTransport:
                 KEEPALIVE_PROBE_INTERVAL_S,
             ),
             (getattr(socket_module, "TCP_KEEPCNT", None), KEEPALIVE_PROBE_COUNT),
+            (getattr(socket_module, "TCP_USER_TIMEOUT", None), KEEPALIVE_GIVE_UP_MS),
         ):
             if opt is None:
                 continue

@@ -1752,7 +1752,7 @@ liveness:
 
 Valid on `tcp`, `serial`, `udp`, and `osc`. HTTP drivers don't need it: every HTTP poll awaits its response, so missed polls take the device offline.
 
-`tcp_keepalive: true` in `default_config` has the socket itself detect a dead peer (in about 90 seconds). It proves the TCP path is up, not that the device answers the protocol: something else listening on the port passes it. The replies to your polls, or a `liveness` probe, prove that.
+In releases after OpenAVC 0.41.0, every `tcp` connection checks a link that has been quiet for a minute, so a device whose network dies (a switch, a cable, its PoE) goes offline in about 90 seconds even when nothing is sent to it. Earlier releases do this only with `tcp_keepalive: true` in `default_config`. It proves the TCP path is up, not that the device answers the protocol: something else listening on the port passes it. The replies to your polls, or a `liveness` probe, prove that. `tcp_keepalive: false` turns it off, for a device that closes its connection when the check arrives.
 
 #### `routing` section
 
