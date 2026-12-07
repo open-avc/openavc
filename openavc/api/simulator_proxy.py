@@ -98,8 +98,8 @@ _HOP_BY_HOP = {
 _BROWSER_CONTEXT = {"origin", "referer"}
 
 _UNAVAILABLE = (
-    "The simulator is not running. Start it from the Programmer sidebar "
-    "(Simulation > Start), then reload this page."
+    "The simulator is not running. Start it with Simulate Devices in the "
+    "Programmer's sidebar, then reload this page."
 )
 
 

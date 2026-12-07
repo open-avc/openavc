@@ -62,7 +62,8 @@ def test_a_stopped_simulator_answers_plainly(client, monkeypatch):
     r = client.get("/simulator/")
     assert r.status_code == 503
     assert "not running" in r.text.lower()
-    assert "start" in r.text.lower()
+    # The sidebar button that starts it, by the name it has there.
+    assert "Simulate Devices" in r.text
 
 
 def test_the_proxy_target_is_loopback_only():

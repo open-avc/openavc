@@ -207,6 +207,11 @@ _ADDRESS_IN_USE_MARKERS = (
 # wandering somewhere unrecognisable.
 _UI_PORT_SEARCH_SPAN = 200
 
+# How long a start waits for the simulator to answer on its UI port. It reads
+# every driver folder before it serves, which takes seconds on a small
+# computer's first start.
+_UI_READY_WAIT_S = 30.0
+
 # How often, and how far apart, a fresh simulator is asked which port each
 # device got before the start falls back to guessing them in sequence.
 _PORT_QUERY_ATTEMPTS = 10
@@ -461,6 +466,55 @@ def _startup_failure_message(returncode: int | None, stderr: str) -> str:
         f"Simulator exited with code {returncode}. "
         f"stderr: {stderr[:500]} (stdout in simulator.stdout logs)"
     )
+
+
+def _not_answering_message() -> str:
+    """What to tell someone whose simulator never answered on its UI port."""
+    return (
+        f"The simulator did not start: the Simulator UI did not answer within "
+        f"{_UI_READY_WAIT_S:g} seconds. The server log has what the simulator "
+        f"printed while it started. Start simulation again."
+    )
+
+
+# Uvicorn's lines once the app has started; the port is still asked after it.
+_READY_MARKERS = ("Uvicorn running", "Application startup complete")
+
+
+def _says_ready(stderr: str) -> bool:
+    return any(marker in stderr for marker in _READY_MARKERS)
+
+
+async def _raise_if_exited(process: asyncio.subprocess.Process) -> None:
+    """Raise the startup failure, with what the process wrote to stderr, when
+    it has exited. stdout is drained to the logs by the task ``_do_start``
+    started, so it is not read here (the read would race the drainer)."""
+    if process.returncode is None:
+        return
+    stderr = ""
+    if process.stderr:
+        stderr = (await process.stderr.read()).decode(errors="replace")
+    raise RuntimeError(_startup_failure_message(process.returncode, stderr))
+
+
+async def _stderr_slice(stream: asyncio.StreamReader | None) -> str:
+    """What the starting simulator wrote to stderr since the last look, up to
+    4 KB, or "" when it wrote nothing in 50 ms."""
+    if stream is None:
+        return ""
+    try:
+        chunk = await asyncio.wait_for(stream.read(4096), timeout=0.05)
+    except asyncio.TimeoutError:
+        return ""
+    return chunk.decode(errors="replace") if chunk else ""
+
+
+def _log_startup_lines(text: str) -> None:
+    """Forward each startup line, so a misbehaving simulator's diagnostics are
+    not lost: the stderr drain starts only once the start's wait is over."""
+    for line in text.splitlines():
+        if line.strip():
+            log.info("simulator.stderr: %s", line)
 
 
 class RunPhase(Enum):
@@ -1101,89 +1155,51 @@ class SimulationManager:
         process: asyncio.subprocess.Process,
         ui_port: int,
     ) -> None:
-        """Block until the simulator subprocess reports it's accepting traffic.
+        """Block until the simulator subprocess answers on its UI port.
 
-        Uvicorn logs ``Uvicorn running on …`` or ``Application startup complete``
-        to stderr once it's ready. We poll stderr in 100 ms slices for up to
-        4 seconds, log each line as we see it so misbehaving startups aren't
-        invisible (the stderr drain task only starts AFTER this loop exits —
-        stdout is already being drained), and raise if the process exits early.
+        The Programmer moves the tab it opened to the Simulator UI the moment
+        the start answers, so the start is held to the simulator serving: one
+        that answered on a timer, while the simulator was still reading its
+        drivers, sent that tab to the proxy's not-running page. stderr is read
+        meanwhile and each line logged (the stderr drain task only starts AFTER
+        this returns; stdout is already being drained).
 
-        Returns silently on success. Raises RuntimeError if the process exits
-        during startup, or if it reported a failed bind; warns and returns if
-        it stays up but never prints the ready marker (probably fine — older
-        uvicorn versions phrased it differently).
+        Ready is uvicorn's ready marker and then the port answering. Raises
+        RuntimeError if the process exits, reports a failed bind, or has not
+        answered within ``_UI_READY_WAIT_S``. A port that answers when the wait
+        ends with no marker seen is taken as ready, with a warning: uvicorn's
+        wording can change.
 
-        A failed bind is checked *before* the ready marker, and that ordering
-        is the whole point. Uvicorn emits ``Application startup complete`` and
-        then the bind error, and both routinely land in the same 4 KB read —
-        so the marker won, this returned success, and the caller went on to
-        query ``localhost:19500``, which the *other* instance's simulator
-        answered. That instance then believed it was simulating while its
-        devices pointed at a simulator it did not own, and the only trace was
-        a ``Simulator process exited (code 1)`` line logged after the fact.
+        A failed bind is checked *before* the port, and the marker is waited
+        for, and that ordering is the whole point. Uvicorn emits ``Application
+        startup complete`` and then the bind error, and both routinely land in
+        the same 4 KB read; a simulator another instance left on this port
+        answers it all the while. Taking the marker, or the port, alone, this
+        returned success and the caller queried ``localhost:19500``, which the
+        *other* instance's simulator answered. That instance then believed it
+        was simulating while its devices pointed at a simulator it did not own,
+        and the only trace was a ``Simulator process exited (code 1)`` line
+        logged after the fact.
         """
-        ready = False
-        for _ in range(40):  # Up to 4 seconds
-            await asyncio.sleep(0.1)
-            if process.returncode is not None:
-                stderr = ""
-                if process.stderr:
-                    stderr = (await process.stderr.read()).decode(errors="replace")
-                # stdout is being drained to the logs by the task started in
-                # _do_start, so don't read it here (the read would race the
-                # drainer); point at the logs instead.
-                raise RuntimeError(
-                    _startup_failure_message(process.returncode, stderr)
-                )
-            if process.stderr:
-                try:
-                    chunk = await asyncio.wait_for(
-                        process.stderr.read(4096), timeout=0.05
-                    )
-                except asyncio.TimeoutError:
-                    continue
-                if not chunk:
-                    continue
-                text = chunk.decode(errors="replace")
-                # Forward each startup line so a misbehaving simulator's
-                # diagnostics aren't lost. The stderr drain task only starts
-                # AFTER this loop returns, so anything emitted here is otherwise
-                # discarded the moment we hit the "ready" condition.
-                for line in text.splitlines():
-                    if line.strip():
-                        log.info("simulator.stderr: %s", line)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _UI_READY_WAIT_S
+        said_ready = False
+        while True:
+            await _raise_if_exited(process)
+            text = await _stderr_slice(process.stderr)
+            if text:
+                _log_startup_lines(text)
                 if _is_bind_failure(text):
                     raise RuntimeError(_startup_failure_message(None, text))
-                if "Uvicorn running" in text or "Application startup complete" in text:
-                    ready = True
-                    break
-
-        # The marker is a claim, not proof. Uvicorn prints "Application startup
-        # complete" and *then* discovers it cannot bind, so a process that is
-        # about to exit says the same thing as one that is serving. Confirm by
-        # asking the port itself: if the simulator is up, it answers us.
-        if ready:
-            for _ in range(20):  # up to 2 seconds
+                said_ready = said_ready or _says_ready(text)
+            if said_ready and _port_is_taken(ui_port):
+                return
+            if loop.time() >= deadline:
                 if _port_is_taken(ui_port):
+                    log.warning("Simulator started but readiness not confirmed; proceeding")
                     return
-                if process.returncode is not None:
-                    stderr = ""
-                    if process.stderr:
-                        stderr = (await process.stderr.read()).decode(errors="replace")
-                    raise RuntimeError(
-                        _startup_failure_message(process.returncode, stderr)
-                    )
-                await asyncio.sleep(0.1)
-            log.warning(
-                "Simulator reported ready but port %d is not answering; proceeding",
-                ui_port,
-            )
-            return
-
-        if process.returncode is None:
-            # Process is running but didn't report ready — assume it's ok.
-            log.warning("Simulator started but readiness not confirmed; proceeding")
+                raise RuntimeError(_not_answering_message())
+            await asyncio.sleep(0.1)
 
     async def _drain_stream(self, stream: asyncio.StreamReader | None, label: str) -> None:
         """Read a subprocess pipe forever, forwarding lines to our logger.
