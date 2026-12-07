@@ -17,13 +17,16 @@ of it, read out of the wheel's METADATA, or out of the copy already here.
 It is deliberately simple — no dependency solver, no sdist builds — because
 the plugins that need it declare a handful of pure or wheel-shipped packages.
 
-A copy already here is never fetched again, whatever version is asked. It is
-found by its METADATA, so by its version too: the server's own copy, which a
-plugin imports ahead of anything in .deps, or else the one in the shared .deps
-folder, which another plugin may use. One whose version does not meet the
-requirement is kept, as pip keeps it in a checkout, and the log says so. Most
-of the frozen build's own packages carry no METADATA; one of those is found by
-the import name its name gives, and its version is not known.
+A copy already here is never fetched or installed again, by either route,
+whatever version is asked (``_here``). It is found by its METADATA, so by its
+version too: the server's own copy, which a plugin imports ahead of anything
+in .deps, or else the one in the shared .deps folder, which another plugin may
+use. One whose version does not meet the requirement is kept, and the log says
+so. pip is never given it: its ``--target`` would keep the code and write a
+second version record beside it, after which no later run could tell which
+version is there. Most of the frozen build's own packages carry no METADATA;
+one of those is found by the import name its name gives, and its version is
+not known.
 
 Requirement strings arrive from community plugin source and are untrusted:
 ``install_requirements`` runs every one through ``_is_safe_requirement``
@@ -33,8 +36,7 @@ Neither route fails the install for a package it could not install: each
 answers what is unmet (core/plugin_outcome.py ``Unmet``), named as the plugin
 asked for it, why in OpenAVC's words (the Log has pip's or the network's),
 and whether a retry could change it. A copy kept at a version that does not
-meet its requirement is unmet too, with no retry: pip's ``--target`` keeps it
-and exits 0, so it is found before pip runs (``_kept_by_pip``).
+meet its requirement is unmet too, with no retry.
 """
 
 import asyncio
@@ -128,14 +130,21 @@ _PIP_NOT_RUN = "pip could not be run; the Log has why"
 
 
 async def _install_with_pip(requirements: list[str], deps_dir: Path, plugin_id: str) -> list[Unmet]:
-    """pip installs ``requirements`` in one run: each kept copy (found first),
-    and when the run did not succeed, each package with no copy here."""
-    kept = [unmet for unmet in (_kept_by_pip(req, deps_dir, plugin_id) for req in requirements) if unmet]
-    failure = await _run_pip(requirements, deps_dir, plugin_id)
-    if failure is None:
-        return kept
-    left_out = (_left_out_by_pip(req, deps_dir, failure) for req in requirements)
-    return kept + [unmet for unmet in left_out if unmet is not None]
+    """pip installs, in one run, each requirement with no copy here: what is
+    unmet is each copy here that does not meet its requirement and, when the
+    run did not succeed, each requirement pip was given that has no copy here
+    afterwards."""
+    asked, unmet = [], []
+    for req in requirements:
+        here = _here_for_pip(req, deps_dir, plugin_id)
+        if here is None:
+            asked.append(req)
+        elif here.kept is not None:
+            unmet.append(here.kept)
+    failure = await _run_pip(asked, deps_dir, plugin_id) if asked else None
+    if failure is not None:
+        unmet += [left for left in (_left_out_by_pip(req, deps_dir, failure) for req in asked) if left is not None]
+    return unmet
 
 
 async def _run_pip(requirements: list[str], deps_dir: Path, plugin_id: str) -> str | None:
@@ -175,20 +184,18 @@ async def _run_pip(requirements: list[str], deps_dir: Path, plugin_id: str) -> s
     return None
 
 
-def _kept_by_pip(req: str, deps_dir: Path, plugin_id: str) -> Unmet | None:
-    """``req`` unmet when the copy a plugin imports does not meet it: pip's
-    ``--target`` keeps it."""
+def _here_for_pip(req: str, deps_dir: Path, plugin_id: str) -> "_Here | None":
+    """``_here`` for the plugin's ``req``, or None when pip is to be given it:
+    no copy is here, or it is a string only pip can judge (pip refuses it, and
+    ``_left_out_by_pip`` names it). One whose marker rules out this machine
+    installs nothing."""
     try:
         requirement = plugin_requirements.parse(req)
         if not plugin_requirements.applies_here(requirement):
-            return None
+            return _NOTHING_TO_INSTALL
     except plugin_requirements.UNREADABLE:
-        return None  # pip refuses it, and _left_out_by_pip names it
-    name = canonicalize_name(requirement.name)
-    copy = _installed_copy(name, deps_dir)
-    if copy is None or plugin_requirements.met_by(requirement, copy.version) is not False:
         return None
-    return _kept(plugin_id, requirement, name, copy)
+    return _here(plugin_id, requirement, canonicalize_name(requirement.name), deps_dir)
 
 
 def _left_out_by_pip(req: str, deps_dir: Path, failure: str) -> Unmet | None:
@@ -294,22 +301,14 @@ class _InstallRun:
         return True
 
     def _here_already(self, requirement: Requirement, name: str) -> bool:
-        """True when a copy of ``name`` is here already, whatever version
-        ``requirement`` asks: the server's own is the one a plugin imports,
-        and one in .deps may be another plugin's. The log says when its
-        version does not meet ``requirement``, or cannot be read."""
-        copy = _installed_copy(name, self.deps_dir)
-        if copy is None and not _found_by_import_name(name, self.deps_dir):
+        """True when a copy of ``name`` is here already (``_here``); one
+        whose version does not meet ``requirement`` is unmet."""
+        here = _here(self.plugin_id, requirement, name, self.deps_dir)
+        if here is None:
             return False
-        self._metadata[name] = None if copy is None else copy.metadata
-        met = plugin_requirements.met_by(requirement, None if copy is None else copy.version)
-        if met is False:
-            self.unmet.append(_kept(self.plugin_id, requirement, name, copy))
-        elif met is None and requirement.specifier:
-            log.info(
-                f"[{self.plugin_id}] '{requirement}' is not checked: the version of the "
-                f"{name} already installed cannot be read"
-            )
+        self._metadata[name] = None if here.copy is None else here.copy.metadata
+        if here.kept is not None:
+            self.unmet.append(here.kept)
         return True
 
     def _dependencies(self, name: str, extras: set[str]) -> list[Requirement]:
@@ -468,6 +467,39 @@ class _Copy(NamedTuple):
     @property
     def version(self) -> str | None:
         return None if self.metadata is None else self.metadata.get("Version")
+
+
+class _Here(NamedTuple):
+    """What is here already for a requirement: the copy found by its
+    METADATA (None when found by its import name alone, or when nothing is to
+    be installed here), and the line when that copy does not meet the
+    requirement."""
+
+    copy: _Copy | None
+    kept: Unmet | None
+
+
+#: A requirement whose marker rules out this machine: nothing to install.
+_NOTHING_TO_INSTALL = _Here(None, None)
+
+
+def _here(plugin_id: str, requirement: Requirement, name: str, deps_dir: Path) -> _Here | None:
+    """The copy of ``name`` here already, whatever version ``requirement``
+    asks, or None: the server's own is the one a plugin imports, and one in
+    .deps may be another plugin's. The log says when its version does not
+    meet ``requirement`` (then it is unmet), or cannot be read."""
+    copy = _installed_copy(name, deps_dir)
+    if copy is None and not _found_by_import_name(name, deps_dir):
+        return None
+    met = plugin_requirements.met_by(requirement, None if copy is None else copy.version)
+    if met is False:
+        return _Here(copy, _kept(plugin_id, requirement, name, copy))
+    if met is None and requirement.specifier:
+        log.info(
+            f"[{plugin_id}] '{requirement}' is not checked: the version of the "
+            f"{name} already installed cannot be read"
+        )
+    return _Here(copy, None)
 
 
 def _installed_copy(name: str, deps_dir: Path) -> _Copy | None:

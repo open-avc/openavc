@@ -572,15 +572,23 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
 @router.post("/plugins/{plugin_id}/retry-dependencies")
 async def retry_plugin_dependencies_endpoint(plugin_id: str) -> dict[str, Any]:
     """Install an installed plugin's dependencies again, and nothing else:
-    answered as an install is, with what still needs attention."""
+    answered as an install is, with what still needs attention. A plugin the
+    project turns on whose code loads now is listed ready to enable."""
     from openavc.core.plugin_installer import retry_dependencies
 
+    loader = _get_engine().plugin_loader
+    did_not_load = loader.get_plugin_status(plugin_id) == plugin_outcome.LOAD_FAILED
     try:
-        return await retry_dependencies(plugin_id)
+        answer = await retry_dependencies(plugin_id)
     except ValueError as e:
         raise _api_error(404 if "is not installed" in str(e) else 400, str(e), e)
     except Exception as e:
         raise _api_error(500, f"Failed to install the dependencies of plugin '{plugin_id}'", e)
+    if did_not_load and answer["status"] == "installed":
+        # Its code loads now, and a plugin whose code did not load never ran:
+        # what the loader kept about it is stale, and forgotten.
+        loader.remove_plugin_tracking(plugin_id)
+    return answer
 
 
 @router.get("/plugins/{plugin_id}/data-info")

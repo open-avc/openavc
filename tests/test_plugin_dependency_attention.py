@@ -101,6 +101,9 @@ class _Pip:
         self.returncode = 0
         self.times_out = False
         self.writes: str | None = None
+        #: As pip's --target does: a version record for each package it is
+        #: given, whether or not the package's code went in.
+        self.records = False
         self.runs: list[tuple] = []
 
     async def __call__(self, *argv, **_kwargs):
@@ -112,6 +115,13 @@ class _Pip:
         answers = [asyncio.TimeoutError()] if self.times_out else []
         if self.writes and self.returncode == 0 and not self.times_out:
             (target / f"{self.writes}.py").write_text("READY = True\n", encoding="utf-8")
+        if self.records and self.returncode == 0:
+            for req in argv[argv.index("--target") + 2:]:
+                name = req.split(">")[0].replace("-", "_")
+                (target / f"{name}-9.0.0.dist-info").mkdir(exist_ok=True)
+                (target / f"{name}-9.0.0.dist-info" / "METADATA").write_text(
+                    f"Metadata-Version: 2.1\nName: {req.split('>')[0]}\nVersion: 9.0.0\n", encoding="utf-8",
+                )
         proc.communicate = AsyncMock(side_effect=[*answers, (b"", b"ERROR: no route to host")])
         return proc
 
@@ -512,3 +522,46 @@ async def test_the_assistants_install_is_told_what_needs_attention(repo, catalog
 
     assert answer["status"] == "installed"
     assert answer["needs_attention"] == _lines(PIP_FAILED)
+
+
+async def test_a_retry_that_loads_a_plugin_the_project_turns_on_lists_it_ready_to_enable(engine, client, repo, catalog, pip):
+    pip.returncode = 1
+    catalog.source = _source(before=f"import {SDK_MODULE}")
+    await plugin_installer.install_plugin(PLUGIN_ID, URL)
+    project = ProjectConfig(
+        project=ProjectMeta(id="p1", name="Hall"), devices=[], connections={},
+        plugins={PLUGIN_ID: PluginConfig(enabled=True, config={})},
+    )
+    engine.project_path.write_text(json.dumps(project.model_dump(mode="json")), encoding="utf-8")
+    await engine.reload_project()
+    assert engine.plugin_loader.get_plugin_status(PLUGIN_ID) == "load_failed"
+    pip.returncode = 0
+    pip.writes = SDK_MODULE
+
+    reply = await client.post(f"/api/plugins/{PLUGIN_ID}/retry-dependencies")
+
+    assert reply.json() == {"status": "installed", "plugin_id": PLUGIN_ID}
+    listed = next(p for p in (await client.get("/api/plugins")).json()["plugins"] if p["plugin_id"] == PLUGIN_ID)
+    assert listed["status"] == "stopped"
+    assert "needs_attention" not in listed
+
+
+async def test_a_kept_copy_stays_named_after_another_dependency_run(repo, catalog, pip):
+    """pip is never given a package the folder holds already: its --target
+    would keep the code and write a second version record beside it, and the
+    next run could no longer tell which version is there."""
+    _a_copy_in_the_shared_folder(repo, "1.0.0")
+    pip.records = True
+    catalog.source = _source(dependencies='["acme-sdk>=2.0", "acme-extras"]')
+    kept = _lines(
+        "acme-sdk>=2.0 could not be installed "
+        "(the acme-sdk 1.0.0 installed for plugins, which another plugin may use, is kept)",
+        retry=False,
+    )
+    assert (await plugin_installer.install_plugin(PLUGIN_ID, URL))["needs_attention"] == kept
+
+    answer = await plugin_installer.retry_dependencies(PLUGIN_ID)
+
+    assert answer["needs_attention"] == kept
+    assert all("acme-sdk>=2.0" not in run for run in pip.runs)
+    assert sorted(p.name for p in (repo / ".deps").glob("acme_sdk-*.dist-info")) == ["acme_sdk-1.0.0.dist-info"]
