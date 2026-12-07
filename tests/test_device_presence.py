@@ -147,6 +147,7 @@ def test_connected_is_written_when_the_word_cannot_be_worked_out():
 
         def __init__(self) -> None:
             self.state = StateStore()
+            self._write_counts = {}
             self._presence = self._broken
 
         @staticmethod

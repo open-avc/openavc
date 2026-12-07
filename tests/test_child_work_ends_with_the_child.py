@@ -40,6 +40,7 @@ def _matrix(window: float = 30) -> dict[str, Any]:
         "state_variables": {
             "output_count": {"type": "integer", "label": "Output Count"},
             "power": {"type": "string", "label": "Power"},
+            "volume": {"type": "integer", "label": "Volume"},
         },
         "child_entity_types": {
             "output": {
@@ -91,6 +92,9 @@ def _matrix(window: float = 30) -> dict[str, Any]:
                 "throttle": window,
             },
             {"match": r"^OUTS=(\d)$", "set": {"output_count": "$1"}},
+            # The device's volume, pushed as it moves and read by the poll.
+            {"match": r"^VOL=(\d+)$", "set": {"volume": "$1"}, "throttle": window},
+            {"match": r"^VOLUME=(\d+)$", "set": {"volume": "$1"}},
             # A JSON meter for outputs 1 and 2; a body carries one or both.
             {
                 "json": True,
@@ -231,7 +235,8 @@ async def test_a_settle_hold_taken_before_its_child_existed_does_not_hold_it() -
 
 
 def _windows(driver: Any) -> list[dict[str, Any]]:
-    """The throttled rules' window states: the meter's, then the page's."""
+    """The throttled rules' window states: the meter's, the page's, then the
+    volume's."""
     return [e[3] for e in driver._compiled_responses if e[3]]
 
 
@@ -329,5 +334,43 @@ async def test_a_child_on_the_roster_when_a_held_page_lands_is_not_held_by_the_w
         driver._flush_held(page, scope)
         await _frames(driver, "PAIR2 5 7 3")
         assert _level(driver, 7) == 3
+    finally:
+        _close_windows(driver)
+
+
+async def test_a_held_meter_reading_does_not_replace_the_poll_confirming_the_older_one() -> None:
+    """Output 1's meter read 1, then 2 inside its window (held); the poll then
+    read 1. The device's newest word is the poll's, so the window ending
+    leaves 1, though it is the value the key held when the reading was held."""
+    driver, _link = _driver(_matrix())
+    try:
+        await _frames(driver, "LVL1 1", "LVL1 2", "LEVEL1=1")
+        meter = _windows(driver)[0]
+        driver._flush_held(meter, "output:1")
+        assert _level(driver, 1) == 1
+    finally:
+        _close_windows(driver)
+
+
+async def test_a_held_volume_does_not_replace_the_poll_confirming_the_older_one() -> None:
+    driver, _link = _driver(_matrix())
+    try:
+        await _frames(driver, "VOL=1", "VOL=2", "VOLUME=1")
+        volume = _windows(driver)[2]
+        driver._flush_held(volume, "")
+        assert driver.get_state("volume") == 1
+    finally:
+        _close_windows(driver)
+
+
+async def test_a_held_reading_still_lands_when_nothing_wrote_its_key_since() -> None:
+    driver, _link = _driver(_matrix())
+    try:
+        await _frames(driver, "VOL=1", "VOL=2", "LVL1 1", "LVL1 2")
+        windows = _windows(driver)
+        driver._flush_held(windows[2], "")
+        driver._flush_held(windows[0], "output:1")
+        assert driver.get_state("volume") == 2
+        assert _level(driver, 1) == 2
     finally:
         _close_windows(driver)

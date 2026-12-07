@@ -13,10 +13,11 @@ here:
   channel arrived first consume it and starve the rest. The reply rules
   pass the routed child as the scope; flat rules share the single ``""``
   scope.
-* **A newer write wins.** A hold remembers what each key held when it was
-  taken, and the flush writes only the keys nothing else wrote since (a
-  polled reply, another rule), so an older held value never overwrites a
-  newer one.
+* **A newer write wins.** A hold remembers how many times the driver had
+  written each key when it was taken (``writes_made``), and the flush writes
+  only the keys nothing else wrote since (a polled reply, another rule),
+  even one that wrote the value the key held before, so an older held value
+  never overwrites a newer one.
 * **No loop, no timer.** A hold taken outside a running event loop (a
   synchronous caller) has nothing to flush on and is dropped.
 * **A table compiled again writes its holds first.** A setting a reply
@@ -64,12 +65,12 @@ _THROTTLE_SLOT = {"_compiled_responses": 3, "_osc_responses": 3, "_json_response
 
 def _without_child(held: tuple[Any, ...], child: Any) -> tuple[Any, ...]:
     """A hold minus what it writes to ``child``."""
-    flat, children, flat_before, child_before = held
+    flat, children, flat_writes, child_writes = held
     return (
         flat,
         [w for w in children if (w[0], w[1]) != child],
-        flat_before,
-        {c: before for c, before in child_before.items() if c != child},
+        flat_writes,
+        {c: writes for c, writes in child_writes.items() if c != child},
     )
 
 
@@ -103,7 +104,7 @@ class ReplyThrottle:
         pending = tstate.setdefault("pending", {})
         timers = tstate.setdefault("timers", {})
         pending[scope] = (
-            flat, children, self._flat_before(flat), self._children_before(children),
+            flat, children, self._flat_writes(flat), self._children_writes(children),
         )
         if scope not in timers:
             try:
@@ -125,19 +126,23 @@ class ReplyThrottle:
         tstate["last"][scope] = now
         tstate.setdefault("opened_at", {})[scope] = self._registrations_made()
 
-    def _flat_before(self, flat: list[tuple[str, Any]]) -> dict[str, Any]:
-        """What each flat key a hold writes holds now."""
-        return {key: self.get_state(key) for key, _ in flat}
+    def _flat_writes(self, flat: list[tuple[str, Any]]) -> dict[str, int]:
+        """How many times each flat key a hold writes has been written."""
+        return {key: self.writes_made(key) for key, _ in flat}
 
-    def _children_before(
+    def _child_writes(self, ctype: str, local_id: Any, props: Any) -> dict[str, int]:
+        """How many times each of a child's properties has been written."""
+        named = self._child_named(ctype, local_id, dict.fromkeys(props))
+        return {prop: self.writes_made(name) for prop, name in zip(props, named)}
+
+    def _children_writes(
         self, children: list[tuple[str, Any, dict[str, Any]]],
-    ) -> dict[tuple[str, Any], dict[str, Any]]:
-        """What each child property a hold writes holds now."""
-        before: dict[tuple[str, Any], dict[str, Any]] = {}
-        for ctype, local_id, updates in children:
-            current = self.get_child_state(ctype, local_id)
-            before[(ctype, local_id)] = {prop: current.get(prop) for prop in updates}
-        return before
+    ) -> dict[tuple[str, Any], dict[str, int]]:
+        """How many times each child property a hold writes has been written."""
+        return {
+            (ctype, local_id): self._child_writes(ctype, local_id, list(updates))
+            for ctype, local_id, updates in children
+        }
 
     def _flush_held(self, tstate: dict[str, Any], scope: str) -> None:
         """Write a scope's held update when its window lapses. The flush counts
@@ -149,22 +154,22 @@ class ReplyThrottle:
         held = tstate.get("pending", {}).pop(scope, None)
         if held is None:
             return
-        flat, children, flat_before, child_before = held
+        flat, children, flat_writes, child_writes = held
         tstate["last"][scope] = time.monotonic()
         try:
-            self._write_held_flat(flat, flat_before)
+            self._write_held_flat(flat, flat_writes)
             for ctype, local_id, updates in children:
                 self._write_held_child(
-                    ctype, local_id, updates, child_before.get((ctype, local_id), {}),
+                    ctype, local_id, updates, child_writes.get((ctype, local_id), {}),
                 )
         except Exception:
             log.exception(f"[{self.device_id}] Writing a throttled response failed")
 
     def _write_held_flat(
-        self, flat: list[tuple[str, Any]], before: dict[str, Any],
+        self, flat: list[tuple[str, Any]], writes: dict[str, int],
     ) -> None:
         for key, value in flat:
-            if self.get_state(key) == before.get(key):
+            if self.writes_made(key) == writes.get(key):
                 self.set_state(key, value)
 
     def _write_held_child(
@@ -172,15 +177,15 @@ class ReplyThrottle:
         ctype: str,
         local_id: Any,
         updates: dict[str, Any],
-        before: dict[str, Any],
+        writes: dict[str, int],
     ) -> None:
-        """A held child write, minus what changed since and a child now gone."""
+        """A held child write, minus what was written since and a child now gone."""
         if not self.is_child_registered(ctype, local_id):
             return
-        current = self.get_child_state(ctype, local_id)
+        now = self._child_writes(ctype, local_id, list(updates))
         kept = {
             prop: value for prop, value in updates.items()
-            if current.get(prop) == before.get(prop)
+            if now[prop] == writes.get(prop)
         }
         if kept:
             self.set_child_state_batch(ctype, local_id, kept)

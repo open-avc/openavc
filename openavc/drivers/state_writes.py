@@ -166,6 +166,9 @@ class StateWrites:
         self._presence: Callable[[Mapping[str, Any]], str] | None = None
         # The connected value this driver last published (``reachable``).
         self._published_connected = False
+        # How many times each name (``power``, ``zone.01.mode``) was written
+        # through ``_write_state`` (``writes_made``).
+        self._write_counts: dict[str, int] = {}
 
         # Initialize state variables from DRIVER_INFO
         self._init_state_variables()
@@ -389,6 +392,8 @@ class StateWrites:
         if declared:
             for name, value in values.items():
                 self._warn_on_type_mismatch(name, value, declared.get(name))
+        for name in values:
+            self._write_counts[name] = self._write_counts.get(name, 0) + 1
         self._learn_reported_secrets(values)
         values = self._with_presence(values)
         prefix = f"device.{self.device_id}."
@@ -396,6 +401,14 @@ class StateWrites:
             {prefix + name: value for name, value in values.items()},
             source=f"device.{self.device_id}",
         )
+
+    def writes_made(self, name: str) -> int:
+        """How many times this driver has written ``name`` (``power``,
+        ``zone.01.mode``), a write of the value it already held included,
+        which the state store does not announce as a change. A held write
+        asks it to tell a key written since the hold from one left alone
+        (drivers/reply_throttle.py)."""
+        return self._write_counts.get(name, 0)
 
     def _with_presence(self, values: dict[str, Any]) -> dict[str, Any]:
         """``values`` with the device's presence word added when they write
