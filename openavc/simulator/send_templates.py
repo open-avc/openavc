@@ -217,8 +217,9 @@ def _param_capture(pdef: Any, spec: str, text_id: bool) -> str:
         return _capture_for("string", spec)
     ptype = pdef.get("type", "string")
     own = _TEXT_ID if text_id and ptype == "child_id" else _capture_for(ptype, spec)
-    words = _map_words(pdef.get("map"))
-    if not words or own == _ANYTHING:
+    # a word the type's own form already takes needs no branch of its own
+    words = [word for word in _map_words(pdef.get("map")) if not re.fullmatch(own, word)]
+    if not words:
         return own
     return "(" + "|".join([*(re.escape(word) for word in words), own[1:-1]]) + ")"
 
