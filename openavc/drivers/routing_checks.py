@@ -89,12 +89,9 @@ def routing_block_authored_errors(driver_def: dict[str, Any]) -> list[str]:
     plane's own are: a command to send them on, each a parameter of it, and
     neither end of the route. A ``params`` that is not a mapping is the shape
     walk's."""
-    block = driver_def.get("routing")
-    if not isinstance(block, dict):
-        return []
-    extra = block.get("params")
-    planes = block.get("planes")
-    if not isinstance(extra, dict) or not extra or not isinstance(planes, list):
+    block = _mapping(driver_def.get("routing"))
+    extra, planes = _mapping(block.get("params")), block.get("planes")
+    if not extra or not isinstance(planes, list):
         return []
     targets = _Targets(driver_def)
     errors: list[str] = []

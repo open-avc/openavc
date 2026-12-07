@@ -35,7 +35,7 @@ The three places read the spec alike except in the ways each place's
 What they share: a key that is not text is read as its text (``_as_text``),
 so a ``key: 0`` reads the field ``"0"`` in every form, and a ``map`` is read
 only when it is an object (``_object_map``). The loader refuses both at the
-author's doors (``response_rule_checks.authored_rule_errors``, the schema's
+author's doors (``authored_rule_checks``, the schema's
 ``mappingEntry``) and names them at load.
 
 Each form takes its type from the spec's ``type:``, else the variable's

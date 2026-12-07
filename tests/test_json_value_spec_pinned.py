@@ -19,7 +19,7 @@ each of which reaches the runtime's reply handling and the simulator:
 They read alike where they once differed: a key that is not text is read as
 its text in every form (a ``key: 0`` reads the field ``"0"``), and a ``map``
 that is not an object is not read in any form (a list held as one failed every
-reply). The author's doors refuse both (``response_rule_checks``).
+reply). The author's doors refuse both (``authored_rule_checks``).
 
 These pin every shape exactly, the order of each mapping's keys included, on an
 invented Acme device.

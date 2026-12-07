@@ -36,7 +36,7 @@ core/device_errors.py, whose names this module re-exports.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.bridge_binding import bridge_binding
@@ -65,12 +65,8 @@ from openavc.core.device_info import DeviceInfoMixin
 from openavc.core.device_manual_reconnect import DeviceManualReconnectMixin
 from openavc.core.device_orphans import DeviceOrphansMixin
 from openavc.core.device_records import DISABLED, DRIVER_FAILED, RUNNING, DeviceRecordsMixin
-from openavc.core.device_retire import (
-    RETIRED_REMOVED,
-    RETIRED_REPLACED,
-    RETIRED_STOPPING,
-    DeviceRetireMixin,
-)
+from openavc.core.device_retire import RETIRED_REMOVED, RETIRED_REPLACED, DeviceRetireMixin
+from openavc.core.device_stop import DeviceStopMixin
 from openavc.core.device_pause import (  # noqa: F401  (the constants re-exported)
     PAUSE_TTL,
     PAUSED_FOR_AUDIT,
@@ -119,7 +115,7 @@ class DeviceManager(
     DeviceWebUiMixin,
     DeviceBridgesMixin, DevicePauseMixin, DeviceRecordsMixin, DeviceOrphansMixin,
     DeviceBuildFailuresMixin, DeviceInfoMixin, DeviceCommandsMixin, DeviceManualReconnectMixin,
-    DeviceRetireMixin,
+    DeviceRetireMixin, DeviceStopMixin,
 ):
     """Manages all device driver instances."""
 
@@ -136,9 +132,6 @@ class DeviceManager(
         self._init_reconnect()
         self._init_records()
         self._intentional_disconnect: set[str] = set()  # suppress auto-reconnect
-        # The device a stop's disconnect_all is waiting on, and what it is
-        # doing there (stop_waits_on).
-        self._stop_waiting: tuple[str, str] | None = None
         # Registered but not yet dialed — see add_device(defer_connect=True)
         # and bring_up(). A project save registers its devices inside the
         # request and connects them after it has answered.
@@ -658,67 +651,6 @@ class DeviceManager(
             record.device_id for record in self.device_records()
             if record.config.get("driver") == driver_id
         ]
-
-    async def disconnect_all(self) -> None:
-        """Disconnect all devices gracefully (called at shutdown), one at a
-        time. Which device it is waiting on, while it runs, is
-        ``stop_waits_on``'s answer: a stop that leaves it at its bound names
-        the device that held it."""
-        for device_id in list(self._devices):
-            await self._stop_step(
-                device_id, "ending what it was running", self._retire(device_id, RETIRED_STOPPING),
-            )
-        # Cancel all reconnect tasks first — await each so loops finish cleanly
-        for device_id in list(self._reconnect_tasks):
-            await self._stop_step(device_id, "ending its reconnect", self._cancel_reconnect(device_id))
-        self._cancel_all_pause_expiries()
-        # Cancel any in-flight web-UI probes so they don't outlive shutdown.
-        self._cancel_web_ui_probes()
-        # Same for read-back watchers: the retire step ended each device's,
-        # and this ends one a connect already under way started since. A
-        # setting still unconfirmed at shutdown stays queued and is re-sent on
-        # the next start, which is the answer this whole mechanism exists to
-        # give.
-        self._cancel_all_pending_confirms()
-
-        # Mark every device as an intentional disconnect BEFORE closing it.
-        # driver.disconnect() closes the transport, whose drop callback emits
-        # device.disconnected.<id>, which _on_device_disconnected reads as a
-        # device that fell over and answers by starting a reconnect loop — so
-        # without this, shutting down starts one loop per device, right after
-        # the cancel pass above cleared them. Nothing normally notices because
-        # the only caller is Engine.stop() and the process exits behind it;
-        # a stop that isn't followed by process exit leaves the loops retrying
-        # for about an hour. This is the set that exists for exactly this. It
-        # is not cleared afterwards, because the transport's drop callback
-        # emits its event through a scheduled task that can land well after
-        # this method returns; add_device clears the mark instead, so a manager
-        # that is started again reconnects normally.
-        self._intentional_disconnect.update(self._devices)
-
-        for device_id, driver in self._devices.items():
-            try:
-                await self._stop_step(device_id, "disconnecting", driver.disconnect())
-            except Exception:
-                log.exception(f"Error disconnecting '{device_id}'")
-
-    async def _stop_step(self, device_id: str, doing: str, step: Awaitable[Any]) -> None:
-        """Await one device's part of the stop, noted for ``stop_waits_on``."""
-        self._stop_waiting = (device_id, doing)
-        try:
-            await step
-        finally:
-            self._stop_waiting = None
-
-    def stop_waits_on(self) -> str | None:
-        """The device ``disconnect_all`` is waiting on and what it is doing
-        there (``Hall Display (d1) was still disconnecting``), or None."""
-        if self._stop_waiting is None:
-            return None
-        device_id, doing = self._stop_waiting
-        name = (self._device_configs.get(device_id) or {}).get("name") or device_id
-        label = device_id if name == device_id else f"{name} ({device_id})"
-        return f"{label} was still {doing}"
 
     # --- Reconnection ---
 

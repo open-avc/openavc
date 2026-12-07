@@ -100,7 +100,8 @@ from openavc.drivers.query_entry_checks import (
     then_query_errors,
 )
 from openavc.drivers.reply_name_checks import undeclared_name_errors
-from openavc.drivers.response_rule_checks import authored_rule_errors, response_rule_errors
+from openavc.drivers.authored_rule_checks import authored_rule_errors
+from openavc.drivers.response_rule_checks import response_rule_errors
 from openavc.drivers.routing_checks import (
     routing_block_authored_errors as routing_block_authored_errors,
     routing_block_errors as routing_block_errors,
@@ -410,7 +411,7 @@ class _DefinitionWalk:
 
     def rules_as_meant(self) -> None:
         """What each response rule writes that the runtime reads, but not as
-        meant (response_rule_checks.authored_rule_errors)."""
+        meant (authored_rule_checks)."""
         errors = self.authored
         for i, rule in enumerate(self.declared.responses):
             errors.ctx = f"responses[{i}]"

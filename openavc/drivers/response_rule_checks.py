@@ -17,10 +17,8 @@ placeholders in its ``match:``, in ``substitution_checks``.
 
 Whether the state variables a rule writes and gates on are declared is
 ``reply_name_checks``', which only the author's doors refuse on, and so is
-``authored_rule_errors``: what a rule writes that the runtime reads without
-complaint but never as meant (a text or OSC rule's literal child id no child
-of its type can hold, a json value spec's key that is not text or map that is
-not an object).
+what a rule writes that the runtime reads but never as meant
+(``authored_rule_checks``).
 
 A rule's ``child_set:`` is one check for all three forms. What an entry's id
 and its values may be depends on what the form has to route on (a capture, an
@@ -52,7 +50,7 @@ from openavc.drivers.capture_ref_checks import capture_count, ref_range_errors
 from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.drivers.condition_checks import condition_block_errors
 from openavc.drivers.declared_names import child_writable_props, declared_id_kind
-from openavc.drivers.json_value_spec import CHILD, FLAT, UNNAMED, written_key
+from openavc.drivers.json_value_spec import CHILD, written_key
 from openavc.drivers.usable_number import is_number_value
 from openavc.utils.regex_safety import regex_safety_error
 
@@ -86,92 +84,6 @@ def response_rule_errors(
     if rule.get("json"):
         return errors + _json_rule_errors(where, rule, child_types)
     return errors + _text_rule_errors(where, rule, child_types)
-
-
-def authored_rule_errors(index: int, rule: Any, child_types: dict[str, Any]) -> list[str]:
-    """What only the author's doors refuse in one response rule; a door that
-    loads the driver names it as a notice.
-
-    A text or OSC rule's ``child_set:`` entry whose literal id no child of its
-    type can hold: the runtime places it by the rule the json form's check
-    reads (at every door), so every reply passes over it. A json rule's value
-    specs, read by ``json_value_spec`` without complaint: a flat ``set:``
-    spec's key or path that is not text (read as its text, so ``key: 0`` reads
-    the field ``"0"``) and a ``map`` that is not an object, in a flat ``set:``
-    or a child's ``state:`` (not read). A ``mappings:`` entry's are the
-    schema's (``mappingEntry``)."""
-    where = f"Response {index}"
-    if not isinstance(rule, dict):
-        return []
-    if "address" in rule or not rule.get("json"):
-        return _literal_child_id_errors(where, rule.get("child_set"), child_types)
-    return _flat_spec_errors(where, rule) + _child_map_errors(where, rule.get("child_set"))
-
-
-def _child_set_entries(child_set: Any) -> list[tuple[int, dict[str, Any]]]:
-    """Each entry of a ``child_set:`` that is a mapping, with its place."""
-    entries = child_set if isinstance(child_set, list) else ()
-    return [(j, entry) for j, entry in enumerate(entries) if isinstance(entry, dict)]
-
-
-def _literal_child_id_errors(
-    where: str, child_set: Any, child_types: dict[str, Any]
-) -> list[str]:
-    errors: list[str] = []
-    for j, entry in _child_set_entries(child_set):
-        child_id, child_type = entry.get("id"), entry.get("type")
-        type_def = child_types.get(child_type) if isinstance(child_type, str) else None
-        if (
-            not isinstance(type_def, dict)
-            or child_id is None
-            or isinstance(child_id, dict)
-            or names_a_capture(child_id)
-        ):
-            continue
-        errors += _Routes.literal_id_errors(
-            f"{where}: child_set[{j}]", child_id, child_type, declared_id_kind(type_def)
-        )
-    return errors
-
-
-def _flat_spec_errors(where: str, rule: dict[str, Any]) -> list[str]:
-    json_set = rule.get("set")
-    errors: list[str] = []
-    for name, spec in (json_set.items() if isinstance(json_set, dict) else ()):
-        if isinstance(spec, dict):
-            label = f"{where}: set.{name}"
-            errors += _key_text_errors(label, spec) + _map_shape_errors(label, spec)
-    return errors
-
-
-def _key_text_errors(label: str, spec: dict[str, Any]) -> list[str]:
-    key = written_key(spec, FLAT)
-    if key is UNNAMED or isinstance(key, str):
-        return []
-    field = next(name for name in FLAT.names if name in spec)
-    if isinstance(key, (int, float)) and not isinstance(key, bool):
-        return [f'{label}: {field} {key} is not text; write it in quotes, as "{key}"']
-    return [f"{label}: {field} must be text naming the JSON path to read (got {key!r})"]
-
-
-def _map_shape_errors(label: str, spec: dict[str, Any]) -> list[str]:
-    value_map = spec.get("map")
-    if value_map is None or isinstance(value_map, dict):
-        return []
-    return [
-        f"{label}: map must be a mapping of reply value -> stored value "
-        f"(got {type(value_map).__name__})"
-    ]
-
-
-def _child_map_errors(where: str, child_set: Any) -> list[str]:
-    errors: list[str] = []
-    for j, entry in _child_set_entries(child_set):
-        state = entry.get("state")
-        for prop, spec in (state.items() if isinstance(state, dict) else ()):
-            if isinstance(spec, dict):
-                errors += _map_shape_errors(f"{where}: child_set[{j}]: state '{prop}'", spec)
-    return errors
 
 
 # --- the checks every rule gets -------------------------------------------------
@@ -484,22 +396,17 @@ class _Routes:
     def value_errors(self, where: str, prop: Any, value: Any) -> list[str]:
         raise NotImplementedError
 
-    @staticmethod
-    def literal_id_errors(
-        where: str, child_id: Any, child_type: str, id_kind: Any
-    ) -> list[str]:
-        """A literal child id: a whole number or text that names a child of its
-        type by the rule the runtime places a child by. The json form refuses
-        one at every door; a text or OSC entry's at the author's doors
-        (``authored_rule_errors``), where it was taken as written."""
-        if not _scalar_id(child_id):
-            return [f"{where}: id must be a literal child id (got {child_id!r})"]
-        if id_kind == "integer" and not _reads_as_int(child_id):
-            return [
-                f"{where}: id {child_id!r} is not an integer ({child_type} declares "
-                f"integer ids)"
-            ]
-        return []
+
+def literal_id_errors(where: str, child_id: Any, child_type: str, id_kind: Any) -> list[str]:
+    """A literal child id: a whole number or text that names a child of its
+    type by the rule the runtime places a child by. The json form refuses one
+    at every door; a text or OSC entry's at the author's doors
+    (``authored_rule_checks``), where it was taken as written."""
+    if not _scalar_id(child_id):
+        return [f"{where}: id must be a literal child id (got {child_id!r})"]
+    if id_kind == "integer" and not _reads_as_int(child_id):
+        return [f"{where}: id {child_id!r} is not an integer ({child_type} declares integer ids)"]
+    return []
 
 
 class _TextRoutes(_Routes):
@@ -637,7 +544,7 @@ class _JsonRoutes(_Routes):
                 f"{where}: a json rule has no captures or address segments, so id "
                 f"must be a literal child id (got {child_id!r})"
             ]
-        return self.literal_id_errors(where, child_id, child_type, id_kind)
+        return literal_id_errors(where, child_id, child_type, id_kind)
 
     def value_errors(self, where: str, prop: Any, value: Any) -> list[str]:
         if isinstance(value, dict):

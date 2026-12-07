@@ -49,6 +49,7 @@ it.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
 from openavc.drivers.spec import DEFS, FIELDS
@@ -487,6 +488,21 @@ def transport_refusal(value: Any, tier: str = "yaml") -> str | None:
         named = _join([_shown(v) for v in allowed])
         return f"transport: must be {named}, not {'None' if tier == 'python' else 'null'}"
     return f"transport: {_enum_sentence(node if tier != 'python' else {}, allowed, value)}"
+
+
+def section_shape(
+    field: str, value: Any, judged: Callable[[str, Any], bool], tier: str = "yaml",
+) -> list[str]:
+    """``shape_of``'s sentences for one section a reader may not have seen
+    whole (a Python driver's, read from its source). One of the wrong kind is
+    said whatever it holds; a refusal inside it only when ``judged(field,
+    value)`` says the reader saw all of it (``python_info``'s skip)."""
+    refusals = shape_of(field, value, tier)
+    if any(place == field for place, _ in refusals):
+        return [message for _, message in refusals]
+    if refusals and not judged(field, value):
+        return []
+    return [message for _, message in refusals]
 
 
 def shape_of(field: str, value: Any, tier: str = "yaml") -> list[tuple[str, str]]:
