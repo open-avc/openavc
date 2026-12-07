@@ -136,3 +136,17 @@ def test_a_monitor_survives_a_dump_and_reload_unchanged():
 def test_a_monitor_must_name_a_key():
     with pytest.raises(Exception):
         MonitorConfig(key="")
+
+
+def test_a_bound_that_is_not_a_number_loads_as_no_bound():
+    """A bound written by hand or by PUT that is no number states nothing the
+    rule can judge (``monitors.normal_bounds``), so it loads as absent rather
+    than refusing the whole project; the other bound still judges."""
+    body = _body()
+    body["monitors"][0].update({"normal_min": 10, "normal_max": "warm"})
+    project = ProjectConfig(**body)
+    lamp = project.monitors[0]
+    assert (lamp.normal_min, lamp.normal_max) == (10, None)
+    for written in ("nan", "inf", "1e999", True, float("nan")):
+        assert MonitorConfig(key="var.x", normal_max=written).normal_max is None, written
+    assert MonitorConfig(key="var.x", normal_max=" 12 ").normal_max == 12

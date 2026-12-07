@@ -57,6 +57,7 @@ from openavc.cloud.protocol import vocabulary
 from openavc.core.plugin_config import with_defaults
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
+from openavc.core.value_words import as_number
 from openavc.drivers.registry import get_driver_class, plugin_carrying
 from openavc.ui.page_rules import PAGE_TYPES, UNKNOWN_TYPE_READS_AS
 
@@ -367,6 +368,14 @@ class MonitorConfig(_ForwardCompatModel):
         if not v or not v.strip():
             raise ValueError("Monitor key must not be empty")
         return v
+
+    @field_validator("normal_min", "normal_max", mode="before")
+    @classmethod
+    def a_bound_is_a_number_or_none(cls, v: Any) -> float | None:
+        """A bound read as the monitor rule reads it (``value_words.as_number``):
+        one that is no finite number (a word, NaN, a boolean) states no limit
+        and loads as none, so a hand edit cannot cost the room its project."""
+        return as_number(v)
 
 
 class StepCondition(_ForwardCompatModel):
