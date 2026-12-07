@@ -369,7 +369,10 @@ class SSDPScanner:
             if fetch_descriptions:
                 await self._fetch_descriptions()
         except asyncio.CancelledError:
+            # As the mDNS scan's: the cancel goes on once the socket is
+            # closed, and what was heard stays on ``results``.
             log.debug("SSDP scan cancelled")
+            raise
         except Exception:
             log.warning("SSDP scan error", exc_info=True)
         finally:

@@ -4,7 +4,7 @@ import asyncio
 import socket
 import struct
 import pytest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, MagicMock
 
 from openavc.discovery.mdns_scanner import (
     MDNSScanner,
@@ -1081,6 +1081,34 @@ class TestSSDPScanner:
         assert "M-SEARCH" in msg
         assert "ssdp:all" in msg
         assert "239.255.255.250:1900" in msg
+
+    @pytest.mark.asyncio
+    async def test_a_cancelled_scan_ends_the_task_that_awaited_it(self):
+        """A cancel goes on to the caller once both sockets are closed; what
+        was heard stays on ``results``."""
+        scanner = SSDPScanner()
+        search, notify = MagicMock(), MagicMock()
+
+        async def listen_forever(timeout):
+            await asyncio.Event().wait()
+
+        with patch(
+            "openavc.discovery.ssdp_scanner._create_search_socket", return_value=search,
+        ), patch(
+            "openavc.discovery.ssdp_scanner._create_ssdp_socket", return_value=notify,
+        ), patch(
+            "openavc.discovery.ssdp_scanner.get_interface_ips", return_value=[],
+        ), patch.object(scanner, "_send_searches", AsyncMock()), patch.object(
+            scanner, "_listen", listen_forever,
+        ):
+            task = asyncio.create_task(scanner.scan(timeout=60))
+            await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        search.close.assert_called_once()
+        notify.close.assert_called_once()
+        assert scanner._running is False
 
     @pytest.mark.asyncio
     async def test_scan_handles_socket_error(self):

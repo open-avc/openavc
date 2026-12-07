@@ -5,7 +5,8 @@ tests cover the parser (which is the load-bearing logic) plus a smoke
 test of the scanner lifecycle with a mocked socket.
 """
 
-from unittest.mock import patch
+import asyncio
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -158,6 +159,27 @@ class TestAMXDDPScannerLifecycle:
         ):
             results = await scanner.start(duration=0.1)
         assert results == {}
+
+    @pytest.mark.asyncio
+    async def test_a_cancelled_listener_ends_the_task_that_awaited_it(self):
+        """A cancel goes on to the caller once the socket is closed; what was
+        heard stays on ``results``."""
+        scanner = AMXDDPScanner()
+        sock = MagicMock()
+
+        async def listen_forever(duration):
+            await asyncio.Event().wait()
+
+        with patch(
+            "openavc.discovery.amx_ddp_scanner._create_ddp_socket", return_value=sock,
+        ), patch.object(scanner, "_listen", listen_forever):
+            task = asyncio.create_task(scanner.start(duration=60))
+            await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        sock.close.assert_called_once()
+        assert scanner._running is False
 
     @pytest.mark.asyncio
     async def test_stop_clears_running_flag(self):

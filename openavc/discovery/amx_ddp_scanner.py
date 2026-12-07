@@ -210,7 +210,10 @@ class AMXDDPScanner:
         try:
             await self._listen(duration)
         except asyncio.CancelledError:
+            # As the mDNS scan's: the cancel goes on once the socket is
+            # closed, and what was heard stays on ``results``.
             log.debug("AMX DDP listener cancelled")
+            raise
         except Exception:
             log.warning("AMX DDP listener error", exc_info=True)
         finally:
