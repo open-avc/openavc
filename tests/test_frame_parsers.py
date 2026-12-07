@@ -11,6 +11,7 @@ from openavc.transport.frame_parsers import (
     StructFrameParser,
     build_frame_parser,
     slip_encode,
+    write_frame,
 )
 
 
@@ -669,6 +670,21 @@ def test_build_frame_parser_types():
     assert build_frame_parser({"type": "bogus"}) is None
     assert build_frame_parser({}) is None
     assert build_frame_parser(None) is None
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"type": "length_prefix", "header_size": 2.0},
+        {"type": "struct_frame", "length_size": 2.0},
+    ],
+)
+def test_a_size_written_as_a_whole_float_frames_as_its_number(config):
+    # The contract takes 2.0 for 2, so the parser built from it reads two
+    # length bytes rather than failing on the first reply.
+    parser = build_frame_parser(config)
+    assert parser.feed(b"\x00\x03abc") == [b"abc"]
+    assert write_frame(config, b"abc") == b"\x00\x03abc"
 
 
 def test_build_frame_parser_struct_config():

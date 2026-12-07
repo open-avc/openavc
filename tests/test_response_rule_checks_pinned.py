@@ -1244,3 +1244,68 @@ def test_errors_their_order_and_their_tags(case: str) -> None:
 def test_every_case_has_an_expectation() -> None:
     cases = set(CASES) | set(globals().get("EXTRA", {}))
     assert cases == set(EXPECTED)
+
+
+# ── What only the author's doors refuse, named as a notice at load ──
+
+
+def _acme(responses: list[Any]) -> dict[str, Any]:
+    return {
+        "id": "acme_widget",
+        "name": "Acme Widget",
+        "manufacturer": "Acme",
+        "category": "utility",
+        "version": "1.0.0",
+        "transport": "tcp",
+        "commands": {"noop": {"send": "NOOP\r"}},
+        "state_variables": {"level": {"type": "integer", "label": "Level"}},
+        "child_entity_types": {k: v for k, v in CHILD_TYPES.items() if k != "bare"},
+        "responses": responses,
+    }
+
+
+@pytest.mark.parametrize(
+    "rule, refusal",
+    [
+        (
+            tx({"type": "zone", "id": "lit", "state": {"level": "$2"}}),
+            "Response 0: child_set[0]: id 'lit' is not an integer (zone declares integer ids)",
+        ),
+        (
+            tx({"type": "zone", "id": 1.5, "state": {"level": "$2"}}),
+            "Response 0: child_set[0]: id must be a literal child id (got 1.5)",
+        ),
+        (
+            osc({"type": "zone", "id": "x", "state": {"level": {"arg": 0}}}),
+            "Response 0: child_set[0]: id 'x' is not an integer (zone declares integer ids)",
+        ),
+        (
+            osc({"type": "zone", "id": True, "state": {"level": {"arg": 0}}}),
+            "Response 0: child_set[0]: id must be a literal child id (got True)",
+        ),
+    ],
+)
+def test_a_rule_the_runtime_reads_but_not_as_meant_is_refused_where_it_is_written(rule, refusal):
+    from openavc.drivers.avcdriver_semantic import check_driver_definition
+
+    definition = _acme([rule])
+    assert refusal in check_driver_definition(definition, strict=True).errors
+    loaded = check_driver_definition(definition)
+    assert refusal not in loaded.errors and refusal in loaded.notices
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        tx({"type": "zone", "id": 4, "state": {"level": "$2"}}),
+        tx({"type": "zone", "id": " 3 ", "state": {"level": "$2"}}),
+        tx({"type": "mic", "id": "lit", "state": {"gain": "$2"}}),
+        osc({"type": "zone", "id": 2, "state": {"level": {"arg": 0}}}),
+        osc({"type": "mic", "id": "x", "state": {"gain": {"arg": 0}}}),
+    ],
+)
+def test_a_rule_written_as_meant_draws_nothing_at_either_door(rule):
+    from openavc.drivers.avcdriver_semantic import check_driver_definition
+
+    verdict = check_driver_definition(_acme([rule]), strict=True)
+    assert not [m for m in verdict.errors if m.startswith("Response 0")]

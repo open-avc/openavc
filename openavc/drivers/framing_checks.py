@@ -30,9 +30,10 @@ message is worded:
 
 A type is matched by ``in`` over a tuple and a rule by a type test or ``in``,
 never by hashing the value, so a ``type`` YAML reads as a list is reported, not
-raised on. ``in`` is equality, so ``true`` and ``2.0`` pass as sizes, as they
-always have. The messages that list the choices are built from the ``spec``
-tables, so they follow them.
+raised on. ``in`` is equality, so ``true`` and ``2.0`` pass as sizes here, as
+they always have (the shape walk refuses ``true`` at the author's doors), and
+``field_values`` reads ``2.0`` as 2. The messages that list the choices are
+built from the ``spec`` tables, so they follow them.
 
 Purity contract, as for ``avcdriver_semantic``: standard library and the
 sibling ``spec`` table only. The module is vendored with the rest of the
@@ -159,8 +160,14 @@ def frame_type(block: dict[str, Any]) -> FrameType | None:
 
 def field_values(row: FrameType, block: dict[str, Any]) -> dict[str, Any]:
     """Each of ``row``'s fields as the runtime reads it from ``block``: the
-    value written, or the field's default when it is absent."""
-    return {field.key: block.get(field.key, field.default) for field in row.fields}
+    value written, or the field's default when it is absent. A whole float is
+    read as its number: a size rule takes ``2.0`` for 2 (``in`` is equality),
+    and the parser slices bytes with it."""
+    return {field.key: _as_read(block.get(field.key, field.default)) for field in row.fields}
+
+
+def _as_read(value: Any) -> Any:
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 #: Each send_frame type's fields, in the order they are reported. The header
