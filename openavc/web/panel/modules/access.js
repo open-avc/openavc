@@ -161,21 +161,26 @@ export class PanelAccess {
 
     async _checkIn({ afterRefusal = false }) {
         while (!this.ended) {
-            const answer = await this.fetchAccess();
-            // The session may have ended while it was asked: its screen stays.
-            if (this.ended) return;
-            if (answer === null) {
-                if (!afterRefusal && !this.overlay) return;
-                await this._sleep(POLL_MS);
-                continue;
-            }
-            if (answer.access === 'open' || answer.status === 'approved') {
-                this.hide();
-                return;
-            }
-            const drawn = this.showWaiting(answer);
-            await this._sleep(drawn === 'pending' ? POLL_MS : RETRY_MS);
+            const wait = this._afterAnswer(await this.fetchAccess(), afterRefusal);
+            if (wait === null) return;
+            await this._sleep(wait);
         }
+    }
+
+    /**
+     * Act on one check-in's answer, and say how long to wait before asking
+     * again, or null to stop asking: approved, a first load with no answer
+     * and no screen up, or a session that ended while it was asked (its
+     * screen stays). Anything else is paced by the screen drawn.
+     */
+    _afterAnswer(answer, afterRefusal) {
+        if (this.ended) return null;
+        if (answer === null) return afterRefusal || this.overlay ? POLL_MS : null;
+        if (answer.access === 'open' || answer.status === 'approved') {
+            this.hide();
+            return null;
+        }
+        return this.showWaiting(answer) === 'pending' ? POLL_MS : RETRY_MS;
     }
 
     /** A wait between check-ins that `wake` can end early. */
