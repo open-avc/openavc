@@ -12,6 +12,11 @@ Everything lands in ``plugin_repo/.deps/``, the same directory
 DLL / shared-library search path afterwards so a just-installed library is
 loadable without a restart.
 
+A library that could not be installed does not fail the install: each is
+answered as unmet (core/plugin_outcome.py ``Unmet``), why in OpenAVC's words
+and whether a retry could change it. A required one with no entry for this
+platform is unmet too; an optional one is passed over.
+
 Separate from ``plugin_wheels`` because they share nothing but that output
 directory: no call crosses between them, and the substrates could hardly be
 less alike (ctypes probes, the Windows registry, tar/zip sniffing, and
@@ -37,6 +42,7 @@ from openavc.core.plugin_artifacts import (
     _validate_download_request,
     _validate_download_url,
 )
+from openavc.core.plugin_outcome import Unmet
 from openavc.system_config import PLUGIN_REPO_DIR
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
@@ -53,12 +59,12 @@ _ARCHIVE_DEP_TYPES = frozenset({
 })
 
 
-async def install_native_deps(plugin_id: str, native_deps: list[dict]) -> None:
-    """Install every declared native dep that isn't already present.
+async def install_native_deps(plugin_id: str, native_deps: list[dict]) -> list[Unmet]:
+    """Install every declared native dep that isn't already present: what is
+    unmet afterwards.
 
     Best-effort per dep: a failure is logged (loudly, if the dep is marked
-    required) and the rest still run, because a missing optional library
-    should not fail the whole plugin install.
+    required), answered as unmet, and the rest still run.
     """
     from openavc.core.plugin_loader import get_platform_id
 
@@ -66,53 +72,79 @@ async def install_native_deps(plugin_id: str, native_deps: list[dict]) -> None:
     deps_dir = PLUGIN_REPO_DIR / ".deps"
     deps_dir.mkdir(exist_ok=True)
 
+    unmet = []
     for dep in native_deps:
-        dep_id = dep.get("id", "unknown")
-        dep_name = dep.get("name", dep_id)
-
-        # Check if the platform has install info for this dep
-        platforms = dep.get("platforms", {})
-        platform_key = current_platform
-        if platform_key not in platforms:
-            if not dep.get("required", False):
-                continue
-            log.warning(
-                f"Native dep '{dep_name}' for plugin '{plugin_id}' has no install "
-                f"info for platform '{current_platform}'"
-            )
-            continue
-
-        # Check if already installed (to_thread: ctypes/registry/command
-        # probes can block)
-        if await asyncio.to_thread(_check_native_dep, dep):
-            log.debug(f"Native dep '{dep_name}' already available")
-            continue
-
-        platform_info = platforms[platform_key]
-        log.info(f"Installing native dep '{dep_name}' for plugin '{plugin_id}'")
-
-        try:
-            if platform_info.get("type") in _ARCHIVE_DEP_TYPES:
-                await _install_native_dep_archive(dep_name, platform_info, deps_dir)
-            elif platform_info.get("install_cmd"):
-                # to_thread: runs a system command with a 60s timeout
-                await asyncio.to_thread(
-                    _install_native_dep_command, dep_name, platform_info
-                )
-            else:
-                log.warning(f"No install method for native dep '{dep_name}'")
-        except (OSError, ValueError, httpx.HTTPError) as e:
-            log.warning(f"Could not install native dep '{dep_name}': {e}")
-            if dep.get("required", False):
-                log.error(
-                    f"Required native dep '{dep_name}' could not be installed. "
-                    f"The plugin may not work. See plugin README for manual install steps."
-                )
+        dep_name = dep.get("name", dep.get("id", "unknown"))
+        why = await _install_native_dep(plugin_id, dep, current_platform, deps_dir)
+        if why is not None:
+            unmet.append(Unmet(dep_name, *why))
 
     # After installing native deps, inject .deps/ into DLL search paths
     # immediately (scan_plugins does this at startup, but runtime installs
     # need it too).
     inject_native_lib_paths(deps_dir)
+    return unmet
+
+
+#: Why a library is unmet, and whether a retry could change it.
+_NO_DOWNLOAD_HERE = ("the plugin names no download of it for this system", False)
+_NO_INSTALL_METHOD = ("the plugin names no way to install it on this system", False)
+
+
+async def _install_native_dep(
+    plugin_id: str, dep: dict, current_platform: str, deps_dir: Path,
+) -> tuple[str, bool] | None:
+    """Install one declared native dep unless it is present: None once it
+    is, or is optional with no entry for this platform; else why it is
+    unmet, and whether a retry could change that."""
+    dep_name = dep.get("name", dep.get("id", "unknown"))
+
+    # Check if the platform has install info for this dep
+    platforms = dep.get("platforms", {})
+    if current_platform not in platforms:
+        if not dep.get("required", False):
+            return None
+        log.warning(
+            f"Native dep '{dep_name}' for plugin '{plugin_id}' has no install "
+            f"info for platform '{current_platform}'"
+        )
+        return _NO_DOWNLOAD_HERE
+
+    # Check if already installed (to_thread: ctypes/registry/command
+    # probes can block)
+    if await asyncio.to_thread(_check_native_dep, dep):
+        log.debug(f"Native dep '{dep_name}' already available")
+        return None
+
+    platform_info = platforms[current_platform]
+    log.info(f"Installing native dep '{dep_name}' for plugin '{plugin_id}'")
+
+    try:
+        if platform_info.get("type") in _ARCHIVE_DEP_TYPES:
+            await _install_native_dep_archive(dep_name, platform_info, deps_dir)
+            return None
+        if platform_info.get("install_cmd"):
+            # to_thread: runs a system command with a 60s timeout
+            return await asyncio.to_thread(_install_native_dep_command, dep_name, platform_info)
+        log.warning(f"No install method for native dep '{dep_name}'")
+        return _NO_INSTALL_METHOD
+    except (OSError, ValueError, httpx.HTTPError) as e:
+        log.warning(f"Could not install native dep '{dep_name}': {e}")
+        if dep.get("required", False):
+            log.error(
+                f"Required native dep '{dep_name}' could not be installed. "
+                f"The plugin may not work. See plugin README for manual install steps."
+            )
+        return _failed_archive(e), True
+
+
+def _failed_archive(e: Exception) -> str:
+    """Why a library whose download or extraction raised ``e`` is unmet."""
+    if isinstance(e, httpx.HTTPError):
+        return "its download failed"
+    if isinstance(e, OSError):
+        return "it could not be written to the plugins' package folder"
+    return "its download could not be used; the Log has why"
 
 
 def inject_native_lib_paths(deps_dir: Path) -> None:
@@ -337,11 +369,11 @@ def _extract_native_dep_file(
     log.info(f"Extracted {target_filename} ({len(payload)} bytes) to {deps_dir}")
 
 
-def _install_native_dep_command(dep_name: str, platform_info: dict) -> None:
-    """Run a system command to install a native dependency."""
+def _install_native_dep_command(dep_name: str, platform_info: dict) -> tuple[str, bool] | None:
+    """Run a system command to install a native dependency: None once it
+    ran, else why the library is unmet, and whether a retry could change
+    that."""
     cmd = platform_info.get("install_cmd", "")
-    if not cmd:
-        return
 
     # Split command string into list for safe execution (no shell injection)
     import shlex
@@ -349,7 +381,7 @@ def _install_native_dep_command(dep_name: str, platform_info: dict) -> None:
         cmd_list = shlex.split(cmd)
     except ValueError as e:
         log.warning(f"Invalid install command for '{dep_name}': {e}")
-        return
+        return "its install command cannot be read", False
 
     log.info(f"Running: {cmd_list}")
     try:
@@ -357,12 +389,14 @@ def _install_native_dep_command(dep_name: str, platform_info: dict) -> None:
             cmd_list, shell=False, capture_output=True, text=True, timeout=60,
             creationflags=CREATE_NO_WINDOW,
         )
-        if result.returncode == 0:
-            log.info(f"Installed native dep '{dep_name}' via system command")
-        else:
-            log.warning(
-                f"Command failed for '{dep_name}' (exit {result.returncode}): "
-                f"{result.stderr.strip()}"
-            )
     except (OSError, subprocess.SubprocessError) as e:
         log.warning(f"Could not run install command for '{dep_name}': {e}")
+        return "its install command could not be run; the Log has why", True
+    if result.returncode != 0:
+        log.warning(
+            f"Command failed for '{dep_name}' (exit {result.returncode}): "
+            f"{result.stderr.strip()}"
+        )
+        return "its install command failed", True
+    log.info(f"Installed native dep '{dep_name}' via system command")
+    return None

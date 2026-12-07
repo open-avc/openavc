@@ -569,6 +569,20 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
         raise _api_error(500, f"Failed to update plugin '{plugin_id}'", e)
 
 
+@router.post("/plugins/{plugin_id}/retry-dependencies")
+async def retry_plugin_dependencies_endpoint(plugin_id: str) -> dict[str, Any]:
+    """Install an installed plugin's dependencies again, and nothing else:
+    answered as an install is, with what still needs attention."""
+    from openavc.core.plugin_installer import retry_dependencies
+
+    try:
+        return await retry_dependencies(plugin_id)
+    except ValueError as e:
+        raise _api_error(404 if "is not installed" in str(e) else 400, str(e), e)
+    except Exception as e:
+        raise _api_error(500, f"Failed to install the dependencies of plugin '{plugin_id}'", e)
+
+
 @router.get("/plugins/{plugin_id}/data-info")
 async def get_plugin_data_info_endpoint(plugin_id: str) -> dict[str, Any]:
     """Return whether the plugin has a persistent data directory and its size.

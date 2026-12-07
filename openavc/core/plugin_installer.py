@@ -20,7 +20,10 @@ install that kind of thing: `plugin_wheels` for Python requirements,
 `plugin_native_deps` for system libraries. Both sit on `plugin_artifacts`,
 which bounds what any downloaded byte stream can do to us. A value the source
 computes when the plugin runs cannot be read; nothing is installed or checked
-for it here, and the log says which value.
+for it here, and the log says which value. A dependency that could not be
+installed never fails the install: what both answer is unmet goes in the
+plugin's outcome record, the install's answer says it (``needs_attention``),
+and ``retry_dependencies`` runs that stage again, and nothing else.
 """
 
 import asyncio
@@ -344,15 +347,38 @@ async def _download_plugin(
 def _registered(plugin_id: str, plugin_dir: Path) -> dict[str, Any]:
     """Register the plugin class now, and answer how the install ended: a
     plugin whose code did not load is still installed (its files are there
-    to update or uninstall), answered ``load_failed`` with why."""
+    to update or uninstall), answered ``load_failed`` with why. Either says
+    what needs attention (core/plugin_outcome.py ``attention``)."""
     register_error = load_installed(plugin_id, plugin_dir)
     if register_error:
         return {
             "status": plugin_outcome.LOAD_FAILED,
             "plugin_id": plugin_id,
             "error": register_error,
+            **plugin_outcome.attention(plugin_dir),
         }
-    return {"status": "installed", "plugin_id": plugin_id}
+    return _installed_answer(plugin_id, plugin_dir)
+
+
+def _installed_answer(plugin_id: str, plugin_dir: Path) -> dict[str, Any]:
+    return {"status": "installed", "plugin_id": plugin_id, **plugin_outcome.attention(plugin_dir)}
+
+
+async def retry_dependencies(plugin_id: str) -> dict[str, Any]:
+    """Run an installed plugin's dependency stage again, and nothing else:
+    answered as an install is. A plugin whose code did not load is loaded
+    again, since a package it lacked may be there now."""
+    _validate_plugin_id(plugin_id)
+    async with _get_plugin_lock(plugin_id):
+        plugin_dir = PLUGIN_REPO_DIR / plugin_id
+        if not plugin_dir.is_dir():
+            raise ValueError(f"Plugin '{plugin_id}' is not installed")
+        await _install_dependencies(plugin_id, plugin_dir, _read_declarations(plugin_dir))
+        if plugin_id in _PLUGIN_CLASS_REGISTRY:
+            return _installed_answer(plugin_id, plugin_dir)
+        result = _registered(plugin_id, plugin_dir)
+    await plugin_drivers.follow(*plugin_drivers.drivers_of(plugin_id))
+    return result
 
 
 def load_installed(plugin_id: str, plugin_dir: Path) -> str | None:
@@ -494,30 +520,38 @@ async def _install_declared(plugin_id: str, plugin_dir: Path) -> None:
     dependencies (e.g. hidapi.dll for Stream Deck) are installed."""
     declared = _read_declarations(plugin_dir)
     _check_min_openavc_version(plugin_id, declared)
-    await _install_pip_deps(plugin_id, declared)
-    await _install_native_deps(plugin_id, declared)
+    await _install_dependencies(plugin_id, plugin_dir, declared)
 
 
-async def _install_pip_deps(plugin_id: str, declared: Declared | None) -> None:
-    """Install a plugin's declared pip dependencies into plugin_repo/.deps/."""
+async def _install_dependencies(plugin_id: str, plugin_dir: Path, declared: Declared | None) -> None:
+    """The dependency stage: the plugin's pip and native dependencies
+    installed, and what is unmet written to its outcome record."""
+    unmet = [*await _install_pip_deps(plugin_id, declared), *await _install_native_deps(plugin_id, declared)]
+    plugin_outcome.note_dependencies(plugin_dir, unmet)
+
+
+async def _install_pip_deps(plugin_id: str, declared: Declared | None) -> list[plugin_outcome.Unmet]:
+    """Install a plugin's declared pip dependencies into plugin_repo/.deps/:
+    what is unmet."""
     deps = _declared_entries(plugin_id, declared, "dependencies", str)
     if not deps:
-        return
+        return []
 
     deps_dir = PLUGIN_REPO_DIR / ".deps"
     deps_dir.mkdir(exist_ok=True)
 
     # plugin_wheels owns the install itself, including the safety gate on these
     # untrusted specifier strings and the frozen-vs-pip strategy choice.
-    await install_requirements(deps, deps_dir, plugin_id)
+    return await install_requirements(deps, deps_dir, plugin_id)
 
 
-async def _install_native_deps(plugin_id: str, declared: Declared | None) -> None:
-    """Check and install native dependencies declared in PLUGIN_INFO."""
+async def _install_native_deps(plugin_id: str, declared: Declared | None) -> list[plugin_outcome.Unmet]:
+    """Check and install native dependencies declared in PLUGIN_INFO: what
+    is unmet."""
     native_deps = _declared_entries(plugin_id, declared, "native_dependencies", dict)
     if not native_deps:
-        return
-    await install_native_deps(plugin_id, native_deps)
+        return []
+    return await install_native_deps(plugin_id, native_deps)
 
 
 def _check_min_openavc_version(plugin_id: str, declared: Declared | None) -> None:

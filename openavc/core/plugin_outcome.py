@@ -15,6 +15,14 @@ exception text.
 A folder whose code did not load is installed: its files are there to update
 or uninstall, so it is listed as ``LOAD_FAILED`` and never as missing.
 
+The record holds a second fact beside the load: the dependencies an install
+could not install as the plugin asks (``Unmet``), which the dependency stage
+writes (core/plugin_installer.py ``_install_declared``, and its Retry) and a
+load keeps. A plugin whose code loaded with something unmet is
+``NEEDS_ATTENTION``: installed, Enable allowed, its lines on every list as
+``needs_attention`` (``attention``) beside its run state, until a dependency
+run finds nothing unmet.
+
 The record is a dot-file in the plugin's folder, so it goes wherever the
 folder goes (an uninstall, an update's swap), and a project export leaves it
 behind (core/plugin_catalogs.py ``export_files``). No record means the code
@@ -26,7 +34,8 @@ it. Writing is best-effort: the log already has what happened.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -46,21 +55,43 @@ _EARLIER_RECORD = ".install-error"
 
 #: Its code did not load: the plugin is installed and cannot start.
 LOAD_FAILED = "load_failed"
+#: Its code loaded, and a dependency it declares is not installed as asked.
+NEEDS_ATTENTION = "needs_attention"
 
 #: What a reader is told when the record itself could not be read.
 _UNREADABLE = "OpenAVC could not read how this plugin last loaded. Restart OpenAVC to load it again."
 
 
 @dataclass(frozen=True)
+class Unmet:
+    """A dependency the plugin declares that is not installed as it asks:
+    the package as the plugin names it, why in OpenAVC's words (the Log has
+    the rest), and whether running the dependency stage again could change
+    it."""
+
+    package: str
+    reason: str
+    retry: bool = True
+
+    @property
+    def line(self) -> dict[str, Any]:
+        """The line every list shows for it."""
+        return {"text": f"{self.package} could not be installed ({self.reason})", "retry": self.retry}
+
+
+@dataclass(frozen=True)
 class Outcome:
-    """How the plugin's code last loaded: its status, and why."""
+    """How the plugin's code last loaded: its status, and why; and what its
+    dependencies left unmet."""
 
     status: str
     reason: str
+    unmet: tuple[Unmet, ...] = ()
 
 
 def read(plugin_dir: Path) -> Outcome | None:
-    """The folder's record, or None when its code loaded."""
+    """The folder's record, or None when its code loaded and nothing is
+    unmet."""
     try:
         data = json.loads((plugin_dir / RECORD).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -69,7 +100,18 @@ def read(plugin_dir: Path) -> Outcome | None:
         return Outcome(LOAD_FAILED, _UNREADABLE)
     if not isinstance(data, dict) or not isinstance(data.get("status"), str):
         return Outcome(LOAD_FAILED, _UNREADABLE)
-    return Outcome(data["status"], str(data.get("reason") or ""))
+    return Outcome(data["status"], str(data.get("reason") or ""), _unmet_in(data.get("unmet")))
+
+
+def _unmet_in(entries: Any) -> tuple[Unmet, ...]:
+    """The record's ``unmet`` entries; one that cannot be read is left out."""
+    if not isinstance(entries, list):
+        return ()
+    return tuple(
+        Unmet(str(entry["package"]), str(entry.get("reason") or ""), entry.get("retry") is not False)
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("package")
+    )
 
 
 def _earlier_record(plugin_dir: Path) -> Outcome | None:
@@ -84,23 +126,57 @@ def _earlier_record(plugin_dir: Path) -> Outcome | None:
 
 def note_load(plugin_dir: Path, error: str | None) -> None:
     """The record once the plugin's code was loaded: ``LOAD_FAILED`` with
-    ``error``, or, when it loaded, no record of a failed load. A record of
-    another status stays: it is about more than the code loading."""
+    ``error``, or, when it loaded, no record of a failed load. What the
+    record says is unmet stays: it is about more than the code loading."""
     try:
         (plugin_dir / _EARLIER_RECORD).unlink(missing_ok=True)
-        if error:
-            _write(plugin_dir, Outcome(LOAD_FAILED, error))
-            return
         current = read(plugin_dir)
-        if current is not None and current.status == LOAD_FAILED:
-            (plugin_dir / RECORD).unlink(missing_ok=True)
+        _save(plugin_dir, error, current.unmet if current is not None else ())
     except OSError as e:
         log.warning(f"Could not record how plugin folder '{plugin_dir.name}' loaded: {e}")
 
 
+def note_dependencies(plugin_dir: Path, unmet: Iterable[Unmet]) -> None:
+    """The record once the dependency stage ran: ``unmet``, nothing when
+    none is. Whether the code loaded stays as the record says."""
+    current = read(plugin_dir)
+    error = current.reason if current is not None and current.status == LOAD_FAILED else None
+    try:
+        _save(plugin_dir, error, tuple(unmet))
+    except OSError as e:
+        log.warning(f"Could not record what plugin folder '{plugin_dir.name}' needs: {e}")
+
+
+def _save(plugin_dir: Path, error: str | None, unmet: tuple[Unmet, ...]) -> None:
+    """The record for both facts, or none when the code loaded and nothing
+    is unmet."""
+    if error or unmet:
+        _write(plugin_dir, Outcome(LOAD_FAILED if error else NEEDS_ATTENTION, error or "", unmet))
+    else:
+        (plugin_dir / RECORD).unlink(missing_ok=True)
+
+
 def _write(plugin_dir: Path, outcome: Outcome) -> None:
-    text = json.dumps({"status": outcome.status, "reason": outcome.reason})
+    text = json.dumps({"status": outcome.status, "reason": outcome.reason, "unmet": [asdict(u) for u in outcome.unmet]})
     (plugin_dir / RECORD).write_text(text, encoding="utf-8")
+
+
+def attention(plugin_dir: Path) -> dict[str, Any]:
+    """``needs_attention``, the lines of what the folder's record says is
+    unmet, for a listing or an answer; empty when nothing is."""
+    return _attention(read(plugin_dir))
+
+
+def attention_for(plugin_id: str, plugin_repo: Path | None) -> dict[str, Any]:
+    """``attention`` for ``plugin_id``'s folder in ``plugin_repo`` (None: the
+    system's)."""
+    return attention(_repo(plugin_repo) / plugin_id) if is_plugin_id(plugin_id) else {}
+
+
+def _attention(outcome: Outcome | None) -> dict[str, Any]:
+    if outcome is None or not outcome.unmet:
+        return {}
+    return {"needs_attention": [unmet.line for unmet in outcome.unmet]}
 
 
 def load_scanned(folder: Path) -> type | None:
@@ -214,17 +290,21 @@ def listed(plugin_dir: Path, outcome: Outcome, *, for_cloud: bool) -> dict[str, 
     }
     if is_part_of_system(plugin_id):
         listing["part_of_system"] = True
-    return listing
+    return {**listing, **_attention(outcome)}
 
 
-def browse_status(plugin_dir: Path, *, registered: bool) -> dict[str, str]:
+def browse_status(plugin_dir: Path, *, registered: bool) -> dict[str, Any]:
     """How Browse's installed list reads a folder: ``loaded``, or
-    ``LOAD_FAILED`` with why. A plugin whose class is registered runs from
-    it, so it never reads as not loaded."""
-    outcome = None if registered else read(plugin_dir)
-    if outcome is not None and outcome.status == LOAD_FAILED:
-        return {"status": LOAD_FAILED, "error": outcome.reason}
-    return {"status": "loaded"}
+    ``LOAD_FAILED`` with why, and what needs attention. A plugin whose class
+    is registered runs from it, so it never reads as not loaded."""
+    outcome = read(plugin_dir)
+    if registered or not _did_not_load(outcome):
+        return {"status": "loaded", **_attention(outcome)}
+    return {"status": LOAD_FAILED, "error": outcome.reason, **_attention(outcome)}
+
+
+def _did_not_load(outcome: Outcome | None) -> bool:
+    return outcome is not None and outcome.status == LOAD_FAILED
 
 
 def source_info(plugin_dir: Path) -> dict:

@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from openavc.core import plugin_catalogs
+from openavc.core import plugin_catalogs, plugin_outcome
 from openavc.core import plugin_installer as installer
 from openavc.core.plugin_catalogs import PluginCatalog
 from openavc.core.plugin_declarations import is_plugin_id, platform_supported
@@ -171,10 +171,12 @@ async def update_plugin(
     """Update a plugin, keeping the working version until the new one has
     started (the module docstring has the order).
 
-    Answers ``{"status": "installed", "restarted"}``, or ``{"status":
-    "update_failed", "error", "rolled_back": True, "restarted",
-    "turned_off"}`` with ``error`` the sentence for what became of both
-    versions. Without ``run``, nothing is stopped or started.
+    Answers ``{"status": "installed", "restarted"}``, with
+    ``needs_attention`` when a dependency of the new version is unmet (it is
+    kept on the same terms as any), or ``{"status": "update_failed",
+    "error", "rolled_back": True, "restarted", "turned_off"}`` with ``error``
+    the sentence for what became of both versions. Without ``run``, nothing
+    is stopped or started.
     """
     installer._validate_plugin_id(plugin_id)
     async with installer._get_plugin_lock(plugin_id):
@@ -231,7 +233,10 @@ class _Update:
         refusal = await self._new_version_refusal()
         if refusal is None:
             _discard(self.backup_dir, self.plugin_id)
-            return {"status": "installed", "plugin_id": self.plugin_id, "restarted": self.run is not None}
+            return {
+                "status": "installed", "plugin_id": self.plugin_id, "restarted": self.run is not None,
+                **plugin_outcome.attention(self.plugin_dir),
+            }
         log.warning(f"Plugin '{self.plugin_id}' update was not kept, rolled back: {refusal}")
         return await self._put_back(refusal)
 

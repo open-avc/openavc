@@ -28,6 +28,13 @@ the import name its name gives, and its version is not known.
 Requirement strings arrive from community plugin source and are untrusted:
 ``install_requirements`` runs every one through ``_is_safe_requirement``
 before anything reaches pip's argv or a PyPI query.
+
+Neither route fails the install for a package it could not install: each
+answers what is unmet (core/plugin_outcome.py ``Unmet``), named as the plugin
+asked for it, why in OpenAVC's words (the Log has pip's or the network's),
+and whether a retry could change it. A copy kept at a version that does not
+meet its requirement is unmet too, with no retry: pip's ``--target`` keeps it
+and exits 0, so it is found before pip runs (``_kept_by_pip``).
 """
 
 import asyncio
@@ -52,6 +59,7 @@ from packaging.utils import canonicalize_name
 
 from openavc.core import plugin_requirements
 from openavc.core.plugin_artifacts import _check_zip_bomb, _download_capped
+from openavc.core.plugin_outcome import Unmet
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
 from openavc.utils.spawn import CREATE_NO_WINDOW
@@ -88,8 +96,9 @@ def _is_safe_requirement(req: str) -> bool:
 
 async def install_requirements(
     requirements: list[str], deps_dir: Path, plugin_id: str
-) -> None:
-    """Install ``requirements`` into ``deps_dir``, by whichever route works here.
+) -> list[Unmet]:
+    """Install ``requirements`` into ``deps_dir``, by whichever route works
+    here: what is unmet afterwards (the module docstring).
 
     The safety gate runs at this door rather than in the caller so it cannot be
     bypassed by reaching the installer directly — raising aborts the whole
@@ -108,12 +117,32 @@ async def install_requirements(
     if getattr(sys, "frozen", False):
         # Frozen (PyInstaller): sys.executable is the server exe, not Python.
         # Download wheels directly from PyPI instead.
-        await _install_deps_from_pypi(requirements, deps_dir, plugin_id)
-        return
+        return await _install_deps_from_pypi(requirements, deps_dir, plugin_id)
+    return await _install_with_pip(requirements, deps_dir, plugin_id)
 
-    # Development: use pip normally. Async subprocess, not subprocess.run —
-    # a pip resolve can take the full 120s and this runs on the event
-    # loop of a live engine (device polling, WS, cloud heartbeats).
+
+#: What pip's run, when it did not succeed, says of each package it left out.
+_PIP_TIMED_OUT = "pip did not finish within 2 minutes"
+_PIP_FAILED = "pip could not install it; the Log has pip's message"
+_PIP_NOT_RUN = "pip could not be run; the Log has why"
+
+
+async def _install_with_pip(requirements: list[str], deps_dir: Path, plugin_id: str) -> list[Unmet]:
+    """pip installs ``requirements`` in one run: each kept copy (found first),
+    and when the run did not succeed, each package with no copy here."""
+    kept = [unmet for unmet in (_kept_by_pip(req, deps_dir, plugin_id) for req in requirements) if unmet]
+    failure = await _run_pip(requirements, deps_dir, plugin_id)
+    if failure is None:
+        return kept
+    left_out = (_left_out_by_pip(req, deps_dir, failure) for req in requirements)
+    return kept + [unmet for unmet in left_out if unmet is not None]
+
+
+async def _run_pip(requirements: list[str], deps_dir: Path, plugin_id: str) -> str | None:
+    """Run pip once over ``requirements``: None when it succeeded, else what
+    each package it left out is told. Async subprocess, not subprocess.run —
+    a pip resolve can take the full 120s and this runs on the event loop of a
+    live engine (device polling, WS, cloud heartbeats)."""
     try:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "pip", "install",
@@ -133,20 +162,54 @@ async def install_requirements(
                 f"Could not install deps for '{plugin_id}': "
                 f"pip timed out after 120s"
             )
-            return
+            return _PIP_TIMED_OUT
         if proc.returncode != 0:
             log.warning(
                 f"pip install failed for '{plugin_id}': "
                 f"{stderr.decode('utf-8', errors='replace')}"
             )
+            return _PIP_FAILED
     except OSError as e:
         log.warning(f"Could not install deps for '{plugin_id}': {e}")
+        return _PIP_NOT_RUN
+    return None
+
+
+def _kept_by_pip(req: str, deps_dir: Path, plugin_id: str) -> Unmet | None:
+    """``req`` unmet when the copy a plugin imports does not meet it: pip's
+    ``--target`` keeps it."""
+    try:
+        requirement = plugin_requirements.parse(req)
+        if not plugin_requirements.applies_here(requirement):
+            return None
+    except plugin_requirements.UNREADABLE:
+        return None  # pip refuses it, and _left_out_by_pip names it
+    name = canonicalize_name(requirement.name)
+    copy = _installed_copy(name, deps_dir)
+    if copy is None or plugin_requirements.met_by(requirement, copy.version) is not False:
+        return None
+    return _kept(plugin_id, requirement, name, copy)
+
+
+def _left_out_by_pip(req: str, deps_dir: Path, failure: str) -> Unmet | None:
+    """``req`` unmet, told ``failure``, when pip's run that did not succeed
+    left no copy of it here."""
+    try:
+        requirement = plugin_requirements.parse(req)
+        if not plugin_requirements.applies_here(requirement):
+            return None
+    except plugin_requirements.UNREADABLE:
+        return Unmet(req, _NOT_A_REQUIREMENT, retry=False)
+    name = canonicalize_name(requirement.name)
+    if _installed_copy(name, deps_dir) is not None or _found_by_import_name(name, deps_dir):
+        return None
+    return Unmet(req, failure)
 
 
 async def _install_deps_from_pypi(
     requirements: list[str], deps_dir: Path, plugin_id: str
-) -> None:
-    """Download and extract wheel files directly from PyPI.
+) -> list[Unmet]:
+    """Download and extract wheel files directly from PyPI: what is unmet.
 
     Used in frozen (PyInstaller) environments where pip is not available.
     Handles transitive dependencies by reading wheel METADATA.
@@ -154,12 +217,13 @@ async def _install_deps_from_pypi(
     run = _InstallRun(deps_dir, plugin_id)
     queue = [
         requirement
-        for requirement in (_plugin_requirement(req, plugin_id) for req in requirements)
+        for requirement in (run.plugin_requirement(req) for req in requirements)
         if requirement is not None
     ]
     async with internet_client(timeout=30.0, follow_redirects=True) as client:
         while queue:
             queue.extend(await run.take(client, queue.pop(0)))
+    return run.unmet
 
 
 class _InstallRun:
@@ -176,6 +240,8 @@ class _InstallRun:
     def __init__(self, deps_dir: Path, plugin_id: str):
         self.deps_dir = deps_dir
         self.plugin_id = plugin_id
+        #: What could not be installed as asked, in the order it was met.
+        self.unmet: list[Unmet] = []
         # Each package met, by name: the extras whose dependencies are queued
         # ("" for its own).
         self._queued: dict[str, set[str]] = {}
@@ -194,6 +260,7 @@ class _InstallRun:
                 f"[{self.plugin_id}] Skipping '{requirement}': it names a download "
                 "address, and only releases from PyPI are installed"
             )
+            self.unmet.append(Unmet(str(requirement), "it names a download address, not a PyPI release", retry=False))
             return []
         name = canonicalize_name(requirement.name)
         if name not in self._queued and not await self._install(client, requirement, name):
@@ -211,6 +278,7 @@ class _InstallRun:
             wheel_url, wheel_name = await _find_best_wheel(client, requirement)
             if not wheel_url:
                 log.warning(f"[{self.plugin_id}] No compatible wheel found for '{requirement}'")
+                self.unmet.append(Unmet(str(requirement), _NO_RELEASE_HERE, retry=False))
                 return False
             log.info(f"[{self.plugin_id}] Downloading {wheel_name}")
             wheel_bytes = await _download_capped(client, wheel_url, label=f"wheel {wheel_name}")
@@ -218,6 +286,7 @@ class _InstallRun:
             metadata = await asyncio.to_thread(_extract_wheel, wheel_bytes, self.deps_dir)
         except (httpx.HTTPError, OSError, ValueError, zipfile.BadZipFile) as e:
             log.warning(f"[{self.plugin_id}] Failed to install '{requirement}': {e}")
+            self.unmet.append(Unmet(str(requirement), _failed_download(e)))
             return False
         self._queued[name] = set()
         self._metadata[name] = metadata
@@ -235,26 +304,13 @@ class _InstallRun:
         self._metadata[name] = None if copy is None else copy.metadata
         met = plugin_requirements.met_by(requirement, None if copy is None else copy.version)
         if met is False:
-            self._kept(requirement, name, copy)
+            self.unmet.append(_kept(self.plugin_id, requirement, name, copy))
         elif met is None and requirement.specifier:
             log.info(
                 f"[{self.plugin_id}] '{requirement}' is not checked: the version of the "
                 f"{name} already installed cannot be read"
             )
         return True
-
-    def _kept(self, requirement: Requirement, name: str, copy: "_Copy") -> None:
-        """Say that ``copy``, which does not meet ``requirement``, stays."""
-        if copy.the_servers:
-            log.warning(
-                f"[{self.plugin_id}] '{requirement}' is not met by {name} {copy.version}, "
-                "which comes with OpenAVC; the plugin uses that copy"
-            )
-        else:
-            log.warning(
-                f"[{self.plugin_id}] '{requirement}' is not met by the {name} {copy.version} "
-                "installed for plugins, which is kept"
-            )
 
     def _dependencies(self, name: str, extras: set[str]) -> list[Requirement]:
         """What ``name`` depends on, for itself and the ``extras`` asked of
@@ -286,10 +342,33 @@ class _InstallRun:
         """Say that what ``extras`` of ``name`` need is not installed, when
         the copy here has no METADATA that can be read."""
         if extras:
+            asked = f"{name}[{','.join(sorted(extras))}]"
             log.warning(
-                f"[{self.plugin_id}] What '{name}[{','.join(sorted(extras))}]' needs is not "
+                f"[{self.plugin_id}] What '{asked}' needs is not "
                 f"installed: the copy of '{name}' here has no METADATA that can be read"
             )
+            self.unmet.append(Unmet(asked, f"what it needs cannot be read from the {name} here", retry=False))
+
+    def plugin_requirement(self, req: str) -> Requirement | None:
+        """The requirement the plugin's ``req`` declares, or None (with a log
+        line) when there is nothing to install for it here.
+
+        A string pip would refuse (one that is not a requirement, or whose
+        marker cannot be evaluated) is skipped rather than aborting the rest,
+        as a failed download is, and is unmet. A requirement whose marker
+        rules out this machine installs nothing, as pip ignores it.
+        """
+        try:
+            requirement = plugin_requirements.parse(req)
+            applies = plugin_requirements.applies_here(requirement)
+        except plugin_requirements.UNREADABLE as e:
+            log.warning(f"[{self.plugin_id}] Skipping '{req}': not a valid requirement ({e})")
+            self.unmet.append(Unmet(req, _NOT_A_REQUIREMENT, retry=False))
+            return None
+        if not applies:
+            log.info(f"[{self.plugin_id}] Skipping '{req}': its marker does not match this system")
+            return None
+        return requirement
 
     def _metadata_of(self, name: str) -> Message | None:
         """``name``'s METADATA: the wheel's this run installed, else the
@@ -304,6 +383,40 @@ class _InstallRun:
         for extra in found.unknown_extras:
             log.warning(f"[{self.plugin_id}] '{name}' does not provide the extra '{extra}'")
         return found.requirements
+
+
+#: Why a package is unmet, in OpenAVC's words; the Log has the rest.
+_NOT_A_REQUIREMENT = "it is not a valid requirement"
+_NO_RELEASE_HERE = "PyPI has no release of it that installs on this system"
+
+
+def _failed_download(e: Exception) -> str:
+    """Why a wheel whose download or extraction raised ``e`` is unmet."""
+    if isinstance(e, httpx.HTTPError):
+        return "its download from PyPI failed"
+    if isinstance(e, OSError):
+        return "it could not be written to the plugins' package folder"
+    return "its download from PyPI could not be read"
+
+
+def _kept(plugin_id: str, requirement: Requirement, name: str, copy: "_Copy") -> Unmet:
+    """Say that ``copy``, which does not meet ``requirement``, stays: in the
+    Log, and as what is unmet, which a retry cannot change."""
+    if copy.the_servers:
+        log.warning(
+            f"[{plugin_id}] '{requirement}' is not met by {name} {copy.version}, "
+            "which comes with OpenAVC; the plugin uses that copy"
+        )
+        return Unmet(str(requirement), f"OpenAVC comes with {name} {copy.version}, which the plugin uses", retry=False)
+    log.warning(
+        f"[{plugin_id}] '{requirement}' is not met by the {name} {copy.version} "
+        "installed for plugins, which is kept"
+    )
+    return Unmet(
+        str(requirement),
+        f"the {name} {copy.version} installed for plugins, which another plugin may use, is kept",
+        retry=False,
+    )
 
 
 def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> Message | None:
@@ -429,27 +542,6 @@ def _importable(module: str) -> bool:
         return importlib.util.find_spec(module) is not None
     except (ImportError, ValueError):
         return False
-
-
-def _plugin_requirement(req: str, plugin_id: str) -> Requirement | None:
-    """The requirement a plugin's ``req`` declares, or None (with a log line)
-    when there is nothing to install for it here.
-
-    A string pip would refuse (one that is not a requirement, or whose marker
-    cannot be evaluated) is skipped rather than aborting the rest, as a failed
-    download is. A requirement whose marker rules out this machine installs
-    nothing, as pip ignores it.
-    """
-    try:
-        requirement = plugin_requirements.parse(req)
-        applies = plugin_requirements.applies_here(requirement)
-    except plugin_requirements.UNREADABLE as e:
-        log.warning(f"[{plugin_id}] Skipping '{req}': not a valid requirement ({e})")
-        return None
-    if not applies:
-        log.info(f"[{plugin_id}] Skipping '{req}': its marker does not match this system")
-        return None
-    return requirement
 
 
 def _get_platform_tags() -> list[str]:

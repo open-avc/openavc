@@ -1122,9 +1122,11 @@ class PluginLoader:
     def _add_problems(self, plugin_id: str, entry: dict[str, Any]) -> None:
         """The plugin's problems on a listing, as ``problems``: what its
         routes' mount left (core/plugin_routes.py), then a port it was
-        refused (core/plugin_ports.py)."""
+        refused (core/plugin_ports.py); and what its install left unmet, as
+        ``needs_attention`` (core/plugin_outcome.py)."""
         self._routes.add_problems(plugin_id, entry)
         self._ports.add_problems(plugin_id, entry)
+        entry.update(plugin_outcome.attention_for(plugin_id, self._plugin_repo_dir))
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:
         if for_cloud:
