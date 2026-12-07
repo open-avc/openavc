@@ -7,7 +7,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 const retry = vi.fn();
 vi.mock("../../store/pluginStore", () => ({
   usePluginStore: (selector: (s: unknown) => unknown) =>
-    selector({ retryDependencies: retry, installingIds: new Set<string>() }),
+    selector({ retryDependencies: retry }),
 }));
 
 import { AttentionLines } from "./PluginNeedsAttention";

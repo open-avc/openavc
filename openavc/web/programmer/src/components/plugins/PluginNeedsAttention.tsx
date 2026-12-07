@@ -39,15 +39,18 @@ export function PluginNeedsAttention({ info }: { info: PluginInfo }) {
 
 export function AttentionLines({ pluginId, lines }: { pluginId: string; lines: NeedsAttentionLine[] }) {
   const retryDependencies = usePluginStore((s) => s.retryDependencies);
-  const busy = usePluginStore((s) => s.installingIds.has(pluginId));
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const retry = async () => {
     setError(null);
+    setBusy(true);
     try {
       await retryDependencies(pluginId);
     } catch (e) {
       setError(parseApiError(e));
+    } finally {
+      setBusy(false);
     }
   };
 

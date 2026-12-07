@@ -537,7 +537,7 @@ class WeatherPlugin:
 
 The plugin's card in the Programmer shows the sentence, and the AI assistant answers with it as written, so it can tell the integrator what to change. Anything else `start()` raises still shows on the card, and the AI assistant is told only that the plugin couldn't start and that the Programmer's Log has the details.
 
-A package in `dependencies` or a library in `native_dependencies` that could not be installed does not stop the install. The plugin is installed, and its page in the Programmer names the package and why under **Needs Attention**, with a **Retry** that installs it again. Import such a package inside `start()` or where it is used, and raise `PluginRefusal` saying what is missing when the import fails: a plugin that imports it at the top of its module does not load at all until the package is there.
+In releases after OpenAVC 0.41.0, a package in `dependencies` or a library in `native_dependencies` that could not be installed does not stop the install. The plugin is installed, and its page in the Programmer names the package and why under **Needs Attention**, with a **Retry** that installs it again. Import such a package inside `start()` or where it is used, and raise `PluginRefusal` saying what is missing when the import fails: a plugin that imports it at the top of its module does not load at all until the package is there.
 
 `PluginRefusal` is new in OpenAVC 0.38.0. With the import above, the plugin still installs and runs on earlier releases, where the card shows the sentence as before, so it needs no `min_openavc_version`.
 

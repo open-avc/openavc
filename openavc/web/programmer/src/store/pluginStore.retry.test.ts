@@ -25,13 +25,11 @@ describe("retrying a plugin's dependencies", () => {
     expect(api.retryPluginDependencies).toHaveBeenCalledWith("acme_widget");
     expect(api.listPlugins).toHaveBeenCalled();
     expect(api.listInstalledPlugins).toHaveBeenCalled();
-    expect(usePluginStore.getState().installingIds.has("acme_widget")).toBe(false);
   });
 
   it("passes on a refusal", async () => {
     vi.mocked(api.retryPluginDependencies).mockRejectedValueOnce(new Error("Plugin 'acme_widget' is not installed"));
 
     await expect(usePluginStore.getState().retryDependencies("acme_widget")).rejects.toThrow("is not installed");
-    expect(usePluginStore.getState().installingIds.has("acme_widget")).toBe(false);
   });
 });
