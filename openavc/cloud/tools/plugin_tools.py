@@ -305,7 +305,7 @@ class PluginToolsMixin:
             return {"error": f"Plugin '{plugin_id}' not in project"}
 
         # Also get schema/setup fields if the plugin class is available
-        from openavc.core.plugin_config import schema_fields, schema_for_plugin
+        from openavc.core.plugin_config import required_field_names, schema_for_plugin
         from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
@@ -332,7 +332,7 @@ class PluginToolsMixin:
         result["schema"] = schema
         # Each by its dotted path through groups, as the save's
         # missing_required names it.
-        result["required_fields"] = [f.name for f in schema_fields(schema) if f.required]
+        result["required_fields"] = required_field_names(schema)
         return result
 
     async def _update_plugin_config(self, input: dict) -> Any:

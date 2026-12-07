@@ -205,6 +205,13 @@ def _type_problem(config: dict, field: SchemaField) -> str | None:
     return f"Config field '{field.name}' should be {field.type}, got {type(value).__name__}"
 
 
+def required_field_names(schema: Any) -> list[str]:
+    """Every field ``schema`` requires a value in before the plugin can start
+    (required, with no default), by its dotted path through groups, as
+    ``missing_required_fields`` names one."""
+    return [field.name for field in schema_fields(schema) if field.required]
+
+
 def missing_required_fields(config: dict, schema: dict) -> list[str]:
     """Names of required schema fields (with no default) config leaves unset.
 
