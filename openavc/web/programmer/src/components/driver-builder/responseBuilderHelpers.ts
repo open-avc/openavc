@@ -10,6 +10,7 @@ import {
   type DriverResponseMapping,
   type DriverVisibleWhen,
 } from "../../api/types";
+import { isPlainObject } from "../ui-builder/authoredValues";
 
 export interface RenameResult {
   ok: boolean;
@@ -300,7 +301,8 @@ export function coercionTypesEquivalent(a: string, b: string): boolean {
  *  wins (entries carry {state, key, type?, map?}, the field named by `key`
  *  alone); otherwise each `set` entry is a string JSON path or a
  *  {key|path, type, map} spec whose path defaults to the state name. Either
- *  way the type defaults to the state variable's DECLARED type. */
+ *  way the type defaults to the state variable's DECLARED type, and a map
+ *  is read only when it is an object (json_value_spec.py). */
 export function getJsonRows(
   resp: DriverResponseDef,
   stateVariables: Record<string, StateVarDefLike | undefined>,
@@ -320,7 +322,7 @@ export function getJsonRows(
         state: entry.state ?? "",
         path: entry.key == null ? "" : String(entry.key),
         type: entry.type ?? declaredStateType(stateVariables, entry.state ?? ""),
-        ...(entry.map ? { map: entry.map } : {}),
+        ...(isPlainObject(entry.map) ? { map: entry.map } : {}),
         ...(isContainsScalar(entry.contains) ? { contains: entry.contains } : {}),
       });
     }
@@ -343,9 +345,7 @@ export function getJsonRows(
         state,
         path: String(path),
         type: typeof s.type === "string" ? s.type : declared,
-        ...(s.map && typeof s.map === "object"
-          ? { map: s.map as Record<string, string> }
-          : {}),
+        ...(isPlainObject(s.map) ? { map: s.map as Record<string, string> } : {}),
         ...(isContainsScalar(s.contains) ? { contains: s.contains } : {}),
       });
     } else {

@@ -62,3 +62,16 @@ describe("json rule contains", () => {
     expect(jsonChildPropFromText("plain", "old")).toBe("plain");
   });
 });
+
+describe("json rule value map", () => {
+  it("reads a map written as a list as no map, in both forms", () => {
+    const set = { json: true, set: { warning_count: { key: "w", map: ["1"] } } };
+    expect(getJsonRows(set, stateVars)).toEqual([
+      { state: "warning_count", path: "w", type: "integer" },
+    ]);
+    const listed = { json: true, mappings: [{ state: "warning_count", key: "w", map: ["1"] }] };
+    expect(getJsonRows(listed, stateVars)).toEqual([
+      { state: "warning_count", path: "w", type: "integer" },
+    ]);
+  });
+});

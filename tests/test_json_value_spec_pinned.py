@@ -11,12 +11,15 @@ each of which reaches the runtime's reply handling and the simulator:
 * a spec naming neither key nor path reads the state variable's own name in a
   flat ``set:``, reads no field in a ``mappings:`` entry (which reads ``key:``
   alone, never ``path:``), and is skipped in a child;
-* the key is kept as written in the flat forms and as text in a child, so a
-  ``key: 0`` is read in a child and skipped by the flat reader, which skips a
-  falsy key;
-* ``map`` is kept as written in a flat ``set:`` (present, as None, when the spec
-  has none), as written when one is written in a ``mappings:`` entry, and only
-  when it is an object in a child.
+* a null key is kept in the flat forms, which read no field for it, and skips
+  a child's prop;
+* ``map`` is carried as None in a flat ``set:`` that has none, left out of a
+  ``mappings:`` entry or a child that has none.
+
+They read alike where they once differed: a key that is not text is read as
+its text in every form (a ``key: 0`` reads the field ``"0"``), and a ``map``
+that is not an object is not read in any form (a list held as one failed every
+reply). The author's doors refuse both (``response_rule_checks``).
 
 These pin every shape exactly, the order of each mapping's keys included, on an
 invented Acme device.
@@ -204,25 +207,27 @@ def test_a_null_key_is_kept_in_a_flat_set_and_skipped_in_a_child(spec):
 
 
 @pytest.mark.parametrize("key", [0, 5, False, "", ["a"], 2.5])
-def test_a_key_is_kept_as_written_in_a_flat_set_and_as_text_in_a_child(key):
-    flat = _flat({"power": {"key": key}})[0]["key"]
-    assert flat == key and type(flat) is type(key)
+def test_a_key_is_read_as_its_text_in_a_flat_set_and_a_child(key):
+    assert _flat({"power": {"key": key}})[0]["key"] == str(key)
     assert _child({"level": {"key": key}})[0]["key"] == str(key)
 
 
 @pytest.mark.parametrize("path", [0, False, ""])
-def test_a_path_is_kept_as_written_in_a_flat_set_and_as_text_in_a_child(path):
-    flat = _flat({"power": {"path": path}})[0]["key"]
-    assert flat == path and type(flat) is type(path)
+def test_a_path_is_read_as_its_text_in_a_flat_set_and_a_child(path):
+    assert _flat({"power": {"path": path}})[0]["key"] == str(path)
     assert _child({"level": {"path": path}})[0]["key"] == str(path)
 
 
-@pytest.mark.parametrize("value_map", [None, [1, 2], "on", 3, {}])
-def test_a_map_is_kept_as_written_in_a_flat_set(value_map):
+@pytest.mark.parametrize("value_map", [None, [1, 2], "on", 3])
+def test_a_map_that_is_not_an_object_is_carried_as_none_in_a_flat_set(value_map):
     spec: dict[str, Any] = {"key": "p", "map": value_map}
     assert _items(_flat({"power": spec})) == [
-        [("state", "power"), ("key", "p"), ("type", "boolean"), ("map", value_map)]
+        [("state", "power"), ("key", "p"), ("type", "boolean"), ("map", None)]
     ]
+
+
+def test_an_empty_map_object_is_kept_in_a_flat_set():
+    assert _flat({"power": {"key": "p", "map": {}}})[0]["map"] == {}
 
 
 def test_a_flat_spec_with_no_map_still_carries_the_key():
@@ -313,15 +318,23 @@ def test_a_mappings_entry_with_no_map_carries_none():
     assert "map" not in _listed({"state": "level", "key": "v"})[0]
 
 
-@pytest.mark.parametrize("value_map", [None, [1, 2], "on", {}])
-def test_a_mappings_entrys_map_is_kept_as_written(value_map):
+@pytest.mark.parametrize("value_map", [{}, {"1": "on"}])
+def test_a_mappings_entrys_map_object_is_kept(value_map):
     assert _listed({"state": "level", "key": "v", "map": value_map})[0]["map"] == value_map
 
 
-@pytest.mark.parametrize("key", [0, "", None, ["a"]])
-def test_a_mappings_entrys_key_is_kept_as_written(key):
-    out = _listed({"state": "level", "key": key})[0]["key"]
-    assert out == key and type(out) is type(key)
+@pytest.mark.parametrize("value_map", [None, [1, 2], "on", 3])
+def test_a_mappings_entrys_map_that_is_not_an_object_is_left_out(value_map):
+    assert "map" not in _listed({"state": "level", "key": "v", "map": value_map})[0]
+
+
+@pytest.mark.parametrize("key", [0, "", ["a"]])
+def test_a_mappings_entrys_key_is_read_as_its_text(key):
+    assert _listed({"state": "level", "key": key})[0]["key"] == str(key)
+
+
+def test_a_mappings_entrys_null_key_reads_no_field():
+    assert _listed({"state": "level", "key": None})[0]["key"] is None
 
 
 def test_a_mappings_entry_naming_no_key_reads_no_field():
@@ -378,6 +391,35 @@ async def test_a_mappings_entry_with_no_type_stores_its_variables_type_from_a_re
     await driver.on_data_received(b'{"v": 42, "p": "on"}')
     assert driver.get_state("level") == 42 and type(driver.get_state("level")) is int
     assert driver.get_state("power") is True
+
+
+@pytest.mark.parametrize(
+    "spec, body, stored",
+    [
+        # A number written as the key reads the field of that name.
+        ({"key": 0}, b'{"0": 7}', 7),
+        ({"path": 0}, b'{"0": 7}', 7),
+        # A map that is not an object is not read: the value is stored as is.
+        ({"key": "v", "map": ["42"]}, b'{"v": 42}', 42),
+    ],
+)
+async def test_a_flat_spec_written_loosely_still_reads_a_reply(spec, body, stored, state, events):
+    definition = {
+        "id": "acme_widget",
+        "name": "Acme Widget",
+        "manufacturer": "Acme",
+        "category": "utility",
+        "transport": "http",
+        "state_variables": {"level": {"type": "integer"}},
+        "commands": {},
+        "responses": [{"json": True, "set": {"level": spec}}],
+    }
+    state.set_event_bus(events)
+    driver = create_configurable_driver_class(definition)(
+        "acme1", {"host": "127.0.0.1", "port": 80}, state, events
+    )
+    await driver.on_data_received(body)
+    assert driver.get_state("level") == stored
 
 
 @pytest.mark.parametrize("set_map", [None, "pwr", ["pwr"], 3])

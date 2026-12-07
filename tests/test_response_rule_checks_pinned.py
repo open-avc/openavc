@@ -1283,6 +1283,23 @@ def _acme(responses: list[Any]) -> dict[str, Any]:
             osc({"type": "zone", "id": True, "state": {"level": {"arg": 0}}}),
             "Response 0: child_set[0]: id must be a literal child id (got True)",
         ),
+        (
+            {"json": True, "set": {"level": {"key": 0}}},
+            'Response 0: set.level: key 0 is not text; write it in quotes, as "0"',
+        ),
+        (
+            {"json": True, "set": {"level": {"path": None}}},
+            "Response 0: set.level: path must be text naming the JSON path to read (got None)",
+        ),
+        (
+            {"json": True, "set": {"level": {"key": "v", "map": ["42"]}}},
+            "Response 0: set.level: map must be a mapping of reply value -> stored value (got list)",
+        ),
+        (
+            js({"type": "zone", "id": 1, "state": {"level": {"key": "v", "map": "on"}}}),
+            "Response 0: child_set[0]: state 'level': map must be a mapping of reply value -> "
+            "stored value (got str)",
+        ),
     ],
 )
 def test_a_rule_the_runtime_reads_but_not_as_meant_is_refused_where_it_is_written(rule, refusal):
@@ -1302,6 +1319,9 @@ def test_a_rule_the_runtime_reads_but_not_as_meant_is_refused_where_it_is_writte
         tx({"type": "mic", "id": "lit", "state": {"gain": "$2"}}),
         osc({"type": "zone", "id": 2, "state": {"level": {"arg": 0}}}),
         osc({"type": "mic", "id": "x", "state": {"gain": {"arg": 0}}}),
+        {"json": True, "set": {"level": {"key": "v", "map": {"1": 2}}}},
+        {"json": True, "set": {"level": {"type": "integer"}}},
+        {"json": True, "set": {"level": {"key": "v", "map": None}}},
     ],
 )
 def test_a_rule_written_as_meant_draws_nothing_at_either_door(rule):

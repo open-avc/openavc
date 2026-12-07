@@ -27,13 +27,16 @@ The three places read the spec alike except in the ways each place's
 * a long form naming no key reads the state variable's own name in a flat
   ``set:``, reads no field in a ``mappings:`` entry (the runtime passes over
   a mapping with no key) and leaves a child's prop out;
-* the key is kept as written in a flat ``set:`` and a ``mappings:`` entry and
-  as text in a child, so a ``key: 0`` is read in a child and passed over by
-  the runtime's flat reader, which skips a falsy key, and a ``key: null`` is
-  kept in the flat forms and leaves a child's prop out;
-* ``map`` is kept as written in a flat ``set:`` (present, as None, when the
-  spec has none), kept as written when one is written in a ``mappings:``
-  entry, and kept only when it is an object in a child.
+* a ``key: null`` is kept in the flat forms, where the runtime's flat reader
+  reads no field for it, and leaves a child's prop out;
+* ``map`` is present, as None, in a flat ``set:`` that carries none, and left
+  out of a ``mappings:`` entry or a child that carries none.
+
+What they share: a key that is not text is read as its text (``_as_text``),
+so a ``key: 0`` reads the field ``"0"`` in every form, and a ``map`` is read
+only when it is an object (``_object_map``). The loader refuses both at the
+author's doors (``response_rule_checks.authored_rule_errors``, the schema's
+``mappingEntry``) and names them at load.
 
 Each form takes its type from the spec's ``type:``, else the variable's
 declared type. The loader reports a child spec with no path up front
@@ -71,24 +74,30 @@ class Place:
     names: tuple[str, ...] = ("key", "path")
 
 
+def _as_text(written: Any) -> Any:
+    """A written key as text; a null one as None."""
+    return None if written is None else str(written)
+
+
+def _object_map(spec: dict[str, Any]) -> Any:
+    """The spec's map when it is an object, else None."""
+    value_map = spec.get("map")
+    return value_map if isinstance(value_map, dict) else None
+
+
 def _flat_key(written: Any, name: str) -> Any:
-    """The key as written; the state variable's own name when none is."""
-    return name if written is UNNAMED else written
+    """The key as text; the state variable's own name when none is."""
+    return name if written is UNNAMED else _as_text(written)
 
 
 def _flat_map(spec: dict[str, Any]) -> dict[str, Any]:
-    """The map as written, None when the spec has none."""
-    return {"map": spec.get("map")}
+    """The map, None when the spec has none that is an object."""
+    return {"map": _object_map(spec)}
 
 
 def _listed_key(written: Any, _name: str) -> Any:
-    """The key as written; None, which reads no field, when none is."""
-    return None if written is UNNAMED else written
-
-
-def _listed_map(spec: dict[str, Any]) -> dict[str, Any]:
-    """The map as written, when the entry writes one."""
-    return {"map": spec["map"]} if "map" in spec else {}
+    """The key as text; None, which reads no field, when none is."""
+    return None if written is UNNAMED else _as_text(written)
 
 
 def _child_key(written: Any, _name: str) -> Any:
@@ -98,10 +107,10 @@ def _child_key(written: Any, _name: str) -> Any:
     return str(written)
 
 
-def _child_map(spec: dict[str, Any]) -> dict[str, Any]:
+def _kept_map(spec: dict[str, Any]) -> dict[str, Any]:
     """The map when it is an object; nothing otherwise."""
-    value_map = spec.get("map")
-    return {"map": value_map} if isinstance(value_map, dict) else {}
+    value_map = _object_map(spec)
+    return {} if value_map is None else {"map": value_map}
 
 
 #: A json rule's flat ``set:`` item, read into a state variable. Its key rule
@@ -109,9 +118,9 @@ def _child_map(spec: dict[str, Any]) -> dict[str, Any]:
 FLAT = Place(field="state", key=_flat_key, value_map=_flat_map)
 #: An entry of a json rule's ``mappings:`` list, read into the state variable
 #: its ``state:`` names. Its key rule never returns ``SKIP`` either.
-LISTED = Place(field="state", key=_listed_key, value_map=_listed_map, names=("key",))
+LISTED = Place(field="state", key=_listed_key, value_map=_kept_map, names=("key",))
 #: A json ``child_set:`` entry's ``state:`` item, read into a child's prop.
-CHILD = Place(field="prop", key=_child_key, value_map=_child_map)
+CHILD = Place(field="prop", key=_child_key, value_map=_kept_map)
 
 
 def written_key(spec: dict[str, Any], place: Place) -> Any:
