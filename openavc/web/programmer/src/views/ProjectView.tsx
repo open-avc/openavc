@@ -19,19 +19,17 @@ import { useProjectStore } from "../store/projectStore";
 import { useNavigationStore } from "../store/navigationStore";
 import { importParsedProject, type ImportedProject } from "./projectImport";
 import * as api from "../api/restClient";
-import type { DeviceNeedingLogin, LibraryProject, PluginNeedingLogin, ProjectConfig } from "../api/types";
+import type { LibraryProject, LoginsWaiting, ProjectConfig } from "../api/types";
 import { parseApiError } from "../api/errors";
 import { showError, showInfo, showLastingWarning, showSuccess } from "../store/toastStore";
-import { needsLoginSentence, projectHoldsSavedLogin } from "./devices/deviceLogins";
+import { projectHoldsSavedLogin, waitingSentence } from "./devices/deviceLogins";
 import { ExportProjectDialog, ImportLoginsDialog } from "./projectLoginDialogs";
 
-/** After a project came in from somewhere else: name the devices and plugins
- *  that wait for their login, until somebody dismisses it. */
-function announceNeedsLogin(
-  devices: DeviceNeedingLogin[] | undefined,
-  plugins?: PluginNeedingLogin[],
-): void {
-  const sentence = needsLoginSentence(devices, plugins);
+/** After a project came in from somewhere else: name what waits for a login
+ *  or a saved value on this system (devices, plugins, the Inter-System key,
+ *  macros and controls), until somebody dismisses it. */
+function announceNeedsLogin(waiting: LoginsWaiting): void {
+  const sentence = waitingSentence(waiting);
   if (sentence) showLastingWarning(sentence);
 }
 
@@ -250,7 +248,7 @@ export function ProjectView() {
       }
       showSuccess(["Project imported.", ...msgs].join(" "));
       announceWarnings([...(result.warnings ?? []), ...(opened.warnings ?? [])]);
-      announceNeedsLogin(opened.needs_login, opened.plugins_need_login);
+      announceNeedsLogin(opened);
     } catch (e) {
       showError(parseApiError(e));
     } finally {
@@ -288,7 +286,7 @@ export function ProjectView() {
       });
       if (imported) {
         announceImported(imported);
-        announceNeedsLogin(imported.needsLogin, imported.pluginsNeedLogin);
+        announceNeedsLogin(imported.waiting);
       }
     };
     input.click();
@@ -338,7 +336,7 @@ export function ProjectView() {
       setShowOpen(null);
       await forceReloadProject();
       announceWarnings(opened.warnings);
-      announceNeedsLogin(opened.needs_login, opened.plugins_need_login);
+      announceNeedsLogin(opened);
     } catch (e) {
       showError(parseApiError(e));
     } finally {
@@ -430,7 +428,7 @@ export function ProjectView() {
       const restored = await api.restoreBackup(backup.filename);
       await forceReloadProject();
       showSuccess(`Restored from ${backupLabel(backup)}.`);
-      announceNeedsLogin(restored.needs_login, restored.plugins_need_login);
+      announceNeedsLogin(restored);
     } catch (e) {
       showError(parseApiError(e));
     } finally {

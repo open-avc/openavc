@@ -5,7 +5,8 @@
 // the live store ONLY once the server has accepted it — so a malformed import
 // can never be set on the store and crash dependent views. The old handler set
 // the raw parsed object on the store before any validation.
-import type { DeviceNeedingLogin, PluginNeedingLogin, ProjectConfig } from "../api/types";
+import { loginsWaitingIn } from "../api/projectClient";
+import type { LoginsWaiting, ProjectConfig } from "../api/types";
 
 export interface ImportProjectDeps {
   /** ETag of the current project, for the save's optimistic-concurrency check. */
@@ -21,12 +22,12 @@ export interface ImportProjectDeps {
   onError: (message: string) => void;
 }
 
-/** What an accepted import named: the devices and plugins that wait for
- *  their login, and what became of the files beside the project it replaced
- *  (`previousFiles`, with the server's sentence for it in `notice`). */
+/** What an accepted import named: what waits for a login or a saved value
+ *  on this system (`waiting`), and what became of the files beside the
+ *  project it replaced (`previousFiles`, with the server's sentence for it in
+ *  `notice`). */
 export interface ImportedProject {
-  needsLogin: DeviceNeedingLogin[];
-  pluginsNeedLogin: PluginNeedingLogin[];
+  waiting: LoginsWaiting;
   previousFiles?: "kept" | "set_aside";
   notice?: string;
 }
@@ -34,13 +35,10 @@ export interface ImportedProject {
 /** What the import's answer named, each field kept only in the shape the
  *  server sends it. */
 function importedFrom(saved: unknown): ImportedProject {
-  const answer = (saved ?? {}) as {
-    needs_login?: unknown; plugins_need_login?: unknown; previous_files?: unknown; notice?: unknown;
-  };
-  const { needs_login: needsLogin, plugins_need_login: pluginsNeedLogin, previous_files: previous, notice } = answer;
+  const answer = (saved ?? {}) as { previous_files?: unknown; notice?: unknown };
+  const { previous_files: previous, notice } = answer;
   return {
-    needsLogin: Array.isArray(needsLogin) ? (needsLogin as DeviceNeedingLogin[]) : [],
-    pluginsNeedLogin: Array.isArray(pluginsNeedLogin) ? (pluginsNeedLogin as PluginNeedingLogin[]) : [],
+    waiting: loginsWaitingIn(saved),
     previousFiles: previous === "kept" || previous === "set_aside" ? previous : undefined,
     notice: typeof notice === "string" && notice ? notice : undefined,
   };

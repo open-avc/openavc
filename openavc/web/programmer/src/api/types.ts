@@ -863,6 +863,25 @@ export interface PluginNeedingLogin {
   name: string;
 }
 
+/** A macro or a control whose step holds a saved command value (a stream
+ *  key, a pairing PIN) this system does not have. A control names its page;
+ *  "" is a control shown on every page. */
+export interface SavedValueNeeded {
+  kind: "macro" | "control";
+  id: string;
+  name: string;
+  page?: string;
+}
+
+/** What a restore, an open from the library or an import names as waiting
+ *  for somebody to enter a login or a saved value on this system. */
+export interface LoginsWaiting {
+  needs_login?: DeviceNeedingLogin[];
+  plugins_need_login?: PluginNeedingLogin[];
+  isc_key_needed?: boolean;
+  saved_values_needed?: SavedValueNeeded[];
+}
+
 // --- Child Entities ---
 //
 // Mirrors the runtime shape returned by /api/devices/{id}/children. The

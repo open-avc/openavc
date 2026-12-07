@@ -39,6 +39,7 @@ from openavc.core import saved_markers, saved_params
 from openavc.core.device_logins import (
     DEVICE,
     PARAM,
+    SAVED_LOGIN,
     FoundLogin,
     LoginChange,
     StoreView,
@@ -207,6 +208,39 @@ class ProjectLoginsMixin:
                 info = getattr(plugin_class, "PLUGIN_INFO", None) or {}
                 needed.append({"id": plugin_id, "name": str(info.get("name") or plugin_id)})
         return needed
+
+    def isc_key_needed(self) -> bool:
+        """Whether the project turns Inter-System on and marks its shared key as
+        saved on this system, which does not have it (as after a restore onto
+        another system): the mesh does not start until it is entered."""
+        project = self.project
+        if project is None or not project.isc.enabled:
+            return False
+        return project.isc.auth_key == SAVED_LOGIN and not saved_isc_key(project, self.device_logins)
+
+    def saved_values_needed(self) -> list[dict[str, str]]:
+        """The macros and controls whose step holds a saved command value
+        (a stream key, a pairing PIN) this system does not have
+        (``saved_params.waiting_in``)."""
+        if self.project is None:
+            return []
+        return saved_params.waiting_in(
+            self.project, lambda name: self.saved_param_value(name) is not None,
+        )
+
+    def logins_waiting(self) -> dict[str, Any]:
+        """Everything in the project that waits for somebody to enter a login
+        or a saved value on this system, as every door a project comes in by
+        answers it: the devices (``needs_login``), the plugins
+        (``plugins_need_login``), the Inter-System shared key
+        (``isc_key_needed``) and the macros and controls
+        (``saved_values_needed``)."""
+        return {
+            "needs_login": self.logins_needed(),
+            "plugins_need_login": self.plugin_logins_needed(),
+            "isc_key_needed": self.isc_key_needed(),
+            "saved_values_needed": self.saved_values_needed(),
+        }
 
     def _move_logins(self, project: ProjectConfig, *, typed: bool) -> ProjectConfig:
         """``project`` with each login it holds in the clear moved into this

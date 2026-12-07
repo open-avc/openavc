@@ -28,6 +28,7 @@ import {
   holdsTypedLogin,
   keepSavedLogins,
   needsLoginSentence,
+  waitingSentence,
   SAVED_LOGIN,
   saveDeviceLogins,
   withoutSavedLogins,
@@ -130,6 +131,48 @@ describe("what a restore says about the plugins that wait", () => {
     expect(needsLoginSentence(six, [bridge])).toBe(
       "6 devices and 1 plugin need their login entered: A, B, C, D, E and 2 more. "
         + "Open each one in Devices or Plugins to enter it.",
+    );
+  });
+});
+
+describe("what a restore says about the key and the saved values that wait", () => {
+  const macro = { kind: "macro" as const, id: "start", name: "Start Stream" };
+  const control = { kind: "control" as const, id: "go_live", name: "Go Live", page: "Main" };
+  const master = { kind: "control" as const, id: "panic", name: "Panic", page: "" };
+
+  it("says nothing when nothing waits", () => {
+    expect(waitingSentence({})).toBe("");
+    expect(waitingSentence({ needs_login: [], plugins_need_login: [], isc_key_needed: false, saved_values_needed: [] }))
+      .toBe("");
+  });
+
+  it("names the Inter-System key and where to enter it", () => {
+    expect(waitingSentence({ isc_key_needed: true })).toBe(
+      "The Inter-System shared auth key is not saved on this system. Enter it on the Inter-System page.",
+    );
+  });
+
+  it("names the macros and controls whose saved value is missing, and where each is", () => {
+    expect(waitingSentence({ saved_values_needed: [macro] })).toBe(
+      "1 macro holds a saved value this system does not have: Start Stream. Open it in Macros to enter it.",
+    );
+    expect(waitingSentence({ saved_values_needed: [control, master] })).toBe(
+      "2 controls hold a saved value this system does not have: Go Live on Main, Panic on every page. "
+        + "Open each one in UI Builder to enter it.",
+    );
+    expect(waitingSentence({ saved_values_needed: [macro, control] })).toBe(
+      "1 macro and 1 control hold a saved value this system does not have: Start Stream, Go Live on Main. "
+        + "Open each one in Macros or UI Builder to enter it.",
+    );
+  });
+
+  it("puts the devices first, then the key, then the saved values", () => {
+    expect(waitingSentence({
+      needs_login: [{ id: "a", name: "Hall Display" }], isc_key_needed: true, saved_values_needed: [macro],
+    })).toBe(
+      "1 device needs its login entered: Hall Display. Open it in Devices to enter it. "
+        + "The Inter-System shared auth key is not saved on this system. Enter it on the Inter-System page. "
+        + "1 macro holds a saved value this system does not have: Start Stream. Open it in Macros to enter it.",
     );
   });
 });

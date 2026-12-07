@@ -1,13 +1,27 @@
 import type {
   DeviceNeedingLogin,
+  LoginsWaiting,
   PluginNeedingLogin,
   ProjectConfig,
+  SavedValueNeeded,
   LibraryProject,
   LibraryProjectDetail,
 } from "./types";
 import { BASE, request } from "./base";
 import { ApiError } from "./errors";
 import { OPERATION_HEADER } from "./clientId";
+
+/** The four lists a door a project comes in by answers, each kept only in
+ *  the shape the server sends it. */
+export function loginsWaitingIn(result: unknown): LoginsWaiting {
+  const r = (result ?? {}) as Record<string, unknown>;
+  return {
+    needs_login: Array.isArray(r.needs_login) ? (r.needs_login as DeviceNeedingLogin[]) : [],
+    plugins_need_login: Array.isArray(r.plugins_need_login) ? (r.plugins_need_login as PluginNeedingLogin[]) : [],
+    isc_key_needed: r.isc_key_needed === true,
+    saved_values_needed: Array.isArray(r.saved_values_needed) ? (r.saved_values_needed as SavedValueNeeded[]) : [],
+  };
+}
 
 // --- Project ---
 
@@ -125,11 +139,9 @@ function answerFields(body: string): { detail?: unknown; code?: unknown } {
  *  files beside the project it replaced: `previous_files` is "kept" when it
  *  was the same project and "set_aside" (in the backup the import took) when
  *  it was another, with the server's sentence for it in `notice`. */
-export interface ProjectSaveAnswer {
+export interface ProjectSaveAnswer extends LoginsWaiting {
   status: string;
   etag?: string;
-  needs_login?: DeviceNeedingLogin[];
-  plugins_need_login?: PluginNeedingLogin[];
   previous_files?: "kept" | "set_aside";
   notice?: string;
 }
@@ -178,10 +190,7 @@ export async function saveProject(
   const answer: ProjectSaveAnswer = { status: result.status, etag: res.headers.get("etag") ?? undefined };
   // An import also names the devices and plugins that wait for their login,
   // and what became of the files beside the project it replaced.
-  if (Array.isArray(result.needs_login)) {
-    answer.needs_login = result.needs_login;
-    answer.plugins_need_login = Array.isArray(result.plugins_need_login) ? result.plugins_need_login : [];
-  }
+  if (Array.isArray(result.needs_login)) Object.assign(answer, loginsWaitingIn(result));
   if (result.previous_files === "kept" || result.previous_files === "set_aside") {
     answer.previous_files = result.previous_files;
   }
@@ -264,7 +273,7 @@ export async function createBackup(
 
 export async function restoreBackup(
   filename: string
-): Promise<{ status: string; filename: string; needs_login?: DeviceNeedingLogin[]; plugins_need_login?: PluginNeedingLogin[] }> {
+): Promise<{ status: string; filename: string } & LoginsWaiting> {
   return request(`/backups/${encodeURIComponent(filename)}/restore`, { method: "POST" });
 }
 
@@ -414,9 +423,8 @@ export async function openFromLibrary(
   libraryId: string,
   projectName: string,
   projectId?: string
-): Promise<{
+): Promise<LoginsWaiting & {
   status: string; project_name: string;
-  needs_login?: DeviceNeedingLogin[]; plugins_need_login?: PluginNeedingLogin[];
   /** What a copy saved with its own drivers and plugins (a starter) installed
    *  as it opened, and why each it left out was refused. */
   installed_drivers?: string[];

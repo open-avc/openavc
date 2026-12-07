@@ -75,6 +75,7 @@ def test_create_response_restores(client: TestClient):
     assert restored.status_code == 200, restored.json()
     assert restored.json() == {
         "status": "restored", "filename": filename, "needs_login": [], "plugins_need_login": [],
+        "isc_key_needed": False, "saved_values_needed": [],
     }
 
 

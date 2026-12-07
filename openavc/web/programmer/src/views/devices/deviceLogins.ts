@@ -14,7 +14,7 @@
 // and never the value typed.
 
 import * as api from "../../api/restClient";
-import type { DeviceNeedingLogin, PluginNeedingLogin } from "../../api/types";
+import type { DeviceNeedingLogin, LoginsWaiting, PluginNeedingLogin, SavedValueNeeded } from "../../api/types";
 import { isSecretSetting } from "../../components/shared/secretSetting";
 import { syncDeviceFromServer } from "../../store/projectStore";
 
@@ -122,6 +122,53 @@ export function needsLoginSentence(
     return `1 ${kind[0]} needs its login entered: ${list}. Open it in ${where} to enter it.`;
   }
   return `${waiting.length} ${kind[1]} need their login entered: ${list}. Open each one in ${where} to enter it.`;
+}
+
+function listed(names: string[]): string {
+  const shown = names.slice(0, NAMES_SHOWN);
+  const more = names.length - shown.length;
+  return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
+}
+
+function savedValueName(item: SavedValueNeeded): string {
+  if (item.kind === "macro") return item.name || item.id;
+  return `${item.name || item.id} on ${item.page ? item.page : "every page"}`;
+}
+
+/** Who holds the values ("1 macro and 2 controls") and where they are
+ *  opened ("Macros or UI Builder"). */
+function savedValueHolders(items: SavedValueNeeded[]): { who: string; where: string } {
+  const macros = items.filter((i) => i.kind === "macro").length;
+  const controls = items.length - macros;
+  const parts = [
+    macros ? [counted(macros, "macro", "macros"), "Macros"] : null,
+    controls ? [counted(controls, "control", "controls"), "UI Builder"] : null,
+  ].filter((p): p is string[] => p !== null);
+  return { who: parts.map((p) => p[0]).join(" and "), where: parts.map((p) => p[1]).join(" or ") };
+}
+
+/** What a restore, an open or an import says about the macros and controls
+ *  whose saved value this system does not have, or "" when none do. */
+function savedValuesSentence(items: SavedValueNeeded[] | undefined): string {
+  if (!items?.length) return "";
+  const { who, where } = savedValueHolders(items);
+  const one = items.length === 1;
+  return `${who} ${one ? "holds" : "hold"} a saved value this system does not have: `
+    + `${listed(items.map(savedValueName))}. ${one ? "Open it" : "Open each one"} in ${where} to enter it.`;
+}
+
+const ISC_KEY_SENTENCE =
+  "The Inter-System shared auth key is not saved on this system. Enter it on the Inter-System page.";
+
+/** Everything a restore, an open or an import names as waiting on this
+ *  system, devices and plugins first, then the Inter-System key, then the
+ *  macros and controls; "" when nothing waits. */
+export function waitingSentence(waiting: LoginsWaiting): string {
+  return [
+    needsLoginSentence(waiting.needs_login, waiting.plugins_need_login),
+    waiting.isc_key_needed ? ISC_KEY_SENTENCE : "",
+    savedValuesSentence(waiting.saved_values_needed),
+  ].filter(Boolean).join(" ");
 }
 
 /** Whether `project` marks any setting as a login saved on this system, in a

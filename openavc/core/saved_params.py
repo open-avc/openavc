@@ -171,6 +171,44 @@ def names_in(project: Any) -> set[str]:
     return names
 
 
+def _waits(node: Any, saved: Callable[[str], bool]) -> bool:
+    """Whether a step or action under ``node`` holds a marker for a value
+    ``saved`` says this system does not have."""
+    return any(
+        (name := name_of(value)) and not saved(name)
+        for holder in _walk(node) for value in _get(holder, "params").values()
+    )
+
+
+def _name(node: Any, *keys: str) -> str:
+    """The first of ``keys`` ``node`` holds a value under, as text."""
+    return next((str(value) for key in keys if (value := _get(node, key))), "")
+
+
+def _control(element: Any, page: str) -> dict[str, str]:
+    return {"kind": "control", "id": _name(element, "id"), "name": _name(element, "label", "text", "id"), "page": page}
+
+
+def _controls_waiting(ui: Any, saved: Callable[[str], bool]) -> list[dict[str, str]]:
+    found = []
+    for page in _get(ui, "pages") or []:
+        found += [_control(e, _name(page, "name", "id")) for e in _get(page, "elements") or [] if _waits(e, saved)]
+    return found + [_control(e, "") for e in _get(ui, "master_elements") or [] if _waits(e, saved)]
+
+
+def waiting_in(project: Any, saved: Callable[[str], bool]) -> list[dict[str, str]]:
+    """Each macro and each control whose steps or actions hold a marker for a
+    value this system has not saved (``saved(name)`` false), in project order:
+    a macro as its id and name, a control as its id, its label and the name of
+    its page ("" for a control shown on every page). What a restore, an open
+    or an import names beside the devices and plugins waiting for a login."""
+    macros = [
+        {"kind": "macro", "id": _name(macro, "id"), "name": _name(macro, "name", "id")}
+        for macro in _get(project, "macros") or [] if _waits(macro, saved)
+    ]
+    return macros + _controls_waiting(_get(project, "ui"), saved)
+
+
 # --- moving values held in the clear ------------------------------------------------
 
 

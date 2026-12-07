@@ -494,16 +494,15 @@ def _saved_answer(engine: Any, outcome: Any, *, imported: Any = None) -> JSONRes
     """What a save that was applied answers: its revision as the ETag; each
     part it could not start, in the words that part's own surface shows; and
     for an import (``imported``, the project it prepared), a project from
-    somewhere else, the devices and plugins whose login this system does
-    not have, and what became of the files beside the project it replaced
+    somewhere else, what waits for a login or a saved value this system does
+    not have (``Engine.logins_waiting``), and what became of the files beside the project it replaced
     (``previous_files``, ``kept`` or ``set_aside``, and its ``notice``)."""
     content: dict[str, Any] = {"status": "saved"}
     not_running = describe_not_running(outcome.failed)
     if not_running:
         content["not_running"] = not_running
     if imported is not None:
-        content["needs_login"] = engine.logins_needed()
-        content["plugins_need_login"] = engine.plugin_logins_needed()
+        content.update(engine.logins_waiting())
         previous = "kept" if imported.kept_files else "set_aside"
         content["previous_files"] = previous
         content["notice"] = _PREVIOUS_FILES[previous].format(backup=imported.backup_reason)
@@ -878,8 +877,7 @@ async def open_from_library(data: LibraryOpenRequest) -> dict[str, Any]:
     return {
         "status": "created",
         "project_name": data.project_name,
-        "needs_login": engine.logins_needed(),
-        "plugins_need_login": engine.plugin_logins_needed(),
+        **engine.logins_waiting(),
         "installed_drivers": opened.installs.installed_drivers,
         "installed_plugins": opened.installs.installed_plugins,
         "warnings": opened.installs.warnings,
@@ -1051,6 +1049,5 @@ async def restore_backup(filename: str) -> dict[str, Any]:
     return {
         "status": "restored",
         "filename": filename,
-        "needs_login": engine.logins_needed(),
-        "plugins_need_login": engine.plugin_logins_needed(),
+        **engine.logins_waiting(),
     }

@@ -43,7 +43,10 @@ describe("plain project import intent", () => {
       errorMessage: parseApiError,
       onError: vi.fn(),
     });
-    expect(imported).toEqual({ needsLogin: [], pluginsNeedLogin: [], previousFiles: "set_aside", notice });
+    expect(imported).toEqual({
+      waiting: { needs_login: [], plugins_need_login: [], isc_key_needed: false, saved_values_needed: [] },
+      previousFiles: "set_aside", notice,
+    });
   });
 
   it("loads the imported project once: the import itself, then a read of it", async () => {

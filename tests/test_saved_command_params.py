@@ -547,3 +547,59 @@ def test_the_driver_guide_says_what_fills_a_saved_value():
     assert "**Test**" in paragraph
     assert "never sent the placeholder" in paragraph
     assert "any other way is refused" not in paragraph
+
+
+# --- what waits for a value after a restore -----------------------------------------
+
+
+async def test_the_macros_and_controls_waiting_for_a_value_are_named(data, tmp_path):
+    """A project from somewhere else names, beside its devices and plugins, each
+    macro and control whose step holds a value this system has not saved, so a
+    stream key that did not come with it is found before the macro runs."""
+    missing = saved_params.marker("0123456789abcdef")
+    document = _document(steps=[_command(channel=1, key=missing)],
+                         press=[_command(channel=1, key=missing)])
+    document["ui"]["master_elements"] = [{
+        "id": "panic", "type": "button", "label": "Panic", "pages": "*",
+        "bindings": {"do": {"press": [_command(channel=2, key=missing)]}},
+    }]
+    eng = await _engine(tmp_path, document)
+    try:
+        assert eng.logins_waiting()["saved_values_needed"] == [
+            {"kind": "macro", "id": "start", "name": "Start Stream"},
+            {"kind": "control", "id": "go_live", "name": "Go Live", "page": "Main"},
+            {"kind": "control", "id": "panic", "name": "Panic", "page": ""},
+        ]
+    finally:
+        await eng.devices.disconnect_all()
+
+
+async def test_a_value_saved_here_is_not_waiting(engine):
+    saved = engine.save_param_value(KEY)
+    await _edit(engine, _document(steps=[_command(channel=1, key=saved)]))
+    assert engine.logins_waiting()["saved_values_needed"] == []
+
+
+async def test_a_mesh_key_this_system_does_not_have_is_waiting_while_the_mesh_is_on(data, tmp_path):
+    from openavc.core.device_logins import SAVED_LOGIN
+
+    document = _document(steps=[])
+    document["isc"] = {"enabled": True, "auth_key": SAVED_LOGIN}
+    eng = await _engine(tmp_path, document)
+    try:
+        assert eng.logins_waiting()["isc_key_needed"] is True
+        document["isc"]["enabled"] = False
+        await _edit(eng, document)
+        assert eng.logins_waiting()["isc_key_needed"] is False
+    finally:
+        await eng.devices.disconnect_all()
+
+
+async def test_every_door_a_project_comes_in_by_names_all_four(engine):
+    """A restore, a library open and an import answer the same four lists."""
+    waiting = engine.logins_waiting()
+    assert set(waiting) == {"needs_login", "plugins_need_login", "isc_key_needed", "saved_values_needed"}
+    source = (Path(__file__).resolve().parents[1] / "openavc" / "api" / "routes" / "project.py").read_text(
+        encoding="utf-8")
+    assert "logins_needed()" not in source and "plugin_logins_needed()" not in source
+    assert source.count("engine.logins_waiting()") == 3
