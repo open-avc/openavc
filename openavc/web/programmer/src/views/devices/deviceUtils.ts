@@ -138,27 +138,21 @@ function uiReferences(project: ProjectConfig, deviceId: string): string[] {
   return refs;
 }
 
-/** Whether a plugin setting names the device: typed as a device, with its
- *  id; or typed as a state key, on one of its keys. A command is named beside
- *  its device, which is the reference. Mirrors `_setting_names_device` in
+/** A plugin setting as the walk reads a binding (`treeReferencesDevice`): a
+ *  device setting as an action naming that device, a state key as the key.
+ *  Any other type names no device; a command is named beside its device,
+ *  which is the reference. Mirrors `_setting_as_binding` in
  *  core/device_references.py. */
-function settingNamesDevice(setting: PluginSetting, deviceId: string): boolean {
-  if (setting.type === "device_ref") return setting.value === deviceId;
-  return setting.type === "state_key" && keyTargetsDevice(setting.value, deviceId);
+function settingAsBinding(setting: PluginSetting): unknown {
+  if (setting.type === "device_ref") return { device: setting.value };
+  return setting.type === "state_key" ? setting.value : null;
 }
 
-/** Each plugin setting that names the device, one per place, as the platform
- *  words it: `Plugin "<name>": <place>`. */
-function pluginReferences(settings: readonly PluginSetting[], deviceId: string): string[] {
-  const placed = new Set<string>();
-  const refs: string[] = [];
-  for (const setting of settings) {
-    const place = JSON.stringify([setting.plugin_id, setting.place]);
-    if (placed.has(place) || !settingNamesDevice(setting, deviceId)) continue;
-    placed.add(place);
-    refs.push(`Plugin "${setting.plugin_name}": ${setting.place}`);
-  }
-  return refs;
+/** Each plugin setting `names` accepts, one per place, as the platform words
+ *  it: `Plugin "<name>": <place>`. */
+function pluginReferences(settings: readonly PluginSetting[], names: (setting: PluginSetting) => boolean): string[] {
+  const places = new Map(settings.filter(names).map((setting) => [JSON.stringify([setting.plugin_id, setting.place]), setting]));
+  return [...places.values()].map((setting) => `Plugin "${setting.plugin_name}": ${setting.place}`);
 }
 
 /** What still names the device, as sentences in the platform's order. The
@@ -207,6 +201,6 @@ export function findDeviceReferences(
   }
 
   refs.push(...uiReferences(project, deviceId));
-  refs.push(...pluginReferences(pluginSettings, deviceId));
+  refs.push(...pluginReferences(pluginSettings, (setting) => treeReferencesDevice(settingAsBinding(setting), deviceId, project)));
   return refs;
 }

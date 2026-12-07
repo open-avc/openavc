@@ -32,7 +32,7 @@ A plugin's settings are the one part the Builder cannot read itself: a plugin
 names what its own layout uses through a Python hook. What every plugin's
 saved settings name is ``plugin_config.project_config_references``; this walk
 reads it, the Builder is served it (``GET /api/devices/plugin-references``),
-and each side picks the settings that name the device (``_setting_names_device``:
+and each side picks the settings that name the device (``_setting_as_binding``:
 a ``device_ref`` with its id, a ``state_key`` on one of its keys), one finding
 per place, worded as the macro walk words one (``plugin_finding``).
 
@@ -409,13 +409,14 @@ def plugin_finding(setting: dict[str, str]) -> tuple[str, dict[str, str]]:
     return f'Plugin "{setting["plugin_name"]}": {setting["place"]}', where
 
 
-def _setting_names_device(setting: dict[str, str], device_id: str) -> bool:
-    """Whether a plugin setting names the device: typed as a device, with its
-    id; or typed as a state key, on one of its keys (``_key_targets_device``).
-    A command is named beside its device, which is the reference."""
+def _setting_as_binding(setting: dict[str, str]) -> Any:
+    """A plugin setting as the walk reads a binding (``_tree_references_device``):
+    a device setting as an action naming that device, a state key as the key.
+    Any other type names no device; a command is named beside its device,
+    which is the reference. The Builder's ``settingAsBinding`` is the same."""
     if setting["type"] == "device_ref":
-        return setting["value"] == device_id
-    return setting["type"] == "state_key" and _key_targets_device(setting["value"], device_id)
+        return {"device": setting["value"]}
+    return setting["value"] if setting["type"] == "state_key" else None
 
 
 def _plugin_references(project: Any, device_id: str) -> list[DeviceReference]:
@@ -426,7 +427,7 @@ def _plugin_references(project: Any, device_id: str) -> list[DeviceReference]:
     placed: set[tuple[str, str]] = set()
     for setting in project_config_references(getattr(project, "plugins", None)):
         place = (setting["plugin_id"], setting["place"])
-        if place in placed or not _setting_names_device(setting, device_id):
+        if place in placed or not _tree_references_device(_setting_as_binding(setting), device_id, project):
             continue
         placed.add(place)
         message, where = plugin_finding(setting)
