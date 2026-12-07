@@ -14,6 +14,7 @@ import pytest
 
 from openavc.core.event_bus import EventBus
 from openavc.core.plugin_api import PluginAPI, PluginPermissionError
+from openavc.core.plugin_config import required_field_names
 from openavc.core.plugin_loader import (
     PluginLoader,
     _PLUGIN_CLASS_REGISTRY,
@@ -28,7 +29,6 @@ from openavc.core.project_loader import (
     PluginDependency,
     ProjectConfig,
     build_default_plugin_config,
-    get_plugin_setup_fields,
 )
 from openavc.core.project_migration import CURRENT_VERSION, migrate_project
 from openavc.core.state_store import StateStore
@@ -1216,16 +1216,13 @@ class TestConfigHelpers:
         defaults = build_default_plugin_config(schema)
         assert defaults == {}
 
-    def test_get_setup_fields(self):
-        schema = SetupRequiredPlugin.CONFIG_SCHEMA
-        fields = get_plugin_setup_fields(schema)
+    def test_required_field_names(self):
+        fields = required_field_names(SetupRequiredPlugin.CONFIG_SCHEMA)
         assert "broker_url" in fields
         assert "port" not in fields
 
-    def test_get_setup_fields_empty(self):
-        schema = SamplePlugin.CONFIG_SCHEMA
-        fields = get_plugin_setup_fields(schema)
-        assert fields == {}
+    def test_required_field_names_empty(self):
+        assert required_field_names(SamplePlugin.CONFIG_SCHEMA) == []
 
 
 # ═══════════════════════════════════════════════════════════

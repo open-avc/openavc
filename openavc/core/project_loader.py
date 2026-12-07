@@ -1372,13 +1372,6 @@ def build_default_plugin_config(schema: dict) -> dict:
     return config
 
 
-def get_plugin_setup_fields(schema: dict) -> dict:
-    """The fields that need user input before the plugin can start, by
-    their dotted name, as ``plugin_config.missing_required_fields`` names
-    them."""
-    return {field.name: field.definition for field in schema_fields(schema) if field.required}
-
-
 import threading
 
 # Serialize concurrent writes to the project file.

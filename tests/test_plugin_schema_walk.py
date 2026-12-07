@@ -5,7 +5,8 @@ named by its path through groups (a group's values are saved nested under the
 group), and ``FIELD_TYPES`` says which types a field may declare and what a
 saved value of each must be. The readers that take a schema ask them: the type
 check and the required check a save runs, the defaults an enable writes, the
-setup fields, and the logins (``core/plugin_secrets``). Each reader therefore
+required settings the AI assistant is told, and the logins
+(``core/plugin_secrets``). Each reader therefore
 sees a field inside a group where the others see it.
 
 Uses an invented plugin's settings throughout.
@@ -17,10 +18,12 @@ from openavc.core import plugin_secrets
 from openavc.core.plugin_config import (
     FIELD_TYPES,
     missing_required_fields,
+    required_field_names,
     schema_fields,
     validate_plugin_config,
 )
-from openavc.core.project_loader import build_default_plugin_config, get_plugin_setup_fields
+from openavc.core.project_loader import build_default_plugin_config
+from openavc.core.saved_markers import SAVED_LOGIN
 
 _SCHEMA = {
     "host": {"type": "string", "required": True, "label": "Host"},
@@ -130,9 +133,9 @@ def test_a_type_whose_value_the_table_does_not_check_takes_any_value(field_type)
 def test_the_required_check_reads_each_field_at_its_path():
     assert missing_required_fields({"host": "h", "advanced": {"api_key": "k"}}, _SCHEMA) == []
     # A field written beside its group is not the group's.
-    assert missing_required_fields({"host": "h", "api_key": "k"}, _SCHEMA) == ["advanced.api_key"]
+    assert missing_required_fields({"host": "h", "api_key": "k"}, _SCHEMA) == [("advanced.api_key", "api_key")]
     # A group whose saved value is not a dict holds nothing.
-    assert missing_required_fields({"host": "h", "advanced": "x"}, _SCHEMA) == ["advanced.api_key"]
+    assert missing_required_fields({"host": "h", "advanced": "x"}, _SCHEMA) == [("advanced.api_key", "api_key")]
 
 
 def test_a_required_field_left_blank_is_missing_as_a_device_s_is():
@@ -140,19 +143,32 @@ def test_a_required_field_left_blank_is_missing_as_a_device_s_is():
     null), so a required field typed in and cleared again is still unset:
     blank is None or text of nothing but spaces (``core/required_config``)."""
     blank = {"host": "  ", "advanced": {"api_key": None}}
-    assert missing_required_fields(blank, _SCHEMA) == ["host", "advanced.api_key"]
-    assert missing_required_fields({"host": "", "advanced": {"api_key": "k"}}, _SCHEMA) == ["host"]
+    assert missing_required_fields(blank, _SCHEMA) == [("host", "Host"), ("advanced.api_key", "api_key")]
+    assert missing_required_fields({"host": "", "advanced": {"api_key": "k"}}, _SCHEMA) == [("host", "Host")]
     schema = {"on": {"type": "boolean", "required": True}, "level": {"type": "integer", "required": True}}
     assert missing_required_fields({"on": False, "level": 0}, schema) == []
 
 
-# --- the setup fields -------------------------------------------
+def test_each_missing_setting_is_named_by_its_label_in_the_order_the_form_shows_them():
+    """The plugin's page says what is missing in the words its settings form
+    shows, and the AI assistant is told the same: a field's label, else its
+    own key, as the form draws a field with no label."""
+    assert missing_required_fields({}, _SCHEMA) == [("host", "Host"), ("advanced.api_key", "api_key")]
+    labelled = {"b": {"type": "string", "required": True, "label": "Second"},
+                "a": {"type": "string", "required": True, "label": "  "}}
+    assert missing_required_fields({}, labelled) == [("b", "Second"), ("a", "a")]
 
 
-def test_the_setup_fields_enter_a_group_as_the_required_check_does():
-    assert missing_required_fields({}, _SCHEMA) == ["host", "advanced.api_key"]
-    assert list(get_plugin_setup_fields(_SCHEMA)) == ["host", "advanced.api_key"]
-    assert get_plugin_setup_fields(_SCHEMA)["advanced.api_key"]["secret"] is True
+def test_a_required_login_saved_on_another_system_is_set():
+    """A login the project marks as saved holds the marker. One this system
+    does not have is asked for by the settings form's own login box
+    (``needs_login``), not listed as missing."""
+    assert missing_required_fields({"host": "h", "advanced": {"api_key": SAVED_LOGIN}}, _SCHEMA) == []
+
+
+def test_the_required_names_enter_a_group_as_the_required_check_does():
+    assert required_field_names(_SCHEMA) == ["host", "advanced.api_key"]
+    assert [name for name, _ in missing_required_fields({}, _SCHEMA)] == required_field_names(_SCHEMA)
 
 
 # --- the defaults an enable writes ----------------------------------------------------------

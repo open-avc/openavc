@@ -1,4 +1,4 @@
-import type { PluginInfo, SchemaField } from "./types";
+import type { PluginInfo } from "./types";
 import { request } from "./base";
 
 // --- Plugins ---
@@ -26,21 +26,31 @@ export async function getPluginConfig(pluginId: string): Promise<{
    *  not have, as dotted paths ("password", "connection.api_key",
    *  "streams[cam1].password"). Names only, never a value. */
   needs_login?: string[];
-}> {
+} & MissingRequired> {
   return request(`/plugins/${pluginId}/config`);
 }
+
+/** The required settings a plugin's config leaves unset: their dotted paths
+ *  sorted, and their labels in the order the settings form shows them. A
+ *  save answers them only when there are some. */
+export interface MissingRequired {
+  missing_required?: string[];
+  missing_required_labels?: string[];
+}
+
+/** What a save of a plugin's config answers. */
+export type PluginConfigSaved = {
+  status: string;
+  applied?: string;
+  warning?: string;
+  /** The plugin's own sentences about parts of the stored config it skips. */
+  config_problems?: string[];
+} & MissingRequired;
 
 export async function updatePluginConfig(
   pluginId: string,
   config: Record<string, unknown>,
-): Promise<{
-  status: string;
-  applied?: string;
-  warning?: string;
-  missing_required?: string[];
-  /** The plugin's own sentences about parts of the stored config it skips. */
-  config_problems?: string[];
-}> {
+): Promise<PluginConfigSaved> {
   return request(`/plugins/${pluginId}/config`, {
     method: "PUT",
     body: JSON.stringify(config),
@@ -57,10 +67,6 @@ export async function getPluginHealth(pluginId: string): Promise<{ status: strin
 
 export async function activatePlugin(pluginId: string): Promise<{ activated: boolean; reason?: string }> {
   return request(`/plugins/${pluginId}/activate`, { method: "POST" });
-}
-
-export async function getPluginSetupFields(pluginId: string): Promise<{ plugin_id: string; setup_required: boolean; fields: Record<string, SchemaField> }> {
-  return request(`/plugins/${pluginId}/setup-fields`);
 }
 
 export async function getPluginExtensions(): Promise<{

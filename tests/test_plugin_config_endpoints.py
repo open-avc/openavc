@@ -17,7 +17,7 @@ import pytest
 from fastapi import HTTPException
 
 import openavc.core.plugin_loader as pl
-from openavc.api.plugins import emit_context_action, update_plugin_config
+from openavc.api.plugins import emit_context_action, get_plugin_config, update_plugin_config
 from openavc.core.event_bus import EventBus
 from openavc.core.plugin_config import missing_required_fields, validate_plugin_config
 from openavc.core.plugin_loader import PluginLoader
@@ -100,7 +100,7 @@ def test_validator_flags_wrong_types_but_tolerates_missing_required():
     # Missing required fields are a warning concern (the form saves
     # incrementally during setup), not a type error.
     assert validate_plugin_config({}, schema) is None
-    assert missing_required_fields({}, schema) == ["host"]
+    assert missing_required_fields({}, schema) == [("host", "host")]
     assert missing_required_fields({"host": "x"}, schema) == []
     err = validate_plugin_config({"host": "x", "port": "not-an-int"}, schema)
     assert err is not None and "port" in err
@@ -120,7 +120,7 @@ def test_missing_required_reports_group_fields_dotted():
             "fields": {"api_key": {"type": "string", "required": True}},
         },
     }
-    assert missing_required_fields({}, schema) == ["creds.api_key"]
+    assert missing_required_fields({}, schema) == [("creds.api_key", "api_key")]
     assert missing_required_fields({"creds": {"api_key": "k"}}, schema) == []
 
 
@@ -188,6 +188,54 @@ async def test_update_config_partial_save_persists_with_warning(monkeypatch):
     assert "host" in result["warning"]
     assert "can't run" in result["warning"]
     assert engine.project.plugins["acme_widget"].config == {"port": 81}
+
+
+class _AcmeLabelledPlugin:
+    PLUGIN_INFO = {"id": "acme_widget", "name": "Acme Widget"}
+    CONFIG_SCHEMA = {
+        "host": {"type": "string", "required": True, "label": "Host address"},
+        "connection": {
+            "type": "group",
+            "label": "Connection",
+            "fields": {"api_key": {"type": "string", "required": True, "label": "API key"}},
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_update_config_names_each_missing_setting_by_its_label(monkeypatch):
+    """The plugin's page says "Needs: ..." in the words the settings form
+    shows, in the form's order; missing_required stays the sorted paths."""
+    _engine(monkeypatch, move="start_failed")
+    monkeypatch.setitem(pl._PLUGIN_CLASS_REGISTRY, "acme_widget", _AcmeLabelledPlugin)
+
+    result = await update_plugin_config("acme_widget", _FakeRequest({"connection": {}}))
+    assert result["missing_required"] == ["connection.api_key", "host"]
+    assert result["missing_required_labels"] == ["Host address", "API key"]
+    assert "Host address (host), API key (connection.api_key)" in result["warning"]
+
+    result = await update_plugin_config(
+        "acme_widget", _FakeRequest({"host": "10.0.0.9", "connection": {"api_key": "k"}}),
+    )
+    assert "missing_required" not in result
+    assert "missing_required_labels" not in result
+
+
+@pytest.mark.asyncio
+async def test_reading_the_config_says_which_required_settings_are_unset(monkeypatch):
+    """The plugin's page reads what is missing when it opens, before any save."""
+    engine = _engine(monkeypatch)
+    engine.device_logins = None
+    monkeypatch.setitem(pl._PLUGIN_CLASS_REGISTRY, "acme_widget", _AcmeLabelledPlugin)
+
+    shown = await get_plugin_config("acme_widget")
+    assert shown["missing_required"] == ["connection.api_key"]
+    assert shown["missing_required_labels"] == ["API key"]
+
+    engine.project.plugins["acme_widget"].config = {"host": "h", "connection": {"api_key": "k"}}
+    shown = await get_plugin_config("acme_widget")
+    assert shown["missing_required"] == []
+    assert shown["missing_required_labels"] == []
 
 
 @pytest.mark.asyncio

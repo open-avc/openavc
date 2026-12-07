@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { PluginInfo } from "../api/types";
 import type {
-  PluginExtension, CatalogPlugin, CapabilityWords, InstalledPlugin, PluginCatalog,
+  PluginExtension, CatalogPlugin, CapabilityWords, InstalledPlugin, PluginCatalog, PluginConfigSaved,
 } from "../api/restClient";
 import * as api from "../api/restClient";
 import { parseApiError } from "../api/errors";
@@ -50,8 +50,9 @@ interface PluginStore {
   setSelectedId: (id: string | null) => void;
   enablePlugin: (pluginId: string) => Promise<void>;
   disablePlugin: (pluginId: string) => Promise<void>;
-  /** Resolves false when the config was not saved (the reason is shown). */
-  updateConfig: (pluginId: string, config: Record<string, unknown>) => Promise<boolean>;
+  /** Resolves what the save answered, or null when the config was not
+   *  saved (the reason is shown). */
+  updateConfig: (pluginId: string, config: Record<string, unknown>) => Promise<PluginConfigSaved | null>;
   activatePlugin: (pluginId: string) => Promise<void>;
   removeConfig: (pluginId: string) => Promise<void>;
   updatePluginStatus: (pluginId: string, status: string) => void;
@@ -170,9 +171,10 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     try {
       const result = await api.updatePluginConfig(pluginId, config);
       if (result.warning && !result.missing_required?.length) {
-        // Config saved, but the plugin failed to start with it. A save
-        // that's merely missing required fields is setup-in-progress —
-        // the form's required markers already say what's left, so no toast.
+        // Config saved, but the plugin failed to start with it. A save that
+        // leaves required settings unset is setup in progress, which the
+        // plugin's page says in its "Needs: ..." line from this answer, not
+        // in a toast after each autosave.
         showError(result.warning);
       }
       // Problems the stored config already had ride along on every save of
@@ -185,12 +187,12 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
       shownConfigProblems.set(pluginId, problems);
       await get().load();
       await syncProjectStore();
-      return true;
+      return result;
     } catch (e) {
       const detail = parseApiError(e);
       set({ error: detail });
       showError(`Couldn't save settings for plugin "${pluginId}": ${detail}`);
-      return false;
+      return null;
     }
   },
 

@@ -305,7 +305,12 @@ class PluginToolsMixin:
             return {"error": f"Plugin '{plugin_id}' not in project"}
 
         # Also get schema/setup fields if the plugin class is available
-        from openavc.core.plugin_config import required_field_names, schema_for_plugin
+        from openavc.core.plugin_config import (
+            missing_required_answer,
+            missing_required_fields,
+            required_field_names,
+            schema_for_plugin,
+        )
         from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
@@ -331,8 +336,10 @@ class PluginToolsMixin:
 
         result["schema"] = schema
         # Each by its dotted path through groups, as the save's
-        # missing_required names it.
+        # missing_required names it; the ones the saved config leaves unset
+        # also by the label the plugin's page names them with.
         result["required_fields"] = required_field_names(schema)
+        result.update(missing_required_answer(missing_required_fields(entry.config, schema)))
         return result
 
     async def _update_plugin_config(self, input: dict) -> Any:
@@ -388,7 +395,9 @@ class PluginToolsMixin:
         from openavc.core.plugin_config import (
             config_problems_added,
             config_save_applied,
+            missing_required_answer,
             missing_required_for_plugin,
+            missing_required_warning,
             validate_config_for_plugin,
         )
 
@@ -420,11 +429,8 @@ class PluginToolsMixin:
         if kept:
             result["config_problems"] = kept
         if missing:
-            result["missing_required"] = sorted(missing)
-            result["warning"] = (
-                f"Config saved, but required field(s) {', '.join(sorted(missing))} "
-                f"are not set yet. Plugin '{plugin_id}' can't run until they are."
-            )
+            result.update(missing_required_answer(missing))
+            result["warning"] = missing_required_warning(plugin_id, missing)
         elif applied == "start_failed":
             reason = engine.plugin_loader.error_for_cloud(plugin_id)
             if reason:

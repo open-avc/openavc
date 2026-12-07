@@ -482,6 +482,31 @@ CONFIG_SECRETS = {
 
 A plugin that answers HTTP requests with its own config answers with `<saved on this system>` in place of a login, and reads that value sent back as "keep the saved one".
 
+## Settings in a Group
+
+A `group` in `CONFIG_SCHEMA` is a heading on the settings form. The values of the fields inside it are saved under the group's key, not beside it:
+
+```python
+CONFIG_SCHEMA = {
+    "connection": {
+        "type": "group",
+        "label": "Connection",
+        "fields": {
+            "host": {"type": "string", "label": "Host", "required": True},
+            "port": {"type": "integer", "label": "Port", "default": 1883},
+        },
+    },
+}
+
+
+class BrokerPlugin:
+    async def start(self, api):
+        connection = api.config.get("connection", {})
+        host = connection.get("host")  # api.config.get("host") is not set
+```
+
+A field marked `"required": True` with no `default` is one the integrator must fill in. Until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
+
 ## When a Plugin Can't Start
 
 When `start()` can't go on because of something the integrator can put right (an API key not entered, a device not connected, a library not installed), raise `PluginRefusal` with a sentence that says what to do:

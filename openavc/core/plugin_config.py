@@ -6,10 +6,10 @@ The walk (``schema_fields``) yields each field the schema declares, named by
 its path through groups: a group is a heading, and the values of the fields
 inside it are saved nested under the group's key (``connection.host`` is
 ``config["connection"]["host"]``). Each field says of itself what every reader
-needs: its type, its default, whether it is required, whether it holds a login
-(``drivers/spec.is_secret_setting``). The readers that take a schema ask it:
-the type check and the required check below, the defaults an enable writes and
-the setup fields (``core/project_loader.py``), where the logins sit
+needs: its type, its default, its label, whether it is required, whether it
+holds a login (``drivers/spec.is_secret_setting``). The readers that take a
+schema ask it: the type check and the required check below, the defaults an
+enable writes (``core/project_loader.py``), where the logins sit
 (``core/plugin_secrets.py``), and the AI's plugin tools
 (``cloud/tools/plugin_tools.py``: the settings ``get_plugin_config`` lists as
 required, and a refused login's name, found by ``field_named``). The
@@ -24,7 +24,12 @@ The REST endpoint (openavc/api/plugins.py) and the cloud AI tool
 (openavc/cloud/tools/plugin_tools.py) both persist plugin config; they must
 accept and reject exactly the same shapes, so the validator lives here and
 both import it, as is what both answer about the running plugin once the
-change is saved (``config_save_applied``).
+change is saved (``config_save_applied``). The required check is THE answer to
+which required settings a config leaves unset, each by its path and its label
+(``missing_required_fields``; the device one of the same name in
+``core/required_config.py`` reads a driver's schema): a config read and a save
+answer it alike (``missing_required_answer``), for the plugin's page, which
+says "Needs: ..." in the labels, and the AI's plugin tools.
 
 Past the schema's types, a plugin may judge a proposed config itself through
 an optional ``validate_config(config)`` class method: the parts it would skip
@@ -102,6 +107,12 @@ class SchemaField:
     @property
     def type(self) -> Any:
         return self.definition.get("type")
+
+    @property
+    def label(self) -> str:
+        """The field as the settings form labels it: its label, else its own
+        key."""
+        return _label(self.path[-1], self.definition)
 
     @property
     def is_group(self) -> bool:
@@ -212,20 +223,44 @@ def required_field_names(schema: Any) -> list[str]:
     return [field.name for field in schema_fields(schema) if field.required]
 
 
-def missing_required_fields(config: dict, schema: dict) -> list[str]:
-    """Names of required schema fields (with no default) config leaves unset.
+def missing_required_fields(config: dict, schema: dict) -> list[tuple[str, str]]:
+    """Each required schema field (with no default) config leaves unset, as
+    its dotted path (``group.field``) and its label (``SchemaField.label``),
+    in the order the settings form shows them.
 
     Unset is absent, or blank as a device's required setting is
     (``core/required_config.is_blank``: None or text of nothing but spaces),
-    or inside a group saved as something other than a dict. Group fields are
-    reported dotted (``group.field``). The plugin can't start until these are
-    set, but their absence must not block saving the fields the user has
-    filled in so far.
+    or inside a group saved as something other than a dict. A login the
+    project marks as saved holds the marker, so it is set: one this system
+    does not have is asked for by the form's login box (``needs_login``).
+    The plugin can't start until these are set, but their absence must not
+    block saving the fields the user has filled in so far.
     """
     return [
-        field.name for field in schema_fields(schema)
+        (field.name, field.label) for field in schema_fields(schema)
         if field.required and _unset(config, field)
     ]
+
+
+def missing_required_answer(missing: list[tuple[str, str]]) -> dict[str, list[str]]:
+    """What a config read or save answers about ``missing``
+    (``missing_required_fields``): ``missing_required``, the paths sorted,
+    and ``missing_required_labels``, the labels in the form's order, which the
+    plugin's page shows as "Needs: ..." and the AI tells the person."""
+    return {
+        "missing_required": sorted(name for name, _ in missing),
+        "missing_required_labels": [label for _, label in missing],
+    }
+
+
+def missing_required_warning(plugin_id: str, missing: list[tuple[str, str]]) -> str:
+    """The sentence a save that leaves ``missing`` unset answers, each by its
+    label and its path."""
+    named = ", ".join(f"{label} ({name})" for name, label in missing)
+    return (
+        f"Config saved, but required field(s) {named} are not set yet. "
+        f"Plugin '{plugin_id}' can't run until they are."
+    )
 
 
 def _unset(config: dict, field: SchemaField) -> bool:
@@ -449,8 +484,9 @@ def validate_config_for_plugin(plugin_id: str, config: dict) -> str | None:
     return validate_plugin_config(config, schema)
 
 
-def missing_required_for_plugin(plugin_id: str, config: dict) -> list[str]:
-    """Required-field names still absent from config, per the plugin's schema.
+def missing_required_for_plugin(plugin_id: str, config: dict) -> list[tuple[str, str]]:
+    """The required settings config leaves unset, per the installed plugin's
+    schema (``missing_required_fields``: each one's path and label).
 
     Empty for a plugin that isn't installed or declares no schema.
     """

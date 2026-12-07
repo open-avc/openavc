@@ -2,8 +2,8 @@
 
 The plugin is refused when it starts, with a sentence naming the field. The
 readers that take a schema before the plugin runs (the default config an
-enable builds, the setup fields the settings dialog and the AI read) pass over
-such a field rather than raising, so the AI assistant is told why the plugin
+enable builds, the required settings the AI reads) pass over such a field
+rather than raising, so the AI assistant is told why the plugin
 cannot start instead of the fixed sentence for a server error.
 
 Uses an invented plugin (acme_widget) throughout.
@@ -22,11 +22,8 @@ from openavc.core.plugin_loader import (
     PluginLoader,
     register_plugin_class,
 )
-from openavc.core.project_loader import (
-    PluginConfig,
-    build_default_plugin_config,
-    get_plugin_setup_fields,
-)
+from openavc.core.plugin_config import missing_required_fields, required_field_names
+from openavc.core.project_loader import PluginConfig, build_default_plugin_config
 from openavc.core.state_store import StateStore
 from tests.test_plugin_refusal import engine_following_plugins
 
@@ -88,9 +85,10 @@ def test_the_default_config_passes_over_a_field_that_is_not_a_dict():
     assert build_default_plugin_config(_IN_A_GROUP) == {"advanced": {"retries": 3}}
 
 
-def test_the_setup_fields_pass_over_a_field_that_is_not_a_dict():
-    assert get_plugin_setup_fields(_FLAT) == {"host": {"type": "string", "required": True}}
-    assert get_plugin_setup_fields(_GROUP_FIELDS) == {"host": {"type": "string", "required": True}}
+def test_the_required_settings_pass_over_a_field_that_is_not_a_dict():
+    assert required_field_names(_FLAT) == ["host"]
+    assert required_field_names(_GROUP_FIELDS) == ["host"]
+    assert missing_required_fields({}, _GROUP_FIELDS) == [("host", "host")]
 
 
 # --- what the AI assistant is told ------------------------------------------------------
@@ -161,14 +159,49 @@ async def test_get_plugin_config_answers(registry, engine, ask, schema):
     answer = await ask("get_plugin_config", {"plugin_id": "acme_widget"})
     assert answer["success"] is True, answer
     assert answer["result"]["required_fields"] == ["host"]
+    assert answer["result"]["missing_required"] == []
+    assert answer["result"]["missing_required_labels"] == []
 
 
-async def test_the_setup_fields_route_answers(registry):
-    from openavc.api.plugins import get_setup_fields
+_GROUPED = {
+    "connection": {
+        "type": "group",
+        "label": "Connection",
+        "fields": {
+            "url": {"type": "string", "required": True, "label": "Service URL"},
+            "api_key": {"type": "string", "required": True, "label": "API key", "secret": True},
+            "verify": {"type": "boolean", "default": True, "label": "Verify"},
+        },
+    },
+}
 
-    registry(_FLAT)
-    assert await get_setup_fields("acme_widget") == {
-        "plugin_id": "acme_widget",
-        "setup_required": True,
-        "fields": {"host": {"type": "string", "required": True}},
-    }
+
+async def test_get_plugin_config_says_which_required_settings_are_unset_by_their_labels(
+    registry, engine, ask,
+):
+    """The assistant is told what the plugin's page says is missing, so it
+    answers "the plugin needs its Service URL and API key" for settings that
+    sit inside a group."""
+    registry(_GROUPED)
+    engine.project.plugins["acme_widget"] = PluginConfig(
+        enabled=True, config={"connection": {"url": "", "verify": True}},
+    )
+    answer = await ask("get_plugin_config", {"plugin_id": "acme_widget"})
+    assert answer["success"] is True, answer
+    result = answer["result"]
+    assert result["required_fields"] == ["connection.url", "connection.api_key"]
+    assert result["missing_required"] == ["connection.api_key", "connection.url"]
+    assert result["missing_required_labels"] == ["Service URL", "API key"]
+
+
+async def test_update_plugin_config_names_each_unset_setting_by_its_label(registry, engine, ask):
+    registry(_GROUPED)
+    engine.project.plugins["acme_widget"] = PluginConfig(enabled=False, config={})
+    answer = await ask("update_plugin_config", {
+        "plugin_id": "acme_widget", "config": {"connection": {"url": "https://acme.example"}},
+    })
+    assert answer["success"] is True, answer
+    result = answer["result"]
+    assert result["missing_required"] == ["connection.api_key"]
+    assert result["missing_required_labels"] == ["API key"]
+    assert "API key (connection.api_key)" in result["warning"]

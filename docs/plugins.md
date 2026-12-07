@@ -63,7 +63,7 @@ Plugins declare which platforms they support. The Browse view filters by your cu
 1. Go to the **Plugins** view, **Installed** tab
 2. Click the plugin in the list, then click **Enable** in the detail view
 
-If the plugin requires configuration before it can start (for example, an MQTT broker URL), a **Setup Dialog** appears with the required fields. Fill them in and click Save.
+If the plugin needs settings that have no default (for example, an MQTT broker URL), its detail view names them above its settings, as in "Needs: Broker URL", until each one has a value. A required setting is marked with a red `*`.
 
 If the plugin has sensible defaults for all settings, it starts immediately.
 

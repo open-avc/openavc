@@ -9,7 +9,6 @@ import { parseApiError } from "../api/errors";
 import { InlineError } from "../components/shared/InlineError";
 import type { PluginInfo } from "../api/types";
 import { SurfaceConfigurator } from "../components/plugins/SurfaceConfigurator";
-import { SchemaFormRenderer } from "../components/plugins/PluginConfigForm";
 import { configValueAt, withConfigValueAt } from "../components/plugins/pluginSchemaFields";
 import { PresentManagementPanel } from "../components/present/PresentManagementPanel";
 import { CollapsibleSection } from "../components/driver-builder/CollapsibleSection";
@@ -17,6 +16,8 @@ import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { CapabilityWordsList } from "../components/plugins/CapabilityWords";
 import { PluginAbout } from "../components/plugins/PluginAbout";
 import { PluginGuestUrl } from "../components/plugins/PluginGuestUrl";
+import { usePluginNeeds } from "../components/plugins/PluginNeeds";
+import { PluginSettings } from "../components/plugins/PluginSettings";
 import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
 import { catalogNameOf, isPluginIncompatible } from "./pluginsView.helpers";
@@ -329,6 +330,8 @@ function PluginDetail({
   const configRef = useRef<Record<string, unknown>>({});
   // The logins the config marks saved that this system does not have.
   const [needsLogin, setNeedsLogin] = useState<string[]>([]);
+  // The required settings the config leaves unset, by their labels.
+  const [needs, takeNeeds] = usePluginNeeds();
   const [detailInfo, setDetailInfo] = useState<PluginInfo | null>(null);
   const [saving, setSaving] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
@@ -349,10 +352,11 @@ function PluginDetail({
           configRef.current = r.config;
           setConfigValues(r.config);
           setNeedsLogin(r.needs_login ?? []);
+          takeNeeds(r);
         })
         .catch(console.error);
     }
-  }, [plugin.plugin_id, plugin.status]);
+  }, [plugin.plugin_id, plugin.status, takeNeeds]);
 
   // A login field saves on its own button, never with the autosave: its
   // value goes out once, here, and the form then takes the server's copy of
@@ -372,12 +376,13 @@ function PluginDetail({
           return next;
         });
         setNeedsLogin(r.needs_login ?? []);
+        takeNeeds(r);
       } catch (e) {
         console.error("Failed to refresh config:", e);
       }
       return true;
     },
-    [plugin.plugin_id, updateConfig]
+    [plugin.plugin_id, updateConfig, takeNeeds]
   );
 
   const handleConfigChange = useCallback(
@@ -388,13 +393,13 @@ function PluginDetail({
         clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(async () => {
           setSaving(true);
-          await updateConfig(plugin.plugin_id, next);
+          takeNeeds(await updateConfig(plugin.plugin_id, next));
           setSaving(false);
         }, 1500);
         return next;
       });
     },
-    [plugin.plugin_id, updateConfig]
+    [plugin.plugin_id, updateConfig, takeNeeds]
   );
 
   // Cancel any pending debounced config save when this panel unmounts — which
@@ -605,7 +610,7 @@ function PluginDetail({
                   clearTimeout(saveTimer.current);
                   saveTimer.current = setTimeout(async () => {
                     setSaving(true);
-                    await updateConfig(plugin.plugin_id, newConfig);
+                    takeNeeds(await updateConfig(plugin.plugin_id, newConfig));
                     setSaving(false);
                   }, 1500);
                 }}
@@ -615,6 +620,7 @@ function PluginDetail({
                     configRef.current = r.config;
                     setConfigValues(r.config);
                     setNeedsLogin(r.needs_login ?? []);
+                    takeNeeds(r);
                   } catch (e) {
                     console.error("Failed to refresh config:", e);
                   }
@@ -637,26 +643,15 @@ function PluginDetail({
         </div>
       )}
 
-      {/* Configuration */}
-      {detailInfo?.config_schema && Object.keys(detailInfo.config_schema).length > 0 && (
-        <div style={{ marginBottom: "var(--space-lg)" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-md)" }}>
-            <h3 style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, color: "var(--text-secondary)" }}>
-              Configuration
-            </h3>
-            {saving && (
-              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Saving...</span>
-            )}
-          </div>
-          <SchemaFormRenderer
-            schema={detailInfo.config_schema}
-            values={configValues}
-            onChange={handleConfigChange}
-            needsLogin={needsLogin}
-            onSaveLogin={handleSaveLogin}
-          />
-        </div>
-      )}
+      <PluginSettings
+        schema={detailInfo?.config_schema}
+        values={configValues}
+        onChange={handleConfigChange}
+        needsLogin={needsLogin}
+        onSaveLogin={handleSaveLogin}
+        saving={saving}
+        needs={needs}
+      />
 
       {/* Developer-facing metadata, tucked away */}
       {((info.capabilities && info.capabilities.length > 0) ||

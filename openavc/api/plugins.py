@@ -29,14 +29,15 @@ from openavc.core.plugin_extension_rules import plugin_namespace
 from openavc.core.plugin_config import (
     config_problems_added,
     config_save_applied,
+    missing_required_answer,
     missing_required_for_plugin,
+    missing_required_warning,
     validate_config_for_plugin,
 )
 from openavc.core import plugin_enable
 from openavc.core.plugin_catalogs import NotItsCatalogError
 from openavc.core.plugin_stop import REMOVED, UPDATE
 from openavc.core.system_plugins import PartOfSystemError
-from openavc.core.project_loader import get_plugin_setup_fields
 from openavc.utils.community_integrity import CommunityArtifactError
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_failure
@@ -283,11 +284,13 @@ async def get_plugin_config(plugin_id: str) -> dict[str, Any]:
 
     # A login the project marks as saved on this system holds the marker here,
     # never the login (core/device_logins). needs_login names the ones this
-    # system does not have, which the form asks for instead.
+    # system does not have, which the form asks for instead. The required
+    # settings still unset are the page's "Needs: ..." line.
     return {
         "plugin_id": plugin_id,
         "config": entry.config,
         "needs_login": plugin_logins_waiting(plugin_id, entry.config, engine.device_logins),
+        **missing_required_answer(missing_required_for_plugin(plugin_id, entry.config)),
     }
 
 
@@ -338,13 +341,10 @@ async def update_plugin_config(plugin_id: str, request: Request) -> dict[str, An
     if kept:
         result["config_problems"] = kept
     if missing:
-        # Structured list so the IDE can tell "setup still in progress"
-        # (form already marks required fields) from a real restart failure.
-        result["missing_required"] = sorted(missing)
-        result["warning"] = (
-            f"Config saved, but required field(s) {', '.join(sorted(missing))} "
-            f"are not set yet. Plugin '{plugin_id}' can't run until they are."
-        )
+        # The IDE tells "setup still in progress" (its page says what is
+        # missing) from a real restart failure by missing_required.
+        result.update(missing_required_answer(missing))
+        result["warning"] = missing_required_warning(plugin_id, missing)
     elif applied == "start_failed":
         result["warning"] = (
             f"Config saved, but plugin '{plugin_id}' failed to start with it "
@@ -431,28 +431,6 @@ async def validate_plugins() -> dict[str, Any]:
         for pid, pc in engine.project.plugins.items()
     }
     return engine.plugin_loader.validate_plugins(plugins_dict)
-
-
-# ──── Setup Fields ────
-
-
-@router.get("/plugins/{plugin_id}/setup-fields")
-async def get_setup_fields(plugin_id: str) -> dict[str, Any]:
-    """Return required config fields without defaults (for setup dialog)."""
-    from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
-
-    plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
-    if plugin_class is None:
-        raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not installed")
-
-    schema = getattr(plugin_class, "CONFIG_SCHEMA", {}) or {}
-    setup_fields = get_plugin_setup_fields(schema)
-
-    return {
-        "plugin_id": plugin_id,
-        "setup_required": len(setup_fields) > 0,
-        "fields": setup_fields,
-    }
 
 
 @router.post("/plugins/{plugin_id}/context-action/{action_id}")
