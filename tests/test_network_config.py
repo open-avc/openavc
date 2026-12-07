@@ -294,6 +294,61 @@ async def test_a_join_goes_ahead_when_the_network_in_use_cannot_be_read(backend)
     assert len(_joins(backend)) == 1
 
 
+# A network NetworkManager has a saved profile for: a join after a wrong
+# password saved one, or one made on another day.
+_PROFILES = "u-eth:802-3-ethernet\nu-cafe:802-11-wireless\nu-shop:802-11-wireless\n"
+
+
+def _saved(backend, key_mgmt="wpa-psk"):
+    fake = backend._fake
+    fake.responses["device wifi list"] = (0, "*:Cafe\\:Guest\n:ShopNet\n", "")
+    fake.responses["device wifi connect"] = _PROFILE_REWRITE_REFUSED
+    fake.responses["UUID,TYPE connection show"] = (0, _PROFILES, "")
+    fake.responses["connection show u-cafe"] = (0, "802-11-wireless.ssid:Cafe\\:Guest\n", "")
+    fake.responses["connection show u-shop"] = (
+        0, f"802-11-wireless.ssid:ShopNet\n802-11-wireless-security.key-mgmt:{key_mgmt}\n", "",
+    )
+
+
+def _modifies(backend) -> list[tuple[str, ...]]:
+    return [c for c in backend._fake.calls if c[:2] == ("connection", "modify")]
+
+
+async def test_rejoining_a_saved_network_puts_the_new_password_in_its_profile(backend):
+    _saved(backend)
+    result = await backend.wifi_connect("ShopNet", "the-psk")
+    assert result == {"ok": True}
+    assert _joins(backend) == []
+    assert _modifies(backend) == [
+        ("connection", "modify", "u-shop", "802-11-wireless-security.psk", "the-psk"),
+    ]
+    (up,) = [c for c in backend._fake.calls if "up" in c]
+    assert up[-3:] == ("connection", "up", "u-shop")
+
+
+async def test_a_saved_open_network_given_a_password_is_made_a_secured_one(backend):
+    _saved(backend, key_mgmt="")
+    assert await backend.wifi_connect("ShopNet", "the-psk") == {"ok": True}
+    assert _modifies(backend) == [
+        ("connection", "modify", "u-shop", "802-11-wireless-security.key-mgmt", "wpa-psk",
+         "802-11-wireless-security.psk", "the-psk"),
+    ]
+
+
+async def test_rejoining_a_saved_network_with_no_password_keeps_the_saved_one(backend):
+    _saved(backend)
+    assert await backend.wifi_connect("ShopNet", None) == {"ok": True}
+    assert _modifies(backend) == []
+
+
+async def test_a_profile_that_cannot_take_the_password_is_not_brought_up(backend):
+    _saved(backend)
+    backend._fake.responses["connection modify"] = (2, "", "Error: failed to modify u-shop.")
+    result = await backend.wifi_connect("ShopNet", "the-psk")
+    assert result == {"ok": False, "error": "Error: failed to modify u-shop."}
+    assert not [c for c in backend._fake.calls if "up" in c]
+
+
 async def test_get_status_reports_wifi_radio_state(backend):
     backend._fake.responses["device status"] = (0, DEVICE_STATUS, "")
     backend._fake.responses["device show"] = (0, DEVICE_SHOW, "")

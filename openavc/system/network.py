@@ -485,11 +485,53 @@ class NmcliBackend(NetworkBackend):
         # failure. A failed read falls through to the join.
         if await self._ssid_in_use() == ssid:
             return {"ok": True, "already_connected": True}
+        # The same refusal meets every join to a network with a saved profile,
+        # joined or not: one saved on another day, or by a join whose password
+        # was wrong (the profile is saved before the password is tried), so
+        # the right password failed after a wrong one. Such a join puts the
+        # password in that profile and brings it up, which also keeps the
+        # rest of the profile (an address set for it here).
+        saved = await self._saved_wifi_profile(ssid)
+        if saved:
+            return await self._rejoin_saved(ssid, *saved, psk)
         args = ["device", "wifi", "connect", ssid]
         if psk:
             args += ["password", psk]
+        return await self._joined(ssid, psk, *args)
+
+    async def _saved_wifi_profile(self, ssid: str) -> tuple[str, str] | None:
+        """The UUID and key management of the profile NetworkManager has
+        saved for ``ssid``, or None when it has none or the read fails."""
+        rc, out, _ = await self._run("-t", "-f", "UUID,TYPE", "connection", "show")
+        if rc != 0:
+            return None
+        for line in out.splitlines():
+            uuid, kind = (split_terse_line(line) + [""])[:2]
+            if kind != "802-11-wireless":
+                continue
+            rc, out, _ = await self._run(
+                "-t", "-f", "802-11-wireless.ssid,802-11-wireless-security.key-mgmt",
+                "connection", "show", uuid,
+            )
+            fields = parse_keyed_terse(out) if rc == 0 else {}
+            if fields.get("802-11-wireless.ssid", [""])[0] == ssid:
+                return uuid, fields.get("802-11-wireless-security.key-mgmt", [""])[0]
+        return None
+
+    async def _rejoin_saved(self, ssid: str, uuid: str, key_mgmt: str, psk: str | None) -> dict:
+        if psk:
+            security = ["802-11-wireless-security.psk", psk]
+            if key_mgmt not in ("wpa-psk", "sae"):
+                # Saved while the network was open: nothing to use a password.
+                security = ["802-11-wireless-security.key-mgmt", "wpa-psk", *security]
+            rc, out, err = await self._run("connection", "modify", uuid, *security)
+            if rc != 0:
+                return {"ok": False, "error": self._error_text(err, out)}
+        return await self._joined(ssid, psk, "connection", "up", uuid)
+
+    async def _joined(self, ssid: str, psk: str | None, *join: str) -> dict:
         rc, out, err = await self._run(
-            "--wait", str(_ACTIVATION_WAIT_S), *args, timeout=_CONNECT_TIMEOUT_S
+            "--wait", str(_ACTIVATION_WAIT_S), *join, timeout=_CONNECT_TIMEOUT_S
         )
         if rc != 0:
             return {"ok": False, "error": self._error_text(err, out)}
