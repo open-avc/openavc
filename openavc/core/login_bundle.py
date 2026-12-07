@@ -27,10 +27,12 @@ those parameters, 32 bytes, used as a Fernet key (AES-128-CBC with an
 HMAC-SHA256 tag, as the login file). The sealed payload is
 ``{"sealed_at": ..., "devices": [{"device": id, "driver": driver, "fields":
 {setting: login}}], "plugins": [{"plugin": id, "item": item, "fields": ...}],
-"project": [{"section": "isc", "fields": {"auth_key": key}}]}``: the
-project's device logins, its plugins' and its mesh key, owned as in the login
-file. ``plugins`` and ``project`` joined version 1 before any release carried
-it. A wrong passphrase and a damaged file fail the same
+"project": [{"section": "isc", "fields": {"auth_key": key}}], "parameters":
+[{"name": name, "fields": {"value": value}}]}``: the project's device logins,
+its plugins', its mesh key and the command values saved in its macro steps and
+controls (``core.saved_params``), owned as in the login file. ``plugins`` and
+``project`` joined version 1 before any release carried it. A cloud backup
+carries the same file (``core.cloud_backup_logins``). A wrong passphrase and a damaged file fail the same
 tag check, so both read as a passphrase that does not open it. The parameters
 travel in the file so a later version can raise them and still open this one;
 a reader refuses parameters above ``_MAX_SCRYPT_MEMORY`` so a crafted file

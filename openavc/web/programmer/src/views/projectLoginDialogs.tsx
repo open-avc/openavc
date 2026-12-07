@@ -169,16 +169,18 @@ export function sealedDay(sealedAt: string): string {
   return when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** An import whose file holds sealed logins: the passphrase brings
- *  them in for library copy `libraryId`, Skip leaves them out. `onDone` is
- *  called once either has happened. */
-export function ImportLoginsDialog({
-  libraryId,
-  sealedAt,
+/** Sealed logins waiting for their passphrase: `open` brings them in with
+ *  it (and rejects with the server's sentence for a wrong one), `skip` leaves
+ *  them out. `onDone` is called once either has happened. */
+export function SealedLoginsDialog({
+  intro,
+  open,
+  skip,
   onDone,
 }: {
-  libraryId: string;
-  sealedAt: string;
+  intro: string;
+  open: (passphrase: string) => Promise<void>;
+  skip: () => Promise<void>;
   onDone: (outcome: "added" | "skipped") => void;
 }) {
   const id = useId();
@@ -186,11 +188,11 @@ export function ImportLoginsDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const skip = async () => {
+  const leaveOut = async () => {
     try {
-      await api.skipImportedLogins(libraryId);
+      await skip();
     } catch {
-      /* forgotten by the server on its own within the hour */
+      /* forgotten by the server on its own */
     }
     onDone("skipped");
   };
@@ -200,7 +202,7 @@ export function ImportLoginsDialog({
     setBusy(true);
     setError(null);
     try {
-      await api.addImportedLogins(libraryId, passphrase);
+      await open(passphrase);
       onDone("added");
     } catch (e) {
       setError(parseApiError(e));
@@ -209,11 +211,8 @@ export function ImportLoginsDialog({
   };
 
   return (
-    <Dialog title="Logins" onClose={() => void skip()}>
-      <p style={noteStyle}>
-        This export includes logins, sealed on {sealedDay(sealedAt)}. Enter its passphrase
-        to bring them in, or skip.
-      </p>
+    <Dialog title="Logins" onClose={() => void leaveOut()}>
+      <p style={noteStyle}>{intro}</p>
       <label htmlFor={`${id}-passphrase`} style={labelStyle}>Passphrase</label>
       <input
         id={`${id}-passphrase`}
@@ -234,7 +233,7 @@ export function ImportLoginsDialog({
         <p role="alert" style={{ ...noteStyle, color: "var(--color-error)" }}>{error}</p>
       )}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-sm)" }}>
-        <button onClick={() => void skip()} style={looks(btnStyle, busy)} disabled={busy}>Skip</button>
+        <button onClick={() => void leaveOut()} style={looks(btnStyle, busy)} disabled={busy}>Skip</button>
         <button
           onClick={() => void bringIn()}
           style={looks(primaryStyle, busy || passphrase === "")}
@@ -244,5 +243,31 @@ export function ImportLoginsDialog({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** An import whose file holds sealed logins: the passphrase brings
+ *  them in for library copy `libraryId`, Skip leaves them out. `onDone` is
+ *  called once either has happened. */
+export function ImportLoginsDialog({
+  libraryId,
+  sealedAt,
+  onDone,
+}: {
+  libraryId: string;
+  sealedAt: string;
+  onDone: (outcome: "added" | "skipped") => void;
+}) {
+  return (
+    <SealedLoginsDialog
+      intro={`This export includes logins, sealed on ${sealedDay(sealedAt)}. Enter its passphrase to bring them in, or skip.`}
+      open={async (passphrase) => {
+        await api.addImportedLogins(libraryId, passphrase);
+      }}
+      skip={async () => {
+        await api.skipImportedLogins(libraryId);
+      }}
+      onDone={onDone}
+    />
   );
 }

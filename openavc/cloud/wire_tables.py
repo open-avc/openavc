@@ -32,6 +32,10 @@ Downstream rows newer than ``BASELINE`` say how an older agent copes with them:
 * ``ignorable``: an older agent that drops the field, or the whole message,
   still does the right thing, for the reason given in ``why``.
 
+A field newer than the contract on a message older than it says
+``announced_by`` itself: the cloud puts the field in only for a system whose
+hello announced that capability.
+
 Pure data and stdlib, so it imports anywhere ``protocol.py`` does.
 """
 
@@ -86,6 +90,7 @@ class Field:
     fields: tuple["Field", ...] = ()
     open: bool = False
     items: tuple["Field", ...] = ()
+    announced_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -165,7 +170,11 @@ _COMMAND_RESULT_FIELDS = (
           "(answer_result_max_bytes). An applied config push's is the project it replaced "
           "(previous_project_json, the rollback copy, not held to that bound) and, from "
           "0.41.1, each part of the new project not running (not_running: kind, id, reason, "
-          "detail), left out past that bound or the message limit. An update's, "
+          "detail), left out past that bound or the message limit; when the push asked, the "
+          "replaced project's sealed logins (previous_sealed_logins), what the new project "
+          "leaves waiting for a login (needs_login: needs_login, plugins_need_login, "
+          "isc_key_needed, saved_values_needed) and whether a restored backup's sealed logins "
+          "wait for their passphrase (sealed_logins_waiting). An update's, "
           "OpenAVC's or the panel software's, is null from 0.41.1: its sentence says "
           "what it did."),
     _RESULT_FIELDS[3],
@@ -447,8 +456,22 @@ MESSAGES: tuple[Message, ...] = (
               "The project's revision when it was read; present on success only. A push "
               "built on this project sends it back as expected_revision.",
               required=False, since=FIRST_CONTRACT_RELEASE),
+        Field("sealed_logins", "string", "{\"format\": \"openavc-sealed-logins\", ...}",
+              "The project's logins sealed with this system's cloud backup passphrase, which the "
+              "cloud never has (the export's sealed-login file); present when get_project asked "
+              "for them, backups include logins here and the project holds one saved here.",
+              required=False, since="0.41.1"),
+        Field("holds_logins", "boolean", True,
+              "Whether the project marks a login this system has saved; present when get_project "
+              "asked for sealed logins.", required=False, since="0.41.1"),
         Field("error", "string", doc="Why not; present on failure only.", required=False),
     ), priority=5),
+    Message("backup_logins_changed", "up", "session",
+            "Whether this system's cloud backups include its logins changed (turned on, off, or a "
+            "new passphrase); sent only when the session granted sealed_backup_logins, so the "
+            "cloud can take a fresh copy at once.", (
+                Field("included", "boolean", True, "Whether backups include logins now."),
+            ), priority=5, since="0.41.1"),
     Message("device_commands_data", "up", "session", "Answers get_device_commands.", (
         _request_id(),
         Field("success", "boolean", True, "Whether the devices were read."),
@@ -607,6 +630,27 @@ MESSAGES: tuple[Message, ...] = (
               required=False, default=None, since=FIRST_CONTRACT_RELEASE, ignorable=True,
               why="The cloud sends it only back from a project_data revision, which an older "
                   "agent never sends."),
+        Field("sealed_logins", "string", "{\"format\": \"openavc-sealed-logins\", ...}",
+              "A restored backup's sealed logins (project_data's sealed_logins). Kept on this "
+              "system until their passphrase is entered here, skipped, or another project "
+              "arrives, when the restore left anything waiting for a login.",
+              required=False, default=None, since="0.41.1", ignorable=True,
+              announced_by="sealed_backup_logins",
+              why="An older agent restores the project without them, as every restore did "
+                  "before, and the cloud says so before it sends."),
+        Field("include_sealed_logins", "boolean", True,
+              "Whether the answer carries the replaced project's logins sealed with the backup "
+              "passphrase (previous_sealed_logins), for the cloud's copy of it.",
+              required=False, default=False, since="0.41.1", ignorable=True,
+              announced_by="sealed_backup_logins",
+              why="An older agent answers the replaced project alone: a copy without logins."),
+        Field("report_logins_needed", "boolean", True,
+              "Whether the answer names what the new project leaves waiting for a login "
+              "(needs_login) and whether sealed logins wait for their passphrase "
+              "(sealed_logins_waiting).",
+              required=False, default=False, since="0.41.1", ignorable=True,
+              announced_by="sealed_backup_logins",
+              why="An older agent leaves them out, and the cloud names nothing."),
         _USER_ID, _USER_NAME,
     ), priority=7, requires="remote_access", answer="command_result"),
     Message("restart", "down", "session", "Restarts OpenAVC.", (
@@ -704,6 +748,13 @@ MESSAGES: tuple[Message, ...] = (
     ), priority=5, answer="ai_tool_result"),
     Message("get_project", "down", "session", "Asks for the project.", (
         _request_id(),
+        Field("include_sealed_logins", "boolean", True,
+              "Whether the answer carries the project's logins sealed with this system's cloud "
+              "backup passphrase, and whether the project holds one (sealed_logins, "
+              "holds_logins). Asked by a backup alone.",
+              required=False, default=False, since="0.41.1", ignorable=True,
+              announced_by="sealed_backup_logins",
+              why="An older agent answers the project alone, a backup without logins."),
     ), priority=5, answer="project_data"),
     Message("get_device_commands", "down", "session",
             "Asks for every device and the commands it takes.", (
@@ -851,6 +902,12 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("alert_forget",
               "This release forgets an alert somebody marked resolved in the cloud (alert_forget) "
               "and raises it again while its reading is still outside the rule.", since="0.41.1"),
+        Entry("sealed_backup_logins",
+              "This release can seal its logins into a cloud backup with a passphrase set on it "
+              "(get_project's include_sealed_logins), keeps a restored backup's sealed logins until "
+              "that passphrase is entered here (config_push's sealed_logins), says what a restore "
+              "left waiting for a login (report_logins_needed) and says when the setting changes "
+              "(backup_logins_changed).", since="0.41.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

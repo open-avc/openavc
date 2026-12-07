@@ -109,6 +109,12 @@ class ProjectLoginsMixin:
         from openavc.system_config import get_data_dir
 
         self.device_logins = device_logins(get_data_dir())
+        # Whether cloud backups carry the logins, sealed with a passphrase,
+        # and a restored backup's logins waiting for it
+        # (core/cloud_backup_logins).
+        from openavc.core.cloud_backup_logins import BackupLogins
+
+        self.backup_logins = BackupLogins(self.device_logins)
         # Whether this start backed up the project before moving its logins,
         # the backup it took (the file as it was, logins in the clear), and
         # whether a move it adopted is not yet saved.
@@ -241,6 +247,40 @@ class ProjectLoginsMixin:
             "isc_key_needed": self.isc_key_needed(),
             "saved_values_needed": self.saved_values_needed(),
         }
+
+    async def open_restored_logins(self, passphrase: str) -> dict[str, Any]:
+        """Open a restored cloud backup's sealed logins with ``passphrase``,
+        file each one this system does not have (its own logins win), bring up
+        what waited for them, and include logins in cloud backups from now on
+        with the same passphrase. Answers what still waits
+        (``logins_waiting``). Raises WrongPassphrase and BundleUnreadable
+        (``core.login_bundle``), LoginFileUnreadable."""
+        import asyncio
+
+        from openavc.core.device_logins import FoundView
+
+        found = await asyncio.to_thread(self.backup_logins.open_restored, passphrase)
+        wanted = saved_logins_of(self.project, FoundView(found)) if self.project is not None else []
+        if wanted:
+            self.device_logins.store(wanted, typed=False)
+            self.device_logins.verify()
+        await asyncio.to_thread(self.backup_logins.turn_on, passphrase)
+        self.backup_logins.drop_restored()
+        await self.follow_saved_logins()
+        log.info("Restored the sealed logins of %d owner(s) from a cloud backup", len(wanted))
+        return self.logins_waiting()
+
+    async def follow_saved_logins(self) -> None:
+        """Bring up what waited for a login that is now saved here: each
+        device is added again with it (``_sync_devices`` compares the configs
+        with their logins filled in), each plugin is handed it, and the mesh
+        starts with its key. Under the change lock, as a change is."""
+        async with self._lock_for_a_change():
+            await self._sync_devices(defer_connect=True)
+            self._schedule_device_bringup()
+            await self._sync_plugins()
+            await self._reload_isc()
+            self._register_project_secrets()
 
     def _move_logins(self, project: ProjectConfig, *, typed: bool) -> ProjectConfig:
         """``project`` with each login it holds in the clear moved into this

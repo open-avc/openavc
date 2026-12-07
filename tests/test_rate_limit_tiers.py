@@ -50,6 +50,10 @@ EXPECTED_STRICT = {
     ("POST", "/api/project/export"),
     ("POST", "/api/library/{project_id}/export"),
     ("POST", "/api/library/{project_id}/logins"),
+    # The passphrase that seals logins into cloud backups, and the one that
+    # opens a restored backup's.
+    ("POST", "/api/cloud/backup-logins"),
+    ("POST", "/api/cloud/restored-logins"),
     # Start again on a failed start's page: open, and each one a restart.
     ("POST", "/api/start-again"),
 }

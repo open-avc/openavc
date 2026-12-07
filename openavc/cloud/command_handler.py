@@ -16,6 +16,7 @@ from typing import Any, TYPE_CHECKING
 from pydantic import ValidationError
 
 from openavc import restart
+from openavc.cloud.backup_logins_answer import backup_logins_of, push_logins
 from openavc.cloud.answer import (
     NOT_FINISHED, PUSH_ANSWER_ROOM, UPDATES_NOT_RUNNING, Answer, answer_value,
     applied_push_answer, build_answer_payload, check_failed_answer, updater_answer,
@@ -208,6 +209,9 @@ class CommandHandler:
         self._update_manager = update_manager
         self._project_path = project_path
         self._panel_software = panel_software
+        # The engine, for the logins a backup or a push carries
+        # (cloud/backup_logins_answer.py); None takes no part in them.
+        self.logins = None
 
     @property
     def update_manager(self):
@@ -382,8 +386,9 @@ class CommandHandler:
             # was not taken in: the project before it still runs.
             await self._send_answer(request_id, Answer(False, _not_applied_answer(e)))
             return
+        logins = push_logins(self.logins, payload, kept.previous)
         await self._send_answer(
-            request_id, applied_push_answer(request_id, kept.previous, outcome.failed),
+            request_id, applied_push_answer(request_id, kept.previous, outcome.failed, logins),
         )
 
     async def _handle_restart(
@@ -663,6 +668,7 @@ class CommandHandler:
         read together (``read_fn``): a push built on the read sends the
         revision back, and a save made since refuses it."""
         log.info(f"Cloud get_project: {actor}")
+        payload = read_payload(GET_PROJECT, payload)
 
         if self._read_fn is None:
             await self._send_project_data(request_id, error="Project path not configured")
@@ -677,19 +683,21 @@ class CommandHandler:
             await self._send_project_data(request_id, error=NOT_FINISHED)
             return
 
+        logins = backup_logins_of(self.logins, read.project_json, payload["include_sealed_logins"])
         # The reply must fit the 1 MB wire cap or the cloud drops it and
         # the ProjectFetcher burns its full timeout with no explanation.
-        # Measure the embed as it will actually serialize on the wire.
-        embed_size = len(json.dumps(read.project_json))
+        # Measure the embed as it will actually serialize on the wire, the
+        # sealed logins beside it.
+        embed_size = len(json.dumps(read.project_json)) + len(logins.get("sealed_logins") or "")
         if embed_size > MAX_EMBED_BYTES:
             await self._send_project_data(request_id, error=(
                 f"project_too_large: project serializes to {embed_size} bytes, "
                 f"which exceeds the {MAX_EMBED_BYTES}-byte cloud message limit"
             ))
             return
-        await self._agent.send_message(PROJECT_DATA, build_project_data_payload(
+        await self._agent.send_message(PROJECT_DATA, {**build_project_data_payload(
             request_id, True, project_json=read.project_json, revision=read.revision,
-        ))
+        ), **logins})
 
     async def _send_project_data(self, request_id: str, *, error: str) -> None:
         """Answer get_project with why the project was not read."""

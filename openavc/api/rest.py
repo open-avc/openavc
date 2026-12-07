@@ -15,6 +15,7 @@ from openavc.api.auth import require_programmer_auth
 from openavc.api.routes import audit as _audit_routes
 from openavc.api.routes import auth as _auth_routes
 from openavc.api.routes import cloud as _cloud_routes
+from openavc.api.routes import cloud_backup_logins as _cloud_backup_logins_routes
 from openavc.api.routes import command_files as _command_files_routes
 from openavc.api.routes import devices as _devices_routes
 from openavc.api.routes import driver_definitions as _driver_definitions_routes
@@ -77,6 +78,7 @@ router.include_router(_project_routes.router)
 router.include_router(_page_issues_routes.router)
 router.include_router(_isc_routes.router)
 router.include_router(_cloud_routes.router)
+router.include_router(_cloud_backup_logins_routes.router)
 router.include_router(_system_routes.router)
 router.include_router(_tls_routes.router)
 router.include_router(_host_routes.router)

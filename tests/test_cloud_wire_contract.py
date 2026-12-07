@@ -41,7 +41,7 @@ def test_message_sets_are_the_agents_own():
         "heartbeat", "state_batch", "alert", "alert_resolved", "active_alerts",
         "command_result", "tunnel_ready", "tunnel_failed", "tunnel_closed", "diagnostic_result",
         "pong", "ai_tool_result", "project_data", "monitors", "device_commands_data", "gap_report",
-        "cert_request", "cert_status",
+        "cert_request", "cert_status", "backup_logins_changed",
     }
     assert protocol.DOWNSTREAM_TYPES == {
         "ack", "session_rotate", "session_invalid", "config_update",
@@ -71,7 +71,7 @@ def test_buffer_priorities_are_unchanged():
         "active_alerts": 4, "command_result": 5, "tunnel_ready": 5, "tunnel_failed": 5,
         "tunnel_closed": 5, "diagnostic_result": 5, "ai_tool_result": 5, "project_data": 5,
         "device_commands_data": 5, "gap_report": 7, "cert_request": 5, "cert_status": 5,
-        "pong": 6, "session_rotate": 10, "ack": 9, "session_invalid": 9,
+        "backup_logins_changed": 5, "pong": 6, "session_rotate": 10, "ack": 9, "session_invalid": 9,
         "config_update": 7, "capabilities_update": 7, "command": 7, "config_push": 7,
         "restart": 8, "ping": 6, "tunnel_open": 5, "tunnel_close": 5, "diagnostic": 4,
         "software_update": 4, "panel_software_update": 4, "alert_rules_update": 4,
@@ -111,7 +111,7 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
         "monitoring", "remote_access", "fleet_update", "diagnostics", "tunnel",
         "trusted_certs", "tunnel_video", "saved_logins", "saved_command_params",
         "panel_software_update", "person_here", "alert_comparison", "alert_redelivery",
-        "alert_forget",
+        "alert_forget", "sealed_backup_logins",
     ]
     for capability in CAPABILITY_GATED.values():
         assert capability in DEFAULT_CAPABILITIES
@@ -229,6 +229,9 @@ def test_every_answer_and_follows_names_an_upstream_message():
         for capability in (m.requires, m.announced_by):
             if capability:
                 assert capability in protocol.CAPABILITIES, (m.type, capability)
+        for f, _holders in _nested(m.fields, ()):
+            if f.announced_by:
+                assert f.announced_by in protocol.CAPABILITIES, (m.type, f.name, f.announced_by)
 
 
 def _nested(fields, holders):
@@ -264,7 +267,8 @@ def test_a_downstream_entry_newer_than_the_baseline_says_how_an_older_agent_cope
                 assert m.why, f"{m.type} is ignorable: say why"
         else:
             # A field that arrived with what holds it is that holder's question.
-            covered = m.announced_by or m.follows or any(_v(h) >= _v(since) for h in holders)
+            covered = (m.announced_by or f.announced_by or m.follows
+                       or any(_v(h) >= _v(since) for h in holders))
             assert f.ignorable or covered, (
                 f"{m.type}.{f.name} is newer than {BASELINE}: mark it ignorable with why, or "
                 f"put it behind a capability"
@@ -278,9 +282,10 @@ def test_a_downstream_entry_newer_than_the_contract_is_announced_by_a_capability
         since = (f or m).since
         if _v(since) <= _v(FIRST_CONTRACT_RELEASE):
             continue
-        assert m.announced_by, (
+        assert m.announced_by or (f is not None and f.announced_by), (
             f"{m.type}{'.' + f.name if f else ''} arrives after the contract did: the cloud "
-            f"must know the system reads it, so it needs a capability (announced_by)"
+            f"must know the system reads it, so it needs a capability (announced_by, on the "
+            f"message or on the field)"
         )
 
 

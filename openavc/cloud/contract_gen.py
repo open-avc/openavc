@@ -144,6 +144,8 @@ def _annotate(schema: dict[str, Any], f: Field, down: bool) -> None:
     if down and f.ignorable:
         schema["x-ignorable"] = True
         schema["x-why"] = f.why
+    if down and f.announced_by:
+        schema["x-announced-by"] = f.announced_by
 
 
 def payload_schema(m: Message) -> dict[str, Any]:

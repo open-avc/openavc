@@ -5,7 +5,6 @@
 // the live store ONLY once the server has accepted it — so a malformed import
 // can never be set on the store and crash dependent views. The old handler set
 // the raw parsed object on the store before any validation.
-import { loginsWaitingIn } from "../api/projectClient";
 import type { LoginsWaiting, ProjectConfig } from "../api/types";
 
 export interface ImportProjectDeps {
@@ -35,10 +34,16 @@ export interface ImportedProject {
 /** What the import's answer named, each field kept only in the shape the
  *  server sends it. */
 function importedFrom(saved: unknown): ImportedProject {
-  const answer = (saved ?? {}) as { previous_files?: unknown; notice?: unknown };
+  // The save (api.saveProject) has already read the four lists into shape.
+  const answer = (saved ?? {}) as LoginsWaiting & { previous_files?: unknown; notice?: unknown };
   const { previous_files: previous, notice } = answer;
   return {
-    waiting: loginsWaitingIn(saved),
+    waiting: {
+      needs_login: answer.needs_login ?? [],
+      plugins_need_login: answer.plugins_need_login ?? [],
+      isc_key_needed: answer.isc_key_needed === true,
+      saved_values_needed: answer.saved_values_needed ?? [],
+    },
     previousFiles: previous === "kept" || previous === "set_aside" ? previous : undefined,
     notice: typeof notice === "string" && notice ? notice : undefined,
   };

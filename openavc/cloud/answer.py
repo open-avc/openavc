@@ -182,6 +182,7 @@ def _fits(request_id: str, answer: Answer) -> bool:
 
 def applied_push_answer(
     request_id: str, previous: dict[str, Any] | None, failed: Iterable[Any],
+    logins: dict[str, Any] | None = None,
 ) -> Answer:
     """What an applied config push answers: success, in
     ``describe_applied``'s words, with the project it
@@ -193,11 +194,15 @@ def applied_push_answer(
     The fullest of these that fits one message: the list goes first (and
     past ``ANSWER_RESULT_MAX_BYTES``), then the names in the sentence, which
     keeps the count; the copy is never left out, and the room it leaves was
-    checked before the push changed anything (``PUSH_ANSWER_ROOM``). The push
+    checked before the push changed anything (``PUSH_ANSWER_ROOM``). What the
+    push asked about its logins (``logins``) goes beside the copy. The push
     is applied whatever is said about its parts: one that cannot be listed
     answers plain ``APPLIED``, since a failure would be counted failed and
     leave the cloud no copy to roll back to."""
     kept: dict[str, Any] = {"previous_project_json": previous} if previous else {}
+    # What the push asked about its logins (``push_logins_answer``): the
+    # replaced project's sealed logins, what waits for a login now.
+    kept.update(logins or {})
     try:
         in_part = _applied_in_part(request_id, kept, failed)
     except Exception:

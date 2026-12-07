@@ -1,4 +1,4 @@
-import type { LogEntryResponse } from "./types";
+import type { LoginsWaiting, LogEntryResponse } from "./types";
 import type { PanelAccessMode } from "./panelDevicesClient";
 import { BASE, request } from "./base";
 import { ApiError } from "./errors";
@@ -66,6 +66,50 @@ export async function cloudPair(
 // list the system.
 export async function cloudUnpair(): Promise<{ status: string; portal_removed?: boolean }> {
   return request<{ status: string; portal_removed?: boolean }>("/cloud/unpair", { method: "POST" });
+}
+
+// --- Logins in cloud backups ---
+
+/** Whether OpenAVC Cloud's backups of this system include its logins, sealed
+ *  with a passphrase set here; whether the project holds a login they would
+ *  include; and when a restored backup's logins waiting for their passphrase
+ *  were sealed (null when none wait). */
+export interface BackupLoginsStatus {
+  included: boolean;
+  set_at: string | null;
+  /** Whether the cloud this system is paired with takes sealed logins. */
+  cloud_takes_them: boolean;
+  project_holds_logins: boolean;
+  restored_sealed_at: string | null;
+}
+
+export async function getBackupLogins(): Promise<BackupLoginsStatus> {
+  return request<BackupLoginsStatus>("/cloud/backup-logins");
+}
+
+/** Include logins in cloud backups from now on, sealed with `passphrase`. */
+export async function includeBackupLogins(passphrase: string): Promise<BackupLoginsStatus> {
+  return request<BackupLoginsStatus>("/cloud/backup-logins", {
+    method: "POST",
+    body: JSON.stringify({ passphrase }),
+  });
+}
+
+export async function leaveOutBackupLogins(): Promise<BackupLoginsStatus> {
+  return request<BackupLoginsStatus>("/cloud/backup-logins", { method: "DELETE" });
+}
+
+/** Open a restored backup's logins with their passphrase. Answers what still
+ *  waits for a login, as a restore does. */
+export async function openRestoredLogins(passphrase: string): Promise<{ status: string } & LoginsWaiting> {
+  return request<{ status: string } & LoginsWaiting>("/cloud/restored-logins", {
+    method: "POST",
+    body: JSON.stringify({ passphrase }),
+  });
+}
+
+export async function skipRestoredLogins(): Promise<{ status: string }> {
+  return request<{ status: string }>("/cloud/restored-logins", { method: "DELETE" });
 }
 
 // --- Logs ---

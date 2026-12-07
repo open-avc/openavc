@@ -1,27 +1,14 @@
 import type {
-  DeviceNeedingLogin,
   LoginsWaiting,
-  PluginNeedingLogin,
   ProjectConfig,
-  SavedValueNeeded,
   LibraryProject,
   LibraryProjectDetail,
 } from "./types";
 import { BASE, request } from "./base";
 import { ApiError } from "./errors";
 import { OPERATION_HEADER } from "./clientId";
+import { loginsWaitingIn } from "./loginsWaiting";
 
-/** The four lists a door a project comes in by answers, each kept only in
- *  the shape the server sends it. */
-export function loginsWaitingIn(result: unknown): LoginsWaiting {
-  const r = (result ?? {}) as Record<string, unknown>;
-  return {
-    needs_login: Array.isArray(r.needs_login) ? (r.needs_login as DeviceNeedingLogin[]) : [],
-    plugins_need_login: Array.isArray(r.plugins_need_login) ? (r.plugins_need_login as PluginNeedingLogin[]) : [],
-    isc_key_needed: r.isc_key_needed === true,
-    saved_values_needed: Array.isArray(r.saved_values_needed) ? (r.saved_values_needed as SavedValueNeeded[]) : [],
-  };
-}
 
 // --- Project ---
 

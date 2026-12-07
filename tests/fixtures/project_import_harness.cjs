@@ -48,7 +48,7 @@ async function main() {
     const { deps, calls } = makeDeps({});
     const ok = await H.importParsedProject({ id: "p" }, deps);
     results.m308_success_adopts = {
-      pass: ok !== false && eq(ok.needsLogin, []) && eq(calls, ["save", "forceReload"]),
+      pass: ok !== false && eq(ok.waiting.needs_login, []) && eq(calls, ["save", "forceReload"]),
       detail: calls,
     };
   }
@@ -62,7 +62,7 @@ async function main() {
     });
     const ok = await H.importParsedProject({ id: "p" }, deps);
     results.names_devices_needing_login = {
-      pass: ok !== false && eq(ok.needsLogin, waiting),
+      pass: ok !== false && eq(ok.waiting.needs_login, waiting),
       detail: ok,
     };
   }

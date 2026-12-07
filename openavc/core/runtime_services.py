@@ -516,6 +516,7 @@ class RuntimeServicesMixin:
                 project_path=self.project_path,
                 panel_software=self.panel_software,
             )
+            handler.logins = self
             self.cloud_agent.set_command_handler(handler)
 
             from openavc.cloud.ai_tool_handler import AIToolHandler

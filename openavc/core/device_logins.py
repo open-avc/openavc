@@ -646,6 +646,28 @@ class DeviceLogins:
         atomic_write_text(self.path, self._envelope(entries, self._key()), mode=_PRIVATE)
         self._entries = entries
 
+    def seal_text(self, text: str) -> str:
+        """``text`` sealed with this system's login key, made on first use:
+        for a file beside the login file that a copy of it alone must not
+        open (``core.cloud_backup_logins``)."""
+        from cryptography.fernet import Fernet
+
+        with self._lock:
+            return Fernet(self._key()).encrypt(text.encode("utf-8")).decode("ascii")
+
+    def open_text(self, sealed: str) -> str:
+        """What ``seal_text`` sealed. Raises LoginFileUnreadable when this
+        system has no login key, or it does not open ``sealed``."""
+        from cryptography.fernet import Fernet, InvalidToken
+
+        with self._lock:
+            if not self.key_path.exists():
+                raise LoginFileUnreadable("This system has no login key to open it with.")
+            try:
+                return Fernet(self._key()).decrypt(sealed.strip().encode("ascii")).decode("utf-8")
+            except (InvalidToken, ValueError, UnicodeError) as exc:
+                raise LoginFileUnreadable("It was not sealed with this system's login key.") from exc
+
     def _key(self) -> bytes:
         """This system's login key, made on the first save."""
         from cryptography.fernet import Fernet

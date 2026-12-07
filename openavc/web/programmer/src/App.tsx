@@ -5,6 +5,7 @@ import { ViewErrorBoundary } from "./components/shared/ViewErrorBoundary";
 import ToastContainer from "./components/shared/ToastContainer";
 import { ShortcutsPanel } from "./components/shared/ShortcutsPanel";
 import { MissingDriversWatcher } from "./components/shared/MissingDriversWatcher";
+import { RestoredLoginsWatcher } from "./components/shared/RestoredLoginsWatcher";
 import { PanelRequestBanner } from "./components/shared/PanelRequestBanner";
 import { PanelAccessNotice } from "./components/shared/PanelAccessNotice";
 import { ListenNotice } from "./components/shared/ListenNotice";
@@ -340,6 +341,7 @@ function AuthedApp() {
       <ToastContainer />
       {showShortcuts && <ShortcutsPanel onClose={() => setShowShortcuts(false)} />}
       <MissingDriversWatcher />
+      <RestoredLoginsWatcher />
       <DeviceAuditHost />
       <ProjectDraftOffer />
       <LeaveUnsavedDialog />

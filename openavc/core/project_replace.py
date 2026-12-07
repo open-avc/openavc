@@ -287,6 +287,9 @@ class ProjectReplaceMixin:
         one that kept the files beside the project announces none."""
         async with self._lock_for_a_change():
             outcome = await self._replace_locked(prepared, expected_revision)
+        # Another project arrived: a restored cloud backup's sealed logins
+        # waiting for their passphrase belonged to the one it replaced.
+        self.backup_logins.drop_restored()
         if prepared.beside:
             await file_news.trees_changed(self)
         return outcome
