@@ -1767,6 +1767,7 @@ class _CommandRead:
         self.response_is_child = False
         self.group_bases: dict[int, int] = {}
         self.group_conversions: dict[int, dict] = {}
+        self.group_value_maps: dict[int, dict] = {}
 
     def read(self, cmd_name: str, cmd_def: dict, state_vars: set[str]) -> None:
         """Read the command as it declares itself, or by its names when it
@@ -1791,6 +1792,7 @@ class _CommandRead:
             response_var=self.response_var,
             group_bases=self.group_bases,
             group_conversions=self.group_conversions,
+            group_value_maps=self.group_value_maps,
             child_type=self.child_type if routes_child else None,
             child_id_group=self.child_id_group,
             child_wire_map=self.child_wire_map,
@@ -1810,14 +1812,20 @@ class _CommandRead:
 
     def _decode_captures(self, group_of: dict[str, int]) -> None:
         """How each param's capture decodes back to the value the driver
-        sent: a non-decimal format spec's base (``{level:02X}`` put hex on
-        the wire) and the param's scale / offset. ``group_of`` names each
-        param's capture."""
+        sent: its ``map:`` read in reverse (the runtime sends the device's
+        word for the value, ``map_word``; the addressed child's id goes
+        through ``child_wire_map`` instead), a non-decimal format spec's
+        base (``{level:02X}`` put hex on the wire) and the param's scale /
+        offset. ``group_of`` names each param's capture."""
         for param_name, param_def in self.params.items():
             group = group_of.get(param_name)
             ptype = (
                 param_def.get("type", "string") if isinstance(param_def, dict) else "string"
             )
+            value_map = param_def.get("map") if isinstance(param_def, dict) else None
+            if (isinstance(value_map, dict) and value_map and group is not None
+                    and param_name != self.child_param_name):
+                self.group_value_maps[group] = value_map
             if ptype in ("integer", "child_id"):
                 base = spec_int_base(self.specs.get(param_name, ""))
                 if base and group is not None:

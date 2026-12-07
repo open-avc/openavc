@@ -51,8 +51,8 @@ class CommandHandler:
     child_wire_map: dict[str, str] | None = None
     child_state_keys: set[str] | None = None
     response_is_child: bool = False
-    #: Capture groups carrying a device setting with a map: the setting
-    #: value -> device word table, read in reverse.
+    #: Capture groups carrying a device setting or a command parameter with
+    #: a map: the value -> device word table, read in reverse.
     group_value_maps: dict[int, dict] | None = None
 
     def __post_init__(self) -> None:

@@ -167,7 +167,7 @@ def _capture_for(param_type: Any, spec: str) -> str:
     (\\d+) could never match back), else the type's decimal capture."""
     digits = _digit_capture(param_type, spec)
     if digits is None:
-        return _of_type(_WORD_CAPTURES, param_type) or r"(.+)"
+        return _of_type(_WORD_CAPTURES, param_type) or _ANYTHING
     base = spec_int_base(spec)
     return _BASE_CAPTURES[base] if base else digits
 
@@ -188,22 +188,46 @@ def send_regex(template: str, params: dict[str, Any]) -> str:
     # is matched as itself rather than read as a group of its own. Only a
     # placeholder naming a declared param becomes a capture; any other
     # {token} is literal text, braces included.
-    types = {
-        name: (pdef.get("type", "string") if isinstance(pdef, dict) else "string")
-        for name, pdef in params.items()
-    }
     out: list[str] = []
     pos = 0
     for m in _ANY_PLACEHOLDER.finditer(result):
         out.append(_escape_literal(result[pos:m.start()]))
         name = m.group(1)
-        if name in types:
-            out.append(_capture_for(types[name], m.group(2) or ""))
+        if name in params:
+            out.append(_param_capture(params[name], m.group(2) or ""))
         else:
             out.append(_escape_literal(m.group(0)))
         pos = m.end()
     out.append(_escape_literal(result[pos:]))
     return "".join(out)
+
+
+def _param_capture(pdef: Any, spec: str) -> str:
+    """The capture one declared param's placeholder inverts to: its type's
+    (``_capture_for``), widened by the words of its ``map:``. The runtime
+    sends the device's word for a value the map names
+    (``compiled_protocol.map_word``) and a value it does not name as itself,
+    so the capture takes either."""
+    if not isinstance(pdef, dict):
+        return _capture_for("string", spec)
+    own = _capture_for(pdef.get("type", "string"), spec)
+    words = _map_words(pdef.get("map"))
+    if not words or own == _ANYTHING:
+        return own
+    return "(" + "|".join([*(re.escape(word) for word in words), own[1:-1]]) + ")"
+
+
+#: The capture of a param that goes on the wire as anything at all.
+_ANYTHING = r"(.+)"
+
+
+def _map_words(value_map: Any) -> list[str]:
+    """The words a param's ``map:`` sends, as the runtime writes them
+    (``str``), the longest first; none for a map that is not one."""
+    if not isinstance(value_map, dict):
+        return []
+    words = {str(word) for word in value_map.values() if isinstance(word, (str, int, float))}
+    return sorted(words, key=lambda word: (-len(word), word))
 
 
 def is_passthrough_send(template: str, params: dict[str, Any]) -> bool:

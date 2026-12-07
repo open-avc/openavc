@@ -143,8 +143,9 @@ def test_a_declared_command_addressed_to_a_child():
         "sets": {"input": "{input}", "level": 7},
     }}, child_entity_types={"output": {"state_variables": {"input": {"type": "integer"}}}})
     assert _views(sim) == [_h(
-        # the id capture is the child_id type's, whatever the param's map
-        "route", r"^(\d+)\*(-?\d+)!$",
+        # the id capture takes the map's words, and an id the map does not
+        # name, which goes out as itself
+        "route", r"^(A|B|\d+)\*(-?\d+)!$",
         state_changes={"input": 2, "level": ("literal", 7)}, response_var="input",
         child_type="output", child_id_group=1, child_wire_map={"A": "1", "B": "2"},
         child_state_keys={"input"}, response_is_child=True,
@@ -453,3 +454,79 @@ def test_a_setting_write_takes_the_segment_that_carries_its_value():
         "type": "integer", "state_key": "level",
         "write": {"send": "U{unit} {value:02X}"}}})
     assert [v["pattern"] for v in _views(sim)] == [r"^U07 ([0-9a-fA-F]+)$"]
+
+
+# ── a parameter's map, read back ──
+
+
+def test_a_mapped_param_is_read_back_to_the_value_it_stands_for():
+    # The integrator picks "none" and the device is sent "2": the simulator
+    # stores "none", which the reply rule reads back as the device writes it.
+    sim = _sim({
+        "set_source": {
+            "send": "SRC {source}",
+            "params": {"source": {"type": "enum", "values": ["original", "dsp", "none"],
+                                  "map": {"original": "0", "dsp": "1", "none": "2"}}},
+            "sets": {"power": "{source}"},
+        },
+    }, state_variables={"power": {"type": "enum", "values": ["original", "dsp", "none"]}},
+        responses=[{"match": r"SRC ([0-2])", "mappings": [
+            {"group": 1, "state": "power", "map": {"0": "original", "1": "dsp", "2": "none"}}]}])
+    view = _views(sim)[0]
+    assert view["group_value_maps"] == {1: {"original": "0", "dsp": "1", "none": "2"}}
+    assert sim.handle_command(b"SRC 2") == b"SRC 2\r"
+    assert sim._state["power"] == "none"
+
+
+def test_a_mapped_param_read_by_its_name_and_a_word_the_map_lacks():
+    # read from its name, at its own capture; a value the map has no word for
+    # goes out as itself (the runtime's map_word), and is stored as it came
+    sim = _sim({"set_input": {
+        "send": "IN {out}*{input}",
+        "params": {"out": {"type": "integer"},
+                   "input": {"type": "string", "map": {"1": "A", "2": "B"}}},
+    }})
+    assert _views(sim)[0]["group_value_maps"] == {2: {"1": "A", "2": "B"}}
+    sim.handle_command(b"IN 1*B")
+    assert sim._state["input"] == 2
+    sim.handle_command(b"IN 1*7")
+    assert sim._state["input"] == 7
+
+
+def test_a_mapped_boolean_param_stores_a_boolean():
+    sim = _sim({"set_mute": {
+        "send": "MUTE {state}",
+        "params": {"state": {"type": "enum", "values": ["on", "off"],
+                             "map": {"on": "1", "off": "0"}}},
+        "sets": {"mute": "{state}"},
+    }})
+    sim.handle_command(b"MUTE 1")
+    assert sim._state["mute"] is True
+    sim.handle_command(b"MUTE 0")
+    assert sim._state["mute"] is False
+
+
+def test_a_child_id_sent_as_a_mapped_word_addresses_its_child():
+    sim = _sim({"route": {
+        "send": "{output}*{input}!",
+        "params": {"output": {"type": "child_id", "child_type": "output",
+                              "map": {"1": "A", "2": "B"}},
+                   "input": {"type": "integer"}},
+        "sets": {"input": "{input}"},
+    }}, child_entity_types={"output": {"instances": {"count": 3},
+                                       "state_variables": {"input": {"type": "integer"}}}})
+    sim.handle_command(b"B*5!")
+    sim.handle_command(b"3*6!")
+    assert (sim._state["output.2.input"], sim._state["output.3.input"]) == (5, 6)
+
+
+def test_a_typed_param_sent_as_a_mapped_word_is_matched_and_read_back():
+    sim = _sim({"set_input": {
+        "send": "IN {input}",
+        "params": {"input": {"type": "integer", "map": {"1": "HDMI", "2": "DP"}}},
+        "sets": {"input": "{input}"},
+    }})
+    assert _views(sim)[0]["pattern"] == r"^IN (HDMI|DP|-?\d+)$"
+    sim.handle_command(b"IN DP")
+    assert sim._state["input"] == 2
+
