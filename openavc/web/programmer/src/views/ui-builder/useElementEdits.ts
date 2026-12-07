@@ -56,7 +56,10 @@ export function useElementEdits({ project, page, layoutId, run, clipboard, selec
 
   const editPages = useCallback<edit.EditPages>((...a) => edit.editPagesOf({ project, run }, ...a), [project, run]);
 
-  const remove = useCallback((ids: string[]) => edit.removeControls({ page, editPages }, ids), [page, editPages]);
+  const remove = useCallback(
+    (ids: string[]) => edit.removeControls({ page, editPages, project }, ids),
+    [page, editPages, project],
+  );
   const duplicate = useCallback(
     (ids: string[]) => edit.duplicateControls({ page, editPages, layoutId, masterIds }, ids),
     [page, editPages, layoutId, masterIds],

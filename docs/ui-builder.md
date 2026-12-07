@@ -928,10 +928,16 @@ where the value is typed (`false` hides the control), and to scripts as
 An override stands until it is cleared (choose **Clear** as the macro step's
 value type, or **Clear** in front of the value in a button's Set Variable or
 Control action), so a macro that renames a button for a meeting wants a
-counterpart that puts it back. For anything the table does not
+counterpart that puts it back. Deleting the control, or changing its ID, clears
+every override it has once the change is saved. For anything the table does not
 cover, and for state that should survive a panel reconnect, bind the control to
 a variable and change the variable instead. Full detail:
 [Macros and Triggers](macros-and-triggers.md#changing-a-control-from-a-macro).
+
+Deleting a control that something still names (a control's binding or action,
+a macro step, a trigger, a variable that follows one of its keys, or a script)
+shows a message listing each one, which stays until you close it. Update or
+remove what it lists, or undo the delete to bring the control back.
 
 ## Master Elements
 

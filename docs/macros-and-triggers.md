@@ -359,7 +359,8 @@ value's type is picked (Text, Number, Boolean, Clear) and the control returns to
 the way it was authored, so a macro that changes a label for a meeting should
 have a counterpart that clears it afterwards. A script clears it with
 `openavc.state.set("ui.btn_power.label", None)`. An empty text value is not a
-clear: it leaves the control with no words.
+clear: it leaves the control with no words. Deleting the control, or changing
+its ID in the UI Builder, clears its overrides too.
 
 Two things it does not reach: a control's *value* (a slider's position, a
 toggle's on/off) and anything not in the table above. For those, bind the

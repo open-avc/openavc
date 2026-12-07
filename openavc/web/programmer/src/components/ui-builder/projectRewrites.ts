@@ -18,6 +18,11 @@
  * `renamedInLayout`), so a new place a key can sit is one line in its holder's
  * function.
  *
+ * Deleting a control reads the same walk: what still names it is each holder
+ * a rename of it would rewrite (`controlReferences`). The AI's delete asks
+ * find_control_references in openavc/ui/control_references.py, and
+ * tests/fixtures/control_reference_cases.json holds the two to one answer.
+ *
  * Deleting a page empties a page nav's target on it, drops the moves to it
  * from every place a control or a master keeps actions (each `do` slot, the
  * off and long press actions an action carries, a value_map's options, a
@@ -163,17 +168,23 @@ export function rewriteElement(el: UIElement, oldId: string, newId: string): UIE
 }
 
 /** The element under its new id, wherever it holds the old one: its own id,
- *  its `parent` (a child of a renamed container), its bindings' keys, a
- *  matrix's rows (each may keep a route of its own actions) and the untyped
- *  `visibility` field. */
+ *  its `parent` (a child of a renamed container), and what it says about the
+ *  control (`renamedHoldings`). */
 function renamedElement(el: UIElement, rename: IdRename): UIElement {
   const { oldId, newId } = rename;
   let next = el.id === oldId ? { ...el, id: newId } : el;
   if (next.parent === oldId) next = { ...next, parent: newId };
-  next = withField(next, "bindings", (b) => renamedRefsDeep(b, rename) as UIElement["bindings"]);
+  return renamedHoldings(next, rename);
+}
+
+/** An element, any control or a master, with what it says about the renamed
+ *  one renamed: its bindings' keys, a matrix's rows (each may keep a route of
+ *  its own actions) and the untyped `visibility` field. */
+function renamedHoldings<E extends UIElement>(el: E, rename: IdRename): E {
+  const next = withField(el, "bindings", (b) => renamedRefsDeep(b, rename) as UIElement["bindings"]);
   let record = next as unknown as Record<string, unknown>;
   record = withField(record, "matrix_config", (config) => renamedRefsDeep(config, rename));
-  return withField(record, "visibility", (v) => renamedRefsDeep(v, rename)) as unknown as UIElement;
+  return withField(record, "visibility", (v) => renamedRefsDeep(v, rename)) as unknown as E;
 }
 
 /** A condition with its key, and a key its value names, renamed. */
@@ -259,6 +270,56 @@ function renamedPage(page: UIPage, rename: IdRename): UIPage {
   const layouts = page.layouts && mapPreserve(page.layouts, (l) => renamedInLayout(l, rename));
   if (elements === page.elements && layouts === page.layouts) return page;
   return { ...page, elements, layouts };
+}
+
+/** A place a project still names a deleted control from: a control (with its
+ *  page; a master has none), a macro whose steps do, one of its triggers, a
+ *  variable. */
+export type ControlReference =
+  | { kind: "binding"; page_id?: string; element_id: string }
+  | { kind: "macro"; macro_id: string }
+  | { kind: "trigger"; macro_id: string; trigger_id: string }
+  | { kind: "variable"; variable_id: string };
+
+/** The parts of a project that can name a control. */
+export interface ControlHolders {
+  pages: UIPage[];
+  master_elements: MasterElement[];
+  macros: MacroConfig[];
+  variables: VariableConfig[];
+}
+
+/**
+ * What the project still names the control `id` from, in the project's
+ * order: each control on each page, each master, each macro whose steps do and
+ * each of its triggers, each variable. A holder names it when a rename of the
+ * control would rewrite it, so the places are the rename's own. Nothing while
+ * a control or a master with that id is still in the project.
+ */
+export function controlReferences({ pages, master_elements, macros, variables }: ControlHolders, id: string): ControlReference[] {
+  if (takenElementIds(pages, master_elements.map((m) => m.id)).has(id)) return [];
+  // Renamed to any other id: only whether a holder would change is read.
+  const rename: IdRename = { oldId: id, newId: `${id}_` };
+  const names = <T>(holder: T, renamed: (h: T, r: IdRename) => T) => renamed(holder, rename) !== holder;
+  const refs: ControlReference[] = [];
+  for (const page of pages) {
+    for (const el of page.elements) {
+      if (names(el, renamedHoldings)) refs.push({ kind: "binding", page_id: page.id, element_id: el.id });
+    }
+  }
+  for (const master of master_elements) {
+    if (names(master, renamedHoldings)) refs.push({ kind: "binding", element_id: master.id });
+  }
+  for (const macro of macros) {
+    if (macro.steps.some((step) => names(step, renamedStep))) refs.push({ kind: "macro", macro_id: macro.id });
+    for (const trigger of macro.triggers || []) {
+      if (names(trigger, renamedTrigger)) refs.push({ kind: "trigger", macro_id: macro.id, trigger_id: trigger.id });
+    }
+  }
+  for (const variable of variables) {
+    if (names(variable, renamedVariable)) refs.push({ kind: "variable", variable_id: variable.id });
+  }
+  return refs;
 }
 
 export interface RenameResult {

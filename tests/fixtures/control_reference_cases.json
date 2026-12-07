@@ -1,0 +1,908 @@
+{
+  "_about": "What a project still names a deleted control from: each case's project is the one the delete leaves, and 'references' is the answer, in the project's order. A control is named by one of its ui.<id>.<property> keys in a key, state_key or source_key field (bindings, a matrix's matrix_config, a control's visibility, a step's params), a step's key, a condition's key, a trigger's state_key or a variable's source_key; by a $ui.<id>.<property> value in any other text field there, a step's value, a condition's value or a trigger's state_value; by its panel event ui.<event>.<id> as a trigger's event pattern; and, a Sub-page Container, as the container of a Show Sub-page action or step. find_control_references in openavc/ui/control_references.py (the AI's delete, tests/test_ui_control_references.py) and controlReferences in projectRewrites.ts (the UI Builder's delete, projectRewrites.test.ts) each give it.",
+  "cases": [
+    {
+      "name": "a label shows one of its keys",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "status",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn.label"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "status"
+        }
+      ]
+    },
+    {
+      "name": "a button's Set Variable action writes one of its keys",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "hide_btn",
+                  "type": "button",
+                  "bindings": {
+                    "do": {
+                      "press": [
+                        {
+                          "action": "state.set",
+                          "key": "ui.power_btn.visible",
+                          "value": false
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "hide_btn"
+        }
+      ]
+    },
+    {
+      "name": "an action takes one of its values as a parameter",
+      "control": "level_in",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "go_btn",
+                  "type": "button",
+                  "bindings": {
+                    "do": {
+                      "press": [
+                        {
+                          "action": "device.command",
+                          "device": "amp",
+                          "command": "set_level",
+                          "params": {
+                            "level": "$ui.level_in.value"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "go_btn"
+        }
+      ]
+    },
+    {
+      "name": "a Show Sub-page action switches the container",
+      "control": "source_panel",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "laptop_btn",
+                  "type": "button",
+                  "bindings": {
+                    "do": {
+                      "press": [
+                        {
+                          "action": "ui.subpage",
+                          "container": "source_panel",
+                          "page": "laptop"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "laptop_btn"
+        }
+      ]
+    },
+    {
+      "name": "a matrix row's own route reads one of its values",
+      "control": "zone_pick",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "routes",
+                  "type": "matrix",
+                  "matrix_config": {
+                    "destinations": [
+                      {
+                        "label": "Zone 1",
+                        "route": [
+                          {
+                            "action": "device.command",
+                            "device": "sw",
+                            "command": "route",
+                            "params": {
+                              "input": "$ui.zone_pick.value"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "routes"
+        }
+      ]
+    },
+    {
+      "name": "an older control's visibility reads one of its keys",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "panel_box",
+                  "type": "group",
+                  "visibility": {
+                    "key": "ui.power_btn.visible",
+                    "operator": "eq",
+                    "value": true
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "panel_box"
+        }
+      ]
+    },
+    {
+      "name": "a master shows one of its keys",
+      "control": "room_title",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": [
+            {
+              "id": "header",
+              "type": "label",
+              "bindings": {
+                "show": {
+                  "text": {
+                    "key": "ui.room_title.label"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "element_id": "header"
+        }
+      ]
+    },
+    {
+      "name": "a macro step sets one of its keys",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "show_laptop",
+            "name": "Show_Laptop",
+            "steps": [
+              {
+                "action": "state.set",
+                "key": "ui.power_btn.visible",
+                "value": true
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "show_laptop"
+        }
+      ]
+    },
+    {
+      "name": "a macro step's value reads one of its values",
+      "control": "name_in",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "save_name",
+            "name": "Save_Name",
+            "steps": [
+              {
+                "action": "state.set",
+                "key": "var.room_name",
+                "value": "$ui.name_in.value"
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "save_name"
+        }
+      ]
+    },
+    {
+      "name": "a macro step's params name one of its keys",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "plugin_step",
+            "name": "Plugin_Step",
+            "steps": [
+              {
+                "action": "acme.mirror",
+                "params": {
+                  "state_key": "ui.power_btn.label"
+                }
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "plugin_step"
+        }
+      ]
+    },
+    {
+      "name": "a step's condition tests one of its keys, in a branch",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "check",
+            "name": "Check",
+            "steps": [
+              {
+                "action": "conditional",
+                "condition": {
+                  "key": "var.mode",
+                  "operator": "eq",
+                  "value": "on"
+                },
+                "then_steps": [
+                  {
+                    "action": "delay",
+                    "seconds": 1,
+                    "skip_if": {
+                      "key": "ui.power_btn.visible",
+                      "operator": "falsy"
+                    }
+                  }
+                ],
+                "else_steps": []
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "check"
+        }
+      ]
+    },
+    {
+      "name": "a step's condition compares with one of its values",
+      "control": "level_in",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "compare",
+            "name": "Compare",
+            "steps": [
+              {
+                "action": "conditional",
+                "condition": {
+                  "key": "var.level",
+                  "operator": "gt",
+                  "value": "$ui.level_in.value"
+                },
+                "then_steps": [],
+                "else_steps": []
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "compare"
+        }
+      ]
+    },
+    {
+      "name": "a Show Sub-page step switches the container",
+      "control": "source_panel",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "to_laptop",
+            "name": "To_Laptop",
+            "steps": [
+              {
+                "action": "ui.subpage",
+                "container": "source_panel",
+                "page": "laptop"
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "to_laptop"
+        }
+      ]
+    },
+    {
+      "name": "triggers watch one of its keys, compare with a value, take its press, test a key",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "watchers",
+            "name": "Watchers",
+            "steps": [],
+            "triggers": [
+              {
+                "id": "on_label",
+                "type": "state_change",
+                "state_key": "ui.power_btn.label",
+                "state_operator": "any"
+              },
+              {
+                "id": "on_match",
+                "type": "state_change",
+                "state_key": "var.mode",
+                "state_operator": "eq",
+                "state_value": "$ui.power_btn.label"
+              },
+              {
+                "id": "on_press",
+                "type": "event",
+                "event_pattern": "ui.press.power_btn"
+              },
+              {
+                "id": "guarded",
+                "type": "event",
+                "event_pattern": "custom.go",
+                "conditions": [
+                  {
+                    "key": "ui.power_btn.visible",
+                    "operator": "truthy"
+                  }
+                ]
+              },
+              {
+                "id": "elsewhere",
+                "type": "event",
+                "event_pattern": "ui.press.status_btn"
+              }
+            ]
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "trigger",
+          "macro_id": "watchers",
+          "trigger_id": "on_label"
+        },
+        {
+          "kind": "trigger",
+          "macro_id": "watchers",
+          "trigger_id": "on_match"
+        },
+        {
+          "kind": "trigger",
+          "macro_id": "watchers",
+          "trigger_id": "on_press"
+        },
+        {
+          "kind": "trigger",
+          "macro_id": "watchers",
+          "trigger_id": "guarded"
+        }
+      ]
+    },
+    {
+      "name": "a macro's steps and one of its triggers, in that order",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "both",
+            "name": "Both",
+            "steps": [
+              {
+                "action": "state.set",
+                "key": "ui.power_btn.label",
+                "value": "On"
+              }
+            ],
+            "triggers": [
+              {
+                "id": "on_press",
+                "type": "event",
+                "event_pattern": "ui.press.power_btn"
+              }
+            ]
+          }
+        ],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "macro",
+          "macro_id": "both"
+        },
+        {
+          "kind": "trigger",
+          "macro_id": "both",
+          "trigger_id": "on_press"
+        }
+      ]
+    },
+    {
+      "name": "a variable follows one of its keys",
+      "control": "name_in",
+      "project": {
+        "ui": {
+          "pages": [],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": [
+          {
+            "id": "room_name",
+            "type": "string",
+            "default": "",
+            "source_key": "ui.name_in.value"
+          }
+        ]
+      },
+      "references": [
+        {
+          "kind": "variable",
+          "variable_id": "room_name"
+        }
+      ]
+    },
+    {
+      "name": "every holder, in the project's order",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "status",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn.label"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "plain",
+                  "type": "button"
+                }
+              ]
+            },
+            {
+              "id": "second",
+              "name": "Second",
+              "elements": [
+                {
+                  "id": "hide_btn",
+                  "type": "button",
+                  "bindings": {
+                    "do": {
+                      "press": [
+                        {
+                          "action": "state.set",
+                          "key": "ui.power_btn.visible",
+                          "value": false
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": [
+            {
+              "id": "header",
+              "type": "label",
+              "bindings": {
+                "show": {
+                  "text": {
+                    "key": "ui.power_btn.label"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "macros": [
+          {
+            "id": "show_laptop",
+            "name": "Show_Laptop",
+            "steps": [
+              {
+                "action": "state.set",
+                "key": "ui.power_btn.visible",
+                "value": true
+              }
+            ],
+            "triggers": []
+          }
+        ],
+        "variables": [
+          {
+            "id": "mirror",
+            "type": "string",
+            "default": "",
+            "source_key": "ui.power_btn.label"
+          }
+        ]
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "status"
+        },
+        {
+          "kind": "binding",
+          "page_id": "second",
+          "element_id": "hide_btn"
+        },
+        {
+          "kind": "binding",
+          "element_id": "header"
+        },
+        {
+          "kind": "macro",
+          "macro_id": "show_laptop"
+        },
+        {
+          "kind": "variable",
+          "variable_id": "mirror"
+        }
+      ]
+    },
+    {
+      "name": "what does not name it: another control's key, a key without its property, text that is not a key field or a value, an item of a list",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "status",
+                  "type": "label",
+                  "text": "ui.power_btn.label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn2.label"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "bare",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "listed",
+                  "type": "select",
+                  "bindings": {
+                    "do": {
+                      "select": [
+                        {
+                          "action": "state.set",
+                          "key": "var.pick",
+                          "value": [
+                            "$ui.power_btn.label"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "worded",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "var.note",
+                        "format": "ui.power_btn.label"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [
+          {
+            "id": "other",
+            "name": "Other",
+            "steps": [
+              {
+                "action": "state.set",
+                "key": "var.note",
+                "value": "ui.power_btn.label"
+              }
+            ],
+            "triggers": [
+              {
+                "id": "on_page",
+                "type": "event",
+                "event_pattern": "ui.page.main"
+              }
+            ]
+          }
+        ],
+        "variables": [
+          {
+            "id": "plain",
+            "type": "string",
+            "default": "ui.power_btn.label"
+          }
+        ]
+      },
+      "references": []
+    },
+    {
+      "name": "a control of the same id still on another page: nothing is left behind",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "second",
+              "name": "Second",
+              "elements": [
+                {
+                  "id": "power_btn",
+                  "type": "button"
+                },
+                {
+                  "id": "status",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn.label"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": []
+    },
+    {
+      "name": "a master of the same id still in the project: nothing is left behind",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "status",
+                  "type": "label",
+                  "bindings": {
+                    "show": {
+                      "text": {
+                        "key": "ui.power_btn.label"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "master_elements": [
+            {
+              "id": "power_btn",
+              "type": "button"
+            }
+          ]
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": []
+    }
+  ]
+}

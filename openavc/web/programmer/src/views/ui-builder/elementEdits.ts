@@ -13,7 +13,9 @@
  *
  * Page controls and masters share the `ui.<id>` namespace, so a new control
  * (added, duplicated or pasted) avoids every master's id as well as every
- * page's, and a rename is refused onto either.
+ * page's, and a rename is refused onto either. A delete of either says what
+ * still names what it took (stillNamed.ts); the running system ends its
+ * `ui.<id>.` keys once the delete is saved.
  */
 import type { MasterElement, Placement, ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { isRegularPage } from "../../components/shared/pageType";
@@ -47,6 +49,7 @@ import {
   type PageSelection,
 } from "../../components/ui-builder/uiBuilderHelpers";
 import { takenIds, type Landing } from "./paletteDrop";
+import { sayWhatStillNames } from "./stillNamed";
 import { projectEdit, type EditRun, type ProjectEdit } from "./useEditRun";
 
 /** An edit of the pages: what they become and what the entry is called. A
@@ -104,13 +107,14 @@ export function editPagesOf(
 
 // --- The controls on the page ---
 
-export function removeControls({ page, editPages }: OnPage, ids: string[]): void {
+/** The controls deleted from the page on screen; then what still names them
+ *  is said, read from `project` as the delete leaves it. */
+export function removeControls({ page, editPages, project = null }: OnPage & { project?: ProjectConfig | null }, ids: string[]): void {
   if (!page) return;
-  editPages(
-    (pages) => ids.reduce((result, id) => removeElementFromPage(result, page.id, id), pages),
-    counted("Delete", ids.length),
-  );
+  const remove = (pages: UIPage[]) => ids.reduce((result, id) => removeElementFromPage(result, page.id, id), pages);
+  editPages(remove, counted("Delete", ids.length));
   store().selectElement(null);
+  if (project) sayWhatStillNames({ ...project, ui: { ...project.ui, pages: remove(project.ui.pages) } }, ids);
 }
 
 /** A duplicate copies each container's contents with it, so a selection
@@ -252,8 +256,10 @@ export function demote({ project, masters, run, page }: OnProject & { page: UIPa
 
 export function deleteMaster({ project, masters, run }: OnProject, masterId: string): void {
   if (!project) return;
-  run.commit(projectEdit(project, { master_elements: removeMasterElement(masters, masterId) }, "Delete master element"));
+  const left = removeMasterElement(masters, masterId);
+  run.commit(projectEdit(project, { master_elements: left }, "Delete master element"));
   store().selectMasterElement(null);
+  sayWhatStillNames({ ...project, ui: { ...project.ui, master_elements: left } }, [masterId]);
 }
 
 // --- Renaming a control or a master ---

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { removePage, removePageAndScrubRefs, renameElement, validateElementId } from "./uiBuilderHelpers";
-import { removePageFromGroups, settingsWithoutPage } from "./projectRewrites";
+import { controlReferences, removePageFromGroups, settingsWithoutPage, type ControlHolders } from "./projectRewrites";
 import { elementActions } from "./reviewActions";
 import type {
   MacroConfig, MasterElement, PageGroup, ScriptConfig, UIElement, UIPage, UISettings, VariableConfig,
@@ -799,5 +799,29 @@ describe("deleting a page: the press's settings when its first action goes", () 
     expect((r.masterElements[0].bindings as { do: unknown }).do).toEqual({
       press: [{ ...keep, mode: "hold_repeat", hold_repeat_ms: 150 }],
     });
+  });
+});
+
+describe("controlReferences", () => {
+  // tests/test_ui_control_references.py reads the same cases for the AI's delete.
+  const { cases } = JSON.parse(
+    readFileSync(resolve(process.cwd(), "../../../tests/fixtures/control_reference_cases.json"), "utf-8"),
+  ) as {
+    cases: {
+      name: string;
+      control: string;
+      project: { ui: { pages: UIPage[]; master_elements: MasterElement[] }; macros: MacroConfig[]; variables: ControlHolders["variables"] };
+      references: unknown[];
+    }[];
+  };
+
+  it.each(cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    const holders: ControlHolders = {
+      pages: c.project.ui.pages,
+      master_elements: c.project.ui.master_elements,
+      macros: c.project.macros,
+      variables: c.project.variables,
+    };
+    expect(controlReferences(holders, c.control)).toEqual(c.references);
   });
 });

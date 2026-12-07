@@ -1,5 +1,7 @@
 """Mixin for AI tool handlers that manage UI pages and elements."""
 
+from collections.abc import Iterable
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
@@ -21,6 +23,7 @@ from openavc.cloud.tools.ui_layouts import (
 from openavc.cloud.tools.ui_rewrites import scrub_page_references
 from openavc.cloud.tools.ui_simulate import simulate_ui_action
 from openavc.cloud.tools.ui_review import UIReview, WriteNotes, master_findings
+from openavc.ui.control_references import control_reference_report
 from openavc.ui.matrix_model import matrix_config_problems
 from openavc.ui.page_geometry import first_by_id
 from openavc.ui.page_rules import subpage_container_ids
@@ -410,6 +413,23 @@ def _delete_elements(project: Any, ids: set) -> list[str]:
     if not deleted:
         raise ToolEditError({"error": "No matching elements found"})
     return deleted
+
+
+def _scripts_dir(engine: Any) -> Path | None:
+    """The folder of scripts beside the loaded project file, or None with no file."""
+    path = getattr(engine, "project_path", None)
+    return path.parent / "scripts" if isinstance(path, Path) else None
+
+
+def _still_named(project: Any, ids: Iterable[str], scripts_dir: Path | None) -> dict:
+    """What ``project`` still names each deleted control in ``ids`` from, by
+    id (``ui/control_references.control_reference_report``); a control named
+    by nothing, or still in the project, is left out."""
+    reports = {
+        element_id: control_reference_report(project, element_id, scripts_dir)
+        for element_id in sorted(set(ids))
+    }
+    return {element_id: report for element_id, report in reports.items() if report}
 
 
 def _element_ids_refusal(element_ids: Any) -> str | None:
@@ -1066,12 +1086,19 @@ class UIToolsMixin:
 
         ids_set = set(element_ids)
         deleted: list[str] = []
-        err = await apply_tool_edit(
-            engine, lambda project: deleted.extend(_delete_elements(project, ids_set)),
-        )
+        impact: dict = {}
+
+        def mutate(project):
+            deleted.extend(_delete_elements(project, ids_set))
+            impact.update(_still_named(project, deleted, _scripts_dir(engine)))
+
+        err = await apply_tool_edit(engine, mutate)
         if err:
             return err
-        return _deleted_reply(ids_set, deleted)
+        result = _deleted_reply(ids_set, deleted)
+        if impact:
+            result["impact"] = impact
+        return result
 
     async def _add_master_element(self, input: dict) -> Any:
         engine = self._get_engine()
@@ -1155,6 +1182,7 @@ class UIToolsMixin:
             return {"error": "No project loaded"}
 
         element_id = input.get("element_id", "")
+        impact: dict = {}
 
         def mutate(project):
             original_count = len(project.ui.master_elements)
@@ -1163,12 +1191,16 @@ class UIToolsMixin:
             ]
             if len(project.ui.master_elements) == original_count:
                 raise ToolEditError({"error": f"Master element '{element_id}' not found"})
+            impact.update(_still_named(project, [element_id], _scripts_dir(engine)))
 
         err = await apply_tool_edit(engine, mutate)
         if err:
             return err
 
-        return {"status": "deleted", "element_id": element_id}
+        result = {"status": "deleted", "element_id": element_id}
+        if impact:
+            result["impact"] = impact
+        return result
 
     async def _review_ui(self, input: dict) -> Any:
         """Re-run every UI check across the whole project, or one page, on demand."""
