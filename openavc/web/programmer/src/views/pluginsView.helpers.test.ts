@@ -30,4 +30,13 @@ describe("listMark", () => {
   ])("%s (incompatible %s)", (status, incompatible, suffix, color) => {
     expect(listMark(status, incompatible)).toEqual({ suffix, color });
   });
+
+  it.each([
+    ["stopped", false, " (needs attention)"],
+    ["running", false, " (needs attention)"],
+    ["load_failed", false, " (did not load)"],
+    ["stopped", true, " (incompatible)"],
+  ])("%s with something unmet (incompatible %s)", (status, incompatible, suffix) => {
+    expect(listMark(status, incompatible, true).suffix).toBe(suffix);
+  });
 });

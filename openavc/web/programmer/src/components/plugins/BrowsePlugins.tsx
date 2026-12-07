@@ -4,15 +4,17 @@
  * CommunityBrowser for drivers.
  */
 import { useState, useEffect } from "react";
-import { Search, Download, CheckCircle, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
+import { Search, Download, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
-import type { CatalogPlugin, PluginCatalog } from "../../api/restClient";
+import type { CatalogPlugin, InstalledPlugin, PluginCatalog } from "../../api/restClient";
+import type { NeedsAttentionLine } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
 import { UninstallIcon, uninstallFor } from "./BrowseUninstall";
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 import { RunsAsCode } from "./CapabilityWords";
+import { BrowseAttention, BrowseInstalledMark } from "./PluginNeedsAttention";
 
 const CATEGORIES = [
   "All",
@@ -67,6 +69,10 @@ export function BrowsePlugins() {
       .filter((p) => p.status === "load_failed")
       .map((p) => [p.id, p.error ?? "Its code did not load."]),
   );
+
+  // What the install of the plugin this card installed left unmet.
+  const attentionOf = (installed: InstalledPlugin | undefined, mine: boolean) =>
+    mine ? installed?.needs_attention : undefined;
 
   const filtered = catalogPlugins.filter((p) => {
     if (category !== "All" && (categoryMap[p.category] ?? p.category) !== category) {
@@ -143,6 +149,7 @@ export function BrowsePlugins() {
         installNeedsPlatform={blockedByPlatform(runningVersion, plugin.min_openavc_version)}
         loadFailed={mine && loadFailures.has(plugin.id)}
         loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
+        attention={attentionOf(installed, mine)}
         error={installError[cardKey(plugin)]}
         onInstall={() => handleInstall(plugin)}
         onUpdate={() => update && handleUpdate(plugin, update)}
@@ -367,6 +374,7 @@ function PluginCard({
   installNeedsPlatform,
   loadFailed,
   loadError,
+  attention,
   error,
   onInstall,
   onUpdate,
@@ -385,6 +393,8 @@ function PluginCard({
   installNeedsPlatform: string;
   loadFailed: boolean;
   loadError: string | null;
+  /** What its install left unmet, from its outcome record. */
+  attention?: NeedsAttentionLine[];
   error?: string;
   onInstall: () => void;
   onUpdate: () => void;
@@ -479,6 +489,8 @@ function PluginCard({
         </div>
       )}
 
+      <BrowseAttention pluginId={plugin.id} lines={attention} hidden={!!error} />
+
       {/* Action */}
       <div style={{ marginTop: "auto" }}>
         {installed ? (
@@ -545,18 +557,7 @@ function PluginCard({
                 Did not load
               </span>
             ) : (
-              <span
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--color-success)",
-                }}
-              >
-                <CheckCircle size={14} />
-                Installed
-              </span>
+              <BrowseInstalledMark attention={attention} />
             )}
             <UninstallIcon onUninstall={onUninstall} />
           </div>

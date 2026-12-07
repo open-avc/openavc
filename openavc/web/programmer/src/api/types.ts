@@ -482,6 +482,13 @@ export interface PluginDependency {
   platforms: string[];
 }
 
+/** A package a plugin needs that its install could not install as asked,
+ *  worded by the server, and whether Retry could install it. */
+export interface NeedsAttentionLine {
+  text: string;
+  retry: boolean;
+}
+
 export interface PluginInfo {
   plugin_id: string;
   name: string;
@@ -499,6 +506,8 @@ export interface PluginInfo {
   /** "running" | "stopped" | "error" | "missing" | "incompatible", or
    *  "load_failed": installed, but its code did not load (`error` says why). */
   status: string;
+  /** What its install left unmet, beside its status (absent when nothing is). */
+  needs_attention?: NeedsAttentionLine[];
   platforms: string[];
   capabilities: string[];
   /** Whether the project turns the plugin on (absent from an older server). */

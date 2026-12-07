@@ -1,4 +1,4 @@
-import type { PluginInfo } from "./types";
+import type { NeedsAttentionLine, PluginInfo } from "./types";
 import { request } from "./base";
 
 // --- Plugins ---
@@ -244,6 +244,8 @@ export interface InstalledPlugin {
   status?: "loaded" | "load_failed";
   // Why its code did not load, when status === "load_failed".
   error?: string;
+  // What its install left unmet; absent when nothing is.
+  needs_attention?: NeedsAttentionLine[];
   // Named by this system's installer as part of the system: it cannot be
   // uninstalled, and is updated only from the catalog it came from.
   part_of_system?: boolean;
@@ -284,14 +286,26 @@ export async function listInstalledPlugins(): Promise<{ plugins: InstalledPlugin
   return request("/plugins/installed");
 }
 
-export async function installPlugin(
-  pluginId: string,
-  fileUrl: string,
-): Promise<{ status: "installed" | "load_failed"; plugin_id?: string; error?: string }> {
+/** How an install, or a retry of its dependencies, ended: installed, or
+ *  installed with code that did not load (`error`), either with what it left
+ *  unmet. */
+export interface InstallAnswer {
+  status: "installed" | "load_failed";
+  plugin_id?: string;
+  error?: string;
+  needs_attention?: NeedsAttentionLine[];
+}
+
+export async function installPlugin(pluginId: string, fileUrl: string): Promise<InstallAnswer> {
   return request(`/plugins/${pluginId}/install`, {
     method: "POST",
     body: JSON.stringify({ file_url: fileUrl }),
   });
+}
+
+/** Install an installed plugin's dependencies again, and nothing else. */
+export async function retryPluginDependencies(pluginId: string): Promise<InstallAnswer> {
+  return request(`/plugins/${pluginId}/retry-dependencies`, { method: "POST" });
 }
 
 export async function updatePlugin(
@@ -307,6 +321,8 @@ export async function updatePlugin(
   //   started, so its project entry is now turned off.
   status: "installed" | "update_failed";
   plugin_id?: string;
+  // What the kept version's install left unmet; absent when nothing is.
+  needs_attention?: NeedsAttentionLine[];
   restarted?: boolean;
   rolled_back?: boolean;
   turned_off?: boolean;

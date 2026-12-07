@@ -89,10 +89,16 @@ const LIST_MARKS = new Map<string, ListMark>([
   ["load_failed", { suffix: " (did not load)", color: ERROR }],
 ]);
 
+const INCOMPATIBLE_MARK: ListMark = { suffix: " (incompatible)", color: WARNING };
+const NEEDS_ATTENTION_MARK: ListMark = { suffix: " (needs attention)", color: WARNING };
+const NO_MARK: ListMark = { suffix: "", color: "var(--text-muted)" };
+
 /** A plugin's mark in the Installed list: missing or did not load by its
- *  status, else incompatible, else none. */
-export function listMark(status: string, incompatible: boolean): ListMark {
+ *  status, else incompatible, else needs attention (its install left a
+ *  dependency unmet), else none. */
+export function listMark(status: string, incompatible: boolean, needsAttention = false): ListMark {
   const mark = LIST_MARKS.get(status);
   if (mark) return mark;
-  return incompatible ? { suffix: " (incompatible)", color: WARNING } : { suffix: "", color: "var(--text-muted)" };
+  if (incompatible) return INCOMPATIBLE_MARK;
+  return needsAttention ? NEEDS_ATTENTION_MARK : NO_MARK;
 }

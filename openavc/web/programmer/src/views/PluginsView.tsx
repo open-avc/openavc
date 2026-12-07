@@ -16,7 +16,7 @@ import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { CapabilityWordsList } from "../components/plugins/CapabilityWords";
 import { PluginAbout } from "../components/plugins/PluginAbout";
 import { PluginBanner } from "../components/plugins/PluginBanner";
-import { PluginDidNotLoad } from "../components/plugins/PluginDidNotLoad";
+import { PluginOutcomeBanners } from "../components/plugins/PluginNeedsAttention";
 import { PluginGuestUrl } from "../components/plugins/PluginGuestUrl";
 import { usePluginNeeds } from "../components/plugins/PluginNeeds";
 import { PluginSettings } from "../components/plugins/PluginSettings";
@@ -105,7 +105,7 @@ function PluginListItem({
   onUpdate: (update: CatalogUpdate) => void;
 }) {
   const incompatible = isPluginIncompatible(plugin);
-  const mark = listMark(plugin.status, incompatible);
+  const mark = listMark(plugin.status, incompatible, !!plugin.needs_attention?.length);
 
   return (
     <div
@@ -382,7 +382,7 @@ function PluginDetail({
     >
       {/* Banner for missing/incompatible, or installed code that did not load */}
       <MissingPluginBanner plugin={info} onBrowse={onBrowse} />
-      <PluginDidNotLoad info={info} />
+      <PluginOutcomeBanners info={info} listed={plugin} />
 
       {/* Header */}
       <div

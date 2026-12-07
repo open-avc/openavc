@@ -73,6 +73,8 @@ interface PluginStore {
   installCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
   uninstallPlugin: (pluginId: string, options?: { removeData?: boolean }) => Promise<void>;
   updateCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+  /** Install a plugin's dependencies again; both lists are read again. */
+  retryDependencies: (pluginId: string) => Promise<void>;
 
   // ── Capability words ──
   /** What the Programmer says each capability does, from the server's
@@ -319,6 +321,20 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
       if (result.turned_off) await syncProjectStore();
       const failure = updateFailure(pluginId, result);
       if (failure) throw new Error(failure);
+    } finally {
+      set((s) => {
+        const next = new Set(s.installingIds);
+        next.delete(pluginId);
+        return { installingIds: next };
+      });
+    }
+  },
+
+  retryDependencies: async (pluginId) => {
+    set((s) => ({ installingIds: new Set(s.installingIds).add(pluginId) }));
+    try {
+      await api.retryPluginDependencies(pluginId);
+      await Promise.all([get().load(), get().loadInstalled()]);
     } finally {
       set((s) => {
         const next = new Set(s.installingIds);
