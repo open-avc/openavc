@@ -10,6 +10,7 @@ import tsWorker from "monaco-editor/languages/features/typescript/ts.worker?work
 import App from "./App";
 import { installFetchAuth } from "./api/auth";
 import { startPersonHere } from "./api/personHere";
+import { keepNumbersStillOnWheel } from "./api/numberBoxWheel";
 import "./styles/global.css";
 
 // Bundle Monaco locally instead of fetching from cdn.jsdelivr.net at runtime.
@@ -56,6 +57,8 @@ loader.config({ monaco });
 installFetchAuth();
 // Through Remote Access, tell the session when somebody touches or types here.
 startPersonHere();
+// A wheel turned over a number box with the cursor in it scrolls, never steps the number.
+keepNumbersStillOnWheel();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

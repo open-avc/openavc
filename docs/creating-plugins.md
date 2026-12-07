@@ -374,6 +374,15 @@ While the page has said `unsaved: true`, the IDE asks before leaving the view (*
 
 Keys pressed in the page stay in the page: its shortcuts and its undo are its own, and the IDE's shortcuts do not fire while the page has the keyboard.
 
+The mouse wheel is the page's own too. In the IDE, scrolling over a number box that has the cursor leaves its number alone: the box lets go of the cursor first. Your page does not get that, so a page with number boxes adds it:
+
+```javascript
+document.addEventListener('wheel', (event) => {
+  const box = event.target;
+  if (box.tagName === 'INPUT' && box.type === 'number' && box === document.activeElement) box.blur();
+}, { capture: true, passive: true });
+```
+
 ### Reaching Your Plugin's Own Routes
 
 A page calls the routes your plugin registered with `api.register_router()`. Declare `"sandbox_permissions": ["allow-same-origin"]` so the page may call the server, and `"ext_auth": True` to be handed the token those routes take on a system with a Programmer password. The page cannot send the IDE's own sign-in.
