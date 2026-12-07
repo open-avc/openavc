@@ -11,8 +11,8 @@
  */
 import { getScriptReferences } from "../../api/stateClient";
 import type { ProjectConfig, ScriptReference } from "../../api/types";
-import { controlReferences, type ControlReference } from "../../components/ui-builder/projectRewrites";
-import { takenElementIds } from "../../components/ui-builder/takenElementIds";
+import { controlReferences, type ControlReference } from "./projectRewrites";
+import { takenElementIds } from "./takenElementIds";
 import { showLastingWarning } from "../../store/toastStore";
 
 function nameOf(holders: { id: string; name?: string }[], id: string): string {

@@ -432,6 +432,16 @@ def _still_named(project: Any, ids: Iterable[str], scripts_dir: Path | None) -> 
     return {element_id: report for element_id, report in reports.items() if report}
 
 
+def _page_delete_impact(project: Any, deleted: Any, scripts_dir: Path | None) -> dict:
+    """What a page delete took: how many controls, and what ``project`` still
+    names each of them from (:func:`_still_named`); empty for a page with none."""
+    taken = [el.id for el in deleted.elements]
+    if not taken:
+        return {}
+    named = _still_named(project, taken, scripts_dir)
+    return {"elements_removed": len(taken), **({"still_named": named} if named else {})}
+
+
 def _element_ids_refusal(element_ids: Any) -> str | None:
     """Why a delete's ``element_ids`` cannot be used, or None. Checked before
     the edit: an id that is not a string can match nothing, and the reply that
@@ -974,22 +984,21 @@ class UIToolsMixin:
             return {"error": "No project loaded"}
 
         page_id = input.get("page_id", "")
-        element_count = 0
+        impact: dict = {}
 
         def mutate(project):
-            nonlocal element_count
             deleted = _page_named(project, page_id)
-            element_count = len(deleted.elements)
             project.ui.pages = [p for p in project.ui.pages if p.id != page_id]
             scrub_page_references(project, page_id, subpage_container_ids([deleted]))
+            impact.update(_page_delete_impact(project, deleted, _scripts_dir(engine)))
 
         err = await apply_tool_edit(engine, mutate)
         if err:
             return err
 
         result: dict = {"status": "deleted", "id": page_id}
-        if element_count > 0:
-            result["impact"] = {"elements_removed": element_count}
+        if impact:
+            result["impact"] = impact
         return result
 
     async def _add_ui_elements(self, input: dict) -> Any:

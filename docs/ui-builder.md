@@ -936,8 +936,9 @@ a variable and change the variable instead. Full detail:
 
 Deleting a control that something still names (a control's binding or action,
 a macro step, a trigger, a variable that follows one of its keys, or a script)
-shows a message listing each one, which stays until you close it. Update or
-remove what it lists, or undo the delete to bring the control back.
+shows a message listing each one, which stays until you close it. Deleting a
+page does the same for the controls on it. Update or remove what it lists, or
+undo the delete to bring the control back.
 
 ## Master Elements
 

@@ -49,7 +49,7 @@ import {
   type PageSelection,
 } from "../../components/ui-builder/uiBuilderHelpers";
 import { takenIds, type Landing } from "./paletteDrop";
-import { sayWhatStillNames } from "./stillNamed";
+import { sayWhatStillNames } from "../../components/ui-builder/stillNamed";
 import { projectEdit, type EditRun, type ProjectEdit } from "./useEditRun";
 
 /** An edit of the pages: what they become and what the entry is called. A

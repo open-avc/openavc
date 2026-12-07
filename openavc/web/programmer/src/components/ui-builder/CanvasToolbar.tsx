@@ -43,6 +43,7 @@ import { saveNow } from "../../store/saveState";
 import { SaveStatusWord } from "./SaveStatusWord";
 import { isCustomPage } from "./customPage";
 import { removePageFromGroups, settingsWithoutPage } from "./projectRewrites";
+import { sayWhatStillNames } from "./stillNamed";
 import { canvasScreen, useChosenScreen } from "./canvasScreen";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PromptDialog } from "../shared/PromptDialog";
@@ -300,10 +301,13 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
     const pageId = pendingDeletePageId;
     const pageName = pages.find(p => p.id === pageId)?.name || pageId;
     const nextPageId = pages.find((p) => p.id !== pageId)?.id;
-    const edit = pageDeleteEdit(ui, useProjectStore.getState().project?.macros || [], pageId);
+    const project = useProjectStore.getState().project;
+    const edit = pageDeleteEdit(ui, project?.macros || [], pageId);
     pushUndo(edit.snapshot, `Delete page "${pageName}"`);
     update(edit.patch);
     touchMutation();
+    const taken = (pages.find((p) => p.id === pageId)?.elements || []).map((el) => el.id);
+    if (project) sayWhatStillNames({ ...project, ...edit.patch }, taken);
     if (selectedPageId === pageId && nextPageId) {
       selectPage(nextPageId);
     }

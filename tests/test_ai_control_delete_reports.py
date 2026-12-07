@@ -95,3 +95,27 @@ async def test_a_script_that_names_a_key_of_the_deleted_control_is_listed(tmp_pa
     engine.project_path = tmp_path / "project.avc"
     result = await _call(engine, "delete_ui_elements", {"element_ids": ["power_btn"]})
     assert result["impact"]["power_btn"]["scripts"] == [{"script_id": "room", "file": "room.py"}]
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_page_lists_what_still_names_the_controls_it_took():
+    engine = _engine(_project())
+    result = await _call(engine, "delete_ui_page", {"page_id": "main"})
+    assert result["impact"]["elements_removed"] == 2
+    assert result["impact"]["still_named"] == {"power_btn": {
+        "bindings": [{"page_id": "other", "element_id": "status",
+                      "message": 'Control "status" on page "Other" still names "power_btn".'}],
+        "macros": [{"macro_id": "show",
+                    "message": 'Macro "Show Laptop" has steps that still name "power_btn".'}],
+        "triggers": [{"macro_id": "show", "trigger_id": "on_press",
+                      "message": 'Trigger "on_press" of macro "Show Laptop" still names "power_btn".'}],
+        "variables": [{"variable_id": "mirror",
+                       "message": 'Variable "mirror" still follows a key of "power_btn".'}],
+    }}
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_page_whose_controls_nothing_names_reports_only_the_count():
+    engine = _engine(_project())
+    result = await _call(engine, "delete_ui_page", {"page_id": "other"})
+    assert result == {"status": "deleted", "id": "other", "impact": {"elements_removed": 1}}
