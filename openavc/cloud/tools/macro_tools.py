@@ -6,6 +6,7 @@ from openavc.cloud.tools import ToolEditError, apply_tool_edit, merge_forward_co
 from openavc.core.macro_engine import RunEnd
 from openavc.core.macro_references import binding_slots, count_steps, ui_elements
 from openavc.core.monitors import drop_monitors_for_variable
+from openavc.core.throttle_rule import macro_settings_refusal
 from openavc.cloud.tools.key_reads import condition_reads, triggers_reading
 from openavc.core.value_resolver import embedded_refs
 from openavc.ui.overrides import with_override_warning
@@ -386,8 +387,8 @@ class MacroToolsMixin:
             if any(m.id == macro_id for m in project.macros):
                 raise ToolEditError({"error": f"Macro '{macro_id}' already exists"})
 
-            err = validate_macro(
-                steps, triggers, project, macro_id=macro_id, settings=settings,
+            err = macro_settings_refusal(settings) or validate_macro(
+                steps, triggers, project, macro_id=macro_id,
                 extra_actions=self._plugin_action_types(),
                 missing_params=self._missing_params_check(project),
                 required_sentence=self._required_refusal_check(project),
@@ -437,10 +438,9 @@ class MacroToolsMixin:
             existing = project.macros[macro_idx]
             patch = {k: input[k] for k in _MACRO_FIELDS if k in input}
             # Only the fields being changed are validated.
-            err = validate_macro(
+            err = macro_settings_refusal(patch) or validate_macro(
                 patch.get("steps", []), patch.get("triggers", []),
                 project, macro_id=macro_id,
-                settings={name: patch[name] for name in _MACRO_SETTINGS if name in patch},
                 extra_actions=self._plugin_action_types(),
                 missing_params=self._missing_params_check(project),
                 required_sentence=self._required_refusal_check(project),

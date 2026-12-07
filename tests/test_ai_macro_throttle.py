@@ -20,6 +20,7 @@ from openavc.cloud.protocol import AI_TOOL_CALL, _now_iso
 from openavc.cloud.tools.input_shapes import input_problem
 from openavc.core.macro_validation import validate_macro
 from openavc.core.project_changes import ApplyOutcome
+from openavc.core.throttle_rule import macro_settings_refusal
 from openavc.core.project_loader import (
     SECONDS_MIN,
     MacroConfig,
@@ -153,14 +154,24 @@ async def test_a_changed_macro_with_a_cooldown_below_the_floor_is_refused(engine
     assert _macro(engine, "existing").cooldown_seconds == 10
 
 
-def test_the_validator_names_each_setting_it_refuses():
-    refusal = validate_macro([], [], settings={"overlap": "twice", "cooldown_seconds": -1})
+def test_the_refusal_names_each_setting_it_refuses():
+    refusal = macro_settings_refusal({"overlap": "twice", "cooldown_seconds": -1})
     assert refusal == (
         "Macro validation failed: "
         "overlap 'twice' is not valid. Use: skip, queue, allow; "
         "'cooldown_seconds' must be a number of seconds, 0 or more"
     )
-    assert validate_macro([], [], settings={"overlap": "queue", "cooldown_seconds": 2.5}) is None
+    assert macro_settings_refusal({"overlap": "queue", "cooldown_seconds": 2.5}) is None
+    assert macro_settings_refusal({"name": "Anything else"}) is None
+
+
+def test_a_trigger_is_refused_in_the_same_words():
+    refusal = validate_macro([], [{"id": "t", "type": "startup", "overlap": "twice", "cooldown_seconds": -1}])
+    assert refusal == (
+        "Macro validation failed: "
+        "triggers[0]: overlap 'twice' is not valid. Use: skip, queue, allow; "
+        "triggers[0]: 'cooldown_seconds' must be a number of seconds, 0 or more"
+    )
 
 
 @pytest.mark.parametrize("door", DOORS)

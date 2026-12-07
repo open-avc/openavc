@@ -2,7 +2,7 @@
 seconds: finite, 0 or more, and a number rather than true or false.
 
 The macro lint holds them to the rule it holds a trigger's times to
-(``macro_validation._is_seconds``). A delay of Infinity waited for ever, and
+(``throttle_rule.is_seconds``). A delay of Infinity waited for ever, and
 one of true waited a second; both read as valid.
 """
 
