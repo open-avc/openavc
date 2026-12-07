@@ -374,19 +374,19 @@ def test_the_platform_writes_its_own_keys_without_the_door():
 
 
 def test_a_script_and_a_set_variable_step_ask_the_authored_rule_not_the_door():
-    """A script's state writes and a macro's Set Variable step are held to
-    ``check_authored_write``: the doors' refusals of a platform key and of a
-    value that is not flat, without the doors' namespace check, so a key off
-    the namespaces is stored as it always was for automation.
+    """A script's state writes, a macro's Set Variable step and a control's
+    Set Variable action are held to ``check_authored_write``: the doors'
+    refusals of a platform key and of a value that is not flat, without the
+    doors' namespace check, so a key off the namespaces is stored as it always
+    was for automation.
 
-    A control's Set Variable action (``ui_events.py``) and the macro engine
-    itself are held to neither.
+    The macro engine itself is held to neither.
     """
-    for rel in (("core", "macro_steps.py"), ("core", "script_api.py")):
+    for rel in (("core", "macro_steps.py"), ("core", "script_api.py"), ("core", "ui_events.py")):
         source = (_SERVER.joinpath(*rel)).read_text(encoding="utf-8")
         assert "check_authored_write" in source, rel
         assert "check_state_write" not in source, rel
-    for rel in (("core", "macro_engine.py"), ("core", "ui_events.py")):
+    for rel in (("core", "macro_engine.py"),):
         source = (_SERVER.joinpath(*rel)).read_text(encoding="utf-8")
         assert "check_state_write" not in source, rel
         assert "check_authored_write" not in source, rel

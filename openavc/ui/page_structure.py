@@ -40,10 +40,11 @@ panel knows with what it needs, and each
 ``show`` slot an object of the form the panel reads (a look's ``states`` a
 map, a ``visible_when`` operator by any spelling ``condition_eval`` takes). A
 mode or an operator that is not a name is refused by its field, never hashed.
-Three of a binding's issues are not about its shape but what it may do, each
+Four of a binding's issues are not about its shape but what it may do, each
 with a code of its own: the retired flat model (``LEGACY_BINDINGS``), a
 ``state.set`` on a device's key (``DEVICE_STATE_WRITE``, device state is
-read-only), and a two-way value that is not a variable
+read-only), one on a key OpenAVC sets (``PLATFORM_STATE_WRITE``, which the
+press refuses), and a two-way value that is not a variable
 (``WRITE_BACK_NOT_VARIABLE``). Three more have a code of their own because
 the page review says them too, so a report can leave them to it
 (``page_report``): an action
@@ -92,6 +93,7 @@ from functools import cache
 from typing import Any
 
 from openavc.core.condition_eval import canonical_operator, has_own_condition
+from openavc.core.state_store import flat_value_sentence, platform_key_sentence
 from openavc.ui.page_geometry import first_by_id
 from openavc.ui.page_rules import NAVIGATION_PREFIX, NAVIGATION_WORDS, names_no_page
 from openavc.ui.press_settings import action_places
@@ -115,6 +117,7 @@ ACTION_UNKNOWN = "action_unknown"
 SHOW_WITHOUT_KEY = "show_without_key"
 LEGACY_BINDINGS = "legacy_bindings"
 DEVICE_STATE_WRITE = "device_state_write"
+PLATFORM_STATE_WRITE = "platform_state_write"
 WRITE_BACK_NOT_VARIABLE = "write_back_not_variable"
 
 #: The type of control that holds others.
@@ -650,7 +653,9 @@ def _not_an_action_name(action_type: Any, path: str) -> str:
 
 def _state_set_issue(action: Mapping[str, Any], path: str) -> Issue | None:
     """Device state is read-only: a ``state.set`` never writes a device's key.
-    A device is driven with a ``device.command`` using ``$value``."""
+    A device is driven with a ``device.command`` using ``$value``. Past that,
+    what the press refuses (``core/state_store.check_authored_write``): a key
+    OpenAVC sets, and a value that is not one value."""
     key = action.get("key", "")
     if isinstance(key, str) and key.startswith("device."):
         return Issue(
@@ -658,7 +663,11 @@ def _state_set_issue(action: Mapping[str, Any], path: str) -> Issue | None:
             f"{path}: state.set cannot target a device key ('{key}'). Device state is "
             f"read-only: drive the device with a device.command action using $value instead.",
         )
-    return None
+    platform = platform_key_sentence(key) if isinstance(key, str) else None
+    if platform:
+        return Issue(PLATFORM_STATE_WRITE, f"{path}: {platform}")
+    flat = flat_value_sentence(action.get("value"))
+    return _shape(f"{path}: {flat}") if flat else None
 
 
 def _value_map_issue(action: Mapping[str, Any], path: str) -> Issue | None:

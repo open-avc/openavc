@@ -32,7 +32,7 @@ from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subp
 from openavc.core.macro_text import no_such_macro
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.script_engine import ScriptCallError
-from openavc.core.state_store import coerce_flat_primitive
+from openavc.core.state_store import check_authored_write, platform_key_sentence
 from openavc.core.value_resolver import resolve_ref
 from openavc.core.ws_hub import subpage_frame
 from openavc.drivers.command_outcome import outcome_fields
@@ -292,6 +292,14 @@ def slot_run_by(element: Any, interaction: str, output: Any = None) -> ActionSlo
     )
 
 
+def _refused_set(key: str) -> str:
+    """What the panel says of a Set Variable action the authored-write rule
+    refused (``check_authored_write``): which key, and that nothing was set."""
+    if platform_key_sentence(key):
+        return f"'{key}' is set by OpenAVC itself, so this control cannot set it."
+    return f"This control's value for '{key}' is not a single value, so nothing was set."
+
+
 def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
     """What a macro run from a control can read about the press.
 
@@ -422,31 +430,20 @@ class UIEventRuntime:
         show = bindings.get("show") if isinstance(bindings.get("show"), dict) else {}
 
         # Two-way LINK: a control whose value is bound with write_back drives the
-        # state key it reflects. Only writable keys round-trip this way; a
-        # device.* value is read-only and must be driven by a do.<interaction>
-        # device.command with $value, never written to the state mirror directly
-        # (a state.set to device.* no-ops, overwritten on the next poll). The
-        # value source for both a slider/select/text_input ("change") and a list
-        # row ("select") is show.value; the device guard here is defensive
-        # against a hand-edited / AI-authored write_back on a device key.
-        value_binding = show.get("value") if isinstance(show.get("value"), dict) else None
-        if value_binding and value_binding.get("write_back") and not dry_run:
-            link_key = value_binding.get("key", "")
-            if link_key and not link_key.startswith("device."):
-                # change → scale the display value to the element's output range;
-                # select → write the tapped item's value as-is (a list has no
-                # output range). Value is already a flat primitive (validated at
-                # the WS boundary). The panel reads this same key to reflect the
-                # control, so the write closes the two-way loop and lets
-                # bindings/triggers/macros react to it.
-                if event_type == "change":
-                    engine.state.set(
-                        link_key,
-                        self.scale_value_forward(element, data.get("value")),
-                        source="ui",
-                    )
-                elif event_type == "select":
-                    engine.state.set(link_key, data.get("value"), source="ui")
+        # state key it reflects (_two_way_key says which). The value source for
+        # both a slider/select/text_input ("change") and a list row ("select")
+        # is show.value.
+        link_key = None if dry_run else self._two_way_key(element, show)
+        # change → scale the display value to the element's output range;
+        # select → write the tapped item's value as-is (a list has no output
+        # range). Value is already a flat primitive (validated at the WS
+        # boundary). The panel reads this same key to reflect the control, so
+        # the write closes the two-way loop and lets bindings/triggers/macros
+        # react to it.
+        if link_key and event_type == "change":
+            engine.state.set(link_key, self.scale_value_forward(element, data.get("value")), source="ui")
+        elif link_key and event_type == "select":
+            engine.state.set(link_key, data.get("value"), source="ui")
 
         # The one place this interaction runs actions from, in order.
         slot = slot_run_by(element, event_type, data.get("output"))
@@ -579,14 +576,16 @@ class UIEventRuntime:
                 value = resolve_ref(
                     action_def.get("value"), state=engine.state, event_ctx=event_ctx
                 )
-            # A hand-edited / AI-authored binding may carry a nested literal;
-            # keep the store's flat-primitive invariant.
-            value, coerced = coerce_flat_primitive(value)
-            if coerced:
-                log.warning(
-                    "state.set binding for key '%s' had a non-primitive value; "
-                    "coerced to a JSON string", key,
-                )
+            # The rule a script and a macro's Set Variable are held to: not a
+            # key OpenAVC owns, and one value. The Builder writes neither; a
+            # hand-edited, imported or AI-written binding can, and its press
+            # goes on with its other actions. The log has the rule's sentence,
+            # the panel a short one of its own.
+            refused = check_authored_write(key, value)
+            if refused:
+                self._warn_once(element, f"state.set:{key}", f"sets '{key}', which is refused: {refused}")
+                record(key=key, value=value, ran=False, error=_refused_set(key))
+                return
             if not dry_run:
                 engine.state.set(key, value, source="ui")
             record(key=key, value=value)
@@ -751,6 +750,23 @@ class UIEventRuntime:
         mapped_action = option_action(option)
         record(value=element_value, matched=bool(mapped_action))
         return mapped_action
+
+    def _two_way_key(self, element: Any, show: Mapping[str, Any]) -> str | None:
+        """The key a control's two-way value writes, or None. Only writable
+        keys round-trip: a device.* value is read-only and is driven by a
+        device.command with $value (a write to it is overwritten at the next
+        poll), and a key OpenAVC sets is refused as the control's Set Variable
+        refuses it. Both guards are against a hand-edited or AI-written
+        write_back; the Builder offers neither."""
+        binding = show.get("value") if isinstance(show.get("value"), dict) else None
+        key = binding.get("key", "") if binding and binding.get("write_back") else ""
+        if not key or key.startswith("device."):
+            return None
+        refused = platform_key_sentence(key)
+        if refused:
+            self._warn_once(element, f"write_back:{key}", f"writes its value to '{key}', which is refused: {refused}")
+            return None
+        return key
 
     def _warn_once(self, element: Any, key: str, what: str) -> bool:
         """Say something about one element's binding, once.

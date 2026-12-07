@@ -15,7 +15,6 @@ Covers, one finding per test where practical:
 - state.json is pruned when a variable is de-persisted
 - list `selected` two-way binding is written on select events
 - get_status gates host/network identifiers behind include_sensitive
-- state.set UI action coerces non-primitive values
 - stop() drains pending state.changed events
 - reconcile_runtime_services reconciles ISC/mDNS to live system config
 """
@@ -297,6 +296,31 @@ async def test_select_event_writes_selected_binding(tmp_path):
     assert eng.state.get("var.source") == "hdmi2"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("event", "kind", "value"), [("change", "slider", 5), ("select", "list", "lecture")])
+async def test_a_two_way_value_on_a_key_openavc_sets_is_not_written(tmp_path, event, kind, value):
+    """A hand-edited control whose two-way value names a system. key sets
+    nothing, as its Set Variable action would not; a variable still takes it."""
+    eng = Engine(_write_project(
+        tmp_path,
+        variables=[{"id": "mode", "type": "string", "default": ""}],
+        ui_pages=[{"id": "main", "name": "Main", "grid": {"columns": 12, "rows": 8}, "elements": [
+            {"id": "help_ctl", "type": kind}, {"id": "mode_ctl", "type": kind},
+        ]}],
+    ))
+    eng.project = load_project(eng.project_path)
+    help_ctl, mode_ctl = eng.project.ui.pages[0].elements
+    help_ctl.bindings = {"show": {"value": {"key": "system.help_state", "write_back": True}}}
+    mode_ctl.bindings = {"show": {"value": {"key": "var.mode", "write_back": True}}}
+    eng.state.set("system.help_state", "idle", source="system")
+
+    await eng.handle_ui_event(event, "help_ctl", {"value": value})
+    await eng.handle_ui_event(event, "mode_ctl", {"value": value})
+
+    assert eng.state.get("system.help_state") == "idle"
+    assert eng.state.get("var.mode") == value
+
+
 # ── status disclosure gating ──
 
 
@@ -383,24 +407,6 @@ def test_detect_network_info_closes_socket_on_connect_failure(tmp_path, monkeypa
     assert ip == "127.0.0.1"  # fell back
     assert ips == []
     assert closed["v"], "socket must be closed even when connect() fails"
-
-
-# ── state.set UI action coercion ──
-
-
-@pytest.mark.asyncio
-async def test_state_set_action_coerces_nonprimitive(tmp_path):
-    eng = Engine(_write_project(tmp_path))
-    eng.project = load_project(eng.project_path)
-
-    await eng.ui_events.execute_action(
-        {"action": "state.set", "key": "var.x", "value": {"nested": 1}},
-        data={}, element=None,
-    )
-
-    val = eng.state.get("var.x")
-    assert isinstance(val, str)
-    assert val == json.dumps({"nested": 1})
 
 
 # ── stop serializes against reload ──

@@ -223,6 +223,14 @@ CASES = {
         _binding({"do": {"press": [{"action": "state.set", "key": "device.amp.mute"}]}}),
         [(ps.DEVICE_STATE_WRITE, "main", "power", None)],
     ),
+    "a state.set on a key OpenAVC sets": (
+        _binding({"do": {"press": [{"action": "state.set", "key": "system.help_state", "value": "idle"}]}}),
+        [(ps.PLATFORM_STATE_WRITE, "main", "power", None)],
+    ),
+    "a state.set of a value that is not one value": (
+        _binding({"do": {"press": [{"action": "state.set", "key": "var.rows", "value": [1, 2]}]}}),
+        [(ps.BINDING, "main", "power", None)],
+    ),
     "a two-way value that is not a variable": (
         _binding({"show": {"value": {"key": "device.amp.level", "write_back": True}}}),
         [(ps.WRITE_BACK_NOT_VARIABLE, "main", "power", None)],

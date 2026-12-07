@@ -373,3 +373,64 @@ async def test_a_refusal_no_script_owns_is_still_logged(scripts, subsystems, cap
         and "work" in record.getMessage()
         for record in caplog.records
     ), [r.getMessage() for r in caplog.records]
+
+
+# --- a control's Set Variable action -------------------------------------------
+
+
+@pytest.fixture
+def controls(subsystems):
+    from openavc.core.ui_events import UIEventRuntime
+
+    state, events, devices = subsystems
+    return UIEventRuntime(types.SimpleNamespace(state=state, events=events, devices=devices))
+
+
+async def _press(controls, *actions: dict, dry_run: bool = False) -> list[dict]:
+    dispatched: list[dict] = []
+    element = types.SimpleNamespace(id="btn_mode")
+    for action in actions:
+        await controls.execute_action(action, {}, element, dispatched, dry_run=dry_run)
+    return dispatched
+
+
+@pytest.mark.parametrize(("key", "value", "panel"), [
+    ("system.help_state", "idle", "'system.help_state' is set by OpenAVC itself, so this control cannot set it."),
+    ("isc.lobby.var.mode", "on", "'isc.lobby.var.mode' is set by OpenAVC itself, so this control cannot set it."),
+    ("var.rows", [1, 2], "This control's value for 'var.rows' is not a single value, so nothing was set."),
+])
+async def test_a_controls_refused_set_variable_is_recorded_and_the_press_carries_on(
+    controls, subsystems, caplog, key, value, panel,
+):
+    state, _, _ = subsystems
+    state.set(key, "before", source="system")
+    with caplog.at_level("WARNING"):
+        records = await _press(
+            controls,
+            {"action": "state.set", "key": key, "value": value},
+            {"action": "state.set", "key": "var.after", "value": True},
+        )
+    assert state.get(key) == "before"
+    assert state.get("var.after") is True
+    # The panel shows the record's sentence; the log has the rule's own.
+    assert records[0] == {"action": "state.set", "key": key, "value": value, "ran": False, "error": panel}
+    assert records[1] == {"action": "state.set", "key": "var.after", "value": True}
+    assert any(check_authored_write(key, value) in r.getMessage() for r in caplog.records)
+
+
+async def test_a_controls_refused_set_variable_previews_as_not_run(controls):
+    (record,) = await _press(
+        controls, {"action": "state.set", "key": "system.help_state", "value": "idle"}, dry_run=True,
+    )
+    assert record["would_run"] is False
+
+
+async def test_a_control_still_writes_a_device_key_and_a_variable(controls, subsystems):
+    state, _, _ = subsystems
+    await _press(
+        controls,
+        {"action": "state.set", "key": "device.acme_widget.power", "value": "on"},
+        {"action": "state.set", "key": "var.room_mode", "value": "lecture"},
+    )
+    assert state.get("device.acme_widget.power") == "on"
+    assert state.get("var.room_mode") == "lecture"
