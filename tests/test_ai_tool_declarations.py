@@ -86,7 +86,8 @@ DEFAULTS_ELSEWHERE: dict[tuple[str, str], Callable[[], Any]] = {
     ("test_driver_command", "port"): _probe_default("port"),
     ("test_driver_command", "delimiter"): _probe_default("delimiter"),
     ("test_driver_command", "timeout"): _probe_default("timeout"),
-    # A new macro's own throttle left out is the macro model's.
+    # A new macro's field left out is the macro model's.
+    ("add_macro", "stop_on_error"): _macro_default("stop_on_error"),
     ("add_macro", "overlap"): _macro_default("overlap"),
     ("add_macro", "cooldown_seconds"): _macro_default("cooldown_seconds"),
 }
