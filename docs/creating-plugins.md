@@ -505,7 +505,7 @@ class BrokerPlugin:
         host = connection.get("host")  # api.config.get("host") is not set
 ```
 
-A field marked `"required": True` with no `default` is one the integrator must fill in. Until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
+A field marked `"required": True` with no `default` is one the integrator must fill in. In releases after OpenAVC 0.41.0, until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same; a field its `visible_when` hides is not listed. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
 
 ## When a Plugin Can't Start
 
