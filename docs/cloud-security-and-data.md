@@ -52,8 +52,8 @@ is restored from the hosting provider's database backups, normally within one bu
   From 0.41.0 it stays on the system too. In releases after OpenAVC 0.41.0, a system can also
   include its logins in its Project Backups by setting a backup passphrase on its Cloud Connection page: each backup
   then carries them sealed with a key made from that passphrase. The system never sends the
-  passphrase or the key, and the cloud keeps neither, so neither the cloud nor OpenAVC staff can
-  open them. The passphrase is entered on the system a backup is restored to; typed in a Remote
+  passphrase or the key, and the cloud keeps neither, so nothing OpenAVC keeps can open
+  them. The passphrase is entered on the system a backup is restored to; typed in a Remote
   Programming session, it passes through the cloud's encrypted connection to the system and is
   not kept.
 

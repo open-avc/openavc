@@ -8,7 +8,8 @@ from the portal. Opening the Programmer shows the passphrase prompt; a
 wrong passphrase says so and changes nothing; the right one files the
 login, connects the device (a small fake on loopback that counts its
 connections), keeps the marker in the project, and turns on logins in cloud
-backups. Skip forgets them, and the device still needs its login.
+backups. Skip forgets them, and the device still needs its login. Later, or
+Escape, keeps them on the system, and the next visit asks again.
 """
 
 from __future__ import annotations
@@ -171,4 +172,22 @@ def test_skip_leaves_them_out_and_the_device_still_needs_its_login(
     page.locator('button[aria-label="Devices"]').click(timeout=EXPECT_TIMEOUT)
     expect(page.locator('button:has-text("Rack Widget")').first).to_contain_text(
         "Needs login", timeout=EXPECT_TIMEOUT)
+    assert accepted == []
+
+
+def test_later_keeps_them_and_the_next_visit_asks_again(
+    server_factory, widget, page: Page,
+):
+    port, accepted = widget
+    handle = _restored_system(server_factory, port)
+    dialog = _prompt(page, handle.base_url)
+
+    dialog.get_by_role("button", name="Later").click()
+    expect(dialog).to_have_count(0, timeout=EXPECT_TIMEOUT)
+    assert (handle.data_dir / RESTORED_FILENAME).exists()
+
+    dialog = _prompt(page, handle.base_url)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0, timeout=EXPECT_TIMEOUT)
+    assert (handle.data_dir / RESTORED_FILENAME).exists()
     assert accepted == []

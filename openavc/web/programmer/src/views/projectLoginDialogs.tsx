@@ -171,16 +171,20 @@ export function sealedDay(sealedAt: string): string {
 
 /** Sealed logins waiting for their passphrase: `open` brings them in with
  *  it (and rejects with the server's sentence for a wrong one), `skip` leaves
- *  them out. `onDone` is called once either has happened. */
+ *  them out. `onDone` is called once either has happened. Given `later`, the
+ *  dialog also offers Later, and closing it means Later rather than Skip:
+ *  the logins keep waiting where they are. */
 export function SealedLoginsDialog({
   intro,
   open,
   skip,
+  later,
   onDone,
 }: {
   intro: string;
   open: (passphrase: string) => Promise<void>;
   skip: () => Promise<void>;
+  later?: () => void;
   onDone: (outcome: "added" | "skipped") => void;
 }) {
   const id = useId();
@@ -211,7 +215,7 @@ export function SealedLoginsDialog({
   };
 
   return (
-    <Dialog title="Logins" onClose={() => void leaveOut()}>
+    <Dialog title="Logins" onClose={later ?? (() => void leaveOut())}>
       <p style={noteStyle}>{intro}</p>
       <label htmlFor={`${id}-passphrase`} style={labelStyle}>Passphrase</label>
       <input
@@ -233,6 +237,7 @@ export function SealedLoginsDialog({
         <p role="alert" style={{ ...noteStyle, color: "var(--color-error)" }}>{error}</p>
       )}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-sm)" }}>
+        {later && <button onClick={later} style={looks(btnStyle, busy)} disabled={busy}>Later</button>}
         <button onClick={() => void leaveOut()} style={looks(btnStyle, busy)} disabled={busy}>Skip</button>
         <button
           onClick={() => void bringIn()}

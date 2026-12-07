@@ -16,21 +16,49 @@ const status = {
 const getBackupLogins = vi.fn(async () => ({ ...status }));
 const includeBackupLogins = vi.fn(async (_p: string) => ({ ...status, included: true, set_at: "2026-12-06T10:00:00+00:00" }));
 const leaveOutBackupLogins = vi.fn(async () => ({ ...status, included: false }));
+const openRestoredLogins = vi.fn(async (_p: string) => {
+  Object.assign(status, { included: true, set_at: "2026-12-06T10:00:00+00:00", restored_sealed_at: null });
+  return { status: "restored", needs_login: [], plugins_need_login: [], isc_key_needed: false, saved_values_needed: [] };
+});
+const skipRestoredLogins = vi.fn(async () => ({ status: "skipped" }));
 
 vi.mock("../../api/restClient", () => ({
   getBackupLogins: () => getBackupLogins(),
   includeBackupLogins: (p: string) => includeBackupLogins(p),
   leaveOutBackupLogins: () => leaveOutBackupLogins(),
+  openRestoredLogins: (p: string) => openRestoredLogins(p),
+  skipRestoredLogins: () => skipRestoredLogins(),
+}));
+
+vi.mock("../../store/toastStore", () => ({
+  showSuccess: vi.fn(),
+  showLastingWarning: vi.fn(),
 }));
 
 import { BackupLoginsCard } from "./BackupLoginsCard";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(status, { included: false, set_at: null, cloud_takes_them: true, project_holds_logins: true });
+  Object.assign(status, {
+    included: false, set_at: null, cloud_takes_them: true, project_holds_logins: true, restored_sealed_at: null,
+  });
 });
 
 describe("logins in cloud backups", () => {
+  it("offers a restored backup's waiting logins their passphrase instead of a new one", async () => {
+    status.restored_sealed_at = "2026-12-01T10:00:00+00:00";
+    render(<BackupLoginsCard />);
+    expect(await screen.findByText(/A restored backup's logins, sealed on .*, wait for their passphrase\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Include logins" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Enter passphrase" }));
+    await userEvent.type(screen.getByLabelText("Passphrase"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Bring them in" }));
+
+    expect(openRestoredLogins).toHaveBeenCalledWith("correct horse");
+    expect(await screen.findByText(/^Included\./)).toBeTruthy();
+  });
+
   it("is not shown when the paired cloud does not take them", async () => {
     status.cloud_takes_them = false;
     const { container } = render(<BackupLoginsCard />);

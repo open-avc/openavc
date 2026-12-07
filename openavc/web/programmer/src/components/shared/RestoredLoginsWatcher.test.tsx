@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 // A backup restored from OpenAVC Cloud that brought its logins sealed: the
 // passphrase prompt opens on whatever page is open, the right passphrase
-// restores them, and Skip leaves them out.
+// restores them, Skip leaves them out, and Later (or Escape) keeps them
+// waiting without asking again until another backup is restored.
 
 const storeState = { revision: 1 };
 vi.mock("../../store/projectStore", () => ({
@@ -35,6 +36,7 @@ import { RestoredLoginsWatcher } from "./RestoredLoginsWatcher";
 beforeEach(() => {
   vi.clearAllMocks();
   sealedAt = "2026-12-01T10:00:00+00:00";
+  storeState.revision = 1;
 });
 
 describe("a restored backup's logins", () => {
@@ -55,6 +57,31 @@ describe("a restored backup's logins", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
     expect(skipRestoredLogins).toHaveBeenCalled();
     expect(openRestoredLogins).not.toHaveBeenCalled();
+  });
+
+  it("keeps them on Later and asks again only for another restore", async () => {
+    const { rerender } = render(<RestoredLoginsWatcher />);
+    await userEvent.click(await screen.findByRole("button", { name: "Later" }));
+    expect(skipRestoredLogins).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText(/This backup includes logins/)).toBeNull());
+
+    storeState.revision = 2;
+    rerender(<RestoredLoginsWatcher />);
+    await waitFor(() => expect(getBackupLogins).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/This backup includes logins/)).toBeNull();
+
+    sealedAt = "2026-12-02T10:00:00+00:00";
+    storeState.revision = 3;
+    rerender(<RestoredLoginsWatcher />);
+    expect(await screen.findByText(/This backup includes logins, sealed on/)).toBeTruthy();
+  });
+
+  it("keeps them when the prompt is closed with Escape", async () => {
+    render(<RestoredLoginsWatcher />);
+    await screen.findByText(/This backup includes logins/);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText(/This backup includes logins/)).toBeNull());
+    expect(skipRestoredLogins).not.toHaveBeenCalled();
   });
 
   it("asks nothing when no logins wait", async () => {

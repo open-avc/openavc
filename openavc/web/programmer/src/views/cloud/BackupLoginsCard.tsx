@@ -2,13 +2,15 @@ import { useCallback, useEffect, useId, useState } from "react";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { passphraseProblem, sealedDay } from "../projectLoginDialogs";
+import { RestoredLoginsPrompt } from "../../components/shared/RestoredLoginsWatcher";
 
 /**
  * Whether OpenAVC Cloud's backups of this system include its logins (devices',
  * plugins', the Inter-System key and the values saved in macro steps and
  * controls), sealed with a passphrase set here. The cloud stores them sealed
  * and cannot open them; a replacement system restored from a backup asks for
- * the passphrase and gets every login back.
+ * the passphrase and gets every login back. While a restored backup's logins
+ * wait for it, the card offers that prompt in place of a new passphrase.
  */
 
 const cardStyle: React.CSSProperties = {
@@ -63,6 +65,9 @@ const quietBtnStyle: React.CSSProperties = {
 };
 
 function statusSentence(status: api.BackupLoginsStatus): string {
+  if (status.restored_sealed_at) {
+    return `A restored backup's logins, sealed on ${sealedDay(status.restored_sealed_at)}, wait for their passphrase. The right one restores them and includes logins in cloud backups with it.`;
+  }
   if (status.included) {
     const since = status.set_at ? `, set on ${sealedDay(status.set_at)}` : "";
     return `Included. Cloud backups hold this system's logins sealed with a passphrase${since}. OpenAVC Cloud can't open them.`;
@@ -166,6 +171,7 @@ function PairedBackupLoginsCard() {
           : "Cloud backups include logins from the next backup.")}
         onLeaveOut={() => void act(api.leaveOutBackupLogins,
           "Logins are left out from the next backup. Backups already in OpenAVC Cloud keep the logins they hold until they age out.")}
+        onRestored={() => void load()}
       />
       <Message text={note} role="status" />
       <Message text={error} role="alert" />
@@ -174,20 +180,46 @@ function PairedBackupLoginsCard() {
 }
 
 /** A cloud that does not take sealed logins would make the switch do
- *  nothing; one already on can still be turned off. */
+ *  nothing; one already on can still be turned off, and a restored backup's
+ *  logins can still be brought in. */
 function shown(status: api.BackupLoginsStatus): boolean {
-  return status.cloud_takes_them || status.included;
+  return status.cloud_takes_them || status.included || status.restored_sealed_at !== null;
 }
 
-/** The passphrase form while one is wanted, else Change and Stop once on. */
-function CardActions({ status, editing, busy, onEdit, onInclude, onLeaveOut }: {
+/** Enter passphrase, opening the restored backup's prompt; Later closes it. */
+function WaitingLogins({ sealedAt, onDone }: { sealedAt: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button style={btnStyle} onClick={() => setAsking(true)}>Enter passphrase</button>
+      {asking && (
+        <RestoredLoginsPrompt
+          sealedAt={sealedAt}
+          onLater={() => setAsking(false)}
+          onDone={() => {
+            setAsking(false);
+            onDone();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** A restored backup's waiting logins first; then the passphrase form while
+ *  one is wanted, else Change and Stop once on. */
+function CardActions({ status, editing, busy, onEdit, onInclude, onLeaveOut, onRestored }: {
   status: api.BackupLoginsStatus;
   editing: boolean;
   busy: boolean;
   onEdit: (editing: boolean) => void;
   onInclude: (passphrase: string) => void;
   onLeaveOut: () => void;
+  onRestored: () => void;
 }) {
+  if (status.restored_sealed_at) {
+    return <WaitingLogins sealedAt={status.restored_sealed_at} onDone={onRestored} />;
+  }
   const asking = editing || (!status.included && status.project_holds_logins);
   if (asking) {
     return (
