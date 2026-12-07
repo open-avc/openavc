@@ -82,8 +82,8 @@ describe("deleting a control", () => {
   it("names each deleted control something still names, in one message", () => {
     const p = project({
       variables: [
-        { id: "mirror", type: "string", default: "", source_key: "ui.power_btn.label" },
-        { id: "level", type: "number", default: 0, source_key: "ui.level_in.value" },
+        { id: "mirror", label: "Mirror", type: "string", default: "", source_key: "ui.power_btn.label" },
+        { id: "level", label: "Level", type: "number", default: 0, source_key: "ui.level_in.value" },
       ],
       macros: [],
     } as Partial<ProjectConfig>);
@@ -101,7 +101,7 @@ describe("deleting a control", () => {
       { script_id: "other", script_name: "other.py", key: "ui.power_btn2.label", usage_type: "write", line: 1 },
     ];
     scripts.refs.mockResolvedValue(lines);
-    const p = project({ variables: [], macros: [], scripts: [{ id: "room", file: "room.py" }] } as Partial<ProjectConfig>,
+    const p = project({ variables: [], macros: [], scripts: [{ id: "room", file: "room.py", enabled: true, description: "" }] } as Partial<ProjectConfig>,
       [page("main", [el("power_btn", "button")], {})]);
     deleting(p, ["power_btn"]);
     expect(toasts.lasting).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("deleting a control", () => {
 
   it("says what the project holds when the scripts cannot be read", async () => {
     scripts.refs.mockRejectedValue(new Error("offline"));
-    deleting(project({ scripts: [{ id: "room", file: "room.py" }] } as Partial<ProjectConfig>), ["level_in", "power_btn"]);
+    deleting(project({ scripts: [{ id: "room", file: "room.py", enabled: true, description: "" }] } as Partial<ProjectConfig>), ["level_in", "power_btn"]);
     await flush();
     expect(toasts.lasting).toHaveBeenCalledTimes(1);
     expect(toasts.lasting.mock.calls[0][0]).toMatch(/^"power_btn" is still named by control "status"/);
