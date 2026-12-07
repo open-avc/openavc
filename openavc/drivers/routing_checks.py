@@ -15,9 +15,13 @@ A plane takes the keys in ``spec.ROUTING_INHERITED`` from the block above
 it and its own value wins, None and empty text included, which is how the
 runtime merges it too. A few rules read the plane's own fields rather than
 the merge, as they always have: its routed property and its fixed
-``params`` (the block's ``params``, which the runtime falls back to, are not
-judged here), and the route parameters that need a command, which count
-from the plane or the block each as written. Names are read against what the driver declares
+``params``, and the route parameters that need a command, which count
+from the plane or the block each as written. The block's ``params`` are
+sent on every plane that has no fixed ``params`` of its own (the runtime
+takes a plane's own when they are a non-empty mapping, else the block's),
+and are judged on each such plane by the rules a plane's own are, at the
+author's doors only (``routing_block_authored_errors``), since they were
+long taken unread. Names are read against what the driver declares
 (``_Targets``); a set built at runtime (``UNEVALUATED_KEY``) is not judged.
 
 Each part of a plane is one method of ``_PlaneChecks``, in the order its
@@ -76,6 +80,35 @@ def routing_block_errors(driver_def: dict[str, Any]) -> list[str]:
         errors.extend(checks.errors())
         errors.extend(_duplicate_errors(checks, seen))
     return errors
+
+
+def routing_block_authored_errors(driver_def: dict[str, Any]) -> list[str]:
+    """What only the author's doors refuse in the ``routing:`` block, named as
+    a notice where a driver loads: the block's ``params``, on each plane that
+    sends them (one with no fixed ``params`` of its own), held to the rules a
+    plane's own are: a command to send them on, each a parameter of it, and
+    neither end of the route. A ``params`` that is not a mapping is the shape
+    walk's."""
+    block = driver_def.get("routing")
+    if not isinstance(block, dict):
+        return []
+    extra = block.get("params")
+    planes = block.get("planes")
+    if not isinstance(extra, dict) or not extra or not isinstance(planes, list):
+        return []
+    targets = _Targets(driver_def)
+    errors: list[str] = []
+    for index, raw in enumerate(planes):
+        if isinstance(raw, dict) and not _sends_its_own_params(raw):
+            errors.extend(_PlaneChecks(index, raw, block, targets).block_param_errors(extra))
+    return errors
+
+
+def _sends_its_own_params(raw: dict[str, Any]) -> bool:
+    """Whether a plane sends its own fixed ``params`` rather than the block's,
+    as the runtime reads it: a non-empty mapping."""
+    own = raw.get("params")
+    return isinstance(own, dict) and bool(own)
 
 
 def _inherited_key_errors(block: dict[str, Any]) -> list[str]:
@@ -276,18 +309,34 @@ class _PlaneChecks:
             return []
         if not isinstance(extra, dict):
             return [f"{self.where}: 'params' must be a mapping of parameter name to value"]
+        return self._param_name_errors(extra, "params")
+
+    def block_param_errors(self, extra: dict[str, Any]) -> list[str]:
+        """The block's fixed extras, which this plane sends: a command to send
+        them on, then the rules the plane's own are held to."""
+        if not self.command:
+            return [
+                f"{self.where}: sends the routing block's 'params' but has no "
+                f"'command' to send them on. Declare the routing command here or "
+                f"on the routing block"
+            ]
+        return self._param_name_errors(extra, "routing.params")
+
+    def _param_name_errors(self, extra: dict[str, Any], label: str) -> list[str]:
+        """Each fixed extra is a parameter of the plane's command and neither
+        end of its route; ``label`` is where the extras are written."""
         taken = [value for _, value in self._ends()]
         errors: list[str] = []
         for name in extra:
             if name in taken:
                 end = "destination" if name == self.plane.get("destination_param") else "source"
                 errors.append(
-                    f"{self.where}: params.{name} is already the route's "
+                    f"{self.where}: {label}.{name} is already the route's "
                     f"{end}; a fixed value here would overwrite what the panel routes"
                 )
             elif self.params is not None and name not in self.params:
                 errors.append(
-                    f"{self.where}: params.{name} is not a parameter of "
+                    f"{self.where}: {label}.{name} is not a parameter of "
                     f"command '{self.command}'" + did_you_mean(name, set(self.params))
                 )
         return errors
@@ -326,7 +375,7 @@ def _duplicate_errors(checks: _PlaneChecks, seen: dict[_PlaneKey, int]) -> list[
         seen[key] = checks.index
         return []
     return [
-        f"{checks.where}: already declared by routing.planes[{seen[key]}] "
-        f"; two planes watching one property and routing it the same "
+        f"{checks.where}: already declared by routing.planes[{seen[key]}]; "
+        f"two planes watching one property and routing it the same "
         f"way are the same matrix twice"
     ]

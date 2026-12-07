@@ -1932,7 +1932,8 @@ export interface DriverRoutingPlane {
    * it: a decoder whose one command carries signal: VIDEO / AUDIO / IR, or an
    * encoder whose one command carries stream: usb. This is what a plane name
    * alone cannot supply, and a required parameter left unfilled is a command
-   * the device refuses.
+   * the device refuses. A plane with params sends them in place of the routing
+   * block's params; one without sends the block's.
    */
   params?: Record<string, unknown>;
 }
@@ -1984,9 +1985,11 @@ export interface DriverRoutingDef {
    */
   source_param?: string;
   /**
-   * Fixed extra parameters sent with every route on every plane, on top of the
-   * source and destination. Rarely needed at this level. A signal or stream
-   * selector belongs on the plane that selects it.
+   * Fixed extra parameters sent with every route on every plane that has no
+   * params of its own, on top of the source and destination. Each must be a
+   * parameter of that plane's command and neither end of its route. Rarely
+   * needed at this level. A signal or stream selector belongs on the plane
+   * that selects it.
    */
   params?: Record<string, unknown>;
   /**

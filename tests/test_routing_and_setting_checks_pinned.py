@@ -881,7 +881,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                           "routing.planes[0]: destination_child_type 'nope' is not "
                                           'a declared child_entity_type')],
  'routing_duplicate': [('routing',
-                        'routing.planes[1]: already declared by routing.planes[0] ; two planes '
+                        'routing.planes[1]: already declared by routing.planes[0]; two planes '
                         'watching one property and routing it the same way are the same matrix '
                         'twice')],
  'routing_duplicate_no_property': [('routing',
@@ -893,15 +893,15 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                     'property reporting what is routed here; without it a Matrix '
                                     'can switch and can never show what is on)')],
  'routing_duplicate_third': [('routing',
-                              'routing.planes[2]: already declared by routing.planes[0] ; two '
+                              'routing.planes[2]: already declared by routing.planes[0]; two '
                               'planes watching one property and routing it the same way are the '
                               'same matrix twice')],
  'routing_duplicate_twice': [('routing',
-                              'routing.planes[1]: already declared by routing.planes[0] ; two '
+                              'routing.planes[1]: already declared by routing.planes[0]; two '
                               'planes watching one property and routing it the same way are the '
                               'same matrix twice'),
                              ('routing',
-                              'routing.planes[2]: already declared by routing.planes[0] ; two '
+                              'routing.planes[2]: already declared by routing.planes[0]; two '
                               'planes watching one property and routing it the same way are the '
                               'same matrix twice')],
  'routing_duplicate_undeclared_dest': [('routing',
@@ -911,7 +911,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                         "routing.planes[1]: destination_child_type 'nope' is not a "
                                         'declared child_entity_type'),
                                        ('routing',
-                                        'routing.planes[1]: already declared by routing.planes[0] '
+                                        'routing.planes[1]: already declared by routing.planes[0]'
                                         '; two planes watching one property and routing it the '
                                         'same way are the same matrix twice')],
  'routing_empty_mapping': [('routing',
@@ -968,7 +968,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                "routing.planes[3]: params.zz is already the route's destination; a "
                                'fixed value here would overwrite what the panel routes'),
                               ('routing',
-                               'routing.planes[3]: already declared by routing.planes[2] ; two '
+                               'routing.planes[3]: already declared by routing.planes[2]; two '
                                'planes watching one property and routing it the same way are the '
                                'same matrix twice')],
  'routing_false': [('routing', "routing: must be a mapping with a 'planes' list")],
@@ -1128,19 +1128,19 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                   "routing.planes[0]: route_property 'sorce' is not a state "
                                   "variable of child type 'output' (did you mean 'source'?)")],
  'routing_same_params_other_order': [('routing',
-                                      'routing.planes[1]: already declared by routing.planes[0] ; '
+                                      'routing.planes[1]: already declared by routing.planes[0]; '
                                       'two planes watching one property and routing it the same '
                                       'way are the same matrix twice')],
  'routing_same_params_text_and_number': [('routing',
                                           'routing.planes[1]: already declared by '
-                                          'routing.planes[0] ; two planes watching one property '
+                                          'routing.planes[0]; two planes watching one property '
                                           'and routing it the same way are the same matrix twice')],
  'routing_same_property_number_command': [('routing',
                                            "routing.planes[1]: command '5' is not a declared "
                                            'command'),
                                           ('routing',
                                            'routing.planes[1]: already declared by '
-                                           'routing.planes[0] ; two planes watching one property '
+                                           'routing.planes[0]; two planes watching one property '
                                            'and routing it the same way are the same matrix '
                                            'twice')],
  'routing_same_property_other_command': [],
@@ -1156,11 +1156,11 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'settings_type_list': [('device_se
                                                'parameter name to value'),
                                               ('routing',
                                                'routing.planes[1]: already declared by '
-                                               'routing.planes[0] ; two planes watching one '
+                                               'routing.planes[0]; two planes watching one '
                                                'property and routing it the same way are the same '
                                                'matrix twice')],
  'routing_same_property_same_params': [('routing',
-                                        'routing.planes[1]: already declared by routing.planes[0] '
+                                        'routing.planes[1]: already declared by routing.planes[0]'
                                         '; two planes watching one property and routing it the '
                                         'same way are the same matrix twice')],
  'routing_source_empty': [],
@@ -1424,7 +1424,7 @@ DIRECT_EXPECTED: dict[str, list[str]] = {'learned_absent': [],
                              'child_entity_type',
                              "routing.planes[1]: destination_child_type 'out' is not a declared "
                              'child_entity_type',
-                             'routing.planes[1]: already declared by routing.planes[0] ; two '
+                             'routing.planes[1]: already declared by routing.planes[0]; two '
                              'planes watching one property and routing it the same way are the '
                              'same matrix twice'],
  'routing_alone': ["routing.planes[0]: route_property 'source' is not a state variable of this "
@@ -1474,3 +1474,79 @@ def test_every_case_has_an_expectation() -> None:
     assert set(CASES) == set(EXPECTED)
     assert set(PY_CASES) == set(PY_EXPECTED)
     assert set(DIRECT) == set(DIRECT_EXPECTED)
+
+
+# ── The block's params, judged on each plane that sends them ──
+#
+# The runtime sends the block's params on every plane with no fixed params of
+# its own (a non-empty mapping). They are judged there by the rules a plane's
+# own are, at the author's doors only; where a driver loads, a notice.
+
+
+@pytest.mark.parametrize(
+    "case, refusals",
+    [
+        (
+            routed(plane(), params={"signl": "VIDEO", "x": 5}),
+            [
+                "routing.planes[0]: routing.params.signl is not a parameter of command "
+                "'route' (did you mean 'signal'?)",
+                "routing.planes[0]: routing.params.x is not a parameter of command 'route'",
+            ],
+        ),
+        (
+            routed(plane(), source_param="input", params={"input": 2}),
+            [
+                "routing.planes[0]: routing.params.input is already the route's source; a "
+                "fixed value here would overwrite what the panel routes",
+            ],
+        ),
+        (
+            routing(destination_child_type="output", params={"signal": "VIDEO"}, planes=[plane()]),
+            [
+                "routing.planes[0]: sends the routing block's 'params' but has no 'command' "
+                "to send them on. Declare the routing command here or on the routing block",
+            ],
+        ),
+        (
+            # Each plane that sends them is judged against its own command;
+            # the one with params of its own is not.
+            routed(
+                plane(),
+                plane(route_property="audio_source", command="route_audio", params={}),
+                plane(route_property="audio_source", params={"signal": "AUDIO"}),
+                params={"signal": "VIDEO"},
+            ),
+            [
+                "routing.planes[1]: routing.params.signal is not a parameter of command "
+                "'route_audio'",
+            ],
+        ),
+    ],
+)
+def test_the_blocks_params_are_refused_where_the_driver_is_written(case, refusals):
+    from openavc.drivers.avcdriver_semantic import check_driver_definition
+
+    definition = {**BASE, **case}
+    strict = [m for m in check_driver_definition(definition, strict=True).errors if "routing.params" in m or "routing block's" in m]
+    assert strict == refusals
+    loaded = check_driver_definition(definition)
+    assert not [m for m in loaded.errors if m in refusals]
+    assert [m for m in loaded.notices if m in refusals] == refusals
+    python = python_driver_info_issues({**PY_BASE, **case})
+    assert [m for m in python if m in refusals] == refusals
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        routed(plane(), params={"signal": "VIDEO"}),
+        routed(plane(params={"signal": "AUDIO"}), params={"zzz": 1}),
+        routed(plane(), params={}),
+    ],
+)
+def test_block_params_a_plane_can_send_draw_nothing(case):
+    from openavc.drivers.avcdriver_semantic import check_driver_definition
+
+    errors = check_driver_definition({**BASE, **case}, strict=True).errors
+    assert not [m for m in errors if m.startswith("routing")]
