@@ -109,12 +109,18 @@ export class PanelAccess {
      * Ask the server whether this device may connect.
      *
      * Null when it gave no usable answer (unreachable, or an error), which is
-     * not a refusal: a refusal is an answer whose status says so.
+     * not a refusal: a refusal is an answer whose status says so. Through
+     * Remote Access an error may be the cloud saying the session has ended,
+     * which is put up as such (`ended`): nothing the page asks again can
+     * bring it back.
      */
     async fetchAccess() {
         try {
             const res = await fetch(`${basePath()}/api/panel/access${zoneQuery()}`, { cache: 'no-store' });
-            if (!res.ok) return null;
+            if (!res.ok) {
+                if (await this.isEndedRemoteSession(res)) this.showRemoteSessionEnded();
+                return null;
+            }
             const data = await res.json();
             return data && typeof data === 'object' ? data : null;
         } catch (err) {
@@ -138,7 +144,8 @@ export class PanelAccess {
      * offline overlay is the honest screen for an unreachable server, so the
      * page goes on and lets it speak. Asked again after a refusal (the server
      * was there a moment ago: it closed the socket on purpose), or while the
-     * waiting screen is already up, it keeps asking.
+     * waiting screen is already up, it keeps asking. A Remote Access session
+     * that has ended ends the asking, whichever answer said so.
      */
     waitForAccess(options) {
         // One loop at a time: a second caller joins the one in flight rather
@@ -153,8 +160,10 @@ export class PanelAccess {
     }
 
     async _checkIn({ afterRefusal = false }) {
-        for (;;) {
+        while (!this.ended) {
             const answer = await this.fetchAccess();
+            // The session may have ended while it was asked: its screen stays.
+            if (this.ended) return;
             if (answer === null) {
                 if (!afterRefusal && !this.overlay) return;
                 await this._sleep(POLL_MS);
@@ -164,8 +173,8 @@ export class PanelAccess {
                 this.hide();
                 return;
             }
-            this.showWaiting(answer);
-            await this._sleep(answer.status === 'pending' ? POLL_MS : RETRY_MS);
+            const drawn = this.showWaiting(answer);
+            await this._sleep(drawn === 'pending' ? POLL_MS : RETRY_MS);
         }
     }
 
@@ -190,11 +199,17 @@ export class PanelAccess {
     // --- The screen ---
 
     /** The screen for a check-in's answer: waiting for approval, denied, or a
-     *  system with no room for another panel. */
+     *  system with no room for another panel. Returns the status it drew,
+     *  which is what the next check-in is paced by: a status the panel does
+     *  not know is drawn as waiting, and asked about as often. */
     showWaiting(answer) {
         const plain = ANSWERS.get(answer.status);
-        if (plain) this._show(answer.status, plain[0], [plain[1]]);
-        else this._show('pending', 'Waiting for approval', waitingSentence(answer));
+        if (plain) {
+            this._show(answer.status, plain[0], [plain[1]]);
+            return answer.status;
+        }
+        this._show('pending', 'Waiting for approval', waitingSentence(answer));
+        return 'pending';
     }
 
     /** Put up the screen a close says, when it says one: the cloud's code for
@@ -215,7 +230,7 @@ export class PanelAccess {
         if (!refusal) return false;
         const overlay = this._show('unavailable', refusal[0], [refusal[1]]);
         const retry = document.createElement('button');
-        retry.className = 'panel-access-submit';
+        retry.className = 'panel-access-submit panel-access-retry';
         retry.textContent = 'Try again';
         retry.onclick = () => location.reload();
         overlay.querySelector('.panel-access-container').appendChild(retry);
@@ -238,11 +253,13 @@ export class PanelAccess {
      * lock screen (a panel that is not admitted has no interface to lock),
      * and is drawn in the :root default colours because no theme has been
      * received. The admin password is offered to a device waiting or denied;
-     * anywhere else there is nothing it could approve.
+     * anywhere else there is nothing it could approve. A refusal's Try again
+     * belongs to that screen alone, so a refill takes it away.
      */
     _show(status, title, words) {
         this.host.hidePageStatus();
         const overlay = this._screenInPage();
+        overlay.querySelector('.panel-access-retry')?.remove();
         overlay.dataset.status = status;
         overlay.querySelector('.panel-access-title').textContent = title;
         const message = overlay.querySelector('.panel-access-message');

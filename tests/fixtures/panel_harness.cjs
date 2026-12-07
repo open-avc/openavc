@@ -5911,10 +5911,10 @@ const tests = {
                 app.access.wake();
             }
             await rig.settle();
-            // A status the panel does not know is drawn as waiting and asked
-            // again a minute apart: the pace follows what the server said.
-            assert(JSON.stringify(waits) === JSON.stringify([3000, 60000, 60000, 60000, 3000]),
-                `no answer and pending wait 3 s, denied, full and unknown 60 s, got ${JSON.stringify(waits)}`);
+            // A status the panel does not know is drawn as waiting, and asked
+            // about as often: the pace follows the screen drawn.
+            assert(JSON.stringify(waits) === JSON.stringify([3000, 60000, 60000, 3000, 3000]),
+                `no answer, pending and unknown wait 3 s, denied and full 60 s, got ${JSON.stringify(waits)}`);
             assert(JSON.stringify(statuses) === JSON.stringify([null, 'denied', 'unavailable', 'pending', 'pending']),
                 `the screen follows each answer, got ${JSON.stringify(statuses)}`);
             assert(done, 'approval ends the wait');
@@ -5955,6 +5955,83 @@ const tests = {
             clearAccessOverlay();
             rig.restore();
         }
+    },
+
+    // A refusal's Try again belongs to its screen: a second refusal has one,
+    // and the screen filled again for anything else (the session ended, a
+    // check-in's answer) has none.
+    async access_a_refusals_try_again_goes_with_its_screen() {
+        const retries = () => document.querySelectorAll(
+            '#panel-access-overlay .panel-access-container > button.panel-access-submit').length;
+        const wrong = [];
+        await atPath('/tunnel/t1/panel/', async () => {
+            clearAccessOverlay();
+            const app = mkApp();
+            app.access.showRefusal(4013);
+            app.access.showRefusal(4014);
+            if (retries() !== 1) wrong.push(`two refusals: ${retries()} Try again buttons`);
+            app.access.showRemoteSessionEnded();
+            if (retries() !== 0) wrong.push(`the session ended over a refusal: ${retries()} Try again buttons`);
+            clearAccessOverlay();
+            const app2 = mkApp();
+            app2.access.showRefusal(4013);
+            app2.access.showWaiting(PENDING_ANSWER);
+            if (retries() !== 0) wrong.push(`waiting over a refusal: ${retries()} Try again buttons`);
+            resetAfterDrop(app);
+            resetAfterDrop(app2);
+        });
+        assert(wrong.length === 0, wrong.join(' ;; '));
+    },
+
+    // Through Remote Access, a check-in the cloud refuses because the session
+    // has ended puts up the ended screen and stops asking; and a session the
+    // socket's probe found ended while the check-ins ran is not drawn over by
+    // the next answer.
+    async access_a_refused_page_stops_asking_once_its_remote_session_ends() {
+        const realSetTimeout = window.setTimeout;
+        const waits = [];
+        const wrong = [];
+        await atPath('/tunnel/t1/panel/', async () => {
+            clearAccessOverlay();
+            const rig = remoteRig(reply(404, 'Not Found'));
+            window.setTimeout = (fn, ms) => { waits.push(ms); return 0; };
+            const app = mkApp();
+            try {
+                let done = false;
+                app.access.waitForAccess({ afterRefusal: true }).then(() => { done = true; });
+                await rig.settle();
+                const overlay = document.getElementById('panel-access-overlay');
+                if (!app.access.ended) wrong.push('the refused check-in did not end the session');
+                if (overlay?.dataset.status !== 'ended') wrong.push(`the screen reads ${overlay?.dataset.status}`);
+                if (rig.fetched.length !== 1) wrong.push(`asked ${rig.fetched.length} times`);
+                if (waits.length) wrong.push(`waited to ask again: ${JSON.stringify(waits)}`);
+                if (!done) wrong.push('the check-in never ended');
+            } finally {
+                window.setTimeout = realSetTimeout;
+                resetAfterDrop(app);
+                rig.restore();
+            }
+
+            const rig2 = remoteRig(reply(200, JSON.stringify(PENDING_ANSWER), true));
+            waits.length = 0;
+            window.setTimeout = (fn, ms) => { waits.push(ms); return 0; };
+            const app2 = mkApp();
+            try {
+                app2.access.waitForAccess({ afterRefusal: true });
+                await rig2.settle();
+                app2.access.showRemoteSessionEnded();
+                app2.access.wake();
+                await rig2.settle();
+                const overlay = document.getElementById('panel-access-overlay');
+                if (overlay?.dataset.status !== 'ended') wrong.push(`probe then answer: the screen reads ${overlay?.dataset.status}`);
+                if (rig2.fetched.length !== 1) wrong.push(`probe then answer: asked ${rig2.fetched.length} times`);
+            } finally {
+                window.setTimeout = realSetTimeout;
+                resetAfterDrop(app2);
+                rig2.restore();
+            }
+        });
+        assert(wrong.length === 0, wrong.join(' ;; '));
     },
 
     // A waiting screen the server named no space or code for still reads as
