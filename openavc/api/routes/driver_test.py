@@ -455,8 +455,10 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
                 body.command_name, body.params or {}
             )
         except UndeclaredStateError as e:
-            # A command's `sets:` writes state on send. Same reasoning as the
-            # connect branch: this is a contract fault, not a send failure.
+            # A Python driver's send can write a state key it does not
+            # declare (a YAML command's `sets:` is never applied at runtime).
+            # Same reasoning as the connect branch: a contract fault, not a
+            # send failure.
             note_contract_error(e)
             send_result = None
         except Exception as e:
