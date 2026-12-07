@@ -582,7 +582,7 @@ class KeypadPlugin:
         return refs
 ```
 
-Deleting the macro that key 3 runs then lists "Plugin "Keypad": Key 3", and so does deleting the device it sends to. A place that names the same device more than once is listed once. Make it a `@classmethod` or a `@staticmethod`, and keep it synchronous and quick: it is called on the class, whether or not the plugin is running, each time someone deletes a macro or a device. An entry with no value or no place is skipped, and a method that raises lists nothing for your layout, so the Programmer's Log is where to look when a key is missing from the list. An earlier release never calls it for a device and lists only the macros, so it needs no `min_openavc_version`.
+Deleting the macro that key 3 runs then lists "Plugin "Keypad": Key 3", and so does deleting the device it sends to. A place that names the same device more than once is listed once. Make it a `@classmethod` or a `@staticmethod`, and keep it synchronous and quick: it is called on the class, whether or not the plugin is running, each time someone deletes a macro or a device. An entry with no value or no place is skipped, and a method that raises lists nothing for your layout, so the Programmer's Log is where to look when a key is missing from the list. An earlier release never calls it, so it needs no `min_openavc_version`.
 
 ---
 

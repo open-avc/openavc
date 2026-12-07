@@ -4,10 +4,11 @@ A device is not a leaf. By the time somebody deletes one it is named by device
 groups, by macro steps buried in conditional branches, by triggers that watch
 ``device.<id>.connected``, by the show and do bindings of controls on pages a
 panel is drawing right now, by the grant of a custom control or a custom page
-that lets its own code reach it, and by scripts. Deleting it does not break any of
-them loudly: the macro step raises at run time, the trigger never fires again,
-the bound control draws its floor, and nobody finds out until the room is in
-use.
+that lets its own code reach it, by a plugin's settings (a message bridge's row
+that sends it a command, a control surface's key), and by scripts. Deleting it
+does not break any of them loudly: the macro step raises at run time, the
+trigger never fires again, the bound control draws its floor, the plugin sends
+to nothing, and nobody finds out until the room is in use.
 
 So every door that deletes a device has to be able to say what it is about to
 orphan -- and until this module existed, three different answers to that one
@@ -26,6 +27,14 @@ The Builder keeps its own copy because its dialog runs on UNSAVED project state
 that the server has never seen -- so the two are pinned message for message by
 ``tests/test_device_references_parity.py``, the way ``page_review`` and
 ``reviewPage`` are. Edit one side and the test names the other.
+
+A plugin's settings are the one part the Builder cannot read itself: a plugin
+names what its own layout uses through a Python hook. What every plugin's
+saved settings name is ``plugin_config.project_config_references``; this walk
+reads it, the Builder is served it (``GET /api/devices/plugin-references``),
+and each side picks the settings that name the device (``_setting_names_device``:
+a ``device_ref`` with its id, a ``state_key`` on one of its keys), one finding
+per place, worded as the macro walk words one (``plugin_finding``).
 
 What a door does with the answer
 --------------------------------
@@ -346,8 +355,8 @@ def find_device_references(project: Any, device_id: str) -> list[DeviceReference
 
     Walked in a fixed order -- device groups, then each macro's steps and
     triggers, then each page (its own grant, then its elements), then master
-    elements -- because the Builder walks it in that order and the two are
-    compared finding for finding.
+    elements, then each plugin's settings -- because the Builder walks it in
+    that order and the two are compared finding for finding.
     """
     refs: list[DeviceReference] = []
 
