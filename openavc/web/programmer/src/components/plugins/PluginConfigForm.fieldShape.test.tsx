@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 // A plugin's CONFIG_SCHEMA field, or a group's fields, that is not an
 // object: OpenAVC refuses to start such a plugin and its card says which
@@ -46,5 +46,62 @@ describe("a settings field that is not an object", () => {
 
     expect(screen.getByText("Advanced")).toBeTruthy();
     expect(document.querySelectorAll("input")).toHaveLength(1);
+  });
+});
+
+// A group's values are saved nested under the group's key, where the
+// platform reads them (core/plugin_config.py); a group saved as anything else
+// holds nothing.
+describe("a group saved as something other than an object", () => {
+  it("shows its fields empty, and an edit inside it saves a new group", () => {
+    const onChange = vi.fn();
+    render(
+      <SchemaFormRenderer
+        schema={{
+          connection: {
+            type: "group",
+            label: "Connection",
+            fields: { host: { type: "string", label: "Host" } },
+          },
+        }}
+        values={{ connection: "10.0.0.5" }}
+        onChange={onChange}
+      />,
+    );
+
+    const box = screen.getByRole("textbox") as HTMLInputElement;
+    expect(box.value).toBe("");
+    fireEvent.change(box, { target: { value: "h" } });
+    expect(onChange).toHaveBeenCalledWith("connection", { host: "h" });
+  });
+});
+
+describe("a login in a group inside a group", () => {
+  it("is saved by its whole path", async () => {
+    const onSaveLogin = vi.fn(async () => true as boolean | void);
+    render(
+      <SchemaFormRenderer
+        schema={{
+          connection: {
+            type: "group",
+            label: "Connection",
+            fields: {
+              auth: {
+                type: "group",
+                label: "Sign-in",
+                fields: { password: { type: "string", label: "Password" } },
+              },
+            },
+          },
+        } as Record<string, SchemaField>}
+        values={{}}
+        onChange={vi.fn()}
+        onSaveLogin={onSaveLogin}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Password" }));
+    expect(onSaveLogin).toHaveBeenCalledWith(["connection", "auth", "password"], "pw");
   });
 });

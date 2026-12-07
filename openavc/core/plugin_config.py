@@ -12,7 +12,11 @@ the type check and the required check below, the defaults an enable writes and
 the setup fields (``core/project_loader.py``), where the logins sit
 (``core/plugin_secrets.py``), and the AI's plugin tools
 (``cloud/tools/plugin_tools.py``: the settings ``get_plugin_config`` lists as
-required, and a refused login's name, found by ``field_named``).
+required, and a refused login's name, found by ``field_named``). The
+settings form draws a schema through its copy of the walk
+(``web/programmer/src/components/plugins/pluginSchemaFields.ts``: each level's
+fields, a group's values, the logins), and both run
+``tests/fixtures/plugin_schema_field_cases.json``.
 ``FIELD_TYPES`` is the one list of the types a field may declare, and what a
 saved value of each must be.
 

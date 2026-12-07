@@ -5,8 +5,12 @@
  * (PluginExtensions), so a control surface's settings are editable from the
  * same view its layout is edited in.
  *
- * A login (a field `isSecretSetting` calls a secret, at the top level or in a
- * group) never shows a value: the server sends the "saved on this system"
+ * The schema is read through the platform's walk of it, copied in
+ * `pluginSchemaFields.ts`: the fields of each level, a group's values nested
+ * under the group, and which fields hold a login.
+ *
+ * A login (a field the walk says holds one, at the top level or in a group)
+ * never shows a value: the server sends the "saved on this system"
  * marker in its place, shown as "Saved on this system" with Change. With
  * `onSaveLogin` it is a SavedLoginField that saves on its own button, so the
  * form's own saving-as-you-type never carries part of a password and `values`
@@ -17,8 +21,8 @@ import { VariableKeyPicker } from "../shared/VariableKeyPicker";
 import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { MacroRefPicker, DeviceRefPicker, CommandRefPicker } from "../shared/RefPickers";
 import { SearchableSelect } from "../shared/SearchableSelect";
-import { isSecretSetting } from "../shared/secretSetting";
 import { fieldShown } from "./pluginFieldShown";
+import { groupValues, schemaLevel } from "./pluginSchemaFields";
 import {
   PASSWORD_MANAGER_IGNORE,
   SavedLoginField,
@@ -44,44 +48,6 @@ export function pluginLoginState(
   return typeof value === "string" && value !== "" ? "saved" : "none";
 }
 
-/** `config` with `value` at `path`, groups copied on the way down. */
-export function withConfigValueAt(
-  config: Record<string, unknown>,
-  path: string[],
-  value: unknown,
-): Record<string, unknown> {
-  const [head, ...rest] = path;
-  if (head === undefined) return config;
-  if (rest.length === 0) return { ...config, [head]: value };
-  const inner = config[head];
-  const group = inner && typeof inner === "object" && !Array.isArray(inner)
-    ? (inner as Record<string, unknown>)
-    : {};
-  return { ...config, [head]: withConfigValueAt(group, rest, value) };
-}
-
-/** The value at `path` in `config`, or undefined. */
-export function configValueAt(config: Record<string, unknown>, path: string[]): unknown {
-  let at: unknown = config;
-  for (const key of path) {
-    if (!at || typeof at !== "object" || Array.isArray(at)) return undefined;
-    at = (at as Record<string, unknown>)[key];
-  }
-  return at;
-}
-
-/** The schema's fields that are objects. OpenAVC refuses to start a plugin
- *  whose field (or group's `fields`) is anything else, and its card says
- *  which; the form still draws the rest. */
-function drawableFields(schema: unknown): [string, SchemaField][] {
-  if (!isObject(schema)) return [];
-  return Object.entries(schema).filter((entry): entry is [string, SchemaField] => isObject(entry[1]));
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function SchemaFormRenderer({
   schema,
   values,
@@ -100,10 +66,10 @@ export function SchemaFormRenderer({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-lg)" }}>
-      {drawableFields(schema).map(([key, field]) => {
+      {schemaLevel(schema, path).map(({ key, field, path: fieldPath, isGroup, isLogin }) => {
         if (!fieldShown(field, values)) return null;
 
-        if (field.type === "group") {
+        if (isGroup) {
           return (
             <SchemaFieldGroup
               key={key}
@@ -113,7 +79,7 @@ export function SchemaFormRenderer({
               onChange={onChange}
               needsLogin={needsLogin}
               onSaveLogin={onSaveLogin}
-              path={[...path, key]}
+              path={fieldPath}
             />
           );
         }
@@ -129,7 +95,7 @@ export function SchemaFormRenderer({
           );
         }
 
-        if (isSecretSetting(key, field)) {
+        if (isLogin) {
           return (
             <SchemaLoginField
               key={key}
@@ -137,8 +103,8 @@ export function SchemaFormRenderer({
               fieldKey={key}
               value={values[key]}
               onChange={(v) => onChange(key, v)}
-              state={pluginLoginState(values[key], [...path, key], needsLogin)}
-              onSave={onSaveLogin ? (v) => onSaveLogin([...path, key], v) : undefined}
+              state={pluginLoginState(values[key], fieldPath, needsLogin)}
+              onSave={onSaveLogin ? (v) => onSaveLogin(fieldPath, v) : undefined}
             />
           );
         }
@@ -174,7 +140,7 @@ function SchemaFieldGroup({
   path: string[];
 }) {
   const [collapsed, setCollapsed] = useState(field.collapsed ?? false);
-  const groupValues = (values[fieldKey] as Record<string, unknown>) ?? {};
+  const inGroup = groupValues(values, fieldKey);
 
   return (
     <div
@@ -207,9 +173,9 @@ function SchemaFieldGroup({
         <div style={{ padding: "var(--space-md)" }}>
           <SchemaFormRenderer
             schema={field.fields}
-            values={groupValues}
+            values={inGroup}
             onChange={(k, v) => {
-              onChange(fieldKey, { ...groupValues, [k]: v });
+              onChange(fieldKey, { ...inGroup, [k]: v });
             }}
             needsLogin={needsLogin}
             onSaveLogin={onSaveLogin}

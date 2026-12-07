@@ -8,7 +8,8 @@ import userEvent from "@testing-library/user-event";
 // system" with Change, and a login typed there goes out on its own Save,
 // never through the form's save-as-you-type.
 
-import { SchemaFormRenderer, configValueAt, withConfigValueAt } from "./PluginConfigForm";
+import { SchemaFormRenderer } from "./PluginConfigForm";
+import { configValueAt, withConfigValueAt } from "./pluginSchemaFields";
 import { SAVED_LOGIN } from "../../views/devices/deviceLogins";
 import type { SchemaField } from "../../api/types";
 
