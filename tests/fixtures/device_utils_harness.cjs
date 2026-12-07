@@ -28,7 +28,8 @@ const fn = new Function("exports", "require", "module", "__filename", "__dirname
 fn(moduleObj.exports, require, moduleObj, helpersPath, path.dirname(helpersPath));
 const H = moduleObj.exports;
 
-const find = (project, id) => H.findDeviceReferences(project, id);
+// No plugin settings here: the parity test covers those.
+const find = (project, id) => H.findDeviceReferences(project, id, []);
 const some = (refs, sub) => refs.some((r) => r.includes(sub));
 const results = {};
 const record = (name, pass, detail) => { results[name] = { pass, detail }; };

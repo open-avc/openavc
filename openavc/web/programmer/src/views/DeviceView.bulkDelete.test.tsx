@@ -10,7 +10,9 @@ import userEvent from "@testing-library/user-event";
  * failed answer left it there with Delete off for good.
  */
 
-const mocks = vi.hoisted(() => ({ listDevices: vi.fn() }));
+const mocks = vi.hoisted(() => ({ listDevices: vi.fn(), pluginReferences: vi.fn() }));
+
+vi.mock("../api/pluginReferences", () => ({ pluginReferences: mocks.pluginReferences }));
 
 vi.mock("../api/restClient", () => ({
   listDevices: mocks.listDevices,
@@ -95,5 +97,37 @@ describe("the bulk-delete bar", () => {
     await userEvent.click(screen.getAllByTitle("Select device")[1]);
     expect(await screen.findByText(/Delete is unavailable while the selection includes product hardware/)).toBeTruthy();
     expect(deleteButton().disabled).toBe(true);
+  });
+});
+
+describe("the bulk-delete question", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setDevices([amp, cam]);
+    mocks.listDevices.mockResolvedValue(running("amp", "cam"));
+  });
+
+  async function askToDelete() {
+    render(<DeviceView />);
+    await selectFirstDevice();
+    await waitFor(() => expect(deleteButton().disabled).toBe(false));
+    await userEvent.click(deleteButton());
+  }
+
+  it("counts the plugin settings that name a selected device", async () => {
+    mocks.pluginReferences.mockResolvedValueOnce([
+      { plugin_id: "acme_bridge", plugin_name: "Acme Bridge", type: "device_ref", value: "amp", place: "Inbound, row 1, Device" },
+      { plugin_id: "acme_bridge", plugin_name: "Acme Bridge", type: "device_ref", value: "cam", place: "Inbound, row 2, Device" },
+    ]);
+    await askToDelete();
+    expect(await screen.findByText(/referenced in 1 place\(s\)/)).toBeTruthy();
+    expect(screen.queryByText("Could not check plugin settings.")).toBeNull();
+  });
+
+  it("says when the plugin settings could not be checked", async () => {
+    mocks.pluginReferences.mockResolvedValueOnce(undefined);
+    await askToDelete();
+    expect(await screen.findByText("Could not check plugin settings.")).toBeTruthy();
+    expect(screen.queryByText(/referenced in/)).toBeNull();
   });
 });
