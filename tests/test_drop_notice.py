@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import time
 from pathlib import Path
 from typing import Any
 
@@ -207,10 +206,14 @@ async def _until(check, timeout: float) -> None:
             await asyncio.sleep(0.02)
 
 
-async def test_an_http_driver_whose_device_went_away_drops_within_its_notice():
+async def test_an_http_driver_whose_device_went_away_drops_after_the_polls_its_notice_names():
     """The runtime and the answer agree: a YAML HTTP driver on its real
     transport says its failed polls notice, and when the device stops
-    answering its polls fail and drop it within the time it said."""
+    answering it is dropped by exactly that many failed requests while it
+    was still connected; the notice's deadline is the transport's own.
+
+    Counted, not timed: a stopwatch here measures the runner (a Windows
+    runner stalled this process for five seconds once)."""
     server = await asyncio.start_server(_answer_ok, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     state, events = StateStore(), EventBus()
@@ -221,16 +224,31 @@ async def test_an_http_driver_whose_device_went_away_drops_within_its_notice():
     }
     drv = create_configurable_driver_class(WEB_DRIVER)("acme1", config, state, events)
     await drv.connect()
+    failed: list[BaseException] = []
+    request = drv.transport.request
+
+    async def counted(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return await request(*args, **kwargs)
+        except Exception as exc:
+            # Only the ones that count toward the drop: a request after it
+            # is the reconnect's.
+            if drv.connected:
+                failed.append(exc)
+            raise
+
+    drv.transport.request = counted
     try:
-        await _until(lambda: drv.running_poll_interval() > 0, timeout=5)
+        await _until(lambda: drv.running_poll_interval() > 0, timeout=30)
         notice = drv.drop_notice()
         assert (notice.probe, notice.silence_polls, notice.failed_polls) == (None, 0, 3)
+        assert drv.transport.request_deadline() == 1.0
         assert notice.within == 3.6
         server.close()
         await server.wait_closed()
-        gone = time.monotonic()
-        await _until(lambda: not drv.connected, timeout=notice.within + 2)
-        assert time.monotonic() - gone <= notice.within
+        # A guard against a hang, not a bound on how fast.
+        await _until(lambda: not drv.connected, timeout=60)
+        assert len(failed) == notice.failed_polls
     finally:
         server.close()
         await drv.disconnect()
