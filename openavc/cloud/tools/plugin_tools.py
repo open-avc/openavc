@@ -371,7 +371,15 @@ class PluginToolsMixin:
         if plugin_id not in engine.project.plugins:
             return {"error": f"Plugin '{plugin_id}' not in project"}
 
-        from openavc.core.plugin_config import with_plugin_defaults
+        from openavc.core.plugin_config import (
+            config_problems_added,
+            config_save_applied,
+            missing_required_answer,
+            missing_required_for_plugin,
+            missing_required_warning,
+            validate_config_for_plugin,
+            with_plugin_defaults,
+        )
 
         # What the AI read (get_plugin_config): the saved config with the
         # defaults filled, so a default sent back as it was read is no change.
@@ -401,15 +409,6 @@ class PluginToolsMixin:
         # Wrong types are rejected; required fields that aren't set yet
         # only warn, mirroring the REST path — the config may legitimately
         # be built up across several calls.
-        from openavc.core.plugin_config import (
-            config_problems_added,
-            config_save_applied,
-            missing_required_answer,
-            missing_required_for_plugin,
-            missing_required_warning,
-            validate_config_for_plugin,
-        )
-
         err = validate_config_for_plugin(plugin_id, new_config)
         if err:
             return {"error": f"Plugin '{plugin_id}': {err}"}

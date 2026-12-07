@@ -223,19 +223,36 @@ def with_defaults(schema: Any, config: Any) -> Any:
     if not isinstance(config, dict):
         return config
     filled = dict(config)
-    declared_at_top = {field.path[0] for field in schema_fields(schema) if len(field.path) == 1}
+    flat = _written_flat(schema, config)
     copied: set[tuple[str, ...]] = set()
     for field in schema_fields(schema):
-        value = field.default()
-        key = field.path[-1]
-        if value is NO_DEFAULT or (
-            len(field.path) > 1 and key in config and key not in declared_at_top
-        ):
-            continue
-        holder = _own_holder(filled, field.path[:-1], copied)
-        if holder is not None and key not in holder:
-            holder[key] = value
+        _fill_default(filled, field, flat, copied)
     return filled
+
+
+def _written_flat(schema: Any, config: dict) -> set[str]:
+    """The keys ``config`` holds at the top level outside any field
+    ``schema`` declares there: a grouped field's value written by hand."""
+    declared = {field.path[0] for field in schema_fields(schema) if len(field.path) == 1}
+    return set(config) - declared
+
+
+def _fill_default(filled: dict, field: SchemaField, flat: set[str], copied: set) -> None:
+    """``field``'s default into ``filled``, unless it has none, a value is
+    held at its path, or its key is written flat (``_written_flat``) for a
+    field inside a group."""
+    value = field.default()
+    if value is NO_DEFAULT or _written_flat_for(field, flat):
+        return
+    key = field.path[-1]
+    holder = _own_holder(filled, field.path[:-1], copied)
+    if holder is not None and key not in holder:
+        holder[key] = value
+
+
+def _written_flat_for(field: SchemaField, flat: set[str]) -> bool:
+    """Whether ``field`` sits inside a group and its key is written flat."""
+    return len(field.path) > 1 and field.path[-1] in flat
 
 
 def _own_holder(filled: dict, group: tuple[str, ...], copied: set) -> dict | None:
