@@ -103,24 +103,38 @@ def _validate_variable(var_type: str, default: Any = None) -> str | None:
     return None
 
 
-def _set_monitored(project: Any, variable: Any, monitored: bool) -> None:
+#: The answer's note when taking a variable off the Dashboard kept its monitor.
+_MONITOR_KEPT = (
+    "The Monitor on {key} has limits set, so it was kept: taking it off the "
+    "Dashboard would delete them too. It can be removed on the State tab, "
+    "where the Programmer asks first."
+)
+
+
+def _set_monitored(project: Any, variable: Any, monitored: bool) -> str | None:
     """Add or remove this variable's entry on the project's monitor list.
 
     Tagging is one concept with several doors, so this writes the same list the
     IDE writes -- and untagging removes the entry outright rather than blanking
-    it, because a monitor with nothing left to say is not a monitor.
+    it, because a monitor with nothing left to say is not a monitor. One with
+    limits a person set (``monitors.has_limits``) is kept, as the Programmer
+    asks before deleting them: the answer's note says so, else None.
     """
+    from openavc.core.monitors import has_limits
     from openavc.core.project_loader import MonitorConfig
 
     key = f"var.{variable.id}"
+    current = next((m for m in project.monitors if m.key == key), None)
     if not monitored:
+        if current is not None and has_limits(current.model_dump()):
+            return _MONITOR_KEPT.format(key=key)
         project.monitors = [m for m in project.monitors if m.key != key]
-        return
-    if any(m.key == key for m in project.monitors):
-        return
-    project.monitors.append(
-        MonitorConfig(key=key, label=variable.label or "", type=variable.type)
-    )
+        return None
+    if current is None:
+        project.monitors.append(
+            MonitorConfig(key=key, label=variable.label or "", type=variable.type)
+        )
+    return None
 
 
 def _mentions(value: Any, text: str) -> bool:
@@ -301,6 +315,7 @@ class MacroToolsMixin:
             return {"error": "No project loaded"}
 
         var_id = input.get("id", "")
+        notes: list[str] = []
 
         # The variables reconcile then applies the change (persister keys
         # for a persist flip, seeding for a new default,
@@ -327,7 +342,8 @@ class MacroToolsMixin:
             if "label" in input:
                 existing.label = input["label"]
             if "dashboard" in input:
-                _set_monitored(project, existing, bool(input["dashboard"]))
+                note = _set_monitored(project, existing, bool(input["dashboard"]))
+                notes.extend([note] if note else [])
             if "persist" in input:
                 existing.persist = input["persist"]
 
@@ -335,7 +351,7 @@ class MacroToolsMixin:
         if err:
             return err
 
-        return {"status": "updated", "id": var_id}
+        return {"status": "updated", "id": var_id, **({"note": notes[0]} if notes else {})}
 
     async def _delete_variable(self, input: dict) -> Any:
         engine = self._get_engine()

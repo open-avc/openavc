@@ -462,6 +462,40 @@ async def test_update_variable(handler, mock_agent, mock_engine):
 
 
 @pytest.mark.asyncio
+async def test_update_variable_off_the_dashboard_keeps_a_monitor_with_limits(
+    handler, mock_agent, mock_engine,
+):
+    """Taking a variable off the Dashboard removes a plain monitor, but one
+    with limits a person set is kept (the Programmer asks before deleting
+    them), the rest of the update still applies, and the answer says why."""
+    from openavc.core.project_loader import MonitorConfig
+
+    mock_engine.project.monitors = [
+        MonitorConfig(key="var.room_mode", type="string", normal_max=5),
+        MonitorConfig(key="var.is_occupied", type="boolean"),
+    ]
+    results = []
+    for var_id in ("room_mode", "is_occupied"):
+        mock_agent.send_message.reset_mock()
+        with patch.object(handler, "_get_engine", return_value=mock_engine):
+            with patch("openavc.core.project_loader.save_project"):
+                await handler.handle(_make_tool_call_msg("update_variable", {
+                    "id": var_id, "label": f"New {var_id}", "dashboard": False,
+                }))
+            await _drain()
+        results.append(_get_result_payload(mock_agent))
+
+    kept, removed = results
+    assert kept["success"] is True and kept["result"]["status"] == "updated"
+    assert "kept" in kept["result"]["note"] and "State tab" in kept["result"]["note"]
+    assert removed["success"] is True and "note" not in removed["result"]
+    assert [m.key for m in mock_engine.project.monitors] == ["var.room_mode"]
+    assert mock_engine.project.monitors[0].normal_max == 5
+    labels = {v.id: v.label for v in mock_engine.project.variables}
+    assert (labels["room_mode"], labels["is_occupied"]) == ("New room_mode", "New is_occupied")
+
+
+@pytest.mark.asyncio
 async def test_update_variable_not_found(handler, mock_agent, mock_engine):
     with patch.object(handler, "_get_engine", return_value=mock_engine):
         msg = _make_tool_call_msg("update_variable", {"id": "nonexistent"})
