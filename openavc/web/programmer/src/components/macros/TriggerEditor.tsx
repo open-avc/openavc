@@ -35,6 +35,16 @@ import { quotedValueText } from "../shared/booleanWords";
 import { NumericInput } from "../shared/NumericInput";
 import { operatorPicker } from "./operatorChoices";
 import { ConditionGroupsNote, withoutGroups } from "./ConditionGroupsNote";
+import { stepWord } from "../../api/projectValues";
+
+// A trigger's Overlap words and blank are the project schema's, from the
+// generated table; only the word a person reads for each is written here.
+const OVERLAP = PROJECT_VALUES.TriggerConfig.overlap;
+export const TRIGGER_OVERLAP_LABELS: Record<(typeof OVERLAP.words)[number], string> = {
+  skip: "Skip (recommended)",
+  queue: "Queue",
+  allow: "Allow concurrent",
+};
 
 interface TriggerEditorProps {
   trigger: TriggerConfig;
@@ -96,13 +106,13 @@ export function TriggerEditor({ trigger, onChange }: TriggerEditorProps) {
             <div style={rowStyle}>
               <label style={labelStyle}>Overlap</label>
               <select
-                value={trigger.overlap ?? "skip"}
+                value={stepWord(OVERLAP, trigger.overlap)}
                 onChange={(e) => update({ overlap: e.target.value })}
                 style={inputStyle}
               >
-                <option value="skip">Skip (recommended)</option>
-                <option value="queue">Queue</option>
-                <option value="allow">Allow concurrent</option>
+                {Object.entries(TRIGGER_OVERLAP_LABELS).map(([word, label]) => (
+                  <option key={word} value={word}>{label}</option>
+                ))}
               </select>
             </div>
             <div style={rowStyle}>
