@@ -159,6 +159,25 @@ def test_each_missing_setting_is_named_by_its_label_in_the_order_the_form_shows_
     assert missing_required_fields({}, labelled) == [("b", "Second"), ("a", "a")]
 
 
+def test_a_required_field_the_form_hides_is_not_missing():
+    """The settings form draws a field only where its visible_when holds, and
+    a group's fields only where the group shows. The plugin acts on what the
+    form shows, so the page's "Needs: ..." never names a field nobody can
+    see or fill in."""
+    schema = {
+        "auth": {"type": "boolean", "default": False},
+        "password": {"type": "string", "required": True, "label": "Password",
+                     "visible_when": {"auth": True}},
+        "tls": {"type": "group", "label": "TLS", "visible_when": {"auth": True},
+                "fields": {"cert": {"type": "string", "required": True, "label": "Certificate"}}},
+    }
+    assert missing_required_fields({"auth": False}, schema) == []
+    assert missing_required_fields({}, schema) == []
+    assert missing_required_fields({"auth": True}, schema) == [
+        ("password", "Password"), ("tls.cert", "Certificate"),
+    ]
+
+
 def test_a_required_login_saved_on_another_system_is_set():
     """A login the project marks as saved holds the marker. One this system
     does not have is asked for by the settings form's own login box

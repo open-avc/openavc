@@ -230,15 +230,16 @@ def missing_required_fields(config: dict, schema: dict) -> list[tuple[str, str]]
 
     Unset is absent, or blank as a device's required setting is
     (``core/required_config.is_blank``: None or text of nothing but spaces),
-    or inside a group saved as something other than a dict. A login the
-    project marks as saved holds the marker, so it is set: one this system
-    does not have is asked for by the form's login box (``needs_login``).
-    The plugin can't start until these are set, but their absence must not
-    block saving the fields the user has filled in so far.
+    or inside a group saved as something other than a dict. A field the form
+    hides (``shown_fields``) is not asked for. A login the project marks as
+    saved holds the marker, so it is set: one this system does not have is
+    asked for by the form's login box (``needs_login``). The plugin can't
+    start until these are set, but their absence must not block saving the
+    fields the user has filled in so far.
     """
     return [
-        (field.name, field.label) for field in schema_fields(schema)
-        if field.required and _unset(config, field)
+        (field.name, field.label) for field, holder in shown_fields(schema, config)
+        if field.required and (holder is None or is_blank(holder.get(field.path[-1])))
     ]
 
 
@@ -261,11 +262,6 @@ def missing_required_warning(plugin_id: str, missing: list[tuple[str, str]]) -> 
         f"Config saved, but required field(s) {named} are not set yet. "
         f"Plugin '{plugin_id}' can't run until they are."
     )
-
-
-def _unset(config: dict, field: SchemaField) -> bool:
-    holder = _holder(config, field)
-    return holder is None or is_blank(holder.get(field.path[-1]))
 
 
 #: The field types that name a part of the project: the macro a field runs,
@@ -345,17 +341,29 @@ def config_references(plugin_id: str, config: Any) -> list[ConfigReference]:
     return refs + [ref for ref in map(_hook_reference, answer) if ref is not None]
 
 
+def shown_fields(schema: Any, config: Any) -> Iterator[tuple[SchemaField, dict | None]]:
+    """Each field ``schema`` declares that the settings form shows beside
+    ``config``, in order, with the dict holding its value (``_holder``: None
+    inside a group saved as something other than a dict). A field its
+    ``visible_when`` hides (``field_shown``), and every field of a hidden
+    group, is passed over: the plugin acts on what the form shows."""
+    hidden: set[tuple[str, ...]] = set()
+    for field in schema_fields(schema):
+        holder = _holder(config, field) if isinstance(config, dict) else None
+        if field.path[:-1] in hidden or not field_shown(field.definition, holder):
+            hidden.add(field.path)
+            continue
+        yield field, holder
+
+
 def _typed_references(schema: Any, config: dict) -> list[ConfigReference]:
     """Each field ``schema`` types as naming a part, with a value chosen, the
     form's labels on the way: a field the form hides, and every field of a
-    hidden group, is passed over."""
+    hidden group, is passed over (``shown_fields``)."""
     refs: list[ConfigReference] = []
     places: dict[tuple[str, ...], str] = {}
-    for field in schema_fields(schema):
-        holder = _holder(config, field)
-        if field.path[:-1] not in places and len(field.path) > 1:
-            continue  # inside a group the form hides
-        if holder is None or not field_shown(field.definition, holder):
+    for field, holder in shown_fields(schema, config):
+        if holder is None:
             continue
         place = _place(places.get(field.path[:-1]), field.path[-1], field.definition)
         places[field.path] = place
