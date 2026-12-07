@@ -414,3 +414,75 @@ def test_a_python_driver_has_no_opinion() -> None:
 def test_a_definition_with_no_rules_has_nothing_to_judge() -> None:
     drv = _build(_acme(responses=[]), 1)
     assert drv._parsed_count() is None
+
+
+@pytest.fixture
+async def start_up_server():
+    """TCP server for a start-up that ends on a line no rule reads: ``PWR?``
+    is answered at once, ``INFO?`` a moment later, so its reply lands after
+    the first poll has begun."""
+    state: dict[str, Any] = {"pwr": 0, "info": 0}
+
+    async def handle(reader, writer):
+        buf = b""
+        try:
+            while True:
+                chunk = await reader.read(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\r" in buf:
+                    line, buf = buf.split(b"\r", 1)
+                    if line == b"PWR?":
+                        state["pwr"] += 1
+                        writer.write(b"PWR=ON\r")
+                    elif line == b"INFO?":
+                        state["info"] += 1
+                        await asyncio.sleep(0.1)
+                        writer.write(b"INFO=ACME\r")
+                    await writer.drain()
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except (ConnectionError, OSError):
+                pass
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    yield port, state
+    server.close()
+    await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_a_first_poll_that_start_up_emptied_is_not_judged(
+    start_up_server, caplog,
+) -> None:
+    """Start-up asked every line the poll asks, so the first poll sends
+    nothing; what arrives in its window is start-up's last reply, which the
+    driver leaves unread on purpose. A cycle that sent nothing is not
+    judged, so a healthy device is never reported for it."""
+    caplog.set_level(logging.INFO, logger=_LOGGER)
+    port, state = start_up_server
+    definition = _acme(on_connect=["PWR?\r", "INFO?\r"])
+    cls = create_configurable_driver_class(definition)
+    config = {
+        "host": "127.0.0.1",
+        "port": port,
+        "poll_interval": 0.3,
+        "max_missed_polls": 1,
+    }
+    drv = cls(device_id="acme1", config=config, state=StateStore(), events=EventBus())
+    await drv.connect()
+    try:
+        # Start-up's PWR? plus three polls' worth.
+        assert await _until(lambda: state["pwr"] >= 4)
+        assert state["info"] == 1
+        assert _warnings(caplog) == []
+        assert not drv.get_state("last_error")
+        assert drv.get_state("connected") is True
+    finally:
+        await drv.disconnect()

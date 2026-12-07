@@ -23,7 +23,7 @@ Every cycle is judged three ways:
   through ``_drop_stopped_answering`` (drivers/liveness.py).
 * **Unread replies** (_parsed_count). Something that answers every poll in
   its own language is not silent: ``max_missed_polls`` cycles in a row that
-  brought replies and had none read put a warning in the log and a sentence
+  sent something, brought replies and had none read put a warning in the log and a sentence
   in ``last_error``, and nothing else. The connection stays up, since many
   drivers leave some replies unread by design.
 
@@ -137,7 +137,8 @@ class _PollWatch:
     whether it sent anything, and the connection's receive count when it
     began. ``parse_pending`` is the same poll for the unread-replies check:
     its transport, receive count, parsed count and framed-message count when
-    it began. Each is judged when the next poll is due.
+    it began, kept only when the poll sent something. Each is judged when the
+    next poll is due.
     """
 
     max_missed: int
@@ -468,10 +469,15 @@ class PollLoop:
             # Nothing goes out to answer until the device's state changes,
             # and the device has answered on this connection already.
             await self._announce_held()
+        sent = after.sent > before.sent
         if watch.watching:
-            watch.pending = (before.transport, after.sent > before.sent, before.received)
+            watch.pending = (before.transport, sent, before.received)
         parsed_before, framed_before = read_before
-        if parsed_before is not None:
+        # A poll that sent nothing asked nothing, so what it heard is not its
+        # reply to judge: the first poll after a start-up that asked every
+        # line hears only start-up's last replies, which a driver may leave
+        # unread by design.
+        if parsed_before is not None and sent:
             watch.parse_pending = (before.transport, before.received, parsed_before, framed_before)
 
     def _answered_while_poll_held(self, before: IoCounts, after: IoCounts) -> bool:
