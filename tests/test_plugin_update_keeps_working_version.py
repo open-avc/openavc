@@ -395,3 +395,26 @@ async def test_a_start_that_gives_no_reason_did_not_run(catalog, repo):
         "but did not start either: the Log has the details. The plugin is turned off in the project."
     )
     assert run.turned_off
+
+
+# --- the id ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("plugin_id", ["..", "../outside", "acme/widget", "acme\\widget", "Acme_Widget", ""])
+async def test_an_id_that_is_not_a_plugin_id_is_refused_before_a_path_is_built(
+    repo, plugin_id, monkeypatch,
+):
+    """The id names a folder under the plugin repo, so one that could name
+    anything else (a parent, a separator, a folder beside the repo that
+    exists) is refused by the id rule itself, never by a folder found
+    missing, and no catalog is asked about it."""
+    (repo.parent / "outside").mkdir()
+    asked = []
+    monkeypatch.setattr(plugin_update.plugin_catalogs, "for_update", lambda *a: asked.append(a))
+
+    with pytest.raises(ValueError, match="Invalid plugin ID"):
+        plugin_update.catalog_of_update(plugin_id, URL)
+    with pytest.raises(ValueError, match="Invalid plugin ID"):
+        await plugin_update.update_plugin(plugin_id, URL)
+
+    assert asked == []
