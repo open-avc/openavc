@@ -54,9 +54,12 @@ def wire_forms(value: Any, conversion: dict | None) -> list[Any]:
     A boolean has three: Python's ``True``, the ``true`` most devices send,
     and ``1``. A rule written for the device's lowercase ``(true|false)``
     never reads back ``True``, so a change pushed from the Simulator UI was
-    dropped by the driver. first_read_back takes the first form the rule
-    reads back."""
+    dropped by the driver. A whole number held as a float (a ``number``
+    variable's 5.0) has two: ``5.0``, then the ``5`` a rule reading digits
+    takes. first_read_back takes the first form the rule reads back."""
     wire = value_to_wire(value, conversion)
+    if isinstance(wire, float) and wire.is_integer():
+        return [wire, int(wire)]
     if not isinstance(value, bool):
         return [wire]
     forms = [wire, str(value).lower(), "1" if value else "0"]

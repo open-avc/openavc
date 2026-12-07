@@ -151,6 +151,20 @@ def test_a_scaled_variable_replies_in_the_device_numbers():
     assert sim._format_state_reply("gain", 5) == "G30"
 
 
+def test_a_whole_number_held_as_a_float_goes_out_as_digits():
+    # A number variable holds 5.0; a rule that reads digits takes "5", and a
+    # rule that reads a decimal point still takes "5.0" first.
+    sim = _sim(
+        state_variables={"level": {"type": "number"}, "trim": {"type": "number"}},
+        responses=[{"match": r"LVL(\d+)", "set": {"level": "$1"}},
+                   {"match": r"TRIM(-?\d+(?:\.\d+)?)", "set": {"trim": "$1"}}],
+    )
+    assert sim._format_state_reply("level", 0.0) == "LVL0"
+    assert sim._format_state_reply("level", 411.0) == "LVL411"
+    assert sim._format_state_reply("level", 4.5) is None
+    assert sim._format_state_reply("trim", 5.0) == "TRIM5.0"
+
+
 def test_a_mapped_group_is_reversed_into_one_reply_per_value():
     sim = _sim(
         state_variables={"input": {"type": "enum", "values": ["hdmi", "vga"]}},
