@@ -68,7 +68,8 @@ is restored from the hosting provider's database backups, normally within one bu
 - Staff reach one of your systems only during a support session someone in your account grants
   from the portal, for one named system and support request, for one, four or twenty-four hours.
   It reaches the Programmer, the network diagnostic and the project file, nothing else. You can
-  end it at any time, and every action taken in it is shown in your portal
+  end it at any time. What staff change during it, and each time they open the Programmer, run a
+  diagnostic or read the project, is shown in your portal
   ([Remote access tunnels](it-network-guide.md#remote-access-tunnels)).
 
 ## Backups of the service
