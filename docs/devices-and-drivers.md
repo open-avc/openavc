@@ -294,6 +294,10 @@ If a driver defines device settings, they appear in a **Device Settings** sectio
 - A setting the driver marks as a login, such as an admin PIN, reads masked and is never queued: its edit button waits until the device is online
 - Settings marked as `setup` in the driver are prompted when you first add the device to the project
 
+## Deleting a Device
+
+Deleting a device asks first and lists what still uses it: device groups that list it, macro steps and triggers that use it, panel controls that show or control it, custom controls and pages allowed to reach it, and plugin settings that name it, such as an MQTT Bridge row that sends it a command or a Stream Deck key that does. Each of those does nothing once the device is gone, so point them at another device first, or delete and fix them afterwards. The device is taken out of its groups for you.
+
 ## Bulk Operations
 
 Select multiple devices using the checkboxes in the device list to perform batch operations: enable, disable, or delete several devices at once.
