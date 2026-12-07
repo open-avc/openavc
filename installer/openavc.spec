@@ -9,6 +9,7 @@ Build: pyinstaller installer/openavc.spec
 Output: dist/openavc/
 """
 
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -18,6 +19,19 @@ block_cipher = None
 
 # Project root (one level up from installer/)
 PROJECT_ROOT = Path(SPECPATH).parent
+
+
+def _load_driver_packages():
+    """openavc/drivers/driver_packages.py, loaded by its path: importing it
+    through the package would run the server's own imports at build time."""
+    path = PROJECT_ROOT / 'openavc' / 'drivers' / 'driver_packages.py'
+    found = importlib.util.spec_from_file_location('_openavc_driver_packages', path)
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+driver_packages = _load_driver_packages()
 
 # Collect data files: (source, dest_in_bundle)
 datas = [
@@ -332,16 +346,10 @@ hiddenimports = [
 ]
 
 # Excludes: things we don't need in the bundle
-excludes = [
-    'tkinter',
-    'unittest',
-    'test',
-    'distutils',
-    'setuptools',
+excludes = sorted(driver_packages.FROZEN_BUILD_EXCLUDES) + [
     # Runtime CFFI uses prebuilt libraries through dlopen. Its optional C
     # compiler support would import setuptools' distutils, excluded above.
     'cffi._shimmed_dist_utils',
-    'pip',
     'numpy',
     'scipy',
     'matplotlib',
@@ -349,8 +357,27 @@ excludes = [
     'PIL',  # Pillow not needed at runtime
 ]
 
-# XKNX's data-type registry imports its implementations dynamically.
-hiddenimports += collect_submodules('xknx')
+# Every package a driver may import ships whole (openavc/drivers/driver_packages.py).
+# The analysis bundles only what the platform's own code imports, so a catalog
+# driver that imports a part the platform never touches would install on
+# Linux and fail to load here. XKNX's data-type registry, which imports its
+# implementations dynamically, is one of them. The walk imports each package
+# to find its modules, openavc included, so the project goes on its path.
+sys.path.insert(0, str(PROJECT_ROOT))
+promised_modules = sorted({
+    name
+    for package in sorted(driver_packages.DRIVER_PACKAGES)
+    for name in collect_submodules(package, filter=driver_packages.promised_module)
+})
+# A package the walk could not import yields nothing, and the check after the
+# analysis would pass it unseen.
+_not_found = sorted(driver_packages.DRIVER_PACKAGES - set(promised_modules))
+if _not_found:
+    raise SystemExit(
+        'The build could not find packages drivers may import '
+        '(openavc/drivers/driver_packages.py): ' + ', '.join(_not_found)
+    )
+hiddenimports += promised_modules
 
 a = Analysis(
     [str(PROJECT_ROOT / 'openavc' / 'main.py')],
@@ -367,6 +394,27 @@ a = Analysis(
     cipher=block_cipher,
     noarchive=False,
 )
+
+
+def _bundled_modules(analysis):
+    """Every module name in the bundle: its Python modules and packages, and
+    its compiled ones, named by their path (``pkg/_ext.abi3.so``): extension
+    modules, and the libraries a package loads itself (Cryptodome's)."""
+    names = {entry[0] for entry in analysis.pure}
+    for name, _path, _typecode in analysis.binaries:
+        folder, _, file_name = name.replace('\\', '/').rpartition('/')
+        names.add('.'.join([*filter(None, folder.split('/')), file_name.split('.')[0]]))
+    return names
+
+
+# A promised module the analysis could not bundle fails the build here, not on
+# an integrator's machine when a driver imports it.
+_left_out = sorted(set(promised_modules) - _bundled_modules(a))
+if _left_out:
+    raise SystemExit(
+        'The frozen build leaves out modules drivers may import '
+        '(openavc/drivers/driver_packages.py): ' + ', '.join(_left_out)
+    )
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
