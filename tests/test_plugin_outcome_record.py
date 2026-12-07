@@ -408,3 +408,27 @@ async def test_the_programmers_list_says_whether_the_project_turns_each_plugin_o
     assert detail["enabled"] is True
     assert detail["status"] == "load_failed"
 
+
+async def test_the_assistants_list_says_whether_the_project_turns_each_plugin_on(repo, loader):
+    """The assistant's description of list_plugins says it shows whether
+    each plugin is enabled, as the Programmer's list does."""
+    from unittest.mock import AsyncMock
+
+    from openavc.cloud.ai_tool_handler import AIToolHandler
+    from openavc.core.project_loader import PluginConfig
+
+    _write(repo / PLUGIN_ID, _source())
+    _write(repo / "acme_other", _source("acme_other"))
+    loader.scan_plugins(repo)
+    engine = MagicMock()
+    engine.plugin_loader = loader
+    engine.project.plugins = {PLUGIN_ID: PluginConfig(enabled=True, config={})}
+    agent = MagicMock()
+    agent.send_message = AsyncMock()
+    tools = AIToolHandler(agent, MagicMock(), MagicMock())
+    tools._get_engine = lambda: engine
+
+    listed = {p["plugin_id"]: p for p in await tools._list_plugins({})}
+
+    assert listed[PLUGIN_ID]["enabled"] is True
+    assert listed["acme_other"]["enabled"] is False

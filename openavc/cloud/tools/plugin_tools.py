@@ -152,7 +152,9 @@ class PluginToolsMixin:
         engine = self._get_engine()
         if not engine:
             return {"error": "Engine not available"}
-        return engine.plugin_loader.list_plugins(for_cloud=True)
+        from openavc.core.plugin_enable import with_switch
+
+        return [with_switch(engine.project, p) for p in engine.plugin_loader.list_plugins(for_cloud=True)]
 
     async def _browse_community_plugins(self, input: dict) -> Any:
         """Every plugin catalog's plugins, each naming its catalog and the
