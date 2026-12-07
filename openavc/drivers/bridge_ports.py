@@ -11,7 +11,9 @@ The rules worth knowing before changing anything here:
   pass-through endpoint (``engine.resolved_device_config``) and calls
   ``prepare_bridge_port()`` on the live bridge before that device connects,
   and again whenever the bridge itself reconnects, so a bridge's override
-  must be idempotent. A raise there never blocks the downstream connect.
+  must be idempotent. A raise there never blocks the downstream connect,
+  except a ``ConnectionFaultError`` coded ``invalid_config``: the bridge
+  refusing a setting's value keeps the device offline with that sentence.
 * A bridge that emits commands for downstream devices (IR) owns its command
   socket. The platform hands ``bridge_emit()`` a vendor-neutral payload and
   the bridge turns it into its own wire format. A bridge-routed device
@@ -68,7 +70,14 @@ class BridgePorts:
         no per-port setup, or a port kind that routes commands at send time
         (IR / relay), does nothing. Raising does NOT block the downstream
         connect (the platform logs and proceeds), so a transient bridge-side
-        failure can't strand the downstream device offline.
+        failure can't strand the downstream device offline. The one raise
+        that does is the bridge refusing a setting's value: raise
+        ``ConnectionFaultError(sentence, code="invalid_config")`` naming the
+        setting and what the port takes, and the device is not dialled at
+        the bridge's old settings but reads offline with that sentence until
+        its settings change or someone reconnects it. Raise it only for a
+        value the hardware cannot take, never for a failed read or a lost
+        connection to the bridge, which may pass.
 
         **Make it idempotent.** It runs before a downstream connects, and again
         for every bound port whenever the bridge itself reconnects — otherwise

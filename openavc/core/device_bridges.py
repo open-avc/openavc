@@ -14,10 +14,14 @@ connect door refuses that device, and the bridge has nothing to do for it.
 The rule worth knowing before changing it: only the second kind MIRRORS the
 bridge (its connected state, a lifecycle event on a real edge only, and the
 ``bridge_offline`` reason). Both kinds have their port prepared by the bridge
-(a serial port's line settings), when they are added and again each time the
-bridge comes back, because a bridge that was down when its device was added
-still holds whatever settings it had. Preparing a port is best-effort and never
-raises: a failure on the bridge's side must not strand the device downstream.
+(a serial port's line settings) before every dial, and again each time the
+bridge comes back, because a bridge that was down when its device was dialled
+still holds whatever settings it had. Preparing a port is best-effort: a
+failure on the bridge's side must not strand the device downstream. The one
+exception is the bridge refusing a setting's value (``prepare_bridge_port``
+raising a ``ConnectionFaultError`` coded ``invalid_config``): the device is then
+not dialled at the bridge's old settings, and reads offline with the bridge's
+sentence until its settings change or someone presses Reconnect.
 
 Mixed into DeviceManager (core/device_manager.py).
 """
@@ -28,6 +32,7 @@ from collections.abc import Callable
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.bridge_binding import bridge_binding
+from openavc.core.connection_fault import INVALID_CONFIG, ConnectionFaultError
 from openavc.drivers.serial_line import with_line_settings_read
 from openavc.utils.logger import get_logger
 
@@ -45,7 +50,8 @@ class DeviceBridgesMixin:
     Holds no state of its own. From its host (DeviceManager) it reads
     ``events``, ``_devices`` and ``_device_configs``, and asks
     ``_set_bridge_offline_reason`` and ``_clear_offline_reason``
-    (core/device_away.py).
+    (core/device_away.py) and ``reconnect_device``
+    (core/device_manual_reconnect.py).
     """
 
     events: EventBus
@@ -61,8 +67,8 @@ class DeviceBridgesMixin:
     async def _prepare_bridge_for(
         self, device_id: str, config: dict[str, Any]
     ) -> None:
-        """Best-effort: ask the live bridge driver to prepare a port before a
-        bridge-bound downstream device connects.
+        """Ask the live bridge driver to prepare a port before a bridge-bound
+        downstream device is dialled (``_connect_driver``, every door).
 
         The bridge driver instance owns the bridge's command socket; preparing
         the port (for serial, pushing baud/parity via the bridge protocol) makes
@@ -72,8 +78,11 @@ class DeviceBridgesMixin:
         its own table says only what its hardware takes. A
         missing / not-yet-live bridge is logged and skipped — bridges are
         ordered ahead of their dependents on load, and serial config persists on
-        the hardware, so a transient miss self-heals on the next add/edit. Never
-        raises: a bridge-side failure must not strand the downstream offline.
+        the hardware, so a transient miss self-heals on the next add/edit. A
+        bridge that is offline is not asked: it is asked again when it comes
+        back (``_reprepare_bridge_ports``). Raises only the bridge's refusal of
+        a setting's value (:func:`_refused_setting`); any other bridge-side
+        failure is logged and the device is dialled anyway.
         """
         binding = bridge_binding(config)
         if not binding.through:
@@ -86,9 +95,21 @@ class DeviceBridgesMixin:
                 "instance yet — skipping port prep", device_id, bridge_id,
             )
             return
+        if not getattr(bridge, "_connected", False):
+            log.debug(
+                "Bridge '%s' is offline — port '%s' for device '%s' is prepared "
+                "when it comes back", bridge_id, bridge_port, device_id,
+            )
+            return
         try:
             await bridge.prepare_bridge_port(bridge_port, with_line_settings_read(config))
-        except Exception:
+        except Exception as e:
+            if _refused_setting(e):
+                log.warning(
+                    "Bridge '%s' refused a line setting for device '%s' on port "
+                    "'%s': %s", bridge_id, device_id, bridge_port, e,
+                )
+                raise
             log.warning(
                 "Bridge '%s' failed to prepare port '%s' for device '%s' — "
                 "connecting anyway", bridge_id, bridge_port, device_id,
@@ -150,7 +171,10 @@ class DeviceBridgesMixin:
 
         A no-op unless ``bridge_id`` really is a live bridge with dependents,
         which is what makes it safe on the connect path every device takes.
-        Each call is best-effort and never raises, exactly as at add time.
+        Never raises. A refused setting on a device that is connected takes
+        it offline through Reconnect, which asks the bridge again before it
+        dials and settles the refusal as the device's fault; one that is not
+        connected is refused at its next dial.
         """
         bridge = self._devices.get(bridge_id)
         if bridge is None or not getattr(bridge, "is_bridge", False):
@@ -159,7 +183,11 @@ class DeviceBridgesMixin:
             driver = self._devices.get(dev_id)
             if driver is None:
                 continue
-            await self._prepare_bridge_for(dev_id, driver.config or {})
+            try:
+                await self._prepare_bridge_for(dev_id, driver.config or {})
+            except Exception:
+                if driver.get_state("connected"):
+                    await self.reconnect_device(dev_id)
 
     def _live_devices_where(
         self, wanted: Callable[[dict[str, Any]], Any]
@@ -247,6 +275,14 @@ class DeviceBridgesMixin:
         if changed:
             edge = "connected" if online else "disconnected"
             await self.events.emit(f"device.{edge}.{dev_id}")
+
+
+def _refused_setting(exc: BaseException) -> bool:
+    """Whether a bridge's ``prepare_bridge_port`` refused a setting's value:
+    a ``ConnectionFaultError`` coded ``invalid_config``, and nothing else. A
+    refusal typed any other way (a failed read of the bridge, a connection
+    error) may be passing, and must not keep a device offline for good."""
+    return isinstance(exc, ConnectionFaultError) and exc.fault_code == INVALID_CONFIG
 
 
 def _carried_by(config: dict[str, Any], bridge_id: str) -> bool:

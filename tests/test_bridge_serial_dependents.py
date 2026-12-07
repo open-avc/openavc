@@ -346,3 +346,91 @@ def test_a_healed_bridge_prepares_its_ports_before_it_announces_its_dependents()
     asyncio.run(dm._on_device_connected("device.connected.b1", {}))
 
     assert order == ["prepare serial:1", "prepare ir:1", "tv1 online"]
+
+
+# --- a line setting the bridge refuses is the device's fault ---
+
+_REFUSAL = "The bridge's serial port takes 1 or 2 stop bits, not 1.5."
+
+
+def _refusing(bridge: _AcmeBridge) -> list[str]:
+    asked: list[str] = []
+
+    async def prepare(port_id: str, params: dict) -> None:
+        asked.append(port_id)
+        raise ConnectionFaultError(_REFUSAL, code="invalid_config")
+
+    bridge.prepare_bridge_port = prepare
+    return asked
+
+
+def _dial_counter(widget: _AcmeWidget) -> list[str]:
+    dialled: list[str] = []
+
+    async def connect() -> None:
+        dialled.append("dial")
+        widget._connected = True
+        widget.set_state("connected", True)
+
+    widget.connect = connect
+    return dialled
+
+
+def test_a_line_setting_the_bridge_refuses_keeps_the_device_offline_and_says_why():
+    dm, bridge, widget = _rig(bridge_online=True)
+    asked = _refusing(bridge)
+    dialled = _dial_counter(widget)
+
+    asyncio.run(dm._bring_up_device("w1"))
+
+    assert asked == ["serial:1"]
+    assert dialled == [], "a device the bridge cannot carry is never dialled at the wrong settings"
+    assert dm.state.get("device.w1.offline_reason") == "invalid_config"
+    assert _REFUSAL in str(dm.state.get("device.w1.offline_detail"))
+
+
+def test_reconnect_asks_the_bridge_again_and_does_not_dial_around_a_refusal():
+    dm, bridge, widget = _rig(bridge_online=True)
+    asked = _refusing(bridge)
+    dialled = _dial_counter(widget)
+
+    asyncio.run(dm.reconnect_device("w1"))
+
+    assert asked == ["serial:1"]
+    assert dialled == []
+    assert dm.state.get("device.w1.offline_reason") == "invalid_config"
+
+
+def test_a_bridge_that_comes_back_refusing_takes_its_connected_device_offline():
+    dm, bridge, widget = _rig(bridge_online=True)
+    widget._connected = True
+    widget.set_state("connected", True)
+    asked = _refusing(bridge)
+    _dial_counter(widget)
+
+    asyncio.run(dm._on_device_connected("device.connected.b1", {}))
+
+    assert asked and set(asked) == {"serial:1"}
+    assert widget.get_state("connected") is False
+    assert dm.state.get("device.w1.offline_reason") == "invalid_config"
+
+
+def test_any_other_bridge_failure_still_connects_the_device():
+    dm, bridge, widget = _rig(bridge_online=True)
+    bridge.prepare_raises = True
+    dialled = _dial_counter(widget)
+
+    asyncio.run(dm._bring_up_device("w1"))
+
+    assert dialled == ["dial"]
+    assert dm.state.get("device.w1.offline_reason") is None
+
+
+def test_an_accepted_setting_connects_the_device():
+    dm, bridge, widget = _rig(bridge_online=True)
+    dialled = _dial_counter(widget)
+
+    asyncio.run(dm.reconnect_device("w1"))
+
+    assert bridge.prepared == [("serial:1", 9600)]
+    assert dialled == ["dial"]

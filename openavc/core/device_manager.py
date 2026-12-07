@@ -36,6 +36,7 @@ core/device_errors.py, whose names this module re-exports.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from typing import Any, TYPE_CHECKING
 
@@ -269,7 +270,9 @@ class DeviceManager(
             # which is the whole harm. remove_device dropped the detected page
             # on the way through.
             self._hold_carried_pause(device_id, carry_pause)
-            await self._prepare_bridge_for(device_id, config)
+            # A refused setting is said when Resume dials it.
+            with contextlib.suppress(ConnectionFaultError):
+                await self._prepare_bridge_for(device_id, config)
             self._schedule_web_ui_probe(device_id)
             return
 
@@ -327,7 +330,6 @@ class DeviceManager(
         device now."""
         try:
             self._require_control_target(device_id)
-            await self._prepare_bridge_for(device_id, driver.config or {})
             await self._connect_driver(device_id, driver)
         except ConnectEndedError:
             return None
@@ -752,9 +754,13 @@ class DeviceManager(
 
     async def _connect_driver(self, device_id: str, driver: Any) -> None:
         """Dial a device: the one door bring-up, the reconnect loop,
-        Reconnect, Resume and a setup action's reconnect all go through."""
+        Reconnect, Resume and a setup action's reconnect all go through. A
+        device on a bridge's serial port has the port prepared first, and a
+        line setting the bridge refuses ends the attempt before anything is
+        dialled (core/device_bridges.py)."""
         self._require_control_target(device_id)
         self._refuse_unresolved_bridge(device_id)
+        await self._prepare_bridge_for(device_id, driver.config or {})
         self._follow_usb_adapter(device_id, driver)
         await driver.connect()
 
