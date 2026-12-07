@@ -19,7 +19,7 @@ import type {
   ChildEntitiesListResponse,
 } from "../../../api/types";
 import { CHILD_RESERVED_PROPS } from "../../../api/types";
-import { childSchemaFor, childVarDefForSuffix } from "../../../api/childStateVars";
+import { childDisplayName, childSchemaFor, childVarDefForSuffix } from "../../../api/childStateVars";
 import { useConnectionStore } from "../../../store/connectionStore";
 import * as api from "../../../api/restClient";
 import { hasReading } from "../../../api/stateClient";
@@ -33,6 +33,7 @@ import {
 import { valueText } from "../../shared/booleanWords";
 import { driverLabel } from "../../shared/driverLabel";
 import { presenceIn, presenceNote } from "../../shared/devicePresence";
+import { useLiveChildNames } from "../../shared/useLiveChildNames";
 
 /** Shape of one entry in DRIVER_INFO.state_variables (per-device, from
  *  getDevice — instance-building drivers only populate it there). Child
@@ -216,6 +217,8 @@ export function DeviceValuePicker({
       stale = true;
     };
   }, [selectedDevice]);
+  // Each child named as the Devices view and a command's picker name it.
+  const childNames = useLiveChildNames(childData, selectedDevice);
 
   const schema = useMemo(() => {
     const info = deviceInfo?.driver_info as
@@ -271,7 +274,8 @@ export function DeviceValuePicker({
         for (const kid of kids) {
           const defs = childSchemaFor(childData, ctype, kid);
           const kidFlagged = Object.values(defs).some((d) => d?.control === true);
-          const childLabel = kid.label || `${tdef.label || ctype} ${kid.local_id}`;
+          const childLabel = childNames.get(`${ctype}.${kid.local_id_padded}`)
+            ?? childDisplayName(ctype, tdef, kid);
           const preferred: PropEntry[] = [];
           const plain: PropEntry[] = [];
           const demotedRows: PropEntry[] = [];
@@ -318,7 +322,7 @@ export function DeviceValuePicker({
       });
     }
     return { entries: result, childGroups: groups };
-  }, [schema, deviceInfo, childData, element.type]);
+  }, [schema, deviceInfo, childData, childNames, element.type]);
 
   const selectedEntry = selectedDevice === boundDeviceId
     ? entries.find((e) => e.suffix === boundSuffix)
