@@ -359,15 +359,7 @@ class SSDPScanner:
             self._send_ifaces = get_interface_ips() or [ANY_INTERFACE]
 
         try:
-            # Send M-SEARCH for each search target
-            await self._send_searches()
-
-            # Listen for responses
-            await self._listen(timeout)
-
-            # Optionally fetch UPnP device description XML
-            if fetch_descriptions:
-                await self._fetch_descriptions()
+            await self._search_and_listen(timeout, fetch_descriptions)
         except asyncio.CancelledError:
             # As the mDNS scan's: the cancel goes on once the socket is
             # closed, and what was heard stays on ``results``.
@@ -381,6 +373,14 @@ class SSDPScanner:
 
         log.info("SSDP scan found %d devices", len(self._results))
         return dict(self._results)
+
+    async def _search_and_listen(self, timeout: float, fetch_descriptions: bool) -> None:
+        """Send M-SEARCH for each search target, listen for the responses,
+        then optionally fetch each device's UPnP description XML."""
+        await self._send_searches()
+        await self._listen(timeout)
+        if fetch_descriptions:
+            await self._fetch_descriptions()
 
     async def stop(self) -> None:
         """Stop the SSDP scanner."""
