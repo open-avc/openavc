@@ -65,7 +65,7 @@ export function BrowsePlugins() {
   const loadFailures = new Map(
     installedPlugins
       .filter((p) => p.status === "load_failed")
-      .map((p) => [p.id, p.error ?? "Plugin failed to load"]),
+      .map((p) => [p.id, p.error ?? "Its code did not load."]),
   );
 
   const filtered = catalogPlugins.filter((p) => {
@@ -470,11 +470,11 @@ function PluginCard({
         </div>
       )}
 
-      {/* Persistent load-failed diagnostic (A60). Survives across refreshes
-          because it's read from the .install-error sidecar on the server. */}
+      {/* Why its code did not load. It survives a refresh: the server reads
+          it from the plugin's outcome record. */}
       {!error && loadFailed && loadError && (
         <div style={{ fontSize: 11, color: "var(--color-error)", padding: "var(--space-xs)", background: "rgba(244, 67, 54, 0.1)", borderRadius: 4 }}>
-          <div style={{ fontWeight: 600, marginBottom: 2 }}>Plugin failed to load</div>
+          <div style={{ fontWeight: 600, marginBottom: 2 }}>Did not load</div>
           <div style={{ wordBreak: "break-word" }}>{loadError}</div>
         </div>
       )}
@@ -532,7 +532,7 @@ function PluginCard({
               </span>
             ) : loadFailed ? (
               <span
-                title={loadError ?? "Plugin failed to load"}
+                title={loadError ?? "Did not load"}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -542,7 +542,7 @@ function PluginCard({
                 }}
               >
                 <AlertTriangle size={14} />
-                Load failed
+                Did not load
               </span>
             ) : (
               <span

@@ -22,7 +22,7 @@ from typing import Any, Sequence
 from openavc import config
 from openavc.core import asset_tree, project_unit, theme_tree
 from openavc.core.custom_ui import extract_from_zip, zip_entries
-from openavc.core import import_left_out, login_bundle, project_drivers, project_identity, project_update
+from openavc.core import import_left_out, login_bundle, plugin_outcome, project_drivers, project_identity, project_update
 from openavc.core.device_logins import (
     FoundView,
     StoreView,
@@ -1255,6 +1255,7 @@ def _import_avc(content: bytes, override_id: str | None) -> dict[str, Any]:
         warnings.append(
             f"Plugin '{name}' is not installed. Install it from the community repository."
         )
+    warnings += _not_loaded_plugin_warnings(data)
 
     log.info(f"Imported project '{pid}' from .avc file")
     return {
@@ -1366,7 +1367,7 @@ def _install_bundled_plugins(zf: zipfile.ZipFile) -> tuple[list[str], dict[str, 
     go and install it again.
     """
 
-    from openavc.core.plugin_installer import _register_installed_plugin
+    from openavc.core.plugin_installer import load_installed
 
     plugin_repo = _PLUGIN_REPO_DIR
     plugin_repo.mkdir(exist_ok=True)
@@ -1415,19 +1416,31 @@ def _install_bundled_plugins(zf: zipfile.ZipFile) -> tuple[list[str], dict[str, 
         log.info(f"Installed bundled plugin: {plugin_id}")
 
         # Register it now, so the project that arrived with it can run it
-        # without a restart. Executing plugin code here is the same trust the
-        # bundled-driver path already takes: whoever imported this file chose
-        # to run it.
+        # without a restart, its load recorded as every way a plugin arrives
+        # records it (core/plugin_outcome.py). Executing plugin code here is
+        # the same trust the bundled-driver path already takes: whoever
+        # imported this file chose to run it.
         try:
-            error = _register_installed_plugin(plugin_id, dest_dir)
+            error = load_installed(plugin_id, dest_dir)
         except Exception as e:  # Catch-all: plugin import runs arbitrary Python
             error = f"{type(e).__name__}: {e}"
+            log.warning("Bundled plugin '%s' installed but did not load: %s", plugin_id, error)
+            plugin_outcome.note_load(dest_dir, error)
         if error:
             unloadable[plugin_id] = error
-            log.warning("Bundled plugin '%s' installed but did not load: %s",
-                        plugin_id, error)
 
     return installed, unloadable
+
+
+def _not_loaded_plugin_warnings(data: dict, brought: Sequence[str] = ()) -> list[str]:
+    """What an import says of each plugin the project uses that was installed
+    here already but whose code did not load (core/plugin_outcome.py); one
+    the import ``brought`` has its own sentence."""
+    used = [p for p in data.get("plugins", {}) if p not in brought]
+    return [
+        f"Plugin '{plugin_id}' is installed on this system but did not load. Check the Plugins page."
+        for plugin_id in plugin_outcome.not_loaded_among(used, _PLUGIN_REPO_DIR)
+    ]
 
 
 def _check_missing_plugins(
@@ -1442,15 +1455,15 @@ def _check_missing_plugins(
     ``installed`` names the plugins this import just unpacked from the bundle.
     They are on disk whether or not their code loaded, so they are not missing
     and must not be reported as such -- the registry alone cannot tell the two
-    apart.
+    apart. Nor is one whose folder was here already: one that did not load is
+    named by ``_not_loaded_plugin_warnings``.
     """
     from openavc.core.plugin_loader import get_plugin_registry
 
-    registry = get_plugin_registry()
-    just_installed = set(installed or ())
+    here = set(get_plugin_registry()) | set(installed or ())
     missing: list[dict[str, Any]] = []
     for plugin_id in data.get("plugins", {}):
-        if plugin_id in registry or plugin_id in just_installed:
+        if plugin_id in here or plugin_outcome.installed(plugin_id, _PLUGIN_REPO_DIR):
             continue
         dep_name = ""
         for dep in data.get("plugin_dependencies", []):
@@ -1556,6 +1569,7 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
     # A plugin that arrived in the bundle but would not load is a different
     # sentence: it is on disk, so telling the user to install it is wrong.
     warnings += [_unloadable_plugin_warning(p) for p in installed_plugins if p in unloadable_plugins]
+    warnings += _not_loaded_plugin_warnings(data, installed_plugins)
 
     if sealed_problem:
         warnings.append(sealed_problem)

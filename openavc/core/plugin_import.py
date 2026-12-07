@@ -7,12 +7,14 @@ package, so two plugins that both ship a ``helper.py`` never replace each
 other's, and no plugin folder goes on ``sys.path``. An import that fails takes
 back every module it added, so a broken file cannot leave half a plugin behind
 for the next one. The startup scan (``PluginLoader.scan_plugins``) and an
-install (``plugin_installer._register_installed_plugin``) both import through
-here, trying the files ``plugin_source.candidate_files`` names, in its order:
-THE rule for which file is a plugin's, kept beside the source reader so a check
-that never imports the plugin reads the same file
+install (``plugin_installer._register_installed_plugin``) both load a folder
+through ``load_plugin_class``, trying the files ``plugin_source.candidate_files``
+names, in its order: THE rule for which file is a plugin's, kept beside the
+source reader so a check that never imports the plugin reads the same file
 (``plugin_source.read_folder``, asked by the installer before it installs
-anything for the plugin).
+anything for the plugin). Why a folder gave no class is said once, there, so
+the plugin's outcome record (core/plugin_outcome.py) reads the same whichever
+of them loaded it.
 
 ``.deps`` is the folder plugin dependencies are installed into. It goes on the
 END of ``sys.path``, so a package a plugin brought can never shadow the
@@ -27,6 +29,7 @@ import importlib.machinery
 import importlib.util
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
@@ -124,32 +127,54 @@ def plugin_folders(plugin_repo_dir: Path) -> list[Path]:
     ]
 
 
+@dataclass(frozen=True)
+class FolderLoad:
+    """A plugin folder loaded: its class, or, when it gave none, why."""
+
+    plugin_class: type | None = None
+    problem: str | None = None
+
+
 def find_plugin_class(plugin_dir: Path) -> type | None:
+    """The first plugin class a plugin folder's candidate files hold, or
+    None (``load_plugin_class``, any id)."""
+    return load_plugin_class(plugin_dir).plugin_class
+
+
+def load_plugin_class(plugin_dir: Path, plugin_id: str | None = None) -> FolderLoad:
     """Import a plugin folder's candidate files (``candidate_files``) in
-    turn; the first plugin class found.
+    turn: the first plugin class found, any class declaring a plugin or,
+    given ``plugin_id``, one declaring that id. Otherwise why none was: the
+    last file that raised, as ``<file>: <error type>: <its text>``, or the
+    platform's sentence when none raised.
 
     A file that holds no plugin class has its modules purged before the next
     one runs; a file that raises is logged and the next one tried.
     """
-    for filepath in candidate_files(plugin_dir):
-        plugin_class = _load_plugin_class(filepath, plugin_dir)
-        if plugin_class:
-            return plugin_class
-    return None
-
-
-def _load_plugin_class(filepath: Path, plugin_dir: Path) -> type | None:
-    try:
-        module = exec_plugin_in_package(filepath, plugin_dir)
+    candidates = candidate_files(plugin_dir)
+    if not candidates:
+        return FolderLoad(problem="Its folder holds no plugin file (a .py file).")
+    last_error: str | None = None
+    for filepath in candidates:
+        try:
+            module = exec_plugin_in_package(filepath, plugin_dir)
+        except Exception as e:  # Catch-all: exec_module runs arbitrary plugin code
+            last_error = f"{filepath.name}: {type(e).__name__}: {e}"
+            log.exception(f"Error loading plugin file {filepath}")
+            continue
         if module is None:
-            return None
-        plugin_class = plugin_class_in(module)
+            continue
+        plugin_class = plugin_class_in(module, plugin_id)
         if plugin_class is not None:
-            return plugin_class
+            return FolderLoad(plugin_class)
         purge_plugin_modules(f"plugin_{plugin_dir.name}")
-    except Exception:  # Catch-all: exec_module runs arbitrary plugin code
-        log.exception(f"Error loading plugin file {filepath}")
-    return None
+    return FolderLoad(problem=last_error or _no_class(plugin_id))
+
+
+def _no_class(plugin_id: str | None) -> str:
+    if plugin_id is None:
+        return "None of its files declares a plugin (a class with PLUGIN_INFO)."
+    return f"None of its files declares the plugin '{plugin_id}' (a class whose PLUGIN_INFO id is '{plugin_id}')."
 
 
 def add_deps_to_import_path(deps_dir: Path) -> None:

@@ -35,7 +35,7 @@ from openavc.core.plugin_config import (
     validate_config_for_plugin,
     with_plugin_defaults,
 )
-from openavc.core import plugin_enable
+from openavc.core import plugin_enable, plugin_outcome
 from openavc.core.plugin_catalogs import NotItsCatalogError
 from openavc.core.plugin_stop import REMOVED
 from openavc.core.system_plugins import PartOfSystemError
@@ -87,9 +87,10 @@ def _get_engine():
 
 @router.get("/plugins")
 async def list_plugins() -> dict[str, Any]:
-    """List all plugins (installed, missing, incompatible) with status."""
+    """List all plugins (installed, missing, incompatible, or installed with
+    code that did not load) with status, and whether the project turns each on."""
     engine = _get_engine()
-    return {"plugins": engine.plugin_loader.list_plugins()}
+    return {"plugins": [plugin_enable.with_switch(engine.project, p) for p in engine.plugin_loader.list_plugins()]}
 
 
 # ──── Browse / Install / Uninstall ────
@@ -218,7 +219,7 @@ async def get_plugin(plugin_id: str) -> dict[str, Any]:
     info = engine.plugin_loader.get_plugin_info(plugin_id)
     if info is None:
         raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not found")
-    return info
+    return plugin_enable.with_switch(engine.project, info)
 
 
 # ──── Enable / Disable ────
@@ -235,6 +236,9 @@ async def enable_plugin(plugin_id: str) -> dict[str, Any]:
 
     plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
     if plugin_class is None:
+        failed = engine.plugin_loader.get_plugin_info(plugin_id) or {}
+        if failed.get("status") == plugin_outcome.LOAD_FAILED:
+            raise HTTPException(status_code=409, detail=plugin_outcome.enable_refusal(plugin_id, failed["error"]))
         raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not installed")
 
     # The change first, and its reconcile starts the plugin; a start that

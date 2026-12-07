@@ -496,9 +496,13 @@ export interface PluginInfo {
   usage?: string;
   category: string;
   license?: string;
-  status: string; // "running" | "stopped" | "error" | "missing" | "incompatible"
+  /** "running" | "stopped" | "error" | "missing" | "incompatible", or
+   *  "load_failed": installed, but its code did not load (`error` says why). */
+  status: string;
   platforms: string[];
   capabilities: string[];
+  /** Whether the project turns the plugin on (absent from an older server). */
+  enabled?: boolean;
   /**
    * Iframe sandbox tokens granted to the plugin's panel elements (union
    * across elements, server-sanitized). "allow-same-origin" means the

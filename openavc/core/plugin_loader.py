@@ -35,7 +35,7 @@ import threading
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from openavc.core import plugin_manifest
+from openavc.core import plugin_manifest, plugin_outcome
 from openavc.core.plugin_api import PluginAPI, PluginRefusal
 from openavc.core.plugin_config import with_plugin_defaults
 from openavc.core.plugin_extensions import (
@@ -43,13 +43,8 @@ from openavc.core.plugin_extensions import (
     sandbox_permissions,
     validate_extensions as validate_extensions,
 )
-from openavc.core.plugin_import import (
-    find_plugin_class,
-    make_deps_loadable,
-    plugin_folders,
-    purge_plugin_modules,
-)
-from openavc.core.plugin_declarations import platform_supported, plugin_id_problem
+from openavc.core.plugin_import import make_deps_loadable, plugin_folders
+from openavc.core.plugin_declarations import platform_supported
 from openavc.core.plugin_extension_rules import plugin_namespace
 from openavc.core.plugin_manifest import (
     validate_macro_actions as validate_macro_actions,
@@ -286,6 +281,9 @@ class PluginLoader:
         self._missing_plugins: dict[str, dict] = {}
         # Incompatible plugins: plugin_id -> info dict
         self._incompatible_plugins: dict[str, dict] = {}
+        # The plugin folder the last scan read, whose outcome records the
+        # lists read (core/plugin_outcome.py); None reads the system's.
+        self._plugin_repo_dir: Path | None = None
         # Set once the whole process is stopping, so the declared-port file is
         # not rewritten to reflect a running set that is only empty because we
         # are exiting. Never cleared: a loader does not come back.
@@ -452,15 +450,11 @@ class PluginLoader:
 
     def scan_plugins(self, plugin_repo_dir: Path | None = None) -> dict[str, type]:
         """
-        Scan plugin_repo/ for plugin packages and register their classes
-        (core/plugin_import.py finds and imports them).
-
-        A class whose id is not a plugin id (plugin_declarations' rule, the
-        one the installer refuses an id by) is not registered: the id names
-        the plugin's state (``plugin.<id>.``), so a dotted one would read and
-        write another plugin's keys. It is logged with its folder and its
-        modules purged. Every other declaration is judged when the plugin
-        starts, where the refusal shows on its card.
+        Scan plugin_repo/ for plugin packages and register their classes,
+        each folder's load recorded (core/plugin_outcome.py ``load_scanned``:
+        why a folder gave no class, or no record once it did). A folder whose
+        install is under way is left to its install. Every other declaration
+        is judged when the plugin starts, where the refusal shows on its card.
 
         Returns dict of plugin_id -> plugin_class for all discovered plugins.
         """
@@ -472,20 +466,19 @@ class PluginLoader:
             log.debug(f"Plugin repo directory not found: {plugin_repo_dir}")
             return {}
 
+        from openavc.core.plugin_installer import under_way
+
+        self._plugin_repo_dir = plugin_repo_dir
         make_deps_loadable(plugin_repo_dir / ".deps")
         discovered = {}
         for entry in plugin_folders(plugin_repo_dir):
+            if under_way(entry.name):
+                continue
             try:
-                plugin_class = find_plugin_class(entry)
-                if plugin_class:
-                    plugin_id = plugin_class.PLUGIN_INFO["id"]
-                    problem = plugin_id_problem(plugin_id)
-                    if problem is not None:
-                        log.warning(f"Plugin folder '{entry.name}' was not loaded: {problem}")
-                        purge_plugin_modules(f"plugin_{entry.name}")
-                        continue
+                plugin_class = plugin_outcome.load_scanned(entry)
+                if plugin_class is not None:
                     register_plugin_class(plugin_class)
-                    discovered[plugin_id] = plugin_class
+                    discovered[plugin_class.PLUGIN_INFO["id"]] = plugin_class
             except Exception:  # Catch-all: loading arbitrary plugin code can raise anything
                 log.exception(f"Failed to load plugin from {entry.name}")
 
@@ -525,21 +518,7 @@ class PluginLoader:
             plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
 
             if plugin_class is None:
-                # Missing plugin
-                self._missing_plugins[plugin_id] = {
-                    "plugin_id": plugin_id,
-                    "config": config,
-                    "reason": f"Plugin '{plugin_id}' is not installed",
-                }
-                self._status[plugin_id] = "missing"
-                self._state.set(f"{plugin_namespace(plugin_id)}missing", True, source="system")
-                self._state.set(
-                    f"{plugin_namespace(plugin_id)}missing_reason",
-                    f"Plugin '{plugin_id}' is not installed",
-                    source="system",
-                )
-                await self._events.emit("plugin.missing", {"plugin_id": plugin_id})
-                log.warning(f"Plugin '{plugin_id}' is not installed — marked as missing")
+                await self._mark_not_registered(plugin_id, config)
                 continue
 
             if not self.is_platform_compatible(plugin_class):
@@ -553,6 +532,29 @@ class PluginLoader:
         # calls below have already collapsed into at most one firewall change.
         self.sync_declared_ports()
         return tried
+
+    async def _mark_not_registered(self, plugin_id: str, config: dict) -> None:
+        """A project's plugin with no class: installed but its code did not
+        load (its folder's outcome record), or else missing."""
+        if plugin_outcome.entry_for(plugin_id, self._plugin_repo_dir, for_cloud=True) is not None:
+            self._clear_missing_state(plugin_id)
+            self._status[plugin_id] = plugin_outcome.LOAD_FAILED
+            log.warning(f"Plugin '{plugin_id}' is installed but its code did not load")
+            return
+        self._missing_plugins[plugin_id] = {
+            "plugin_id": plugin_id,
+            "config": config,
+            "reason": f"Plugin '{plugin_id}' is not installed",
+        }
+        self._status[plugin_id] = "missing"
+        self._state.set(f"{plugin_namespace(plugin_id)}missing", True, source="system")
+        self._state.set(
+            f"{plugin_namespace(plugin_id)}missing_reason",
+            f"Plugin '{plugin_id}' is not installed",
+            source="system",
+        )
+        await self._events.emit("plugin.missing", {"plugin_id": plugin_id})
+        log.warning(f"Plugin '{plugin_id}' is not installed — marked as missing")
 
     def _get_lock(self, plugin_id: str) -> asyncio.Lock:
         """Return the per-plugin lifecycle lock, creating it on first use."""
@@ -801,7 +803,8 @@ class PluginLoader:
                 await self._stop_plugin_locked(plugin_id, reason)
         if reason in (NOT_IN_PROJECT, REMOVED):
             self.remove_plugin_tracking(plugin_id)
-        elif reason == UPDATE and plugin_id in _PLUGIN_CLASS_REGISTRY:
+        elif reason == UPDATE and self._status.get(plugin_id) != "missing":
+            # The version it replaces, loaded or not; a plugin not installed has none.
             self._forget_run(plugin_id)
         return was_running
 
@@ -984,7 +987,7 @@ class PluginLoader:
         ids: set[str] = set()
         ids.update(self._instances.keys())
         ids.update(pid for pid, s in self._status.items()
-                   if s in ("stopped", "missing", "incompatible", "error"))
+                   if s in ("stopped", "missing", "incompatible", "error", plugin_outcome.LOAD_FAILED))
         return ids
 
     def remove_plugin_tracking(self, plugin_id: str) -> None:
@@ -1042,13 +1045,18 @@ class PluginLoader:
 
     def why_not_running(self, plugin_id: str, *, for_cloud: bool = True) -> tuple[str, str] | None:
         """Why a plugin the project turns on is not running: its status
-        (``missing``, ``incompatible`` or ``error``) and a sentence any reader
+        (``missing``, ``load_failed``, ``incompatible`` or ``error``) and a
+        sentence any reader
         may be told, the cloud included (``error_for_cloud``); with
         ``for_cloud`` false, the error as the Programmer's card shows it.
         None while it runs."""
         if self.is_running(plugin_id):
             return None
         status = self._status.get(plugin_id)
+        if status in ("missing", plugin_outcome.LOAD_FAILED):
+            failed = plugin_outcome.entry_for(plugin_id, self._plugin_repo_dir, for_cloud=for_cloud)
+            if failed is not None:
+                return plugin_outcome.LOAD_FAILED, failed["error"]
         if status == "missing":
             return status, self._missing_plugins.get(plugin_id, {}).get("reason", "")
         if status == "incompatible":
@@ -1061,13 +1069,20 @@ class PluginLoader:
         ``for_cloud`` words each error as :meth:`error_for_cloud` allows, for
         the AI assistant's answers; the Programmer's list shows them as stored.
         Installed plugins first, then the project's missing ones, then any
-        marked incompatible that never registered.
+        marked incompatible that never registered, then those installed whose
+        code did not load (core/plugin_outcome.py): installed, so never
+        missing, even when the project named the plugin before it arrived.
         """
         plugins = [
             self._listed(plugin_id, plugin_class, for_cloud)
             for plugin_id, plugin_class in _PLUGIN_CLASS_REGISTRY.items()
         ]
         seen = set(_PLUGIN_CLASS_REGISTRY)
+        not_loaded = [
+            entry for entry in plugin_outcome.entries(self._plugin_repo_dir, for_cloud=for_cloud)
+            if entry["plugin_id"] not in seen
+        ]
+        seen.update(entry["plugin_id"] for entry in not_loaded)
         unregistered = (
             (self._missing_plugins, _listed_missing),
             (self._incompatible_plugins, _listed_incompatible),
@@ -1077,7 +1092,7 @@ class PluginLoader:
                 if plugin_id not in seen:
                     seen.add(plugin_id)
                     plugins.append(entry_for(plugin_id, tracked))
-        return plugins
+        return plugins + not_loaded
 
     def _listed(self, plugin_id: str, plugin_class: type, for_cloud: bool) -> dict[str, Any]:
         info = plugin_class.PLUGIN_INFO
@@ -1120,8 +1135,11 @@ class PluginLoader:
         """Get detailed info for a specific plugin."""
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
         if plugin_class is None:
+            failed = plugin_outcome.entry_for(plugin_id, self._plugin_repo_dir, for_cloud=False)
             missing = self._missing_plugins.get(plugin_id)
-            return {"plugin_id": plugin_id, "status": "missing", "installed": False, **missing} if missing else None
+            if failed is not None or not missing:
+                return failed
+            return {"plugin_id": plugin_id, "status": "missing", "installed": False, **missing}
 
         info = plugin_class.PLUGIN_INFO
         status = self._status.get(plugin_id, "stopped")

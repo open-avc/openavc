@@ -28,6 +28,15 @@ is one sentence for what became of both versions, which the Programmer shows.
 The plugin's drivers go with the old version and come back with whichever
 version is installed at the end; the devices on them follow once
 (drivers/plugin_drivers.py).
+
+An update the server never finished (stopped, or the power lost, part way)
+leaves the working copy in ``.<id>.update-bak``: that name means the previous
+version, whole, not yet given up. A folder is only ever deleted after it has
+been renamed to ``.<id>.update-old`` (``_discard``), so a delete cut short can
+never leave half a folder under the name that is put back. The next start
+puts each such backup back before the plugins' drivers load
+(``restore_interrupted``, core/engine_lifecycle.py) and sweeps what was being
+discarded.
 """
 
 from __future__ import annotations
@@ -41,7 +50,7 @@ from typing import Any, Protocol
 from openavc.core import plugin_catalogs
 from openavc.core import plugin_installer as installer
 from openavc.core.plugin_catalogs import PluginCatalog
-from openavc.core.plugin_declarations import platform_supported
+from openavc.core.plugin_declarations import is_plugin_id, platform_supported
 from openavc.core.plugin_loader import (
     _PLUGIN_CLASS_REGISTRY,
     get_platform_id,
@@ -56,6 +65,70 @@ log = get_logger(__name__)
 #: The reason given when a failure says nothing itself (an exception with no
 #: text): the Log has its type and where it was raised.
 _SEE_THE_LOG = "the Log has the details"
+
+#: The working copy, waiting while its update runs: ``.<id>.update-bak``.
+_BACKUP = ".update-bak"
+#: A folder being deleted: ``.<id>.update-old``.
+_DISCARDED = ".update-old"
+
+
+def _backup_dir(plugin_id: str) -> Path:
+    # A hidden name, so neither the scan nor list_installed_plugins reads it.
+    return installer.PLUGIN_REPO_DIR / f".{plugin_id}{_BACKUP}"
+
+
+def _discard(folder: Path, plugin_id: str) -> None:
+    """Delete ``folder``, renamed to ``.<id>.update-old`` first, so a delete
+    cut short leaves nothing under a name that is put back. One that cannot
+    be renamed is deleted where it is."""
+    discarded = installer.PLUGIN_REPO_DIR / f".{plugin_id}{_DISCARDED}"
+    shutil.rmtree(discarded, ignore_errors=True)
+    try:
+        os.replace(folder, discarded)
+    except OSError as e:
+        log.warning(f"Plugin '{plugin_id}': could not set {folder.name} aside to delete it: {e}")
+        discarded = folder
+    shutil.rmtree(discarded, ignore_errors=True)
+
+
+def restore_interrupted() -> None:
+    """Put back the working copy of each plugin whose update never finished
+    (its ``.<id>.update-bak``), over whatever part of the new version was
+    written, and finish deleting what an update was discarding. A plugin
+    whose install lock is held now is left to that operation. Run at the
+    start, before the plugins' drivers load; never fails the start."""
+    try:
+        folders = sorted(installer.PLUGIN_REPO_DIR.iterdir())
+    except OSError:  # no plugin folder yet, or it cannot be read: nothing to put back
+        return
+    for folder in folders:
+        plugin_id = _left_by_an_update(folder.name)
+        if plugin_id is None or installer.under_way(plugin_id):
+            continue
+        try:
+            _restore_or_sweep(folder, plugin_id)
+        except OSError as e:
+            log.error(f"Plugin '{plugin_id}': what an unfinished update left could not be put right: {e}")
+
+
+def _left_by_an_update(name: str) -> str | None:
+    """The plugin id ``name`` is an update's backup or discard of, or None."""
+    for suffix in (_BACKUP, _DISCARDED):
+        if name.startswith(".") and name.endswith(suffix):
+            plugin_id = name[1:-len(suffix)]
+            return plugin_id if is_plugin_id(plugin_id) else None
+    return None
+
+
+def _restore_or_sweep(folder: Path, plugin_id: str) -> None:
+    if folder.name.endswith(_DISCARDED):
+        shutil.rmtree(folder, ignore_errors=True)
+        return
+    plugin_dir = installer.PLUGIN_REPO_DIR / plugin_id
+    if plugin_dir.exists():
+        _discard(plugin_dir, plugin_id)
+    os.replace(folder, plugin_dir)
+    log.warning(f"Plugin '{plugin_id}': an update did not finish, so the previous version was put back")
 
 
 def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
@@ -143,14 +216,13 @@ class _Update:
 
     @property
     def backup_dir(self) -> Path:
-        # A hidden name, so list_installed_plugins skips it.
-        return installer.PLUGIN_REPO_DIR / f".{self.plugin_id}.update-bak"
+        return _backup_dir(self.plugin_id)
 
     def move_aside(self) -> None:
         """The working copy into ``backup_dir`` (an atomic same-folder
         rename), its class unregistered."""
         if self.backup_dir.exists():
-            shutil.rmtree(self.backup_dir, ignore_errors=True)
+            _discard(self.backup_dir, self.plugin_id)
         os.replace(self.plugin_dir, self.backup_dir)
         unregister_plugin_class(self.plugin_id)
 
@@ -158,7 +230,7 @@ class _Update:
         """The new version kept, or the previous one put back: the answer."""
         refusal = await self._new_version_refusal()
         if refusal is None:
-            shutil.rmtree(self.backup_dir, ignore_errors=True)
+            _discard(self.backup_dir, self.plugin_id)
             return {"status": "installed", "plugin_id": self.plugin_id, "restarted": self.run is not None}
         log.warning(f"Plugin '{self.plugin_id}' update was not kept, rolled back: {refusal}")
         return await self._put_back(refusal)
@@ -194,7 +266,7 @@ class _Update:
         became of it."""
         unregister_plugin_class(self.plugin_id)
         if self.plugin_dir.exists():
-            shutil.rmtree(self.plugin_dir, ignore_errors=True)
+            _discard(self.plugin_dir, self.plugin_id)
         os.replace(self.backup_dir, self.plugin_dir)
         previous, restarted = await self._previous_version()
         sentences = [refusal, previous]

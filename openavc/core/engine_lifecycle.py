@@ -477,9 +477,12 @@ class EngineLifecycleMixin:
         device's config and reporting its driver dependencies both ask the
         registry what exists. The load skips a file it cannot take on its
         own; a load that fails anyway is a stage the start goes on past
-        (``_DRIVER_LIBRARY``)."""
+        (``_DRIVER_LIBRARY``). A plugin whose update never finished is put
+        back first, since the plugins' drivers load in this pass."""
+        from openavc.core import plugin_update
         from openavc.drivers.driver_loader import load_builtin_drivers
 
+        plugin_update.restore_interrupted()
         load_builtin_drivers()
 
     async def _load_project_at_start(self) -> None:

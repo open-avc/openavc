@@ -40,10 +40,10 @@ import httpx
 from openavc.core import plugin_catalogs
 from openavc.core.plugin_catalogs import PluginCatalog
 from openavc.core.plugin_declarations import UNREAD, Declared, info_value, plugin_id_problem
+from openavc.core import plugin_outcome
 from openavc.core.plugin_import import (
     add_deps_to_import_path,
-    exec_plugin_in_package,
-    plugin_class_in,
+    load_plugin_class,
     purge_plugin_modules,
 )
 from openavc.core.plugin_loader import (
@@ -57,7 +57,7 @@ from openavc.core.plugin_artifacts import (
     _download_capped,
 )
 from openavc.core.plugin_native_deps import install_native_deps
-from openavc.core.plugin_source import candidate_files, read_folder
+from openavc.core.plugin_source import read_folder
 from openavc.core.plugin_wheels import install_requirements
 from openavc.core.system_plugins import (
     CANNOT_UNINSTALL,
@@ -139,6 +139,13 @@ def _get_plugin_lock(plugin_id: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _plugin_op_locks[plugin_id] = lock
     return lock
+
+
+def under_way(plugin_id: str) -> bool:
+    """Whether an install, update or uninstall of ``plugin_id`` holds its
+    lock now: its folder is that operation's until it ends."""
+    lock = _plugin_op_locks.get(plugin_id)
+    return lock is not None and lock.locked()
 
 
 # ──── Catalog Hashes ────
@@ -335,39 +342,31 @@ async def _download_plugin(
 
 
 def _registered(plugin_id: str, plugin_dir: Path) -> dict[str, Any]:
-    """Register the plugin class now, and answer how the install ended.
-
-    On failure, write an .install-error sidecar so list_installed_plugins()
-    can surface `status: "load_failed"` to the UI (A60). We don't raise here
-    because the plugin's files ARE on disk — uninstall/update will still
-    work, and the user can read the diagnostic.
-    """
-    register_error = _register_installed_plugin(plugin_id, plugin_dir)
-    sidecar = plugin_dir / ".install-error"
+    """Register the plugin class now, and answer how the install ended: a
+    plugin whose code did not load is still installed (its files are there
+    to update or uninstall), answered ``load_failed`` with why."""
+    register_error = load_installed(plugin_id, plugin_dir)
     if register_error:
-        # Every way it fails, in the Log, where the AI assistant's answer
-        # for a plugin that did not load sends the reader.
-        log.warning(f"Plugin '{plugin_id}' was installed but did not load: {register_error}")
-        _note_load_error(sidecar, register_error)
         return {
-            "status": "load_failed",
+            "status": plugin_outcome.LOAD_FAILED,
             "plugin_id": plugin_id,
             "error": register_error,
         }
-    _note_load_error(sidecar, None)  # one left by a previous failed install
     return {"status": "installed", "plugin_id": plugin_id}
 
 
-def _note_load_error(sidecar: Path, error: str | None) -> None:
-    """Write ``error`` to the plugin's sidecar, or remove the sidecar when
-    there is none. Best-effort: the log already has the error."""
-    try:
-        if error:
-            sidecar.write_text(error, encoding="utf-8")
-        else:
-            sidecar.unlink(missing_ok=True)
-    except OSError:
-        pass
+def load_installed(plugin_id: str, plugin_dir: Path) -> str | None:
+    """Load a plugin that has just arrived in ``plugin_dir`` and record how
+    its code loaded (core/plugin_outcome.py): None once its class is
+    registered, else why not. Every door that puts a plugin's files in place
+    calls it: an install, an update and its put-back, a project bundle."""
+    error = _register_installed_plugin(plugin_id, plugin_dir)
+    if error:
+        # Every way it fails, in the Log, where the AI assistant's answer
+        # for a plugin that did not load sends the reader.
+        log.warning(f"Plugin '{plugin_id}' was installed but did not load: {error}")
+    plugin_outcome.note_load(plugin_dir, error)
+    return error
 
 
 async def _download_github_directory(
@@ -564,17 +563,14 @@ def _clear_installed_bytecode(plugin_dir: Path) -> None:
 
 
 def _register_installed_plugin(plugin_id: str, plugin_dir: Path) -> str | None:
-    """Try to import and register a newly installed plugin.
+    """Try to import and register a newly installed plugin: None on success,
+    or why it did not load (``load_installed`` records it).
 
-    Returns None on success, or an error message string on failure. The
-    caller (install_plugin) uses the message to surface diagnostics to
-    the UI — silently swallowing here would leave the user staring at a
-    green "Installed" check with nothing in the Installed tab (A60).
-
-    The plugin file is executed inside a per-plugin package namespace
-    (core/plugin_import.py, shared with the startup scan), so a multi-file
-    plugin's helper modules import via relative imports and can't collide with
-    another plugin's same-named helpers in sys.modules.
+    The plugin is loaded as the startup scan loads a folder
+    (core/plugin_import.py ``load_plugin_class``), holding it to a class
+    whose id is ``plugin_id``: inside a per-plugin package namespace, so a
+    multi-file plugin's helper modules import via relative imports and can't
+    collide with another plugin's same-named helpers in sys.modules.
 
     The drivers in its ``drivers`` folder are registered with it
     (drivers/plugin_drivers.py), whether or not its class loads, as a start
@@ -590,40 +586,12 @@ def _register_installed_plugin(plugin_id: str, plugin_dir: Path) -> str | None:
     add_deps_to_import_path(PLUGIN_REPO_DIR / ".deps")
     plugin_drivers.load(plugin_id, plugin_dir)
 
-    # The files the loader tries at start, in its order, each once.
-    candidates = candidate_files(plugin_dir)
-    last_error: str | None = None
-
-    for filepath in candidates:
-        try:
-            module = exec_plugin_in_package(filepath, plugin_dir)
-            if module is None:
-                continue
-
-            plugin_class = plugin_class_in(module, plugin_id)
-            if plugin_class is not None:
-                register_plugin_class(plugin_class)
-                log.info(f"Registered plugin class '{plugin_id}' from {filepath.name}")
-                return None
-
-            # No matching class in this file — drop the modules it loaded so a
-            # later candidate (or install) starts clean.
-            purge_plugin_modules(f"plugin_{plugin_dir.name}")
-
-        except Exception as e:  # Catch-all: exec_module runs arbitrary plugin code
-            last_error = f"{filepath.name}: {type(e).__name__}: {e}"
-            # Bump from debug to warning so failed installs are visible in
-            # server logs without a debug flag (A60).
-            log.warning(
-                f"Plugin '{plugin_id}' failed to load from {filepath.name}: "
-                f"{type(e).__name__}: {e}"
-            )
-
-    if not candidates:
-        return f"no plugin module found in {plugin_dir.name}/"
-    if last_error:
-        return last_error
-    return f"no class with PLUGIN_INFO.id == '{plugin_id}' in {plugin_dir.name}/"
+    loaded = load_plugin_class(plugin_dir, plugin_id)
+    if loaded.plugin_class is None:
+        return loaded.problem
+    register_plugin_class(loaded.plugin_class)
+    log.info(f"Registered plugin class '{plugin_id}'")
+    return None
 
 
 # ──── Uninstall ────
@@ -730,13 +698,9 @@ def get_plugin_data_info(plugin_id: str) -> dict[str, Any]:
 
 
 def list_installed_plugins() -> list[dict[str, Any]]:
-    """List all plugins installed in plugin_repo/.
-
-    Plugins whose registration failed at install time carry an
-    ``.install-error`` sidecar. We surface those as
-    ``status: "load_failed"`` with the captured error message so the UI
-    has a diagnostic path instead of showing a phantom green check (A60).
-    """
+    """List all plugins installed in plugin_repo/, as Browse reads them:
+    each ``loaded``, or ``load_failed`` with why when its outcome record
+    says its code did not load (core/plugin_outcome.py)."""
     if not PLUGIN_REPO_DIR.is_dir():
         return []
     installed = [
@@ -747,32 +711,19 @@ def list_installed_plugins() -> list[dict[str, Any]]:
     return _marked_part_of_system(installed)
 
 
-def _load_error(plugin_dir: Path) -> str | None:
-    """What the plugin's ``.install-error`` sidecar says, when it has one."""
-    sidecar = plugin_dir / ".install-error"
-    if not sidecar.exists():
-        return None
-    try:
-        return sidecar.read_text(encoding="utf-8").strip() or None
-    except OSError:
-        return "registration failed"
-
-
 def _installed_item(plugin_dir: Path) -> dict[str, Any]:
-    """One installed plugin as the Installed list reads it."""
-    info = getattr(_PLUGIN_CLASS_REGISTRY.get(plugin_dir.name), "PLUGIN_INFO", {})
+    """One installed plugin as the Installed list reads it: its name and
+    version from its registered class, or from its source when its code did
+    not load, and how its code loaded (core/plugin_outcome.py)."""
+    registered = _PLUGIN_CLASS_REGISTRY.get(plugin_dir.name)
+    info = getattr(registered, "PLUGIN_INFO", None) or plugin_outcome.source_info(plugin_dir)
     item: dict[str, Any] = {
         "id": plugin_dir.name,
-        "name": info.get("name", plugin_dir.name),
-        "version": info.get("version", ""),
+        "name": info.get("name") or plugin_dir.name,
+        "version": info.get("version") or "",
         "source": "community",
+        **plugin_outcome.browse_status(plugin_dir, registered=registered is not None),
     }
-    load_error = _load_error(plugin_dir)
-    if load_error:
-        item["status"] = "load_failed"
-        item["error"] = load_error
-    else:
-        item["status"] = "loaded"
 
     # The catalog its updates come from; absent when none is its own.
     catalog = plugin_catalogs.came_from(plugin_dir)

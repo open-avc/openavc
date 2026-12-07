@@ -46,3 +46,53 @@ export function isPluginIncompatible(plugin: {
   if (typeof plugin.compatible === "boolean") return !plugin.compatible;
   return plugin.status === "incompatible";
 }
+
+const WARNING = "var(--color-warning, #f59e0b)";
+const ERROR = "var(--color-error)";
+
+/** How a plugin's status dot looks in the Installed list. */
+export interface StatusDotLook {
+  color: string;
+  title: string;
+  /** A triangle for a plugin that cannot run as installed here. */
+  triangle: boolean;
+}
+
+const STATUS_DOTS = new Map<string, StatusDotLook>([
+  ["running", { color: "var(--color-success)", title: "Running", triangle: false }],
+  ["error", { color: ERROR, title: "Error", triangle: false }],
+  ["load_failed", { color: ERROR, title: "Did not load", triangle: true }],
+  ["missing", { color: WARNING, title: "Not installed", triangle: true }],
+]);
+const INCOMPATIBLE_DOT: StatusDotLook = { color: "#f97316", title: "Incompatible platform", triangle: true };
+const STOPPED_DOT: StatusDotLook = { color: "var(--text-muted)", title: "Stopped", triangle: false };
+
+/**
+ * A plugin's status dot: its status's own look, or, for any other status,
+ * incompatible or stopped. An incompatible plugin's dot is always a
+ * triangle (`incompatible` is `isPluginIncompatible`).
+ */
+export function statusDotLook(status: string, incompatible: boolean): StatusDotLook {
+  const isIncompat = incompatible || status === "incompatible";
+  const look = STATUS_DOTS.get(status) ?? (isIncompat ? INCOMPATIBLE_DOT : STOPPED_DOT);
+  return isIncompat ? { ...look, triangle: true } : look;
+}
+
+/** The mark after a plugin's version in the Installed list, and its color. */
+export interface ListMark {
+  suffix: string;
+  color: string;
+}
+
+const LIST_MARKS = new Map<string, ListMark>([
+  ["missing", { suffix: " (not installed)", color: WARNING }],
+  ["load_failed", { suffix: " (did not load)", color: ERROR }],
+]);
+
+/** A plugin's mark in the Installed list: missing or did not load by its
+ *  status, else incompatible, else none. */
+export function listMark(status: string, incompatible: boolean): ListMark {
+  const mark = LIST_MARKS.get(status);
+  if (mark) return mark;
+  return incompatible ? { suffix: " (incompatible)", color: WARNING } : { suffix: "", color: "var(--text-muted)" };
+}

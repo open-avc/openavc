@@ -112,6 +112,7 @@ Each plugin shows a status indicator:
 | Stopped | Gray circle | Plugin is disabled (config preserved) |
 | Error | Red circle | Plugin crashed or failed its health check |
 | Missing | Yellow triangle | Project references a plugin that isn't installed |
+| Did not load | Red triangle | Plugin is installed but its code did not load |
 | Incompatible | Orange triangle | Plugin is installed but doesn't support the current platform |
 
 ### Error Recovery
@@ -133,6 +134,12 @@ Two options:
 - **Remove Plugin Config.** Removes the plugin reference from the project.
 
 After installing a missing plugin, click **Activate** to start it without restarting the server.
+
+### Plugins That Did Not Load
+
+A plugin whose files are installed but whose code did not load is listed with "(did not load)" and a red warning icon, whichever way it arrived: installed from Browse, updated, brought by a project, or copied into the plugin folder by hand and found when the server started. Its page shows a **Did Not Load** banner with the reason, usually the Python error its code raised, and its card in **Browse** says the same. It cannot be enabled. Update it when a newer version is listed, or uninstall it; if the project turns it on, **Disable** it first. Each time the server starts it tries the plugin's code again, so a plugin that loads after a fix (a library installed, a file corrected) is listed as usual.
+
+If the server stops partway through a plugin's update, the previous version is put back the next time it starts, and the update can be run again.
 
 ---
 
@@ -214,7 +221,7 @@ A plugin that came with the system shows **Part of this system** in place of Uni
 
 Plugins are tracked in the project file just like drivers. When you export a project, installed plugins are bundled in the export. When you import a project on another machine:
 
-- Bundled plugins are installed automatically, with the drivers they include. A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
+- Bundled plugins are installed automatically, with the drivers they include. A bundled plugin whose code does not load is named in the import's warnings and listed as [did not load](#plugins-that-did-not-load). A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
 - Plugins not bundled show as "Missing" with a button that opens the Browse tab
 - Platform-incompatible plugins show a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64")
 - A plugin's logins stay on the system they were entered on. An export carries them only when **Include logins** is ticked, sealed with a passphrase; imported without them, each plugin shows "Not saved on this system" in its settings until the login is entered again

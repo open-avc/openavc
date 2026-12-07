@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Search, Plug, AlertTriangle, RefreshCw, Power, PowerOff, ArrowRight } from "lucide-react";
+import { Search, Plug, RefreshCw, ArrowRight } from "lucide-react";
 import { CopyButton } from "../components/shared/CopyButton";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { usePluginStore } from "../store/pluginStore";
@@ -15,12 +15,15 @@ import { CollapsibleSection } from "../components/driver-builder/CollapsibleSect
 import { BrowsePlugins } from "../components/plugins/BrowsePlugins";
 import { CapabilityWordsList } from "../components/plugins/CapabilityWords";
 import { PluginAbout } from "../components/plugins/PluginAbout";
+import { PluginBanner } from "../components/plugins/PluginBanner";
+import { PluginDidNotLoad } from "../components/plugins/PluginDidNotLoad";
 import { PluginGuestUrl } from "../components/plugins/PluginGuestUrl";
 import { usePluginNeeds } from "../components/plugins/PluginNeeds";
 import { PluginSettings } from "../components/plugins/PluginSettings";
 import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
+import { PluginSwitch } from "../components/plugins/PluginSwitch";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
-import { catalogNameOf, isPluginIncompatible } from "./pluginsView.helpers";
+import { catalogNameOf, isPluginIncompatible, listMark, statusDotLook } from "./pluginsView.helpers";
 import { useConnectionStore } from "../store/connectionStore";
 import {
   installableCount,
@@ -49,29 +52,7 @@ function PluginStatusDot({
   // `incompatible` is derived from the backend's truthful `compatible` flag by
   // the caller; a plugin can be incompatible without its status literally
   // being "incompatible" (it's only set so for started project plugins).
-  const isIncompat = incompatible || status === "incompatible";
-  const isTriangle = status === "missing" || isIncompat;
-  const color =
-    status === "running"
-      ? "var(--color-success)"
-      : status === "error"
-        ? "var(--color-error)"
-        : status === "missing"
-          ? "var(--color-warning, #f59e0b)"
-          : isIncompat
-            ? "#f97316"
-            : "var(--text-muted)";
-
-  const title =
-    status === "running"
-      ? "Running"
-      : status === "error"
-        ? "Error"
-        : status === "missing"
-          ? "Not installed"
-          : isIncompat
-            ? "Incompatible platform"
-            : "Stopped";
+  const { color, title, triangle: isTriangle } = statusDotLook(status, incompatible);
 
   if (isTriangle) {
     return (
@@ -124,12 +105,7 @@ function PluginListItem({
   onUpdate: (update: CatalogUpdate) => void;
 }) {
   const incompatible = isPluginIncompatible(plugin);
-  const suffix =
-    plugin.status === "missing"
-      ? " (not installed)"
-      : incompatible
-        ? " (incompatible)"
-        : "";
+  const mark = listMark(plugin.status, incompatible);
 
   return (
     <div
@@ -169,14 +145,11 @@ function PluginListItem({
         <div
           style={{
             fontSize: "var(--font-size-sm)",
-            color:
-              plugin.status === "missing" || incompatible
-                ? "var(--color-warning, #f59e0b)"
-                : "var(--text-muted)",
+            color: mark.color,
           }}
         >
           {plugin.version ? `v${plugin.version}` : plugin.plugin_id}
-          {suffix}
+          {mark.suffix}
         </div>
       </div>
     </button>
@@ -200,28 +173,7 @@ function MissingPluginBanner({ plugin, onBrowse }: { plugin: PluginInfo; onBrows
   if (!isMissing && !isIncompat) return null;
 
   return (
-    <div
-      style={{
-        padding: "var(--space-md)",
-        borderRadius: "var(--border-radius)",
-        marginBottom: "var(--space-md)",
-        background: "rgba(245, 158, 11, 0.12)",
-        border: "1px solid rgba(245, 158, 11, 0.3)",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "var(--space-sm)",
-          fontWeight: 600,
-          marginBottom: "var(--space-sm)",
-          color: "var(--color-warning, #f59e0b)",
-        }}
-      >
-        <AlertTriangle size={16} />
-        {isMissing ? "Plugin Required" : "Platform Incompatible"}
-      </div>
+    <PluginBanner tone="warning" title={isMissing ? "Plugin Required" : "Platform Incompatible"}>
       <div style={{ fontSize: "var(--font-size-sm)", marginBottom: "var(--space-md)" }}>
         {isMissing
           ? `This project uses the plugin "${plugin.name || plugin.plugin_id}" which is not installed.`
@@ -288,7 +240,7 @@ function MissingPluginBanner({ plugin, onBrowse }: { plugin: PluginInfo; onBrows
           </button>
         </div>
       )}
-    </div>
+    </PluginBanner>
   );
 }
 
@@ -345,7 +297,7 @@ function PluginDetail({
 
   // Load config values
   useEffect(() => {
-    if (plugin.status !== "missing" && plugin.status !== "incompatible") {
+    if (!["missing", "incompatible", "load_failed"].includes(plugin.status)) {
       api
         .getPluginConfig(plugin.plugin_id)
         .then((r) => {
@@ -428,8 +380,9 @@ function PluginDetail({
         padding: "var(--space-lg)",
       }}
     >
-      {/* Banner for missing/incompatible */}
+      {/* Banner for missing/incompatible, or installed code that did not load */}
       <MissingPluginBanner plugin={info} onBrowse={onBrowse} />
+      <PluginDidNotLoad info={info} />
 
       {/* Header */}
       <div
@@ -462,41 +415,11 @@ function PluginDetail({
         </div>
         {!isMissing && !isIncompat && (
           <div style={{ display: "flex", gap: "var(--space-sm)", alignItems: "center", flexWrap: "wrap" }}>
-            {isRunning ? (
-              <button
-                onClick={() => disablePlugin(plugin.plugin_id)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  padding: "var(--space-xs) var(--space-md)",
-                  borderRadius: "var(--border-radius)",
-                  background: "var(--bg-hover)",
-                  fontSize: "var(--font-size-sm)",
-                }}
-              >
-                <PowerOff size={14} />
-                Disable
-              </button>
-            ) : (
-              <button
-                onClick={() => enablePlugin(plugin.plugin_id)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  padding: "var(--space-xs) var(--space-md)",
-                  borderRadius: "var(--border-radius)",
-                  background: "var(--accent-bg)",
-                  color: "var(--text-on-accent)",
-                  fontSize: "var(--font-size-sm)",
-                  fontWeight: 500,
-                }}
-              >
-                <Power size={14} />
-                Enable
-              </button>
-            )}
+            <PluginSwitch
+              info={info}
+              onEnable={() => enablePlugin(plugin.plugin_id)}
+              onDisable={() => disablePlugin(plugin.plugin_id)}
+            />
             <PluginUninstall
               pluginId={plugin.plugin_id}
               partOfSystem={!!info.part_of_system}

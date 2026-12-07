@@ -1,0 +1,51 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+// A plugin installed from Browse whose code did not load says so on its card
+// in the words the Installed list uses, with the server's reason.
+
+const REASON = "acme_widget_plugin.py: ImportError: Acme Widget needs the acme_sdk package.";
+
+const mocks = vi.hoisted(() => ({ installed: [] as unknown[] }));
+
+vi.mock("../../store/pluginStore", () => {
+  const state = {
+    catalogPlugins: [{
+      id: "acme_widget", name: "Acme Widget", catalog: "community", catalog_name: "Community",
+      file: "acme_widget/acme_widget_plugin.py",
+      file_url: "https://catalog.acme.test/acme_widget/acme_widget_plugin.py",
+      format: "python", category: "utility", version: "1.0.0", author: "Acme", license: "MIT",
+      platforms: ["all"], capabilities: [], verified: true, description: "An Acme plugin.",
+    }],
+    catalogs: [{ id: "community", name: "Community", description: "", error: null }],
+    get installedPlugins() { return mocks.installed; },
+    catalogsLoading: false,
+    catalogsError: null,
+    installingIds: new Set<string>(),
+    loadCatalogs: vi.fn(),
+    installCatalogPlugin: vi.fn(),
+    updateCatalogPlugin: vi.fn(),
+    uninstallPlugin: vi.fn(),
+  };
+  return { usePluginStore: (selector: (s: unknown) => unknown) => selector(state) };
+});
+
+import { BrowsePlugins } from "./BrowsePlugins";
+import { useConnectionStore } from "../../store/connectionStore";
+
+beforeEach(() => {
+  useConnectionStore.setState({ liveState: { "system.version": "0.37.0" } });
+});
+
+describe("Browse Plugins, a plugin whose code did not load", () => {
+  it("says Did not load, with the reason", () => {
+    mocks.installed = [{
+      id: "acme_widget", name: "Acme Widget", version: "1.0.0", source: "community",
+      status: "load_failed", error: REASON, catalog: "community", catalog_name: "Community",
+    }];
+    render(<BrowsePlugins />);
+    expect(screen.getAllByText("Did not load").length).toBeGreaterThan(0);
+    expect(screen.getByText(REASON)).toBeTruthy();
+    expect(screen.queryByText(/failed to load|Load failed/)).toBeNull();
+  });
+});

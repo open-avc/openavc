@@ -30,6 +30,7 @@ from openavc.core import (
     plugin_browse,
     plugin_catalogs,
     plugin_installer,
+    plugin_outcome,
     project_library,
     system_plugins,
 )
@@ -606,11 +607,13 @@ async def test_a_plugin_that_arrives_with_a_project_keeps_its_catalog(github, cl
     address = github.publish(OPENAVC, PLUGIN_ID)
     await client.post(f"/api/plugins/{PLUGIN_ID}/install", json={"file_url": address})
     (repo / PLUGIN_ID / ".install-error").write_text("left by an earlier attempt", encoding="utf-8")
+    plugin_outcome.note_load(repo / PLUGIN_ID, "how it loaded on this system")
 
     packed = dict(project_library._find_plugin_files([{"plugin_id": PLUGIN_ID}]))
 
     assert f"plugins/{PLUGIN_ID}/{RECORD}" in packed
     assert f"plugins/{PLUGIN_ID}/.install-error" not in packed
+    assert f"plugins/{PLUGIN_ID}/{plugin_outcome.RECORD}" not in packed
 
     bundle = io.BytesIO()
     with zipfile.ZipFile(bundle, "w") as zf:

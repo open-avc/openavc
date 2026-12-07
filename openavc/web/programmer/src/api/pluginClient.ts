@@ -237,13 +237,12 @@ export interface InstalledPlugin {
   name: string;
   version: string;
   source: string;
-  // "loaded" — plugin class registered, ready to enable.
-  // "load_failed" — files installed but importing/registering the
-  // plugin class failed (missing PLUGIN_INFO, ImportError, etc.).
+  // "loaded": its code loaded. "load_failed": its files are installed but
+  // its code did not load, as the server's outcome record for its folder
+  // says (written by every way a plugin arrives and by the startup scan).
   // Older servers omit the field; treat absent as "loaded".
   status?: "loaded" | "load_failed";
-  // Captured error message when status === "load_failed". Surface to the
-  // user as the diagnostic path for A60.
+  // Why its code did not load, when status === "load_failed".
   error?: string;
   // Named by this system's installer as part of the system: it cannot be
   // uninstalled, and is updated only from the catalog it came from.

@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from openavc.core import plugin_outcome
 from openavc.core.plugin_browse import CatalogIndexCache
 from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_installer import (
@@ -345,15 +346,12 @@ class TestListInstalledPlugins:
         assert result[0]["status"] == "loaded"
         assert "error" not in result[0]
 
-    def test_load_failed_sidecar_surfaces_diagnostic(self, plugin_repo):
-        """A60: an .install-error sidecar marks the plugin as load_failed
-        and exposes the captured error to the UI."""
+    def test_load_failed_record_surfaces_diagnostic(self, plugin_repo):
+        """A60: the plugin's outcome record marks it as load_failed and
+        exposes the captured error to the UI."""
         plugin_dir = plugin_repo / "broken_install"
         plugin_dir.mkdir()
-        (plugin_dir / ".install-error").write_text(
-            "broken_install_plugin.py: SyntaxError: invalid syntax",
-            encoding="utf-8",
-        )
+        plugin_outcome.note_load(plugin_dir, "broken_install_plugin.py: SyntaxError: invalid syntax")
 
         result = list_installed_plugins()
 
@@ -424,10 +422,10 @@ class TestInstallPlugin:
         # Directory should not remain after failure
         assert not (plugin_repo / "bad_download").exists()
 
-    async def test_install_load_failure_returns_load_failed_with_sidecar(self, plugin_repo):
+    async def test_install_load_failure_returns_load_failed_with_record(self, plugin_repo):
         """A60: when download succeeds but the plugin module fails to import,
         install_plugin returns status='load_failed' (not 'installed') and
-        writes an .install-error sidecar so the UI can surface a diagnostic."""
+        writes the outcome record so the UI can surface a diagnostic."""
         # Plugin source has a SyntaxError so exec_module raises.
         broken_source = "class Broken(\n  # missing close paren\n"
         zip_bytes = _make_plugin_zip("broken_load", broken_source)
@@ -444,14 +442,12 @@ class TestInstallPlugin:
         assert "error" in result
         # Plugin files are still on disk so user can read the diagnostic
         assert (plugin_repo / "broken_load").is_dir()
-        # Sidecar written so list_installed_plugins() can surface it later
-        sidecar = plugin_repo / "broken_load" / ".install-error"
-        assert sidecar.exists()
-        assert sidecar.read_text(encoding="utf-8").strip() == result["error"].strip()
+        # Recorded so list_installed_plugins() can surface it later
+        assert plugin_outcome.read(plugin_repo / "broken_load").reason == result["error"]
 
     async def test_install_success_clears_old_sidecar(self, plugin_repo):
-        """A60: a successful install removes any stale .install-error
-        sidecar left over from a previous failed install."""
+        """A60: a successful install removes any stale record of a failed
+        load left over from a previous failed install."""
         # Pre-create plugin dir + sidecar from a "previous failed install"
         plugin_dir = plugin_repo / "sample_community"
         plugin_dir.mkdir()
@@ -472,7 +468,7 @@ class TestInstallPlugin:
             )
 
         assert result["status"] == "installed"
-        assert not (plugin_dir / ".install-error").exists()
+        assert plugin_outcome.read(plugin_dir) is None
 
     async def test_install_directory_url_downloads_all_files(self, plugin_repo):
         """URL that doesn't end in .py or .zip downloads directory via GitHub API.
@@ -705,8 +701,7 @@ class TestRegisterInstalledPlugin:
 
         result = _register_installed_plugin("empty", plugin_dir)
 
-        assert isinstance(result, str)
-        assert "no plugin module" in result.lower() or "no class" in result.lower()
+        assert result == "Its folder holds no plugin file (a .py file)."
 
     def test_register_syntax_error_handled(self, plugin_repo):
         """Syntax errors surface as a diagnostic string instead of crashing."""

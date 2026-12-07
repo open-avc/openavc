@@ -34,6 +34,15 @@ from openavc.core.plugin_stop import UPDATE
 from openavc.core.project_loader import PluginConfig, ProjectConfig, build_default_plugin_config
 
 
+def with_switch(project: ProjectConfig | None, listed: dict[str, Any]) -> dict[str, Any]:
+    """A listed plugin (``PluginLoader.list_plugins``, ``get_plugin_info``)
+    with ``enabled``: whether ``project`` turns it on, which a plugin that is
+    not running cannot say by its status. Both lists ask it: the
+    Programmer's and the AI assistant's."""
+    entry = project.plugins.get(listed["plugin_id"]) if project is not None else None
+    return {**listed, "enabled": bool(entry is not None and entry.enabled)}
+
+
 def turn_on(plugin_id: str, plugin_class: type) -> Callable[[ProjectConfig], None]:
     """The edit that turns ``plugin_id`` on: its entry enabled, and made with
     the defaults of ``plugin_class``'s ``CONFIG_SCHEMA`` when the project has

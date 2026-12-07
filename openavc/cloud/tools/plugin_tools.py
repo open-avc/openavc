@@ -21,6 +21,7 @@ import re
 from typing import Any
 
 from openavc.cloud.tools import ToolEditError, answered_here, apply_tool_change, apply_tool_edit
+from openavc.core import plugin_outcome
 from openavc.core.plugin_extension_rules import plugin_namespace
 from openavc.core.plugin_stop import REMOVED
 from openavc.core.project_loader import UIElement
@@ -135,6 +136,15 @@ async def _address_in_the_catalogs(plugin_id: str) -> tuple[str, str]:
     return "", f"Plugin '{plugin_id}' not found in the plugin catalogs"
 
 
+def _not_registered(engine, plugin_id: str) -> str:
+    """Why a plugin with no class cannot be enabled: its code did not load
+    (core/plugin_outcome.py), or it is not installed."""
+    listed = engine.plugin_loader.get_plugin_info(plugin_id) or {}
+    if listed.get("status") == plugin_outcome.LOAD_FAILED:
+        return plugin_outcome.cloud_sentence(plugin_id)
+    return f"Plugin '{plugin_id}' not installed"
+
+
 class PluginToolsMixin:
     """Plugin listing, install/uninstall, enable/disable, and config tools."""
 
@@ -169,16 +179,10 @@ class PluginToolsMixin:
             result = await install_plugin(plugin_id, file_url)
         except ValueError as e:
             return {"error": str(e)}
-        if result.get("status") == "load_failed":
+        if result.get("status") == plugin_outcome.LOAD_FAILED:
             # The error is what loading the plugin's code raised: its own
             # text, or Python's. The Installed tab shows it; the Log has it.
-            return {
-                **result,
-                "error": (
-                    f"Plugin '{plugin_id}' was installed but couldn't load. "
-                    "The Programmer's Log has the details."
-                ),
-            }
+            return {**result, "error": plugin_outcome.cloud_sentence(plugin_id)}
         return result
 
     async def _uninstall_plugin(self, input: dict) -> Any:
@@ -234,7 +238,7 @@ class PluginToolsMixin:
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
         if plugin_class is None:
-            return {"error": f"Plugin '{plugin_id}' not installed"}
+            return {"error": _not_registered(engine, plugin_id)}
 
         # The change first, and its reconcile starts the plugin; a start that
         # failed is then saved as turned off, so a broken plugin is not tried

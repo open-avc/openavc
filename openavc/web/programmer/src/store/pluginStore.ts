@@ -284,9 +284,9 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
       await Promise.all([get().load(), get().loadInstalled()]);
       // The install endpoint returns load_failed when the files were
       // written but the plugin class didn't register. Surface the
-      // diagnostic via the same channel as install errors (A60).
+      // diagnostic via the same channel as install errors.
       if (result.status === "load_failed") {
-        throw new Error(result.error || `Plugin '${pluginId}' installed but failed to load`);
+        throw new Error(result.error || `Plugin '${pluginId}' is installed but did not load`);
       }
     } finally {
       set((s) => {
