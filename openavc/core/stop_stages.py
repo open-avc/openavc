@@ -107,9 +107,15 @@ class StopRun:
         log.warning("Stopping %s: %s", stage, what)
         self.problems.append(f"{stage}: {what}")
 
-    async def run(self, stage: str, step: Callable[[], Any]) -> None:
+    async def run(
+        self, stage: str, step: Callable[[], Any], *,
+        waiting_on: Callable[[], str | None] | None = None,
+    ) -> None:
         """Run ``step`` (sync, or returning an awaitable) as the stage named
-        ``stage``. Never raises, except the cancel of the stop itself."""
+        ``stage``. Never raises, except the cancel of the stop itself.
+        ``waiting_on`` says what the stage is waiting on at a moment (the
+        device a disconnect is held by); a stage left at its bound is named
+        with it."""
         left = self._time_left()
         if left is not None and left <= 0:
             self._name(stage, "not started, the stop ran out of time")
@@ -121,9 +127,12 @@ class StopRun:
             self.problems.append(f"{stage}: {exc}")
             return
         if inspect.isawaitable(result):
-            await self._await_stage(stage, asyncio.ensure_future(result), left)
+            await self._await_stage(stage, asyncio.ensure_future(result), left, waiting_on)
 
-    async def _await_stage(self, stage: str, task: asyncio.Future, left: float | None) -> None:
+    async def _await_stage(
+        self, stage: str, task: asyncio.Future, left: float | None,
+        waiting_on: Callable[[], str | None] | None,
+    ) -> None:
         try:
             done, _pending = await asyncio.wait({task}, timeout=left)
         except asyncio.CancelledError:
@@ -131,9 +140,11 @@ class StopRun:
             raise
         if not done:
             self._bound_reached = True
+            held_by = waiting_on() if waiting_on is not None else None
             task.cancel()
             task.add_done_callback(_retrieve)
-            self._name(stage, "did not finish in time and was left")
+            left_words = "did not finish in time and was left"
+            self._name(stage, f"{left_words}: {held_by}" if held_by else left_words)
         elif task.cancelled():
             self._name(stage, "was cancelled")
         elif (exc := task.exception()) is not None:

@@ -96,11 +96,6 @@ class DeviceRetireMixin:
         if self.file_runs is not None:
             await self.file_runs.end(device_id, why)
 
-    async def _retire_all(self, why: str) -> None:
-        """:meth:`_retire` every live instance (the stop)."""
-        for device_id in list(self._devices):
-            await self._retire(device_id, why)
-
     # --- the rebuild a file run holds ---------------------------------------
 
     def _hold_rebuild(self, device_id: str, config: dict[str, Any]) -> bool:

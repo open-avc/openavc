@@ -591,7 +591,9 @@ class MDNSScanner:
             duration: How long to listen in seconds.
 
         Returns:
-            Dict of IP -> MDNSResult for discovered devices.
+            Dict of IP -> MDNSResult for discovered devices. A cancelled
+            scan raises the cancel once its socket is closed; what it heard
+            stays on ``results``.
         """
         self._results.clear()
         self._hostname_to_ips.clear()
@@ -620,7 +622,12 @@ class MDNSScanner:
             # Listen for responses
             await self._listen(duration)
         except asyncio.CancelledError:
+            # The cancel goes on to the caller once the socket is closed: a
+            # task awaiting a lookup (a driver's reconnect at a stop) ends
+            # there, rather than taking the results and carrying on. What
+            # was heard stays on ``results`` for a caller that reads it.
             log.debug("mDNS scan cancelled")
+            raise
         except Exception:
             log.warning("mDNS scan error", exc_info=True)
         finally:

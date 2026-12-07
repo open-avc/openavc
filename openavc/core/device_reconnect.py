@@ -205,11 +205,6 @@ class DeviceReconnectMixin:
         self._last_connect_at.pop(device_id, None)
         self._flap_counts.pop(device_id, None)
 
-    async def _cancel_all_reconnects(self) -> None:
-        """Cancel every running reconnect, waiting for each loop to finish."""
-        for device_id in list(self._reconnect_tasks.keys()):
-            await self._cancel_reconnect(device_id)
-
     def _pause_reconnect_for_auth(self, device_id: str) -> None:
         """Hold auto-reconnect after a credential rejection.
 

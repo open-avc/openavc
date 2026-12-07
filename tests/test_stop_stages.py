@@ -67,3 +67,44 @@ async def test_the_equipment_stages_still_run_after_the_run_up_was_used_up(monke
 
     assert started == ["devices"]
     assert run.problems == ["the triggers: did not finish in time and was left"]
+
+
+@pytest.mark.asyncio
+async def test_a_stage_left_at_its_bound_names_what_it_was_still_waiting_on(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr(stop_stages, "time", SimpleNamespace(monotonic=lambda: now))
+    run = StopRun(deadline=now + EQUIPMENT_SECONDS + 0.05)
+    waiting = ["Acme Widget (widget_1) was still disconnecting"]
+
+    async def hangs():
+        await asyncio.Event().wait()
+
+    await run.run("the devices", hangs, waiting_on=lambda: waiting[0])
+
+    assert run.problems == [
+        "the devices: did not finish in time and was left: "
+        "Acme Widget (widget_1) was still disconnecting",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_stage_that_finishes_or_waits_on_nothing_names_nothing_more(monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr(stop_stages, "time", SimpleNamespace(monotonic=lambda: now))
+    run = StopRun(deadline=now + EQUIPMENT_SECONDS + 0.05)
+    asked: list[str] = []
+
+    def waiting_on():
+        asked.append("asked")
+        return None
+
+    async def quick():
+        await asyncio.sleep(0)
+
+    async def hangs():
+        await asyncio.Event().wait()
+
+    await run.run("the macros", quick, waiting_on=waiting_on)
+    assert asked == [] and run.problems == []
+    await run.run("the devices", hangs, waiting_on=waiting_on)
+    assert run.problems == ["the devices: did not finish in time and was left"]

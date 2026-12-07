@@ -591,6 +591,38 @@ class TestMDNSScanner:
         assert results == {}
 
     @pytest.mark.asyncio
+    async def test_a_cancelled_scan_ends_the_task_that_awaited_it(self):
+        """A cancel ends the scan and reaches its caller once the socket is
+        closed: a reconnect awaiting a lookup is stopped there, not handed
+        the results and left to carry on."""
+        scanner = MDNSScanner()
+        closed = []
+
+        class _Socket:
+            def shutdown(self, how):
+                pass
+
+            def close(self):
+                closed.append(True)
+
+        async def listen_forever(duration):
+            await asyncio.Event().wait()
+
+        with patch(
+            "openavc.discovery.mdns_scanner._create_mdns_socket",
+            return_value=(_Socket(), []),
+        ), patch.object(scanner, "_send_queries", AsyncMock()), patch.object(
+            scanner, "_listen", listen_forever,
+        ):
+            task = asyncio.create_task(scanner.start(duration=60))
+            await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert closed == [True]
+        assert scanner._running is False
+
+    @pytest.mark.asyncio
     async def test_stop_sets_running_false(self):
         scanner = MDNSScanner()
         scanner._running = True

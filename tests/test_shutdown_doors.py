@@ -59,9 +59,9 @@ def doors(tmp_path, monkeypatch):
     stages: list[str] = []
     real_run = StopRun.run
 
-    async def record(self, stage, step):
+    async def record(self, stage, step, **named):
         stages.append(stage)
-        return await real_run(self, stage, step)
+        return await real_run(self, stage, step, **named)
 
     monkeypatch.setattr(StopRun, "run", record)
     engine.stopping_at_the_audit = stopping_at_the_audit

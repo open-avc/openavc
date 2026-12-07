@@ -36,7 +36,7 @@ core/device_errors.py, whose names this module re-exports.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.bridge_binding import bridge_binding
@@ -136,6 +136,9 @@ class DeviceManager(
         self._init_reconnect()
         self._init_records()
         self._intentional_disconnect: set[str] = set()  # suppress auto-reconnect
+        # The device a stop's disconnect_all is waiting on, and what it is
+        # doing there (stop_waits_on).
+        self._stop_waiting: tuple[str, str] | None = None
         # Registered but not yet dialed — see add_device(defer_connect=True)
         # and bring_up(). A project save registers its devices inside the
         # request and connects them after it has answered.
@@ -657,10 +660,17 @@ class DeviceManager(
         ]
 
     async def disconnect_all(self) -> None:
-        """Disconnect all devices gracefully (called at shutdown)."""
-        await self._retire_all(RETIRED_STOPPING)
+        """Disconnect all devices gracefully (called at shutdown), one at a
+        time. Which device it is waiting on, while it runs, is
+        ``stop_waits_on``'s answer: a stop that leaves it at its bound names
+        the device that held it."""
+        for device_id in list(self._devices):
+            await self._stop_step(
+                device_id, "ending what it was running", self._retire(device_id, RETIRED_STOPPING),
+            )
         # Cancel all reconnect tasks first — await each so loops finish cleanly
-        await self._cancel_all_reconnects()
+        for device_id in list(self._reconnect_tasks):
+            await self._stop_step(device_id, "ending its reconnect", self._cancel_reconnect(device_id))
         self._cancel_all_pause_expiries()
         # Cancel any in-flight web-UI probes so they don't outlive shutdown.
         self._cancel_web_ui_probes()
@@ -688,9 +698,27 @@ class DeviceManager(
 
         for device_id, driver in self._devices.items():
             try:
-                await driver.disconnect()
+                await self._stop_step(device_id, "disconnecting", driver.disconnect())
             except Exception:
                 log.exception(f"Error disconnecting '{device_id}'")
+
+    async def _stop_step(self, device_id: str, doing: str, step: Awaitable[Any]) -> None:
+        """Await one device's part of the stop, noted for ``stop_waits_on``."""
+        self._stop_waiting = (device_id, doing)
+        try:
+            await step
+        finally:
+            self._stop_waiting = None
+
+    def stop_waits_on(self) -> str | None:
+        """The device ``disconnect_all`` is waiting on and what it is doing
+        there (``Hall Display (d1) was still disconnecting``), or None."""
+        if self._stop_waiting is None:
+            return None
+        device_id, doing = self._stop_waiting
+        name = (self._device_configs.get(device_id) or {}).get("name") or device_id
+        label = device_id if name == device_id else f"{name} ({device_id})"
+        return f"{label} was still {doing}"
 
     # --- Reconnection ---
 

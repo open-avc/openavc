@@ -712,7 +712,9 @@ class EngineLifecycleMixin:
         await run.run("the file commands", self.command_runs.stop)
         await run.run("the setup actions", self.setup_actions.stop)
         await run.run("the staged files", self.file_staging.stop)
-        await run.run("the devices", self.devices.disconnect_all)
+        await run.run(
+            "the devices", self.devices.disconnect_all, waiting_on=self.devices.stop_waits_on,
+        )
         # Then end the simulator: SimulationManager.end(EndReason.SHUTDOWN),
         # which hands nothing back to the real equipment and keeps the record,
         # so simulation comes back when the server starts again.

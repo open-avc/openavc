@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -1129,3 +1130,32 @@ async def test_a_state_callback_that_never_ends_is_cancelled_and_the_equipment_s
     assert order == ["macros", "devices", "simulation"]
     assert not driver._connected
     assert eng.state.get("system.started") is False
+
+
+@pytest.mark.asyncio
+async def test_a_device_whose_disconnect_hangs_is_named_in_the_stop(
+        tmp_path, monkeypatch, acme_driver, no_update_checks):
+    import time
+
+    from openavc.core import stop_stages
+
+    path = tmp_path / "project.avc"
+    project = json.loads(Path(_project(tmp_path, devices=["d1", "d2"])).read_text(encoding="utf-8"))
+    project["devices"][0]["name"] = "Hall Display"
+    path.write_text(json.dumps(project), encoding="utf-8")
+    eng = Engine(str(path))
+    _quiet_services(eng, [])
+    await eng.start()
+
+    async def hangs():
+        await asyncio.Event().wait()
+
+    eng.devices._devices["d1"].disconnect = hangs
+    monkeypatch.setattr(stop_stages, "EQUIPMENT_SECONDS", 1.0)
+    problems = await eng.stop(deadline=time.monotonic() + 2.0)
+
+    assert problems[0] == (
+        "the devices: did not finish in time and was left: "
+        "Hall Display (d1) was still disconnecting"
+    )
+
