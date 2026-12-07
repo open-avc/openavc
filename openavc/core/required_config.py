@@ -91,7 +91,10 @@ def connection_kind(config: dict[str, Any], driver_transport: str) -> str:
     return "network"
 
 
-def _is_blank(value: Any) -> bool:
+def is_blank(value: Any) -> bool:
+    """Whether a required setting's value leaves it unset: None or text of
+    nothing but spaces. ``False`` and ``0`` are values. A plugin's required
+    settings are judged by it too (``core/plugin_config``)."""
     return value is None or (isinstance(value, str) and value.strip() == "")
 
 
@@ -110,7 +113,7 @@ def missing_required_fields(
             applies_to = PICKER_FIELD_CONNECTIONS.get(key)
             if applies_to is None or connection not in applies_to:
                 continue
-        if _is_blank(config.get(key)):
+        if is_blank(config.get(key)):
             missing.append((key, str(field.get("label") or key)))
     return missing
 

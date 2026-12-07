@@ -53,6 +53,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
+from openavc.core.required_config import is_blank
 from openavc.drivers.spec import is_secret_setting
 from openavc.utils.logger import get_logger
 
@@ -205,21 +206,24 @@ def _type_problem(config: dict, field: SchemaField) -> str | None:
 
 
 def missing_required_fields(config: dict, schema: dict) -> list[str]:
-    """Names of required schema fields (with no default) absent from config.
+    """Names of required schema fields (with no default) config leaves unset.
 
-    Group fields are reported dotted (``group.field``). The plugin can't
-    start until these are set, but their absence must not block saving the
-    fields the user has filled in so far.
+    Unset is absent, or blank as a device's required setting is
+    (``core/required_config.is_blank``: None or text of nothing but spaces),
+    or inside a group saved as something other than a dict. Group fields are
+    reported dotted (``group.field``). The plugin can't start until these are
+    set, but their absence must not block saving the fields the user has
+    filled in so far.
     """
     return [
         field.name for field in schema_fields(schema)
-        if field.required and _absent(config, field)
+        if field.required and _unset(config, field)
     ]
 
 
-def _absent(config: dict, field: SchemaField) -> bool:
+def _unset(config: dict, field: SchemaField) -> bool:
     holder = _holder(config, field)
-    return holder is not None and field.path[-1] not in holder
+    return holder is None or is_blank(holder.get(field.path[-1]))
 
 
 #: The field types that name a part of the project: the macro a field runs,

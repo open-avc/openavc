@@ -129,12 +129,21 @@ def test_a_type_whose_value_the_table_does_not_check_takes_any_value(field_type)
 
 def test_the_required_check_reads_each_field_at_its_path():
     assert missing_required_fields({"host": "h", "advanced": {"api_key": "k"}}, _SCHEMA) == []
-    # Set to nothing is still set: the save keeps what the form sent.
-    assert missing_required_fields({"host": None, "advanced": {"api_key": None}}, _SCHEMA) == []
     # A field written beside its group is not the group's.
     assert missing_required_fields({"host": "h", "api_key": "k"}, _SCHEMA) == ["advanced.api_key"]
-    # A group whose saved value is not a dict is not looked inside.
-    assert missing_required_fields({"host": "h", "advanced": "x"}, _SCHEMA) == []
+    # A group whose saved value is not a dict holds nothing.
+    assert missing_required_fields({"host": "h", "advanced": "x"}, _SCHEMA) == ["advanced.api_key"]
+
+
+def test_a_required_field_left_blank_is_missing_as_a_device_s_is():
+    """The settings form saves a box someone empties as "" (a number as
+    null), so a required field typed in and cleared again is still unset:
+    blank is None or text of nothing but spaces (``core/required_config``)."""
+    blank = {"host": "  ", "advanced": {"api_key": None}}
+    assert missing_required_fields(blank, _SCHEMA) == ["host", "advanced.api_key"]
+    assert missing_required_fields({"host": "", "advanced": {"api_key": "k"}}, _SCHEMA) == ["host"]
+    schema = {"on": {"type": "boolean", "required": True}, "level": {"type": "integer", "required": True}}
+    assert missing_required_fields({"on": False, "level": 0}, schema) == []
 
 
 # --- the setup fields -------------------------------------------
