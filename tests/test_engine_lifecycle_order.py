@@ -1159,3 +1159,44 @@ async def test_a_device_whose_disconnect_hangs_is_named_in_the_stop(
         "Hall Display (d1) was still disconnecting"
     )
 
+
+@pytest.mark.asyncio
+async def test_a_stop_ends_a_reconnect_waiting_on_an_mdns_lookup_at_once(
+        tmp_path, monkeypatch, acme_driver, no_update_checks):
+    # A reconnect that resolves its port through mDNS, window after window,
+    # as a driver's lookup does: the stop's cancel ends it in the window it is
+    # in, so the devices stage finishes well inside its bound.
+    import time
+    from unittest.mock import AsyncMock, MagicMock
+
+    from openavc.core import stop_stages
+    from openavc.discovery import mdns_scanner
+    from openavc.discovery.mdns_scanner import MDNSScanner
+
+    monkeypatch.setattr(mdns_scanner, "_create_mdns_socket", lambda control_ip="": (MagicMock(), []))
+    monkeypatch.setattr(MDNSScanner, "_send_queries", AsyncMock())
+
+    async def listens(self, duration):
+        await asyncio.sleep(duration)
+
+    monkeypatch.setattr(MDNSScanner, "_listen", listens)
+    eng = Engine(_project(tmp_path, devices=["d1"]))
+    _quiet_services(eng, [])
+    await eng.start()
+    windows: list[float] = []
+
+    async def resolving():
+        for window in (2.5, 4.0):
+            windows.append(window)
+            await MDNSScanner(service_types=["_acme._tcp.local."]).start(duration=window)
+
+    eng.devices._reconnect_tasks["d1"] = asyncio.create_task(resolving())
+    await asyncio.sleep(0)
+    monkeypatch.setattr(stop_stages, "EQUIPMENT_SECONDS", 1.0)
+    began = time.monotonic()
+    problems = await eng.stop(deadline=began + 2.0)
+
+    assert time.monotonic() - began < 1.0
+    assert windows == [2.5]
+    assert not [p for p in problems if p.startswith("the devices")]
+
