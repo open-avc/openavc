@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from openavc.core import plugin_installer as installer
+from openavc.core import plugin_update
 from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_import import purge_plugin_modules as _purge_plugin_modules
 from tests.test_plugin_installer_hardening import _plugin_src
@@ -73,7 +74,7 @@ async def test_cache_permission_failure_keeps_working_installation(installed, tm
     download = AsyncMock(return_value={"status": "installed"})
     monkeypatch.setattr(installer, "_do_install", download)
     with pytest.raises(ValueError, match="cache directory"):
-        await installer.update_plugin("cache_unit", COMMUNITY.file_url("cache_unit.zip"))
+        await plugin_update.update_plugin("cache_unit", COMMUNITY.file_url("cache_unit.zip"))
     download.assert_not_awaited()
     assert installer._PLUGIN_CLASS_REGISTRY["cache_unit"] is previous
     assert (installed / "cache_unit_plugin.py").read_bytes() == source

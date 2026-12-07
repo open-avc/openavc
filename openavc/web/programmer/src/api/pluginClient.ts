@@ -299,14 +299,18 @@ export async function updatePlugin(
   pluginId: string,
   fileUrl: string,
 ): Promise<{
-  // "installed" — new version is live.
-  // "load_failed" — files installed but the new class won't register.
-  // "update_failed" — reinstall failed (network/min-version/broken code) and
-  //   the previous working version was restored (rolled_back: true).
-  status: "installed" | "load_failed" | "update_failed";
+  // "installed": the new version is kept, and started again when it was
+  //   running (restarted).
+  // "update_failed": the new version could not be installed, did not load or
+  //   did not start, and the previous version is back (rolled_back: true).
+  //   error is the sentence for what became of both versions; restarted says
+  //   whether the plugin runs again, and turned_off whether neither version
+  //   started, so its project entry is now turned off.
+  status: "installed" | "update_failed";
   plugin_id?: string;
   restarted?: boolean;
   rolled_back?: boolean;
+  turned_off?: boolean;
   error?: string;
 }> {
   return request(`/plugins/${pluginId}/update`, {

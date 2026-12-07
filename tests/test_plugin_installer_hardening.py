@@ -32,8 +32,8 @@ from openavc.core.plugin_installer import (
     _is_safe_entry_name,
     _validate_catalog_url,
     install_plugin,
-    update_plugin,
 )
+from openavc.core.plugin_update import update_plugin
 from openavc.core.plugin_wheels import _is_safe_requirement
 
 CATALOG = "https://raw.githubusercontent.com/open-avc/openavc-plugins/main"

@@ -1,5 +1,6 @@
 """
-Plugin installer — download, install, update, and uninstall catalog plugins.
+Plugin installer — download, install and uninstall catalog plugins. An update
+is core/plugin_update.py's, around this module's install.
 
 Mirrors the driver install system: downloads a plugin's files from one of
 the plugin catalogs (core/plugin_catalogs.py is the table of them, and
@@ -25,7 +26,6 @@ for it here, and the log says which value.
 import asyncio
 import importlib
 import importlib.util
-import os
 import re
 import shutil
 import zipfile
@@ -257,7 +257,7 @@ async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
 
 async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
     """Install body, run while holding the plugin lock (see install_plugin /
-    update_plugin). Assumes plugin_id is already validated."""
+    core/plugin_update.py). Assumes plugin_id is already validated."""
     source = _validate_catalog_url(file_url)
     PLUGIN_REPO_DIR.mkdir(parents=True, exist_ok=True)
     plugin_dir = PLUGIN_REPO_DIR / plugin_id
@@ -724,119 +724,6 @@ def get_plugin_data_info(plugin_id: str) -> dict[str, Any]:
             except OSError:
                 pass
     return {"plugin_id": plugin_id, "exists": True, "size_bytes": size}
-
-
-# ──── Update ────
-
-
-def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
-    """The catalog an update of ``plugin_id`` from ``file_url`` installs from:
-    the one the plugin was installed from, and no other. THE rule a door asks
-    before it stops the plugin, so one whose update is refused keeps running,
-    and that ``update_plugin`` holds to under its lock.
-
-    Raises ``PartOfSystemError`` or ``NotItsCatalogError`` when the address is
-    another catalog's (core/plugin_catalogs.py, ``for_update``), and
-    ``ValueError`` when it is no catalog's, the plugin is not installed, or
-    the id could not be a plugin's.
-    """
-    _validate_plugin_id(plugin_id)
-    plugin_dir = PLUGIN_REPO_DIR / plugin_id
-    if not plugin_dir.exists():
-        raise ValueError(f"Plugin '{plugin_id}' is not installed")
-    return plugin_catalogs.for_update(plugin_dir, file_url)
-
-
-async def update_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
-    """Update a plugin, rolling back to the working version if the reinstall
-    fails.
-
-    Stages the new version: the existing dir is moved aside, the new version is
-    installed fresh, and only on success is the backup dropped. A transient
-    failure (network/GitHub drop, min-version gate) or a new version that won't
-    load restores the old dir and re-registers it instead of leaving the user
-    with no plugin at all. Returns ``{"status": "update_failed",
-    "rolled_back": True, "error": ...}`` on a rolled-back update; the caller
-    (REST endpoint) restarts the restored plugin if it was running.
-
-    An update from any catalog but the plugin's own is refused before
-    anything is moved (``catalog_of_update``).
-    """
-    _validate_plugin_id(plugin_id)
-    async with _get_plugin_lock(plugin_id):
-        plugin_dir = PLUGIN_REPO_DIR / plugin_id
-        catalog_of_update(plugin_id, file_url)
-
-        # Refuse an unwritable cache before changing the working installation.
-        # Registration clears newly loaded/rollback caches again after install.
-        try:
-            _clear_installed_bytecode(plugin_dir)
-        except OSError as exc:
-            raise ValueError(
-                "OpenAVC could not refresh cached plugin code. Check write access to the Python cache directory, then retry."
-            ) from exc
-
-        # Move the working copy aside (hidden name so list_installed_plugins
-        # skips it). os.replace is an atomic same-dir rename.
-        backup_dir = PLUGIN_REPO_DIR / f".{plugin_id}.update-bak"
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir, ignore_errors=True)
-        os.replace(plugin_dir, backup_dir)
-        unregister_plugin_class(plugin_id)
-        # Its drivers go with the old version and come back with whichever
-        # version is installed at the end; the devices on them follow once.
-        before = plugin_drivers.release(plugin_id)
-        try:
-            return await _install_over(plugin_id, file_url, plugin_dir, backup_dir)
-        finally:
-            await plugin_drivers.follow(*before, *plugin_drivers.drivers_of(plugin_id))
-
-
-async def _install_over(
-    plugin_id: str, file_url: str, plugin_dir: Path, backup_dir: Path,
-) -> dict[str, Any]:
-    """The new version installed where the old one was, which waits in
-    ``backup_dir``: what ``update_plugin`` answers. The old version is put
-    back and registered again when the new one cannot be installed or does
-    not load."""
-
-    def _rollback() -> None:
-        if plugin_dir.exists():
-            shutil.rmtree(plugin_dir, ignore_errors=True)
-        os.replace(backup_dir, plugin_dir)
-        _register_installed_plugin(plugin_id, plugin_dir)
-
-    try:
-        result = await _do_install(plugin_id, file_url)
-    except Exception as e:
-        _rollback()
-        log.warning(f"Plugin '{plugin_id}' update failed, rolled back: {e}")
-        return {
-            "status": "update_failed",
-            "plugin_id": plugin_id,
-            "error": str(e),
-            "rolled_back": True,
-        }
-
-    if result.get("status") != "installed":
-        # New files are on disk but the class won't load — keep the working
-        # version rather than swapping in a broken one.
-        new_error = result.get("error")
-        _rollback()
-        log.warning(
-            f"Plugin '{plugin_id}' new version failed to load, "
-            f"rolled back: {new_error}"
-        )
-        return {
-            "status": "update_failed",
-            "plugin_id": plugin_id,
-            "error": new_error,
-            "rolled_back": True,
-        }
-
-    # Success — drop the staged backup.
-    shutil.rmtree(backup_dir, ignore_errors=True)
-    return result
 
 
 # ──── List Installed ────

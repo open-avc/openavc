@@ -26,7 +26,7 @@ import yaml
 import openavc.system_config as system_config
 from openavc.api import rest
 from openavc.api.routes import drivers as INSTALL_ROUTES
-from openavc.core import plugin_installer
+from openavc.core import plugin_installer, plugin_update
 from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.installed_equipment import InstalledEquipmentError
 from openavc.core.plugin_api import PluginAPI, PluginPermissionError
@@ -369,7 +369,7 @@ async def test_an_update_brings_the_new_versions_drivers(repo, followed, monkeyp
 
     monkeypatch.setattr(plugin_installer, "_do_install", install)
 
-    result = await plugin_installer.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"))
+    result = await plugin_update.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"))
 
     assert result["status"] == "installed"
     assert get_driver_class(DISPLAY).DRIVER_INFO["version"] == "2.0.0"
@@ -387,7 +387,7 @@ async def test_an_update_that_fails_puts_the_old_drivers_back(repo, followed, mo
 
     monkeypatch.setattr(plugin_installer, "_do_install", install)
 
-    result = await plugin_installer.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"))
+    result = await plugin_update.update_plugin(PLUGIN_ID, COMMUNITY.file_url("utility/acme_widget"))
 
     assert result["rolled_back"] is True
     assert get_driver_class(DISPLAY).DRIVER_INFO["version"] == "1.0.0"

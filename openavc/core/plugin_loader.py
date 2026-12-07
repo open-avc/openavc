@@ -663,15 +663,12 @@ class PluginLoader:
         if not self.is_platform_compatible(plugin_class):
             self._mark_incompatible(plugin_id, plugin_class)
             return None
-        unmarked = False
-        try:
-            valid, error = self.validate_manifest(plugin_class)
-        except Exception as e:  # Catch-all: reading a declaration can run the plugin's own code
-            valid, error, unmarked = False, f"could not be read ({type(e).__name__}: {e})", True
-        if not valid:
-            log.error(f"Plugin '{plugin_id}' manifest invalid: {error}")
+        refusal = plugin_manifest.start_refusal(plugin_class, self._platform_id)
+        if refusal is not None:
+            text, unmarked = refusal
+            log.error(f"Plugin '{plugin_id}' was not started. {text}")
             self._status[plugin_id] = "error"
-            self._set_error(plugin_id, f"Invalid manifest: {error}", unmarked=unmarked)
+            self._set_error(plugin_id, text, unmarked=unmarked)
             return None
         return plugin_class
 
@@ -1032,11 +1029,12 @@ class PluginLoader:
         name = info.get("name") or plugin_id
         return f"{name} couldn't start. The Programmer's Log has the details."
 
-    def why_not_running(self, plugin_id: str) -> tuple[str, str] | None:
+    def why_not_running(self, plugin_id: str, *, for_cloud: bool = True) -> tuple[str, str] | None:
         """Why a plugin the project turns on is not running: its status
         (``missing``, ``incompatible`` or ``error``) and a sentence any reader
-        may be told, the cloud included (``error_for_cloud``). None while it
-        runs."""
+        may be told, the cloud included (``error_for_cloud``); with
+        ``for_cloud`` false, the error as the Programmer's card shows it.
+        None while it runs."""
         if self.is_running(plugin_id):
             return None
         status = self._status.get(plugin_id)
@@ -1044,7 +1042,7 @@ class PluginLoader:
             return status, self._missing_plugins.get(plugin_id, {}).get("reason", "")
         if status == "incompatible":
             return status, f"Plugin '{plugin_id}' is not compatible with {self._platform_id}"
-        return "error", self.error_for_cloud(plugin_id) or self.couldnt_start_sentence(plugin_id)
+        return "error", self._listed_error(plugin_id, for_cloud) or self.couldnt_start_sentence(plugin_id)
 
     def list_plugins(self, *, for_cloud: bool = False) -> list[dict[str, Any]]:
         """List all known plugins with status information.

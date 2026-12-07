@@ -51,6 +51,20 @@ def validate_manifest(plugin_class: type, platform_id: str) -> tuple[bool, str]:
     return True, ""
 
 
+def start_refusal(plugin_class: type, platform_id: str) -> tuple[str, bool] | None:
+    """What a start refuses ``plugin_class`` for once its platform passed:
+    the plugin card's sentence, and whether that sentence is an exception the
+    plugin's own code raised while its declarations were read (which the
+    cloud is never told). None when the start may go on. THE judgement both
+    the loader's start and an update of a plugin that is not running make
+    (core/plugin_update.py)."""
+    try:
+        valid, error = validate_manifest(plugin_class, platform_id)
+    except Exception as e:  # Catch-all: reading a declaration can run the plugin's own code
+        return f"Invalid manifest: could not be read ({type(e).__name__}: {e})", True
+    return None if valid else (f"Invalid manifest: {error}", False)
+
+
 def _min_openavc_version(info: dict) -> str | None:
     """Passes when the version cannot be compared: a version that is not text
     or does not parse, or a deployment missing ``packaging`` (a missing

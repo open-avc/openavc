@@ -18,6 +18,10 @@ started now by the reconcile's own step, under the same lock
 the entry is saved turned off, so the next start of the server does not try
 it again. Nothing runs for that save to reconcile, so it is a bookkeeping
 change, and no plugin is told it was switched off: nobody switched it off.
+
+An update keeps the same record (``UpdateRun``, the engine's half of
+core/plugin_update.py): a plugin that runs neither its
+new version nor its previous one again has its entry saved turned off.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
+from openavc.core.plugin_stop import UPDATE
 from openavc.core.project_loader import PluginConfig, ProjectConfig, build_default_plugin_config
 
 
@@ -71,3 +76,28 @@ def entry_config(engine, plugin_id: str) -> dict[str, Any]:
     answer an enable with."""
     entry = engine.project.plugins.get(plugin_id) if engine.project else None
     return entry.config if entry is not None else {}
+
+
+class UpdateRun:
+    """What an update does to the running plugin, for a door that holds the
+    engine (core/plugin_update.py ``PluginRun``): stopped for the update,
+    started again with its entry's settings in whichever version the update
+    leaves, and saved turned off when neither starts."""
+
+    def __init__(self, engine, plugin_id: str) -> None:
+        self._engine = engine
+        self._plugin_id = plugin_id
+
+    async def stop(self) -> bool:
+        was_running = await self._engine.plugin_loader.stop_plugin(self._plugin_id, UPDATE)
+        project = self._engine.project
+        return was_running and project is not None and self._plugin_id in project.plugins
+
+    async def start(self) -> str | None:
+        loader = self._engine.plugin_loader
+        await loader.start_plugin(self._plugin_id, entry_config(self._engine, self._plugin_id))
+        why = loader.why_not_running(self._plugin_id, for_cloud=False)
+        return None if why is None else why[1]
+
+    async def turn_off(self) -> None:
+        await self._engine.persist_bookkeeping_change(functools.partial(_turn_off, self._plugin_id))

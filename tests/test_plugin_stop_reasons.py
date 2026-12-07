@@ -254,10 +254,12 @@ async def test_an_update_is_update(engine, client, tmp_path, monkeypatch):
     (repo / PLUGIN_ID).mkdir(parents=True)
     monkeypatch.setattr(plugin_installer, "PLUGIN_REPO_DIR", repo)
 
-    async def updated(plugin_id, file_url):
+    async def installed(plugin_id, file_url):
+        (repo / plugin_id).mkdir()
+        register_plugin_class(_AcmeWidget)
         return {"status": "installed", "plugin_id": plugin_id}
 
-    monkeypatch.setattr(plugin_installer, "update_plugin", updated)
+    monkeypatch.setattr(plugin_installer, "_do_install", installed)
 
     reply = await client.post(
         f"/api/plugins/{PLUGIN_ID}/update", json={"file_url": COMMUNITY.file_url("acme.zip")},

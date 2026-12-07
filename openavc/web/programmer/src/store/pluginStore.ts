@@ -87,22 +87,15 @@ interface PluginStore {
  *  a capability shows by its name. */
 let capabilityWordsRequest: Promise<void> | null = null;
 
-/** Why an update did not take, as the screen says it; null when it did. */
+/** Why an update did not take, as the screen says it; null when it did. The
+ *  server's sentence says what became of the new version and the previous
+ *  one (running again, still installed, or turned off in the project). */
 function updateFailure(
   pluginId: string,
-  result: { status: string; error?: string; rolled_back?: boolean },
+  result: { status: string; error?: string },
 ): string | null {
-  if (result.status === "update_failed") {
-    // The reinstall failed and the previous version was restored.
-    const base = result.error || `Plugin '${pluginId}' could not be updated.`;
-    return result.rolled_back
-      ? `${base.replace(/\.?$/, ".")} The previous version is still installed.`
-      : base;
-  }
-  if (result.status === "load_failed") {
-    return result.error || `Plugin '${pluginId}' updated but failed to load`;
-  }
-  return null;
+  if (result.status !== "update_failed") return null;
+  return result.error || `Plugin '${pluginId}' could not be updated.`;
 }
 
 const EMPTY_EXTENSIONS: PluginExtensions = {
@@ -322,6 +315,8 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     try {
       const result = await api.updatePlugin(pluginId, fileUrl);
       await Promise.all([get().load(), get().loadInstalled()]);
+      // Neither version started, so the server saved the plugin turned off.
+      if (result.turned_off) await syncProjectStore();
       const failure = updateFailure(pluginId, result);
       if (failure) throw new Error(failure);
     } finally {

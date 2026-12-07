@@ -36,7 +36,7 @@ from openavc.core.plugin_config import (
 )
 from openavc.core import plugin_enable
 from openavc.core.plugin_catalogs import NotItsCatalogError
-from openavc.core.plugin_stop import REMOVED, UPDATE
+from openavc.core.plugin_stop import REMOVED
 from openavc.core.system_plugins import PartOfSystemError
 from openavc.utils.community_integrity import CommunityArtifactError
 from openavc.utils.logger import get_logger
@@ -537,8 +537,11 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
 
 @router.post("/plugins/{plugin_id}/update")
 async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
-    """Update an installed plugin to a newer version, preserving config."""
-    from openavc.core.plugin_installer import catalog_of_update, update_plugin
+    """Update an installed plugin to a newer version, preserving config. The
+    installer's update stops a running plugin and starts it again, keeping
+    the working version until the new one has started
+    (core/plugin_update.py)."""
+    from openavc.core.plugin_update import update_plugin
 
     file_url = (await _install_body(request)).get("file_url")
     if not file_url:
@@ -547,28 +550,7 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
     engine = _get_engine()
 
     try:
-        # Asked before anything stops: a plugin whose update is refused (the
-        # address is not its own catalog's) keeps running.
-        catalog_of_update(plugin_id, file_url)
-
-        # Stopped if running (must happen before files are deleted), and what
-        # was kept about the version being replaced is forgotten.
-        was_running = await engine.plugin_loader.stop_plugin(plugin_id, UPDATE)
-
-        # Update files (rmtree + reinstall) — project config is untouched
-        result = await update_plugin(plugin_id, file_url)
-
-        # Restart with existing config if it was running
-        restarted = False
-        if was_running and engine.project and plugin_id in engine.project.plugins:
-            config = engine.project.plugins[plugin_id].config
-            try:
-                restarted = await engine.plugin_loader.start_plugin(plugin_id, config)
-            except Exception as e:
-                log.warning(f"Plugin '{plugin_id}' updated but failed to restart: {e}")
-
-        result["restarted"] = restarted
-        return result
+        return await update_plugin(plugin_id, file_url, plugin_enable.UpdateRun(engine, plugin_id))
     except (PartOfSystemError, NotItsCatalogError) as e:
         raise _api_error(409, str(e), e)
     except ValueError as e:
