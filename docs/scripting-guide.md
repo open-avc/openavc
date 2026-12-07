@@ -232,7 +232,7 @@ except ConnectionError:
 
 ```python
 state.get(key, default=None)        # Read a value
-state.set(key, value, source="script")  # Write a value
+state.set(key, value, source="script")  # Write a value (source: any word but OpenAVC's own, such as "isc" or "system")
 state.delete(key)                    # Remove a key entirely (unlike set(key, None) which keeps the key)
 state.get_namespace(prefix)          # Read all keys under a prefix
 ```

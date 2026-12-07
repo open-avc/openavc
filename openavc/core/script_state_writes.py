@@ -2,9 +2,10 @@
 
 The script check's half of the authored-writer rule
 (``core/state_store.check_authored_write``): a ``state.set`` or
-``state.delete`` on a ``system.`` or ``isc.`` key, and a ``state.set`` whose
-value is written as a list, a dict, a set or a tuple, are refused when they
-run. This finds those lines, each with the runtime's own sentence, so the
+``state.delete`` on a ``system.`` or ``isc.`` key, a ``state.set`` tagged with
+a source OpenAVC tags its own writes with (``PLATFORM_SOURCES``), and
+one whose value is written as a list, a dict, a set or a tuple, are refused
+when they run. This finds those lines, each with the runtime's own sentence, so the
 editor marks them while the script is written. And two writes that run but
 do less than they say: a ``state.set`` on a ``device.`` key, which lasts only
 until the device's next report, and one on a ``ui.`` key that changes nothing
@@ -33,10 +34,12 @@ from openavc.core.state_store import (
     DEVICE_WRITE_NOTE,
     flat_value_sentence,
     platform_key_sentence,
+    platform_source_sentence,
 )
 
 #: The kinds of issue, as ``script_issues`` tags them.
 PLATFORM_KEY = "platform_key"
+PLATFORM_SOURCE = "platform_source"
 NOT_ONE_VALUE = "not_one_value"
 DEVICE_KEY = "device_key"
 UI_KEY = "ui_key"
@@ -111,8 +114,13 @@ def _issue_at(node: ast.Call, call: str, ui_note: KeyNote) -> dict[str, Any] | N
 
 
 def _set_issue(node: ast.Call, key: str, ui_note: KeyNote) -> dict[str, Any] | None:
-    """A ``state.set`` of a key no platform owns: a value that is not one
-    value, else a device's key, else a ``ui.`` key no panel draws."""
+    """A ``state.set`` of a key no platform owns: a source OpenAVC tags its
+    own writes with, else a value that is not one value, else a device's
+    key, else a ``ui.`` key no panel draws."""
+    source = _argument(node, 2, "source")
+    claimed = platform_source_sentence(source.value) if isinstance(source, ast.Constant) else None
+    if claimed:
+        return _issue(PLATFORM_SOURCE, node.lineno, key, claimed)
     shape = _NOT_ONE_VALUE.get(type(_argument(node, 1, "value")))
     if shape is not None:
         return _issue(NOT_ONE_VALUE, node.lineno, key, flat_value_sentence(shape) or "")

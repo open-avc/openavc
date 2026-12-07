@@ -29,6 +29,7 @@ from openavc.core.state_store import (
     StateStore,
     check_authored_write,
     check_state_write,
+    platform_source_sentence,
 )
 
 
@@ -242,6 +243,37 @@ async def test_a_script_still_writes_a_device_key_and_its_own(scripts, subsystem
     assert state.get("var.room_mode") == "lecture"
     assert state.get("room_mode") == "lecture"
     assert "bench" not in scripts.get_runtime_errors()
+
+
+@pytest.mark.parametrize("source", ["isc", "system", "ai"])
+async def test_a_script_cannot_tag_its_write_as_openavcs_own(scripts, subsystems, source):
+    """A write tagged 'isc' is taken for one another system sent, so it is
+    never shared back; one tagged 'system' is passed over by a variable's
+    checks; the AI assistant's preview of a press leaves out every source
+    OpenAVC tags its own writes with. A script claiming one is refused, and
+    carries on."""
+    state, events, _ = subsystems
+    _load(scripts, "tagger", f"""\
+        from openavc import on_event, state
+
+        @on_event("custom.tag")
+        async def tag(event):
+            state.set("var.mode", "lecture", source="{source}")
+            state.set("var.after", True, source="room_logic")
+    """)
+
+    await events.emit("custom.tag")
+
+    assert state.get("var.mode") is None
+    assert state.get("var.after") is True
+    entry = scripts.get_runtime_errors()["tagger"]
+    assert entry["count"] == 1
+    assert entry["error"] == platform_source_sentence(source)
+
+
+def test_a_source_of_a_scripts_own_is_not_refused():
+    assert platform_source_sentence("room_logic") is None
+    assert platform_source_sentence("script") is None
 
 
 # --- a macro's Set Variable step ---------------------------------------------------

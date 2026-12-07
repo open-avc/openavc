@@ -18,10 +18,10 @@ import pytest
 
 from openavc.core.event_references import script_issues
 from openavc.core.macro_validation import macro_issues, validate_macro, validate_macro_step
-from openavc.core.state_store import DEVICE_WRITE_NOTE, check_authored_write
+from openavc.core.state_store import DEVICE_WRITE_NOTE, check_authored_write, platform_source_sentence
 
 
-_WRITE_KINDS = ("platform_key", "not_one_value", "device_key")
+_WRITE_KINDS = ("platform_key", "platform_source", "not_one_value", "device_key")
 
 
 def _issues(source: str) -> list[dict]:
@@ -51,6 +51,20 @@ def test_a_platform_key_written_or_removed_is_marked_on_its_line():
     assert issues[0]["message"] == check_authored_write("system.help_state", "idle")
     assert issues[0]["event"] == "system.help_state"
     assert issues[2]["event"] == "system.trigger.*.last_fired"
+
+
+def test_a_write_tagged_as_openavcs_own_is_marked_on_its_line():
+    issues = _issues("""\
+        from openavc import state
+
+        state.set("var.mode", "lecture", source="isc")
+        state.set("var.mode", "lecture", "system")
+        state.set("var.mode", "lecture", source="room_logic")
+    """)
+
+    assert [(i["kind"], i["line"]) for i in issues] == [("platform_source", 3), ("platform_source", 4)]
+    assert issues[0]["message"] == platform_source_sentence("isc")
+    assert issues[0]["event"] == "var.mode"
 
 
 @pytest.mark.parametrize("value", ["[1, 2]", "{'a': 1}", "(1, 2)", "{1, 2}", "[n for n in range(3)]"])

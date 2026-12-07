@@ -219,6 +219,32 @@ def platform_key_sentence(key: str) -> str | None:
     return None
 
 
+#: The sources OpenAVC tags its own writes with, and what it does differently
+#: with each. ``core/isc.py`` never shares a write tagged ``isc`` with other
+#: systems (it came from one), ``core/project_variables.py``'s checks pass over
+#: a write tagged ``system``, and the AI assistant's preview of a press
+#: (``cloud/tools/ui_simulate.py``) leaves every one of them out, as a press
+#: never makes one. An authored writer may tag its write with any word but these.
+_PREVIEW_LEAVES_IT_OUT = "the AI assistant's preview of a press leaves it out"
+PLATFORM_SOURCES = {
+    "isc": "it marks a write another OpenAVC system sent, so it is never shared with other systems",
+    "system": "it marks OpenAVC's own writes, so a variable's checks pass over it",
+    "cloud": _PREVIEW_LEAVES_IT_OUT,
+    "ai": _PREVIEW_LEAVES_IT_OUT,
+    "heartbeat": _PREVIEW_LEAVES_IT_OUT,
+    "discovered": _PREVIEW_LEAVES_IT_OUT,
+}
+
+
+def platform_source_sentence(source: Any) -> str | None:
+    """Why an authored write cannot be tagged ``source``, when it is one
+    OpenAVC tags its own writes with; None otherwise."""
+    reason = PLATFORM_SOURCES.get(source) if isinstance(source, str) else None
+    if reason is None:
+        return None
+    return f"source='{source}' is one OpenAVC tags its own writes with: {reason}. Leave source out, or use a word of your own."
+
+
 def flat_value_sentence(value: Any) -> str | None:
     """Why ``value`` cannot be stored, when it is not a flat primitive."""
     if is_flat_primitive(value):
@@ -230,12 +256,13 @@ def flat_value_sentence(value: Any) -> str | None:
     )
 
 
-def check_authored_write(key: str, value: Any) -> str | None:
+def check_authored_write(key: str, value: Any, source: Any = None) -> str | None:
     """THE rule for an authored writer: a script's ``state.set`` and
-    ``state.delete``, and a macro's Set Variable step.
+    ``state.delete``, a macro's Set Variable step and a control's.
 
-    Any key but the platform's own (``DOOR_READONLY_PREFIXES``), and a flat
-    value. Returns the sentence the doors give for the same refusal, or None
+    Any key but the platform's own (``DOOR_READONLY_PREFIXES``), a flat
+    value, and for a writer that tags its write (a script), any ``source``
+    but one OpenAVC tags its own writes with (``PLATFORM_SOURCES``). Returns the sentence the doors give for the same refusal, or None
     when the write is allowed. The writer reports a refusal where its author
     looks (the script's row, the macro's run) and carries on: a refused write
     halfway through a shutdown macro must not skip the power-offs after it.
@@ -244,7 +271,7 @@ def check_authored_write(key: str, value: Any) -> str | None:
     ``VALID_KEY_PREFIXES`` is stored, as it always has been for automation,
     with a debug line from ``StateStore.set``.
     """
-    return platform_key_sentence(key) or flat_value_sentence(value)
+    return platform_key_sentence(key) or flat_value_sentence(value) or platform_source_sentence(source)
 
 
 def check_state_write(key: str, value: Any, *, panel: bool = False) -> str | None:

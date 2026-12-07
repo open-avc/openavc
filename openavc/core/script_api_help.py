@@ -128,7 +128,8 @@ HELP: dict[str, Help] = {
         "Set a state value: text, a number, True or False, or None. Panels, macros "
         "and other scripts see it at once. A `system.` or `isc.` key belongs to "
         "OpenAVC and a list is not one value, so either is refused and shown on "
-        "the script's row. A `device.` value lasts until the device's next report.",
+        "the script's row, as is a `source` OpenAVC tags its own writes with, such "
+        "as `isc` or `system`. A `device.` value lasts until the device's next report.",
         'state.set("var.room_active", True)\n'
         'state.set("var.current_source", "HDMI 1")',
     ),

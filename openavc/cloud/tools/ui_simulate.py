@@ -28,6 +28,7 @@ from openavc.api.error_messages import describe_press_failure
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.event_bus import emit_page_move
 from openavc.core.press_rule import panel_sends, press_mode, resolve_press
+from openavc.core.state_store import PLATFORM_SOURCES
 from openavc.core.ui_events import PRESS_HELD_ACTIONS, action_slots, find_element, slot_run_by
 from openavc.ui.action_devices import WAKE_DEVICES_KEY
 from openavc.ui.missing_pages import PageNames, wrong_move
@@ -35,10 +36,9 @@ from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-#: State-change sources a simulated interaction can never itself produce.
-_IGNORED_SOURCES = frozenset({
-    "heartbeat", "system", "cloud", "ai", "isc", "discovered",
-})
+#: State-change sources a simulated interaction can never itself produce:
+#: the ones OpenAVC tags its own writes with, which no authored writer may use.
+_IGNORED_SOURCES = frozenset(PLATFORM_SOURCES)
 
 #: The touches, sent as the event the press resolves to, with no data.
 _TOUCHES = ("press", "release", "hold")

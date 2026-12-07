@@ -88,6 +88,11 @@ const BADGE_WORDS: Record<ScriptIssue["kind"], { one: string; many: string; titl
     many: "writes OpenAVC refuses",
     title: "system. and isc. keys belong to OpenAVC. Open the script to see which line, and keep your value under var.",
   },
+  platform_source: {
+    one: "write tagged as OpenAVC's own",
+    many: "writes tagged as OpenAVC's own",
+    title: "That source is one OpenAVC tags its own writes with. Open the script to see which line.",
+  },
   not_one_value: {
     one: "value that is not one value",
     many: "values that are not one value",

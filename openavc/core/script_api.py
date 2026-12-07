@@ -333,7 +333,7 @@ class _StateProxy:
         return self._store.get(key, default)
 
     def set(self, key: str, value: Any, source: str = "script") -> None:
-        refused = script_failures.refused("state.set", check_authored_write(key, value))
+        refused = script_failures.refused("state.set", check_authored_write(key, value, source))
         self._set(key, value, source, refused)
 
     def delete(self, key: str) -> None:

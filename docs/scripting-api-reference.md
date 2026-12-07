@@ -121,7 +121,7 @@ Read and write the reactive state store. All values are flat primitives (`str`, 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `state.get(key, default=None)` | `Any` | Read a state value. |
-| `state.set(key, value, source="script")` | `None` | Write a state value. Triggers change notifications. A `system.*` or `isc.*` key, or a value that is not a single value (a list), is refused and reported on the script's row; the script carries on. |
+| `state.set(key, value, source="script")` | `None` | Write a state value. Triggers change notifications. A `system.*` or `isc.*` key, a value that is not a single value (a list), or a `source` OpenAVC tags its own writes with (`isc`, `system`, `cloud`, `ai`, `heartbeat`, `discovered`) is refused and reported on the script's row; the script carries on. Any other `source` word is yours. |
 | `state.delete(key)` | `None` | Remove a key entirely (unlike `set(key, None)` which keeps the key). A `system.*` or `isc.*` key is refused, as with `set`. |
 | `state.get_namespace(prefix)` | `dict` | Read all keys under a prefix (e.g., `"device.projector_main."`). |
 

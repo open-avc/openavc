@@ -180,6 +180,9 @@ export async function validateMacros(
  *    and the message names the `custom.` one to use.
  *  - `platform_key`: a `state.set` or `state.delete` of a `system.` or `isc.`
  *    key, which is refused when it runs. `event` is the key as written.
+ *  - `platform_source`: a `state.set` tagged with a source OpenAVC tags its
+ *    own writes with (`isc`, `system`, ...), which is refused when it runs.
+ *    `event` is the key.
  *  - `not_one_value`: a `state.set` whose value is written as a list, a dict, a
  *    set or a tuple, which is refused when it runs. `event` is the key.
  *  - `device_key`: a `state.set` of a `device.` key, which runs and lasts until
@@ -194,6 +197,7 @@ export interface ScriptIssue {
     | "startup_timer"
     | "platform_event"
     | "platform_key"
+    | "platform_source"
     | "not_one_value"
     | "device_key"
     | "ui_key";
