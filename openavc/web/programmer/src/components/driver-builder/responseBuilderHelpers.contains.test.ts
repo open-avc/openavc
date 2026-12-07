@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { DriverResponseDef } from "../../api/types";
+
 import {
   buildJsonResponse,
   containsFromText,
@@ -69,7 +71,11 @@ describe("json rule value map", () => {
     expect(getJsonRows(set, stateVars)).toEqual([
       { state: "warning_count", path: "w", type: "integer" },
     ]);
-    const listed = { json: true, mappings: [{ state: "warning_count", key: "w", map: ["1"] }] };
+    // A hand-written file can hold what the type does not allow.
+    const listed = {
+      json: true,
+      mappings: [{ state: "warning_count", key: "w", map: ["1"] }],
+    } as unknown as DriverResponseDef;
     expect(getJsonRows(listed, stateVars)).toEqual([
       { state: "warning_count", path: "w", type: "integer" },
     ]);
