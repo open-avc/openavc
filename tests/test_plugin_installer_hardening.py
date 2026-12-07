@@ -577,3 +577,16 @@ class TestDownloadCaps:
                 with pytest.raises(ValueError, match="too large uncompressed"):
                     await install_plugin("bomb", f"{CATALOG}/bomb.zip")
         assert not (tmp_path / "bomb").exists()
+
+
+@pytest.mark.parametrize("plugin_id", ["..", "../outside", "acme/widget", "acme\\widget", "Acme_Widget", ""])
+async def test_an_install_refuses_an_id_that_is_not_a_plugin_id_before_a_path_is_built(tmp_path, plugin_id):
+    """The id names a folder under the plugin repo, so the install door holds
+    it to the plugin id rule before anything is fetched or written."""
+    (tmp_path.parent / "outside").mkdir(exist_ok=True)
+    fetched = AsyncMock()
+    with patch.object(pi, "_plugin_catalog_check", fetched):
+        with pytest.raises(ValueError, match="Invalid plugin ID"):
+            await install_plugin(plugin_id, f"{CATALOG}/acme_widget.py")
+    fetched.assert_not_awaited()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["_plugin_data"]
