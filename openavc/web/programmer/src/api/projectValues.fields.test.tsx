@@ -40,12 +40,16 @@ vi.mock("./projectValues.gen", async (importOriginal) => {
         width: { default: null, min: 10, max: 90, integer: false },
         height: { default: null, min: 15, max: 80, integer: false },
       },
+      // The rows a test here does not swap stay the schema's (a trigger's
+      // and a macro's overlap words), so every editor still finds its row.
       TriggerConfig: {
+        ...actual.PROJECT_VALUES.TriggerConfig,
         delay_seconds: { default: 3, min: 1, finite: true, integer: false },
         debounce_seconds: { default: 4, min: 2, finite: true, integer: false },
         cooldown_seconds: { default: 6, min: 0.5, finite: true, integer: false },
       },
       MacroConfig: {
+        ...actual.PROJECT_VALUES.MacroConfig,
         cooldown_seconds: { default: 2, min: 1, finite: true, integer: false },
       },
     },
