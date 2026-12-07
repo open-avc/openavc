@@ -824,3 +824,62 @@ async def test_an_edit_not_applied_yet_does_not_hide_the_port_the_driver_holds(
 
     held = await driver_test_routes.check_connection_conflict(port="COM4", transport="serial")
     assert [c["device_id"] for c in held["conflicts"]] == ["relay"]
+
+
+async def _held_engine(core, device, connections: dict):
+    """An engine as a running simulation leaves a device it selected and has
+    no simulator for: the device manager running it from its resolved record,
+    held offline by the run (``simulation_gap``), never redirected."""
+    from types import SimpleNamespace
+
+    from openavc.core.device_config import resolve_device_config
+    from openavc.core.simulation import SimulationManager
+
+    state, events = core
+    project = SimpleNamespace(devices=[device], connections=connections)
+    manager = DeviceManager(state, events)
+    engine = SimpleNamespace(project=project, state=state, devices=manager)
+    simulation = SimulationManager(engine)
+    manager.redirected_to_simulator = simulation.is_redirected
+    manager.simulation_redirect = simulation.redirect_of
+    manager.simulation_gap = simulation.simulation_gap
+    await manager.add_device(resolve_device_config(device, project))
+    simulation._run.redirected = True
+    simulation._sim_payloads[device.id] = {"device_id": device.id}
+    assert manager.simulation_gap(device.id) is not None
+    return engine
+
+
+async def test_a_device_the_simulation_holds_offline_holds_no_serial_port(monkeypatch, core):
+    """No simulator for its driver, so the run holds it offline: it is not on
+    its serial port, and a test of a real adapter there meets nobody."""
+    from openavc.api.routes import driver_test as driver_test_routes
+    from openavc.core.project_loader import DeviceConfig
+
+    device = DeviceConfig(id="acme1", driver="mock_a81_serial", name="Acme Relay", config={})
+    engine = await _held_engine(core, device, {"acme1": {"port": "/dev/ttyACME0"}})
+    monkeypatch.setattr(driver_test_routes, "_get_engine", lambda: engine)
+
+    serial = await driver_test_routes.check_connection_conflict(
+        port="/dev/ttyACME0", transport="serial",
+    )
+    assert serial["conflicts"] == []
+
+
+async def test_a_device_the_simulation_holds_offline_holds_no_session_at_its_address(
+    monkeypatch, core,
+):
+    from openavc.api.routes import driver_test as driver_test_routes
+    from openavc.core.project_loader import DeviceConfig
+
+    device = DeviceConfig(
+        id="proj_main", driver="mock_a81_tcp", name="Main Projector",
+        config={"host": "10.0.0.50", "port": 4352},
+    )
+    engine = await _held_engine(core, device, {})
+    monkeypatch.setattr(driver_test_routes, "_get_engine", lambda: engine)
+
+    equipment = await driver_test_routes.check_connection_conflict(
+        host="10.0.0.50", port="4352", transport="tcp",
+    )
+    assert equipment["conflicts"] == []

@@ -1,7 +1,8 @@
 """What the device manager says about its devices: one device's details
 (``get_device_info``), its settings with their current values
 (``get_device_settings``), the listing (``list_devices``), where each running
-device connects now (``dialled_record``, ``connections_now``), each connected
+device connects now (``dialled_record``, ``connections_now``: nowhere, for one
+a running simulation holds offline), each connected
 one (``live_connections``) and, less the simulated ones, the ports held on the
 network (``network_connections``). Read-only: nothing here changes a device.
 
@@ -30,6 +31,7 @@ Mixed into DeviceManager (core/device_manager.py).
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.device_config import DeviceConnection, connection_of, dialled_record
@@ -286,12 +288,18 @@ class DeviceInfoMixin:
     def connections_now(self) -> list[DeviceConnection]:
         """Where each device a driver runs connects now, connected or not:
         ``connection_of`` over :meth:`dialled_record`. A device a running
-        simulation points at the simulator is named there, ``simulated``."""
+        simulation points at the simulator is named there, ``simulated``; one
+        the run holds offline, having no simulator for it (``_simulation_gap``),
+        connects nowhere, no host and no port, until the simulation stops."""
         out: list[DeviceConnection] = []
         for device_id in self._devices:
             record = self.dialled_record(device_id)
-            if record is not None:
-                out.append(connection_of(record))
+            if record is None:
+                continue
+            conn = connection_of(record)
+            if self._simulation_gap(device_id) is not None:
+                conn = replace(conn, host="", port=None)
+            out.append(conn)
         return out
 
     def live_connections(self) -> list[DeviceConnection]:

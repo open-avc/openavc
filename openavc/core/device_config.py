@@ -365,7 +365,8 @@ def device_connections(
     (``device_record``) says whether it connects. Each device it runs is
     answered where it connects now (``connections_now``: its record and the
     simulation redirect on its driver), so a simulated device holds its
-    simulator's port and not its own, and a project edit not applied yet
+    simulator's port and not its own, one the simulation holds offline holds
+    none, and a project edit not applied yet
     does not hide the port the running driver holds; a running device the
     project no longer has, or has disabled, still holds it and is answered
     too. One waiting for its driver, or for its driver to set it up, is
