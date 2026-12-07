@@ -30,7 +30,7 @@ Browse lists the plugins of two catalogs. When both have plugins to show, each c
 | Community | Open-source plugins from the OpenAVC community library |
 | OpenAVC | Plugins published by OpenAVC |
 
-The plugin is downloaded and saved to `plugin_repo/`. It appears in the Installed tab as disabled. A plugin that needs a newer OpenAVC shows **Needs OpenAVC v&lt;version&gt;** over a greyed **Install**: update OpenAVC, then install it. A refused update leaves the installed version in place.
+The plugin is downloaded and saved to `plugin_repo/`. It appears in the Installed tab as disabled. If a package or library the plugin needs could not be installed, the plugin is still installed and its card says **Needs attention** (see [Plugins That Need Attention](#plugins-that-need-attention)). A plugin that needs a newer OpenAVC shows **Needs OpenAVC v&lt;version&gt;** over a greyed **Install**: update OpenAVC, then install it. A refused update leaves the installed version in place.
 
 Installs come from these two catalogs and nowhere else. A plugin installs as a directory, and every file is checked against the SHA-256 its own catalog publishes for it before being written: a file that doesn't match, one the catalog doesn't publish, and one it publishes that never arrives all stop the install, leaving nothing behind. A plugin runs as code on this server. Each card in Browse lists in words what the plugin declares it does, such as sending commands to devices or using USB devices, and the plugin's **Plugin Details** list the same after install. Read them before installing: they are what the plugin's author declared, not a limit the server holds it to. The [network and security guide](it-network-guide.md) says what the check does and does not prove.
 
@@ -141,6 +141,16 @@ A plugin whose files are installed but whose code did not load is listed with "(
 
 If the server stops partway through a plugin's update, the previous version is put back the next time it starts, and the update can be run again.
 
+### Plugins That Need Attention
+
+A plugin can need Python packages or a system library, such as FFmpeg or HIDAPI, which OpenAVC installs with it. When one of them cannot be installed (no internet connection, PyPI cannot be reached, a download fails, or there is no download for this system), the plugin is still installed. It is listed with "(needs attention)", and its page shows a **Needs Attention** banner naming each package and why, for example:
+
+> acme-sdk>=1.0 could not be installed (its download from PyPI failed)
+
+Its card in **Browse** says **Needs attention** with the same lines. The plugin can be enabled, but the parts of it that use a missing package may not work. Click **Retry** to install the missing packages again once the cause is fixed; nothing else about the plugin is downloaded again. The notice stays, across restarts, until a retry installs everything.
+
+Plugins share one folder of Python packages. When a plugin needs a version of a package that does not match the copy already there (another plugin may use it), or a different version of a package OpenAVC comes with, that copy is kept and the line says so. Retry does not change that, so it is not offered for that line.
+
 ---
 
 ## Surface Configurator
@@ -198,7 +208,7 @@ For audio/video routing plugins (Dante, NDI). Shows a grid of inputs (columns) a
 
 When a plugin's catalog has a newer version of it, its row in the **Installed** tab shows **Update to v&lt;version&gt;**, the top of the list counts the updates available, and the plugin's page shows the installed and available versions with an **Update** button. The plugin's card in the **Browse** tab shows **Update** too. A newer version that needs a later release of OpenAVC shows **Needs OpenAVC v&lt;version&gt;** instead of the button.
 
-Updating keeps the plugin's settings. A setting the new version adds shows its default on the plugin's page, and the plugin uses that default until you change it. A running plugin is stopped, updated and started again. If the new version cannot be installed, does not load or does not start, the previous version is put back and started again, and the update's error says what happened to each version. If the previous version does not start again either, the plugin is turned off in the project; turn it on from its page once the problem is fixed.
+Updating keeps the plugin's settings. A setting the new version adds shows its default on the plugin's page, and the plugin uses that default until you change it. A running plugin is stopped, updated and started again. A new version whose packages could not all be installed is kept as long as it starts, and says what needs attention. If the new version cannot be installed, does not load or does not start, the previous version is put back and started again, and the update's error says what happened to each version. If the previous version does not start again either, the plugin is turned off in the project; turn it on from its page once the problem is fixed.
 
 A plugin is updated only from the catalog it was installed from, which its page names beside the version. A plugin with the same ID in the other catalog is a different plugin: its card in **Browse** reads **A different plugin with this ID is installed** and offers no Install or Update. To change to it, uninstall the installed one first.
 
