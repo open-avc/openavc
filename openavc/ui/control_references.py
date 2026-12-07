@@ -27,8 +27,8 @@ about a step or a binding is the author's. The Builder's delete asks its twin, `
 ``components/ui-builder/projectRewrites.ts``, which reads the rename's own
 walk: a place that names the control is a place a rename of it rewrites.
 ``tests/fixtures/control_reference_cases.json`` holds the two to one answer.
-Scripts are not read here: a door that can read them greps for the key.
-Duck-typed: a project model or its JSON alike.
+A project model is read as its JSON (``model_dump``), so the walk reads
+plain values only and any JSON reads without raising.
 """
 
 from __future__ import annotations
@@ -50,15 +50,19 @@ SUBPAGE_SWITCH = "ui.subpage"
 _PANEL_EVENT = re.compile(r"^ui\.([^.]+)\.([^.]+)$")
 
 
-def _read(holder: Any, name: str) -> Any:
-    if isinstance(holder, Mapping):
-        return holder.get(name)
-    return getattr(holder, name, None)
+def _as_json(project: Any) -> Any:
+    """A project model as its JSON; JSON as it is."""
+    dump = getattr(project, "model_dump", None)
+    return dump(mode="json") if callable(dump) else project
 
 
-def _listed(holder: Any, name: str) -> list:
-    value = _read(holder, name)
-    return list(value) if isinstance(value, (list, tuple)) else []
+def _get(holder: Any, name: str) -> Any:
+    return holder.get(name) if isinstance(holder, Mapping) else None
+
+
+def _items(holder: Any, name: str) -> list:
+    value = _get(holder, name)
+    return value if isinstance(value, list) else []
 
 
 def _id_text(value: Any) -> str:
@@ -82,7 +86,7 @@ class _Named:
 
     def switch(self, holder: Any) -> bool:
         """A Show Sub-page action or step that switches the control."""
-        return _read(holder, "action") == SUBPAGE_SWITCH and _read(holder, "container") == self.element_id
+        return _get(holder, "action") == SUBPAGE_SWITCH and _get(holder, "container") == self.element_id
 
     def event(self, pattern: Any) -> bool:
         """``ui.<event>.<id>``."""
@@ -107,52 +111,62 @@ class _Named:
         return self.key(value) if name in STATE_KEY_FIELDS else self.value(value)
 
     def condition(self, condition: Any) -> bool:
-        return self.key(_read(condition, "key")) or self.value(_read(condition, "value"))
+        return self.key(_get(condition, "key")) or self.value(_get(condition, "value"))
 
     def control(self, element: Any) -> bool:
-        return any(self.tree(_read(element, part)) for part in ("bindings", "matrix_config", "visibility"))
+        return any(self.tree(_get(element, part)) for part in ("bindings", "matrix_config", "visibility"))
 
     def step(self, step: Any) -> bool:
+        """A macro step, its branches' steps included."""
+        return self._step_itself(step) or any(
+            self.step(inner) for branch in ("then_steps", "else_steps") for inner in _items(step, branch)
+        )
+
+    def _step_itself(self, step: Any) -> bool:
         return (
             self.switch(step)
-            or self.key(_read(step, "key"))
-            or self.value(_read(step, "value"))
-            or self.tree(_read(step, "params"))
-            or self.condition(_read(step, "condition"))
-            or self.condition(_read(step, "skip_if"))
-            or any(self.step(inner) for branch in ("then_steps", "else_steps")
-                   for inner in _listed(step, branch))
+            or self.key(_get(step, "key"))
+            or self.value(_get(step, "value"))
+            or self.tree(_get(step, "params"))
+            or self.condition(_get(step, "condition"))
+            or self.condition(_get(step, "skip_if"))
         )
 
     def trigger(self, trigger: Any) -> bool:
         return (
-            self.key(_read(trigger, "state_key"))
-            or self.value(_read(trigger, "state_value"))
-            or self.event(_read(trigger, "event_pattern"))
-            or any(self.condition(c) for c in _listed(trigger, "conditions"))
+            self.key(_get(trigger, "state_key"))
+            or self.value(_get(trigger, "state_value"))
+            or self.event(_get(trigger, "event_pattern"))
+            or any(self.condition(c) for c in _items(trigger, "conditions"))
         )
 
 
+def _control_references(ui: Any, named: _Named) -> Iterator[dict[str, Any]]:
+    """Each control on each page, then each master, that names it."""
+    for page in _items(ui, "pages"):
+        page_id = _id_text(_get(page, "id"))
+        for element in filter(named.control, _items(page, "elements")):
+            yield {"kind": "binding", "page_id": page_id, "element_id": _id_text(_get(element, "id"))}
+    for master in filter(named.control, _items(ui, "master_elements")):
+        yield {"kind": "binding", "element_id": _id_text(_get(master, "id"))}
+
+
+def _macro_references(macro: Any, named: _Named) -> Iterator[dict[str, Any]]:
+    """The macro, when its steps name it, then each of its triggers that does."""
+    macro_id = _id_text(_get(macro, "id"))
+    if any(named.step(step) for step in _items(macro, "steps")):
+        yield {"kind": "macro", "macro_id": macro_id}
+    for trigger in filter(named.trigger, _items(macro, "triggers")):
+        yield {"kind": "trigger", "macro_id": macro_id, "trigger_id": _id_text(_get(trigger, "id"))}
+
+
 def _references(project: Any, named: _Named) -> Iterator[dict[str, Any]]:
-    ui = _read(project, "ui")
-    for page in _listed(ui, "pages"):
-        for element in _listed(page, "elements"):
-            if named.control(element):
-                yield {"kind": "binding", "page_id": _id_text(_read(page, "id")),
-                       "element_id": _id_text(_read(element, "id"))}
-    for master in _listed(ui, "master_elements"):
-        if named.control(master):
-            yield {"kind": "binding", "element_id": _id_text(_read(master, "id"))}
-    for macro in _listed(project, "macros"):
-        macro_id = _id_text(_read(macro, "id"))
-        if any(named.step(step) for step in _listed(macro, "steps")):
-            yield {"kind": "macro", "macro_id": macro_id}
-        for trigger in _listed(macro, "triggers"):
-            if named.trigger(trigger):
-                yield {"kind": "trigger", "macro_id": macro_id, "trigger_id": _id_text(_read(trigger, "id"))}
-    for variable in _listed(project, "variables"):
-        if named.key(_read(variable, "source_key")):
-            yield {"kind": "variable", "variable_id": _id_text(_read(variable, "id"))}
+    yield from _control_references(_get(project, "ui"), named)
+    for macro in _items(project, "macros"):
+        yield from _macro_references(macro, named)
+    for variable in _items(project, "variables"):
+        if named.key(_get(variable, "source_key")):
+            yield {"kind": "variable", "variable_id": _id_text(_get(variable, "id"))}
 
 
 def find_control_references(project: Any, element_id: str) -> list[dict[str, Any]]:
@@ -161,9 +175,10 @@ def find_control_references(project: Any, element_id: str) -> list[dict[str, Any
     alone), each macro whose steps do (``macro``), each trigger (``trigger``:
     its macro and id) and each variable (``variable``). None while a control
     with that id is still in the project: nothing it names is left behind."""
-    if element_id in project_controls(project):
+    data = _as_json(project)
+    if element_id in project_controls(data):
         return []
-    return list(_references(project, _Named(element_id)))
+    return list(_references(data, _Named(element_id)))
 
 
 #: The report's list each kind of reference is in.
@@ -172,7 +187,7 @@ _REPORT_KEYS = {"binding": "bindings", "macro": "macros", "trigger": "triggers",
 
 def _names_by_id(holders: list) -> dict[str, str]:
     return {
-        _id_text(_read(h, "id")): _id_text(_read(h, "name")) or _id_text(_read(h, "id"))
+        _id_text(_get(h, "id")): _id_text(_get(h, "name")) or _id_text(_get(h, "id"))
         for h in holders
     }
 
@@ -202,12 +217,13 @@ def control_reference_report(
     ``scripts_dir`` whose text holds ``ui.<id>.``. Empty kinds are left out,
     and so is everything while a control with that id is still in the
     project."""
-    if element_id in project_controls(project):
+    data = _as_json(project)
+    if element_id in project_controls(data):
         return {}
-    pages = _names_by_id(_listed(_read(project, "ui"), "pages"))
-    macros = _names_by_id(_listed(project, "macros"))
+    pages = _names_by_id(_items(_get(data, "ui"), "pages"))
+    macros = _names_by_id(_items(data, "macros"))
     report: dict[str, list[dict[str, Any]]] = {}
-    for ref in _references(project, _Named(element_id)):
+    for ref in _references(data, _Named(element_id)):
         where = {k: v for k, v in ref.items() if k != "kind"}
         entry = {**where, "message": _sentence(ref, element_id, pages, macros)}
         report.setdefault(_REPORT_KEYS[ref["kind"]], []).append(entry)

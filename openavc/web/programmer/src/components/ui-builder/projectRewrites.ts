@@ -300,26 +300,33 @@ export function controlReferences({ pages, master_elements, macros, variables }:
   if (takenElementIds(pages, master_elements.map((m) => m.id)).has(id)) return [];
   // Renamed to any other id: only whether a holder would change is read.
   const rename: IdRename = { oldId: id, newId: `${id}_` };
-  const names = <T>(holder: T, renamed: (h: T, r: IdRename) => T) => renamed(holder, rename) !== holder;
-  const refs: ControlReference[] = [];
-  for (const page of pages) {
-    for (const el of page.elements) {
-      if (names(el, renamedHoldings)) refs.push({ kind: "binding", page_id: page.id, element_id: el.id });
-    }
-  }
-  for (const master of master_elements) {
-    if (names(master, renamedHoldings)) refs.push({ kind: "binding", element_id: master.id });
-  }
-  for (const macro of macros) {
-    if (macro.steps.some((step) => names(step, renamedStep))) refs.push({ kind: "macro", macro_id: macro.id });
-    for (const trigger of macro.triggers || []) {
-      if (names(trigger, renamedTrigger)) refs.push({ kind: "trigger", macro_id: macro.id, trigger_id: trigger.id });
-    }
-  }
-  for (const variable of variables) {
-    if (names(variable, renamedVariable)) refs.push({ kind: "variable", variable_id: variable.id });
-  }
-  return refs;
+  const names: Names = (holder, renamed) => renamed(holder, rename) !== holder;
+  return [
+    ...pages.flatMap((page) => page.elements
+      .filter((el) => names(el, renamedHoldings))
+      .map((el): ControlReference => ({ kind: "binding", page_id: page.id, element_id: el.id }))),
+    ...master_elements
+      .filter((master) => names(master, renamedHoldings))
+      .map((master): ControlReference => ({ kind: "binding", element_id: master.id })),
+    ...macros.flatMap((macro) => macroReferences(macro, names)),
+    ...variables
+      .filter((variable) => names(variable, renamedVariable))
+      .map((variable): ControlReference => ({ kind: "variable", variable_id: variable.id })),
+  ];
+}
+
+/** Whether a rename of the control would rewrite `holder`. */
+type Names = <T>(holder: T, renamed: (h: T, r: IdRename) => T) => boolean;
+
+/** The macro, when its steps name the control, then each of its triggers that does. */
+function macroReferences(macro: MacroConfig, names: Names): ControlReference[] {
+  const steps: ControlReference[] = macro.steps.some((step) => names(step, renamedStep))
+    ? [{ kind: "macro", macro_id: macro.id }]
+    : [];
+  const triggers = (macro.triggers || [])
+    .filter((trigger) => names(trigger, renamedTrigger))
+    .map((trigger): ControlReference => ({ kind: "trigger", macro_id: macro.id, trigger_id: trigger.id }));
+  return [...steps, ...triggers];
 }
 
 export interface RenameResult {
