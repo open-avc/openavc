@@ -49,6 +49,7 @@ import { stepWord } from "../../api/projectValues";
 // person reads for each choice are written here, one for every word.
 const WAIT = STEP_FIELDS.wait_until;
 const HELP = STEP_FIELDS["help.request"];
+const SET_VARIABLE = STEP_FIELDS["state.set"];
 
 const ON_TIMEOUT_LABELS: Record<(typeof WAIT.on_timeout.words)[number], string> = {
   fail: "Fail the macro",
@@ -585,6 +586,7 @@ function StateSetEditor({
           onChange={(key) => onChange({ key })}
           showDeviceState
           showUiOverrides
+          refusedPrefixes={SET_VARIABLE.key.refuses}
           placeholder="Select variable or control..."
           style={{ flex: 1 }}
         />

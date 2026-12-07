@@ -461,7 +461,11 @@ export const STEP_FIELDS = {
   "state.set": {
     "key": {
       "kind": "key",
-      "required": true
+      "required": true,
+      "refuses": [
+        "isc.",
+        "system."
+      ]
     },
     "value": {
       "kind": "value"

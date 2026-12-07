@@ -106,3 +106,12 @@ export function typedTriggerFieldRow(search: string, type?: string): TriggerFiel
       : "A field of the event.",
   };
 }
+
+/** The live state keys a picker offers: every one but those under a prefix
+ *  the picked key is refused under (`refusedPrefixes`). */
+export function offeredLiveKeys(
+  liveState: Record<string, unknown>,
+  refusedPrefixes: readonly string[],
+): string[] {
+  return Object.keys(liveState).filter((key) => !refusedPrefixes.some((prefix) => key.startsWith(prefix)));
+}

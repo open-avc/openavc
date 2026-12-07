@@ -29,6 +29,7 @@ from openavc.core.macro_validation import (
     validate_macro_step,
 )
 from openavc.core.project_loader import MacroStep, choice_rule
+from openavc.core.state_store import DOOR_READONLY_PREFIXES, platform_key_sentence
 
 HELP = "help.request"
 
@@ -230,3 +231,12 @@ def test_every_field_holds_a_kind_the_table_knows():
         if field.kind not in known
     )
     assert unknown == []
+
+
+def test_a_set_variable_step_refuses_the_keys_its_picker_leaves_out():
+    """The macro editor's picker leaves out the key prefixes the table says
+    the step refuses, so a key it offers is never one the step refuses."""
+    refuses = {field.name: field.refuses for field in STEP_FIELDS["state.set"]}["key"]
+    assert set(refuses) == set(DOOR_READONLY_PREFIXES)
+    assert all(platform_key_sentence(f"{prefix}anything") for prefix in refuses)
+    assert platform_key_sentence("var.anything") is None

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 /**
  * The Ask for Help and Wait Until forms show a step the way it runs: their
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   projectState: {
     project: { devices: [], device_groups: [], variables: [], ui: { pages: [] } },
   },
+  connectionState: { liveState: {} as Record<string, unknown>, connected: true },
 }));
 
 vi.mock("../../api/restClient", () => ({
@@ -31,7 +32,7 @@ vi.mock("../../store/projectStore", () => {
 });
 
 vi.mock("../../store/connectionStore", () => {
-  const state = { liveState: {}, connected: true };
+  const state = mocks.connectionState;
   return {
     useConnectionStore: Object.assign(
       (selector: (s: unknown) => unknown) => selector(state),
@@ -45,6 +46,7 @@ import { STEP_FIELDS } from "../../api/projectValues.gen";
 import type { MacroStep } from "../../api/types";
 
 const HELP = STEP_FIELDS["help.request"];
+const SET_VARIABLE = STEP_FIELDS["state.set"];
 
 function renderStep(step: MacroStep) {
   render(<StepEditor step={step} macros={[]} currentMacroId="m1" onChange={vi.fn()} />);
@@ -106,5 +108,20 @@ describe("the Wait Until form", () => {
   it("offers each word a timeout takes", () => {
     renderStep(step("continue"));
     expect((screen.getByLabelText("Continue anyway") as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe("the Set Variable form", () => {
+  it("does not offer a key the step refuses to set", () => {
+    mocks.connectionState.liveState = {
+      "system.version": "1.0",
+      "device.acme_widget.power": "on",
+    };
+    renderStep({ action: "state.set" });
+    fireEvent.click(screen.getByText("Select variable or control..."));
+    expect(SET_VARIABLE.key.refuses).toContain("system.");
+    expect(screen.queryByText("version")).toBeNull();
+    expect(screen.getByText("power")).toBeTruthy();
+    mocks.connectionState.liveState = {};
   });
 });

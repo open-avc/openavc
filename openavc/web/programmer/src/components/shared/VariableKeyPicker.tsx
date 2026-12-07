@@ -8,7 +8,7 @@ import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
-import { groupLabel, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { groupLabel, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
 import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
 import { getDevice, listChildEntities } from "../../api/restClient";
@@ -99,6 +99,10 @@ interface VariableKeyPickerProps {
    *  carries an event value. The stored value is the bare token (e.g. "value"),
    *  resolved against the event context at runtime. */
   eventContext?: { key: string; label: string }[];
+  /** Key prefixes the picked key is refused under, where it is written to:
+   *  live keys under them are not offered. From the server's table of what
+   *  each step takes (STEP_FIELDS), never a copy kept here. */
+  refusedPrefixes?: readonly string[];
   /** Placeholder text */
   placeholder?: string;
   /** Style override for the outer container */
@@ -109,6 +113,8 @@ interface VariableKeyPickerProps {
  *  constant reference (a fresh `[]` per render would defeat the allEntries
  *  memo for every existing caller). */
 const NO_EVENT_CONTEXT: { key: string; label: string }[] = [];
+/** Stable empty default for refusedPrefixes, for the same reason. */
+const NO_REFUSED_PREFIXES: readonly string[] = [];
 
 /** $trigger.<field> refs a macro can read: every field the firing context's
  *  table lists, each saying what hands it over. */
@@ -179,7 +185,7 @@ export function VariableKeyPicker({
   showUiOverrides = false,
   showTriggerContext = false,
   guardOf,
-  eventContext = NO_EVENT_CONTEXT,
+  eventContext = NO_EVENT_CONTEXT, refusedPrefixes = NO_REFUSED_PREFIXES,
   placeholder = "Select state key...",
   style,
 }: VariableKeyPickerProps) {
@@ -306,7 +312,7 @@ export function VariableKeyPicker({
         }
       }
 
-      for (const k of Object.keys(liveState)) {
+      for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
         if (k.startsWith("device.")) {
           const parts = k.split(".");
           const deviceId = parts[1] ?? "";
@@ -369,7 +375,7 @@ export function VariableKeyPicker({
     return entries;
     // labelsVersion re-runs this once lazily-fetched device labels land.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, labelsVersion]);
+  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion]);
 
   // Display text for collapsed state
   const selectedEntry = allEntries.find((e) => e.key === value);

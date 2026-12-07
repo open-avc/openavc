@@ -79,6 +79,7 @@ from openavc.core.event_bus import check_project_emit, silent_pattern_sentence, 
 from openavc.core.project_loader import SECONDS_MIN, MacroStep, TriggerConfig, choice_rule
 from openavc.core.state_store import (
     DEVICE_PREFIX,
+    DOOR_READONLY_PREFIXES,
     DEVICE_WRITE_NOTE,
     flat_value_sentence,
     platform_key_sentence,
@@ -135,7 +136,9 @@ class StepField:
     ``required``: the step does nothing without it, so a blank is missing.
     ``nullable``: null is a value the step reads (a wait's timeout: never).
     ``default``: what the step does with it left blank. ``most``: the most
-    characters of a text the step sends.
+    characters of a text the step sends. ``refuses``: the key prefixes a
+    ``key`` the step writes may not start with (``platform_key_sentence``
+    says why), so the macro editor's picker does not offer them.
     """
 
     name: str
@@ -145,6 +148,7 @@ class StepField:
     default: Any = None
     most: int | None = None
     choices: tuple[str, ...] = ()
+    refuses: tuple[str, ...] = ()
 
 
 def _word(name: str, **rest: Any) -> StepField:
@@ -166,7 +170,10 @@ STEP_FIELDS: dict[str, tuple[StepField, ...]] = {
     "device.command": (StepField("device", "device", required=True), _COMMAND, _PARAMS),
     "group.command": (StepField("group", "group", required=True), _COMMAND, _PARAMS),
     "delay": (StepField("seconds", "seconds", required=True),),
-    "state.set": (StepField("key", "key", required=True), StepField("value", "value")),
+    "state.set": (
+        StepField("key", "key", required=True, refuses=tuple(DOOR_READONLY_PREFIXES)),
+        StepField("value", "value"),
+    ),
     "macro": (StepField("macro", "macro", required=True),),
     "event.emit": (StepField("event", "event", required=True), StepField("payload", "payload")),
     "conditional": (

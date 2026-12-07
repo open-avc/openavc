@@ -373,17 +373,13 @@ def element_id_rule() -> dict[str, str]:
 def _step_field(field: StepField) -> dict[str, Any]:
     """One step field as the macro editor reads it: what it holds, and only
     the parts of the rule it has."""
+    parts = {
+        "required": field.required or None, "nullable": field.nullable or None,
+        "default": field.default, "most": field.most,
+        "words": list(field.choices) or None, "refuses": list(field.refuses) or None,
+    }
     entry: dict[str, Any] = {"kind": field.kind}
-    if field.required:
-        entry["required"] = True
-    if field.nullable:
-        entry["nullable"] = True
-    if field.default is not None:
-        entry["default"] = field.default
-    if field.most is not None:
-        entry["most"] = field.most
-    if field.choices:
-        entry["words"] = list(field.choices)
+    entry.update((name, part) for name, part in parts.items() if part is not None)
     if field.kind == "seconds":
         entry["min"] = SECONDS_MIN
     return entry
