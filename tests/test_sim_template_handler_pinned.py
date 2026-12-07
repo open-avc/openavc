@@ -96,6 +96,13 @@ def test_a_state_value_of_none_goes_out_as_the_word():
     assert _run(sim, "S") == b"[None]"
 
 
+@pytest.mark.parametrize("value", [2000000, "2000000"])
+def test_a_state_value_too_large_for_its_spec_goes_out_as_its_text(value):
+    sim = _sim([{"receive": "C", "respond": "<{state.count:c}>"}])
+    sim._state["count"] = value
+    assert _run(sim, "C") == b"<2000000>"
+
+
 @pytest.mark.parametrize("respond", [None, ""])
 def test_no_reply_without_respond_text(respond):
     handlers = [{"receive": "S", "set_state": {"name": "x"}}]

@@ -36,6 +36,8 @@ import re
 from collections.abc import Callable, Container, Iterator, Mapping
 from typing import Any
 
+from openavc.drivers.pattern_fill import FORMAT_REFUSALS
+
 #: A capture group in a template's text (``{1}``). The simulator fills groups
 #: 1 up to the last that matched; the validator's capture check reads with it.
 CAPTURE_TOKEN = re.compile(r"\{(\d+)\}")
@@ -113,12 +115,12 @@ def formatted(value: Any, spec: str | None) -> str:
         value = int(value)
     try:
         return format(value, spec)
-    except (ValueError, TypeError):
+    except FORMAT_REFUSALS:
         if isinstance(value, str):
             for conv in (int, float):
                 try:
                     return format(conv(value), spec)
-                except (ValueError, TypeError):
+                except FORMAT_REFUSALS:
                     continue
         return str(value)
 

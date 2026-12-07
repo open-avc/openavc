@@ -41,12 +41,21 @@ def test_safe_substitute(template: str, params: dict[str, Any], expected: str) -
     assert safe_substitute(template, params) == expected
 
 
-@pytest.mark.parametrize("value", [1114112.0, "2000000"])
-def test_a_retry_that_raises_keeps_the_refusal_it_followed(value: Any) -> None:
-    # A spec no value fits raises from the retry, chained to the first refusal.
-    with pytest.raises(OverflowError) as raised:
-        safe_substitute("{v:c}", {"v": value})
-    assert isinstance(raised.value.__context__, ValueError)
+@pytest.mark.parametrize(
+    "template, value",
+    [
+        # Out of range for the spec, as given and as the number a retry makes.
+        ("{v:c}", 2000000),
+        ("{v:c}", -1),
+        ("{v:c}", 1114112.0),
+        ("{v:c}", "2000000"),
+        # Too large for the float the spec asks for.
+        ("{v:.2f}", 10**400),
+    ],
+    ids=["c-int", "c-negative", "c-float", "c-text", "f-int"],
+)
+def test_a_value_too_large_for_its_spec_leaves_the_placeholder(template: str, value: Any) -> None:
+    assert safe_substitute(template, {"v": value}) == template
 
 
 class _NoWholeNumber(float):

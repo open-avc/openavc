@@ -16,7 +16,8 @@ in what a value becomes once it is formatted:
   (``simulator/reply_reading``) all fill a pattern through it.
 
 Both fills leave a placeholder as it is when it names nothing in the values
-or its spec cannot format the value, so JSON braces never crash a send and a
+or its spec cannot format the value (``FORMAT_REFUSALS``: a wrong kind, or a
+number out of the spec's range), so JSON braces never crash a send and a
 bad spec is visible to the author. A numeric spec retries a whole float as an
 int and a numeric string as a number (``_spec_retries``), so a saved ``"5"``
 or a scaled ``5.0`` still pads to ``05``.
@@ -44,6 +45,12 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from openavc.drivers.spec import PLACEHOLDER, placeholder_names
+
+#: What ``format`` raises when a spec cannot render a value: the wrong kind
+#: (``{v:d}`` on text), or a number out of the spec's range (``{v:c}`` past
+#: the last character, ``{v:.2f}`` on an int too large for a float). The
+#: simulator's template fill (``template_handler.formatted``) asks it too.
+FORMAT_REFUSALS = (ValueError, TypeError, OverflowError)
 
 
 def safe_substitute(template: str, params: Mapping[str, Any]) -> str:
@@ -88,7 +95,7 @@ def _formatted(value: Any, spec: str) -> str | None:
     raises is chained to it."""
     try:
         return format(value, spec)
-    except (ValueError, TypeError):
+    except FORMAT_REFUSALS:
         return _first_retry_taken(value, spec)
 
 
@@ -97,7 +104,7 @@ def _first_retry_taken(value: Any, spec: str) -> str | None:
     for number in _spec_retries(value):
         try:
             return format(number, spec)
-        except (ValueError, TypeError):
+        except FORMAT_REFUSALS:
             continue
     return None
 
