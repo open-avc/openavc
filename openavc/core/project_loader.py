@@ -54,7 +54,7 @@ class _ForwardCompatModel(BaseModel):
 
 from openavc.utils.logger import get_logger
 from openavc.cloud.protocol import vocabulary
-from openavc.core.plugin_config import NO_DEFAULT, schema_fields
+from openavc.core.plugin_config import with_defaults
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
 from openavc.drivers.registry import get_driver_class, plugin_carrying
@@ -1356,20 +1356,10 @@ def _get_plugin_source(plugin_id: str) -> str:
 
 
 def build_default_plugin_config(schema: dict) -> dict:
-    """Build default configuration from a plugin's CONFIG_SCHEMA: each
-    field's default at its path, every group made, through the one walk of a
-    schema (``core/plugin_config.schema_fields``), which passes over what the
-    plugin's start refuses (an enable builds this config before the start)."""
-    config: dict = {}
-    for field in schema_fields(schema):
-        value = field.default()
-        if value is NO_DEFAULT:
-            continue
-        holder = config
-        for part in field.path[:-1]:
-            holder = holder[part]
-        holder[field.path[-1]] = value
-    return config
+    """The config a plugin's entry is made with at its first enable: each
+    field's default at its path, every group made, as
+    ``core/plugin_config.with_defaults`` fills them over nothing."""
+    return with_defaults(schema, {})
 
 
 import threading

@@ -1,6 +1,6 @@
 """A plugin's CONFIG_SCHEMA and the config it describes: THE walk of the
-schema, THE table of its field types, and THE checks every config-write path
-runs.
+schema, THE table of its field types, THE defaults a plugin runs with, and THE
+checks every config-write path runs.
 
 The walk (``schema_fields``) yields each field the schema declares, named by
 its path through groups: a group is a heading, and the values of the fields
@@ -8,8 +8,8 @@ inside it are saved nested under the group's key (``connection.host`` is
 ``config["connection"]["host"]``). Each field says of itself what every reader
 needs: its type, its default, its label, whether it is required, whether it
 holds a login (``drivers/spec.is_secret_setting``). The readers that take a
-schema ask it: the type check and the required check below, the defaults an
-enable writes (``core/project_loader.py``), where the logins sit
+schema ask it: the type check and the required check below, the defaults
+(``with_defaults``), where the logins sit
 (``core/plugin_secrets.py``), and the AI's plugin tools
 (``cloud/tools/plugin_tools.py``: the settings ``get_plugin_config`` lists as
 required, and a refused login's name, found by ``field_named``). The
@@ -19,6 +19,15 @@ fields, a group's values, the logins), and both run
 ``tests/fixtures/plugin_schema_field_cases.json``.
 ``FIELD_TYPES`` is the one list of the types a field may declare, and what a
 saved value of each must be.
+
+THE defaults are ``with_defaults``: each field a config holds no value for at
+its default, never over a value it holds. A plugin is handed its saved config
+so filled (the loader's one door, ``PluginLoader.filled_config``, asks it
+before it fills in the saved logins), the settings form and the AI's plugin
+tools read it so filled (``with_plugin_defaults``), and a first enable writes
+it over nothing (``core/project_loader.build_default_plugin_config``). A
+setting a plugin update added therefore runs, and shows, at its default before
+anyone saves; nothing is written until the next save.
 
 The REST endpoint (openavc/api/plugins.py) and the cloud AI tool
 (openavc/cloud/tools/plugin_tools.py) both persist plugin config; they must
@@ -188,6 +197,66 @@ def _holder(config: Any, field: SchemaField) -> dict | None:
             return None
         node = node.get(part, {})
     return node if isinstance(node, dict) else None
+
+
+def with_defaults(schema: Any, config: Any) -> Any:
+    """``config`` with each field ``schema`` declares and ``config`` holds no
+    value for given its default (``SchemaField.default``), at its path: THE
+    defaults a plugin is handed and the settings form draws. A saved config
+    that predates a plugin update holds nothing for a field the update added;
+    the plugin runs with its default (``PluginLoader.filled_config`` asks
+    this before it fills in the saved logins) and the form shows it (the
+    config read answers this alone, so a login stays the marker there).
+    Nothing is written: the defaults reach the project at its next save. A
+    new config is this over nothing (``project_loader.build_default_plugin_config``).
+
+    A value ``config`` holds is never written over, whatever it is (a blank,
+    a null). Nor, for a field inside a group, is the same key written at the
+    top level by hand outside any field the schema declares there: a plugin
+    that reads its settings flat lets the group's value win, so a filled one
+    would hide what was written. A group saved as something other than a
+    dict is left as it is, nothing inside it filled.
+
+    ``config`` is never changed: the answer is a copy wherever something was
+    filled, sharing what was not. One that is not a dict is answered as it
+    is."""
+    if not isinstance(config, dict):
+        return config
+    filled = dict(config)
+    declared_at_top = {field.path[0] for field in schema_fields(schema) if len(field.path) == 1}
+    copied: set[tuple[str, ...]] = set()
+    for field in schema_fields(schema):
+        value = field.default()
+        key = field.path[-1]
+        if value is NO_DEFAULT or (
+            len(field.path) > 1 and key in config and key not in declared_at_top
+        ):
+            continue
+        holder = _own_holder(filled, field.path[:-1], copied)
+        if holder is not None and key not in holder:
+            holder[key] = value
+    return filled
+
+
+def _own_holder(filled: dict, group: tuple[str, ...], copied: set) -> dict | None:
+    """The dict in ``filled`` a field of ``group`` sits in, each group on the
+    way made, or copied the first time it is written into so the config
+    ``with_defaults`` was handed stays as it was. None when a group on the
+    way is saved as something other than a dict."""
+    node = filled
+    for depth in range(1, len(group) + 1):
+        part = group[depth - 1]
+        child = node.get(part)
+        if part not in node:
+            child = node[part] = {}
+            copied.add(group[:depth])
+        elif not isinstance(child, dict):
+            return None
+        elif group[:depth] not in copied:
+            child = node[part] = dict(child)
+            copied.add(group[:depth])
+        node = child
+    return node
 
 
 def validate_plugin_config(config: dict, schema: dict) -> str | None:
@@ -379,7 +448,11 @@ def shown_fields(schema: Any, config: Any) -> Iterator[tuple[SchemaField, dict |
     ``config``, in order, with the dict holding its value (``_holder``: None
     inside a group saved as something other than a dict). A field its
     ``visible_when`` hides (``field_shown``), and every field of a hidden
-    group, is passed over: the plugin acts on what the form shows."""
+    group, is passed over: the plugin acts on what the form shows. Read
+    with the defaults filled (``with_defaults``), as the form draws it and the
+    plugin is handed it, so a field shown by a choice left at its default is
+    shown here too."""
+    config = with_defaults(schema, config)
     hidden: set[tuple[str, ...]] = set()
     for field in schema_fields(schema):
         holder = _holder(config, field) if isinstance(config, dict) else None
@@ -510,6 +583,14 @@ def schema_for_plugin(plugin_id: str) -> dict | None:
     if not schema or not isinstance(schema, dict):
         return None
     return schema
+
+
+def with_plugin_defaults(plugin_id: str, config: Any) -> Any:
+    """``config`` with the installed plugin's defaults filled
+    (``with_defaults``): what the plugin runs with, before its saved logins,
+    and what the settings form and the AI's plugin tools read. As it is for
+    a plugin that is not installed."""
+    return with_defaults(schema_for_plugin(plugin_id), config)
 
 
 def validate_config_for_plugin(plugin_id: str, config: dict) -> str | None:

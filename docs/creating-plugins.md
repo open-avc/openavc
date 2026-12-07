@@ -507,6 +507,16 @@ class BrokerPlugin:
 
 A field marked `"required": True` with no `default` is one the integrator must fill in. In releases after OpenAVC 0.41.0, until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same; a field its `visible_when` hides is not listed. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
 
+## A Setting a New Version Adds
+
+A project saved before your plugin's update holds no value for a setting the new version adds. In releases after OpenAVC 0.41.0, `api.config` holds that setting's `default`, at its place (inside its group for a field in a group), and the plugin's settings form shows the same value. The project is not changed until the integrator next saves the plugin's settings. A value the saved config already holds is kept, an empty one or `null` included. A field inside a group is also left out when the saved config has the same key at the top level, written there by hand.
+
+On OpenAVC 0.41.0 and earlier the new setting is missing from `api.config` until the settings are saved, so read it with the same fallback as its default:
+
+```python
+retain = api.config.get("retain", True)  # "default": True in CONFIG_SCHEMA
+```
+
 ## When a Plugin Can't Start
 
 When `start()` can't go on because of something the integrator can put right (an API key not entered, a device not connected, a library not installed), raise `PluginRefusal` with a sentence that says what to do:

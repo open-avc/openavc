@@ -310,14 +310,18 @@ class PluginToolsMixin:
             missing_required_fields,
             required_field_names,
             schema_for_plugin,
+            with_plugin_defaults,
         )
         from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 
         plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
         schema = schema_for_plugin(plugin_id) or {}
+        # As the plugin runs with it and the settings form draws it: a setting
+        # the saved config holds no value for at its default.
+        config = with_plugin_defaults(plugin_id, entry.config)
         result: dict[str, Any] = {
             "plugin_id": plugin_id,
-            **_masked(entry.config),
+            **_masked(config),
         }
 
         if plugin_class:
@@ -339,7 +343,7 @@ class PluginToolsMixin:
         # missing_required names it; the ones the saved config leaves unset
         # also by the label the plugin's page names them with.
         result["required_fields"] = required_field_names(schema)
-        result.update(missing_required_answer(missing_required_fields(entry.config, schema)))
+        result.update(missing_required_answer(missing_required_fields(config, schema)))
         return result
 
     async def _update_plugin_config(self, input: dict) -> Any:
@@ -367,17 +371,22 @@ class PluginToolsMixin:
         if plugin_id not in engine.project.plugins:
             return {"error": f"Plugin '{plugin_id}' not in project"}
 
+        from openavc.core.plugin_config import with_plugin_defaults
+
+        # What the AI read (get_plugin_config): the saved config with the
+        # defaults filled, so a default sent back as it was read is no change.
+        read = with_plugin_defaults(plugin_id, engine.project.plugins[plugin_id].config)
+
         # A login typed into the conversation is not taken: the person enters
         # it in the plugin's settings, where it never passes through the chat.
-        typed = _typed_logins(plugin_id, new_config, engine.project.plugins[plugin_id].config)
+        typed = _typed_logins(plugin_id, new_config, read)
         if typed:
             return {"error": _login_refusal(typed), "login_settings": typed}
 
         # The config the AI read had its passwords as ***; one sent back
         # unchanged means keep the saved value, never "the password is ***".
         new_config, unresolved = keep_masked_secrets(
-            new_config, engine.project.plugins[plugin_id].config,
-            shown=lambda text: text_as(Exit.CLOUD, text),
+            new_config, read, shown=lambda text: text_as(Exit.CLOUD, text),
         )
         if unresolved:
             return {

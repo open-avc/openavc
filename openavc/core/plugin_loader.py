@@ -37,6 +37,7 @@ from typing import Any, NamedTuple
 
 from openavc.core import plugin_manifest
 from openavc.core.plugin_api import PluginAPI, PluginRefusal
+from openavc.core.plugin_config import with_plugin_defaults
 from openavc.core.plugin_extensions import (
     collect_extensions,
     sandbox_permissions,
@@ -403,8 +404,18 @@ class PluginLoader:
         self._config_filler = fn
 
     def filled_config(self, plugin_id: str, config: dict | None) -> dict:
-        """``config`` as ``plugin_id`` would be handed it."""
+        """``config`` as ``plugin_id`` would be handed it: each setting its
+        installed version declares and the config holds no value for given
+        its default (``plugin_config.with_plugin_defaults``, the same filled
+        config the settings form draws), then the saved logins filled in.
+        Nothing is written: the defaults reach the project at its next save."""
         config = config or {}
+        try:
+            config = with_plugin_defaults(plugin_id, config)
+        except Exception:  # reading a declaration can run the plugin's own code
+            # As it is: the start's judgement refuses the plugin, with the reason
+            # on its card (plugin_manifest.start_refusal).
+            pass
         if self._config_filler is None:
             return config
         try:
@@ -622,7 +633,7 @@ class PluginLoader:
             return False
         info = plugin_class.PLUGIN_INFO
         if config is None:
-            config = {}
+            config = self.filled_config(plugin_id, None)
         registry = PluginRegistry(plugin_id, guest_alias=info.get("guest_alias"))
         api = self._new_api(plugin_id, info, config, registry)
 

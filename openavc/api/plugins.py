@@ -33,6 +33,7 @@ from openavc.core.plugin_config import (
     missing_required_for_plugin,
     missing_required_warning,
     validate_config_for_plugin,
+    with_plugin_defaults,
 )
 from openavc.core import plugin_enable
 from openavc.core.plugin_catalogs import NotItsCatalogError
@@ -282,15 +283,19 @@ async def get_plugin_config(plugin_id: str) -> dict[str, Any]:
 
     from openavc.core.device_logins import plugin_logins_waiting
 
-    # A login the project marks as saved on this system holds the marker here,
-    # never the login (core/device_logins). needs_login names the ones this
-    # system does not have, which the form asks for instead. The required
-    # settings still unset are the page's "Needs: ..." line.
+    # The config as the plugin runs with it, before its logins: each setting
+    # the saved config holds no value for (one a plugin update added) at its
+    # default, which the next save writes. A login the project marks as saved
+    # on this system holds the marker here, never the login
+    # (core/device_logins). needs_login names the ones this system does not
+    # have, which the form asks for instead. The required settings still
+    # unset are the page's "Needs: ..." line.
+    config = with_plugin_defaults(plugin_id, entry.config)
     return {
         "plugin_id": plugin_id,
-        "config": entry.config,
-        "needs_login": plugin_logins_waiting(plugin_id, entry.config, engine.device_logins),
-        **missing_required_answer(missing_required_for_plugin(plugin_id, entry.config)),
+        "config": config,
+        "needs_login": plugin_logins_waiting(plugin_id, config, engine.device_logins),
+        **missing_required_answer(missing_required_for_plugin(plugin_id, config)),
     }
 
 
