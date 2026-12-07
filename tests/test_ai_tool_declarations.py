@@ -74,10 +74,21 @@ def _probe_default(field: str) -> Callable[[], Any]:
     return default
 
 
+def _macro_default(field: str) -> Callable[[], Any]:
+    def default() -> Any:
+        from openavc.core.project_loader import MacroConfig
+
+        return MacroConfig.model_fields[field].default
+    return default
+
+
 DEFAULTS_ELSEWHERE: dict[tuple[str, str], Callable[[], Any]] = {
     ("test_driver_command", "port"): _probe_default("port"),
     ("test_driver_command", "delimiter"): _probe_default("delimiter"),
     ("test_driver_command", "timeout"): _probe_default("timeout"),
+    # A new macro's own throttle left out is the macro model's.
+    ("add_macro", "overlap"): _macro_default("overlap"),
+    ("add_macro", "cooldown_seconds"): _macro_default("cooldown_seconds"),
 }
 
 #: The names that are the project's edit door.

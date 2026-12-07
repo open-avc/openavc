@@ -480,10 +480,24 @@
           "cancel_group": {
             "type": "string"
           },
+          "cooldown_seconds": {
+            "default": 0,
+            "minimum": 0,
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "overlap": {
+            "default": "allow",
+            "enum": [
+              "skip",
+              "queue",
+              "allow"
+            ],
             "type": "string"
           },
           "steps": {
@@ -520,10 +534,22 @@
               "null"
             ]
           },
+          "cooldown_seconds": {
+            "minimum": 0,
+            "type": "number"
+          },
           "macro_id": {
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "overlap": {
+            "enum": [
+              "skip",
+              "queue",
+              "allow"
+            ],
             "type": "string"
           },
           "steps": {

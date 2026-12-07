@@ -99,6 +99,12 @@ def default(shape: dict[str, Any], value: Any) -> dict[str, Any]:
 STRINGS = array(STRING)
 OBJECTS = array(OBJECT)
 
+#: A macro's own throttle, as ``core/project_loader.MacroConfig`` declares it
+#: (a test holds the two equal): what a start does while the macro is already
+#: running, and the least seconds between two starts.
+MACRO_OVERLAP = one_of("skip", "queue", "allow")
+MACRO_COOLDOWN: dict[str, Any] = {"type": "number", "minimum": 0}
+
 #: A control's box: percentages of its parent's box.
 BOX: dict[str, Any] = {
     "type": "object",
@@ -255,10 +261,12 @@ TOOLS: dict[str, Tool] = {
     "add_macro": Tool(LOCKED, {
         "id": STRING, "name": STRING, "steps": OBJECTS, "triggers": OBJECTS,
         "stop_on_error": default(BOOLEAN, False), "cancel_group": STRING,
+        "overlap": default(MACRO_OVERLAP, "allow"), "cooldown_seconds": default(MACRO_COOLDOWN, 0),
     }, ("id",), changes=PROJECT),
     "update_macro": Tool(LOCKED, {
         "macro_id": STRING, "name": STRING, "steps": OBJECTS, "triggers": OBJECTS,
         "stop_on_error": BOOLEAN, "cancel_group": nullable(STRING),
+        "overlap": MACRO_OVERLAP, "cooldown_seconds": MACRO_COOLDOWN,
     }, ("macro_id",), changes=PROJECT),
     "delete_macro": Tool(LOCKED, {"macro_id": STRING}, ("macro_id",), changes=PROJECT),
     "add_ui_page": Tool(LOCKED, {

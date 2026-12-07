@@ -21,7 +21,9 @@ trigger's delay, debounce and cooldown are bounded on the model itself
 (``project_loader.SECONDS_MIN``), so the save refuses one outside it; the
 finding here reads that bound from the model. Like the delay step's check,
 it also refuses a value that is not a number, which the model would read as
-one (``"5"``, ``true``): the AI is told to send a number.
+one (``"5"``, ``true``): the AI is told to send a number. A macro's own
+overlap and cooldown, which the AI's macro doors write too, are checked the
+same way against the macro model (``validate_macro``'s ``settings``).
 
 What the IDE gets instead is ``macro_issues`` -- the same rules, the same
 traversal, returned as placed records rather than one refusal string, so the
@@ -76,7 +78,7 @@ from openavc.core.condition_eval import (
     state_condition,
 )
 from openavc.core.event_bus import check_project_emit, silent_pattern_sentence, silent_platform_pattern
-from openavc.core.project_loader import SECONDS_MIN, MacroStep, TriggerConfig, choice_rule
+from openavc.core.project_loader import SECONDS_MIN, MacroConfig, MacroStep, TriggerConfig, choice_rule
 from openavc.core.state_store import (
     DEVICE_PREFIX,
     DOOR_READONLY_PREFIXES,
@@ -556,32 +558,41 @@ def _trigger_findings(trigger: dict, path: str) -> list[dict[str, Any]]:
 
 def _execution_findings(trigger: dict, path: str, ttype: str) -> list[dict[str, Any]]:
     """What a trigger's overlap, delay, debounce and cooldown say wrong."""
-    found: list[dict[str, Any]] = []
-    overlap = trigger.get("overlap")
-    if overlap and overlap not in VALID_OVERLAP_MODES:
-        found.append(_finding(
-            path, f"overlap '{overlap}' is not valid. Use: {', '.join(choice_rule(TriggerConfig, 'overlap').words)}",
-            action=ttype,
-        ))
-    return found + _seconds_findings(trigger, path, ttype)
-
-
-# A trigger's times in seconds: each field its model bounds at SECONDS_MIN.
-_TRIGGER_SECONDS = tuple(
-    name for name, info in TriggerConfig.model_fields.items()
-    if any(getattr(rule, "ge", None) == SECONDS_MIN for rule in info.metadata)
-)
-
-
-def _seconds_findings(trigger: dict, path: str, ttype: str) -> list[dict[str, Any]]:
-    """A delay, debounce or cooldown outside the bound the trigger model
-    declares: a number of seconds, finite, ``SECONDS_MIN`` or more. The save
-    refuses one; this says so on the trigger's row and to the AI assistant."""
     return [
-        _finding(path, f"'{field}' must be a number of seconds, {SECONDS_MIN} or more", action=ttype)
-        for field in _TRIGGER_SECONDS
-        if field in trigger and not _is_seconds(trigger[field])
+        _finding(path, problem, action=ttype)
+        for problem in _throttle_problems(TriggerConfig, _TRIGGER_SECONDS, trigger)
     ]
+
+
+def _seconds_fields(model: type) -> tuple[str, ...]:
+    """A model's times in seconds: each field it bounds at ``SECONDS_MIN``."""
+    return tuple(
+        name for name, info in model.model_fields.items()
+        if any(getattr(rule, "ge", None) == SECONDS_MIN for rule in info.metadata)
+    )
+
+
+_TRIGGER_SECONDS = _seconds_fields(TriggerConfig)
+_MACRO_SECONDS = _seconds_fields(MacroConfig)
+
+
+def _throttle_problems(model: type, seconds: tuple[str, ...], values: Mapping[str, Any]) -> list[str]:
+    """What a trigger's or a macro's own throttle says wrong: an ``overlap``
+    its model does not declare, and a time outside the bound the model
+    declares (a number of seconds, finite, ``SECONDS_MIN`` or more). The save
+    refuses such a time; this says so on the trigger's row and to the AI
+    assistant. Only the fields ``values`` holds are checked."""
+    found: list[str] = []
+    overlap = values.get("overlap")
+    words = choice_rule(model, "overlap").words
+    if overlap and overlap not in words:
+        found.append(f"overlap '{overlap}' is not valid. Use: {', '.join(words)}")
+    found.extend(
+        f"'{field}' must be a number of seconds, {SECONDS_MIN} or more"
+        for field in seconds
+        if field in values and not _is_seconds(values[field])
+    )
+    return found
 
 
 def _is_seconds(value: Any) -> bool:
@@ -831,7 +842,7 @@ def macro_issues(
 
 def validate_macro(
     steps: list, triggers: list, project: Any = None, *, macro_id: str | None = None,
-    **lookups: Any,
+    settings: Mapping[str, Any] | None = None, **lookups: Any,
 ) -> str | None:
     """Validate macro steps and triggers. Returns error string or None.
 
@@ -840,12 +851,15 @@ def validate_macro(
     legitimately be authored before the device it drives or the page it
     opens). It also refuses a trigger whose id a trigger of another of its
     macros has; ``macro_id`` is the macro being written, whose saved copy is
-    not another macro. ``lookups`` see validate_macro_step.
+    not another macro. ``settings`` is the macro's own ``overlap`` and
+    ``cooldown_seconds`` the door writes, refused in a trigger's words when
+    the macro model does not take them. ``lookups`` see validate_macro_step.
     """
     # One traversal, shared with the editor's lint door: what refuses a
     # generated macro and what marks a hand-built one are the same findings,
     # rendered two ways.
-    errors: list[str] = [
+    errors: list[str] = _throttle_problems(MacroConfig, _MACRO_SECONDS, settings or {})
+    errors += [
         _ai_line(issue)
         for issue in macro_issues(steps, triggers, **lookups)
         if not issue.get("warning")

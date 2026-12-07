@@ -32,6 +32,16 @@ def _restore_meaningful_nulls(steps: list[dict[str, Any]]) -> None:
                 _restore_meaningful_nulls(step[branch])
 
 
+#: A macro's own throttle, written as sent: what a start does while the macro
+#: is already running, and the least seconds between two starts. One left out
+#: of a new macro takes the macro model's value, and of a changed one keeps
+#: the macro's own.
+_MACRO_SETTINGS = ("overlap", "cooldown_seconds")
+
+#: What update_macro changes, each only when it is sent.
+_MACRO_FIELDS = ("name", "steps", "triggers", "stop_on_error", "cancel_group", *_MACRO_SETTINGS)
+
+
 #: What each outcome of a macro run means, for the AI reading it back. Keyed by
 #: the word `MacroEngine.execute` reports, and about the RUN rather than the
 #: door it was asked through -- so running the macro and firing the trigger that
@@ -368,6 +378,7 @@ class MacroToolsMixin:
 
         steps = input.get("steps", [])
         triggers = input.get("triggers", [])
+        settings = {k: input[k] for k in _MACRO_SETTINGS if k in input}
         from openavc.core.macro_validation import validate_macro
         from openavc.core.project_loader import MacroConfig
 
@@ -376,7 +387,7 @@ class MacroToolsMixin:
                 raise ToolEditError({"error": f"Macro '{macro_id}' already exists"})
 
             err = validate_macro(
-                steps, triggers, project, macro_id=macro_id,
+                steps, triggers, project, macro_id=macro_id, settings=settings,
                 extra_actions=self._plugin_action_types(),
                 missing_params=self._missing_params_check(project),
                 required_sentence=self._required_refusal_check(project),
@@ -392,6 +403,7 @@ class MacroToolsMixin:
                 triggers=triggers,
                 stop_on_error=input.get("stop_on_error", False),
                 cancel_group=input.get("cancel_group"),
+                **settings,
             )
             # EDIT-origin apply: the macros reconcile reloads macro/trigger
             # definitions without re-firing startup triggers (the old full
@@ -423,28 +435,23 @@ class MacroToolsMixin:
                 raise ToolEditError({"error": f"Macro '{macro_id}' not found"})
 
             existing = project.macros[macro_idx]
-            # Only validate fields that are being changed
-            if "steps" in input or "triggers" in input:
-                err = validate_macro(
-                    input.get("steps", []) if "steps" in input else [],
-                    input.get("triggers", []) if "triggers" in input else [],
-                    project, macro_id=macro_id,
-                    extra_actions=self._plugin_action_types(),
-                    missing_params=self._missing_params_check(project),
-                    required_sentence=self._required_refusal_check(project),
-                    file_command=self._file_command_check(project),
-                )
-                if err:
-                    raise ToolEditError({"error": f"Macro '{macro_id}': {err}"})
+            patch = {k: input[k] for k in _MACRO_FIELDS if k in input}
+            # Only the fields being changed are validated.
+            err = validate_macro(
+                patch.get("steps", []), patch.get("triggers", []),
+                project, macro_id=macro_id,
+                settings={name: patch[name] for name in _MACRO_SETTINGS if name in patch},
+                extra_actions=self._plugin_action_types(),
+                missing_params=self._missing_params_check(project),
+                required_sentence=self._required_refusal_check(project),
+                file_command=self._file_command_check(project),
+            )
+            if err:
+                raise ToolEditError({"error": f"Macro '{macro_id}': {err}"})
 
             # Merge onto the existing macro rather than rebuilding from declared
             # fields, so forward-compat (extra='allow') fields a newer platform
             # stored survive the edit.
-            patch = {
-                k: input[k]
-                for k in ("name", "steps", "triggers", "stop_on_error", "cancel_group")
-                if k in input
-            }
             updated = merge_forward_compat(existing, MacroConfig, patch)
             project.macros[macro_idx] = updated
 
