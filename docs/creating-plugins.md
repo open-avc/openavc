@@ -509,7 +509,7 @@ A field marked `"required": True` with no `default` is one the integrator must f
 
 ## A Setting a New Version Adds
 
-A project saved before your plugin's update holds no value for a setting the new version adds. In releases after OpenAVC 0.41.0, `api.config` holds that setting's `default`, at its place (inside its group for a field in a group), and the plugin's settings form shows the same value. The project is not changed until the integrator next saves the plugin's settings. A value the saved config already holds is kept, an empty one or `null` included. A field inside a group is also left out when the saved config has the same key at the top level, written there by hand.
+A project saved before your plugin's update holds no value for a setting the new version adds. In releases after OpenAVC 0.41.0, `api.config` holds that setting's `default`, at its place (inside its group for a field in a group), and the plugin's settings form shows the same value. The project is not changed until the integrator next saves the plugin's settings. A value the saved config already holds is kept, an empty one or `null` included. A field inside a group is also left out when the saved config has the same key at the top level, written there by hand. So is a `default` of the wrong type for its field (`"5"` for an `integer`), which a save would refuse: give each `default` the field's own type.
 
 On OpenAVC 0.41.0 and earlier the new setting is missing from `api.config` until the settings are saved, so read it with the same fallback as its default:
 

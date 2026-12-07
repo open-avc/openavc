@@ -215,7 +215,8 @@ def with_defaults(schema: Any, config: Any) -> Any:
     top level by hand outside any field the schema declares there: a plugin
     that reads its settings flat lets the group's value win, so a filled one
     would hide what was written. A group saved as something other than a
-    dict is left as it is, nothing inside it filled.
+    dict is left as it is, nothing inside it filled. A default the field's
+    own type check refuses (``"5"`` for an integer) is not filled either.
 
     ``config`` is never changed: the answer is a copy wherever something was
     filled, sharing what was not. One that is not a dict is answered as it
@@ -239,15 +240,24 @@ def _written_flat(schema: Any, config: dict) -> set[str]:
 
 def _fill_default(filled: dict, field: SchemaField, flat: set[str], copied: set) -> None:
     """``field``'s default into ``filled``, unless it has none, a value is
-    held at its path, or its key is written flat (``_written_flat``) for a
-    field inside a group."""
+    held at its path, its key is written flat (``_written_flat``) for a
+    field inside a group, or the field's own type check refuses it
+    (``_fits``): the settings form saves what it draws, so a wrong-typed
+    default filled would refuse every save of the plugin's settings."""
     value = field.default()
-    if value is NO_DEFAULT or _written_flat_for(field, flat):
+    if not _fillable(field, value, flat):
         return
     key = field.path[-1]
     holder = _own_holder(filled, field.path[:-1], copied)
     if holder is not None and key not in holder:
         holder[key] = value
+
+
+def _fillable(field: SchemaField, value: Any, flat: set[str]) -> bool:
+    """Whether ``value``, ``field``'s default, may be filled in."""
+    if value is NO_DEFAULT or _written_flat_for(field, flat):
+        return False
+    return _fits(field, value)
 
 
 def _written_flat_for(field: SchemaField, flat: set[str]) -> bool:
@@ -294,14 +304,19 @@ def validate_plugin_config(config: dict, schema: dict) -> str | None:
 
 
 def _type_problem(config: dict, field: SchemaField) -> str | None:
-    accepted = FIELD_TYPES.get(field.type) if isinstance(field.type, str) else None
-    if accepted is None:
-        return None
     holder = _holder(config, field)
     value = holder.get(field.path[-1]) if holder is not None else None
-    if value is None or isinstance(value, accepted):
+    if _fits(field, value):
         return None
     return f"Config field '{field.name}' should be {field.type}, got {type(value).__name__}"
+
+
+def _fits(field: SchemaField, value: Any) -> bool:
+    """Whether a save's type check takes ``value`` at ``field``: None, a
+    value of a type ``FIELD_TYPES`` lists for it, or any value of a type it
+    does not check."""
+    accepted = FIELD_TYPES.get(field.type) if isinstance(field.type, str) else None
+    return accepted is None or value is None or isinstance(value, accepted)
 
 
 def required_field_names(schema: Any) -> list[str]:

@@ -33,6 +33,7 @@ from openavc.core.device_logins import SAVED_LOGIN
 from openavc.core.plugin_config import (
     config_references,
     missing_required_fields,
+    validate_plugin_config,
     with_defaults,
 )
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, register_plugin_class
@@ -344,3 +345,24 @@ async def test_the_assistant_reads_the_defaults_and_can_send_them_back_unchanged
     assert len(_AcmeGadget.handed) == starts
     assert _on_disk(engine)["retain"] is True
     assert _on_disk(engine)["connection"]["api_key"] == SAVED_LOGIN
+
+
+def test_a_default_its_own_field_s_type_refuses_is_not_filled():
+    """A save checks each value's type, and the settings form saves what it
+    draws: a default of the wrong type, filled, would refuse every save of
+    the plugin's settings. Left out, the field shows empty and the plugin
+    reads it as it did before."""
+    schema = {
+        "port": {"type": "integer", "default": "5"},
+        "ratio": {"type": "float", "default": 0.5},
+        "on": {"type": "boolean", "default": "yes"},
+        "name": {"type": "string", "default": 7},
+        "mode": {"type": "select", "default": 2, "options": [{"value": 2, "label": "Two"}]},
+        "nothing": {"type": "integer", "default": None},
+    }
+
+    filled = with_defaults(schema, {})
+
+    assert filled == {"ratio": 0.5, "mode": 2, "nothing": None}
+    assert validate_plugin_config(filled, schema) is None
+    assert build_default_plugin_config(schema) == filled
