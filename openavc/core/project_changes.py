@@ -657,7 +657,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         # entered no stage, so the rollback undoes none.
         run = ReconcileRun(
             diff, origin, plugins_on_before=plugins_turned_on(self.project),
-            controls_leaving=controls_leaving(self.state, self.project, taken.project),
+            controls_leaving=controls_leaving(
+                self.state, self.project, taken.project,
+                replacing=self._values_coming_in is not None,
+            ),
         )
         try:
             # Swapping self.project IS the UI reload: UI dispatch looks

@@ -16,12 +16,15 @@ raises half-way is undone too.
 THE end of a ``ui.<element id>.<property>`` key is here: a control the
 change removes (deleted, or renamed, so its old id is gone) takes every key
 under its id with it, the overrides a script, a macro or the AI wrote and
-the value its own panel input left alike. The controls are read before the
-swap and after it through ``ui/overrides.project_controls``, masters and
-sub-pages included, and only a control that held keys pauses the triggers,
-so a UI save that removes none does not rebuild them. A ``ui.`` key whose id
-never named a control (an outside client's own) stays: a change ends only
-the keys of a control it took away. ``_rollback_reconcile`` runs the undo of every
+the value its own panel input left alike, and a project replacing the
+running one (``core/project_replace``) takes every control the running one
+had, as the variables stage starts its variables afresh; a reload of the
+same file keeps the keys of the controls it still has. The controls are
+read before the swap and after it through ``ui/overrides.project_controls``,
+masters and sub-pages included, and only a control that held keys pauses
+the triggers, so a UI save that removes none does not rebuild them. A
+``ui.`` key whose id never named a control (an outside client's own) stays:
+a change ends only the keys of a control it took away. ``_rollback_reconcile`` runs the undo of every
 stage the run entered, last first, once ``core/project_changes.py`` has put
 the previous project back; an undo that fails is logged and the rest still
 run. A stage is added with both directions: tests/test_reconcile_stages.py
@@ -136,13 +139,18 @@ class ReconcileRun:
     control_keys_before: dict[str, Any] = field(default_factory=dict)
 
 
-def controls_leaving(state, before, after) -> frozenset[str]:
-    """The ids of the controls ``before`` has and ``after`` does not, a
-    control deleted or renamed, that hold a ``ui.<id>.`` key in ``state``:
-    the controls whose keys the change ends. None for no project before."""
+def controls_leaving(state, before, after, *, replacing: bool = False) -> frozenset[str]:
+    """The ids of the controls the change takes away that hold a
+    ``ui.<id>.`` key in ``state``: the controls whose keys it ends. Those
+    ``before`` has and ``after`` does not (deleted or renamed), or, for a
+    project ``replacing`` the running one (``core/project_replace``), every
+    control ``before`` has, since the new project starts its controls as a
+    start does. None for no project before."""
     if before is None:
         return frozenset()
-    gone = project_controls(before).keys() - project_controls(after).keys()
+    gone = project_controls(before).keys()
+    if not replacing:
+        gone -= project_controls(after).keys()
     return frozenset(
         element_id for element_id in gone
         if state.get_namespace(f"{OVERRIDE_PREFIX}{element_id}.")

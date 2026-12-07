@@ -23,6 +23,11 @@ for it (a ``ui.`` key is also plain state an outside client may keep): REST,
 the Programmer's WebSocket and the AI's state tool store it and answer with
 the sentence (:func:`override_write_note`), and the script check and the macro
 lint mark the line or step with it (:func:`override_notes`).
+
+When a key ends is ``core/project_reconcile``'s: a change that takes a control
+away (deleted, renamed, or a project replacing the running one) ends every
+key under its id, read through :func:`project_controls`; what still names a
+deleted control is ``ui/control_references``'.
 """
 
 from __future__ import annotations

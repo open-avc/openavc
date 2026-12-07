@@ -491,6 +491,33 @@ async def test_a_whole_project_coming_in_ends_the_keys_of_controls_it_lacks(tmp_
     await eng.triggers.stop()
 
 
+@pytest.mark.asyncio
+async def test_a_project_replacing_the_running_one_ends_every_control_key(tmp_path):
+    """A replace (a restore, a library open, a blank project, an import) starts
+    the controls as a start does: every key of the running project's controls
+    ends, one the new project also has included. A key whose id never named a
+    control stays."""
+    from openavc.core.project_diff import ProjectOrigin
+
+    eng = _make_engine(tmp_path, ui_elements=[_button("power_btn")])
+    eng.state.set("ui.power_btn.visible", False, source="test")
+    eng.state.set("ui.flow_status.text", "kept", source="test")
+
+    # What core/project_replace hands in while it applies the project it swapped in.
+    eng._values_coming_in = {}
+    try:
+        await eng.apply_project(
+            ProjectConfig(**_project_dict(name="Other", ui_elements=[_button("power_btn")])),
+            origin=ProjectOrigin.LOAD,
+        )
+    finally:
+        eng._values_coming_in = None
+
+    assert eng.state.get("ui.power_btn.visible") is None
+    assert eng.state.get("ui.flow_status.text") == "kept"
+    await eng.triggers.stop()
+
+
 # ── EDIT: per-script reload ──
 
 
