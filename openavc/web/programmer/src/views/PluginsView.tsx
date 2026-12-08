@@ -272,7 +272,6 @@ function PluginDetail({
   const disablePlugin = usePluginStore((s) => s.disablePlugin);
   const updateConfig = usePluginStore((s) => s.updateConfig);
   const activatePlugin = usePluginStore((s) => s.activatePlugin);
-  const load = usePluginStore((s) => s.load);
   const setSelectedId = usePluginStore((s) => s.setSelectedId);
   const pluginViewExts = usePluginStore((s) => s.extensions.views);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
@@ -423,12 +422,9 @@ function PluginDetail({
             <PluginUninstall
               pluginId={plugin.plugin_id}
               partOfSystem={!!info.part_of_system}
-              isRunning={isRunning}
+              refusal={plugin.uninstall_refusal}
               onError={setUninstallError}
-              onUninstalled={() => {
-                setSelectedId(null);
-                load();
-              }}
+              onUninstalled={() => setSelectedId(null)}
             />
           </div>
         )}

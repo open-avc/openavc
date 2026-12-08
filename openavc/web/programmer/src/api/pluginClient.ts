@@ -249,6 +249,9 @@ export interface InstalledPlugin {
   // Named by this system's installer as part of the system: it cannot be
   // uninstalled, and is updated only from the catalog it came from.
   part_of_system?: boolean;
+  // Why the server will not uninstall it now, in its own sentence (the
+  // installer's rule); absent when it may be uninstalled.
+  uninstall_refusal?: string;
   // The catalog its updates come from (its id) and that catalog's name.
   // Absent when no catalog is its own.
   catalog?: string;

@@ -85,12 +85,28 @@ def _get_engine():
 # ──── List / Detail ────
 
 
+def _project_plugins(engine):
+    """The running project's plugin entries, or None with no project."""
+    return engine.project.plugins if engine.project else None
+
+
+def _shown(engine, listed: dict[str, Any]) -> dict[str, Any]:
+    """A listed plugin as the Programmer shows it: whether the project turns
+    it on, and, for one that is installed, why it may not be uninstalled now
+    when it may not (the installer's rule, ``with_removal``)."""
+    from openavc.core.plugin_installer import with_removal
+
+    shown = plugin_enable.with_switch(engine.project, listed)
+    return with_removal(shown, _project_plugins(engine)) if shown.get("installed") else shown
+
+
 @router.get("/plugins")
 async def list_plugins() -> dict[str, Any]:
     """List all plugins (installed, missing, incompatible, or installed with
-    code that did not load) with status, and whether the project turns each on."""
+    code that did not load) with status, whether the project turns each on,
+    and why an installed one may not be uninstalled now."""
     engine = _get_engine()
-    return {"plugins": [plugin_enable.with_switch(engine.project, p) for p in engine.plugin_loader.list_plugins()]}
+    return {"plugins": [_shown(engine, p) for p in engine.plugin_loader.list_plugins()]}
 
 
 # ──── Browse / Install / Uninstall ────
@@ -118,10 +134,12 @@ async def capability_words() -> dict[str, Any]:
 
 @router.get("/plugins/installed")
 async def list_installed() -> dict[str, Any]:
-    """List all installed plugins in plugin_repo/."""
-    from openavc.core.plugin_installer import list_installed_plugins
+    """List all installed plugins in plugin_repo/, each with why it may not
+    be uninstalled now when it may not."""
+    from openavc.core.plugin_installer import list_installed_plugins, with_removal
 
-    return {"plugins": list_installed_plugins()}
+    project_plugins = _project_plugins(_get_engine())
+    return {"plugins": [with_removal(item, project_plugins) for item in list_installed_plugins()]}
 
 
 # Open router (no auth): the panel runtime fetches this on every load to learn
@@ -219,7 +237,7 @@ async def get_plugin(plugin_id: str) -> dict[str, Any]:
     info = engine.plugin_loader.get_plugin_info(plugin_id)
     if info is None:
         raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not found")
-    return plugin_enable.with_switch(engine.project, info)
+    return _shown(engine, info)
 
 
 # ──── Enable / Disable ────
@@ -706,7 +724,7 @@ async def uninstall_plugin_endpoint(
     from openavc.core.plugin_installer import uninstall_plugin
 
     engine = _get_engine()
-    project_plugins = engine.project.plugins if engine.project else None
+    project_plugins = _project_plugins(engine)
 
     # Asked before anything stops: a plugin that may not go keeps running.
     _refuse_uninstall(plugin_id, project_plugins)

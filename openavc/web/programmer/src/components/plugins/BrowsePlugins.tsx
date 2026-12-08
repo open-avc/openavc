@@ -3,7 +3,7 @@
  * name, with search, category filter, install/uninstall. Mirrors
  * CommunityBrowser for drivers.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Search, Download, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
@@ -11,10 +11,10 @@ import type { CatalogPlugin, InstalledPlugin, PluginCatalog } from "../../api/re
 import type { NeedsAttentionLine } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
-import { UninstallIcon, uninstallFor } from "./BrowseUninstall";
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 import { RunsAsCode } from "./CapabilityWords";
 import { BrowseAttention, BrowseInstalledMark } from "./PluginNeedsAttention";
+import { PluginUninstall } from "./PluginUninstall";
 
 const CATEGORIES = [
   "All",
@@ -47,7 +47,6 @@ export function BrowsePlugins() {
   const loadCatalogs = usePluginStore((s) => s.loadCatalogs);
   const installCatalogPlugin = usePluginStore((s) => s.installCatalogPlugin);
   const updateCatalogPlugin = usePluginStore((s) => s.updateCatalogPlugin);
-  const uninstallPlugin = usePluginStore((s) => s.uninstallPlugin);
   const runningVersion = useConnectionStore(
     (s) => String(s.liveState["system.version"] ?? ""),
   );
@@ -55,6 +54,9 @@ export function BrowsePlugins() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [installError, setInstallError] = useState<Record<string, string>>({});
+  // What a card's Uninstall last said, kept apart from an install's or an
+  // update's error so that neither clears the other.
+  const [uninstallSaid, setUninstallSaid] = useState<Record<string, string>>({});
 
   useEffect(() => {
     loadCatalogs();
@@ -111,13 +113,13 @@ export function BrowsePlugins() {
     }
   };
 
-  const handleUninstall = async (plugin: CatalogPlugin) => {
-    try {
-      await uninstallPlugin(plugin.id);
-    } catch (e) {
-      showError(cardKey(plugin), e);
-    }
-  };
+  const sayUninstall = (key: string, message: string | null) =>
+    setUninstallSaid((prev) => {
+      const next = { ...prev };
+      if (message === null) delete next[key];
+      else next[key] = message;
+      return next;
+    });
 
   const handleUpdate = async (plugin: CatalogPlugin, update: CatalogUpdate) => {
     clearError(cardKey(plugin));
@@ -150,10 +152,20 @@ export function BrowsePlugins() {
         loadFailed={mine && loadFailures.has(plugin.id)}
         loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
         attention={attentionOf(installed, mine)}
-        error={installError[cardKey(plugin)]}
+        error={installError[cardKey(plugin)] ?? uninstallSaid[cardKey(plugin)]}
         onInstall={() => handleInstall(plugin)}
         onUpdate={() => update && handleUpdate(plugin, update)}
-        onUninstall={uninstallFor(mine ? installed : undefined, () => handleUninstall(plugin))}
+        uninstall={
+          mine && installed ? (
+            <PluginUninstall
+              compact
+              pluginId={installed.id}
+              partOfSystem={!!installed.part_of_system}
+              refusal={installed.uninstall_refusal}
+              onError={(message) => sayUninstall(cardKey(plugin), message)}
+            />
+          ) : undefined
+        }
       />
     );
   };
@@ -378,7 +390,7 @@ function PluginCard({
   error,
   onInstall,
   onUpdate,
-  onUninstall,
+  uninstall,
 }: {
   plugin: CatalogPlugin;
   /** This catalog's plugin is the one installed. */
@@ -398,8 +410,8 @@ function PluginCard({
   error?: string;
   onInstall: () => void;
   onUpdate: () => void;
-  /** Absent for a plugin that is part of this system, which has no Uninstall. */
-  onUninstall?: () => void;
+  /** The Uninstall control of the plugin this card installed. */
+  uninstall?: ReactNode;
 }) {
   return (
     <div
@@ -494,7 +506,14 @@ function PluginCard({
       {/* Action */}
       <div style={{ marginTop: "auto" }}>
         {installed ? (
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "var(--space-sm)",
+            }}
+          >
             {updateAvailable && !installing ? (
               <button
                 onClick={onUpdate}
@@ -559,7 +578,7 @@ function PluginCard({
             ) : (
               <BrowseInstalledMark attention={attention} />
             )}
-            <UninstallIcon onUninstall={onUninstall} />
+            {uninstall}
           </div>
         ) : otherInstalled ? (
           <OtherPluginInstalled />

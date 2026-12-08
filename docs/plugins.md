@@ -216,12 +216,15 @@ For a few minutes after a plugin is updated in its catalog, GitHub can serve the
 
 ## Uninstalling Plugins
 
-1. Go to the **Installed** tab
-2. Click **Uninstall** on the plugin
+1. Open the plugin's page in the **Installed** tab, or find its card in the **Browse** tab
+2. Click **Uninstall** (the trash icon on a Browse card), then **Yes, Uninstall**
 
-Disable the plugin first: a plugin that is enabled in the project is not uninstalled, and stays running. The plugin files are removed from `plugin_repo/` and its configuration is removed from the project.
+The plugin files are removed from `plugin_repo/` and its configuration is removed from the project.
 
-A plugin that includes drivers takes them with it. It is not uninstalled while a device in the project uses one of them: open each device and choose another driver, or delete the device, first.
+**Uninstall** is dimmed while the plugin cannot be uninstalled. Point at it or click it to see why:
+
+- Disable the plugin first: a plugin that is enabled in the project is not uninstalled, and stays running.
+- A plugin that includes drivers takes them with it. It is not uninstalled while a device in the project uses one of them: open each device and choose another driver, or delete the device, first.
 
 A plugin that came with the system shows **Part of this system** in place of Uninstall. It stays installed, is updated only from the catalog it came from, and keeps its settings when you load a project that does not include it. Disable it to stop it. On Windows its firewall rule is removed too, and uninstalling OpenAVC removes any that are left.
 

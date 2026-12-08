@@ -70,7 +70,12 @@ interface PluginStore {
   /** `refresh` fetches the catalogs now instead of the server's cached copies. */
   loadCatalogs: (refresh?: boolean) => Promise<void>;
   loadInstalled: () => Promise<void>;
+  /** Read both lists of installed plugins again: the Installed tab's and
+   *  Browse's. Each carries the server's answer on uninstalling a plugin. */
+  refreshInstalled: () => Promise<void>;
   installCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
+  /** Uninstall a plugin; both lists are read again whether or not it went.
+   *  Rejects with the server's sentence when it was refused. */
   uninstallPlugin: (pluginId: string, options?: { removeData?: boolean }) => Promise<void>;
   updateCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
   /** Install a plugin's dependencies again; both lists are read again. */
@@ -278,12 +283,16 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     }
   },
 
+  refreshInstalled: async () => {
+    await Promise.all([get().load(), get().loadInstalled()]);
+  },
+
   installCatalogPlugin: async (pluginId, fileUrl) => {
     set((s) => ({ installingIds: new Set(s.installingIds).add(pluginId) }));
     try {
       const result = await api.installPlugin(pluginId, fileUrl);
       // Refresh both lists so the load_failed badge appears (or doesn't)
-      await Promise.all([get().load(), get().loadInstalled()]);
+      await get().refreshInstalled();
       // The install endpoint returns load_failed when the files were
       // written but the plugin class didn't register. Surface the
       // diagnostic via the same channel as install errors.
@@ -302,9 +311,9 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
   uninstallPlugin: async (pluginId, options) => {
     try {
       await api.uninstallPlugin(pluginId, options);
-      await Promise.all([get().load(), get().loadInstalled()]);
-    } catch (e) {
-      set({ error: parseApiError(e) });
+    } finally {
+      // A refusal means the lists' answer was out of date: read it again.
+      await get().refreshInstalled();
     }
   },
 
@@ -316,7 +325,7 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     set((s) => ({ installingIds: new Set(s.installingIds).add(pluginId) }));
     try {
       const result = await api.updatePlugin(pluginId, fileUrl);
-      await Promise.all([get().load(), get().loadInstalled()]);
+      await get().refreshInstalled();
       // Neither version started, so the server saved the plugin turned off.
       if (result.turned_off) await syncProjectStore();
       const failure = updateFailure(pluginId, result);
@@ -332,6 +341,6 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
 
   retryDependencies: async (pluginId) => {
     await api.retryPluginDependencies(pluginId);
-    await Promise.all([get().load(), get().loadInstalled()]);
+    await get().refreshInstalled();
   },
 }));

@@ -727,6 +727,21 @@ def uninstall_refusal(plugin_id: str, project_plugins: dict | None = None) -> st
     return plugin_drivers.in_use(plugin_id)
 
 
+def with_removal(listed: dict[str, Any], project_plugins: dict | None = None) -> dict[str, Any]:
+    """``listed``, an installed plugin as a list names it (by ``plugin_id``,
+    or by ``id`` in Browse's installed list), with what ``uninstall_refusal``
+    says of it now: ``uninstall_refusal``, the rule's sentence, when it may
+    not be uninstalled, and nothing added when it may. The Programmer's lists
+    carry it, so its Uninstall is held back by this rule and keeps none of
+    its own."""
+    plugin_id = listed.get("plugin_id") or listed.get("id") or ""
+    try:
+        refusal = uninstall_refusal(plugin_id, project_plugins)
+    except ValueError as not_an_id:  # a folder whose name no plugin could have
+        refusal = str(not_an_id)
+    return {**listed, "uninstall_refusal": refusal} if refusal else listed
+
+
 async def uninstall_plugin(
     plugin_id: str,
     project_plugins: dict | None = None,
