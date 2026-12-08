@@ -27,6 +27,7 @@ from openavc.api import plugins as plugin_routes
 from openavc.api import rest
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core import (
+    bundled_plugins,
     plugin_browse,
     plugin_catalogs,
     plugin_installer,
@@ -621,8 +622,8 @@ async def test_a_plugin_that_arrives_with_a_project_keeps_its_catalog(github, cl
             zf.writestr(name, path.read_bytes())
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    with patch.object(project_library, "_PLUGIN_REPO_DIR", elsewhere), zipfile.ZipFile(bundle) as zf:
-        installed, unloadable = project_library._install_bundled_plugins(zf)
+    with patch.object(plugin_installer, "PLUGIN_REPO_DIR", elsewhere), zipfile.ZipFile(bundle) as zf:
+        brought = await bundled_plugins.bring(zf, again="import the project again")
 
-    assert (installed, unloadable) == ([PLUGIN_ID], {})
+    assert (brought.installed, brought.warnings) == ([PLUGIN_ID], [])
     assert plugin_catalogs.came_from(elsewhere / PLUGIN_ID) is OPENAVC

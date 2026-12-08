@@ -231,7 +231,8 @@ A plugin that came with the system shows **Part of this system** in place of Uni
 
 Plugins are tracked in the project file just like drivers. When you export a project, installed plugins are bundled in the export. When you import a project on another machine:
 
-- Bundled plugins are installed automatically, with the drivers they include. A bundled plugin whose code does not load is named in the import's warnings and listed as [did not load](#plugins-that-did-not-load). A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
+- Bundled plugins are installed automatically, with the drivers they include, the same way an install from Browse is: the packages each one needs are installed first, and one that needs a newer version of OpenAVC is left out. A bundled plugin that was left out, or whose packages could not all be installed, is named in the import's warnings with what to do next. One whose code does not load is named there too, and listed as [did not load](#plugins-that-did-not-load). A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
+- A plugin already installed on the other machine is kept as it is. When the project came with a different version, the import's warnings say which version was kept
 - Plugins not bundled show as "Missing" with a button that opens the Browse tab
 - Platform-incompatible plugins show a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64")
 - A plugin's logins stay on the system they were entered on. An export carries them only when **Include logins** is ticked, sealed with a passphrase; imported without them, each plugin shows "Not saved on this system" in its settings until the login is entered again

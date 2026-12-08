@@ -794,7 +794,7 @@ async def import_library_project(request: Request) -> dict[str, Any]:
     installed (``driver_change.changed``: the simulation, the running
     project's devices waiting for them, Discovery), as at every other door
     that brings a driver in."""
-    from openavc.core.project_library import bundled_driver_ids
+    from openavc.core.project_library import bring_imported_plugins, bundled_driver_ids
 
     form = await request.form()
     upload = form.get("file")
@@ -812,16 +812,19 @@ async def import_library_project(request: Request) -> dict[str, Any]:
         result = _import_into_library(content, filename, override_id)
         if result.get("installed_drivers"):
             await changed(*result["installed_drivers"])
-        await plugin_drivers.follow_plugins(result.get("installed_plugins", []))
+        # Its plugins once the project is in the library: each through the
+        # install transaction, which waits on pip.
+        plugins = await bring_imported_plugins(content, filename)
+        await plugin_drivers.follow_plugins(plugins.installed)
 
     return {
         "status": "imported",
         "project_id": result["id"],
         "installed_drivers": result.get("installed_drivers", []),
         "missing_drivers": result.get("missing_drivers", []),
-        "installed_plugins": result.get("installed_plugins", []),
+        "installed_plugins": plugins.installed,
         "missing_plugins": result.get("missing_plugins", []),
-        "warnings": result.get("warnings", []),
+        "warnings": result.get("warnings", []) + plugins.warnings,
         **({"sealed_logins": result["sealed_logins"]} if result.get("sealed_logins") else {}),
     }
 
@@ -887,12 +890,15 @@ async def open_from_library(data: LibraryOpenRequest) -> dict[str, Any]:
 async def _open_library_copy(data: LibraryOpenRequest, opened: Any) -> Any:
     """The open, from the prepare to the announcement; the engine it
     replaced the project of."""
-    from openavc.core.project_library import prepare_open, sanitize_id
+    from openavc.core.project_library import bring_library_plugins, prepare_open, sanitize_id
 
     engine = _get_engine()
     project_id = sanitize_id(data.project_id or data.project_name)
     try:
         prepared = prepare_open(data.library_id, project_id, data.project_name, opened=opened)
+        # Its bundle's plugins before it runs: each through the install
+        # transaction, which waits on pip.
+        opened.installs.add_plugins(await bring_library_plugins(data.library_id))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{data.library_id}' not found in library")
     except ValidationError as e:

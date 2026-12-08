@@ -22,7 +22,8 @@ from typing import Any, Sequence
 from openavc import config
 from openavc.core import asset_tree, project_unit, theme_tree
 from openavc.core.custom_ui import extract_from_zip, zip_entries
-from openavc.core import import_left_out, login_bundle, plugin_outcome, project_drivers, project_identity, project_update
+from openavc.core import bundled_plugins, import_left_out, login_bundle, plugin_outcome, project_drivers, project_identity, project_update
+from openavc.core.bundled_plugins import Brought
 from openavc.core.device_logins import (
     FoundView,
     StoreView,
@@ -52,7 +53,7 @@ from openavc.utils.backup_zip import write_zip
 from openavc.utils.fileio import atomic_write_text as _atomic_write_text
 from openavc.utils.fileio import private_dir
 from openavc.utils.logger import get_logger
-from openavc.utils.paths import files_below, plain_file_in, safe_path_within
+from openavc.utils.paths import files_below, plain_file_in
 from openavc.drivers.registry import is_driver_registered
 
 log = get_logger(__name__)
@@ -888,9 +889,10 @@ def prepare_open(
     door is ``Engine.replace_with``).
 
     Migrated and checked against this server's installed equipment before
-    anything is written. If the project has a bundle.zip with drivers and
-    plugins, they are installed; the caller holds the drivers' ids
-    (``bundled_driver_ids``). It brings its scripts and file trees and no
+    anything is written. If the project has a bundle.zip, its drivers are
+    installed; the caller holds their ids (``bundled_driver_ids``), and
+    awaits ``bring_library_plugins`` for its plugins before the project
+    runs. It brings its scripts and file trees and no
     saved values, and its own saved logins fill in, once its files are in
     place, for each device this system has none saved for (this system's
     current login always wins). ``opened`` gets what its import into the
@@ -917,7 +919,8 @@ def prepare_open(
     if opened is not None:
         opened.update_notes.notes += notes.notes
 
-    # Install bundled drivers/plugins from the original zip if present
+    # Install bundled drivers from the original zip if present (its plugins
+    # are the door's: bring_library_plugins)
     _install_bundled_from_library(
         project_id, opened.installs if opened is not None else None, data.get("devices", [])
     )
@@ -964,7 +967,9 @@ def open_from_library(
     """A saved project's files put in place of the project at
     ``project_path`` where no project is running (``prepare_open``, then the
     swap with nothing to reload: ``project_replace.replace_files``). Returns
-    the project as written."""
+    the project as written. Its bundle's plugins are not brought in: that
+    waits on pip, so it is the running server's door's
+    (``bring_library_plugins``)."""
     prepared = prepare_open(project_id, new_project_id, new_project_name, opened=opened)
     replace_files(prepared, project_path)
     return prepared.project
@@ -973,9 +978,10 @@ def open_from_library(
 def _install_bundled_from_library(
     project_id: str, installs: BundleInstalls | None = None, devices: Sequence[dict] = ()
 ) -> BundleInstalls:
-    """Install drivers and plugins from a project's bundle.zip if it exists:
-    what each came to, added to ``installs``, a driver left out named with
-    the ``devices`` that use it."""
+    """Install the drivers from a project's bundle.zip if it exists: what
+    each came to, added to ``installs``, a driver left out named with the
+    ``devices`` that use it. Its plugins come in after
+    (``bring_library_plugins``)."""
     installs = installs if installs is not None else BundleInstalls()
     bundle_path = library_bundle(project_id)
     if bundle_path is None:
@@ -984,28 +990,23 @@ def _install_bundled_from_library(
     from openavc.core.installed_equipment import InstalledEquipmentError
 
     try:
-        with zipfile.ZipFile(bundle_path, "r") as zf:
-            _check_zip_safety(zf)
-            installs.add_drivers(_install_bundled_drivers(zf), devices)
-            installs.add_plugins(*_install_bundled_plugins(zf))
-    except InstalledEquipmentError:
-        raise
-    except Exception as e:
-        log.warning("Failed to install bundled drivers/plugins for '%s': %s",
-                    project_id, e)
+        zf = zipfile.ZipFile(bundle_path, "r")
+        _check_zip_safety(zf)
+    except (zipfile.BadZipFile, ValueError, OSError) as e:
+        log.warning("Could not read the bundle saved with '%s': %s", project_id, e)
         installs.warnings.append(
             f"The drivers and plugins saved with this project could not be installed: {e}"
         )
+        return installs
+    try:
+        with zf:
+            installs.add_drivers(_install_bundled_drivers(zf), devices)
+    except InstalledEquipmentError:
+        raise
+    except Exception as e:
+        log.warning("Failed to install bundled drivers for '%s': %s", project_id, e)
+        installs.warnings.append(f"The drivers saved with this project could not be installed: {e}")
     return installs
-
-
-def _unloadable_plugin_warning(plugin_id: str) -> str:
-    """What a door says of a plugin a project brought that would not load:
-    it is on disk, so telling the user to install it would be wrong."""
-    return (
-        f"Plugin '{plugin_id}' came with this project but did not load on "
-        f"this system. Check the Plugins page."
-    )
 
 
 def _find_driver_files(driver_deps: list[dict]) -> list[tuple[str, Path]]:
@@ -1150,7 +1151,9 @@ def import_project(
 ) -> dict[str, Any]:
     """Import a .avc or .zip file into the library.
 
-    Returns dict with: id, installed_drivers, missing_drivers, warnings.
+    Returns dict with: id, installed_drivers, missing_drivers,
+    missing_plugins, warnings, and a .zip's sealed_logins. A .zip's plugins
+    are not installed here: its door awaits ``bring_imported_plugins`` next.
     """
     if len(file_content) > _MAX_IMPORT_SIZE:
         raise ValueError("File too large (max 10 MB)")
@@ -1261,7 +1264,6 @@ def _import_avc(content: bytes, override_id: str | None) -> dict[str, Any]:
     return {
         "id": pid,
         "installed_drivers": [],
-        "installed_plugins": [],
         "missing_drivers": missing,
         "missing_plugins": missing_plugins,
         "warnings": warnings,
@@ -1301,10 +1303,11 @@ class BundleInstalls:
             for driver_id, why in drivers.refused.items()
         ]
 
-    def add_plugins(self, installed: list[str], unloadable: dict[str, str]) -> None:
-        """The bundle's plugins: those installed, and each that did not load."""
-        self.installed_plugins += installed
-        self.warnings += [_unloadable_plugin_warning(p) for p in installed if p in unloadable]
+    def add_plugins(self, brought: Brought) -> None:
+        """The bundle's plugins (``bring_library_plugins``): those
+        installed, and what is said of each."""
+        self.installed_plugins += brought.installed
+        self.warnings += brought.warnings
 
 
 @dataclass
@@ -1356,95 +1359,52 @@ def _install_bundled_drivers(zf: zipfile.ZipFile) -> project_drivers.BundledDriv
     return project_drivers.install(zf, _DRIVER_REPO_DIR)
 
 
-def _install_bundled_plugins(zf: zipfile.ZipFile) -> tuple[list[str], dict[str, str]]:
-    """Install plugin files bundled in a zip's plugins/ directory.
-
-    Returns ``(installed plugin ids, {plugin id: why it did not load})``.
-
-    A plugin is registered as soon as it lands, the same way a bundled driver
-    is a few functions up. Writing the files and stopping left the import
-    reporting a plugin it had just installed as missing, and told the user to
-    go and install it again.
-    """
-
-    from openavc.core.plugin_installer import load_installed
-
-    plugin_repo = _PLUGIN_REPO_DIR
-    plugin_repo.mkdir(exist_ok=True)
-    installed: list[str] = []
-    unloadable: dict[str, str] = {}
-
-    # Collect plugin directories from the zip
-    plugin_dirs: set[str] = set()
-    for name in zf.namelist():
-        if not name.startswith("plugins/"):
-            continue
-        parts = name.split("/")
-        if len(parts) >= 2 and parts[1]:
-            plugin_dirs.add(parts[1])
-
-    for plugin_id in sorted(plugin_dirs):
-        # Zip-slip guard: a malicious plugin_id (e.g. "..") would escape the
-        # repo. Skip anything that doesn't resolve to a dir inside plugin_repo.
-        dest_dir = safe_path_within(plugin_repo, plugin_id)
-        if dest_dir is None:
-            log.warning("Skipping bundled plugin with unsafe id: %r", plugin_id)
-            continue
-        if dest_dir.exists():
-            continue  # Don't overwrite existing plugins
-
-        # Extract all files for this plugin
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        prefix = f"plugins/{plugin_id}/"
-        for name in zf.namelist():
-            if not name.startswith(prefix):
-                continue
-            rel = name[len(prefix):]
-            if not rel:
-                continue
-            # Zip-slip guard: reject members whose path escapes the plugin dir
-            # (e.g. "plugins/foo/../../evil.py"). Plugin .py files get imported,
-            # so an escape here is arbitrary code execution.
-            dest_file = safe_path_within(dest_dir, rel)
-            if dest_file is None:
-                log.warning("Skipping unsafe plugin file path in bundle: %r", name)
-                continue
-            dest_file.parent.mkdir(parents=True, exist_ok=True)
-            dest_file.write_bytes(zf.read(name))
-
-        installed.append(plugin_id)
-        log.info(f"Installed bundled plugin: {plugin_id}")
-
-        # Register it now, so the project that arrived with it can run it
-        # without a restart, its load recorded as every way a plugin arrives
-        # records it (core/plugin_outcome.py). Executing plugin code here is
-        # the same trust the bundled-driver path already takes: whoever
-        # imported this file chose to run it.
-        try:
-            error = load_installed(plugin_id, dest_dir)
-        except Exception as e:  # Catch-all: plugin import runs arbitrary Python
-            error = f"{type(e).__name__}: {e}"
-            log.warning("Bundled plugin '%s' installed but did not load: %s", plugin_id, error)
-            plugin_outcome.note_load(dest_dir, error)
-        if error:
-            unloadable[plugin_id] = error
-
-    return installed, unloadable
+async def bring_imported_plugins(file_content: bytes, filename: str) -> Brought:
+    """The plugins an imported ``.zip`` carries, each through the install
+    transaction (core/bundled_plugins.py): the second half of
+    ``import_project``, which its door awaits once the project is in the
+    library. A ``.avc`` carries none."""
+    if not filename.endswith(".zip"):
+        return Brought()
+    return await _bring(file_content, again="import the project again")
 
 
-def _not_loaded_plugin_warnings(data: dict, brought: Sequence[str] = ()) -> list[str]:
+async def bring_library_plugins(project_id: str) -> Brought:
+    """The plugins a library copy's bundle carries (``library_bundle``),
+    each through the install transaction: the second half of
+    ``prepare_open``, which its door awaits before the opened project
+    runs."""
+    return await _bring(library_bundle(project_id), again="open the project again")
+
+
+async def _bring(bundle: Path | bytes | None, *, again: str) -> Brought:
+    """A bundle's plugins brought in. One this library would not open
+    brings none and says nothing more: the import refused it already, and
+    the open said so (``_install_bundled_from_library``)."""
+    if bundle is None:
+        return Brought()
+    try:
+        with zipfile.ZipFile(_readable(bundle), "r") as zf:
+            _check_zip_safety(zf)
+            return await bundled_plugins.bring(zf, again=again)
+    except (zipfile.BadZipFile, ValueError, OSError) as e:
+        log.warning("Could not read the plugins saved with a project: %s", e)
+        return Brought()
+
+
+def _not_loaded_plugin_warnings(data: dict, carried: Sequence[str] = ()) -> list[str]:
     """What an import says of each plugin the project uses that was installed
     here already but whose code did not load (core/plugin_outcome.py); one
-    the import ``brought`` has its own sentence."""
-    used = [p for p in data.get("plugins", {}) if p not in brought]
+    the bundle ``carried`` is said of as it comes in (core/bundled_plugins.py)."""
+    used = [p for p in data.get("plugins", {}) if p not in carried]
     return [
-        f"Plugin '{plugin_id}' is installed on this system but did not load. Check the Plugins page."
+        bundled_plugins.did_not_load_here(plugin_id)
         for plugin_id in plugin_outcome.not_loaded_among(used, _PLUGIN_REPO_DIR)
     ]
 
 
 def _check_missing_plugins(
-    data: dict, installed: list[str] | None = None
+    data: dict, carried: Sequence[str] | None = None
 ) -> list[dict[str, Any]]:
     """Check which plugins referenced in the project are not installed.
 
@@ -1452,15 +1412,15 @@ def _check_missing_plugins(
     a consistent shape (and the human-readable plugin name when the project
     carries it in ``plugin_dependencies``).
 
-    ``installed`` names the plugins this import just unpacked from the bundle.
-    They are on disk whether or not their code loaded, so they are not missing
-    and must not be reported as such -- the registry alone cannot tell the two
-    apart. Nor is one whose folder was here already: one that did not load is
-    named by ``_not_loaded_plugin_warnings``.
+    ``carried`` names the plugins the import's bundle carries. Each comes in
+    through the install transaction once the project is in the library
+    (``bring_imported_plugins``), which says what came of it, so none of them
+    is named here. Nor is one whose folder was here already: one that did not
+    load is named by ``_not_loaded_plugin_warnings``.
     """
     from openavc.core.plugin_loader import get_plugin_registry
 
-    here = set(get_plugin_registry()) | set(installed or ())
+    here = set(get_plugin_registry()) | set(carried or ())
     missing: list[dict[str, Any]] = []
     for plugin_id in data.get("plugins", {}):
         if plugin_id in here or plugin_outcome.installed(plugin_id, _PLUGIN_REPO_DIR):
@@ -1542,11 +1502,13 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
         # What the migration changed waits beside the copy until it is opened.
         project_update.record(project_dir, notes)
 
-        # Project committed — now install bundled drivers/plugins (shared,
+        # Project committed — now install bundled drivers (shared,
         # idempotent). A driver refused here leaves the project intact, and
-        # is reported below with why, beside the devices that use it.
+        # is reported below with why, beside the devices that use it. The
+        # bundle's plugins come in after, through the install transaction,
+        # which waits on pip (``bring_imported_plugins``).
         drivers = _install_bundled_drivers(zf)
-        installed_plugins, unloadable_plugins = _install_bundled_plugins(zf)
+        carried = bundled_plugins.carried(zf)
 
         sealed_logins, sealed_problem = _held_sealed_logins(zf, pid)
 
@@ -1558,7 +1520,7 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
     warnings = _missing_driver_warnings(missing, drivers.refused)
 
     # Check for missing plugins — the ones the bundle did not carry.
-    missing_plugins = _check_missing_plugins(data, installed_plugins)
+    missing_plugins = _check_missing_plugins(data, carried)
     for mp in missing_plugins:
         name = mp["plugin_name"] or mp["plugin_id"]
         warnings.append(
@@ -1566,10 +1528,7 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
             f"Install it from the community repository."
         )
 
-    # A plugin that arrived in the bundle but would not load is a different
-    # sentence: it is on disk, so telling the user to install it is wrong.
-    warnings += [_unloadable_plugin_warning(p) for p in installed_plugins if p in unloadable_plugins]
-    warnings += _not_loaded_plugin_warnings(data, installed_plugins)
+    warnings += _not_loaded_plugin_warnings(data, carried)
 
     if sealed_problem:
         warnings.append(sealed_problem)
@@ -1579,7 +1538,6 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
     result: dict[str, Any] = {
         "id": pid,
         "installed_drivers": drivers.installed,
-        "installed_plugins": installed_plugins,
         "missing_drivers": missing,
         "missing_plugins": missing_plugins,
         "warnings": warnings,

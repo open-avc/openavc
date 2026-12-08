@@ -225,18 +225,19 @@ async def test_a_catalog_install_whose_code_does_not_load_writes_the_record(repo
     assert plugin_outcome.read(repo / PLUGIN_ID).reason == result["error"]
 
 
-def test_a_bundled_plugin_whose_code_does_not_load_writes_the_record(repo, monkeypatch):
-    from openavc.core import project_library
+async def test_a_bundled_plugin_whose_code_does_not_load_writes_the_record(repo):
+    from openavc.core import bundled_plugins
 
-    monkeypatch.setattr(project_library, "_PLUGIN_REPO_DIR", repo)
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as zf:
         zf.writestr(f"plugins/{PLUGIN_ID}/{PLUGIN_ID}_plugin.py", BROKEN)
     with zipfile.ZipFile(io.BytesIO(data.getvalue())) as zf:
-        installed, unloadable = project_library._install_bundled_plugins(zf)
+        brought = await bundled_plugins.bring(zf, again="import the project again")
 
-    assert installed == [PLUGIN_ID]
-    assert PLUGIN_ID in unloadable
+    assert brought.installed == [PLUGIN_ID]
+    assert brought.warnings == [
+        f"Plugin '{PLUGIN_ID}' came with this project but did not load on this system. Check the Plugins page."
+    ]
     outcome = plugin_outcome.read(repo / PLUGIN_ID)
     assert outcome is not None and BROKEN_TEXT in outcome.reason
     assert list_installed_plugins()[0]["status"] == "load_failed"

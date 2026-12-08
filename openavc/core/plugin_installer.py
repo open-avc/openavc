@@ -9,6 +9,12 @@ lifecycle. An install belongs to the catalog
 its address names: every request and every hash of it is held to that one
 catalog, and the plugin's folder records it, so its updates come from there.
 
+A plugin that arrives with a project's bundle (core/bundled_plugins.py) goes
+through the same stages (``install_files``): the plugin id rule, the
+plugin's lock, its minimum OpenAVC version, its dependencies and its load.
+Only where its files come from differs, and a version installed here already
+is kept rather than refused.
+
 Dependency *installation* is not here. After the download, and before
 anything is installed for the plugin, this module reads what the plugin
 declares, once, without importing it: `plugin_source.read_folder`, which
@@ -31,7 +37,9 @@ import importlib
 import importlib.util
 import re
 import shutil
+import tempfile
 import zipfile
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -279,13 +287,26 @@ async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
     # the catalog is refused with nothing yet written to plugin_repo/.
     install = _CatalogInstall(source, await _plugin_catalog_check(plugin_id, source))
 
-    try:
-        await _download_plugin(plugin_id, file_url, plugin_dir, install)
-
+    async def download(folder: Path) -> None:
+        await _download_plugin(plugin_id, file_url, folder, install)
         # Written last, over anything of that name the download carried: the
         # plugin's updates come from this catalog and no other.
-        plugin_catalogs.record(plugin_dir, source)
+        plugin_catalogs.record(folder, source)
 
+    return await _install_into(plugin_id, plugin_dir, download)
+
+
+#: Writes a plugin's files into the folder it is given.
+PutFiles = Callable[[Path], Awaitable[None]]
+
+
+async def _install_into(plugin_id: str, plugin_dir: Path, put_files: PutFiles) -> dict[str, Any]:
+    """The install's stages once ``plugin_dir`` is free: the files put in
+    place, what the plugin declares (its minimum OpenAVC version, then its
+    dependencies), and its code loaded, answered as ``_registered`` answers.
+    A failure on the way removes the folder and its drivers, and is raised."""
+    try:
+        await put_files(plugin_dir)
         await _install_declared(plugin_id, plugin_dir)
         return _registered(plugin_id, plugin_dir)
 
@@ -294,6 +315,46 @@ async def _do_install(plugin_id: str, file_url: str) -> dict[str, Any]:
             shutil.rmtree(plugin_dir, ignore_errors=True)
         plugin_drivers.release(plugin_id)
         raise
+
+
+#: How ``install_files`` answers a plugin installed here already.
+KEPT = "kept"
+
+
+async def install_files(plugin_id: str, put_files: PutFiles) -> dict[str, Any]:
+    """Install a plugin whose files arrive with a project's bundle, through
+    the stages an install from a catalog goes through: the plugin id rule
+    (``ValueError``), the plugin's lock, its minimum OpenAVC version
+    (``NeedsNewerOpenAVC``), its dependencies and its load, answered as an
+    install is.
+
+    A plugin installed here already is kept, files and all, and answered
+    ``KEPT`` with the version installed (``version``) and the version that
+    arrived (``arrived_version``), each empty when its source does not say."""
+    _validate_plugin_id(plugin_id)
+    async with _get_plugin_lock(plugin_id):
+        plugin_dir = PLUGIN_REPO_DIR / plugin_id
+        if plugin_dir.exists():
+            return await _kept(plugin_id, plugin_dir, put_files)
+        PLUGIN_REPO_DIR.mkdir(parents=True, exist_ok=True)
+        return await _install_into(plugin_id, plugin_dir, put_files)
+
+
+async def _kept(plugin_id: str, plugin_dir: Path, put_files: PutFiles) -> dict[str, Any]:
+    """The answer for a plugin installed here already. The version that
+    arrived is read from a copy put in a folder of its own, outside the
+    plugin folder, which is then removed."""
+    with tempfile.TemporaryDirectory() as staging:
+        arrived = Path(staging) / plugin_id
+        arrived.mkdir()
+        await put_files(arrived)
+        arrived_version = plugin_outcome.info_text(plugin_outcome.source_info(arrived), "version")
+    return {
+        "status": KEPT,
+        "plugin_id": plugin_id,
+        "version": plugin_outcome.info_text(_installed_info(plugin_dir), "version"),
+        "arrived_version": arrived_version,
+    }
 
 
 async def _download_plugin(
@@ -554,8 +615,23 @@ async def _install_native_deps(plugin_id: str, declared: Declared | None) -> lis
     return await install_native_deps(plugin_id, native_deps)
 
 
+class NeedsNewerOpenAVC(ValueError):
+    """The plugin declares a ``min_openavc_version`` newer than this system:
+    ``required`` and ``current``, so a door that brings plugins in another
+    way (a project's bundle) can say what to do next in its own words."""
+
+    def __init__(self, plugin_id: str, required: str, current: str):
+        super().__init__(
+            f"Plugin '{plugin_id}' requires OpenAVC v{required} or later "
+            f"(current: v{current}). Update OpenAVC, then install it again."
+        )
+        self.required = required
+        self.current = current
+
+
 def _check_min_openavc_version(plugin_id: str, declared: Declared | None) -> None:
-    """Raise ValueError if the plugin requires a newer OpenAVC than running.
+    """Raise ``NeedsNewerOpenAVC`` if the plugin requires a newer OpenAVC
+    than running.
 
     Called during install (before pip deps install + class registration)
     so the user doesn't pay for a download that's going to fail to enable
@@ -573,10 +649,7 @@ def _check_min_openavc_version(plugin_id: str, declared: Declared | None) -> Non
         return
     try:
         if Version(__version__) < Version(min_version):
-            raise ValueError(
-                f"Plugin '{plugin_id}' requires OpenAVC v{min_version} or later "
-                f"(current: v{__version__}). Update OpenAVC, then install it again."
-            )
+            raise NeedsNewerOpenAVC(plugin_id, min_version, __version__)
     except InvalidVersion:
         # Bad version string in PLUGIN_INFO is a plugin authoring bug,
         # not a runtime blocker. Let it through; validate_manifest will
@@ -745,18 +818,24 @@ def list_installed_plugins() -> list[dict[str, Any]]:
     return _marked_part_of_system(installed)
 
 
+def _installed_info(plugin_dir: Path) -> dict:
+    """An installed plugin's ``PLUGIN_INFO``: its registered class's, or as
+    its source declares it when its code did not load."""
+    registered = _PLUGIN_CLASS_REGISTRY.get(plugin_dir.name)
+    return getattr(registered, "PLUGIN_INFO", None) or plugin_outcome.source_info(plugin_dir)
+
+
 def _installed_item(plugin_dir: Path) -> dict[str, Any]:
     """One installed plugin as the Installed list reads it: its name and
     version from its registered class, or from its source when its code did
     not load, and how its code loaded (core/plugin_outcome.py)."""
-    registered = _PLUGIN_CLASS_REGISTRY.get(plugin_dir.name)
-    info = getattr(registered, "PLUGIN_INFO", None) or plugin_outcome.source_info(plugin_dir)
+    info = _installed_info(plugin_dir)
     item: dict[str, Any] = {
         "id": plugin_dir.name,
         "name": info.get("name") or plugin_dir.name,
         "version": info.get("version") or "",
         "source": "community",
-        **plugin_outcome.browse_status(plugin_dir, registered=registered is not None),
+        **plugin_outcome.browse_status(plugin_dir, registered=plugin_dir.name in _PLUGIN_CLASS_REGISTRY),
     }
 
     # The catalog its updates come from; absent when none is its own.

@@ -721,10 +721,22 @@ class TestBundledPluginReporting:
 
     @pytest.fixture
     def plugin_repo(self, tmp_path, monkeypatch):
+        from openavc.core import plugin_installer
+
         repo = tmp_path / "plugin_repo"
         repo.mkdir()
         monkeypatch.setattr(plib, "_PLUGIN_REPO_DIR", repo)
+        monkeypatch.setattr(plugin_installer, "PLUGIN_REPO_DIR", repo)
+        monkeypatch.setattr("openavc.system_config.PLUGIN_REPO_DIR", repo)
         return repo
+
+    @staticmethod
+    async def _import(content: bytes, filename: str) -> tuple[dict, list[str], list[str]]:
+        """Both halves of an import, as its door runs them: the answer, the
+        plugins the bundle installed, and every warning."""
+        result = import_project(content, filename)
+        brought = await plib.bring_imported_plugins(content, filename)
+        return result, brought.installed, result["warnings"] + brought.warnings
 
     @pytest.fixture(autouse=True)
     def _clean_registry(self):
@@ -734,21 +746,20 @@ class TestBundledPluginReporting:
         _PLUGIN_CLASS_REGISTRY.clear()
         _PLUGIN_CLASS_REGISTRY.update(before)
 
-    def test_a_bundled_plugin_is_not_reported_missing(self, tmp_lib, plugin_repo):
+    async def test_a_bundled_plugin_is_not_reported_missing(self, tmp_lib, plugin_repo):
         """It was installed from this very bundle. Saying it is missing, and
         telling the user to install it, is a false sentence."""
         content = _zip_bytes({
             "project.avc": _valid_avc("hasplugin", plugins={"acme_widget": {"enabled": True}}),
             "plugins/acme_widget/__init__.py": self._PLUGIN_SRC,
         })
-        result = import_project(content, "hasplugin.zip")
+        result, installed, warnings = await self._import(content, "hasplugin.zip")
 
-        assert result["installed_plugins"] == ["acme_widget"]
+        assert installed == ["acme_widget"]
         assert result["missing_plugins"] == []
-        assert not any("install it from the community" in w.lower()
-                       for w in result["warnings"])
+        assert not any("install it from the community" in w.lower() for w in warnings)
 
-    def test_a_bundled_plugin_is_usable_without_a_restart(self, tmp_lib, plugin_repo):
+    async def test_a_bundled_plugin_is_usable_without_a_restart(self, tmp_lib, plugin_repo):
         """A bundled driver registers as it lands; a plugin has to as well, or
         opening the project it arrived with logs 'class not found in registry'."""
         from openavc.core.plugin_loader import get_plugin_registry
@@ -757,36 +768,36 @@ class TestBundledPluginReporting:
             "project.avc": _valid_avc("hasplugin", plugins={"acme_widget": {"enabled": True}}),
             "plugins/acme_widget/__init__.py": self._PLUGIN_SRC,
         })
-        import_project(content, "hasplugin.zip")
+        await self._import(content, "hasplugin.zip")
 
         assert "acme_widget" in get_plugin_registry()
 
-    def test_a_plugin_that_will_not_load_says_so_instead(self, tmp_lib, plugin_repo):
+    async def test_a_plugin_that_will_not_load_says_so_instead(self, tmp_lib, plugin_repo):
         """Still on disk, so 'install it' stays wrong -- but silence would be
         wrong too. It gets its own sentence."""
         content = _zip_bytes({
             "project.avc": _valid_avc("badplugin", plugins={"acme_widget": {"enabled": True}}),
             "plugins/acme_widget/__init__.py": "raise RuntimeError('boom')\n",
         })
-        result = import_project(content, "badplugin.zip")
+        result, installed, warnings = await self._import(content, "badplugin.zip")
 
-        assert result["installed_plugins"] == ["acme_widget"]
+        assert installed == ["acme_widget"]
         assert result["missing_plugins"] == []
-        assert any("did not load" in w for w in result["warnings"])
-        assert not any("community repository" in w for w in result["warnings"])
+        assert any("did not load" in w for w in warnings)
+        assert not any("community repository" in w for w in warnings)
 
-    def test_a_plugin_the_bundle_never_carried_still_says_install_it(
+    async def test_a_plugin_the_bundle_never_carried_still_says_install_it(
         self, tmp_lib, plugin_repo
     ):
         """The original sentence is right for the case it was written for."""
         content = _zip_bytes({
             "project.avc": _valid_avc("noplugin", plugins={"acme_widget": {"enabled": True}}),
         })
-        result = import_project(content, "noplugin.zip")
+        result, installed, warnings = await self._import(content, "noplugin.zip")
 
-        assert result["installed_plugins"] == []
+        assert installed == []
         assert [p["plugin_id"] for p in result["missing_plugins"]] == ["acme_widget"]
-        assert any("community repository" in w for w in result["warnings"])
+        assert any("community repository" in w for w in warnings)
 
     def test_the_export_leaves_python_bytecode_behind(self, plugin_repo):
         """A .pyc is stamped with the interpreter that wrote it. In a file

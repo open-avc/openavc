@@ -1,15 +1,15 @@
 """Regression test for zip-slip in bundled-plugin extraction (audit C3).
 
-`_install_bundled_plugins` extracted each member of a bundle's ``plugins/``
-tree by joining the plugin id (the path component after ``plugins/``) and the
-per-file relative path straight onto ``plugin_repo`` — no containment check.
-A crafted bundle member like ``plugins/foo/../../evil.py`` (or a plugin id of
-``..``) therefore wrote files outside ``plugin_repo``. Plugin ``.py`` files are
-imported on load, so an escape is arbitrary code execution.
+A bundle's plugins were extracted by joining the plugin id (the path
+component after ``plugins/``) and the per-file relative path straight onto
+``plugin_repo`` — no containment check. A crafted bundle member like
+``plugins/foo/../../evil.py`` (or a plugin id of ``..``) therefore wrote files
+outside ``plugin_repo``. Plugin ``.py`` files are imported on load, so an
+escape is arbitrary code execution.
 
-This test feeds a crafted zip to ``_install_bundled_plugins`` and asserts the
-traversal members are skipped (nothing written outside the repo) while a
-legitimate plugin still installs.
+This test feeds a crafted zip to ``core/bundled_plugins.py``'s ``bring`` and
+asserts the traversal members are skipped (nothing written outside the repo)
+while a legitimate plugin still installs.
 
 The flat siblings, an import's bundled drivers and scripts, take the last
 part of each member's path as the file name. That alone does not keep a file
@@ -30,7 +30,7 @@ from unittest.mock import patch
 
 import pytest
 
-from openavc.core import project_library
+from openavc.core import bundled_plugins, plugin_installer, project_library
 from openavc.utils.paths import plain_file_in
 
 
@@ -43,10 +43,11 @@ def _make_zip(members: dict[str, bytes]) -> zipfile.ZipFile:
     return zipfile.ZipFile(buf, "r")
 
 
-def test_install_bundled_plugins_blocks_zip_slip(tmp_path, monkeypatch):
+async def test_install_bundled_plugins_blocks_zip_slip(tmp_path, monkeypatch):
     plugin_repo = tmp_path / "plugin_repo"
     plugin_repo.mkdir()
-    monkeypatch.setattr(project_library, "_PLUGIN_REPO_DIR", plugin_repo)
+    monkeypatch.setattr(plugin_installer, "PLUGIN_REPO_DIR", plugin_repo)
+    monkeypatch.setattr("openavc.system_config.PLUGIN_REPO_DIR", plugin_repo)
 
     zf = _make_zip(
         {
@@ -60,7 +61,7 @@ def test_install_bundled_plugins_blocks_zip_slip(tmp_path, monkeypatch):
         }
     )
 
-    installed, _unloadable = project_library._install_bundled_plugins(zf)
+    installed = (await bundled_plugins.bring(zf, again="import the project again")).installed
 
     # Legit plugin installed inside the repo, nested file preserved.
     assert (plugin_repo / "realplugin" / "__init__.py").read_bytes() == b"OK = 1"

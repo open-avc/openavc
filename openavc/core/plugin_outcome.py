@@ -276,11 +276,11 @@ def listed(plugin_dir: Path, outcome: Outcome, *, for_cloud: bool) -> dict[str, 
     info = source_info(plugin_dir)
     listing = {
         "plugin_id": plugin_id,
-        "name": _text(info, "name") or plugin_id,
-        "version": _text(info, "version"),
-        "author": _text(info, "author"),
-        "description": _text(info, "description"),
-        "category": _text(info, "category"),
+        "name": info_text(info, "name") or plugin_id,
+        "version": info_text(info, "version"),
+        "author": info_text(info, "author"),
+        "description": info_text(info, "description"),
+        "category": info_text(info, "category"),
         "status": LOAD_FAILED,
         "platforms": [],
         "capabilities": [],
@@ -318,6 +318,8 @@ def source_info(plugin_dir: Path) -> dict:
     return info if isinstance(info, dict) else {}
 
 
-def _text(info: dict, key: str) -> str:
+def info_text(info: dict, key: str) -> str:
+    """``PLUGIN_INFO[key]`` as text, as every listing shows it: empty when it
+    is absent, computed when the plugin runs, or not text."""
     value = info_value(info, key, "")
     return value if isinstance(value, str) and value is not UNREAD else ""
