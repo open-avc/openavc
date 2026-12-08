@@ -23,6 +23,7 @@ import { PluginSettings } from "../components/plugins/PluginSettings";
 import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginSwitch } from "../components/plugins/PluginSwitch";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
+import { usePluginDetail } from "../components/plugins/usePluginDetail";
 import { catalogNameOf, isPluginIncompatible, listMark, statusDotLook } from "./pluginsView.helpers";
 import { useConnectionStore } from "../store/connectionStore";
 import {
@@ -283,29 +284,10 @@ function PluginDetail({
   const [needsLogin, setNeedsLogin] = useState<string[]>([]);
   // The required settings the config leaves unset, by their labels.
   const [needs, takeNeeds] = usePluginNeeds();
-  const [detailInfo, setDetailInfo] = useState<PluginInfo | null>(null);
+  const detailInfo = usePluginDetail(plugin);
   const [saving, setSaving] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  // Fetch full detail (including config_schema) on mount, and again whenever
-  // the plugin's entry in the Installed list changes: its status, its version
-  // after an update, whether the project turns it on, its error. The page
-  // reads those from the detail, so a detail kept from before would go on
-  // showing what the list no longer says.
-  const listed = JSON.stringify(plugin);
-  useEffect(() => {
-    let superseded = false;
-    api
-      .getPlugin(plugin.plugin_id)
-      .then((detail) => {
-        if (!superseded) setDetailInfo(detail);
-      })
-      .catch(console.error);
-    return () => {
-      superseded = true;
-    };
-  }, [plugin.plugin_id, listed]);
 
   // Load config values
   useEffect(() => {

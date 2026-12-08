@@ -14,7 +14,7 @@ import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/c
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 import { RunsAsCode } from "./CapabilityWords";
 import { BrowseAttention, BrowseInstalledMark } from "./PluginNeedsAttention";
-import { PluginUninstall } from "./PluginUninstall";
+import { CardUninstall } from "./PluginUninstall";
 
 const CATEGORIES = [
   "All",
@@ -114,12 +114,7 @@ export function BrowsePlugins() {
   };
 
   const sayUninstall = (key: string, message: string | null) =>
-    setUninstallSaid((prev) => {
-      const next = { ...prev };
-      if (message === null) delete next[key];
-      else next[key] = message;
-      return next;
-    });
+    setUninstallSaid((prev) => ({ ...prev, [key]: message ?? "" }));
 
   const handleUpdate = async (plugin: CatalogPlugin, update: CatalogUpdate) => {
     clearError(cardKey(plugin));
@@ -152,19 +147,14 @@ export function BrowsePlugins() {
         loadFailed={mine && loadFailures.has(plugin.id)}
         loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
         attention={attentionOf(installed, mine)}
-        error={installError[cardKey(plugin)] ?? uninstallSaid[cardKey(plugin)]}
+        error={installError[cardKey(plugin)] || uninstallSaid[cardKey(plugin)]}
         onInstall={() => handleInstall(plugin)}
         onUpdate={() => update && handleUpdate(plugin, update)}
         uninstall={
-          mine && installed ? (
-            <PluginUninstall
-              compact
-              pluginId={installed.id}
-              partOfSystem={!!installed.part_of_system}
-              refusal={installed.uninstall_refusal}
-              onError={(message) => sayUninstall(cardKey(plugin), message)}
-            />
-          ) : undefined
+          <CardUninstall
+            installed={mine ? installed : undefined}
+            onError={(message) => sayUninstall(cardKey(plugin), message)}
+          />
         }
       />
     );
@@ -376,6 +366,15 @@ function OtherPluginInstalled() {
 
 // ──── Plugin Card ────
 
+/** An installed card's action row: what it says of the plugin, then its
+ *  Uninstall. */
+const installedRow = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: "var(--space-sm)",
+} as const;
+
 function PluginCard({
   plugin,
   installed,
@@ -506,14 +505,7 @@ function PluginCard({
       {/* Action */}
       <div style={{ marginTop: "auto" }}>
         {installed ? (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "var(--space-sm)",
-            }}
-          >
+          <div style={installedRow}>
             {updateAvailable && !installing ? (
               <button
                 onClick={onUpdate}

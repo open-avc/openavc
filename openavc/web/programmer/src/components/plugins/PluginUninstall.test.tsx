@@ -35,7 +35,7 @@ vi.mock("../../store/projectStore", () => ({
   ),
 }));
 
-import { PluginUninstall } from "./PluginUninstall";
+import { CardUninstall, PluginUninstall } from "./PluginUninstall";
 
 type Props = Parameters<typeof PluginUninstall>[0];
 
@@ -140,7 +140,7 @@ describe("a plugin's Uninstall", () => {
 
 describe("a Browse card's Uninstall", () => {
   it("is the same control as an icon, with the same confirm", async () => {
-    const { onUninstalled } = control({ compact: true });
+    const { onUninstalled } = control({ look: "card" });
     expect(uninstallButton().textContent).toBe("");
 
     fireEvent.click(uninstallButton());
@@ -152,17 +152,23 @@ describe("a Browse card's Uninstall", () => {
   });
 
   it("is held back by the server's sentence too", () => {
-    const { onError } = control({ compact: true, refusal: ENABLED });
+    const { onError } = control({ look: "card", refusal: ENABLED });
     expect(uninstallButton().title).toBe(ENABLED);
     fireEvent.click(uninstallButton());
     expect(onError).toHaveBeenLastCalledWith(ENABLED);
     expect(screen.queryByText("Yes, Uninstall")).toBeNull();
   });
 
-  it("shows nothing for a plugin that is part of the system", () => {
-    const { container } = render(
-      <PluginUninstall compact pluginId="acme_widget" partOfSystem refusal={PART_OF_SYSTEM} onError={vi.fn()} />,
-    );
-    expect(container.innerHTML).toBe("");
+  const installed = { id: "acme_widget", name: "Acme Widget", version: "1.0.0", source: "community" };
+
+  it("is there for the plugin the card installed, held back by its answer", () => {
+    render(<CardUninstall installed={{ ...installed, uninstall_refusal: IN_USE }} onError={vi.fn()} />);
+    expect(uninstallButton().title).toBe(IN_USE);
+  });
+
+  it("shows nothing for a plugin that is part of the system, or a card that installed none", () => {
+    const system = { ...installed, part_of_system: true, uninstall_refusal: PART_OF_SYSTEM };
+    expect(render(<CardUninstall installed={system} onError={vi.fn()} />).container.innerHTML).toBe("");
+    expect(render(<CardUninstall onError={vi.fn()} />).container.innerHTML).toBe("");
   });
 });

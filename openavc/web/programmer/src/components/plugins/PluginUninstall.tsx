@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import * as api from "../../api/restClient";
-import type { PluginDataInfo } from "../../api/pluginClient";
+import type { InstalledPlugin, PluginDataInfo } from "../../api/pluginClient";
 import { parseApiError } from "../../api/errors";
 import { usePluginStore } from "../../store/pluginStore";
 
@@ -43,47 +43,61 @@ function PartOfSystem({ why }: { why?: string }) {
   );
 }
 
-/** The button on the plugin's page, or the icon alone on its Browse card;
- *  muted, with the server's sentence as its tip, while `refusal` holds it. */
+/** The control's two looks: the button on the plugin's page, and the icon
+ *  alone on its Browse card. */
+const LOOKS = {
+  page: {
+    tip: MAY_GO,
+    icon: 14,
+    label: "Uninstall",
+    style: { ...actionButton, background: "var(--bg-hover)", color: "var(--color-error, #dc2626)" },
+  },
+  card: {
+    tip: "Uninstall",
+    icon: 12,
+    label: "",
+    style: {
+      padding: "var(--space-xs) var(--space-sm)",
+      borderRadius: "var(--border-radius)",
+      background: "transparent",
+      border: "1px solid var(--border-color)",
+      color: "var(--text-muted)",
+      fontSize: 11,
+    },
+  },
+} as const;
+
+type Look = keyof typeof LOOKS;
+
+const HELD_BACK = { color: "var(--text-muted)", opacity: 0.6 } as const;
+
+/** Muted, with the server's sentence as its tip, while `refusal` holds it. */
 function UninstallButton({
   refusal,
-  compact,
+  look,
   onClick,
 }: {
   refusal?: string;
-  compact: boolean;
+  look: Look;
   onClick: () => void;
 }) {
-  const look = compact
-    ? {
-        padding: "var(--space-xs) var(--space-sm)",
-        borderRadius: "var(--border-radius)",
-        background: "transparent",
-        border: "1px solid var(--border-color)",
-        color: "var(--text-muted)",
-        fontSize: 11,
-      }
-    : {
-        ...actionButton,
-        background: "var(--bg-hover)",
-        color: refusal ? "var(--text-muted)" : "var(--color-error, #dc2626)",
-      };
+  const { tip, icon, label, style } = LOOKS[look];
   return (
     <button
       onClick={onClick}
       aria-label="Uninstall"
-      title={refusal ?? (compact ? "Uninstall" : MAY_GO)}
+      title={refusal ?? tip}
       style={{
-        ...look,
+        ...style,
+        ...(refusal ? HELD_BACK : null),
         display: "flex",
         alignItems: "center",
         gap: "var(--space-xs)",
         cursor: "pointer",
-        opacity: refusal ? 0.6 : 1,
       }}
     >
-      <Trash2 size={compact ? 12 : 14} />
-      {!compact && "Uninstall"}
+      <Trash2 size={icon} />
+      {label}
     </button>
   );
 }
@@ -180,11 +194,35 @@ function UninstallConfirm({
   );
 }
 
+/**
+ * How the control says a message beside the action: `say(message)`, or
+ * `say(null)` to clear it. It remembers whether the message showing is its
+ * own, so it never clears one the screen put there for something else, and
+ * takes its own back when the server's answer changes: what it said was
+ * about the plugin as it was then.
+ */
+function useSaid(onError: (message: string | null) => void, refusal: string | undefined) {
+  const said = useRef(false);
+  const onErrorNow = useRef(onError);
+  useEffect(() => {
+    onErrorNow.current = onError;
+  });
+  useEffect(() => {
+    if (!said.current) return;
+    said.current = false;
+    onErrorNow.current(null);
+  }, [refusal]);
+  return (message: string | null) => {
+    said.current = message !== null;
+    onErrorNow.current(message);
+  };
+}
+
 export function PluginUninstall({
   pluginId,
   partOfSystem,
   refusal,
-  compact = false,
+  look = "page",
   onUninstalled,
   onError,
 }: {
@@ -194,34 +232,27 @@ export function PluginUninstall({
   /** The server's sentence for why the plugin may not be uninstalled now
    *  (the list's `uninstall_refusal`); absent when it may. */
   refusal?: string;
-  /** The Browse card's control: the icon alone, and nothing at all for a
-   *  plugin that is part of the system. */
-  compact?: boolean;
+  look?: Look;
   onUninstalled?: () => void;
   /** The message to show beside the action, or null to clear it. */
   onError: (message: string | null) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  // Whether the message showing is this control's, so it never clears one
-  // the screen put there for something else.
-  const said = useRef(false);
-  const onErrorNow = useRef(onError);
-  useEffect(() => {
-    onErrorNow.current = onError;
-  });
-  const say = (message: string | null) => {
-    said.current = message !== null;
-    onErrorNow.current(message);
-  };
-  // What it said was about the plugin as it was then: the message goes when
-  // the server's answer changes.
-  useEffect(() => {
-    if (!said.current) return;
-    said.current = false;
-    onErrorNow.current(null);
-  }, [refusal]);
+  const say = useSaid(onError, refusal);
 
-  if (partOfSystem) return compact ? null : <PartOfSystem why={refusal} />;
+  const press = () => {
+    if (!refusal) {
+      say(null);
+      setConfirming(true);
+      return;
+    }
+    // A held-back button says why and asks the server again, so a reason
+    // that has since gone stops holding it.
+    say(refusal);
+    void usePluginStore.getState().refreshInstalled();
+  };
+
+  if (partOfSystem) return <PartOfSystem why={refusal} />;
   if (confirming) {
     return (
       <UninstallConfirm
@@ -238,17 +269,27 @@ export function PluginUninstall({
       />
     );
   }
+  return <UninstallButton refusal={refusal} look={look} onClick={press} />;
+}
+
+/** A Browse card's Uninstall for the plugin the card installed: the same
+ *  control as an icon. Nothing for a card that installed none, or whose
+ *  plugin is part of the system. */
+export function CardUninstall({
+  installed,
+  onError,
+}: {
+  installed?: InstalledPlugin;
+  onError: (message: string | null) => void;
+}) {
+  if (!installed || installed.part_of_system) return null;
   return (
-    <UninstallButton
-      refusal={refusal}
-      compact={compact}
-      onClick={() => {
-        say(refusal ?? null);
-        setConfirming(!refusal);
-        // A held-back button asks the server again, so a reason that has
-        // since gone stops holding it.
-        if (refusal) void usePluginStore.getState().refreshInstalled();
-      }}
+    <PluginUninstall
+      look="card"
+      pluginId={installed.id}
+      partOfSystem={false}
+      refusal={installed.uninstall_refusal}
+      onError={onError}
     />
   );
 }
