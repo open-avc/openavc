@@ -425,10 +425,11 @@ function PluginDetail({
             />
           )}
         </div>
-        {!isMissing && !isIncompat && (
+        {!isMissing && (
           <div style={{ display: "flex", gap: "var(--space-sm)", alignItems: "center", flexWrap: "wrap" }}>
             <PluginSwitch
               info={info}
+              incompatible={isIncompat}
               onEnable={() => enablePlugin(plugin.plugin_id)}
               onDisable={() => disablePlugin(plugin.plugin_id)}
             />

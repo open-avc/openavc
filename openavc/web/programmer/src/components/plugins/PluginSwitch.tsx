@@ -1,8 +1,9 @@
 /**
  * The Installed tab's Enable or Disable for one plugin: Disable while it
- * runs, Enable while it does not. A plugin whose code did not load cannot
- * run, so it is never offered Enable; it is offered Disable while the
- * project turns it on, which its Uninstall waits on.
+ * runs, Enable while it does not. A plugin that cannot run here (its code
+ * did not load, or it is for another platform) is never offered Enable; it
+ * is offered Disable while the project turns it on, which its Uninstall
+ * waits on.
  */
 import { Power, PowerOff } from "lucide-react";
 import type { PluginInfo } from "../../api/types";
@@ -18,15 +19,18 @@ const button = {
 
 export function PluginSwitch({
   info,
+  incompatible = false,
   onEnable,
   onDisable,
 }: {
   info: PluginInfo;
+  /** It is for another platform (`isPluginIncompatible`). */
+  incompatible?: boolean;
   onEnable: () => void;
   onDisable: () => void;
 }) {
-  const didNotLoad = info.status === "load_failed";
-  const offerDisable = didNotLoad ? !!info.enabled : info.status === "running";
+  const cannotRun = info.status === "load_failed" || incompatible;
+  const offerDisable = cannotRun ? !!info.enabled : info.status === "running";
   if (offerDisable) {
     return (
       <button onClick={onDisable} style={{ ...button, background: "var(--bg-hover)" }}>
@@ -35,7 +39,7 @@ export function PluginSwitch({
       </button>
     );
   }
-  if (didNotLoad) return null;
+  if (cannotRun) return null;
   return (
     <button
       onClick={onEnable}

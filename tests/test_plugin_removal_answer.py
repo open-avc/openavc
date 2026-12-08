@@ -218,3 +218,26 @@ async def test_a_folder_no_plugin_could_have_is_listed_with_why_it_cannot_go(eng
     with pytest.raises(ValueError) as refused:
         plugin_installer.uninstall_refusal("Not A Plugin", {})
     assert odd["uninstall_refusal"] == str(refused.value)
+
+
+async def test_a_plugin_for_another_platform_is_disabled_then_uninstalled(engine, client, repo):
+    """It cannot run here, and it is uninstalled like any other: held back
+    while the project has it enabled, then gone from the list with its files."""
+    unregister_plugin_class(PLUGIN_ID)
+    elsewhere = _plugin_class(PLUGIN_ID, "Acme Widget")
+    elsewhere.PLUGIN_INFO["platforms"] = ["no_such_platform"]
+    register_plugin_class(elsewhere)
+    await _load(engine, {PLUGIN_ID: PluginConfig(enabled=True, config={})})
+    listed = (await client.get("/api/plugins")).json()["plugins"]
+    mine = next(p for p in listed if p["plugin_id"] == PLUGIN_ID)
+    assert (mine["status"], mine["compatible"], mine["enabled"]) == ("incompatible", False, True)
+    assert "Disable it before uninstalling" in mine["uninstall_refusal"]
+
+    assert (await client.post(f"/api/plugins/{PLUGIN_ID}/disable")).status_code == 200
+    assert await _answers(client) == [None, None, None]
+    reply = await client.delete(f"/api/plugins/{PLUGIN_ID}")
+
+    assert reply.status_code == 200, reply.text
+    assert not (repo / PLUGIN_ID).exists()
+    listed = (await client.get("/api/plugins")).json()["plugins"]
+    assert [p for p in listed if p["plugin_id"] == PLUGIN_ID] == []
