@@ -334,6 +334,66 @@ async def test_a_stop_forgets_the_answers_it_held():
     assert _held(agent) == []
 
 
+# An answer the cloud's throttle meets is held, not dropped: the cloud waits
+# for it (an AI tool's result above all, which a chat shows as still running
+# until its wait runs out), and dropping it never re-runs the request. It goes
+# once the throttle lifts, once, and is held again while another still holds it.
+
+
+def _throttle(agent: CloudAgent, limit: str) -> None:
+    """The cloud throttles ``limit``; the test lifts it (``_lift``)."""
+    agent._handle_throttle({"type": "throttle", "payload": {"limit": limit, "retry_after_seconds": 30}})
+
+
+async def _lift(agent: CloudAgent, limit: str) -> None:
+    agent._throttle_tasks[limit].cancel()
+    await agent._unthrottle(limit, 0)
+
+
+def _tool_result(request_id: str) -> dict:
+    return {"request_id": request_id, "success": True, "result": {"value": request_id}, "error": None}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", ["ai_tool_result", "global"])
+async def test_a_burst_of_answers_a_throttle_meets_each_goes_once_it_lifts(limit):
+    agent, socket, _devices = _agent(delay=0)
+    _throttle(agent, limit)
+
+    for n in range(40):
+        assert await agent.send_message("ai_tool_result", _tool_result(f"r{n}")) is True
+    assert socket.of_type("ai_tool_result") == []
+
+    await _lift(agent, limit)
+    sent = socket.of_type("ai_tool_result")
+    assert [m["payload"]["request_id"] for m in sent] == [f"r{n}" for n in range(40)]
+    assert [m["payload"]["result"] for m in sent] == [{"value": f"r{n}"} for n in range(40)]
+    assert _held(agent) == []
+
+
+@pytest.mark.asyncio
+async def test_an_answer_still_throttled_when_one_throttle_lifts_waits_for_the_other():
+    agent, socket, _devices = _agent(delay=0)
+    _throttle(agent, "global")
+    _throttle(agent, "ai_tool_result")
+    await agent.send_message("ai_tool_result", _tool_result("r1"))
+
+    await _lift(agent, "global")
+    assert socket.of_type("ai_tool_result") == []
+
+    await _lift(agent, "ai_tool_result")
+    assert [m["payload"]["request_id"] for m in socket.of_type("ai_tool_result")] == ["r1"]
+
+
+@pytest.mark.asyncio
+async def test_a_throttle_on_one_type_holds_no_other_answer():
+    agent, socket, _devices = _agent(delay=0)
+    _throttle(agent, "command_result")
+    await agent.send_message("ai_tool_result", _tool_result("r1"))
+    assert [m["payload"]["request_id"] for m in socket.of_type("ai_tool_result")] == ["r1"]
+    assert _held(agent) == []
+
+
 def _tunnel_open(socket: _Socket, tunnel_id: str = "tun1") -> None:
     socket.feed("tunnel_open", {
         "tunnel_id": tunnel_id, "tunnel_token": "tok",

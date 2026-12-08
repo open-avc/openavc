@@ -10,9 +10,10 @@ alert-rules update, a help acknowledgement) runs the same way, with no answer
 to give. At most ``MAX_RUNNING`` run at once; the agent refuses a request
 past that in kind, with ``BUSY``.
 
-A reconnect ends no request. An answer made while there is no connection is
-held (``hold``: at most ``MAX_HELD``, the oldest dropped first), and the agent
-sends what is held once the next connection is up (``take_held``); the cloud
+A reconnect ends no request. An answer made while there is no connection, or
+while the cloud's throttle holds its type, is held (``hold``: at most
+``MAX_HELD``, the oldest dropped first), and the agent sends what is held once
+the next connection is up or the throttle lifts (``take_held``); the cloud
 takes an answer by its request_id on whichever connection it arrives. A stop
 ends every request still running except the one that asked for the stop, and
 answers each that had not answered, in kind, with ``STOPPED``, while the
@@ -45,7 +46,7 @@ ANSWER_TYPES = frozenset(REQUEST_ANSWERS.values())
 #: How many requests run at once.
 MAX_RUNNING = 64
 
-#: How many answers are held while there is no connection.
+#: How many answers are held while there is no connection or a throttle.
 MAX_HELD = 64
 
 #: How long a stop waits for the requests it ended to finish ending.
@@ -142,13 +143,14 @@ class InFlight:
                 record.answered = True
 
     def hold(self, msg_type: str, payload: dict[str, Any]) -> bool:
-        """Keep an answer made while there is no connection, for the next one."""
+        """Keep an answer that cannot go now (no connection, or the cloud's
+        throttle on its type), for when it can."""
         self._held.append((msg_type, payload))
         if len(self._held) > MAX_HELD:
             dropped_type, dropped = self._held.popleft()
             log.warning(
                 f"Cloud agent: dropped the {dropped_type} held for request "
-                f"{dropped.get('request_id')}: more than {MAX_HELD} answers waited for a connection"
+                f"{dropped.get('request_id')}: more than {MAX_HELD} answers waited to be sent"
             )
         return True
 

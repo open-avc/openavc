@@ -851,9 +851,10 @@ class CloudAgent:
             dropped here (not connected, throttled, or too large), so a
             caller that tells a person it was sent can ask.
 
-        A request's answer is never dropped for want of a connection: it is
-        held for the next one (``cloud/in_flight.py``), and True. One whose
-        send found the connection closed was sequenced first, so the next
+        A request's answer is never dropped for want of a connection, nor
+        for a throttle: it is held for the next connection, or until the
+        throttle lifts (``cloud/in_flight.py``), and True. One whose send
+        found the connection closed was sequenced first, so the next
         connection replays it; that is True as well.
         """
         if msg_type in ANSWER_TYPES:
@@ -886,13 +887,13 @@ class CloudAgent:
 
     async def _send_answer(self, msg_type: str, payload: dict[str, Any]) -> bool:
         """A request's answer (``send_message``): held for the next connection
-        when there is none, and True once sequenced, the send's own close
-        included."""
+        when there is none, and while the cloud's throttle holds its type
+        (sent when the throttle lifts, ``_unthrottle``), since the cloud waits
+        for it and nothing asks again; True once sequenced, the send's own
+        close included."""
         self._in_flight.answered(payload)
-        if not self._can_send():
+        if not self._can_send() or self._throttled(msg_type):
             return self._in_flight.hold(msg_type, payload)
-        if self._throttled(msg_type):
-            return False
         try:
             return await self._send_signed(msg_type, payload)
         except ConnectionClosed:
@@ -927,8 +928,8 @@ class CloudAgent:
         return False
 
     async def _send_held_answers(self) -> None:
-        """Send the answers the requests made while there was no connection,
-        oldest first."""
+        """Send the answers held while there was no connection or a throttle
+        held them, oldest first; one a throttle still holds is held again."""
         for msg_type, payload in self._in_flight.take_held():
             await self.send_message(msg_type, payload)
 
@@ -1383,6 +1384,8 @@ class CloudAgent:
         if event:
             event.set()
             log.info(f"Cloud agent: throttle on '{limit_type}' released")
+        if self._can_send():
+            await self._send_held_answers()
 
     def _forget_alerts(self, msg: dict[str, Any]) -> None:
         """Somebody in the cloud marked alerts this system raised resolved:

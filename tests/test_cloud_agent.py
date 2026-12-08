@@ -1645,6 +1645,7 @@ class TestAgentThrottle:
         agent._throttles = {}
         agent._throttle_tasks = {}
         agent._throttle_deadlines = {}
+        agent._connected = False  # nothing held is sent
 
         # Manually set up a throttle entry
         event = asyncio.Event()
