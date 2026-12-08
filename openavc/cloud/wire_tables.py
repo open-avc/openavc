@@ -1012,6 +1012,9 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("recovered", "The reading came back: a repair.", since="0.33.0"),
         Entry("rule_removed", "The rule left the set this instance evaluates: nothing happened "
                               "in the room.", since="0.33.0"),
+        Entry("reading_removed", "The reading is gone: its device was deleted, or taken down and "
+                                 "set up again when it was edited. Not a repair. An older instance "
+                                 "says recovered.", since="0.41.1"),
     ),
     "config_push_modes": (
         Entry("full_replace", "The pushed project replaces this one."),

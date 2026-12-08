@@ -57,6 +57,9 @@ class MockStateStore:
     def get(self, key):
         return self._data.get(key)
 
+    def has(self, key):
+        return key in self._data
+
     def get_matching(self, pattern):
         from fnmatch import fnmatch
 

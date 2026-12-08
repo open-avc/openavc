@@ -163,7 +163,7 @@ def test_the_tunnel_client_roles_are_the_ones_the_local_socket_admits():
 
 def test_alert_resolved_reasons_are_the_vocabulary():
     assert set(protocol.vocabulary("alert_resolved_reasons")) == {
-        protocol.RESOLVED_RECOVERED, protocol.RESOLVED_RULE_REMOVED,
+        protocol.RESOLVED_RECOVERED, protocol.RESOLVED_RULE_REMOVED, protocol.RESOLVED_READING_REMOVED,
     }
 
 

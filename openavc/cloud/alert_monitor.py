@@ -37,7 +37,8 @@ from openavc.cloud.alert_rule_shapes import (
     swept_key, timeout_of,
 )
 from openavc.cloud.protocol import (
-    ALERT, ALERT_FORGET, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_RULE_REMOVED,
+    ALERT, ALERT_FORGET, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_READING_REMOVED,
+    RESOLVED_RECOVERED, RESOLVED_RULE_REMOVED,
     ProtocolError, build_active_alerts_payload, build_alert_payload,
     build_alert_resolved_payload, build_monitors_payload, read_as,
 )
@@ -312,7 +313,12 @@ class AlertMonitor:
         that the rule cannot judge, closes an open alert; one inside a
         threshold's resolve band keeps it open. Anything but a raise starts
         an armed hold again. A key the cloud never gets
-        (``state_relay.is_cloud_excluded_key``) is never judged, on any path."""
+        (``state_relay.is_cloud_excluded_key``) is never judged, on any path.
+
+        A close on a key the store no longer holds (its device deleted, or
+        taken down while it is edited: the store has dropped the key when it
+        tells of the delete) says the reading was removed, not that it
+        recovered: only a recovery is a repair on the cloud's report."""
         if rule.get("rule_type", "") not in CONDITION_RULES or is_cloud_excluded_key(key):
             return
         if not fnmatch(key, rule.get("condition", {}).get("key", "")):
@@ -325,7 +331,8 @@ class AlertMonitor:
         self._pattern_timers.pop(alert_key, None)
         if answer == CLEAR and alert_key in self._active_alerts:
             resolved_id = self._active_alerts.pop(alert_key)
-            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
+            reason = RESOLVED_RECOVERED if self._state.has(key) else RESOLVED_READING_REMOVED
+            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id, reason=reason))
 
     def _raise(self, rule: dict[str, Any], key: str, value: Any, alert_key: str) -> None:
         """Raise a rule's alert on ``key``, or arm its hold.

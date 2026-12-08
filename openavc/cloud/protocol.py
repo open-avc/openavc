@@ -259,10 +259,10 @@ CONFIG_APPLIED = vocabulary("config_push_results")[0]
 
 TUNNEL_DATA_SOCKET_CLOSED, TUNNEL_CONNECTION_LOST = vocabulary("tunnel_closed_reasons")
 
-# Why an alert ended, on the `reason` field of `alert_resolved`. An instance
-# can only ever report two things, and the difference between them is what a
-# service report prints as how fast a fault was dealt with: the span from
-# `fired_at` measures a repair for the first and nothing at all for the second.
+# Why an alert ended, on the `reason` field of `alert_resolved`. The
+# difference between them is what a service report prints as how fast a fault
+# was dealt with: the span from `fired_at` measures a repair for the first and
+# nothing at all for the others.
 #
 # The reading came back. This is the only one that is a repair.
 RESOLVED_RECOVERED = "recovered"
@@ -273,6 +273,11 @@ RESOLVED_RECOVERED = "recovered"
 # claiming to know which would be a guess. The cloud knows for the doors it
 # owns and records those more precisely.
 RESOLVED_RULE_REMOVED = "rule_removed"
+# The reading is gone: the store no longer holds its key, because its device
+# was deleted, or taken down and set up again when it was edited. A blank
+# reading that is still held (a device's offline reason emptied when it
+# reconnects) is a recovery; one that is not held cannot have recovered.
+RESOLVED_READING_REMOVED = "reading_removed"
 
 # A tunnel's WebSocket close codes. A code the far end closed with is passed
 # on as it is when a close frame may carry it; these are what this instance

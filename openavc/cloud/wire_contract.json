@@ -1060,7 +1060,8 @@
             "x-vocabulary": "alert_resolved_reasons",
             "enum": [
               "recovered",
-              "rule_removed"
+              "rule_removed",
+              "reading_removed"
             ],
             "description": "Why it ended, beside resolved_at.",
             "default": null,
@@ -1127,7 +1128,8 @@
             "x-vocabulary": "alert_resolved_reasons",
             "enum": [
               "recovered",
-              "rule_removed"
+              "rule_removed",
+              "reading_removed"
             ],
             "description": "Why it ended.",
             "default": "recovered",
@@ -4255,6 +4257,11 @@
         "value": "rule_removed",
         "since": "0.33.0",
         "description": "The rule left the set this instance evaluates: nothing happened in the room."
+      },
+      {
+        "value": "reading_removed",
+        "since": "0.41.1",
+        "description": "The reading is gone: its device was deleted, or taken down and set up again when it was edited. Not a repair. An older instance says recovered."
       }
     ],
     "config_push_modes": [
