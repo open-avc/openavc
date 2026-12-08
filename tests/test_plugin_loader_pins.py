@@ -104,7 +104,9 @@ def _plugin_src(pid, *, cls="AcmePlugin", head=""):
     ("Linux", "x86_64", "linux_x64"),
     ("Linux", "aarch64", "linux_arm64"),
     ("Linux", "arm64", "linux_arm64"),
-    ("Darwin", "arm64", "unknown"),
+    ("Darwin", "arm64", "mac_arm64"),
+    ("Darwin", "x86_64", "mac_x64"),
+    ("FreeBSD", "amd64", "unknown"),
 ])
 def test_platform_id(monkeypatch, system, machine, expected):
     monkeypatch.setattr("platform.system", lambda: system)

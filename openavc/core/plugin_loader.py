@@ -99,18 +99,21 @@ PLUGIN_APPLY_TIMEOUT = 10.0
 MAX_PENDING_LOG_EVENTS = 1000
 
 
+# A (system, machine) pair with its own platform id, then each system's id
+# for any other machine; a system in neither is "unknown".
+_PLATFORM_BY_MACHINE = {
+    ("linux", "aarch64"): "linux_arm64", ("linux", "arm64"): "linux_arm64",
+    ("darwin", "arm64"): "mac_arm64", ("darwin", "x86_64"): "mac_x64",
+}
+_PLATFORM_BY_SYSTEM = {"windows": "win_x64", "linux": "linux_x64"}
+
+
 def get_platform_id() -> str:
     """Detect the current platform identifier."""
     system = platform.system().lower()
     machine = platform.machine().lower()
-
-    if system == "windows":
-        return "win_x64"
-    elif system == "linux":
-        if machine in ("aarch64", "arm64"):
-            return "linux_arm64"
-        return "linux_x64"
-    return "unknown"
+    by_machine = _PLATFORM_BY_MACHINE.get((system, machine))
+    return by_machine or _PLATFORM_BY_SYSTEM.get(system, "unknown")
 
 
 def get_plugin_registry() -> dict[str, type]:

@@ -578,7 +578,7 @@ def test_a_capability_list_that_is_not_a_list_is_refused_once():
     ([], "platforms lists no platform; list 'all' or each platform the plugin runs on"),
     (["linux_x64", "macos", 3],
      "Unknown platforms: ['3', 'macos']; each must be one of "
-     "['all', 'linux_arm64', 'linux_x64', 'win_x64']"),
+     "['all', 'linux_arm64', 'linux_x64', 'mac_arm64', 'mac_x64', 'win_x64']"),
 ])
 def test_platforms_problem(platforms, message):
     from openavc.core.plugin_declarations import platforms_problem

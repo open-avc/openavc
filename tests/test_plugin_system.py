@@ -1380,5 +1380,7 @@ class TestIntegration:
 
 def test_get_platform_id():
     """Platform ID should be a recognized value."""
+    from openavc.core.plugin_declarations import PLATFORM_IDS
+
     pid = get_platform_id()
-    assert pid in ("win_x64", "linux_x64", "linux_arm64", "unknown")
+    assert pid in (*PLATFORM_IDS, "unknown")

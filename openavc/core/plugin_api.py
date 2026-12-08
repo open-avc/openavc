@@ -769,7 +769,7 @@ class PluginAPI:
 
     @property
     def platform(self) -> str:
-        """Current platform identifier (win_x64, linux_x64, linux_arm64, etc.)."""
+        """Current platform identifier: win_x64, linux_x64, linux_arm64, mac_arm64, mac_x64, or unknown."""
         return self._platform_id
 
     @property

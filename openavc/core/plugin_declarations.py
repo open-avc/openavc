@@ -126,7 +126,7 @@ VALID_CATEGORIES = {"control_surface", "integration", "sensor", "utility"}
 
 #: The ids ``get_platform_id()`` (core/plugin_loader.py) reports for a machine
 #: OpenAVC supports plugins on; any other machine reports "unknown".
-PLATFORM_IDS = ("win_x64", "linux_x64", "linux_arm64")
+PLATFORM_IDS = ("win_x64", "linux_x64", "linux_arm64", "mac_arm64", "mac_x64")
 #: What a plugin's ``platforms`` may list: a platform id, or "all".
 VALID_PLATFORMS = frozenset({"all", *PLATFORM_IDS})
 
