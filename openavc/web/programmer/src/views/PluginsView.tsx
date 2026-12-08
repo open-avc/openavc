@@ -288,11 +288,24 @@ function PluginDetail({
   const [uninstallError, setUninstallError] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Fetch full detail (including config_schema) on mount, and again after an
-  // update changes the version.
+  // Fetch full detail (including config_schema) on mount, and again whenever
+  // the plugin's entry in the Installed list changes: its status, its version
+  // after an update, whether the project turns it on, its error. The page
+  // reads those from the detail, so a detail kept from before would go on
+  // showing what the list no longer says.
+  const listed = JSON.stringify(plugin);
   useEffect(() => {
-    api.getPlugin(plugin.plugin_id).then(setDetailInfo).catch(console.error);
-  }, [plugin.plugin_id, plugin.status, plugin.version]);
+    let superseded = false;
+    api
+      .getPlugin(plugin.plugin_id)
+      .then((detail) => {
+        if (!superseded) setDetailInfo(detail);
+      })
+      .catch(console.error);
+    return () => {
+      superseded = true;
+    };
+  }, [plugin.plugin_id, listed]);
 
   // Load config values
   useEffect(() => {

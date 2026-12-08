@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 // A plugin whose code did not load is installed: the Installed list names it
 // with "did not load", and its page says why and offers what still works on
@@ -27,6 +27,9 @@ vi.mock("../api/restClient", () => ({
   listInstalledPlugins: vi.fn(async () => ({ plugins: [] })),
   getPluginDataInfo: vi.fn(async () => null),
   listCapabilityWords: vi.fn(async () => ({ capabilities: [] })),
+  disablePlugin: vi.fn(async () => {
+    current = { ...current, enabled: false };
+  }),
 }));
 vi.mock("../store/projectStore", () => ({
   useProjectStore: Object.assign(
@@ -64,5 +67,15 @@ describe("a plugin whose code did not load", () => {
     await screen.findByText(REASON);
     expect(await screen.findByRole("button", { name: /Disable/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Enable$/ })).toBeNull();
+  });
+
+  it("stops offering Disable once it is disabled", async () => {
+    current = { ...base, enabled: true };
+    render(<PluginsView />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Disable/ }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Disable/ })).toBeNull());
+    expect(screen.getByRole("button", { name: /Uninstall/ })).toBeTruthy();
   });
 });
