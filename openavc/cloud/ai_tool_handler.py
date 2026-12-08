@@ -92,8 +92,8 @@ _AI_BACKUP = "Before AI changes"
 
 
 def _no_backup_note(error: BaseException) -> str:
-    """What a tool's answer says when its change was made without the
-    conversation's backup, which could not be saved: no path, none of the
+    """What a tool's answer says when its change was made without its
+    backup, which could not be saved: no path, none of the
     operating system's text, since the answer is kept in the cloud chat
     history."""
     from openavc.api.error_messages import backup_failure_why
@@ -218,7 +218,9 @@ class AIToolHandler(
     _READ_ONLY_TOOLS: set[str] = {name for name, tool in TOOLS.items() if tool.run == READ}
     _CONCURRENT_SAFE_TOOLS: set[str] = {name for name, tool in TOOLS.items() if tool.run != LOCKED}
 
-    # Idle timeout before resetting the AI backup flag (seconds)
+    # How long the assistant goes without a change before its next one takes
+    # a new backup (seconds). One run of editing shares one backup, whichever
+    # conversation each change came from: nothing here knows the conversation.
     _AI_BACKUP_IDLE_TIMEOUT = 300  # 5 minutes
 
     def __init__(
@@ -233,7 +235,8 @@ class AIToolHandler(
         self._events = events
         self._project_path = project_path
 
-        # Backup tracking: create one backup before the first write in a conversation
+        # Backup tracking: one backup before the first locked tool of a run of
+        # editing, which ends after _AI_BACKUP_IDLE_TIMEOUT with none
         self._ai_backup_created: bool = False
         self._ai_last_write_time: float = 0
 
@@ -306,8 +309,8 @@ class AIToolHandler(
         """The tool's own answer. A project change it made that could not
         start a part is still applied, so the answer is not a failure: it
         names each such part under ``not_running``, as Save does. A tool run
-        without the conversation's backup, which could not be saved, says
-        so under ``backup_not_saved``."""
+        without its backup, which could not be saved, says so under
+        ``backup_not_saved``."""
         no_backup = None
         with collecting_not_running() as not_running:
             if tool_name in self._CONCURRENT_SAFE_TOOLS:
@@ -331,17 +334,19 @@ class AIToolHandler(
         return {**first, **body, **last}
 
     async def _maybe_create_pre_ai_backup(self) -> str | None:
-        """Create one backup before the first project-mutating tool in an AI
-        conversation (``backup_manager.capture``). The caller holds
+        """Create one backup before the first locked tool of a run of AI
+        editing (``backup_manager.capture``): a run ends once
+        ``_AI_BACKUP_IDLE_TIMEOUT`` passes with no locked tool, whichever
+        conversation the tools came from. The caller holds
         ``self._project_lock`` so the flag check and the backup are atomic
         (no double backup under concurrency).
 
         A backup that could not be saved does not stop the tool, whose first
-        call in a conversation may be a device command or a review as well as
-        an edit: the answer is the sentence the tool's answer carries, and
+        call in a run may be a device command or a review as well as an
+        edit: the answer is the sentence the tool's answer carries, and
         the next locked tool tries the backup again. None otherwise.
         """
-        # Reset the flag if idle for too long (treat as a new conversation).
+        # Idle for too long: the next locked tool starts a new run of editing.
         if (self._ai_last_write_time
                 and time.monotonic() - self._ai_last_write_time > self._AI_BACKUP_IDLE_TIMEOUT):
             self._ai_backup_created = False

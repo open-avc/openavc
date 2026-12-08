@@ -65,8 +65,10 @@ Anyone who can open that system's Programmer, on site or through remote access f
 
 The assistant uses the same actions an administrator has in the Programmer: it edits the
 project, sends device commands, writes scripts, and installs drivers and plugins. Each action is
-recorded in the conversation. Before its first change in a conversation, the system takes a
-project backup named "Before AI changes". It is in the **Backups** list at the bottom of the
+recorded in the conversation. Before the assistant's first change, the system takes a project
+backup named "Before AI changes". Changes that follow within five minutes of each other share that
+backup, whichever conversation they come from; once five minutes pass with no change from the
+assistant, its next change takes a new one. It is in the **Backups** list at the bottom of the
 Program view and restores like any other. If that backup cannot be saved, the change is still
 made, the assistant is told that no backup was saved, and the system tries again before its next
 change.

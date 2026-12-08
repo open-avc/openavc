@@ -45,8 +45,9 @@ KEYWORDS = frozenset({
 })
 
 # How a tool runs. LOCKED is the default: the tool runs under the project lock,
-# so two tools never interleave on engine.project, and the conversation's one
-# pre-AI backup is made under it before the first LOCKED tool. Tools that reach
+# so two tools never interleave on engine.project, and the pre-AI backup is
+# made under it before the first LOCKED tool of a run of editing (one that
+# ends after five minutes with no LOCKED tool, whatever the conversation). Tools that reach
 # a device (send to it, test its connection, start a scan) or write state are
 # LOCKED too, and so are review_ui and review_custom_ui, which only read: one
 # needless backup was preferred to two reviews that run differently. READ is a

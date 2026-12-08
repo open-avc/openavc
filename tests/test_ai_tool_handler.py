@@ -757,6 +757,19 @@ class TestPreAIBackupSafetyNet:
         assert handler._ai_backup_created is True
         assert calls["n"] == 1
 
+    def test_the_guide_describes_the_boundary_the_backup_uses(self):
+        """The AI data guide tells an integrator when "Before AI changes" is
+        taken. Nothing in the decision knows the conversation; it is the idle
+        span alone, so the guide names that span and promises no backup per
+        conversation."""
+        from pathlib import Path
+
+        guide = (Path(__file__).parent.parent / "docs" / "ai-assistant-data.md").read_text(encoding="utf-8")
+        section = guide.split("## Changes it makes", 1)[1].split("\n## ", 1)[0]
+        words = {5: "five"}[AIToolHandler._AI_BACKUP_IDLE_TIMEOUT // 60]
+        assert f"{words} minutes" in section
+        assert "in a conversation" not in section
+
 
 # ===========================================================================
 # The runtime supports ui.navigate macro steps; the AI validator must
