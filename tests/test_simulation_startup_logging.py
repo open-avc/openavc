@@ -139,11 +139,13 @@ async def test_process_exit_during_startup_raises_with_output():
 
 class _SlowStream:
     """stderr that says each line once its time (seconds after the first
-    read) has come. A read the caller gives up on loses nothing."""
+    read) has come. A read the caller gives up on loses nothing, so
+    ``said`` is exactly what the caller was handed."""
 
     def __init__(self, lines: list[tuple[float, bytes]]):
         self._lines = list(lines)
         self._began: float | None = None
+        self.said: list[bytes] = []
 
     async def read(self, n: int = -1) -> bytes:
         loop = asyncio.get_running_loop()
@@ -152,7 +154,8 @@ class _SlowStream:
         if self._lines:
             due = self._began + self._lines[0][0]
             await asyncio.sleep(max(0.0, due - loop.time()))
-            return self._lines.pop(0)[1]
+            self.said.append(self._lines.pop(0)[1])
+            return self.said[-1]
         await asyncio.sleep(0.01)
         return b""
 
@@ -186,7 +189,12 @@ async def test_a_ready_marker_with_nothing_on_the_port_fails_the_start(short_wai
 @pytest.mark.asyncio
 async def test_the_start_waits_out_a_slow_startup_until_the_port_answers(monkeypatch):
     """The case that was seen: "Waiting for application startup" for longer
-    than the old fixed wait. The start answers only once the port does."""
+    than the old fixed wait. The start answers only once the port does.
+
+    The port answers throughout, so what holds the start is the simulator
+    saying it is up: the start must have read that line before it answered.
+    Asked of the lines read, not of a stopwatch, whose tick on Windows is
+    coarse enough to land a wait just short of its own length."""
     monkeypatch.setattr("openavc.core.simulation._UI_READY_WAIT_S", 5.0, raising=False)
     with _listening_port() as port:
         proc = _FakeProcess(stderr_chunks=[])
@@ -195,10 +203,8 @@ async def test_the_start_waits_out_a_slow_startup_until_the_port_answers(monkeyp
             (0.6, b"INFO:     Application startup complete.\n"),
             (0.6, b"INFO:     Uvicorn running on http://127.0.0.1:19500\n"),
         ])
-        loop = asyncio.get_running_loop()
-        began = loop.time()
         await _manager()._await_simulator_ready(proc, port)
-        assert loop.time() - began >= 0.6
+        assert b"INFO:     Application startup complete.\n" in proc.stderr.said
 
 
 @pytest.mark.asyncio
