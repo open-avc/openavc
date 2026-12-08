@@ -741,10 +741,9 @@ def with_removal(listed: dict[str, Any], project_plugins: dict | None = None) ->
     carry it, so its Uninstall is held back by this rule and keeps none of
     its own."""
     plugin_id = listed.get("plugin_id") or listed.get("id") or ""
-    try:
-        refusal = uninstall_refusal(plugin_id, project_plugins)
-    except ValueError as not_an_id:  # a folder whose name no plugin could have
-        refusal = str(not_an_id)
+    # A folder whose name no plugin could have is answered with the id rule's
+    # sentence, the one uninstall_refusal raises for it.
+    refusal = plugin_id_problem(plugin_id) or uninstall_refusal(plugin_id, project_plugins)
     return {**listed, "uninstall_refusal": refusal} if refusal else listed
 
 
