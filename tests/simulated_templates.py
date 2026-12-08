@@ -76,26 +76,37 @@ def _fresh(definition: dict) -> YAMLAutoSimulator:
 
 def _replies(definition: dict, device: Any, keys: StateKeys) -> list[Compared]:
     queries = (definition.get("polling") or {}).get("queries") or []
+    # Only ever asked which handler a line reaches, which changes nothing in
+    # it: a line that draws no reply to compare costs no build of its own.
+    probe = _fresh(definition)
     found = []
     for line in probed_lines(definition.get("commands") or {}, queries, definition):
-        simulator = _fresh(definition)
         text = received_text(line.encode()).strip()
-        first = simulator._first_handler(text) if text else None
-        if first is None or first[0].handlers != "_explicit_handlers":
+        if not _draws_a_judged_reply(probe, device, text):
             continue
-        _family, handler, match = first
-        entry = _section_entry(device.handlers, handler)
-        if entry is None or not isinstance(handler.respond, str) or not handler.respond:
-            continue
-        _templates, unknowable = _reply_templates(entry)
-        if unknowable or CAPTURE_TOKEN.search(handler.respond):
-            continue  # the validator says it cannot know this reply
+        simulator = _fresh(definition)
+        _family, handler, match = simulator._first_handler(text)
         sent = simulator._execute_explicit_handler(handler, match)
         found.append(_comparison(
             f"reply to {line!r}", handler.respond, template_reply(handler.respond, device),
             (sent or b"").decode(), keys,
         ))
     return found
+
+
+def _draws_a_judged_reply(simulator: YAMLAutoSimulator, device: Any, text: str) -> bool:
+    """Whether ``text`` reaches a template handler whose reply the validator
+    judges: one of the section's own, with a reply, that the validator does
+    not say it cannot know."""
+    first = simulator._first_handler(text) if text else None
+    if first is None or first[0].handlers != "_explicit_handlers":
+        return False
+    handler = first[1]
+    entry = _section_entry(device.handlers, handler)
+    if entry is None or not isinstance(handler.respond, str) or not handler.respond:
+        return False
+    _templates, unknowable = _reply_templates(entry)
+    return not (unknowable or CAPTURE_TOKEN.search(handler.respond))
 
 
 def _section_entry(entries: list, handler: Any) -> dict | None:
