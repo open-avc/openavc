@@ -38,9 +38,8 @@ from openavc.cloud.alert_rule_shapes import (
 )
 from openavc.cloud.protocol import (
     ALERT, ALERT_FORGET, ALERT_RESOLVED, BUILTIN_ALERT_KEYS, MONITORS, RESOLVED_READING_REMOVED,
-    RESOLVED_RECOVERED, RESOLVED_RULE_REMOVED,
-    ProtocolError, build_active_alerts_payload, build_alert_payload,
-    build_alert_resolved_payload, build_monitors_payload, read_as,
+    RESOLVED_RECOVERED, RESOLVED_RULE_REMOVED, ProtocolError, build_active_alerts_payload,
+    build_alert_payload, build_alert_resolved_payload, build_monitors_payload, read_as,
 )
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.monitors import (
@@ -307,18 +306,13 @@ class AlertMonitor:
             self._evaluate_rule(rule, key, value)
 
     def _evaluate_rule(self, rule: dict[str, Any], key: str, value: Any) -> None:
-        """One threshold or pattern rule against one key, as the monitor rule
-        answers (``core/monitors.alert_answer``): a reading that holds the
-        condition raises the alert, or arms its hold; one that is back, or
-        that the rule cannot judge, closes an open alert; one inside a
-        threshold's resolve band keeps it open. Anything but a raise starts
-        an armed hold again. A key the cloud never gets
-        (``state_relay.is_cloud_excluded_key``) is never judged, on any path.
-
-        A close on a key the store no longer holds (its device deleted, or
-        taken down while it is edited: the store has dropped the key when it
-        tells of the delete) says the reading was removed, not that it
-        recovered: only a recovery is a repair on the cloud's report."""
+        """One threshold or pattern rule against one key, as the monitor rule answers
+        (``core/monitors.alert_answer``): a reading that holds the condition raises the alert,
+        or arms its hold; one that is back, or that the rule cannot judge, closes an open alert
+        (as reading_removed, not a repair, once the store holds no such key: a device deleted or
+        edited); one inside a threshold's resolve band keeps it open. Anything but a raise
+        starts an armed hold again. A key the cloud never gets
+        (``state_relay.is_cloud_excluded_key``) is never judged, on any path."""
         if rule.get("rule_type", "") not in CONDITION_RULES or is_cloud_excluded_key(key):
             return
         if not fnmatch(key, rule.get("condition", {}).get("key", "")):
