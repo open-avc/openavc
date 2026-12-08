@@ -30,6 +30,12 @@ for it here, and the log says which value. A dependency that could not be
 installed never fails the install: what both answer is unmet goes in the
 plugin's outcome record, the install's answer says it (``needs_attention``),
 and ``retry_dependencies`` runs that stage again, and nothing else.
+
+Whether a plugin may be uninstalled now is decided here, once
+(``uninstall_refusal``). Both uninstall doors ask it before they stop the
+plugin, and the Programmer's plugin lists carry its answer for each installed
+plugin (``with_removal``), so the Programmer's Uninstall holds no rule of its
+own.
 """
 
 import asyncio
