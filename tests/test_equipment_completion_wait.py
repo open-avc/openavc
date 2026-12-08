@@ -134,6 +134,10 @@ async def peer(tmp_path, monkeypatch):
     await site.start()
     monkeypatch.setenv("SSL_CERT_FILE", str(ca))
     monkeypatch.setattr("openavc.drivers.equipment.get_data_dir", lambda: tmp_path)
+    # The fake answers in a fraction of a second; a loaded runner has held one
+    # answer past the product's two-second request timer. No test here is
+    # about that timer, so it is only a hang guard.
+    monkeypatch.setattr("openavc.drivers.equipment._REQUEST_TIMEOUT_S", HANG)
     port = site._server.sockets[0].getsockname()[1]
     drivers = []
 

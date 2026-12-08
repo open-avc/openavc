@@ -45,6 +45,8 @@ log = get_logger(__name__)
 COMPLETION_WAIT_DEFAULT = 5
 COMPLETION_WAIT_MAX = 600
 _RESULT_POLL_S = 0.1
+# How long one request to the equipment may take, answer included.
+_REQUEST_TIMEOUT_S = 2
 # The parameter kinds a value is checked against as a device setting's is.
 _SETTING_CHECKED_KINDS = (*NUMERIC_TYPES, "boolean", "enum")
 # A reply body that is not JSON, told apart from a JSON ``null``.
@@ -425,7 +427,7 @@ class EquipmentDriver(BaseDriver):
                 connector=aiohttp.TCPConnector(ssl=tls, local_addr=(bind, 0) if bind else None),
                 headers=headers,
                 auth=None if local else aiohttp.BasicAuth(self.config["username"], self.config["password"]),
-                timeout=aiohttp.ClientTimeout(total=2),
+                timeout=aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S),
             )
             description = await self._request("/v1/description")
             if description["protocol"] != PROTOCOL:
