@@ -386,24 +386,29 @@ class TestTheServerWritesItAtStart:
     @pytest.fixture
     def redirected_singleton(self, tmp_path, monkeypatch):
         """The live singleton on tmp_path, an installed Mac with no adapters,
-        all put back afterwards."""
+        all put back afterwards.
+
+        All of it, not a list of its fields: `load()` also rebuilds what the
+        server started with (`_in_force`), and a test that put back only the
+        saved values left every later settings save on the same worker
+        reporting `network.accept_connections_from` as waiting for a
+        restart."""
         import copy
 
+        from openavc import system_config
         from openavc.system_config import get_system_config
 
         monkeypatch.setattr(listen, "_deployment_type", lambda: "macos_app")
         monkeypatch.setattr(listen, "list_adapters", lambda: [])
         cfg = get_system_config()
-        saved = (
-            cfg._data_dir, cfg._file_path, copy.deepcopy(cfg._data),
-            copy.deepcopy(cfg._file_data), copy.deepcopy(getattr(cfg, "_raw_file", {})),
-            dict(getattr(cfg, "_env_held", {})),
-        )
+        # The memo keeps the "file replaced in place" marker the same object.
+        saved = copy.deepcopy(
+            vars(cfg), {id(system_config._REPLACED): system_config._REPLACED})
         cfg._data_dir = tmp_path
         cfg._file_path = tmp_path / "system.json"
         yield cfg
-        (cfg._data_dir, cfg._file_path, cfg._data, cfg._file_data,
-         cfg._raw_file, cfg._env_held) = saved
+        vars(cfg).clear()
+        vars(cfg).update(saved)
 
     async def _start_engine(self, tmp_path):
         from openavc.core.engine import Engine
