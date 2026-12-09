@@ -259,7 +259,7 @@ class _Update:
             result = await installer._do_install(self.plugin_id, self.file_url)
         except Exception as e:  # Catch-all: any failure of the install keeps the working version
             log.warning(f"Plugin '{self.plugin_id}' new version was not installed: {type(e).__name__}: {e}")
-            return str(e).strip() or f"The new version could not be installed: {_SEE_THE_LOG}"
+            return str(e).strip() or f"The new version could not be installed: {self._see_the_log}"
         if result.get("status") != "installed":
             return f"The new version did not load: {self._plugins_own(result.get('error'))}"
         if self.run is None:
@@ -279,15 +279,19 @@ class _Update:
         except Exception as e:  # Catch-all: whatever raised, the plugin is not running
             log.exception(f"Plugin '{self.plugin_id}' could not be started")
             return self._plugins_own(str(e))
-        return None if why is None else why.strip() or _SEE_THE_LOG
+        return None if why is None else why.strip() or self._see_the_log
+
+    @property
+    def _see_the_log(self) -> str:
+        return _SEE_THE_PROGRAMMERS_LOG if self.for_cloud else _SEE_THE_LOG
 
     def _plugins_own(self, text: Any) -> str:
         """Text a plugin's own code may have written (what it raised as it
         loaded or started): as it stands, but never to the cloud, which is
         sent to the Log."""
         if self.for_cloud:
-            return _SEE_THE_PROGRAMMERS_LOG
-        return str(text or "").strip() or _SEE_THE_LOG
+            return self._see_the_log
+        return str(text or "").strip() or self._see_the_log
 
     async def _put_back(self, refusal: str) -> dict[str, Any]:
         """The previous version back in place and loaded; the answer says what
