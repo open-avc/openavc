@@ -53,6 +53,6 @@
   "devDependencies": {
     "node-red": "^5.0.0",
     "node-red-node-test-helper": "^0.3.4",
-    "vitest": "^3.2.0"
+    "vitest": "^5.1.2"
   }
 }
