@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from openavc.api._engine import _get_engine
 from openavc.api.errors import StructuredApiError
 from openavc.api.host_policy import ProgrammerRoute
+from openavc.api.programmer_reply import programmer_reply
 from openavc.api.models import CommandFileBeginRequest, CommandRunRequest, SetupFileBeginRequest
 from openavc.api.routes.devices import command_failure
 from openavc.core.command_runs import CommandRunInProgress, RunFailure, device_owner
@@ -184,6 +185,7 @@ async def discard_upload(upload_id: str) -> dict[str, Any]:
 
 
 @router.post("/devices/{device_id}/command-runs", status_code=202)
+@programmer_reply
 async def start_command_run(device_id: str, body: CommandRunRequest) -> dict[str, Any]:
     """Start a command that takes or hands back a file. Answers at once with
     the run; ``command.run`` WebSocket messages follow it."""
@@ -205,6 +207,7 @@ async def start_command_run(device_id: str, body: CommandRunRequest) -> dict[str
 
 
 @router.get("/devices/{device_id}/command-runs")
+@programmer_reply
 async def list_command_runs(device_id: str) -> dict[str, Any]:
     """This device's file runs: the one running and those that ended lately."""
     engine = _get_engine()
@@ -212,6 +215,7 @@ async def list_command_runs(device_id: str) -> dict[str, Any]:
 
 
 @router.get("/devices/{device_id}/command-runs/{run_id}")
+@programmer_reply
 async def get_command_run(device_id: str, run_id: str) -> dict[str, Any]:
     run = _get_engine().command_runs.get(device_id, run_id)
     if run is None:
@@ -220,6 +224,7 @@ async def get_command_run(device_id: str, run_id: str) -> dict[str, Any]:
 
 
 @router.post("/devices/{device_id}/command-runs/{run_id}/cancel")
+@programmer_reply
 async def cancel_command_run(device_id: str, run_id: str) -> dict[str, Any]:
     """Stop a run. Its driver call is cancelled; the run ends as stopped."""
     run = _get_engine().command_runs.cancel(device_id, run_id)
@@ -229,6 +234,7 @@ async def cancel_command_run(device_id: str, run_id: str) -> dict[str, Any]:
 
 
 @router.get("/devices/{device_id}/command-runs/{run_id}/file")
+@programmer_reply
 async def download_run_file(device_id: str, run_id: str) -> StreamingResponse:
     """The file a run handed back. Streamed without a length, so the cloud
     tunnel streams it too; deleted once it has gone out in full."""

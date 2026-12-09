@@ -23,6 +23,7 @@ from openavc.api.auth import (
 )
 from openavc.api.errors import api_error as _api_error
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, RenderRoute, admitted_category, endpoint_policy
+from openavc.api.programmer_reply import programmer_reply
 from openavc.core.host_policy import HostCategory
 from openavc.api.static_files import serve_static_file
 from openavc.core.plugin_extension_rules import plugin_namespace
@@ -101,6 +102,7 @@ def _shown(engine, listed: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/plugins")
+@programmer_reply
 async def list_plugins() -> dict[str, Any]:
     """List all plugins (installed, missing, incompatible, or installed with
     code that did not load) with status, whether the project turns each on,
@@ -143,6 +145,7 @@ async def capability_words() -> dict[str, Any]:
 
 
 @router.get("/plugins/installed")
+@programmer_reply
 async def list_installed() -> dict[str, Any]:
     """List all installed plugins in plugin_repo/, each with why it may not
     be uninstalled now when it may not."""
@@ -241,6 +244,7 @@ async def serve_plugin_file(plugin_id: str, file_path: str, request: Request):
 
 
 @router.get("/plugins/{plugin_id}")
+@programmer_reply
 async def get_plugin(plugin_id: str) -> dict[str, Any]:
     """Get detailed plugin info."""
     engine = _get_engine()
@@ -254,6 +258,7 @@ async def get_plugin(plugin_id: str) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/enable")
+@programmer_reply
 async def enable_plugin(plugin_id: str) -> dict[str, Any]:
     """Enable a plugin. Builds default config if first time."""
     engine = _get_engine()
@@ -426,6 +431,7 @@ async def remove_plugin_config(plugin_id: str) -> dict[str, Any]:
 
 
 @router.get("/plugins/{plugin_id}/health")
+@programmer_reply
 async def get_plugin_health(plugin_id: str) -> dict[str, Any]:
     """Get plugin health check result."""
     engine = _get_engine()
@@ -436,6 +442,7 @@ async def get_plugin_health(plugin_id: str) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/activate")
+@programmer_reply
 async def activate_plugin(plugin_id: str) -> dict[str, Any]:
     """Activate a previously-missing plugin after install."""
     engine = _get_engine()
@@ -526,6 +533,7 @@ async def _install_body(request: Request) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/install")
+@programmer_reply
 async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
     """Install a plugin from the plugin catalog its ``file_url`` names."""
     from openavc.core.plugin_installer import install_plugin
@@ -573,6 +581,7 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
 
 
 @router.post("/plugins/{plugin_id}/update")
+@programmer_reply
 async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
     """Update an installed plugin to a newer version, preserving config. The
     installer's update stops a running plugin and starts it again, keeping
@@ -598,6 +607,7 @@ async def update_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, 
 
 
 @router.post("/plugins/{plugin_id}/retry-dependencies")
+@programmer_reply
 async def retry_plugin_dependencies_endpoint(plugin_id: str) -> dict[str, Any]:
     """Install an installed plugin's dependencies again, and nothing else:
     answered as an install is, with what still needs attention. A plugin the

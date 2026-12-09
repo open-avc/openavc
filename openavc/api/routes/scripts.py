@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy, ProgrammerRoute
+from openavc.api.programmer_reply import programmer_reply
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from openavc.core.host_policy import HostCategory
@@ -275,6 +276,7 @@ async def delete_script(script_id: str) -> dict[str, Any]:
 
 @router.post("/scripts/reload", dependencies=[Depends(require_claimed_auth)])
 @endpoint_policy(EndpointPolicy(HostCategory.PROGRAMMER, authenticate_claimed_request))
+@programmer_reply
 async def reload_scripts() -> dict[str, Any]:
     """Hot-reload all scripts."""
     engine = _get_engine()
@@ -294,6 +296,7 @@ async def reload_scripts() -> dict[str, Any]:
 
 @router.post("/scripts/{script_id}/reload", dependencies=[Depends(require_claimed_auth)])
 @endpoint_policy(EndpointPolicy(HostCategory.PROGRAMMER, authenticate_claimed_request))
+@programmer_reply
 async def reload_single_script(script_id: str) -> dict[str, Any]:
     """Hot-reload a single script in isolation.
 
@@ -315,6 +318,7 @@ async def reload_single_script(script_id: str) -> dict[str, Any]:
 
 
 @router.get("/scripts/errors")
+@programmer_reply
 async def get_script_errors() -> dict[str, Any]:
     """Every way a script can be failing, on one door.
 

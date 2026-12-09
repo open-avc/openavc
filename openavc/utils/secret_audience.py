@@ -45,7 +45,9 @@ for every client it sends to (``ws_hub.frame_as``). A push of live state is
 :attr:`Exit.DRIVER_STATE` and one of the pages :attr:`Exit.PANEL_PAGES`
 (``ws_hub.SECRET_EXITS``), and an event someone published
 :attr:`Exit.PUBLISHED_EVENT`; every other push, and every reply to a
-client's own message, leaves by its client's row.
+client's own message, leaves by its client's row. The Programmer reads the
+same failures over REST when a screen is opened again, and each route that
+reports how something went answers by its row too (``api/programmer_reply``).
 
 Stdlib only, so the redaction module can ask it.
 """
@@ -72,7 +74,8 @@ class Exit(str, Enum):
     # Any other push to a panel (ws_hub.PANEL).
     PANEL = "panel"
     # Any other push or reply to the Programmer (ws_hub.PROGRAMMER): a setup
-    # run's progress, a driver's dry run.
+    # run's progress, a driver's dry run; and a REST reply that reports how
+    # something went (api/programmer_reply).
     PROGRAMMER = "programmer"
     # The log: the console, the log file, the buffer the Log view and its
     # Download read.

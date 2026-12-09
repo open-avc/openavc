@@ -3,6 +3,7 @@
 from typing import Any
 
 from openavc.api.host_policy import ProgrammerRoute
+from openavc.api.programmer_reply import programmer_reply
 from fastapi import APIRouter, Body, HTTPException
 
 from openavc.api._engine import _get_engine, _rate_limit_test
@@ -26,6 +27,7 @@ router = APIRouter(route_class=ProgrammerRoute)
 
 
 @router.post("/macros/{macro_id}/execute")
+@programmer_reply
 async def execute_macro(macro_id: str) -> dict[str, Any]:
     """Execute a macro by ID.
 
@@ -213,6 +215,7 @@ async def macro_references(
 
 
 @router.get("/triggers")
+@programmer_reply
 async def list_triggers() -> dict[str, Any]:
     """List all triggers with status.
 
@@ -228,6 +231,7 @@ async def list_triggers() -> dict[str, Any]:
 
 
 @router.post("/triggers/{trigger_id}/test")
+@programmer_reply
 async def test_trigger(trigger_id: str) -> dict[str, Any]:
     """Fire a trigger's macro immediately, bypassing conditions.
 
