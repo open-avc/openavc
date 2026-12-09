@@ -72,10 +72,14 @@ def _own_catalogs_entry(installed: dict[str, Any], listed: list[dict[str, Any]])
     catalog = installed.get("catalog")
     if not catalog:
         return None
-    for entry in listed:
-        if entry.get("id") == installed["id"] and entry.get("catalog") == catalog and entry.get("file_url"):
-            return entry
-    return None
+    return next((e for e in listed if _lists(e, installed["id"], catalog)), None)
+
+
+def _lists(entry: dict[str, Any], plugin_id: str, catalog: str) -> bool:
+    """Whether ``entry`` is ``catalog``'s listing of ``plugin_id``, with an
+    address to install it from."""
+    same = (entry.get("id"), entry.get("catalog")) == (plugin_id, catalog)
+    return same and bool(entry.get("file_url"))
 
 
 def _what_it_needs(entry: dict[str, Any]) -> dict[str, str]:

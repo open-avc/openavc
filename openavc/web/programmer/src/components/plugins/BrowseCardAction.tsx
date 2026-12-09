@@ -121,31 +121,52 @@ export function InstallAction({
   onInstall: () => void;
 }) {
   const notForThisSystem = plugin.not_for_this_system;
-  const off = installing || !!notForThisSystem || !!installNeedsPlatform;
+  const blocked = !!notForThisSystem || !!installNeedsPlatform;
   return (
     <>
       <WhyNotInstallable notForThisSystem={notForThisSystem} installNeedsPlatform={installNeedsPlatform} />
-      <button
-        onClick={onInstall}
-        disabled={off}
+      <InstallButton
+        installing={installing}
+        off={installing || blocked}
         title={!notForThisSystem && installNeedsPlatform ? `This plugin needs OpenAVC ${installNeedsPlatform} or later.` : undefined}
-        style={{
-          ...statusLine,
-          justifyContent: "center",
-          width: "100%",
-          padding: "var(--space-sm)",
-          borderRadius: "var(--border-radius)",
-          background: off ? "var(--bg-hover)" : "var(--accent-bg)",
-          color: off ? "var(--text-muted)" : "var(--text-on-accent)",
-          fontWeight: 500,
-          cursor: off ? "default" : "pointer",
-          opacity: installing ? 0.7 : 1,
-        }}
-      >
-        {installing ? <Loader2 size={14} style={spinning} /> : <Download size={14} />}
-        {installing ? "Installing..." : "Install"}
-      </button>
+        onInstall={onInstall}
+      />
     </>
+  );
+}
+
+function InstallButton({
+  installing,
+  off,
+  title,
+  onInstall,
+}: {
+  installing: boolean;
+  off: boolean;
+  title?: string;
+  onInstall: () => void;
+}) {
+  return (
+    <button
+      onClick={onInstall}
+      disabled={off}
+      title={title}
+      style={{
+        ...statusLine,
+        justifyContent: "center",
+        width: "100%",
+        padding: "var(--space-sm)",
+        borderRadius: "var(--border-radius)",
+        background: off ? "var(--bg-hover)" : "var(--accent-bg)",
+        color: off ? "var(--text-muted)" : "var(--text-on-accent)",
+        fontWeight: 500,
+        cursor: off ? "default" : "pointer",
+        opacity: installing ? 0.7 : 1,
+      }}
+    >
+      {installing ? <Loader2 size={14} style={spinning} /> : <Download size={14} />}
+      {installing ? "Installing..." : "Install"}
+    </button>
   );
 }
 
