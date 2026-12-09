@@ -1,0 +1,68 @@
+# Dependency updates. Version updates come once a week, grouped per ecosystem
+# (minor and patch together, majors on their own) and held for seven days
+# after a release. Security updates are not grouped or held: each opens as
+# soon as its advisory is published.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directories:
+      - /openavc/web/programmer
+      - /openavc/web/simulator
+      - /integrations/node-red
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # Our own actions and workflows are pinned to the commit they were last
+    # changed for, and move with that change.
+    ignore:
+      - dependency-name: "open-avc/*"
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      major:
+        patterns: ["*"]
+        update-types: [major]
