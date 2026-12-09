@@ -23,7 +23,6 @@ on:
       - "node-red-v*"
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
@@ -49,6 +48,9 @@ jobs:
     name: Stage @open-avc/node-red-openavc
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: integrations/node-red

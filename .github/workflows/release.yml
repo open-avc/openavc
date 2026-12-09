@@ -5,10 +5,11 @@ on:
     tags:
       - "v*"
 
+# Read-only by default. The two jobs that publish raise their own: docker
+# pushes to GHCR, and release creates the GitHub Release and starts the Pi
+# image build.
 permissions:
-  actions: write
-  contents: write
-  packages: write
+  contents: read
 
 env:
   PYTHON_VERSION: "3.12"
@@ -536,6 +537,9 @@ jobs:
     name: Docker image
     needs: [test, version, security]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
@@ -602,6 +606,9 @@ jobs:
     name: Create release
     needs: [version, windows, macos, linux-amd64, linux-arm64, docker]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       # Presence of the signing key arms artifact signing. Absent (forks,
