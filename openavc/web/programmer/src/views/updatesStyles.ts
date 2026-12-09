@@ -27,6 +27,9 @@ const btnStyle: CSSProperties = {
   fontWeight: 500,
   cursor: "pointer",
   transition: "all var(--transition-fast)",
+  // A label stays on one line beside a long sentence in the same row.
+  flexShrink: 0,
+  whiteSpace: "nowrap",
 };
 
 /** The page's main action button and its quieter one. */

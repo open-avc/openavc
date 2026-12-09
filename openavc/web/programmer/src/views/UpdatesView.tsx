@@ -497,7 +497,7 @@ export function UpdatesView() {
         {status?.rollback_available && (
           <div style={{ marginBottom: "var(--space-xl)" }}>
             <h3 style={sectionTitle}>Rollback</h3>
-            <div style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-lg)" }}>
               <div>
                 <div style={{ fontSize: "var(--font-size-sm)" }}>
                   {"Previous version: v" + (status.rollback_version || "unknown")}
