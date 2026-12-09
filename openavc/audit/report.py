@@ -289,6 +289,7 @@ from openavc.audit.report_text import (
 )
 from openavc.audit.session import footprint_of
 from openavc.audit.signal_text import signal_text
+from openavc.core.checked_names import checked_file_name
 from openavc.support.report_contract import report_version
 from openavc.utils.boolean_words import value_text
 
@@ -1830,8 +1831,10 @@ class ReportStore:
 
     def save(self, name: str, data: bytes) -> str:
         """Write ``data`` as ``name`` (made unique), prune, return the name used."""
-        if not self.name_pattern.fullmatch(name):
+        checked = checked_file_name(name, self.name_pattern)
+        if checked is None:
             raise ValueError(f"Not a report file name: {name}")
+        name = checked
         self.directory.mkdir(parents=True, exist_ok=True)
         final = name
         counter = 2
@@ -1867,9 +1870,10 @@ class ReportStore:
 
     def path(self, name: str) -> Path | None:
         """The report's path, or None when there is no such report."""
-        if not self.name_pattern.fullmatch(name):
+        checked = checked_file_name(name, self.name_pattern)
+        if checked is None:
             return None
-        path = self.directory / name
+        path = self.directory / checked
         return path if path.is_file() else None
 
     def delete(self, name: str) -> bool:

@@ -43,7 +43,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.staticfiles import NotModifiedResponse
 
-from openavc.utils.paths import passes_through_link
+from openavc.utils.paths import passes_through_link, safe_path_within
 
 #: Extension -> content type for files the panel fetches from a plugin or a
 #: project's ``ui/`` tree. Anything absent is served as
@@ -178,21 +178,14 @@ def _refused(resolved: Path, status_code: int, title: str, message: str):
     raise HTTPException(status_code=status_code, detail=title)
 
 
-def _escapes(base_dir: Path, file_path: str, resolved: Path) -> bool:
-    """Path traversal and symlink escape."""
-    try:
-        resolved.relative_to(base_dir.resolve())
-    except ValueError:
-        return True
-    return passes_through_link(base_dir, file_path)
-
-
 def _file_or_refusal(base_dir: Path, file_path: str):
     """``(path, None)`` for a file under ``base_dir`` that may be served, or
-    ``(None, answer)`` with the refusal for one that may not."""
-    resolved = (base_dir / file_path).resolve()
-    if _escapes(base_dir, file_path, resolved):
-        return None, _refused(resolved, 403, "Access denied", "This page cannot be opened.")
+    ``(None, answer)`` with the refusal for one that may not: one outside it
+    (path traversal, a link that leads out) or reached through a link."""
+    resolved = safe_path_within(base_dir, file_path)
+    if resolved is None or passes_through_link(base_dir, file_path):
+        asked = resolved or (base_dir / file_path)
+        return None, _refused(asked, 403, "Access denied", "This page cannot be opened.")
     if not resolved.is_file():
         return None, _refused(resolved, 404, "File not found", "This file is not in the project.")
     return resolved, None

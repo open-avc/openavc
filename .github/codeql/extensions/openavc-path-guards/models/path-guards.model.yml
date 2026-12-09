@@ -12,3 +12,5 @@ extensions:
       - ["openavc", "Member[core].Member[checked_names].Member[checked_driver_file_stem].ReturnValue", "path-injection"]
       # A plugin id (one folder under plugin_repo/), or None.
       - ["openavc", "Member[core].Member[checked_names].Member[checked_plugin_id].ReturnValue", "path-injection"]
+      # A file name a pattern holds whole, one plain name, or None.
+      - ["openavc", "Member[core].Member[checked_names].Member[checked_file_name].ReturnValue", "path-injection"]

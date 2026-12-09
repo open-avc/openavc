@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 
 from openavc.api.auth import require_programmer_auth
 from openavc.core import file_news
+from openavc.core.checked_names import checked_file_name
 from openavc.core.asset_references import asset_users
 # The file types an asset may be, and the SVG check, live with the tree's other
 # rules, because an import and a backup restore ask them too.
@@ -27,6 +28,7 @@ from openavc.core.asset_tree import (
     svg_problem,
 )
 from openavc.utils.logger import get_logger
+from openavc.utils.paths import safe_path_within
 
 log = get_logger(__name__)
 
@@ -168,8 +170,8 @@ def asset_catalog(assets_dir: Path) -> list[dict[str, Any]]:
 def _sanitize_filename(raw: str) -> str:
     """Sanitize filename: strip path components, validate characters."""
     # Strip any path components (prevent directory traversal)
-    name = Path(raw).name
-    if not name or not FILENAME_PATTERN.fullmatch(name):
+    name = checked_file_name(Path(raw).name, FILENAME_PATTERN)
+    if name is None:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid filename: {raw!r}. Use alphanumeric, hyphens, underscores, dots.",
@@ -218,10 +220,8 @@ async def serve_asset(project_id: str, filename: str):
     """
     assets_dir = _assets_dir_for(project_id)
     # Prevent directory traversal
-    safe_path = (assets_dir / filename).resolve()
-    try:
-        safe_path.relative_to(assets_dir.resolve())
-    except ValueError:
+    safe_path = safe_path_within(assets_dir, filename)
+    if safe_path is None:
         raise HTTPException(status_code=400, detail="Invalid path")
     if not safe_path.exists() or not safe_path.is_file() or not is_asset_type(safe_path.name):
         raise HTTPException(status_code=404, detail="Asset not found")
