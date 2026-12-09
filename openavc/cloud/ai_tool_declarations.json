@@ -2500,6 +2500,21 @@
         ],
         "type": "object"
       },
+      "name": "update_plugin"
+    },
+    {
+      "changes_project": true,
+      "input": {
+        "properties": {
+          "plugin_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plugin_id"
+        ],
+        "type": "object"
+      },
       "name": "uninstall_plugin"
     },
     {

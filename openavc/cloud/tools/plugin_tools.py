@@ -158,10 +158,14 @@ class PluginToolsMixin:
 
     async def _browse_community_plugins(self, input: dict) -> Any:
         """Every plugin catalog's plugins, each naming its catalog and the
-        ``file_url`` an install of it takes (the tool keeps its first name)."""
+        ``file_url`` an install of it takes, and why one does not run on this
+        system; and each installed plugin's update (core/plugin_updates.py).
+        The tool keeps its first name."""
         from openavc.core.plugin_browse import browse_catalogs
+        from openavc.core.plugin_updates import updates_in
 
-        return await browse_catalogs()
+        listing = await browse_catalogs()
+        return {**listing, "updates": updates_in(listing["plugins"])}
 
     async def _install_plugin(self, input: dict) -> Any:
         from openavc.core.plugin_installer import install_plugin
@@ -186,6 +190,39 @@ class PluginToolsMixin:
             # text, or Python's. The Installed tab shows it; the Log has it.
             return {**result, "error": plugin_outcome.cloud_sentence(plugin_id)}
         return result
+
+    async def _update_plugin(self, input: dict) -> Any:
+        """Update an installed plugin to the newer version in the catalog it
+        came from, as the Programmer's Update does (core/plugin_update.py):
+        its project entry, settings included, stays as it is, and a new
+        version that does not start leaves the previous one in place."""
+        from openavc.core import plugin_enable
+        from openavc.core.plugin_update import update_plugin
+        from openavc.core.plugin_updates import update_for
+
+        engine = self._get_engine()
+        if not engine:
+            return {"error": "Engine not available"}
+        plugin_id = input.get("plugin_id", "")
+        if not plugin_id:
+            return {"error": "plugin_id is required"}
+
+        update, why = await update_for(plugin_id)
+        if update is None:
+            return {"error": why}
+        run = plugin_enable.UpdateRun(engine, plugin_id, for_cloud=True)
+        try:
+            result = await update_plugin(plugin_id, update["file_url"], run)
+        except ValueError as e:
+            return {"error": str(e)}
+        if result["status"] != "installed":
+            return result
+        return {
+            **result,
+            "status": "updated",
+            "previous_version": update["installed_version"],
+            "version": update["version"],
+        }
 
     async def _uninstall_plugin(self, input: dict) -> Any:
         from openavc.core.plugin_installer import uninstall_plugin, uninstall_refusal

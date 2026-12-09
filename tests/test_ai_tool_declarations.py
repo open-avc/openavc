@@ -103,8 +103,10 @@ CHANGES_ELSEWHERE = {
     "install_community_driver": decl.DEVICES,
     "create_driver_definition": decl.DEVICES,
     "update_driver_definition": decl.DEVICES,
-    # An installed plugin registers, and the summary lists every registered one.
+    # An installed plugin registers, and the summary lists every registered one;
+    # an updated one registers its new version.
     "install_plugin": decl.PLUGINS,
+    "update_plugin": decl.PLUGINS,
 }
 
 

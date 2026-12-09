@@ -327,6 +327,7 @@ TOOLS: dict[str, Tool] = {
     "install_plugin": Tool(
         LOCKED, {"plugin_id": STRING, "file_url": STRING}, ("plugin_id",), changes=PLUGINS,
     ),
+    "update_plugin": Tool(LOCKED, {"plugin_id": STRING}, ("plugin_id",), changes=PLUGINS),
     "uninstall_plugin": Tool(LOCKED, {"plugin_id": STRING}, ("plugin_id",), changes=PROJECT),
     "enable_plugin": Tool(LOCKED, {"plugin_id": STRING}, ("plugin_id",), changes=PROJECT),
     "disable_plugin": Tool(LOCKED, {"plugin_id": STRING}, ("plugin_id",), changes=PROJECT),

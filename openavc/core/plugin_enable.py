@@ -93,12 +93,13 @@ class UpdateRun:
     started again with its entry's settings in whichever version the update
     leaves, and saved turned off when neither starts. Why a start failed is
     answered as the Programmer's card shows it, which can be the plugin's
-    own exception text: a door that answers the cloud words it for the cloud
-    (``PluginLoader.why_not_running``)."""
+    own exception text, or, ``for_cloud``, as the AI assistant may be told
+    it (``PluginLoader.why_not_running``)."""
 
-    def __init__(self, engine, plugin_id: str) -> None:
+    def __init__(self, engine, plugin_id: str, *, for_cloud: bool = False) -> None:
         self._engine = engine
         self._plugin_id = plugin_id
+        self.for_cloud = for_cloud
 
     async def stop(self) -> bool:
         was_running = await self._engine.plugin_loader.stop_plugin(self._plugin_id, UPDATE)
@@ -108,7 +109,7 @@ class UpdateRun:
     async def start(self) -> str | None:
         loader = self._engine.plugin_loader
         await loader.start_plugin(self._plugin_id, entry_config(self._engine, self._plugin_id))
-        why = loader.why_not_running(self._plugin_id, for_cloud=False)
+        why = loader.why_not_running(self._plugin_id, for_cloud=self.for_cloud)
         return None if why is None else why[1]
 
     async def turn_off(self) -> None:

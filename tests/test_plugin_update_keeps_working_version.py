@@ -18,13 +18,15 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
 
 from openavc.api import plugins as plugin_routes
 from openavc.api import rest
-from openavc.core import plugin_installer, plugin_loader, plugin_update
+from openavc.cloud.ai_tool_handler import AIToolHandler
+from openavc.core import plugin_installer, plugin_loader, plugin_update, plugin_updates
 from openavc.core.plugin_catalogs import COMMUNITY
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 from openavc.core.project_loader import PluginConfig, ProjectConfig, ProjectMeta
@@ -422,3 +424,142 @@ async def test_an_id_that_is_not_a_plugin_id_is_refused_before_a_path_is_built(
         await plugin_update.update_plugin(plugin_id, URL)
 
     assert asked == []
+
+
+# --- the AI assistant's update -------------------------------------------------------
+# update_plugin takes the plugin's id alone: the update rule finds its new version in the
+# catalog it came from (core/plugin_updates.py), and the update is the one above. Its answer
+# is kept in the cloud's chat history, so a plugin's own text never reaches it.
+
+
+class _Listing:
+    """What the catalogs list for the widget: ``version``, plus ``fields``."""
+
+    def __init__(self) -> None:
+        self.version = "2.0.0"
+        self.fields: dict = {}
+
+    async def browse(self, force: bool = False) -> dict:
+        entry = {
+            "id": PLUGIN_ID, "name": "Acme Widget", "catalog": COMMUNITY.id,
+            "catalog_name": COMMUNITY.name, "version": self.version, "file_url": URL,
+            **self.fields,
+        }
+        return {"plugins": [entry], "catalogs": [], "error": None}
+
+
+@pytest.fixture
+def listing(monkeypatch):
+    fake = _Listing()
+    monkeypatch.setattr(plugin_updates, "browse_catalogs", fake.browse)
+    return fake
+
+
+async def _assistant_update(catalog, source: str | None = None) -> dict:
+    if source is not None:
+        catalog.source = source
+    return await AIToolHandler(MagicMock(), MagicMock(), MagicMock())._update_plugin({"plugin_id": PLUGIN_ID})
+
+
+async def test_the_assistants_update_keeps_the_plugins_settings(engine, catalog, repo, listing):
+    await _installed(engine, catalog, enabled=True)
+
+    answer = await _assistant_update(catalog, _source("2.0.0"))
+
+    assert answer["status"] == "updated"
+    assert (answer["previous_version"], answer["version"]) == ("1.0.0", "2.0.0")
+    assert answer["restarted"] is True
+    assert _version() == "2.0.0"
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+    assert engine.project.plugins[PLUGIN_ID].config == CONFIG
+    assert engine.project.plugins[PLUGIN_ID].enabled
+
+
+async def test_the_assistant_is_told_a_plugin_is_up_to_date(engine, catalog, repo, listing):
+    await _installed(engine, catalog, enabled=True)
+    listing.version = "1.0.0"
+
+    answer = await _assistant_update(catalog)
+
+    assert answer == {"error": f"Plugin '{PLUGIN_ID}' is up to date at v1.0.0."}
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+
+
+async def test_the_assistant_is_told_a_plugin_is_not_installed(engine, catalog, repo, listing):
+    assert await _assistant_update(catalog) == {"error": f"Plugin '{PLUGIN_ID}' is not installed."}
+
+
+async def test_the_assistants_update_for_another_system_stops_nothing(
+    engine, catalog, repo, listing, monkeypatch,
+):
+    await _installed(engine, catalog, enabled=True)
+    monkeypatch.setattr(plugin_loader, "get_platform_id", lambda: "mac_arm64")
+    listing.fields = {"platforms": ["win_x64", "linux_x64", "linux_arm64"]}
+
+    answer = await _assistant_update(catalog, _source("2.0.0"))
+
+    assert answer == {
+        "error": f"Version 2.0.0 of plugin '{PLUGIN_ID}' runs on Windows and Linux; this system is macOS.",
+    }
+    assert _version() == "1.0.0"
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+
+
+async def test_the_assistants_update_that_needs_a_newer_openavc_stops_nothing(engine, catalog, repo, listing):
+    await _installed(engine, catalog, enabled=True)
+    listing.fields = {"min_openavc_version": "999.0.0"}
+
+    answer = await _assistant_update(catalog, _source("2.0.0"))
+
+    assert answer["error"].startswith(
+        f"Version 2.0.0 of plugin '{PLUGIN_ID}' needs OpenAVC v999.0.0 or later, and this system runs v"
+    )
+    assert answer["error"].endswith(". Update OpenAVC first.")
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+
+
+async def test_the_assistant_is_not_told_what_a_failed_start_raised(engine, catalog, repo, listing, tmp_path):
+    marker = tmp_path / "v1-fails-now"
+    v1 = _source(
+        "1.0.0",
+        start=f"if os.path.exists({str(marker)!r}): raise RuntimeError({V1_FAILS_AGAIN!r})",
+    )
+    await _installed(engine, catalog, enabled=True, source=v1)
+    marker.touch()
+
+    answer = await _assistant_update(catalog, _source("2.0.0", start=f"raise RuntimeError({V2_FAILS!r})"))
+
+    assert answer["status"] == "update_failed"
+    assert answer["turned_off"] is True
+    assert V2_FAILS not in answer["error"] and V1_FAILS_AGAIN not in answer["error"]
+    assert answer["error"] == (
+        "The new version did not start: Acme Widget couldn't start. The Programmer's Log has the details. "
+        "The previous version is back but did not start either: Acme Widget couldn't start. The "
+        "Programmer's Log has the details. The plugin is turned off in the project."
+    )
+
+
+async def test_the_assistant_is_told_what_a_plugin_refused_with(engine, catalog, repo, listing):
+    """A plugin's PluginRefusal is written for the reader, the cloud included."""
+    await _installed(engine, catalog, enabled=True)
+    refusal = "Acme Widget needs its controller's address."
+    source = _source("2.0.0", start=f"raise PluginRefusal({refusal!r})").replace(
+        "import os\n", "import os\nfrom openavc.core.plugin_api import PluginRefusal\n",
+    )
+
+    answer = await _assistant_update(catalog, source)
+
+    assert answer["status"] == "update_failed"
+    assert answer["error"] == f"The new version did not start: {refusal} The previous version is running again."
+
+
+async def test_the_assistant_is_not_told_what_a_new_version_raised_as_it_loaded(engine, catalog, repo, listing):
+    await _installed(engine, catalog, enabled=True)
+
+    answer = await _assistant_update(catalog, f"raise RuntimeError({V2_FAILS!r})\n")
+
+    assert answer["status"] == "update_failed"
+    assert answer["error"] == (
+        "The new version did not load: the Programmer's Log has the details. "
+        "The previous version is running again."
+    )

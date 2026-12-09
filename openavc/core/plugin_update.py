@@ -66,6 +66,8 @@ log = get_logger(__name__)
 #: The reason given when a failure says nothing itself (an exception with no
 #: text): the Log has its type and where it was raised.
 _SEE_THE_LOG = "the Log has the details"
+#: The same, said to the AI assistant in place of a plugin's own text.
+_SEE_THE_PROGRAMMERS_LOG = "the Programmer's Log has the details"
 
 #: The working copy, waiting while its update runs: ``.<id>.update-bak``.
 _BACKUP = ".update-bak"
@@ -152,7 +154,11 @@ def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
 
 class PluginRun(Protocol):
     """The running system's half of an update, which the door that holds the
-    engine hands in (core/plugin_enable.py ``UpdateRun``)."""
+    engine hands in (core/plugin_enable.py ``UpdateRun``). ``for_cloud``: the
+    answer is the AI assistant's, so the update's ``error`` never carries a
+    plugin's own text (``start`` words its reason the same way)."""
+
+    for_cloud: bool
 
     async def stop(self) -> bool:
         """Stop the plugin for the update: whether to start it again after
@@ -160,7 +166,8 @@ class PluginRun(Protocol):
 
     async def start(self) -> str | None:
         """Start the version installed now: None once it runs, else why it
-        did not, as the plugin's card says it."""
+        did not, as the plugin's card says it (as the cloud may be told it,
+        for the cloud)."""
 
     async def turn_off(self) -> None:
         """Save the plugin's entry turned off, as a failed Enable leaves it."""
@@ -177,7 +184,9 @@ async def update_plugin(
     kept on the same terms as any), or ``{"status": "update_failed",
     "error", "rolled_back": True, "restarted", "turned_off"}`` with ``error``
     the sentence for what became of both versions. Without ``run``, nothing
-    is stopped or started.
+    is stopped or started. A ``run`` for the cloud has that sentence say
+    "the Programmer's Log has the details" where a plugin's own text would
+    be (what its code raised as it loaded or started).
     """
     installer._validate_plugin_id(plugin_id)
     async with installer._get_plugin_lock(plugin_id):
@@ -194,7 +203,7 @@ async def update_plugin(
             ) from exc
 
         restart = await run.stop() if run is not None else False
-        update = _Update(plugin_id, file_url, run if restart else None)
+        update = _Update(plugin_id, file_url, run if restart else None, getattr(run, "for_cloud", False))
         update.move_aside()
         before = plugin_drivers.release(plugin_id)
         try:
@@ -207,11 +216,13 @@ async def update_plugin(
 class _Update:
     """One update, once the plugin is stopped: the new version installed
     where the working copy was, which waits in ``backup_dir`` until the new
-    one is kept. ``run`` only when the plugin is to be started again."""
+    one is kept. ``run`` only when the plugin is to be started again;
+    ``for_cloud`` when the answer is the AI assistant's."""
 
     plugin_id: str
     file_url: str
     run: PluginRun | None
+    for_cloud: bool = False
 
     @property
     def plugin_dir(self) -> Path:
@@ -250,10 +261,13 @@ class _Update:
             log.warning(f"Plugin '{self.plugin_id}' new version was not installed: {type(e).__name__}: {e}")
             return str(e).strip() or f"The new version could not be installed: {_SEE_THE_LOG}"
         if result.get("status") != "installed":
-            return f"The new version did not load: {result.get('error')}"
+            return f"The new version did not load: {self._plugins_own(result.get('error'))}"
         if self.run is None:
             refusal = _start_refusal(self.plugin_id)
-            return f"The new version cannot start: {refusal}" if refusal else None
+            if refusal is None:
+                return None
+            said, its_own = refusal
+            return f"The new version cannot start: {self._plugins_own(said) if its_own else said}"
         why = await self._start()
         return None if why is None else f"The new version did not start: {why}"
 
@@ -264,8 +278,16 @@ class _Update:
             why = await self.run.start()
         except Exception as e:  # Catch-all: whatever raised, the plugin is not running
             log.exception(f"Plugin '{self.plugin_id}' could not be started")
-            return str(e).strip() or _SEE_THE_LOG
+            return self._plugins_own(str(e))
         return None if why is None else why.strip() or _SEE_THE_LOG
+
+    def _plugins_own(self, text: Any) -> str:
+        """Text a plugin's own code may have written (what it raised as it
+        loaded or started): as it stands, but never to the cloud, which is
+        sent to the Log."""
+        if self.for_cloud:
+            return _SEE_THE_PROGRAMMERS_LOG
+        return str(text or "").strip() or _SEE_THE_LOG
 
     async def _put_back(self, refusal: str) -> dict[str, Any]:
         """The previous version back in place and loaded; the answer says what
@@ -293,7 +315,7 @@ class _Update:
         running: what became of it, and whether it runs."""
         loaded = installer._registered(self.plugin_id, self.plugin_dir)
         if loaded["status"] != "installed":
-            return f"The previous version is back but did not load: {loaded['error']}", False
+            return f"The previous version is back but did not load: {self._plugins_own(loaded['error'])}", False
         if self.run is None:
             return "The previous version is still installed.", False
         why = await self._start()
@@ -311,9 +333,10 @@ class _Update:
         return True
 
 
-def _start_refusal(plugin_id: str) -> str | None:
-    """What a start would refuse ``plugin_id``'s registered class for, or
-    None: the loader's judgement (core/plugin_manifest.py ``start_refusal``).
+def _start_refusal(plugin_id: str) -> tuple[str, bool] | None:
+    """What a start would refuse ``plugin_id``'s registered class for, and
+    whether that is the plugin's own text, or None: the loader's judgement
+    (core/plugin_manifest.py ``start_refusal``).
     A class whose platforms leave this system out is not refused here: the
     install refused the ones its source declares, and a start lists the rest
     as not compatible."""
@@ -321,8 +344,7 @@ def _start_refusal(plugin_id: str) -> str | None:
     platform_id = get_platform_id()
     if plugin_class is None or not platform_supported(getattr(plugin_class, "PLUGIN_INFO", {}), platform_id):
         return None
-    refusal = start_refusal(plugin_class, platform_id)
-    return refusal[0] if refusal else None
+    return start_refusal(plugin_class, platform_id)
 
 
 def _sentence(text: str) -> str:
