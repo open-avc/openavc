@@ -1,7 +1,7 @@
 # Dependency updates. Version updates come once a week, grouped per ecosystem
 # (minor and patch together, majors on their own) and held for seven days
-# after a release. Security updates are not grouped or held: each opens as
-# soon as its advisory is published.
+# after a release. Security updates are not held: they open as soon as an
+# advisory is published, those waiting at once grouped in one pull request.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -17,6 +17,9 @@ updates:
       major:
         patterns: ["*"]
         update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directories:
@@ -34,6 +37,9 @@ updates:
       major:
         patterns: ["*"]
         update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /
@@ -48,6 +54,9 @@ updates:
       major:
         patterns: ["*"]
         update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -66,3 +75,6 @@ updates:
       major:
         patterns: ["*"]
         update-types: [major]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
