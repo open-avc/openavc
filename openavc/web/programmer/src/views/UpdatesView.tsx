@@ -503,7 +503,9 @@ export function UpdatesView() {
                   {"Previous version: v" + (status.rollback_version || "unknown")}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                  Reverts the application code. Your projects and configuration are preserved.
+                  Reverts the application code. Your projects stay as they are, and a copy of the running
+                  project is kept under Backups. If the previous version cannot open it, it starts on the
+                  newest backup it can.
                 </div>
               </div>
               <button

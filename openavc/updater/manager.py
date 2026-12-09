@@ -634,7 +634,7 @@ class UpdateManager:
         self._set_state("system.update_error", "")
 
         try:
-            backup_path = await self._back_up()
+            backup_path = await self._back_up(release.version)
 
             # Step 2: Download + verify checksum
             self._step("downloading")
@@ -686,7 +686,7 @@ class UpdateManager:
         self._set_state("system.update_error", "")
 
         try:
-            backup_path = await self._back_up()
+            backup_path = await self._back_up(target_version)
 
             # Step 2: Download from cloud-provided URL.
             # Sanitize the URL-derived filename to a safe basename — it reaches
@@ -742,18 +742,22 @@ class UpdateManager:
             self._cleanup_failed_apply(target_version, error_msg)
             return {"success": False, "error": error_msg}
 
-    async def _back_up(self, rollback: bool = False) -> Path:
+    async def _back_up(self, to_version: str, rollback: bool = False) -> Path:
         """Step 1 of every update and rollback: the backup it takes before
         it changes anything (``backup.back_up_first``, which raises
         ``BackupFailed`` when it could not be made, so the run stops), named
-        for which it is. In a thread: it zips the whole data folder, and the
-        room is still live."""
+        for which it is; one to an earlier release, or to one whose version
+        cannot be read, keeps the running project under its Backups too
+        (``backup.keep_the_project``). In a thread: it zips the whole data
+        folder, and the room is still live."""
         self._step("backing_up")
-        from openavc.updater.backup import ROLLBACK, UPDATE, back_up_first
+        from openavc.updater.backup import ROLLBACK, UPDATE, back_up_first, keep_the_project
         made = await asyncio.to_thread(
             back_up_first, self._data_dir, __version__,
             project_path=self._project_path, before=ROLLBACK if rollback else UPDATE,
         )
+        if is_newer(__version__, to_version):
+            await asyncio.to_thread(keep_the_project, self._project_path, to_version)
         log.info("Backup created before the %s: %s", "rollback" if rollback else "update", made)
         return made
 
@@ -1098,7 +1102,7 @@ class UpdateManager:
         from openavc.updater.rollback import perform_rollback
 
         try:
-            await self._back_up(rollback=True)
+            await self._back_up(target_version, rollback=True)
         except BackupFailed as e:
             return self._rollback_failed(f"Rollback failed: {e}")
 

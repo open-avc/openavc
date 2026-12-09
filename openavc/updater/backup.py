@@ -33,9 +33,11 @@ same backup again and keeps what this attempt set aside (``ASIDE_RECORD``).
 and every rollback follows before it changes anything: the backup is made,
 or the run stops (``BackupFailed``, a sentence that names the reason and
 the remedy, never a path). A rollback stops too: it restores no project
-data, so this zip is the only copy of the projects as the newer version
-left them. Trimming the old backups after it is best-effort, so a trim
-that fails never stops a run whose backup was made.
+data, so this zip is the only copy of the projects folder as the newer
+version left them. A run going back to an earlier release also keeps the
+running project under its own Backups (``keep_the_project``), where the
+earlier release can list and restore it. Trimming the old backups after it
+is best-effort, so a trim that fails never stops a run whose backup was made.
 
 **Two kinds, each named and kept apart** (``UPDATE``, ``ROLLBACK``). The
 backup before an update is the one the automatic rollback restores: the
@@ -139,18 +141,47 @@ def back_up_first(
     ``ROLLBACK``), then the old ones of that kind trimmed to the newest
     ``KEEP``. Returns the backup made; raises ``BackupFailed`` when it could
     not be made. A trim that fails is logged, and the run goes on."""
-    from openavc.api.error_messages import worded_write_failure
-
     try:
         made = create_backup(data_dir, current_version, project_path=project_path, before=before)
     except Exception as exc:
         log.exception("The backup before the update or rollback could not be made")
-        raise BackupFailed(f"{NOT_BACKED_UP} {worded_write_failure(exc) or SEE_THE_LOG}") from exc
+        raise _not_backed_up(exc) from exc
     try:
         cleanup_old_backups(data_dir, before=before)
     except Exception:
         log.exception("The old %s backups could not be trimmed", before)
     return made
+
+
+def keep_the_project(project_path: Path | None, to_version: str) -> Path | None:
+    """The running project kept under its own Backups (``core/backup_manager``)
+    before an update or rollback goes back to ``to_version``, an earlier
+    release, which may not open it. Its start then opens the newest backup it
+    can, and the releases up to v0.41.0 write each one they try over the
+    project file with no copy first, so this one is the project as it was. Of
+    the change kind, which a start walking the backups reads on past. Returns
+    the backup, or None with no project file; raises ``BackupFailed`` as
+    ``back_up_first`` does."""
+    from openavc.core.backup_manager import KIND_CHANGE
+    from openavc.core.backup_manager import create_backup as create_project_backup
+    from openavc.utils.version_rule import read_version
+
+    if project_path is None:
+        return None
+    to = f"v{to_version}" if read_version(to_version) else "an earlier version"
+    try:
+        return create_project_backup(project_path, f"Before rolling back to {to}", kind=KIND_CHANGE)
+    except Exception as exc:
+        log.exception("The project could not be kept under Backups before going back")
+        raise _not_backed_up(exc) from exc
+
+
+def _not_backed_up(exc: Exception) -> BackupFailed:
+    """The run's sentence for a backup ``exc`` stopped: the reason and the
+    remedy, never a path."""
+    from openavc.api.error_messages import worded_write_failure
+
+    return BackupFailed(f"{NOT_BACKED_UP} {worded_write_failure(exc) or SEE_THE_LOG}")
 
 
 def create_backup(

@@ -242,7 +242,9 @@ When an update is rolled back, its entry in Update History changes to **reverted
 
 ### Manual Rollback
 
-From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. This restores the previous application code and restarts the server. Your projects, drivers, and configuration are preserved as they are. Manual rollback does not rewind your project data.
+From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. This restores the previous application code and restarts the server. Your projects, drivers, and configuration stay as they are: a manual rollback does not rewind your project data.
+
+Before it changes anything, the rollback keeps a copy of the running project in the **Backups** list of the Program view, as "Before rolling back to vX.Y.Z". If the earlier version cannot open the project, it starts on the newest backup it can open and the Dashboard says so. The copy stays in the Backups list, to restore once you update again, and the backup zip taken before the rollback holds it too. An update to an earlier version sent from OpenAVC Cloud keeps the same copy. This holds on a system running a version later than v0.41.0.
 
 In releases after OpenAVC 0.41.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
 

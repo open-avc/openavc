@@ -80,7 +80,7 @@ _ARCHIVE_META = "backup_meta.json"
 # What a backup is, written in its meta as "kind".
 KIND_AUTO = "auto"              # the periodic backup
 KIND_MANUAL = "manual"          # Create Backup, named by the person
-KIND_CHANGE = "change"          # before a change to the running project (the AI, a cloud push, the login move; a replace that did not happen)
+KIND_CHANGE = "change"          # before a change to the running project (the AI, a cloud push, the login move; a replace that did not happen; going back to an earlier release)
 KIND_REPLACE = "replace_boundary"  # before another project replaced it (open, import, blank, restore)
 KIND_SET_ASIDE = "set_aside"    # what a start replaced (core/project_recovery)
 KINDS = frozenset({KIND_AUTO, KIND_MANUAL, KIND_CHANGE, KIND_REPLACE, KIND_SET_ASIDE})
