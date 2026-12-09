@@ -32,6 +32,10 @@ and the only masking outside those two modules
 run's progress and result leave by the Programmer's row, sent and kept
 alike, and the device's masking learns its secret parameters as it starts
 (``core/setup_actions``), so a wrong value the run never saves is masked too.
+A plugin's start error, a trigger's last run, a script's load and runtime
+errors and a file command's failure are kept the same way, as the
+Programmer's row gives them: each is read again later, after a secret it
+quoted may have been forgotten (its device removed, its password changed).
 
 A command's secret parameter is the send's to keep in
 (``core/command_gates.py``): it holds the declaration, so a refusal names the

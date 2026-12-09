@@ -34,6 +34,8 @@ from openavc.core.script_runs import run_within_handler_limit as run_within_hand
 from openavc.utils.log_buffer import USER_SCRIPT_NAMESPACE
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 if TYPE_CHECKING:
     from openavc.core.device_manager import DeviceManager
@@ -284,7 +286,7 @@ class ScriptEngine:
                 )
             except Exception as exc:  # Catch-all: loading user scripts can raise anything
                 log.exception(f"Failed to load script '{script_id}' ({script_file})")
-                self._load_errors[script_id] = str(exc)
+                self._keep_load_error(script_id, str(exc))
 
         if handler_count:
             log.info(f"ScriptEngine: {handler_count} total handler(s) registered")
@@ -304,16 +306,22 @@ class ScriptEngine:
         if script_path is None:
             msg = f"Script file path escapes the scripts directory: {script_file!r}"
             log.error(f"Refusing to load script '{script_id}': {msg}")
-            self._load_errors[script_id] = msg
+            self._keep_load_error(script_id, msg)
             return None
         if not script_path.exists():
             # The project's own file name: the error reaches the cloud's
             # doors, so it never says where this system keeps its scripts.
             # The log has the full path.
             log.error(f"Script file not found: {script_path}")
-            self._load_errors[script_id] = f"Script file not found: {script_file}"
+            self._keep_load_error(script_id, f"Script file not found: {script_file}")
             return None
         return script_path
+
+    def _keep_load_error(self, script_id: str, text: str) -> None:
+        """A script's load error, kept as the Programmer may carry it: the
+        scripts view reads it again later, after a secret it quoted may have
+        been forgotten. Its runtime failures are kept the same way."""
+        self._load_errors[script_id] = text_as(Exit.PROGRAMMER, text)
 
     def get_load_errors(self) -> dict[str, str]:
         """Return dict of script_id -> error message for scripts that failed to load."""
@@ -351,8 +359,8 @@ class ScriptEngine:
         record["count"] += 1
         record["handler"] = handler
         record["event"] = event
-        record["error"] = error
-        record["traceback"] = tb
+        record["error"] = text_as(Exit.PROGRAMMER, error)
+        record["traceback"] = text_as(Exit.PROGRAMMER, tb)
         record["at"] = time.time()
 
     def get_runtime_errors(self) -> dict[str, dict[str, Any]]:
@@ -882,7 +890,7 @@ class ScriptEngine:
             )
         except Exception as exc:  # Catch-all: user scripts can raise anything
             log.exception(f"Failed to reload script '{script_id}'")
-            self._load_errors[script_id] = str(exc)
+            self._keep_load_error(script_id, str(exc))
             return {
                 "status": "error",
                 "error": str(exc),

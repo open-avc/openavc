@@ -45,6 +45,8 @@ from openavc.core.file_staging import FileStaging, HeldFile, StagingError
 from openavc.drivers.command_files import CommandFile, DeviceFile
 from openavc.drivers.spec import file_param_names, is_file_command
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 log = get_logger(__name__)
 
@@ -162,6 +164,17 @@ def _stopped(run: CommandRun) -> None:
         run.error = run.ended_because
 
 
+def _failed(run: CommandRun, described: "str | RunFailure") -> None:
+    """A run's failure as the page words it, kept as the Programmer may carry
+    it: a reloaded device page reads it again later, after a secret it quoted
+    may have been forgotten (the device removed, its password changed)."""
+    if isinstance(described, RunFailure):
+        run.error_status = described.status
+        run.error_code = described.code
+        described = described.text
+    run.error = text_as(Exit.PROGRAMMER, described)
+
+
 def _jsonable(value: Any) -> Any:
     """A driver's return value as the page can show it (what /command sends)."""
     try:
@@ -273,13 +286,7 @@ class CommandRuns:
         except Exception as exc:  # the driver's own failure, worded for the page
             run.status = ERROR
             try:
-                described = describe_error(exc)
-                if isinstance(described, RunFailure):
-                    run.error = described.text
-                    run.error_status = described.status
-                    run.error_code = described.code
-                else:
-                    run.error = described
+                _failed(run, describe_error(exc))
             except Exception:
                 log.exception("Wording a command run's failure failed")
                 run.error = f"'{run.label}' did not finish."

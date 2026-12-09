@@ -50,6 +50,8 @@ from openavc.core.trigger_context import (
 from openavc.core.value_resolver import read_operand
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 if TYPE_CHECKING:
     from openavc.core.event_bus import EventBus
@@ -1046,8 +1048,10 @@ class TriggerEngine:
     ) -> LastRun:
         """Write the trigger's last-run record (LastRun), the one place it is
         written: a fire that ends, or one that is ended without running with
-        its ``reason`` from macro_text's table."""
-        run = LastRun(outcome, error, reason, time.time())
+        its ``reason`` from macro_text's table. Its error is kept as the
+        Programmer may carry it: the trigger list reads it again later, after
+        a secret it quoted may have been forgotten."""
+        run = LastRun(outcome, text_as(Exit.PROGRAMMER, error), reason, time.time())
         ts.last_run = run
         self._last_run[ts.trigger["id"]] = run
         return run

@@ -68,6 +68,8 @@ from openavc.core.plugin_stop import (
 from openavc.core.system_plugins import is_part_of_system
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 log = get_logger(__name__)
 
@@ -568,9 +570,11 @@ class PluginLoader:
         return lock
 
     def _set_error(self, plugin_id: str, text: str, *, unmarked: bool = False) -> None:
-        """Store the error the card shows. ``unmarked`` when it is the plugin's
-        own exception text, which the cloud is never told."""
-        self._errors[plugin_id] = text
+        """Store the error the card shows, kept as the Programmer may carry it
+        (its secrets are forgotten when they go, and the card is read again
+        later). ``unmarked`` when it is the plugin's own exception text, which
+        the cloud is never told."""
+        self._errors[plugin_id] = text_as(Exit.PROGRAMMER, text)
         if unmarked:
             self._unmarked_errors.add(plugin_id)
         else:
