@@ -16,7 +16,6 @@ both).
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from openavc.core.plugin_declarations import is_plugin_id
@@ -35,10 +34,13 @@ def checked_plugin_id(text: Any) -> str | None:
     return text if is_plugin_id(text) else None
 
 
-def checked_file_name(text: Any, pattern: re.Pattern[str]) -> str | None:
-    """``text`` when ``pattern`` matches all of it and it is one plain file
-    name (no separator of either platform, no colon, no NUL, not ``.`` or
-    ``..``), else None."""
-    if not isinstance(text, str) or text in (".", "..") or not pattern.fullmatch(text):
+def checked_file_name(text: Any) -> str | None:
+    """``text`` when it is one plain file name (no separator of either
+    platform, no colon, no NUL, not empty, ``.`` or ``..``), else None.
+
+    A caller holds the name to its own pattern first, beside the pattern: one
+    pattern handed in here for every caller would leave code scanning unable
+    to tell which pattern meets which name, and it flags them all."""
+    if not isinstance(text, str) or text in ("", ".", ".."):
         return None
     return None if any(c in text for c in "/\\:\x00") else text

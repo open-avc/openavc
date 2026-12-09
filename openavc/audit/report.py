@@ -1831,7 +1831,7 @@ class ReportStore:
 
     def save(self, name: str, data: bytes) -> str:
         """Write ``data`` as ``name`` (made unique), prune, return the name used."""
-        checked = checked_file_name(name, self.name_pattern)
+        checked = checked_file_name(name) if self.name_pattern.fullmatch(name) else None
         if checked is None:
             raise ValueError(f"Not a report file name: {name}")
         name = checked
@@ -1870,7 +1870,7 @@ class ReportStore:
 
     def path(self, name: str) -> Path | None:
         """The report's path, or None when there is no such report."""
-        checked = checked_file_name(name, self.name_pattern)
+        checked = checked_file_name(name) if self.name_pattern.fullmatch(name) else None
         if checked is None:
             return None
         path = self.directory / checked

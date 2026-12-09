@@ -179,14 +179,21 @@ def test_sanitize_id_is_the_one_the_library_uses():
 
 
 @pytest.mark.parametrize("given,answered", [
-    ("acme widget.png", "acme widget.png"), ("acme.png", "acme.png"),
+    ("acme widget.png", "acme widget.png"), ("acme.png", "acme.png"), ("acme", "acme"),
     ("../acme.png", None), ("acme/b.png", None), ("acme\\b.png", None), ("C:acme.png", None),
-    ("acme\x00.png", None), (".", None), ("..", None), ("acme", None), (None, None),
+    ("acme\x00.png", None), ("", None), (".", None), ("..", None), (None, None),
 ])
-def test_a_file_name_is_handed_back_only_when_it_is_one_plain_name_the_pattern_holds(given, answered):
-    import re
-
+def test_a_file_name_is_handed_back_only_when_it_is_one_plain_name(given, answered):
     from openavc.core.checked_names import checked_file_name
 
-    anything = re.compile(r".+\.png", re.DOTALL)
-    assert checked_file_name(given, anything) == answered
+    assert checked_file_name(given) == answered
+
+
+def test_a_name_pattern_is_asked_where_it_is_written():
+    """One pattern handed through the shared check for every caller is what
+    code scanning cannot follow: it flags the pattern for every caller's text."""
+    import inspect
+
+    from openavc.core import checked_names
+
+    assert list(inspect.signature(checked_names.checked_file_name).parameters) == ["text"]

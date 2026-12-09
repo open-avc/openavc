@@ -170,13 +170,14 @@ def asset_catalog(assets_dir: Path) -> list[dict[str, Any]]:
 def _sanitize_filename(raw: str) -> str:
     """Sanitize filename: strip path components, validate characters."""
     # Strip any path components (prevent directory traversal)
-    name = checked_file_name(Path(raw).name, FILENAME_PATTERN)
-    if name is None:
+    name = Path(raw).name
+    checked = checked_file_name(name) if FILENAME_PATTERN.fullmatch(name) else None
+    if checked is None:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid filename: {raw!r}. Use alphanumeric, hyphens, underscores, dots.",
         )
-    return name
+    return checked
 
 
 def _validate_svg(content: bytes) -> None:
