@@ -45,13 +45,15 @@ Installs come from these two catalogs and nowhere else. A plugin installs as a d
 
 ### Platform Compatibility
 
-Plugins declare which platforms they support. The Browse view filters by your current platform by default. Use the "Show all platforms" toggle to see plugins for other platforms. These show a "Not available for [platform]" badge.
+Each plugin declares the platforms it runs on. A plugin for another platform says so on its card in **Browse**, for example "Runs on Windows and Linux; this system is macOS", and its **Install** is greyed. The AI assistant cannot install one either.
 
 | Platform | Description |
 |----------|-------------|
 | Windows x64 | Windows development machines, AV rack PCs |
 | Linux x64 | Docker, VM, rack servers |
 | Linux ARM64 | Raspberry Pi 4/5, ARM servers |
+| macOS (Apple silicon) | Macs with an M-series chip |
+| macOS (Intel) | Intel Macs |
 | All | Pure Python plugins with no platform-specific dependencies |
 
 ---
@@ -206,7 +208,7 @@ For audio/video routing plugins (Dante, NDI). Shows a grid of inputs (columns) a
 
 ## Updating Plugins
 
-When a plugin's catalog has a newer version of it, its row in the **Installed** tab shows **Update to v&lt;version&gt;**, the top of the list counts the updates available, and the plugin's page shows the installed and available versions with an **Update** button. The plugin's card in the **Browse** tab shows **Update** too. A newer version that needs a later release of OpenAVC shows **Needs OpenAVC v&lt;version&gt;** instead of the button.
+When a plugin's catalog has a newer version of it, its row in the **Installed** tab shows **Update to v&lt;version&gt;**, the top of the list counts the updates available, and the plugin's page shows the installed and available versions with an **Update** button. The plugin's card in the **Browse** tab shows **Update** too. A newer version that needs a later release of OpenAVC shows **Needs OpenAVC v&lt;version&gt;** instead of the button, and one that does not run on this system says so instead of the button. A plugin that does not run on this system is offered a newer version that does.
 
 Updating keeps the plugin's settings. A setting the new version adds shows its default on the plugin's page, and the plugin uses that default until you change it. A running plugin is stopped, updated and started again. A new version whose packages could not all be installed is kept as long as it starts, and says what needs attention. If the new version cannot be installed, does not load or does not start, the previous version is put back and started again, and the update's error says what happened to each version. If the previous version does not start again either, the plugin is turned off in the project; turn it on from its page once the problem is fixed.
 
@@ -234,10 +236,10 @@ A plugin that came with the system shows **Part of this system** in place of Uni
 
 Plugins are tracked in the project file just like drivers. When you export a project, installed plugins are bundled in the export. When you import a project on another machine:
 
-- Bundled plugins are installed automatically, with the drivers they include, the same way an install from Browse is: the packages each one needs are installed first, and one that needs a newer version of OpenAVC is left out. A bundled plugin that was left out, or whose packages could not all be installed, is named in the import's warnings with what to do next. One whose code does not load is named there too, and listed as [did not load](#plugins-that-did-not-load). A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
+- Bundled plugins are installed automatically, with the drivers they include, the same way an install from Browse is: the packages each one needs are installed first, and one that needs a newer version of OpenAVC, or that does not run on this platform, is left out. A bundled plugin that was left out, or whose packages could not all be installed, is named in the import's warnings with what to do next. One whose code does not load is named there too, and listed as [did not load](#plugins-that-did-not-load). A project with a device on a plugin's driver bundles that plugin. A bundled plugin keeps the catalog it was installed from, so its updates come from the same catalog on the other machine
 - A plugin already installed on the other machine is kept as it is. When the project came with a different version, the import's warnings say which version was kept
 - Plugins not bundled show as "Missing" with a button that opens the Browse tab
-- Platform-incompatible plugins show a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64"). Disable or uninstall one from its page
+- A plugin installed here already that does not run on this platform shows a warning (e.g., "Plugin 'Stream Deck' is not compatible with Linux ARM64"). Disable or uninstall it from its page
 - A plugin's logins stay on the system they were entered on. An export carries them only when **Include logins** is ticked, sealed with a passphrase; imported without them, each plugin shows "Not saved on this system" in its settings until the login is entered again
 
 ---
