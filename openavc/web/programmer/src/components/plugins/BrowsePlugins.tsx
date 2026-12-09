@@ -4,16 +4,17 @@
  * CommunityBrowser for drivers.
  */
 import { useState, useEffect, type ReactNode } from "react";
-import { Search, Download, Shield, Loader2, RefreshCw, AlertTriangle, ArrowUpCircle } from "lucide-react";
+import { Search, Shield, Loader2, RefreshCw, AlertTriangle } from "lucide-react";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import type { CatalogPlugin, InstalledPlugin, PluginCatalog } from "../../api/restClient";
 import type { NeedsAttentionLine } from "../../api/types";
 import { parseApiError } from "../../api/errors";
-import { blockedByPlatform, installable, pluginUpdates, type CatalogUpdate } from "../shared/catalogUpdates";
+import { blockedByPlatform, pluginUpdates, type CatalogUpdate } from "../shared/catalogUpdates";
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 import { RunsAsCode } from "./CapabilityWords";
-import { BrowseAttention, BrowseInstalledMark } from "./PluginNeedsAttention";
+import { BrowseAttention } from "./PluginNeedsAttention";
+import { InstallAction, InstalledStatus } from "./BrowseCardAction";
 import { CardUninstall } from "./PluginUninstall";
 
 const CATEGORIES = [
@@ -144,12 +145,9 @@ export function BrowsePlugins() {
         installed={mine}
         otherInstalled={as === "other"}
         installing={as !== "other" && installingIds.has(plugin.id)}
-        updateAvailable={!!update && installable(update)}
-        updateNeedsPlatform={update?.blockedBy ?? ""}
-        updateNotForThisSystem={update?.notForThisSystem ?? ""}
+        update={update}
         installNeedsPlatform={blockedByPlatform(runningVersion, plugin.min_openavc_version)}
-        loadFailed={mine && loadFailures.has(plugin.id)}
-        loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
+        loadError={mine ? loadFailures.get(plugin.id) : undefined}
         attention={attentionOf(installed, mine)}
         error={installError[cardKey(plugin)] || uninstallSaid[cardKey(plugin)]}
         onInstall={() => handleInstall(plugin)}
@@ -384,11 +382,8 @@ function PluginCard({
   installed,
   otherInstalled,
   installing,
-  updateAvailable,
-  updateNeedsPlatform,
-  updateNotForThisSystem,
+  update,
   installNeedsPlatform,
-  loadFailed,
   loadError,
   attention,
   error,
@@ -402,15 +397,12 @@ function PluginCard({
   /** A plugin from somewhere else is installed under this ID. */
   otherInstalled: boolean;
   installing: boolean;
-  updateAvailable: boolean;
-  /** The OpenAVC release the newer version needs, when this system is older. "" = none. */
-  updateNeedsPlatform: string;
-  /** Why the newer version does not run on this system. "" = it does, or there is none. */
-  updateNotForThisSystem: string;
+  /** The server's update of the plugin this card installed. */
+  update?: CatalogUpdate;
   /** The OpenAVC release this plugin needs, when this system is older. "" = installable. */
   installNeedsPlatform: string;
-  loadFailed: boolean;
-  loadError: string | null;
+  /** Why the code of the plugin this card installed did not load. */
+  loadError?: string;
   /** What its install left unmet, from its outcome record. */
   attention?: NeedsAttentionLine[];
   error?: string;
@@ -419,10 +411,6 @@ function PluginCard({
   /** The Uninstall control of the plugin this card installed. */
   uninstall?: ReactNode;
 }) {
-  // Why this system cannot install it: another system's plugin, or one that
-  // needs a newer OpenAVC. Install is off for either.
-  const notForThisSystem = plugin.not_for_this_system ?? "";
-  const cannotInstall = !!notForThisSystem || !!installNeedsPlatform;
   return (
     <div
       style={{
@@ -504,7 +492,7 @@ function PluginCard({
 
       {/* Why its code did not load. It survives a refresh: the server reads
           it from the plugin's outcome record. */}
-      {!error && loadFailed && loadError && (
+      {!error && loadError && (
         <div style={{ fontSize: 11, color: "var(--color-error)", padding: "var(--space-xs)", background: "rgba(244, 67, 54, 0.1)", borderRadius: 4 }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>Did not load</div>
           <div style={{ wordBreak: "break-word" }}>{loadError}</div>
@@ -517,157 +505,24 @@ function PluginCard({
       <div style={{ marginTop: "auto" }}>
         {installed ? (
           <div style={installedRow}>
-            {updateAvailable && !installing ? (
-              <button
-                onClick={onUpdate}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  padding: "var(--space-xs) var(--space-sm)",
-                  borderRadius: "var(--border-radius)",
-                  background: "var(--accent-bg)",
-                  border: "none",
-                  color: "var(--text-on-accent)",
-                  fontSize: "var(--font-size-sm)",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
-                <ArrowUpCircle size={14} />
-                Update
-              </button>
-            ) : installing ? (
-              <span
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
-                Updating...
-              </span>
-            ) : updateNotForThisSystem ? (
-              <span
-                title={updateNotForThisSystem}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <AlertTriangle size={14} />
-                v{plugin.version} does not run on this system
-              </span>
-            ) : updateNeedsPlatform ? (
-              <span
-                title={`v${plugin.version} needs OpenAVC ${updateNeedsPlatform} or later. Update OpenAVC first.`}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <AlertTriangle size={14} />
-                Needs OpenAVC v{updateNeedsPlatform}
-              </span>
-            ) : loadFailed ? (
-              <span
-                title={loadError ?? "Did not load"}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                  color: "var(--color-error)",
-                }}
-              >
-                <AlertTriangle size={14} />
-                Did not load
-              </span>
-            ) : (
-              <BrowseInstalledMark attention={attention} />
-            )}
+            <InstalledStatus
+              update={update}
+              installing={installing}
+              loadError={loadError}
+              attention={attention}
+              onUpdate={onUpdate}
+            />
             {uninstall}
           </div>
         ) : otherInstalled ? (
           <OtherPluginInstalled />
         ) : (
-          <>
-          {notForThisSystem ? (
-            <span
-              data-testid="not-for-this-system"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "var(--space-xs)",
-                marginBottom: "var(--space-xs)",
-                fontSize: "var(--font-size-sm)",
-                color: "var(--text-muted)",
-                textAlign: "center",
-              }}
-            >
-              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-              {notForThisSystem}
-            </span>
-          ) : installNeedsPlatform ? (
-            <span
-              title={`This plugin needs OpenAVC ${installNeedsPlatform} or later. Update OpenAVC first, then install it.`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "var(--space-xs)",
-                marginBottom: "var(--space-xs)",
-                fontSize: "var(--font-size-sm)",
-                color: "var(--text-muted)",
-              }}
-            >
-              <AlertTriangle size={14} />
-              Needs OpenAVC v{installNeedsPlatform}
-            </span>
-          ) : null}
-          <button
-            onClick={onInstall}
-            disabled={installing || cannotInstall}
-            title={installNeedsPlatform && !notForThisSystem ? `This plugin needs OpenAVC ${installNeedsPlatform} or later.` : undefined}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "var(--space-xs)",
-              width: "100%",
-              padding: "var(--space-sm)",
-              borderRadius: "var(--border-radius)",
-              background: installing || cannotInstall ? "var(--bg-hover)" : "var(--accent-bg)",
-              color: installing || cannotInstall ? "var(--text-muted)" : "var(--text-on-accent)",
-              fontSize: "var(--font-size-sm)",
-              fontWeight: 500,
-              cursor: installing || cannotInstall ? "default" : "pointer",
-              opacity: installing ? 0.7 : 1,
-            }}
-          >
-            {installing ? (
-              <>
-                <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
-                Installing...
-              </>
-            ) : (
-              <>
-                <Download size={14} />
-                Install
-              </>
-            )}
-          </button>
-          </>
+          <InstallAction
+            plugin={plugin}
+            installing={installing}
+            installNeedsPlatform={installNeedsPlatform}
+            onInstall={onInstall}
+          />
         )}
       </div>
     </div>

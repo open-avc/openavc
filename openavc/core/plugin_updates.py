@@ -50,31 +50,45 @@ def update_of(installed: dict[str, Any], listed: list[dict[str, Any]]) -> dict[s
     """The update of one installed plugin (an item of
     ``plugin_installer.list_installed_plugins``) among the catalogs'
     plugins (``browse_catalogs``), or None when it has none."""
-    catalog = installed.get("catalog")
-    if not catalog:
-        return None
-    entry = next(
-        (e for e in listed if e.get("id") == installed["id"] and e.get("catalog") == catalog and e.get("file_url")),
-        None,
-    )
+    entry = _own_catalogs_entry(installed, listed)
     installed_version = installed.get("version") or ""
     if entry is None or not _is_newer(entry.get("version"), installed_version):
         return None
-    update: dict[str, Any] = {
+    return {
         "plugin_id": installed["id"],
         "name": entry.get("name") or installed["id"],
-        "catalog": catalog,
+        "catalog": entry["catalog"],
         "installed_version": installed_version,
         "version": entry["version"],
         "file_url": entry["file_url"],
+        **_what_it_needs(entry),
     }
-    needs = entry.get("min_openavc_version")
-    if isinstance(needs, str) and compare_versions(needs, _running()) == 1:
-        update["needs_openavc"] = needs
+
+
+def _own_catalogs_entry(installed: dict[str, Any], listed: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The entry for the installed plugin in the catalog it came from, with
+    an address to install; None when it has no catalog or that catalog lists
+    it nowhere to install from."""
+    catalog = installed.get("catalog")
+    if not catalog:
+        return None
+    for entry in listed:
+        if entry.get("id") == installed["id"] and entry.get("catalog") == catalog and entry.get("file_url"):
+            return entry
+    return None
+
+
+def _what_it_needs(entry: dict[str, Any]) -> dict[str, str]:
+    """What the catalog's version needs that this system lacks:
+    ``needs_openavc`` and ``not_for_this_system``, each only when it does."""
+    needs: dict[str, str] = {}
+    minimum = entry.get("min_openavc_version")
+    if isinstance(minimum, str) and compare_versions(minimum, _running()) == 1:
+        needs["needs_openavc"] = minimum
     said = not_for_this_system(entry.get("platforms"))
     if said:
-        update["not_for_this_system"] = said
-    return update
+        needs["not_for_this_system"] = said
+    return needs
 
 
 def updates_in(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
