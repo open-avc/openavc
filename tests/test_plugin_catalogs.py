@@ -292,7 +292,8 @@ async def test_browse_lists_each_catalogs_plugins_under_its_name(github, client)
     assert (listed[OTHER_ID]["catalog"], listed[OTHER_ID]["catalog_name"]) == (COMMUNITY.id, COMMUNITY.name)
     assert (listed[PLUGIN_ID]["catalog"], listed[PLUGIN_ID]["catalog_name"]) == (OPENAVC.id, OPENAVC.name)
     assert listed[PLUGIN_ID]["file_url"] == address
-    assert await _assistant()._browse_community_plugins({}) == listing
+    # The assistant's browse is the same listing, with each installed plugin's update.
+    assert await _assistant()._browse_community_plugins({}) == {**listing, "updates": []}
 
 
 async def test_a_catalog_that_cannot_be_fetched_hides_none_of_anothers_plugins(github):
