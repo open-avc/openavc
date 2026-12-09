@@ -184,7 +184,7 @@ def create_backup(
     backup_dir = private_dir(data_dir / "backups")
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup_name = f"{before}-v{current_version}-{timestamp}.zip"
+    backup_name = _named(before, current_version, timestamp)
     log.info("Creating %s backup: %s", before, backup_dir / backup_name)
 
     # In place whole or not at all, owner-only (utils/backup_zip), so a
@@ -1043,7 +1043,7 @@ def list_backups(data_dir: Path) -> list[dict]:
     # newer "v0.13.0" ('9' > '1'), which is not chronological across a version bump.
     backups = []
     for path in sorted(
-        backup_dir.glob(f"{UPDATE}-*.zip"),
+        backup_dir.glob(_named(UPDATE)),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     ):
@@ -1062,14 +1062,16 @@ def cleanup_old_backups(data_dir: Path, keep: int = KEEP, before: str = UPDATE) 
     it says otherwise) past the newest ``keep``, by when each was written
     (``utils/backup_zip.keep_newest``); the other kind is never touched.
     Returns how many were removed."""
-    return keep_newest(data_dir / "backups", f"{before}-*.zip", keep)
+    return keep_newest(data_dir / "backups", _named(before), keep)
 
 
 def update_backups_from(data_dir: Path, version: str) -> list[Path]:
     """The backups taken before an update from ``version``, oldest first by
     when each was written: what the automatic rollback looks through for a
     pending marker an older version wrote, which names no backup."""
-    return sorted(
-        (data_dir / "backups").glob(f"{UPDATE}-v{version}-*.zip"),
-        key=lambda p: p.stat().st_mtime,
-    )
+    return sorted((data_dir / "backups").glob(_named(UPDATE, version)), key=lambda p: p.stat().st_mtime)
+
+
+def _named(before: str, version: str = "*", when: str = "*") -> str:
+    """A backup's name, or with ``*`` the names that match it."""
+    return f"{before}-v{version}-{when}.zip"
