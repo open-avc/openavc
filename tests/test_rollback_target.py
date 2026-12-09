@@ -34,6 +34,8 @@ from openavc.updater.rollback import (
 from openavc.updater.rollback_target import rollback_target
 from openavc.utils.version_rule import read_version
 
+pytestmark = pytest.mark.usefixtures("kept_installers_signed")
+
 # (what it shows, installers cached, running, the release the update came
 # from, the installer's version a rollback restores)
 ROWS = [

@@ -706,6 +706,7 @@ class TestRollbackAPIEndsTheProcess:
 # ===========================================================================
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 class TestWindowsInstallerCaching:
 
     def test_rollback_succeeds_when_previous_installer_cached(self, tmp_path):

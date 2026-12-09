@@ -27,8 +27,9 @@ def staged(tmp_path):
 
 
 @pytest.fixture
-def no_launch(monkeypatch):
-    """Never actually schedule an installer or write a real marker."""
+def no_launch(monkeypatch, kept_installers_signed):
+    """Never actually schedule an installer or write a real marker; the
+    stand-in installers count as signed."""
     monkeypatch.setattr(rb, "_launch_installer_via_scheduler", lambda *a, **k: True)
 
 

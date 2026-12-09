@@ -160,11 +160,13 @@ def _run_rollback(data_dir: Path, from_version: str, to_version: str) -> str | N
     return scheduled[0].name if scheduled else None
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 def test_the_rollback_finds_the_version_it_left_in_either_spelling(tmp_path):
     _cache(tmp_path, "0.39.0", "0.40.0rc2", "0.41.0")
     assert _run_rollback(tmp_path, "0.40.0-rc2", "0.41.0") == "OpenAVC-Setup-0.40.0rc2.exe"
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 def test_with_no_installer_for_the_version_it_left_the_newest_earlier_one_runs(tmp_path):
     """0.10.0 is newer than 0.9.0, though its name sorts first as text."""
     _cache(tmp_path, "0.9.0", "0.10.0", "0.11.0")

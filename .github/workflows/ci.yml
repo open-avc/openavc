@@ -152,14 +152,14 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: choco install innosetup -y --no-progress
 
-      # A Windows update runs its installer only when it is signed by OpenAVC
-      # LLC (openavc/updater/installer_signature.py). The tests prove the
+      # A Windows update or rollback runs its installer only when it is signed
+      # by OpenAVC LLC (openavc/updater/installer_signature.py). The tests prove the
       # refusals with someone else's signed program; this proves the check
       # accepts a real OpenAVC installer, the latest release's, and refuses a
       # copy of it with one byte changed. Its certificate has usually expired
       # (they last three days), so this also proves the signing timestamp is
       # honored. Red here means every Windows install on this code would
-      # refuse its next update.
+      # refuse its next update and every rollback.
       - name: Check the updater accepts the latest release's installer
         if: matrix.os == 'windows-latest'
         env:

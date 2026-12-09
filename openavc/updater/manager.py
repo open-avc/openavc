@@ -1079,8 +1079,12 @@ class UpdateManager:
 
     async def _roll_back(self, target_version: str) -> dict[str, Any]:
         """The rollback's steps, its run begun. One whose backup could not
-        be made stops before anything changes, as an update does."""
+        be made stops before anything changes, as an update does, and so
+        does one whose kept Windows installer the signature check refuses,
+        its sentence the run's error. The rollback itself runs in a thread:
+        that check runs PowerShell."""
         from openavc.updater.backup import BackupFailed
+        from openavc.updater.installer_signature import InstallerSignatureError
         from openavc.updater.rollback import perform_rollback
 
         try:
@@ -1098,12 +1102,16 @@ class UpdateManager:
         # pending-update marker is cleared, so perform_rollback can't recover
         # them from it. We're abandoning the running version (to_version) and
         # restoring the previous one (from_version, the rollback target).
-        success = perform_rollback(
-            self._data_dir,
-            from_version=target_version or "unknown",
-            to_version=__version__,
-            automatic=False,
-        )
+        try:
+            success = await asyncio.to_thread(
+                perform_rollback,
+                self._data_dir,
+                from_version=target_version or "unknown",
+                to_version=__version__,
+                automatic=False,
+            )
+        except InstallerSignatureError as e:
+            return self._rollback_failed(str(e))
         if not success:
             self._rollback_failed("Rollback failed")
             return {"success": False, "error": "Rollback failed. Check server logs."}

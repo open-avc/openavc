@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from tests.helpers import settled_applied
 from openavc.updater import rollback
 from openavc.updater.rollback import (
@@ -80,6 +82,7 @@ def test_an_installer_downloaded_during_this_start_stays(tmp_path):
     ]
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 def test_rollback_still_runs_the_previous_installer_afterwards(tmp_path):
     _cache(tmp_path, "0.38.0", "0.39.0", "0.40.0")
     write_pending_marker(tmp_path, "0.39.0", "0.40.0")

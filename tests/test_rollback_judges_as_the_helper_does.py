@@ -275,6 +275,7 @@ def test_on_linux_a_failed_start_after_a_downgrade_the_cloud_sent_goes_back_up(t
     assert (data_dir / ROLLBACK_MARKER).exists()
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 def test_on_windows_the_projects_go_back_and_the_earlier_installer_is_scheduled(tmp_path):
     data_dir = tmp_path / "data"
     project = data_dir / "projects" / "default" / "project.avc"
@@ -288,6 +289,7 @@ def test_on_windows_the_projects_go_back_and_the_earlier_installer_is_scheduled(
     assert read_pending_marker(data_dir) is None
 
 
+@pytest.mark.usefixtures("kept_installers_signed")
 def test_a_rollback_that_could_not_be_scheduled_stops_and_the_next_start_tries_again(tmp_path):
     data_dir = tmp_path / "data"
     project = data_dir / "projects" / "default" / "project.avc"

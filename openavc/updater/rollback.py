@@ -6,10 +6,12 @@ manual rollback (user-initiated via API).
 
 An automatic rollback, in order (``main._roll_back_a_failed_update``): it
 stops before touching anything when there is no earlier version the program
-that puts one back would take (``refuse_with_nothing_to_go_back_to``); puts
-the projects back from the pre-update backup (``restore_pre_update_data``);
-then hands the earlier version to what installs it
-(``begin_automatic_rollback``). Each stop says why on the start page
+that puts one back would take, or on Windows when the kept installer is not
+accepted by the signature check an update makes
+(``refuse_with_nothing_to_go_back_to``); puts the projects back from the
+pre-update backup (``restore_pre_update_data``); then hands the earlier
+version to what installs it (``begin_automatic_rollback``), a Windows
+installer only once that check accepts it (``_check_kept_installer``). Each stop says why on the start page
 (``updater/rollback_stop.py``). Which release a rollback restores is
 ``updater/rollback_target.py``'s rule.
 """
@@ -647,7 +649,9 @@ def refuse_with_nothing_to_go_back_to(data_dir: Path, app_dir: Path) -> None:
     """The automatic rollback's first step, before any project is put back:
     stop the start when ``rollback_target`` names nothing for the update the
     marker names (on Windows no earlier installer is kept; on Linux and macOS
-    the kept copy is missing or one its helper would refuse).
+    the kept copy is missing or one its helper would refuse), or on Windows
+    when the installer it names is not accepted by the signature check an
+    update makes (``_check_kept_installer``).
 
     Nothing is touched then. The marker is cleared, so the next start is an
     ordinary start of the new version rather than this stop again: on Windows
@@ -655,12 +659,28 @@ def refuse_with_nothing_to_go_back_to(data_dir: Path, app_dir: Path) -> None:
     can run is not kept from running. The start stops with the sentence that
     says so (``RollbackStopped``)."""
     marker = read_pending_marker(data_dir) or {}
-    if _automatic_target(data_dir, app_dir, marker) is not None:
+    sentence = _why_nothing_to_go_back_to(data_dir, app_dir, marker)
+    if sentence is None:
         return
-    sentence = rollback_stop.nothing_to_go_back_to(marker)
     log.error("The automatic rollback stopped before it changed anything: %s", sentence)
     clear_pending_marker(data_dir)
     raise RollbackStopped(sentence)
+
+
+def _why_nothing_to_go_back_to(data_dir: Path, app_dir: Path, marker: dict) -> str | None:
+    """The sentence the start stops with when the automatic rollback for
+    ``marker`` has nothing it may go back to; None when it has."""
+    from openavc.updater.installer_signature import InstallerSignatureError
+
+    target = _automatic_target(data_dir, app_dir, marker)
+    if target is None:
+        return rollback_stop.nothing_to_go_back_to(marker)
+    if sys.platform == "win32":
+        try:
+            _check_kept_installer(target)
+        except InstallerSignatureError as e:
+            return rollback_stop.installer_not_accepted(marker, e.problem)
+    return None
 
 
 def _automatic_target(data_dir: Path, app_dir: Path, marker: dict) -> RollbackTarget | None:
@@ -678,9 +698,15 @@ def begin_automatic_rollback(data_dir: Path) -> None:
     earlier version to what installs it (``perform_rollback``). One that
     could not be handed over stops the start, saying so, with the marker
     kept, so the next start tries again (``RollbackStopped``)."""
-    if perform_rollback(data_dir, automatic=True):
-        return
-    raise RollbackStopped(rollback_stop.not_started(read_pending_marker(data_dir) or {}))
+    from openavc.updater.installer_signature import InstallerSignatureError
+
+    try:
+        if perform_rollback(data_dir, automatic=True):
+            return
+        why = None
+    except InstallerSignatureError as e:
+        why = e.problem
+    raise RollbackStopped(rollback_stop.not_started(read_pending_marker(data_dir) or {}, why))
 
 
 def restore_pre_update_data(data_dir: Path, project_path: Path | None = None) -> bool:
@@ -809,6 +835,27 @@ def _cache_target(data_dir: Path, from_version: str | None, leaving: str) -> Rol
     return rollback_target("win32", data_dir / "update-cache", from_version, leaving=leaving)
 
 
+def _check_kept_installer(target: RollbackTarget) -> None:
+    """Refuse the kept installer ``target`` names unless it carries OpenAVC
+    LLC's signature: the check an update makes of the installer it downloaded
+    (``installer_signature.check_installer``), worded for a rollback. Raises
+    ``InstallerSignatureError``.
+
+    One refused for what the file is (not signed, changed since it was signed,
+    signed by someone else) is deleted, as a refused download is, so neither
+    the Updates card nor a later rollback offers it again. One whose signature
+    this machine could not confirm stays for another try: it is the only copy.
+    Blocking (PowerShell): it can wait on a revocation list."""
+    from openavc.updater.installer_signature import InstallerSignatureError, check_installer
+
+    try:
+        check_installer(target.path, target.version, rollback=True)
+    except InstallerSignatureError as e:
+        if e.of_the_file:
+            _remove_cached_files([target.path])
+        raise
+
+
 def perform_rollback(
     data_dir: Path,
     from_version: str | None = None,
@@ -818,7 +865,9 @@ def perform_rollback(
     """Restore the previous version of OpenAVC.
 
     Called automatically when the server crashes after an update (attempts >= 2),
-    or manually via the REST API.
+    or manually via the REST API. Blocking: on Windows the kept installer's
+    signature is checked first, and a refusal raises
+    ``InstallerSignatureError`` with nothing scheduled.
 
     ``from_version``/``to_version`` are used as given when the caller supplies
     them (the manual API path knows both directly). Otherwise they fall back to
@@ -858,11 +907,13 @@ def _rollback_windows(
     data_dir: Path, from_version: str, to_version: str, automatic: bool = False,
 ) -> bool:
     """Rollback on Windows by re-running the cached installer
-    ``rollback_target`` names, leaving ``to_version``."""
+    ``rollback_target`` names, leaving ``to_version``, once its signature is
+    accepted (``_check_kept_installer``, which raises when it is not)."""
     target = _cache_target(data_dir, from_version, to_version)
     if target is None:
         log.error("Rollback failed: no installer for a release before v%s is kept", to_version)
         return False
+    _check_kept_installer(target)
     installer = target.path
     log.warning(
         "Rollback (%s): scheduling cached installer %s -- %s",

@@ -389,6 +389,19 @@ def under_its_service(monkeypatch):
 
 
 @pytest.fixture
+def kept_installers_signed(monkeypatch):
+    """Windows answers that every installer it is asked about carries OpenAVC
+    LLC's valid signature (updater/installer_signature.py). For a test of
+    which installer a Windows rollback picks, whose cached installers are
+    stand-ins that carry no signature; tests/test_rollback_installer_signature.py
+    holds whether one may run."""
+    from openavc.updater import installer_signature
+    from tests.test_updater_installer_signature import GOOD
+
+    monkeypatch.setattr(installer_signature, "read_signature", lambda path: dict(GOOD))
+
+
+@pytest.fixture
 def access_mode():
     """``panels.access`` set for one test and put back afterwards, the file
     included. Yields a setter taking "approved" or "open"."""

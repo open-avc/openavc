@@ -1,14 +1,19 @@
 """
-The Windows installer's signature, checked before an update runs it.
+THE check of a Windows installer's signature, made before an update or a
+rollback runs it.
 
 A Windows update runs the downloaded installer as SYSTEM through Task Scheduler
-(``rollback._launch_installer_via_scheduler``), and Windows checks nothing on
-that path: SmartScreen and the publisher prompt protect a person opening a
-download, not a service handing a file to the scheduler. The SHA-256 the update
-is checked against comes from the same place as the file (the cloud's message,
-or the release's SHA256SUMS.txt), so it proves the download is complete, not
-who made it. This module is the check that does: ``_apply_windows`` calls
-``check_installer`` before anything is scheduled, and a refusal runs nothing.
+(``rollback._launch_installer_via_scheduler``), and a rollback runs the
+installer kept in the data folder's ``update-cache`` the same way. Windows
+checks nothing on that path: SmartScreen and the publisher prompt protect a
+person opening a download, not a service handing a file to the scheduler. The
+SHA-256 the update is checked against comes from the same place as the file
+(the cloud's message, or the release's SHA256SUMS.txt), so it proves the
+download is complete, not who made it, and a kept installer has no checksum at
+all. This module is the check that does: ``manager._apply_windows`` and
+``rollback._rollback_windows`` call ``check_installer`` before anything is
+scheduled, the automatic rollback asks it before it puts any project back, and
+a refusal runs nothing.
 
 Two questions, and both must pass:
 
@@ -55,6 +60,7 @@ import json
 import logging
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from openavc.utils.spawn import CREATE_NO_WINDOW
@@ -93,8 +99,34 @@ _SCRIPT = (
 _REPORT_FIELDS = ("status", "message", "subject", "issuer", "thumbprint")
 
 
+#: How a refusal names the installer an update downloaded.
+DOWNLOADED = "the downloaded installer"
+
+#: Windows' answers that are about the file itself, whichever machine asks.
+#: Any other status (NotTrusted, UnknownError, ...) can be this machine's own
+#: verdict: its trusted roots, its clock.
+_FILE_STATUSES = ("Valid", "NotSigned", "HashMismatch")
+
+
+def kept(version: str) -> str:
+    """How a refusal names the installer a rollback to ``version`` runs."""
+    return f"the kept v{version} installer"
+
+
 class InstallerSignatureError(RuntimeError):
-    """The installer was refused. The message is the sentence the user sees."""
+    """The installer was refused. The message is the sentence the user sees.
+
+    ``problem`` is what is wrong, alone, for a sentence of the caller's own.
+    ``of_the_file`` is True when the file itself is the answer (not signed,
+    changed since it was signed, signed by someone else), False when this
+    machine could not confirm it (the check did not run, or Windows did not
+    trust the signature): a kept installer refused for what it is can be
+    deleted, one this machine could not confirm is the only copy."""
+
+    def __init__(self, message: str, problem: str = "", of_the_file: bool = False):
+        super().__init__(message)
+        self.problem = problem or message
+        self.of_the_file = of_the_file
 
 
 class SignatureUnreadable(RuntimeError):
@@ -114,6 +146,11 @@ def read_signature(path: Path) -> dict[str, str]:
     certificate's ``subject``, ``issuer`` and ``thumbprint`` (empty when there
     is no signer). Raises ``SignatureUnreadable`` when there is no answer.
     """
+    return _report_from(_ask_windows(path))
+
+
+def _ask_windows(path: Path) -> subprocess.CompletedProcess:
+    """Run the check script on ``path``; ``SignatureUnreadable`` when it cannot run."""
     # PSModulePath is left out: started from PowerShell 7 (a terminal, a CI
     # step), 5.1 would inherit 7's module folders, find 7's copy of the module
     # Get-AuthenticodeSignature lives in, and fail to load it. Without it, 5.1
@@ -121,7 +158,7 @@ def read_signature(path: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     env["OPENAVC_INSTALLER_PATH"] = str(path)
     try:
-        result = subprocess.run(
+        return subprocess.run(
             [str(_powershell()), "-NoLogo", "-NoProfile", "-NonInteractive",
              "-Command", _SCRIPT],
             capture_output=True, timeout=TIMEOUT_SECONDS, env=env,
@@ -136,19 +173,30 @@ def read_signature(path: Path) -> dict[str, str]:
     except OSError as e:
         raise SignatureUnreadable(f"Windows PowerShell could not be started: {e}") from None
 
-    out = result.stdout.decode("utf-8", errors="replace").strip()
+
+def _report_from(result: subprocess.CompletedProcess) -> dict[str, str]:
+    """The report the check script printed; ``SignatureUnreadable`` when it
+    failed or printed none."""
     if result.returncode != 0:
         raise SignatureUnreadable(
             _error_text(result.stderr)
             or f"Windows PowerShell exited with code {result.returncode}"
         )
-    try:
-        data = json.loads(out.splitlines()[-1]) if out else None
-    except json.JSONDecodeError:
-        data = None
+    data = _last_json_line(result.stdout)
     if not isinstance(data, dict):
         raise SignatureUnreadable("Windows PowerShell returned no signature report")
     return {field: str(data.get(field) or "") for field in _REPORT_FIELDS}
+
+
+def _last_json_line(stdout: bytes):
+    """The script's last line read as JSON; None when there is none to read."""
+    out = stdout.decode("utf-8", errors="replace").strip()
+    if not out:
+        return None
+    try:
+        return json.loads(out.splitlines()[-1])
+    except json.JSONDecodeError:
+        return None
 
 
 def _error_text(stderr: bytes) -> str:
@@ -173,6 +221,20 @@ def _dn_fields(dn: str) -> dict[str, list[str]]:
     a comma is quoted (``O="Acme, Inc."``), so the split honors quotes; a field
     may repeat, so each maps to every value it has.
     """
+    fields: dict[str, list[str]] = {}
+    for part in _dn_parts(dn):
+        key, sep, value = part.partition("=")
+        if not sep:
+            continue
+        key = key.strip().upper()
+        if key == "ST":
+            key = "S"
+        fields.setdefault(key, []).append(_unquoted(value.strip()))
+    return fields
+
+
+def _dn_parts(dn: str) -> list[str]:
+    """``dn`` split at each comma outside quotes."""
     parts: list[str] = []
     current: list[str] = []
     in_quotes = False
@@ -185,86 +247,131 @@ def _dn_fields(dn: str) -> dict[str, list[str]]:
         else:
             current.append(ch)
     parts.append("".join(current))
-
-    fields: dict[str, list[str]] = {}
-    for part in parts:
-        key, sep, value = part.partition("=")
-        if not sep:
-            continue
-        key = key.strip().upper()
-        if key == "ST":
-            key = "S"
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] == '"':
-            value = value[1:-1].replace('""', '"')
-        fields.setdefault(key, []).append(value)
-    return fields
+    return parts
 
 
-def signature_problem(report: dict[str, str]) -> str | None:
-    """What is wrong with a signature report, as one sentence; None if nothing."""
+def _unquoted(value: str) -> str:
+    """A quoted value without its quotes, a doubled quote inside it made one."""
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        return value[1:-1].replace('""', '"')
+    return value
+
+
+def _sentence_start(installer: str) -> str:
+    return installer[:1].upper() + installer[1:]
+
+
+def signature_problem(report: dict[str, str], installer: str = DOWNLOADED) -> str | None:
+    """What is wrong with a signature report, as one sentence; None if nothing.
+    ``installer`` is how the sentence names the file (``DOWNLOADED``, ``kept``)."""
+    return _status_problem(report, installer) or _signer_problem(report, installer)
+
+
+def _status_problem(report: dict[str, str], installer: str) -> str | None:
+    """What Windows' status says is wrong; None when it says Valid."""
     status = report.get("status", "")
     if status == "NotSigned":
-        return "The downloaded installer is not signed."
+        return f"{_sentence_start(installer)} is not signed."
     if status == "HashMismatch":
-        return "The downloaded installer was changed after it was signed."
+        return f"{_sentence_start(installer)} was changed after it was signed."
     if status != "Valid":
         detail = report.get("message") or status or "no reason given"
-        return f"Windows does not trust the downloaded installer's signature ({detail})."
+        return f"Windows does not trust {installer}'s signature ({detail})."
+    return None
 
+
+def _signer_problem(report: dict[str, str], installer: str) -> str | None:
+    """A valid signature that is not OpenAVC LLC's, as Microsoft issues it;
+    None when it is."""
+    named = _sentence_start(installer)
     subject = _dn_fields(report.get("subject", ""))
     if any(subject.get(key) != [value] for key, value in SIGNER.items()):
         signer = report.get("subject") or "an unnamed publisher"
-        return f"The downloaded installer is signed by {signer}, not by OpenAVC LLC."
-
-    issuer = _dn_fields(report.get("issuer", ""))
-    issuer_name = issuer.get("CN", [""])
-    if (
-        issuer.get("O") != [ISSUER_ORGANIZATION]
-        or len(issuer_name) != 1
-        or not issuer_name[0].startswith(ISSUER_NAME_PREFIX)
-    ):
+        return f"{named} is signed by {signer}, not by OpenAVC LLC."
+    if not _issued_by_microsoft(_dn_fields(report.get("issuer", ""))):
         return (
-            "The downloaded installer's OpenAVC LLC certificate was issued by "
+            f"{named}'s OpenAVC LLC certificate was issued by "
             f"{report.get('issuer') or 'an unnamed authority'}, not by Microsoft."
         )
     return None
 
 
-def check_installer(path: Path, version: str = "") -> dict[str, str]:
+def _issued_by_microsoft(issuer: dict[str, list[str]]) -> bool:
+    """The issuer is one of Microsoft's "ID Verified CS" issuing CAs, named once."""
+    names = issuer.get("CN", [""])
+    return (
+        issuer.get("O") == [ISSUER_ORGANIZATION]
+        and len(names) == 1
+        and names[0].startswith(ISSUER_NAME_PREFIX)
+    )
+
+
+@dataclass(frozen=True)
+class _Refusal:
+    """How a refusal names the installer (``named``), and the two ways on it
+    offers: trying again (``again``) and running it by hand (``by_hand``,
+    then ``download``)."""
+
+    named: str
+    again: str
+    by_hand: str
+    download: str
+
+    @classmethod
+    def worded(cls, version: str, rollback: bool) -> _Refusal:
+        installer = f"OpenAVC-Setup-{version}.exe" if version else "the OpenAVC installer"
+        download = f"download {installer} from {RELEASES_URL} and run it on this computer."
+        if rollback:
+            return cls(kept(version), "Try the rollback again", f"To go back to v{version}", download)
+        return cls(DOWNLOADED, "Try the update again", "To update", download)
+
+    def not_checked(self, reason: SignatureUnreadable) -> InstallerSignatureError:
+        problem = f"{_sentence_start(self.named)}'s signature could not be checked ({reason})."
+        return InstallerSignatureError(
+            f"{problem} Nothing was installed. {self.again}, or {self.download}", problem,
+        )
+
+    def refused(self, problem: str, report: dict[str, str]) -> InstallerSignatureError:
+        return InstallerSignatureError(
+            f"{problem} Nothing was installed. {self.by_hand}, {self.download}",
+            problem, of_the_file=report["status"] in _FILE_STATUSES,
+        )
+
+
+def check_installer(path: Path, version: str = "", *, rollback: bool = False) -> dict[str, str]:
     """Refuse ``path`` unless it carries OpenAVC LLC's valid signature.
 
     Returns the signature report when the installer may run. Raises
     ``InstallerSignatureError`` with the sentence for ``system.update_error``
-    otherwise; the caller runs nothing and deletes the file.
+    otherwise, and the caller runs nothing. ``rollback`` is a rollback to
+    ``version`` running the installer kept for it, which the sentence names
+    as kept rather than downloaded.
     """
-    installer = f"OpenAVC-Setup-{version}.exe" if version else "the OpenAVC installer"
-    download = f"download {installer} from {RELEASES_URL} and run it on this computer."
+    refusal = _Refusal.worded(version, rollback)
     try:
         report = read_signature(path)
     except SignatureUnreadable as e:
         log.error("Installer signature check could not run for %s: %s", path.name, e)
-        raise InstallerSignatureError(
-            f"The downloaded installer's signature could not be checked ({e}). "
-            f"Nothing was installed. Try the update again, or {download}"
-        ) from None
+        raise refusal.not_checked(e) from None
 
-    problem = signature_problem(report)
+    problem = signature_problem(report, refusal.named)
     if problem:
-        log.error(
-            "Refusing installer %s: %s (status %s, signer %r, issuer %r, certificate %s)",
-            path.name, problem, report["status"], report["subject"],
-            report["issuer"], report["thumbprint"] or "none",
-        )
-        raise InstallerSignatureError(
-            f"{problem} Nothing was installed. To update, {download}"
-        )
+        _log_refusal(path, problem, report)
+        raise refusal.refused(problem, report)
 
     log.info(
         "Installer signature verified for %s: %s (certificate %s)",
         path.name, report["subject"], report["thumbprint"],
     )
     return report
+
+
+def _log_refusal(path: Path, problem: str, report: dict[str, str]) -> None:
+    log.error(
+        "Refusing installer %s: %s (status %s, signer %r, issuer %r, certificate %s)",
+        path.name, problem, report["status"], report["subject"],
+        report["issuer"], report["thumbprint"] or "none",
+    )
 
 
 if __name__ == "__main__":
