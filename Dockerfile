@@ -29,7 +29,7 @@ COPY openavc/web/panel/ ./panel/
 RUN cd programmer && npm run build && cd ../simulator && npm run build
 
 # --- Stage 2: Production image ---
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # Discovery needs `ping` and `ip` (slim image does not include them).
 # setcap on ping lets the unprivileged `openavc` user open ICMP sockets without
