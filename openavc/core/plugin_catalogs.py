@@ -160,6 +160,15 @@ def came_from(plugin_dir: Path) -> PluginCatalog | None:
     return by_id(recorded)
 
 
+#: Why a plugin that came from no catalog this OpenAVC installs from has no
+#: update (one that is part of the system says system_plugins'
+#: UPDATED_FROM_ITS_OWN_CATALOG).
+NOT_FROM_A_CATALOG = (
+    "This plugin did not come from a catalog this OpenAVC installs from, "
+    "so it is not updated from one."
+)
+
+
 def for_update(plugin_dir: Path, file_url: str) -> PluginCatalog:
     """The catalog an update of the plugin in ``plugin_dir`` from ``file_url``
     installs from, which must be the one it came from.
@@ -187,10 +196,7 @@ def _not_its_catalog(
     if part_of_system:
         return PartOfSystemError(UPDATED_FROM_ITS_OWN_CATALOG)
     if origin is None:
-        return NotItsCatalogError(
-            "This plugin did not come from a catalog this OpenAVC installs from, "
-            "so it is not updated from one."
-        )
+        return NotItsCatalogError(NOT_FROM_A_CATALOG)
     return NotItsCatalogError(
         f"This plugin was installed from the {origin.name} catalog and is updated "
         f"only from that catalog. The {catalog.name} catalog's plugin with this ID "

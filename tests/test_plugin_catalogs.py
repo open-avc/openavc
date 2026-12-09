@@ -9,6 +9,10 @@ ID in another catalog never replaces an installed one. Each case goes through
 the door a person or the platform uses, against both catalogs as GitHub would
 serve them.
 
+Whether an installed plugin has an update is one rule on the server
+(core/plugin_updates.py), held here against the same catalogs, and so is
+Browse's mark on a plugin for another system.
+
 An invented plugin throughout.
 """
 
@@ -31,6 +35,7 @@ from openavc.core import (
     plugin_browse,
     plugin_catalogs,
     plugin_installer,
+    plugin_loader,
     plugin_outcome,
     project_library,
     system_plugins,
@@ -40,6 +45,8 @@ from openavc.core.plugin_import import purge_plugin_modules
 from openavc.core.project_loader import PluginConfig, ProjectConfig, ProjectMeta
 from openavc.main import app
 from openavc.system_config import get_system_config
+from openavc.utils.version_rule import read_version
+from openavc.version import __version__
 
 PLUGIN_ID = "acme_widget"
 OTHER_ID = "acme_gadget"
@@ -627,3 +634,157 @@ async def test_a_plugin_that_arrives_with_a_project_keeps_its_catalog(github, cl
 
     assert (brought.installed, brought.warnings) == ([PLUGIN_ID], [])
     assert plugin_catalogs.came_from(elsewhere / PLUGIN_ID) is OPENAVC
+
+
+# --- whether an installed plugin has an update (core/plugin_updates.py) ---------------------
+# One rule on the server, served at GET /api/plugins/updates to both of the Programmer's plugin
+# screens: a newer version in the catalog the plugin came from, with what that version needs that
+# this system lacks, read from the catalog before anything downloads.
+
+
+FOR_WINDOWS_AND_LINUX = ["win_x64", "linux_x64", "linux_arm64"]
+
+
+@pytest.fixture
+def a_mac(monkeypatch):
+    """This system is a Mac."""
+    monkeypatch.setattr(plugin_loader, "get_platform_id", lambda: "mac_arm64")
+
+
+async def _installed_from(github, client, catalog=COMMUNITY, version: str = "1.0.0") -> None:
+    address = github.publish(catalog, PLUGIN_ID, version)
+    reply = await client.post(f"/api/plugins/{PLUGIN_ID}/install", json={"file_url": address})
+    assert reply.status_code == 200, reply.text
+
+
+def _listed(github, catalog=COMMUNITY, **fields) -> None:
+    """The catalog's entry for the plugin, with ``fields`` changed."""
+    github.listed[catalog.owner_repo][PLUGIN_ID].update(fields)
+
+
+async def _updates(client) -> dict:
+    reply = await client.get("/api/plugins/updates", params={"refresh": "true"})
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+async def test_a_newer_version_in_its_own_catalog_is_an_update(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    address = github.publish(COMMUNITY, PLUGIN_ID, "1.2.0")
+
+    assert await _updates(client) == {
+        "updates": [{
+            "plugin_id": PLUGIN_ID, "name": "Acme Widget", "catalog": COMMUNITY.id,
+            "installed_version": "1.0.0", "version": "1.2.0", "file_url": address,
+        }],
+        "error": None,
+    }
+
+
+@pytest.mark.parametrize("listed", ["1.0.0", "0.9.0", "1.0.0rc1", "not a version"])
+async def test_the_same_or_an_older_version_is_no_update(github, client, repo, a_mac, listed):
+    await _installed_from(github, client)
+    _listed(github, version=listed)
+
+    assert (await _updates(client))["updates"] == []
+
+
+async def test_the_same_id_in_another_catalog_is_no_update(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    github.publish(OPENAVC, PLUGIN_ID, "9.0.0")
+
+    assert (await _updates(client))["updates"] == []
+
+
+def _rewritten(repo, old: str, new: str) -> None:
+    """The installed plugin's source with ``old`` replaced, loaded again."""
+    source = repo / PLUGIN_ID / f"{PLUGIN_ID}_plugin.py"
+    source.write_text(source.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    purge_plugin_modules(f"plugin_{PLUGIN_ID}")
+    assert plugin_installer.load_installed(PLUGIN_ID, repo / PLUGIN_ID) is None
+
+
+async def test_a_plugin_that_records_no_version_is_offered_the_listed_one(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    _rewritten(repo, '"version": "1.0.0",', "")
+
+    [update] = (await _updates(client))["updates"]
+
+    assert (update["installed_version"], update["version"]) == ("", "1.0.0")
+
+
+async def test_a_version_that_needs_a_newer_openavc_says_which(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    github.publish(COMMUNITY, PLUGIN_ID, "2.0.0")
+    _listed(github, min_openavc_version="999.0.0")
+
+    [update] = (await _updates(client))["updates"]
+
+    assert update["needs_openavc"] == "999.0.0"
+    assert "not_for_this_system" not in update
+
+
+async def test_a_version_for_another_system_says_which_systems(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    github.publish(COMMUNITY, PLUGIN_ID, "2.0.0")
+    _listed(github, platforms=FOR_WINDOWS_AND_LINUX)
+
+    [update] = (await _updates(client))["updates"]
+
+    assert update["not_for_this_system"] == "Runs on Windows and Linux; this system is macOS"
+    assert "needs_openavc" not in update
+
+
+async def test_a_plugin_that_does_not_run_here_is_offered_a_version_that_does(github, client, repo, a_mac):
+    """Judged by the new version's systems, so a release that adds this
+    system is offered to a plugin that came with a project."""
+    await _installed_from(github, client)
+    _rewritten(repo, '["all"]', '["win_x64"]')
+    github.publish(COMMUNITY, PLUGIN_ID, "2.0.0")
+
+    [update] = (await _updates(client))["updates"]
+
+    assert update["version"] == "2.0.0"
+    assert "not_for_this_system" not in update
+
+
+async def test_a_system_plugin_with_no_catalog_of_its_own_has_no_update(
+    github, client, repo, part_of_system, a_mac,
+):
+    github.publish(COMMUNITY, PLUGIN_ID, "2.0.0")
+    (repo / PLUGIN_ID).mkdir()
+    (repo / PLUGIN_ID / f"{PLUGIN_ID}_plugin.py").write_text(
+        _source(PLUGIN_ID, "1.0.0", "Acme Widget"), encoding="utf-8",
+    )
+
+    assert (await _updates(client))["updates"] == []
+
+
+async def test_catalogs_that_cannot_be_fetched_say_so(github, client, repo, a_mac):
+    await _installed_from(github, client)
+    github.unreachable.add(COMMUNITY.owner_repo)
+
+    answer = await _updates(client)
+
+    assert answer["updates"] == []
+    assert answer["error"].startswith(f"{COMMUNITY.name} catalog: ")
+
+
+# --- Browse: a plugin for another system -------------------------------------------------------------------------------
+
+
+async def test_browse_says_which_systems_a_plugin_for_another_runs_on(github, client, a_mac):
+    github.publish(COMMUNITY, PLUGIN_ID)
+    _listed(github, platforms=FOR_WINDOWS_AND_LINUX)
+    github.publish(OPENAVC, PLUGIN_ID)
+
+    reply = await client.get("/api/plugins/browse", params={"refresh": "true"})
+
+    listed = {p["catalog"]: p for p in reply.json()["plugins"]}
+    assert listed[COMMUNITY.id]["not_for_this_system"] == "Runs on Windows and Linux; this system is macOS"
+    assert "not_for_this_system" not in listed[OPENAVC.id]
+
+
+def test_the_running_version_is_a_version():
+    """needs_openavc compares against it by the version rule."""
+    assert read_version(__version__) is not None

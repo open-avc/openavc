@@ -1,7 +1,8 @@
 """What the plugin catalogs list: each catalog's ``index.json``, cached, and
 THE one listing of them that Browse and the assistant read
 (``browse_catalogs``). The catalogs themselves are core/plugin_catalogs.py's
-table; installing from one is core/plugin_installer.py.
+table; installing from one is core/plugin_installer.py, and which installed
+plugin each listing updates is core/plugin_updates.py.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 import httpx
 
 from openavc.core.plugin_catalogs import CATALOGS, PluginCatalog
+from openavc.core.plugin_platforms import not_for_this_system
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_client, internet_failure
 
@@ -58,11 +60,16 @@ _caches = {catalog.id: CatalogIndexCache(catalog) for catalog in CATALOGS}
 
 
 def _listed_in(catalog: PluginCatalog, entry: dict[str, Any]) -> dict[str, Any]:
-    """A catalog's index entry as a reader gets it: naming its catalog, and
-    with the address an install of it is asked for."""
+    """A catalog's index entry as a reader gets it: naming its catalog, with
+    the address an install of it is asked for, and, for a plugin that does
+    not run on this system, why (``not_for_this_system``,
+    core/plugin_platforms.py), which Browse shows with Install off."""
     listed = {**entry, "catalog": catalog.id, "catalog_name": catalog.name}
     if isinstance(entry.get("file"), str) and entry["file"]:
         listed["file_url"] = catalog.file_url(entry["file"])
+    said = not_for_this_system(entry.get("platforms"))
+    if said:
+        listed["not_for_this_system"] = said
     return listed
 
 
@@ -71,7 +78,8 @@ async def browse_catalogs(force: bool = False) -> dict[str, Any]:
     raises.
 
     ``plugins`` is one list in the catalogs' order, each entry naming its
-    ``catalog`` (the id), ``catalog_name`` and ``file_url``. ``catalogs`` is
+    ``catalog`` (the id), ``catalog_name`` and ``file_url``, and
+    ``not_for_this_system`` when it does not run here. ``catalogs`` is
     the table with each catalog's own ``error``, so one that could not be
     fetched hides none of another's plugins. ``error`` is None when every
     catalog answered, else what the ones that did not said. ``force`` fetches

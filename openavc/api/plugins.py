@@ -123,6 +123,16 @@ async def browse_plugins(refresh: bool = False) -> dict[str, Any]:
     return await browse_catalogs(force=refresh)
 
 
+@router.get("/plugins/updates")
+async def plugin_updates(refresh: bool = False) -> dict[str, Any]:
+    """Each installed plugin with a newer version in the catalog it came
+    from, and what that version needs that this system lacks (cached
+    catalogs; ``refresh`` fetches them now)."""
+    from openavc.core.plugin_updates import available
+
+    return await available(force=refresh)
+
+
 @router.get("/plugins/capability-words")
 async def capability_words() -> dict[str, Any]:
     """Each capability a plugin can declare and the words the Programmer
