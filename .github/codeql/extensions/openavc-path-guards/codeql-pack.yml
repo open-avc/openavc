@@ -1,0 +1,10 @@
+# The checks code scanning cannot see by itself: each one's answer is a name
+# from outside that may now name a file or folder. GitHub's default setup
+# reads every pack in .github/codeql/extensions/ on its own.
+name: open-avc/openavc-path-guards
+version: 0.0.1
+library: true
+extensionTargets:
+  codeql/python-all: '*'
+dataExtensions:
+  - models/*.model.yml

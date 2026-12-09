@@ -32,13 +32,20 @@ def safe_path_within(base: Path, candidate: str) -> Path | None:
     ``base``; returns ``None`` when it escapes — via ``..``, an absolute path,
     or a symlink that resolves outside. Callers decide how to surface the
     rejection (HTTP 400, an AI-tool error dict, skip-the-zip-member, etc.).
+
+    Written as ``os.path.realpath`` and then a prefix check that ends in a
+    separator (so ``base2`` is not inside ``base``): the form code scanning
+    reads as a path check, so a path this answers is not flagged wherever
+    its caller uses it. ``Path.resolve`` is ``os.path.realpath``, so a link is
+    followed the same way.
     """
-    resolved = (base / candidate).resolve()
-    try:
-        resolved.relative_to(base.resolve())
-    except ValueError:
+    root = os.path.realpath(base)
+    resolved = os.path.realpath(os.path.join(root, candidate))
+    if resolved == root:
+        return Path(root)
+    if not resolved.startswith(root if root.endswith(os.sep) else root + os.sep):
         return None
-    return resolved
+    return Path(resolved)
 
 
 def plain_file_in(base: Path, name: str) -> Path | None:
@@ -106,3 +113,29 @@ def is_link(path: Path) -> bool:
     """True when ``path`` is a symlink or a junction. Never raises: a path
     that cannot be read is not reported as a link."""
     return os.path.islink(path) or _is_junction(path)
+
+
+# Names Windows reserves as legacy device files; a directory named any of these
+# (case-insensitively, with or without an extension) can't be created normally.
+_WINDOWS_RESERVED = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
+def sanitize_id(raw: str) -> str:
+    """Sanitize a string to a valid, lowercase, filesystem-safe project ID.
+
+    Lowercased so ids that differ only in case (``Lobby`` vs ``lobby``) map to
+    one project on case-insensitive filesystems instead of spuriously
+    colliding. Windows reserved device names (``con``, ``nul``, ``com1`` ...)
+    get a suffix so the project directory can actually be created.
+    """
+    s = re.sub(r"[^a-zA-Z0-9_-]", "_", raw.strip())
+    s = re.sub(r"_+", "_", s).strip("_").lower()
+    if not s:
+        return "untitled"
+    if s in _WINDOWS_RESERVED:
+        s = f"{s}_project"
+    return s

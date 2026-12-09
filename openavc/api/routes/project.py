@@ -890,7 +890,8 @@ async def open_from_library(data: LibraryOpenRequest) -> dict[str, Any]:
 async def _open_library_copy(data: LibraryOpenRequest, opened: Any) -> Any:
     """The open, from the prepare to the announcement; the engine it
     replaced the project of."""
-    from openavc.core.project_library import bring_library_plugins, prepare_open, sanitize_id
+    from openavc.core.project_library import bring_library_plugins, prepare_open
+    from openavc.utils.paths import sanitize_id
 
     engine = _get_engine()
     project_id = sanitize_id(data.project_id or data.project_name)
@@ -942,7 +943,8 @@ async def _follow_bundled_drivers(opened: Any) -> None:
 async def create_blank(request: Request) -> dict[str, Any]:
     """Reset to an empty project."""
     from openavc.core import project_replace
-    from openavc.core.project_library import create_blank_project, sanitize_id
+    from openavc.core.project_library import create_blank_project
+    from openavc.utils.paths import sanitize_id
 
     engine = _get_engine()
     body = await request.json()

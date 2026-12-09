@@ -58,6 +58,7 @@ import httpx
 
 from openavc.core import plugin_catalogs
 from openavc.core.plugin_catalogs import PluginCatalog
+from openavc.core.checked_names import checked_plugin_id
 from openavc.core.plugin_declarations import UNREAD, Declared, info_value, plugin_id_problem
 from openavc.core import plugin_outcome
 from openavc.core.plugin_import import (
@@ -230,12 +231,14 @@ async def _plugin_catalog_check(plugin_id: str, catalog: PluginCatalog) -> Catal
     )
 
 
-def _validate_plugin_id(plugin_id: str) -> None:
-    """Refuse an id that is not a plugin id (plugin_declarations' rule) before
-    it becomes a folder under ``plugin_repo/``."""
-    problem = plugin_id_problem(plugin_id)
-    if problem is not None:
-        raise ValueError(problem)
+def _validate_plugin_id(plugin_id: str) -> str:
+    """The plugin id, refused (``ValueError``, plugin_declarations' sentence)
+    when it is not one, before it becomes a folder under ``plugin_repo/``;
+    a door builds its paths from what this answers (core/checked_names)."""
+    checked = checked_plugin_id(plugin_id)
+    if checked is None:
+        raise ValueError(plugin_id_problem(plugin_id))
+    return checked
 
 
 # ──── Install ────
@@ -274,7 +277,7 @@ async def install_plugin(plugin_id: str, file_url: str) -> dict[str, Any]:
     A plugin that is part of the system is not installed from a catalog
     (``PartOfSystemError``, core/system_plugins.py).
     """
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     refuse_catalog_install(plugin_id)
     async with _get_plugin_lock(plugin_id):
         result = await _do_install(plugin_id, file_url)
@@ -342,7 +345,7 @@ async def install_files(plugin_id: str, put_files: PutFiles) -> dict[str, Any]:
     A plugin installed here already is kept, files and all, and answered
     ``KEPT`` with the version installed (``version``) and the version that
     arrived (``arrived_version``), each empty when its source does not say."""
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
         if plugin_dir.exists():
@@ -440,7 +443,7 @@ async def retry_dependencies(plugin_id: str) -> dict[str, Any]:
     """Run an installed plugin's dependency stage again, and nothing else:
     answered as an install is. A plugin whose code did not load is loaded
     again, since a package it lacked may be there now."""
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
         if not plugin_dir.is_dir():
@@ -743,7 +746,7 @@ def uninstall_refusal(plugin_id: str, project_plugins: dict | None = None) -> st
     never stopped for a removal that does not happen, and that
     ``uninstall_plugin`` holds to under its lock. An id that could not be a
     plugin's raises ``ValueError``, as every installer entry point does."""
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     if not (PLUGIN_REPO_DIR / plugin_id).exists():
         return f"Plugin '{plugin_id}' is not installed"
     if is_part_of_system(plugin_id):
@@ -796,7 +799,7 @@ async def uninstall_plugin(
             re-downloading. Users opt in via the IDE uninstall dialog or
             the REST endpoint's `?remove_data=true` query parameter.
     """
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     async with _get_plugin_lock(plugin_id):
         plugin_dir = PLUGIN_REPO_DIR / plugin_id
         refusal = uninstall_refusal(plugin_id, project_plugins)
@@ -832,7 +835,7 @@ def get_plugin_data_info(plugin_id: str) -> dict[str, Any]:
     the user uninstalls a plugin. Returns size 0 with exists=False when
     the plugin has never written to its data dir.
     """
-    _validate_plugin_id(plugin_id)
+    plugin_id = _validate_plugin_id(plugin_id)
     data_dir = PLUGIN_DATA_DIR / plugin_id
 
     if not data_dir.exists():

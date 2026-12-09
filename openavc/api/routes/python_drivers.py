@@ -49,7 +49,8 @@ from openavc.api.models import PythonDriverCreateRequest
 from openavc.drivers.driver_change import announce, changed, file_revision, holding, revision
 from openavc.drivers.driver_id import id_refusal
 from openavc.drivers.driver_in_use import project_devices_on
-from openavc.drivers.driver_file_name import is_driver_file_stem, keeps_installed_id
+from openavc.core.checked_names import checked_driver_file_stem
+from openavc.drivers.driver_file_name import keeps_installed_id
 from openavc.drivers.driver_loader import (
     declared_driver_info,
     driver_companions,
@@ -80,17 +81,21 @@ def remove_python_companions(main_path: Path) -> list[str]:
     return removed
 
 
-def _check_driver_id(driver_id: str) -> None:
-    """Refuse a driver ID that could not be a file name in driver_repo/."""
-    if not is_driver_file_stem(driver_id):
+def _check_driver_id(driver_id: str) -> str:
+    """The driver ID, refused 400 when it could not be a file name in
+    driver_repo/; a door builds its path from what this answers
+    (core/checked_names)."""
+    checked = checked_driver_file_stem(driver_id)
+    if checked is None:
         raise HTTPException(status_code=400, detail="Invalid driver ID: only alphanumeric, underscore, and hyphen allowed")
+    return checked
 
 
 def _safe_driver_path(driver_id: str) -> Path:
     """Resolve a driver ID to a safe file path in driver_repo/."""
     from openavc.system_config import DRIVER_REPO_DIR
 
-    _check_driver_id(driver_id)
+    driver_id = _check_driver_id(driver_id)
     filepath = python_driver_file(DRIVER_REPO_DIR, driver_id)
 
     # Ensure path stays within driver_repo/
@@ -392,7 +397,7 @@ async def _delete_python_driver(driver_id: str) -> dict:
     from openavc.system_config import DRIVER_REPO_DIR
 
     require_mutable_driver(driver_id)
-    _check_driver_id(driver_id)  # several copies are no bar to deleting them all
+    driver_id = _check_driver_id(driver_id)  # several copies are no bar to deleting them all
     files = driver_files_for(DRIVER_REPO_DIR, driver_id, ".py")
 
     if not files:

@@ -1,0 +1,14 @@
+# A row matches a call through its import (from openavc.x import f), never a
+# call inside the module that defines it. tests/test_path_guards.py holds the
+# code to both, and each row to a function that still exists.
+extensions:
+  - addsTo:
+      pack: codeql/python-all
+      extensible: barrierModel
+    data:
+      # A project id with everything but a-z, 0-9, _ and - replaced.
+      - ["openavc", "Member[utils].Member[paths].Member[sanitize_id].ReturnValue", "path-injection"]
+      # A driver file name before its extension, or None.
+      - ["openavc", "Member[core].Member[checked_names].Member[checked_driver_file_stem].ReturnValue", "path-injection"]
+      # A plugin id (one folder under plugin_repo/), or None.
+      - ["openavc", "Member[core].Member[checked_names].Member[checked_plugin_id].ReturnValue", "path-injection"]

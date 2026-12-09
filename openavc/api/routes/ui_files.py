@@ -73,7 +73,8 @@ def _ui_dir_for(project_id: str) -> Path:
     """
     if project_id in ("", "default"):
         return _ui_dir()
-    from openavc.core.project_library import _lib_dir, sanitize_id
+    from openavc.core.project_library import _lib_dir
+    from openavc.utils.paths import sanitize_id
     return _lib_dir() / sanitize_id(project_id) / UI_DIR_NAME
 
 

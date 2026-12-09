@@ -145,7 +145,7 @@ def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
     ``ValueError`` when it is no catalog's, the plugin is not installed, or
     the id could not be a plugin's.
     """
-    installer._validate_plugin_id(plugin_id)
+    plugin_id = installer._validate_plugin_id(plugin_id)
     plugin_dir = installer.PLUGIN_REPO_DIR / plugin_id
     if not plugin_dir.exists():
         raise ValueError(f"Plugin '{plugin_id}' is not installed")
@@ -188,7 +188,7 @@ async def update_plugin(
     "the Programmer's Log has the details" where a plugin's own text would
     be (what its code raised as it loaded or started).
     """
-    installer._validate_plugin_id(plugin_id)
+    plugin_id = installer._validate_plugin_id(plugin_id)
     async with installer._get_plugin_lock(plugin_id):
         plugin_dir = installer.PLUGIN_REPO_DIR / plugin_id
         catalog_of_update(plugin_id, file_url)

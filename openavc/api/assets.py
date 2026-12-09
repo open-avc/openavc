@@ -101,7 +101,8 @@ def _assets_dir_for(project_id: str) -> Path:
     """
     if project_id in ("", "default"):
         return _assets_dir()
-    from openavc.core.project_library import _lib_dir, sanitize_id
+    from openavc.core.project_library import _lib_dir
+    from openavc.utils.paths import sanitize_id
     return _lib_dir() / sanitize_id(project_id) / "assets"
 
 

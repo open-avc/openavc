@@ -287,7 +287,7 @@ async def test_delete_audio(client):
 def _seed_library_project(monkeypatch, tmp_path, project_id, files):
     """Create a saved library project with the given assets under a temp lib dir."""
     from openavc import config
-    from openavc.core.project_library import sanitize_id
+    from openavc.utils.paths import sanitize_id
 
     lib_root = tmp_path / "saved_projects"
     monkeypatch.setattr(config, "SAVED_PROJECTS_DIR", lib_root)

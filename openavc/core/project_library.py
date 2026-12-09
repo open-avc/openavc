@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import shutil
 import zipfile
 from dataclasses import dataclass, field
@@ -53,7 +52,7 @@ from openavc.utils.backup_zip import write_zip
 from openavc.utils.fileio import atomic_write_text as _atomic_write_text
 from openavc.utils.fileio import private_dir
 from openavc.utils.logger import get_logger
-from openavc.utils.paths import files_below, plain_file_in
+from openavc.utils.paths import files_below, plain_file_in, sanitize_id
 from openavc.drivers.registry import is_driver_registered
 
 log = get_logger(__name__)
@@ -64,14 +63,6 @@ _MAX_IMPORT_SIZE = 10 * 1024 * 1024  # 10 MB compressed
 # text + already-compressed images; these only stop pathological archives).
 _MAX_DECOMPRESSED_SIZE = 250 * 1024 * 1024  # 250 MB total uncompressed
 _MAX_ZIP_MEMBERS = 10_000
-
-# Names Windows reserves as legacy device files; a directory named any of these
-# (case-insensitively, with or without an extension) can't be created normally.
-_WINDOWS_RESERVED = {
-    "con", "prn", "aux", "nul",
-    *(f"com{i}" for i in range(1, 10)),
-    *(f"lpt{i}" for i in range(1, 10)),
-}
 
 
 class ProjectExistsError(ValueError):
@@ -91,23 +82,6 @@ class ProjectExistsError(ValueError):
 
 
 # --- Helpers ---
-
-
-def sanitize_id(raw: str) -> str:
-    """Sanitize a string to a valid, lowercase, filesystem-safe project ID.
-
-    Lowercased so ids that differ only in case (``Lobby`` vs ``lobby``) map to
-    one project on case-insensitive filesystems instead of spuriously
-    colliding. Windows reserved device names (``con``, ``nul``, ``com1`` ...)
-    get a suffix so the project directory can actually be created.
-    """
-    s = re.sub(r"[^a-zA-Z0-9_-]", "_", raw.strip())
-    s = re.sub(r"_+", "_", s).strip("_").lower()
-    if not s:
-        return "untitled"
-    if s in _WINDOWS_RESERVED:
-        s = f"{s}_project"
-    return s
 
 
 def _check_zip_safety(zf: zipfile.ZipFile) -> None:

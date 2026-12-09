@@ -123,7 +123,7 @@ def migrate_0_3_to_0_4(data: dict, notes: MigrationNotes | None = None) -> dict:
     # e.g. "Row.1" migrate to the id "row.1", which fails validation and makes
     # the whole project unloadable. Imported lazily to keep this module light
     # and avoid an import cycle with project_library.
-    from openavc.core.project_library import sanitize_id
+    from openavc.utils.paths import sanitize_id
 
     groups_map = _groups_named_by_devices_0_4(data.get("devices", []))
 
