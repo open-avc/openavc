@@ -5,7 +5,8 @@ import or the open says of it.
 A bundle (an export's ``.zip``, a starter's ``bundle.zip``) holds each plugin
 as a folder under ``plugins/``, named for the plugin's id. Each goes through
 the stages an install from a plugin catalog does: the plugin id rule, the
-plugin's lock, its minimum OpenAVC version, its dependencies and its load. A
+plugin's lock, the systems it runs on, its minimum OpenAVC version, its
+dependencies and its load. A
 version installed here already is kept, and the import says so when the
 bundle's copy is another version. A plugin left out leaves the rest of the
 bundle, and the project, as they are.
@@ -70,6 +71,9 @@ async def _bring_one(zf: zipfile.ZipFile, plugin_id: str, brought: Brought, agai
             f"Update OpenAVC, then {again}."
         )
         brought.warnings.append(_not_installed(plugin_id, why))
+        return
+    except plugin_installer.NotForThisSystem as e:
+        brought.warnings.append(_not_installed(plugin_id, f"it {e.why}."))
         return
     except ValueError as e:
         brought.warnings.append(_not_installed(plugin_id, str(e)))

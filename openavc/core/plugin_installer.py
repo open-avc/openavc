@@ -11,7 +11,8 @@ catalog, and the plugin's folder records it, so its updates come from there.
 
 A plugin that arrives with a project's bundle (core/bundled_plugins.py) goes
 through the same stages (``install_files``): the plugin id rule, the
-plugin's lock, its minimum OpenAVC version, its dependencies and its load.
+plugin's lock, the systems it runs on, its minimum OpenAVC version, its
+dependencies and its load.
 Only where its files come from differs, and a version installed here already
 is kept rather than refused.
 
@@ -20,7 +21,8 @@ anything is installed for the plugin, this module reads what the plugin
 declares, once, without importing it: `plugin_source.read_folder`, which
 reads the file the loader will import (`plugin_source.candidate_files`). Only
 that class's
-PLUGIN_INFO counts. Its `min_openavc_version` can refuse the install; its
+PLUGIN_INFO counts. Its `platforms` (core/plugin_platforms.py) and its
+`min_openavc_version` can refuse the install; its
 `dependencies` and `native_dependencies` go to the module that knows how to
 install that kind of thing: `plugin_wheels` for Python requirements,
 `plugin_native_deps` for system libraries. Both sit on `plugin_artifacts`,
@@ -74,6 +76,7 @@ from openavc.core.plugin_artifacts import (
     _download_capped,
 )
 from openavc.core.plugin_native_deps import install_native_deps
+from openavc.core.plugin_platforms import not_for_this_system
 from openavc.core.plugin_source import read_folder
 from openavc.core.plugin_wheels import install_requirements
 from openavc.core.system_plugins import (
@@ -308,8 +311,9 @@ PutFiles = Callable[[Path], Awaitable[None]]
 
 async def _install_into(plugin_id: str, plugin_dir: Path, put_files: PutFiles) -> dict[str, Any]:
     """The install's stages once ``plugin_dir`` is free: the files put in
-    place, what the plugin declares (its minimum OpenAVC version, then its
-    dependencies), and its code loaded, answered as ``_registered`` answers.
+    place, what the plugin declares (the systems it runs on and its minimum
+    OpenAVC version, then its dependencies), and its code loaded, answered as
+    ``_registered`` answers.
     A failure on the way removes the folder and its drivers, and is raised."""
     try:
         await put_files(plugin_dir)
@@ -330,7 +334,8 @@ KEPT = "kept"
 async def install_files(plugin_id: str, put_files: PutFiles) -> dict[str, Any]:
     """Install a plugin whose files arrive with a project's bundle, through
     the stages an install from a catalog goes through: the plugin id rule
-    (``ValueError``), the plugin's lock, its minimum OpenAVC version
+    (``ValueError``), the plugin's lock, the systems it runs on
+    (``NotForThisSystem``), its minimum OpenAVC version
     (``NeedsNewerOpenAVC``), its dependencies and its load, answered as an
     install is.
 
@@ -581,11 +586,13 @@ _ENTRY_WORDS = {str: "text", dict: "a dict"}
 
 async def _install_declared(plugin_id: str, plugin_dir: Path) -> None:
     """What the plugin declares, read once from the file the loader will
-    import, before anything is installed for it: a plugin that needs a newer
-    OpenAVC is refused first (otherwise its dependencies would install and
-    the mismatch would only surface at enable), then its pip and native
-    dependencies (e.g. hidapi.dll for Stream Deck) are installed."""
+    import, before anything is installed for it: a plugin for another system
+    or one that needs a newer OpenAVC is refused first (otherwise its
+    dependencies would install and the mismatch would only surface at
+    enable), then its pip and native dependencies (e.g. hidapi.dll for
+    Stream Deck) are installed."""
     declared = _read_declarations(plugin_dir)
+    _check_platforms(plugin_id, declared)
     _check_min_openavc_version(plugin_id, declared)
     await _install_dependencies(plugin_id, plugin_dir, declared)
 
@@ -619,6 +626,26 @@ async def _install_native_deps(plugin_id: str, declared: Declared | None) -> lis
     if not native_deps:
         return []
     return await install_native_deps(plugin_id, native_deps)
+
+
+class NotForThisSystem(ValueError):
+    """The plugin's ``platforms`` leave out this system: ``why`` says which
+    systems it runs on and which this one is ("runs on Windows and Linux;
+    this system is macOS"), so a door that brings plugins in another way (a
+    project's bundle) can say it in its own sentence."""
+
+    def __init__(self, plugin_id: str, said: str):
+        self.why = said[0].lower() + said[1:]
+        super().__init__(f"Plugin '{plugin_id}' {self.why}.")
+
+
+def _check_platforms(plugin_id: str, declared: Declared | None) -> None:
+    """Raise ``NotForThisSystem`` when the plugin does not run on this system
+    (core/plugin_platforms.py). Platforms the source computes when it runs
+    are judged by its start."""
+    said = not_for_this_system(_declared(plugin_id, declared, "platforms"))
+    if said:
+        raise NotForThisSystem(plugin_id, said)
 
 
 class NeedsNewerOpenAVC(ValueError):

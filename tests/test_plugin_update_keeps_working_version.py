@@ -24,9 +24,9 @@ import pytest
 
 from openavc.api import plugins as plugin_routes
 from openavc.api import rest
-from openavc.core import plugin_installer, plugin_update
+from openavc.core import plugin_installer, plugin_loader, plugin_update
 from openavc.core.plugin_catalogs import COMMUNITY
-from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, get_platform_id
+from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 from openavc.core.project_loader import PluginConfig, ProjectConfig, ProjectMeta
 from openavc.main import app
 
@@ -299,19 +299,23 @@ async def test_a_stopped_plugins_refused_new_version_is_not_kept(engine, client,
     assert engine.project.plugins[PLUGIN_ID].enabled is False
 
 
-async def test_a_stopped_plugins_new_version_for_another_platform_is_still_installed(
-    engine, client, catalog, repo,
-):
-    """Whether a plugin runs on this computer is not judged by an update of
-    one that is not running."""
-    other = "linux_x64" if get_platform_id() == "win_x64" else "win_x64"
-    await _installed(engine, catalog, enabled=False)
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_a_new_version_for_another_system_is_not_kept(engine, client, catalog, repo, monkeypatch, enabled):
+    """The installer refuses it before its dependencies or its code, whether
+    or not the plugin was running."""
+    monkeypatch.setattr(plugin_loader, "get_platform_id", lambda: "mac_arm64")
+    await _installed(engine, catalog, enabled=enabled)
 
-    answer = await _update(client, catalog, _source("2.0.0", platforms=f'["{other}"]'))
+    answer = await _update(client, catalog, _source("2.0.0", platforms='["win_x64", "linux_x64"]'))
 
-    assert answer["status"] == "installed"
-    assert answer["restarted"] is False
-    assert _version() == "2.0.0"
+    assert answer["status"] == "update_failed"
+    assert answer["restarted"] is enabled
+    previous = "The previous version is running again." if enabled else "The previous version is still installed."
+    assert answer["error"] == (
+        f"Plugin '{PLUGIN_ID}' runs on Windows and Linux (x64); this system is macOS. {previous}"
+    )
+    assert _version() == "1.0.0"
+    assert engine.plugin_loader.is_running(PLUGIN_ID) is enabled
 
 
 async def test_a_stopped_plugin_is_not_started_by_its_update(engine, client, catalog, repo):

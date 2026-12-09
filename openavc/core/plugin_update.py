@@ -15,9 +15,10 @@ this order:
    folder and the new version is installed and loaded where it was.
 4. The judgement: a plugin that was running is started in its new version; one
    that was not has the new version's declarations judged as a start judges
-   them (core/plugin_manifest.py ``start_refusal``), whether it runs on this
-   computer aside. Only a new version that passed is kept, and the working
-   copy dropped.
+   them (core/plugin_manifest.py ``start_refusal``). Whether it runs on this
+   system was judged by the install, from the systems its source declares;
+   one that works them out as it runs is judged by its start. Only a new
+   version that passed is kept, and the working copy dropped.
 
 A new version that cannot be installed, does not load or fails that judgement
 is not kept: the previous version is put back, loaded again and, when it was
@@ -312,8 +313,10 @@ class _Update:
 
 def _start_refusal(plugin_id: str) -> str | None:
     """What a start would refuse ``plugin_id``'s registered class for, or
-    None: the loader's judgement (core/plugin_manifest.py ``start_refusal``),
-    with whether the plugin runs on this computer left out."""
+    None: the loader's judgement (core/plugin_manifest.py ``start_refusal``).
+    A class whose platforms leave this system out is not refused here: the
+    install refused the ones its source declares, and a start lists the rest
+    as not compatible."""
     plugin_class = _PLUGIN_CLASS_REGISTRY.get(plugin_id)
     platform_id = get_platform_id()
     if plugin_class is None or not platform_supported(getattr(plugin_class, "PLUGIN_INFO", {}), platform_id):

@@ -23,7 +23,14 @@ import pytest
 
 from openavc.api.models import LibraryOpenRequest
 from openavc.api.routes import project as project_routes
-from openavc.core import plugin_installer, plugin_native_deps, plugin_outcome, plugin_wheels, project_library
+from openavc.core import (
+    plugin_installer,
+    plugin_loader,
+    plugin_native_deps,
+    plugin_outcome,
+    plugin_wheels,
+    project_library,
+)
 from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY
 from openavc.core.project_library import create_blank_project
 from openavc.main import app
@@ -34,7 +41,14 @@ SDK_MODULE = "acme_widget_sdk"
 NEEDS_NEWER = '"min_openavc_version": "999.0.0",'
 
 
-def _source(version: str = "1.0.0", *, dependencies: str = "[]", extra: str = "", before: str = "") -> str:
+def _source(
+    version: str = "1.0.0",
+    *,
+    dependencies: str = "[]",
+    extra: str = "",
+    before: str = "",
+    platforms: str = '["all"]',
+) -> str:
     return (
         f"{before}\n"
         "class AcmeWidget:\n"
@@ -42,7 +56,7 @@ def _source(version: str = "1.0.0", *, dependencies: str = "[]", extra: str = ""
         f'        "id": "{PLUGIN_ID}", "name": "Acme Widget", "version": "{version}",\n'
         '        "author": "Acme", "description": "An invented plugin.",\n'
         '        "category": "utility", "license": "MIT",\n'
-        '        "platforms": ["all"], "capabilities": [],\n'
+        f'        "platforms": {platforms}, "capabilities": [],\n'
         f'        "dependencies": {dependencies},\n'
         f"        {extra}\n"
         "    }\n"
@@ -189,6 +203,25 @@ async def test_a_bundled_plugin_that_needs_a_newer_openavc_is_not_installed(clie
             f"it requires OpenAVC v999.0.0 or later, and this system runs v{__version__}. "
             "Update OpenAVC, then import the project again.",
         ),
+    ]
+
+
+# ──── The systems it runs on ────
+
+
+async def test_a_bundled_plugin_for_another_system_is_not_installed(client, repo, monkeypatch):
+    """A line in the import's warnings, and the project imports: the
+    plugin's files are not kept and its code never loads."""
+    monkeypatch.setattr(plugin_loader, "get_platform_id", lambda: "mac_arm64")
+    source = _source(platforms='["win_x64", "linux_x64", "linux_arm64"]')
+
+    answer = await _import(client, _export((PLUGIN_ID, source), uses=(PLUGIN_ID,)))
+
+    assert answer["installed_plugins"] == []
+    assert not (repo / PLUGIN_ID).exists()
+    assert PLUGIN_ID not in _PLUGIN_CLASS_REGISTRY
+    assert answer["warnings"] == [
+        _not_installed(PLUGIN_ID, "it runs on Windows and Linux; this system is macOS."),
     ]
 
 
