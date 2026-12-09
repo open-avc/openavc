@@ -37,6 +37,16 @@ data, so this zip is the only copy of the projects as the newer version
 left them. Trimming the old backups after it is best-effort, so a trim
 that fails never stops a run whose backup was made.
 
+**Two kinds, each named and kept apart** (``UPDATE``, ``ROLLBACK``). The
+backup before an update is the one the automatic rollback restores: the
+pending marker names it, and one an older version wrote is found by this
+name (``update_backups_from``). The backup before a person's rollback is
+restored by nothing. Each is named for what it was taken before and the
+version the system was running, and each kind keeps its own newest
+``KEEP``, so rolling back never trims away the backups taken before the
+updates, and the automatic rollback never takes a rollback's backup for an
+update's.
+
 **Owner-only.** The data folder's ``backups/`` holds what the platform backs
 up on its own: each pre-update zip (the projects tree, so a paired system's
 cloud key in ``cloud.json``) and the Project Library's zip taken before its
@@ -82,6 +92,14 @@ log = logging.getLogger(__name__)
 #: Older backups have none, and are restored as they always were.
 LINKS_MEMBER = "links.json"
 
+#: What a backup was taken before, which starts its name (the module
+#: docstring): ``<kind>-v<the version running>-<when>.zip``. An older version
+#: trims and looks up ``pre-update-`` names only, so a rollback's never starts so.
+UPDATE = "pre-update"
+ROLLBACK = "pre-rollback"
+#: How many of each kind are kept.
+KEEP = 5
+
 #: What a run says when its backup could not be made, before the reason.
 NOT_BACKED_UP = "the projects and settings could not be backed up first."
 #: The reason when this module has no words for the failure.
@@ -114,22 +132,24 @@ def back_up_first(
     data_dir: Path,
     current_version: str,
     project_path: Path | None = None,
+    before: str = UPDATE,
 ) -> Path:
     """The backup an update or a rollback takes before it changes
-    anything (``create_backup``), then the old ones trimmed to the newest
-    five. Returns the backup made; raises ``BackupFailed`` when it could not
-    be made. A trim that fails is logged, and the run goes on."""
+    anything (``create_backup``), named for ``before`` (``UPDATE`` or
+    ``ROLLBACK``), then the old ones of that kind trimmed to the newest
+    ``KEEP``. Returns the backup made; raises ``BackupFailed`` when it could
+    not be made. A trim that fails is logged, and the run goes on."""
     from openavc.api.error_messages import worded_write_failure
 
     try:
-        made = create_backup(data_dir, current_version, project_path=project_path)
+        made = create_backup(data_dir, current_version, project_path=project_path, before=before)
     except Exception as exc:
         log.exception("The backup before the update or rollback could not be made")
         raise BackupFailed(f"{NOT_BACKED_UP} {worded_write_failure(exc) or SEE_THE_LOG}") from exc
     try:
-        cleanup_old_backups(data_dir)
+        cleanup_old_backups(data_dir, before=before)
     except Exception:
-        log.exception("The old pre-update backups could not be trimmed")
+        log.exception("The old %s backups could not be trimmed", before)
     return made
 
 
@@ -137,13 +157,14 @@ def create_backup(
     data_dir: Path,
     current_version: str,
     project_path: Path | None = None,
+    before: str = UPDATE,
 ) -> Path:
-    """Create a pre-update backup of user data.
+    """Create a backup of user data before an update or a rollback.
 
     Archives what the module docstring says: projects/, a project kept
     elsewhere, driver_repo/, plugin_repo/, system.json, panel_devices.json
     and device_logins.json (never its key). Stores in:
-    {data_dir}/backups/pre-update-v{version}-{timestamp}.zip
+    {data_dir}/backups/{before}-v{version}-{timestamp}.zip
 
     When ``project_path`` points outside ``data_dir`` (set via
     ``OPENAVC_PROJECT`` to keep project files on a different volume,
@@ -163,8 +184,8 @@ def create_backup(
     backup_dir = private_dir(data_dir / "backups")
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup_name = f"pre-update-v{current_version}-{timestamp}.zip"
-    log.info("Creating pre-update backup: %s", backup_dir / backup_name)
+    backup_name = f"{before}-v{current_version}-{timestamp}.zip"
+    log.info("Creating %s backup: %s", before, backup_dir / backup_name)
 
     # In place whole or not at all, owner-only (utils/backup_zip), so a
     # truncated archive is never listed or restored.
@@ -1012,7 +1033,7 @@ def make_backups_private(data_dir: Path) -> None:
 
 
 def list_backups(data_dir: Path) -> list[dict]:
-    """List available backups, newest first."""
+    """List the backups taken before an update, newest first."""
     backup_dir = data_dir / "backups"
     if not backup_dir.exists():
         return []
@@ -1022,7 +1043,7 @@ def list_backups(data_dir: Path) -> list[dict]:
     # newer "v0.13.0" ('9' > '1'), which is not chronological across a version bump.
     backups = []
     for path in sorted(
-        backup_dir.glob("pre-update-*.zip"),
+        backup_dir.glob(f"{UPDATE}-*.zip"),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     ):
@@ -1036,8 +1057,19 @@ def list_backups(data_dir: Path) -> list[dict]:
     return backups
 
 
-def cleanup_old_backups(data_dir: Path, keep: int = 5) -> int:
-    """Remove the oldest pre-update backups past the newest ``keep``, by when
-    each was written (``utils/backup_zip.keep_newest``). Returns how many
-    were removed."""
-    return keep_newest(data_dir / "backups", "pre-update-*.zip", keep)
+def cleanup_old_backups(data_dir: Path, keep: int = KEEP, before: str = UPDATE) -> int:
+    """Remove the oldest backups taken before ``before`` (an update unless
+    it says otherwise) past the newest ``keep``, by when each was written
+    (``utils/backup_zip.keep_newest``); the other kind is never touched.
+    Returns how many were removed."""
+    return keep_newest(data_dir / "backups", f"{before}-*.zip", keep)
+
+
+def update_backups_from(data_dir: Path, version: str) -> list[Path]:
+    """The backups taken before an update from ``version``, oldest first by
+    when each was written: what the automatic rollback looks through for a
+    pending marker an older version wrote, which names no backup."""
+    return sorted(
+        (data_dir / "backups").glob(f"{UPDATE}-v{version}-*.zip"),
+        key=lambda p: p.stat().st_mtime,
+    )

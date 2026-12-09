@@ -95,7 +95,7 @@ On a Raspberry Pi flashed from the OpenAVC image, an update also brings the file
 
 If one of these files was changed on your system, the update leaves your version in place and saves OpenAVC's beside it, with `.new` added to the name (`/etc/motd.new`, for example). The Updates view lists each file kept this way. Compare the two and copy across what you need, then delete the `.new` file to clear the notice. A later update that brings a different version saves it beside yours again. A file you delete stays deleted. This needs a version later than v0.41.0.
 
-A backup zip is created before every update and every rollback, stored in your data directory under `backups/`. The five most recent backups are kept automatically. On Linux and macOS the folder and each backup in it are readable only by the account the service runs as, so open one with `sudo` there.
+A backup zip is created before every update and every rollback, stored in your data directory under `backups/`. One taken before an update is named `pre-update-v<version>-<date>.zip`, and one taken before a rollback `pre-rollback-v<version>-<date>.zip`, where the version is the one the system was running. The five most recent of each are kept automatically, so rolling back never deletes the backups taken before your updates. This holds on a system running a version later than v0.41.0; earlier versions name both kinds `pre-update-` and keep the five most recent in all. On Linux and macOS the folder and each backup in it are readable only by the account the service runs as, so open one with `sudo` there.
 
 ### What each backup holds
 

@@ -741,17 +741,19 @@ class UpdateManager:
             self._cleanup_failed_apply(target_version, error_msg)
             return {"success": False, "error": error_msg}
 
-    async def _back_up(self) -> Path:
+    async def _back_up(self, rollback: bool = False) -> Path:
         """Step 1 of every update and rollback: the backup it takes before
         it changes anything (``backup.back_up_first``, which raises
-        ``BackupFailed`` when it could not be made, so the run stops). In a
-        thread: it zips the whole data folder, and the room is still live."""
+        ``BackupFailed`` when it could not be made, so the run stops), named
+        for which it is. In a thread: it zips the whole data folder, and the
+        room is still live."""
         self._step("backing_up")
-        from openavc.updater.backup import back_up_first
+        from openavc.updater.backup import ROLLBACK, UPDATE, back_up_first
         made = await asyncio.to_thread(
-            back_up_first, self._data_dir, __version__, project_path=self._project_path,
+            back_up_first, self._data_dir, __version__,
+            project_path=self._project_path, before=ROLLBACK if rollback else UPDATE,
         )
-        log.info("Pre-update backup created: %s", made)
+        log.info("Backup created before the %s: %s", "rollback" if rollback else "update", made)
         return made
 
     async def _apply_artifact(self, artifact_path: Path, to_version: str, source: str) -> None:
@@ -1088,7 +1090,7 @@ class UpdateManager:
         from openavc.updater.rollback import perform_rollback
 
         try:
-            await self._back_up()
+            await self._back_up(rollback=True)
         except BackupFailed as e:
             return self._rollback_failed(f"Rollback failed: {e}")
 

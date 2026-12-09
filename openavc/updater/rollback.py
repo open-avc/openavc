@@ -775,14 +775,12 @@ def _find_pre_update_backup(data_dir: Path, marker: dict) -> Path | None:
             return path
         log.warning("Pre-update backup recorded in marker is missing: %s", recorded)
     # Marker written by an older version (no backup field): fall back to the
-    # newest backup taken for the version we're rolling back to.
+    # newest backup taken before an update from the version we're rolling back to.
     from_version = marker.get("from_version")
     if not from_version:
         return None
-    candidates = sorted(
-        (data_dir / "backups").glob(f"pre-update-v{from_version}-*.zip"),
-        key=lambda p: p.stat().st_mtime,
-    )
+    from openavc.updater.backup import update_backups_from
+    candidates = update_backups_from(data_dir, from_version)
     return candidates[-1] if candidates else None
 
 
