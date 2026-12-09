@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   sdk:
-    uses: open-avc/openavc-sdk/.github/workflows/compatibility.yml@bfd0275185ef7a74f2d83f0123e1a6c1f5a3db85
+    uses: open-avc/openavc-sdk/.github/workflows/compatibility.yml@b72c6b54370963bf09e45621ad334dcfb3e79e54
     with:
       core-ref: ${{ github.sha }}
       sdk-ref: ${{ inputs.sdk-ref || 'main' }}
