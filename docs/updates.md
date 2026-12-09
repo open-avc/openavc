@@ -37,7 +37,7 @@ Signature checking is active on systems running v0.32.1 or later, the first rele
 
 On Windows, the downloaded installer's digital signature is checked before it runs. Windows must confirm the signature and that the file is unchanged since it was signed, and the signer must be OpenAVC LLC. An unsigned installer, one signed by anyone else, or one with a single byte changed is refused and nothing runs. The Updates view says why, and where to download the installer to run it yourself. This check is active on systems running v0.39.0 or later. A rollback checks the installer it runs the same way (see Manual Rollback).
 
-Do not close the browser or power off the system during this process. After the restart, the Programmer IDE reconnects automatically and shows a confirmation toast.
+Do not close the browser or power off the system during this process. After the restart, the Programmer IDE reconnects automatically and shows a confirmation toast. On Windows and macOS, a power cut while the new version is starting, before that toast, rolls the update back (see [Automatic Rollback](#automatic-rollback)).
 
 Panels reconnect by themselves after the restart. A panel that stayed open through the update loads its page again when it reconnects, so it runs the new version's panel. A panel that was opened on v0.41.0 or earlier does not do this: open it again after its first update.
 
@@ -99,7 +99,7 @@ A backup zip is created before every update and every rollback, stored in your d
 
 ### What each backup holds
 
-A project is copied three ways: the backup taken before an update or rollback, a project backup in the **Backups** list of the Program view, and **Export**. When an update fails to start and is rolled back automatically, the rollback restores what the table marks "put back". A rollback you start from the Updates view restores nothing.
+A project is copied three ways: the backup taken before an update or rollback, a project backup in the **Backups** list of the Program view, and **Export**. When an update fails to start and is rolled back automatically, the rollback restores what the table marks "put back". The other ways back to an earlier version restore nothing from a backup (see [Rollback](#rollback)).
 
 | | Before an update or rollback | Project backup | Export |
 |---|---|---|---|
@@ -226,25 +226,33 @@ Update the source with your normal git workflow and restart the server.
 
 ## Rollback
 
-If an update causes problems, you can roll back to the previous version.
+If an update causes problems, you can roll back to the previous version. A system goes back to an earlier version in one of three ways, and each puts back something different:
+
+- **Automatic Rollback**, when the new version cannot start: the version the update came from, with the projects as they were before the update, restored from the backup taken then.
+- **Rollback** in the Updates view: the previous version, with the projects as they are. A copy of the running project is kept in the **Backups** list first.
+- **An update to an earlier version sent from OpenAVC Cloud**: that version, with the projects as they are and the same copy kept.
+
+All three write the device logins back into the project files (see [Rolling back to a version older than v0.40.0](#rolling-back-to-a-version-older-than-v0400)), and none of them changes the installed drivers and plugins or the system settings. The copy in the Backups list, and the logins written back for an update from OpenAVC Cloud, need a system running a version later than v0.41.0.
 
 ### Automatic Rollback
 
-If the new version fails to start twice in a row, the server automatically restores the previous version and your backed-up project data. On every install type this needs no one: a failed start shows its reason for about a minute, then the server starts again by itself, and that second failure is what rolls the update back. Projects in the normal `projects/` folder keep the replaced files in `projects.pre-rollback`. Projects stored elsewhere, including on appliance hardware, restore their backed-up files in place. Existing project-folder links (symbolic links, or junctions on Windows) are preserved. No action needed.
+If the new version fails to start, the server's next start rolls the update back. On every install type this needs no one: a failed start shows its reason for about a minute, then the server starts again by itself. Projects in the normal `projects/` folder keep the replaced files in `projects.pre-rollback`. Projects stored elsewhere, including on appliance hardware, restore their backed-up files in place. Existing project-folder links (symbolic links, or junctions on Windows) are preserved. No action needed.
 
 If the projects cannot all be put back, for example because the disk is full, the previous version is not restored, and the start page says why. Once the problem is fixed, for example by freeing up disk space, press **Start again** and the rollback goes ahead. If the backup taken before the update is missing or cannot be read, the previous version is restored with the projects as the new version left them, as a manual rollback does, and the server log says the projects were not put back.
 
 If the system has no earlier version to go back to, nothing is changed: the projects stay as the new version left them, the start page says so, and the next start runs the new version again. On Windows that is when no installer for an earlier version is kept in `update-cache`, or the kept one does not pass its signature check (see Manual Rollback); on Linux, the Raspberry Pi and macOS, when the copy of the previous version kept beside the installation is missing or could not run (see Manual Rollback). To go back, install the earlier version by hand. If, with the projects put back, the earlier version cannot be handed to its installer, the start page says so and the next start tries the rollback again. Both hold for an update to a version later than v0.41.0.
 
-An update counts as good the moment the new version finishes starting up, so restarting or power-cycling the system after an update never undoes it. Only a version that cannot get itself running is rolled back. One part of starting up counts on its own: if the new version starts without its update checks, it could not take the update that fixes it, so that start counts as failed and the update is rolled back the same way. Any other part that fails to start, such as a plugin or a script, is named by the Programmer when it opens and leaves the update in place.
+An update counts as good the moment the new version finishes its first start, which is when the Programmer shows its confirmation toast. From then on, restarting or power-cycling the system never undoes it. One part of starting up counts on its own: if the new version starts without its update checks, it could not take the update that fixes it, so that start counts as failed and the update is rolled back the same way. Any other part that fails to start, such as a plugin or a script, is named by the Programmer when it opens and leaves the update in place.
+
+A first start that is cut short counts as failed too, so the next start rolls the update back. Stopping or restarting the OpenAVC service during that start does this on every install type. Restarting the computer or a power cut does it on Windows and macOS. On Linux, the Raspberry Pi and appliance hardware it does not: the new version starts again as if for the first time. A rolled-back update can be installed again from the Updates view.
 
 When an update is rolled back, its entry in Update History changes to **reverted**. The history always describes the version you are actually on. For an update to a version later than v0.41.0, this holds even when the new version stopped too early in its first start to record anything.
 
 ### Manual Rollback
 
-From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. This restores the previous application code and restarts the server. Your projects, drivers, and configuration stay as they are: a manual rollback does not rewind your project data.
+From the Updates view, scroll to the **Rollback** section and click **Rollback to vX.Y.Z**. The server restarts on the previous version, with your projects, drivers and configuration as they are.
 
-Before it changes anything, the rollback keeps a copy of the running project in the **Backups** list of the Program view, as "Before rolling back to vX.Y.Z". If the earlier version cannot open the project, it starts on the newest backup it can open and the Dashboard says so. The copy stays in the Backups list, to restore once you update again, and the backup zip taken before the rollback holds it too. An update to an earlier version sent from OpenAVC Cloud keeps the same copy. This holds on a system running a version later than v0.41.0.
+Before it changes anything, the rollback keeps a copy of the running project in the **Backups** list of the Program view, as "Before rolling back to vX.Y.Z". If the earlier version cannot open the project, it starts on the newest backup it can open and the Dashboard says so. The copy stays in the Backups list, to restore once you update again, and the backup zip taken before the rollback holds it too. This holds on a system running a version later than v0.41.0.
 
 In releases after OpenAVC 0.41.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
 

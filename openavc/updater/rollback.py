@@ -320,7 +320,10 @@ def record_startup_attempt(data_dir: Path) -> int:
     Where the boot cannot be identified (Windows, macOS: no /proc) every
     startup counts, which is what this did everywhere before. That is safe now
     only because the marker is cleared the moment the engine starts: a restart
-    after a successful start no longer finds a marker to count against.
+    after a successful start no longer finds a marker to count against. A
+    power cut or a restart of the computer during the first start does count
+    there, so the next start rolls the update back; ``docs/updates.md``
+    (Automatic Rollback) says so for each install type.
     """
     marker_path = data_dir / PENDING_UPDATE_MARKER
     data = read_pending_marker(data_dir)
@@ -655,8 +658,8 @@ def refuse_with_nothing_to_go_back_to(data_dir: Path, app_dir: Path) -> None:
 
     Nothing is touched then. The marker is cleared, so the next start is an
     ordinary start of the new version rather than this stop again: on Windows
-    and macOS two power cuts count as two failed starts, and a version that
-    can run is not kept from running. The start stops with the sentence that
+    and macOS one power cut during the first start is enough to reach this
+    stop, and a version that can run is not kept from running. The start stops with the sentence that
     says so (``RollbackStopped``)."""
     marker = read_pending_marker(data_dir) or {}
     sentence = _why_nothing_to_go_back_to(data_dir, app_dir, marker)
