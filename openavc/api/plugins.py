@@ -206,16 +206,17 @@ def _serve_plugin_file(plugin_id: str, subdir: str, file_path: str, request: Req
     open must not go on running the version it loaded before the update.
     """
     from openavc.config import get_config
-    from openavc.core.plugin_declarations import is_plugin_id
+    from openavc.core.checked_names import checked_plugin_id
 
     # The id becomes a directory name below, and the containment check in
     # serve_static_file is against that directory. An id that is not a plain
     # plugin id names nothing this route may serve.
-    if not is_plugin_id(plugin_id):
+    checked = checked_plugin_id(plugin_id)
+    if checked is None:
         raise HTTPException(status_code=404, detail="Plugin not found")
 
     config = get_config()
-    base_dir = Path(config.plugin_repo_path) / plugin_id
+    base_dir = Path(config.plugin_repo_path) / checked
     if subdir:
         base_dir = base_dir / subdir
     return serve_static_file(base_dir, file_path, no_cache=True, request=request)
