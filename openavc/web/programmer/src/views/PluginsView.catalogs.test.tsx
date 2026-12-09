@@ -35,6 +35,7 @@ vi.mock("../api/restClient", () => ({
       status: "loaded", catalog: "acme", catalog_name: "Acme",
     }],
   })),
+  listPluginUpdates: vi.fn(async () => ({ updates: [], error: null })),
   getPluginDataInfo: vi.fn(async () => null),
 }));
 vi.mock("../store/projectStore", () => ({

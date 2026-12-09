@@ -3,14 +3,15 @@
  * installed plugin, and can this OpenAVC install it?
  *
  * One answer for every screen that offers Update: Browse Community, Installed
- * Drivers, the device page, the Plugins list and a plugin's own page. Each of
- * them reads the same two lists (what is installed, what the catalog
- * publishes), so none of them can offer an update another one hides, or an
- * update the server would refuse for needing a newer OpenAVC.
+ * Drivers, the device page, the Plugins list and a plugin's own page. A
+ * driver's is worked out here from the same two lists (what is installed,
+ * what the catalog publishes); a plugin's is the server's update rule
+ * (`GET /api/plugins/updates`), read as it stands. Either way no screen can
+ * offer an update another one hides, or one the server would refuse.
  */
 import { compareSemver, hasUpdate } from "../../api/types";
 import type { CommunityDriver, InstalledDriver } from "../../api/types";
-import type { CatalogPlugin, InstalledPlugin } from "../../api/pluginClient";
+import type { PluginUpdate } from "../../api/pluginClient";
 
 export const DRIVER_CATALOG_BASE_URL =
   "https://raw.githubusercontent.com/open-avc/openavc-drivers/main/";
@@ -53,6 +54,8 @@ export interface CatalogUpdate {
   minPlatformVersion?: string;
   /** The OpenAVC release this version needs, when this system is older. "" = installable. */
   blockedBy: string;
+  /** Why this version does not run on this system (a plugin's); absent when it does. */
+  notForThisSystem?: string;
 }
 
 export function driverUpdate(
@@ -89,50 +92,34 @@ export function driverUpdates(
   return updates;
 }
 
-export function pluginUpdate(
-  installed: InstalledPlugin | undefined,
-  entry: CatalogPlugin | undefined,
-  runningVersion: string,
-): CatalogUpdate | null {
-  if (!installed || !entry) return null;
-  // A plugin is updated from the catalog it was installed from and no other:
-  // the server refuses the rest, so a plugin with the same ID in another
-  // catalog is never offered as its update. One with no catalog of its own
-  // (part of the system, with none recorded) is offered none.
-  if (installed.catalog !== entry.catalog) return null;
-  const installedVersion = installed.version ?? "";
-  if (!hasUpdate(installedVersion, entry.version)) return null;
+/** A plugin's update as the server's update rule answers it. */
+export function pluginUpdate(update: PluginUpdate): CatalogUpdate {
   return {
-    id: entry.id,
-    name: entry.name,
-    installedVersion,
-    version: entry.version,
-    fileUrl: entry.file_url,
-    minPlatformVersion: entry.min_openavc_version || undefined,
-    blockedBy: blockedByPlatform(runningVersion, entry.min_openavc_version),
+    id: update.plugin_id,
+    name: update.name,
+    installedVersion: update.installed_version,
+    version: update.version,
+    fileUrl: update.file_url,
+    minPlatformVersion: update.needs_openavc,
+    blockedBy: update.needs_openavc ?? "",
+    notForThisSystem: update.not_for_this_system,
   };
 }
 
-/** Every installed plugin with a newer version in its own catalog, by plugin
- *  id. `listed` is every catalog's plugins. */
-export function pluginUpdates(
-  installed: InstalledPlugin[],
-  listed: CatalogPlugin[],
-  runningVersion: string,
-): Map<string, CatalogUpdate> {
-  const updates = new Map<string, CatalogUpdate>();
-  for (const p of installed) {
-    const entry = listed.find((e) => e.id === p.id && e.catalog === p.catalog);
-    const update = pluginUpdate(p, entry, runningVersion);
-    if (update) updates.set(p.id, update);
-  }
-  return updates;
+/** Every installed plugin's update, by plugin id. */
+export function pluginUpdates(updates: PluginUpdate[]): Map<string, CatalogUpdate> {
+  return new Map(updates.map((u) => [u.plugin_id, pluginUpdate(u)]));
+}
+
+/** Whether this system can install it. */
+export function installable(update: CatalogUpdate): boolean {
+  return !update.blockedBy && !update.notForThisSystem;
 }
 
 /** How many of these updates this OpenAVC can install. */
 export function installableCount(updates: Map<string, CatalogUpdate>): number {
   let count = 0;
-  for (const u of updates.values()) if (!u.blockedBy) count++;
+  for (const u of updates.values()) if (installable(u)) count++;
   return count;
 }
 

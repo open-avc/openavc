@@ -163,9 +163,10 @@ def test_a_plugin_for_another_platform_is_disabled_and_uninstalled_from_its_page
 
 def _list_it_in_the_catalog(page: Page) -> None:
     """Browse's cards come from the plugin catalogs, which the server
-    fetches from the internet: answer that one request here with a catalog
-    that lists the invented plugin. Everything about the installed plugin
-    (the installed list, the uninstall) is still the real server's."""
+    fetches from the internet: answer those requests here, the catalog that
+    lists the invented plugin and the updates read from it (none). Everything
+    about the installed plugin (the installed list, the uninstall) is still
+    the real server's."""
     listing = {
         "plugins": [{
             "id": PLUGIN_ID, "name": "Acme Widget", "catalog": "community", "catalog_name": "Community",
@@ -178,6 +179,7 @@ def _list_it_in_the_catalog(page: Page) -> None:
         "error": None,
     }
     page.route("**/api/plugins/browse*", lambda route: route.fulfill(json=listing))
+    page.route("**/api/plugins/updates*", lambda route: route.fulfill(json={"updates": [], "error": None}))
 
 
 def test_a_browse_card_holds_uninstall_back_and_asks_before_it_uninstalls(server_factory, page: Page):

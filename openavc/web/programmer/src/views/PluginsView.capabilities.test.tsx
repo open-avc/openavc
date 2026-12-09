@@ -20,6 +20,7 @@ vi.mock("../api/restClient", () => ({
   })),
   getPluginConfig: vi.fn(async () => ({ plugin_id: "acme_widget", config: {} })),
   browsePluginCatalogs: vi.fn(async () => ({ plugins: [], catalogs: [], error: null })),
+  listPluginUpdates: vi.fn(async () => ({ updates: [], error: null })),
   listInstalledPlugins: vi.fn(async () => ({ plugins: [] })),
   getPluginDataInfo: vi.fn(async () => null),
   listCapabilityWords: vi.fn(async () => ({

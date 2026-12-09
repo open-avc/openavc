@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../api/restClient", () => ({
   updatePlugin: vi.fn(),
   listPlugins: vi.fn(async () => []),
+  listPluginUpdates: vi.fn(async () => ({ updates: [], error: null })),
   listInstalledPlugins: vi.fn(async () => ({ plugins: [] })),
   getPluginExtensions: vi.fn(async () => ({})),
 }));
@@ -60,5 +61,31 @@ describe("updating a plugin", () => {
 
     await expect(usePluginStore.getState().updateCatalogPlugin("acme_widget", URL)).resolves.toBeUndefined();
     expect(projectLoad).not.toHaveBeenCalled();
+  });
+});
+
+describe("the updates both screens offer", () => {
+  const offered = {
+    plugin_id: "acme_widget", name: "Acme Widget", catalog: "community", installed_version: "1.0.0",
+    version: "2.0.0", file_url: URL,
+  };
+
+  it("are read again once an update is kept, so a finished one is no longer offered", async () => {
+    usePluginStore.setState({ updates: [offered] });
+    vi.mocked(api.updatePlugin).mockResolvedValueOnce({ status: "installed", restarted: true });
+    vi.mocked(api.listPluginUpdates).mockResolvedValueOnce({ updates: [], error: null });
+
+    await usePluginStore.getState().updateCatalogPlugin("acme_widget", URL);
+
+    expect(usePluginStore.getState().updates).toEqual([]);
+  });
+
+  it("are kept as they were when they could not be read", async () => {
+    usePluginStore.setState({ updates: [offered] });
+    vi.mocked(api.listPluginUpdates).mockRejectedValueOnce(new Error("offline"));
+
+    await usePluginStore.getState().loadUpdates();
+
+    expect(usePluginStore.getState().updates).toEqual([offered]);
   });
 });

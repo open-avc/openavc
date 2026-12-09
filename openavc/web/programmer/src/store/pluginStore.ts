@@ -9,6 +9,7 @@ import { create } from "zustand";
 import type { PluginInfo } from "../api/types";
 import type {
   PluginExtension, CatalogPlugin, CapabilityWords, InstalledPlugin, PluginCatalog, PluginConfigSaved,
+  PluginUpdate,
 } from "../api/restClient";
 import * as api from "../api/restClient";
 import { parseApiError } from "../api/errors";
@@ -63,6 +64,9 @@ interface PluginStore {
   /** The plugin catalogs, each with why it could not be fetched, if so. */
   catalogs: PluginCatalog[];
   installedPlugins: InstalledPlugin[];
+  /** Each installed plugin's newer version in its own catalog, as the
+   *  server's update rule answers it: what both screens offer as Update. */
+  updates: PluginUpdate[];
   catalogsLoading: boolean;
   catalogsError: string | null;
   installingIds: Set<string>;
@@ -70,8 +74,11 @@ interface PluginStore {
   /** `refresh` fetches the catalogs now instead of the server's cached copies. */
   loadCatalogs: (refresh?: boolean) => Promise<void>;
   loadInstalled: () => Promise<void>;
-  /** Read both lists of installed plugins again: the Installed tab's and
-   *  Browse's. Each carries the server's answer on uninstalling a plugin. */
+  /** Read the updates again (from the server's cached catalogs). */
+  loadUpdates: () => Promise<void>;
+  /** Read both lists of installed plugins again, the Installed tab's and
+   *  Browse's, and their updates. Each list carries the server's answer on
+   *  uninstalling a plugin. */
   refreshInstalled: () => Promise<void>;
   installCatalogPlugin: (pluginId: string, fileUrl: string) => Promise<void>;
   /** Uninstall a plugin; both lists are read again whether or not it went.
@@ -251,6 +258,7 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
   catalogPlugins: [],
   catalogs: [],
   installedPlugins: [],
+  updates: [],
   catalogsLoading: false,
   catalogsError: null,
   installingIds: new Set(),
@@ -262,10 +270,13 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
         api.browsePluginCatalogs(refresh),
         api.listInstalledPlugins(),
       ]);
+      // After the catalogs, so the updates read the copies just fetched.
+      const { updates } = await api.listPluginUpdates();
       set({
         catalogPlugins: browse.plugins,
         catalogs: browse.catalogs ?? [],
         installedPlugins: installed.plugins,
+        updates,
         catalogsLoading: false,
         catalogsError: browse.error,
       });
@@ -283,8 +294,17 @@ export const usePluginStore = create<PluginStore>((set, get) => ({
     }
   },
 
+  loadUpdates: async () => {
+    try {
+      const result = await api.listPluginUpdates();
+      set({ updates: result.updates });
+    } catch {
+      // Non-critical: the updates shown stay until the next read.
+    }
+  },
+
   refreshInstalled: async () => {
-    await Promise.all([get().load(), get().loadInstalled()]);
+    await Promise.all([get().load(), get().loadInstalled(), get().loadUpdates()]);
   },
 
   installCatalogPlugin: async (pluginId, fileUrl) => {

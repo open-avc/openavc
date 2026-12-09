@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   plugins: [] as unknown[],
   catalogs: [] as unknown[],
   installed: [] as unknown[],
+  updates: [] as unknown[],
   error: null as string | null,
 }));
 
@@ -20,6 +21,7 @@ vi.mock("../../store/pluginStore", () => {
     get catalogPlugins() { return mocks.plugins; },
     get catalogs() { return mocks.catalogs; },
     get installedPlugins() { return mocks.installed; },
+    get updates() { return mocks.updates; },
     catalogsLoading: false,
     get catalogsError() { return mocks.error; },
     installingIds: new Set<string>(),
@@ -66,6 +68,7 @@ beforeEach(() => {
   mocks.plugins = [];
   mocks.catalogs = [COMMUNITY, ACME];
   mocks.installed = [];
+  mocks.updates = [];
   mocks.error = null;
 });
 
@@ -142,6 +145,11 @@ describe("Browse Plugins, the same ID in two catalogs", () => {
 
   it("updates the installed one from its own catalog and offers nothing on the other", () => {
     mocks.installed = [installed("acme_widget", "acme")];
+    // The server's update rule found the newer version in the plugin's own catalog.
+    mocks.updates = [{
+      plugin_id: "acme_widget", name: "Acme Widget", catalog: "acme", installed_version: "1.0.0",
+      version: "1.1.0", file_url: "https://catalog.acme.test/acme/utility/acme_widget",
+    }];
     render(<BrowsePlugins />);
     const other = cardOf("Community Widget");
     expect(within(other).getByText("A different plugin with this ID is installed")).toBeTruthy();

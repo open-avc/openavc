@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../api/restClient", () => ({
   browsePluginCatalogs: vi.fn(async () => ({ plugins: [LISTED], catalogs: [CATALOG], error: null })),
   listInstalledPlugins: vi.fn(async () => ({ plugins: mocks.installed })),
+  listPluginUpdates: vi.fn(async () => ({ updates: [], error: null })),
   listPlugins: vi.fn(async () => []),
   getPluginExtensions: vi.fn(async () => ({
     views: [], device_panels: [], status_cards: [], context_actions: [], panel_elements: [],

@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../api/restClient", () => ({
   retryPluginDependencies: vi.fn(),
   listPlugins: vi.fn(async () => []),
+  listPluginUpdates: vi.fn(async () => ({ updates: [], error: null })),
   listInstalledPlugins: vi.fn(async () => ({ plugins: [] })),
 }));
 vi.mock("./toastStore", () => ({ showError: vi.fn() }));

@@ -1,6 +1,8 @@
 // The Update affordances for an installed driver or plugin that has a newer
 // catalog version, drawn the same on every screen that offers one. Which
-// version and whether it can be installed come from catalogUpdates.ts.
+// version and whether it can be installed come from catalogUpdates.ts (a
+// plugin's from the server's update rule, which also says when the new
+// version does not run on this system).
 import { AlertTriangle, ArrowUpCircle, Loader2 } from "lucide-react";
 import { updateAvailableText, updatesAvailableText, type CatalogUpdate } from "./catalogUpdates";
 
@@ -40,7 +42,15 @@ export function UpdateAvailableLine({
         <ArrowUpCircle size={14} style={{ flexShrink: 0 }} />
         {updateAvailableText(update, prefix)}
       </span>
-      {update.blockedBy ? (
+      {update.notForThisSystem ? (
+        <span
+          data-testid="update-not-for-this-system"
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--text-muted)" }}
+        >
+          <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+          {update.notForThisSystem}
+        </span>
+      ) : update.blockedBy ? (
         <span
           title={needsPlatformTitle(update)}
           style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--text-muted)" }}
@@ -85,6 +95,23 @@ export function UpdateRowButton({
   updating: boolean;
   onUpdate: () => void;
 }) {
+  if (update.notForThisSystem) {
+    return (
+      <span
+        title={update.notForThisSystem}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 4,
+          fontSize: "var(--font-size-xs)",
+          color: "var(--text-muted)",
+        }}
+      >
+        <AlertTriangle size={12} />
+        v{update.version} does not run on this system
+      </span>
+    );
+  }
   if (update.blockedBy) {
     return (
       <span

@@ -9,7 +9,7 @@ import {
   updatesAvailableText,
 } from "./catalogUpdates";
 import type { CommunityDriver, InstalledDriver } from "../../api/types";
-import type { CatalogPlugin, InstalledPlugin } from "../../api/pluginClient";
+import type { PluginUpdate } from "../../api/pluginClient";
 
 // One answer to "is there an update, and can this OpenAVC install it?" for
 // every screen that offers Update. These pin the answer; the screens pin that
@@ -94,64 +94,45 @@ describe("driverUpdates and the count", () => {
 });
 
 describe("pluginUpdate", () => {
-  const plugin = {
-    id: "acme_thing",
+  // As the server's update rule answers it (GET /api/plugins/updates), which
+  // tests/test_plugin_catalogs.py holds to the catalogs.
+  const answered: PluginUpdate = {
+    plugin_id: "acme_thing",
     name: "Acme Thing",
     catalog: "community",
-    catalog_name: "Community",
-    file: "utility/acme_thing",
-    file_url: "https://catalog.acme.test/community/utility/acme_thing",
+    installed_version: "2.0.0",
     version: "2.1.0",
-    min_openavc_version: "0.38.0",
-  } as CatalogPlugin;
-  const installed: InstalledPlugin = {
-    id: "acme_thing",
-    name: "Acme Thing",
-    version: "2.0.0",
-    source: "community",
-    catalog: "community",
+    file_url: "https://catalog.acme.test/community/utility/acme_thing",
   };
-  // Another catalog's plugin with the same ID, and a newer version.
-  const elsewhere = {
-    ...plugin,
-    catalog: "acme",
-    catalog_name: "Acme",
-    file_url: "https://catalog.acme.test/acme/utility/acme_thing",
-    version: "9.0.0",
-  } as CatalogPlugin;
 
-  it("reads the plugin catalog's own minimum-version field and its address", () => {
-    expect(pluginUpdate(installed, plugin, "0.37.0")).toMatchObject({
+  it("reads the server's update as it stands", () => {
+    expect(pluginUpdate(answered)).toEqual({
+      id: "acme_thing",
+      name: "Acme Thing",
+      installedVersion: "2.0.0",
       version: "2.1.0",
       fileUrl: "https://catalog.acme.test/community/utility/acme_thing",
-      blockedBy: "0.38.0",
+      minPlatformVersion: undefined,
+      blockedBy: "",
+      notForThisSystem: undefined,
     });
-    expect(pluginUpdate(installed, plugin, "0.38.0")?.blockedBy).toBe("");
   });
 
-  it("offers no update from a catalog the plugin was not installed from", () => {
-    expect(pluginUpdate(installed, elsewhere, "0.38.0")).toBeNull();
-    expect(pluginUpdate({ ...installed, catalog: "acme" }, elsewhere, "0.38.0")?.version).toBe("9.0.0");
+  it("keeps what the new version needs that this system lacks", () => {
+    expect(pluginUpdate({ ...answered, needs_openavc: "0.42.0" }).blockedBy).toBe("0.42.0");
+    expect(
+      pluginUpdate({ ...answered, not_for_this_system: "Runs on Windows; this system is macOS" }).notForThisSystem,
+    ).toBe("Runs on Windows; this system is macOS");
   });
 
-  it("offers a plugin that is part of this system its own catalog's update", () => {
-    const system = { ...installed, part_of_system: true };
-    expect(pluginUpdate(system, plugin, "0.38.0")?.version).toBe("2.1.0");
-    expect(pluginUpdate(system, elsewhere, "0.38.0")).toBeNull();
-  });
-
-  it("offers none to a plugin with no catalog of its own", () => {
-    expect(pluginUpdate({ ...installed, catalog: undefined, part_of_system: true }, plugin, "0.38.0")).toBeNull();
-  });
-
-  it("finds each installed plugin's update in its own catalog", () => {
-    const updates = pluginUpdates(
-      [installed, { ...installed, id: "acme_gadget", catalog: "acme" }],
-      [plugin, elsewhere, { ...elsewhere, id: "acme_gadget", version: "3.0.0" }, { ...plugin, id: "acme_gadget", version: "8.0.0" }],
-      "0.38.0",
-    );
-    expect(updates.get("acme_thing")?.version).toBe("2.1.0");
-    expect(updates.get("acme_gadget")?.version).toBe("3.0.0");
+  it("counts only the updates this system can install", () => {
+    const updates = pluginUpdates([
+      answered,
+      { ...answered, plugin_id: "acme_gadget", needs_openavc: "9.0.0" },
+      { ...answered, plugin_id: "acme_panel", not_for_this_system: "Runs on Windows; this system is macOS" },
+    ]);
+    expect([...updates.keys()]).toEqual(["acme_thing", "acme_gadget", "acme_panel"]);
+    expect(installableCount(updates)).toBe(1);
   });
 });
 

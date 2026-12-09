@@ -230,6 +230,25 @@ export interface CatalogPlugin {
   has_native_dependencies?: boolean;
   verified: boolean;
   description: string;
+  /** Why it does not run on this system ("Runs on Windows and Linux; this
+   *  system is macOS"), from the server's platform rule; absent when it
+   *  does. Install is off while it is set. */
+  not_for_this_system?: string;
+}
+
+/** An installed plugin's newer version in the catalog it came from, as the
+ *  server's update rule finds it. `needs_openavc` and `not_for_this_system`
+ *  say why this system cannot install it; absent when it can. */
+export interface PluginUpdate {
+  plugin_id: string;
+  name: string;
+  catalog: string;
+  /** "" when the installed copy records no version. */
+  installed_version: string;
+  version: string;
+  file_url: string;
+  needs_openavc?: string;
+  not_for_this_system?: string;
 }
 
 export interface InstalledPlugin {
@@ -272,6 +291,14 @@ export async function browsePluginCatalogs(
   refresh = false,
 ): Promise<{ plugins: CatalogPlugin[]; catalogs: PluginCatalog[]; error: string | null }> {
   return request(refresh ? "/plugins/browse?refresh=1" : "/plugins/browse");
+}
+
+/** Every installed plugin with a newer version in its own catalog: the one
+ *  answer both plugin screens show. `refresh` fetches the catalogs now. */
+export async function listPluginUpdates(
+  refresh = false,
+): Promise<{ updates: PluginUpdate[]; error: string | null }> {
+  return request(refresh ? "/plugins/updates?refresh=1" : "/plugins/updates");
 }
 
 /** A capability a plugin can declare, and what the Programmer says it does. */

@@ -10,7 +10,7 @@ import { useConnectionStore } from "../../store/connectionStore";
 import type { CatalogPlugin, InstalledPlugin, PluginCatalog } from "../../api/restClient";
 import type { NeedsAttentionLine } from "../../api/types";
 import { parseApiError } from "../../api/errors";
-import { blockedByPlatform, pluginUpdate, type CatalogUpdate } from "../shared/catalogUpdates";
+import { blockedByPlatform, installable, pluginUpdates, type CatalogUpdate } from "../shared/catalogUpdates";
 import { catalogSections, installedAs, nothingListedBecause } from "./browseCatalogs";
 import { RunsAsCode } from "./CapabilityWords";
 import { BrowseAttention, BrowseInstalledMark } from "./PluginNeedsAttention";
@@ -41,6 +41,7 @@ export function BrowsePlugins() {
   const catalogPlugins = usePluginStore((s) => s.catalogPlugins);
   const catalogs = usePluginStore((s) => s.catalogs);
   const installedPlugins = usePluginStore((s) => s.installedPlugins);
+  const serverUpdates = usePluginStore((s) => s.updates);
   const catalogsLoading = usePluginStore((s) => s.catalogsLoading);
   const catalogsError = usePluginStore((s) => s.catalogsError);
   const installingIds = usePluginStore((s) => s.installingIds);
@@ -63,6 +64,7 @@ export function BrowsePlugins() {
   }, [loadCatalogs]);
 
   const installedById = new Map(installedPlugins.map((p) => [p.id, p]));
+  const updates = pluginUpdates(serverUpdates);
   // Plugins whose registration failed at install time. Files are on disk
   // but no PLUGIN_INFO class was registered — UI must badge these instead
   // of pretending the install succeeded (A60).
@@ -133,7 +135,8 @@ export function BrowsePlugins() {
     const installed = installedById.get(plugin.id);
     const as = installedAs(plugin, installed);
     const mine = as === "this";
-    const update = pluginUpdate(installed, plugin, runningVersion);
+    // The server's update of the plugin this card installed; none for another's.
+    const update = mine ? updates.get(plugin.id) : undefined;
     return (
       <PluginCard
         key={cardKey(plugin)}
@@ -141,8 +144,9 @@ export function BrowsePlugins() {
         installed={mine}
         otherInstalled={as === "other"}
         installing={as !== "other" && installingIds.has(plugin.id)}
-        updateAvailable={!!update && !update.blockedBy}
+        updateAvailable={!!update && installable(update)}
         updateNeedsPlatform={update?.blockedBy ?? ""}
+        updateNotForThisSystem={update?.notForThisSystem ?? ""}
         installNeedsPlatform={blockedByPlatform(runningVersion, plugin.min_openavc_version)}
         loadFailed={mine && loadFailures.has(plugin.id)}
         loadError={mine ? loadFailures.get(plugin.id) ?? null : null}
@@ -382,6 +386,7 @@ function PluginCard({
   installing,
   updateAvailable,
   updateNeedsPlatform,
+  updateNotForThisSystem,
   installNeedsPlatform,
   loadFailed,
   loadError,
@@ -400,6 +405,8 @@ function PluginCard({
   updateAvailable: boolean;
   /** The OpenAVC release the newer version needs, when this system is older. "" = none. */
   updateNeedsPlatform: string;
+  /** Why the newer version does not run on this system. "" = it does, or there is none. */
+  updateNotForThisSystem: string;
   /** The OpenAVC release this plugin needs, when this system is older. "" = installable. */
   installNeedsPlatform: string;
   loadFailed: boolean;
@@ -412,6 +419,10 @@ function PluginCard({
   /** The Uninstall control of the plugin this card installed. */
   uninstall?: ReactNode;
 }) {
+  // Why this system cannot install it: another system's plugin, or one that
+  // needs a newer OpenAVC. Install is off for either.
+  const notForThisSystem = plugin.not_for_this_system ?? "";
+  const cannotInstall = !!notForThisSystem || !!installNeedsPlatform;
   return (
     <div
       style={{
@@ -539,6 +550,20 @@ function PluginCard({
                 <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
                 Updating...
               </span>
+            ) : updateNotForThisSystem ? (
+              <span
+                title={updateNotForThisSystem}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "var(--space-xs)",
+                  fontSize: "var(--font-size-sm)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <AlertTriangle size={14} />
+                v{plugin.version} does not run on this system
+              </span>
             ) : updateNeedsPlatform ? (
               <span
                 title={`v${plugin.version} needs OpenAVC ${updateNeedsPlatform} or later. Update OpenAVC first.`}
@@ -576,7 +601,24 @@ function PluginCard({
           <OtherPluginInstalled />
         ) : (
           <>
-          {installNeedsPlatform && (
+          {notForThisSystem ? (
+            <span
+              data-testid="not-for-this-system"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "var(--space-xs)",
+                marginBottom: "var(--space-xs)",
+                fontSize: "var(--font-size-sm)",
+                color: "var(--text-muted)",
+                textAlign: "center",
+              }}
+            >
+              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+              {notForThisSystem}
+            </span>
+          ) : installNeedsPlatform ? (
             <span
               title={`This plugin needs OpenAVC ${installNeedsPlatform} or later. Update OpenAVC first, then install it.`}
               style={{
@@ -592,11 +634,11 @@ function PluginCard({
               <AlertTriangle size={14} />
               Needs OpenAVC v{installNeedsPlatform}
             </span>
-          )}
+          ) : null}
           <button
             onClick={onInstall}
-            disabled={installing || !!installNeedsPlatform}
-            title={installNeedsPlatform ? `This plugin needs OpenAVC ${installNeedsPlatform} or later.` : undefined}
+            disabled={installing || cannotInstall}
+            title={installNeedsPlatform && !notForThisSystem ? `This plugin needs OpenAVC ${installNeedsPlatform} or later.` : undefined}
             style={{
               display: "flex",
               alignItems: "center",
@@ -605,11 +647,11 @@ function PluginCard({
               width: "100%",
               padding: "var(--space-sm)",
               borderRadius: "var(--border-radius)",
-              background: installing || installNeedsPlatform ? "var(--bg-hover)" : "var(--accent-bg)",
-              color: installing || installNeedsPlatform ? "var(--text-muted)" : "var(--text-on-accent)",
+              background: installing || cannotInstall ? "var(--bg-hover)" : "var(--accent-bg)",
+              color: installing || cannotInstall ? "var(--text-muted)" : "var(--text-on-accent)",
               fontSize: "var(--font-size-sm)",
               fontWeight: 500,
-              cursor: installing || installNeedsPlatform ? "default" : "pointer",
+              cursor: installing || cannotInstall ? "default" : "pointer",
               opacity: installing ? 0.7 : 1,
             }}
           >

@@ -25,7 +25,6 @@ import { PluginSwitch } from "../components/plugins/PluginSwitch";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
 import { usePluginDetail } from "../components/plugins/usePluginDetail";
 import { catalogNameOf, isPluginIncompatible, listMark, statusDotLook } from "./pluginsView.helpers";
-import { useConnectionStore } from "../store/connectionStore";
 import {
   installableCount,
   pluginUpdates,
@@ -662,12 +661,9 @@ export function PluginsView() {
   const setSelectedId = usePluginStore((s) => s.setSelectedId);
   const load = usePluginStore((s) => s.load);
   const loadCatalogs = usePluginStore((s) => s.loadCatalogs);
-  const catalogPlugins = usePluginStore((s) => s.catalogPlugins);
   const installedPlugins = usePluginStore((s) => s.installedPlugins);
+  const serverUpdates = usePluginStore((s) => s.updates);
   const installingIds = usePluginStore((s) => s.installingIds);
-  const runningVersion = useConnectionStore(
-    (s) => String(s.liveState["system.version"] ?? ""),
-  );
 
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"installed" | "browse">("installed");
@@ -693,13 +689,13 @@ export function PluginsView() {
 
   const selected = plugins.find((p) => p.plugin_id === selectedId) ?? null;
 
-  // Only for a plugin in this list that is installed and can run here: a
-  // missing plugin has nothing to update, and a newer version does not change
-  // which platforms a plugin supports.
-  const allUpdates = pluginUpdates(installedPlugins, catalogPlugins, runningVersion);
+  // The server's update rule, for each plugin in this list that is installed
+  // (a missing plugin has nothing to update). A plugin that does not run here
+  // is offered a new version that does.
+  const allUpdates = pluginUpdates(serverUpdates);
   const updates = new Map(
     plugins
-      .filter((p) => p.status !== "missing" && !isPluginIncompatible(p) && allUpdates.has(p.plugin_id))
+      .filter((p) => p.status !== "missing" && allUpdates.has(p.plugin_id))
       .map((p) => [p.plugin_id, allUpdates.get(p.plugin_id)!]),
   );
 

@@ -15,6 +15,7 @@ vi.mock("../../store/pluginStore", () => {
     get catalogPlugins() { return mocks.plugins; },
     catalogs: [{ id: "community", name: "Community", description: "", error: null }],
     installedPlugins: [],
+    updates: [],
     catalogsLoading: false,
     catalogsError: null,
     installingIds: new Set<string>(),
