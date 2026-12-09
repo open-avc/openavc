@@ -249,11 +249,15 @@ def test_no_temporary_name_matches_a_rotation(tmp_path, monkeypatch):
     backup_manager.create_backup(project, "Before a change")
     _project(tmp_path / "data" / "projects" / "default")
     updater_backup.create_backup(tmp_path / "data", "0.1.0")
+    updater_backup.create_backup(tmp_path / "data", "0.1.0", before=updater_backup.ROLLBACK)
 
-    assert len(seen) == 2
+    assert len(seen) == 3
     for name in seen:
         assert name.startswith(".") and name.endswith(".tmp")
-        for pattern in ("backup_*.zip", "pre-update-*.zip", "library-before-moving-device-logins-*.zip"):
+        for pattern in (
+            "backup_*.zip", "pre-update-*.zip", "pre-rollback-*.zip",
+            "library-before-moving-device-logins-*.zip",
+        ):
             assert not Path(name).match(pattern)
 
 
