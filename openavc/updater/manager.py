@@ -30,6 +30,7 @@ from openavc.core.supervision import RETRYING, RUNNING, Listener, stopped_until_
 from openavc.updater.checker import (
     ReleaseInfo,
     UpdateChecker,
+    is_newer,
     not_newer_refusal,
     same_version,
     still_an_update,
@@ -760,7 +761,13 @@ class UpdateManager:
         """An update's last steps, its file downloaded and verified: apply it
         the way this install type does, drop a staged target (this update
         installs it, or replaces it), and end the process. Its history row
-        stays pending until the next start settles it."""
+        stays pending until the next start settles it.
+
+        One to an earlier release than this one (a rollback the cloud sent),
+        or to one whose version cannot be read, puts the device logins back
+        into the project files after the stop, as a rollback does
+        (``_put_logins_back``): an earlier version reads every login from
+        the project."""
         self._step("applying")
         if self._deployment_type == DeploymentType.WINDOWS_INSTALLER:
             await asyncio.to_thread(self._apply_windows, artifact_path, to_version)
@@ -772,7 +779,8 @@ class UpdateManager:
         self.clear_staged_update()
         self._step("restarting")
         log.info("Update to v%s applied (%s), restarting...", to_version, source)
-        self._end_process(source)
+        earlier = is_newer(__version__, to_version)
+        self._end_process(source, last=self._put_logins_back if earlier else None)
 
     def _cloud_update_refusal(
         self, target_version: str, update_url: str, rollback: bool,

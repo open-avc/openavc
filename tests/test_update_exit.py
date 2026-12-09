@@ -188,6 +188,61 @@ async def test_a_rollback_puts_the_logins_back_after_the_stop_holding_the_save_l
     ]
 
 
+_CLOUD_URL = "https://github.com/open-avc/openavc/releases/download/v{0}/a.tar.gz"
+
+
+async def _pushed(mgr, target: str, rollback: bool):
+    return await mgr.apply_cloud_update(target, _CLOUD_URL.format(target), "ab" * 32, rollback=rollback)
+
+
+async def _staged_then_installed(mgr, target: str, rollback: bool):
+    mgr.stage_update(target, _CLOUD_URL.format(target), "ab" * 32, rollback=rollback)
+    return await mgr.apply_update()
+
+
+CLOUD_DOORS = {"pushed": _pushed, "staged, then Install": _staged_then_installed}
+
+
+_CLOUD_TARGETS = [
+    ("9.8.0", True, True),            # an earlier release: it reads each login from the project
+    ("9.9.0-rc1", True, True),        # a release candidate is earlier than its release
+    ("not-a-version", True, True),    # nothing says it knows the login file
+    ("9.10.0", True, False),          # a later one, though the cloud marked it a rollback
+    ("9.10.0", False, False),         # an update
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("which, target, rollback, puts_back", [
+    *(("pushed", *case) for case in _CLOUD_TARGETS),
+    # The same release, pushed; staged, it is dropped as no update (get_staged_update).
+    ("pushed", "9.9.0", True, False),
+    *(("staged, then Install", *case) for case in _CLOUD_TARGETS),
+])
+async def test_a_cloud_update_to_an_earlier_release_puts_the_logins_back_after_the_stop(
+    door, tmp_path, monkeypatch, which, target, rollback, puts_back,
+):
+    from openavc.core.project_loader import _project_save_lock
+
+    def put_back(data_dir, project_path, then):
+        door.order.append(("put back", data_dir, project_path))
+        with _project_save_lock:
+            then()
+
+    monkeypatch.setattr("openavc.core.device_logins.put_back_for_rollback", put_back)
+    monkeypatch.setattr("openavc.updater.manager.__version__", "9.9.0")
+    mgr = _manager(tmp_path, LINUX)
+    backup, trim = _quiet_backups()
+
+    with backup, trim, patch.object(mgr, "_consumes_signed_tarball", return_value=False):
+        answer = await CLOUD_DOORS[which](mgr, target, rollback)
+
+    assert answer["success"] is True, answer
+    assert await _the_exit() == 0
+    put_back_step = [("put back", tmp_path, tmp_path / "project.avc")] if puts_back else []
+    assert door.order == ["stop", *put_back_step, ("exit", 0)]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("which", sorted(EXITS))
 async def test_while_the_exit_runs_another_update_or_a_rollback_is_refused(door, tmp_path, which):
