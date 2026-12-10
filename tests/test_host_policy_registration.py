@@ -259,3 +259,24 @@ def test_a_supplied_router_cannot_use_a_platform_route_class():
     with pytest.raises(ValueError, match="platform route class"):
         include_policy_router(app, router, EndpointPolicy(HostCategory.PROGRAMMER), prefix="/extension")
     assert not any(getattr(route, "path", "").startswith("/extension") for route in app.router.routes)
+
+
+def test_a_setting_the_supplied_route_left_empty_is_not_passed_to_its_class():
+    app, _host = application()
+
+    class OlderRoute(APIRoute):
+        def __init__(self, path, endpoint, **kwargs):
+            # A route class written before a FastAPI setting existed is not
+            # handed that setting empty; FastAPI's own add_api_route leaves it out.
+            assert "form_limits" not in kwargs
+            super().__init__(path, endpoint, **kwargs)
+
+    router = APIRouter(route_class=OlderRoute)
+
+    @router.get("/status")
+    async def status():
+        return {"ok": True}
+
+    include_policy_router(app, router, EndpointPolicy(HostCategory.RUNTIME), prefix="/extension")
+    with TestClient(app) as client:
+        assert client.get("/extension/status").json() == {"ok": True}

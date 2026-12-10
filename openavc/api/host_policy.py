@@ -478,18 +478,27 @@ def reachable_routes(routes) -> Iterator[tuple]:
     return ((context.original_route, context) for context in iter_route_contexts(routes))
 
 
-# What add_api_route takes, each stored on a route under the same name.
-_ROUTE_OPTIONS = tuple(
-    name for name in inspect.signature(APIRouter.add_api_route).parameters
+# What add_api_route takes, each stored on a route under the same name, with
+# its default.
+_ROUTE_OPTIONS = {
+    name: parameter.default
+    for name, parameter in inspect.signature(APIRouter.add_api_route).parameters.items()
     if name not in {"self", "path", "endpoint", "route_class_override"}
-)
+}
 
 
 def _route_options(route, view) -> dict:
     # The view holds what an enclosing inclusion added (prefix, dependencies,
-    # tags); a setting it does not hold is the route's own.
-    return {name: getattr(view, name) if hasattr(view, name) else getattr(route, name)
-            for name in _ROUTE_OPTIONS}
+    # tags); a setting it does not hold is the route's own. A setting left
+    # empty where the default is None is left out, as add_api_route itself
+    # does, so a route class older than that setting still builds.
+    options = {}
+    for name, default in _ROUTE_OPTIONS.items():
+        value = getattr(view, name) if hasattr(view, name) else getattr(route, name)
+        if default is None and not value:
+            continue
+        options[name] = value
+    return options
 
 
 def _classified_route_class(original: type, policy: EndpointPolicy) -> type:
