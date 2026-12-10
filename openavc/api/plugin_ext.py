@@ -617,7 +617,7 @@ def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> str | None:
         )
         return _alias_held_by_plugin(plugin_id, alias, claimed_by)
     for _route, view in reachable_routes(app.routes):
-        first_segment = getattr(view, "path", "").lstrip("/").split("/", 1)[0]
+        first_segment = (getattr(view, "path", None) or "").lstrip("/").split("/", 1)[0]
         if first_segment == alias:
             log.error(
                 "Guest alias '/%s' for plugin '%s' collides with an existing route "
@@ -666,4 +666,5 @@ def _unmount_prefix(app, plugin_id: str, prefix: str) -> None:
     removed = len(routes) - len(keep)
     if removed:
         routes[:] = keep
+        app.openapi_schema = None  # rebuilt without these routes on its next read
         log.info("Unmounted %d route(s) for plugin '%s' at %s/*", removed, plugin_id, prefix)

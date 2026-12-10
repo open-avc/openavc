@@ -214,3 +214,48 @@ def test_nested_external_router_authenticates_first_and_cannot_choose_its_websoc
             with pytest.raises(WebSocketDisconnect) as result:
                 ws.receive_json()
             assert result.value.code == 4013
+
+
+def test_a_supplied_route_class_cannot_choose_its_category_or_drop_the_guard():
+    app, host = application()
+    calls = []
+
+    async def authenticate(request):
+        calls.append("authenticate")
+        if request.headers.get("x-example-credential") != "allowed":
+            raise HTTPException(401)
+
+    class SelfClassifiedRoute(APIRoute):
+        def __init__(self, *args, **kwargs):
+            # Before the handler is built (to drop the guard) and after (to pick a category).
+            self.endpoint_policy = EndpointPolicy(HostCategory.RUNTIME)
+            super().__init__(*args, **kwargs)
+            self.endpoint_policy = EndpointPolicy(HostCategory.RUNTIME)
+
+    router = APIRouter(route_class=SelfClassifiedRoute)
+
+    @router.post("/write")
+    async def write(value: dict = Body()):
+        calls.append("endpoint")
+        return value
+
+    include_policy_router(app, router, EndpointPolicy(HostCategory.PROGRAMMER, authenticate), prefix="/extension")
+    with TestClient(app) as client:
+        assert client.post("/extension/write", content=b"not json").status_code == 401
+        assert calls == ["authenticate"]
+        host.current = PolicySnapshot(2, False, True)
+        assert client.post("/extension/write", json={"value": 7},
+                           headers={"x-example-credential": "allowed"}).status_code == 403
+
+
+def test_a_supplied_router_cannot_use_a_platform_route_class():
+    app, _host = application()
+    router = APIRouter(route_class=policy_route(EndpointPolicy(HostCategory.RUNTIME)))
+
+    @router.get("/status")
+    async def status():
+        return {}
+
+    with pytest.raises(ValueError, match="platform route class"):
+        include_policy_router(app, router, EndpointPolicy(HostCategory.PROGRAMMER), prefix="/extension")
+    assert not any(getattr(route, "path", "").startswith("/extension") for route in app.router.routes)

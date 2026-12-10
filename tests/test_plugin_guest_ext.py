@@ -500,6 +500,27 @@ class TestGuestAlias:
         finally:
             unmount_plugin_guest_router(app, "acme")
 
+    def test_a_route_without_a_path_does_not_stop_the_alias(self):
+        from starlette.routing import Host
+
+        app = FastAPI()
+        app.router.routes.append(Host("devices.example.test", app=FastAPI()))
+        try:
+            assert mount_plugin_guest_router(app, "acme", _ping_router(), alias="shortcut") is None
+            assert TestClient(app).get("/shortcut/ping").status_code == 200
+        finally:
+            unmount_plugin_guest_router(app, "acme")
+
+    def test_the_api_schema_follows_mounts_and_unmounts(self):
+        app = FastAPI()
+        assert "/api/plugins/acme/guest/ping" not in app.openapi()["paths"]
+        mount_plugin_guest_router(app, "acme", _ping_router())
+        try:
+            assert "/api/plugins/acme/guest/ping" in app.openapi()["paths"]
+        finally:
+            unmount_plugin_guest_router(app, "acme")
+        assert "/api/plugins/acme/guest/ping" not in app.openapi()["paths"]
+
     def test_unmount_does_not_sweep_lookalike_paths(self):
         """Removing alias /shortcut must not remove /shortcut2 or /shortcutx."""
         app = FastAPI()

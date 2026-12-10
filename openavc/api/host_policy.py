@@ -493,10 +493,27 @@ def _route_options(route, view) -> dict:
 
 
 def _classified_route_class(original: type, policy: EndpointPolicy) -> type:
-    bases = (original,) if issubclass(original, PolicyRoute) else (PolicyRoute, original)
-    return type("ClassifiedRoute", bases, {
-        "endpoint_policy": policy, "allow_endpoint_override": False,
-    })
+    """The supplied route class, with the registration's guard outermost.
+
+    The guard is the registration's own, never read from the route, so nothing
+    the supplied class sets on itself can change it or run before it.
+    """
+    if issubclass(original, PolicyRoute):
+        raise ValueError("A registered router cannot use a platform route class")
+
+    class ClassifiedRoute(original):
+        def get_route_handler(self):
+            handler = super().get_route_handler()
+            if policy.authenticate is None:
+                return handler
+
+            async def guarded(request: Request):
+                await policy.authenticate(request)
+                return await handler(request)
+            return guarded
+
+    ClassifiedRoute.endpoint_policy = policy
+    return ClassifiedRoute
 
 
 def _register_copy(staged: APIRouter, route, view, policy: EndpointPolicy) -> None:
@@ -506,6 +523,8 @@ def _register_copy(staged: APIRouter, route, view, policy: EndpointPolicy) -> No
             route_class_override=_classified_route_class(type(route), policy),
             **_route_options(route, view),
         )
+        # Set after the supplied class's own __init__ has run.
+        staged.routes[-1].endpoint_policy = policy
         return
     if isinstance(route, APIWebSocketRoute):
         staged.add_api_websocket_route(
@@ -548,6 +567,7 @@ def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, *,
     for route, view in reachable_routes(router.routes):
         _register_copy(staged, route, view, policy)
     app.router.routes.extend(staged.routes)
+    app.openapi_schema = None  # rebuilt with these routes on its next read
 
 
 class _EarlyAuthApp:
