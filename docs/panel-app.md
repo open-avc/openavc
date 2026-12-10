@@ -81,7 +81,7 @@ Both guides open with what you get for free before explaining what full lockdown
 
 If HTTPS is turned on in **Settings > Security** on the OpenAVC system, the app picks it up automatically. The server advertises `https` in its mDNS record, and the app connects over TLS. No setting on the tablet to change.
 
-For warning-free operation, the auto-generated CA needs to be trusted by each tablet. The CA cert is downloadable at `https://<server>:8443/api/certificate`, or via the **Download CA certificate** button on the server's Settings > Security page. Once the CA is installed on the tablet, the app and any browser on the tablet open the panel without a security prompt.
+The app trusts the system's own certificate when it pairs, so there is nothing to install on the tablet for the app. A web browser on the same tablet warns about that certificate until you do one of two things: install the system's CA certificate on the tablet (download it from `https://<server>:8443/api/certificate`, or with the **Download CA certificate** button in **Settings > Security**), or turn on the [trusted certificate from OpenAVC Cloud](it-network-guide.md#trusted-certificates-cloud-issued-optional) in **Settings > Security**, after which browsers open the panel with no warning. A tablet already paired keeps working when the trusted certificate is turned on, with nothing to redo.
 
 **Order of operations:** update the OpenAVC server first, then update the panel app. A new app build paired with an older server still works (the new app falls back to plain HTTP); an older app paired with an HTTPS-only server reaches the server through the automatic HTTP-to-HTTPS redirect listener, which is on by default.
 
@@ -102,8 +102,8 @@ The system admits approved panels only and this tablet is not approved yet. Appr
 **Panel shows "Not approved".**
 Someone denied this tablet from the Programmer. Ask the person who looks after the system; they can approve it from the Dashboard, or enter the admin password on the tablet.
 
-**Browser-style certificate warning before the panel loads.**
-HTTPS is enabled on the server but the tablet hasn't trusted the OpenAVC CA yet. Download the CA cert from `https://<server>:8443/api/certificate` and install it on the tablet, then relaunch the app.
+**"This system's certificate has changed" (Android), or "Can't reach" a system that is running (iPad or iPhone).**
+The system now presents a different certificate from the one the app trusted when it paired, usually because OpenAVC was reinstalled or moved to new hardware. On Android, tap **Re-pair**. On an iPad or iPhone, tap **Change server** and choose the system again. The app then trusts the new certificate.
 
 ## Related
 
