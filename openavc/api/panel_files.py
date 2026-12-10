@@ -64,9 +64,28 @@ def stamped(path: str) -> tuple[str, str] | None:
     """``(stamp, file)`` for a path under ``v/<stamp>/``, else None. ``path``
     is as StaticFiles hands it, with this machine's separators."""
     parts = path.replace(os.sep, "/").split("/")
-    if len(parts) < 3 or parts[0] != STAMPED or not parts[1]:
+    if len(parts) < 3:
         return None
-    return parts[1], os.path.join(*parts[2:])
+    head, stamp, *file = parts
+    if head != STAMPED:
+        return None
+    return (stamp, os.path.join(*file)) if stamp else None
+
+
+def cache_for(stamp: str, status_code: int) -> str:
+    """The Cache-Control a stamped file goes out with: kept for good only
+    when its stamp is this server's and the file is there."""
+    if stamp != panel_code():
+        return REVALIDATED
+    return KEPT_FOR_GOOD if status_code in (200, 304) else REVALIDATED
+
+
+def names_the_page(path: str, scope: Scope) -> bool:
+    """Whether the request is for the page: /panel/ or /panel/index.html
+    (/panel alone is sent on to /panel/ by StaticFiles)."""
+    if path == "index.html":
+        return True
+    return path == "." and scope["path"].endswith("/")
 
 
 class PanelFiles(StaticFiles):
@@ -77,21 +96,20 @@ class PanelFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope) -> Response:
         named = stamped(path)
         if named is not None:
-            stamp, file = named
-            response = await super().get_response(file, scope)
-            current = stamp == panel_code() and response.status_code in (200, 304)
-            response.headers["Cache-Control"] = KEPT_FOR_GOOD if current else REVALIDATED
-            return response
-        if path == "index.html" or (path == "." and scope["path"].endswith("/")):
-            page = await self._page(scope)
-            if page is not None:
-                return page
+            return await self._stamped_file(*named, scope)
+        if names_the_page(path, scope):
+            return await self._page(path, scope)
         return await super().get_response(path, scope)
 
-    async def _page(self, scope: Scope) -> Response | None:
+    async def _stamped_file(self, stamp: str, file: str, scope: Scope) -> Response:
+        response = await super().get_response(file, scope)
+        response.headers["Cache-Control"] = cache_for(stamp, response.status_code)
+        return response
+
+    async def _page(self, path: str, scope: Scope) -> Response:
         full_path, stat_result = await anyio.to_thread.run_sync(self.lookup_path, "index.html")
         if stat_result is None:
-            return None
+            return await super().get_response(path, scope)
         text = await anyio.to_thread.run_sync(_read_text, full_path)
         body = page_naming(panel_code(), text)
         etag = '"' + hashlib.sha256(body.encode()).hexdigest()[:20] + '"'

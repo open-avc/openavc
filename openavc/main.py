@@ -593,7 +593,6 @@ from openavc.middleware.startup_splash import (
 app.add_middleware(StartupSplashMiddleware)
 
 # Serve Panel UI static files
-from openavc.api import panel_files
 from openavc.api.panel_files import PanelFiles
 from openavc.system_config import WEB_PANEL_DIR, WEB_PROGRAMMER_DIR
 
@@ -641,7 +640,7 @@ def revalidate_header(path: str, content_type: str) -> str | None:
     the previous build, and once the old asset names are gone the page is
     blank.
     """
-    if path.startswith(f"/panel/{panel_files.STAMPED}/"):
+    if path.startswith("/panel/v/"):
         return None
     if path.startswith("/panel"):
         return "no-cache"
