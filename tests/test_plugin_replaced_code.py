@@ -78,4 +78,4 @@ async def test_cache_permission_failure_keeps_working_installation(installed, tm
     download.assert_not_awaited()
     assert installer._PLUGIN_CLASS_REGISTRY["cache_unit"] is previous
     assert (installed / "cache_unit_plugin.py").read_bytes() == source
-    assert not (installed.parent / ".cache_unit.update-bak").exists()
+    assert not list(installed.parent.glob(".cache_unit.update-*"))

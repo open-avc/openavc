@@ -179,11 +179,11 @@ def _attention(outcome: Outcome | None) -> dict[str, Any]:
     return {"needs_attention": [unmet.line for unmet in outcome.unmet]}
 
 
-def load_scanned(folder: Path) -> type | None:
-    """One folder the startup scan found, loaded and its outcome recorded:
-    the plugin class it declares, or None. A class whose id is not a plugin
-    id (plugin_declarations' rule, the one the installer refuses an id by)
-    is not loaded: the id names the plugin's state (``plugin.<id>.``), so a
+def _judged(folder: Path) -> tuple[type | None, str | None]:
+    """A folder's code loaded as the startup scan judges it: the plugin class
+    it declares, or None and why. A class whose id is not a plugin id
+    (plugin_declarations' rule, the one the installer refuses an id by) is
+    not loaded: the id names the plugin's state (``plugin.<id>.``), so a
     dotted one would read and write another plugin's keys."""
     loaded = load_plugin_class(folder)
     problem = loaded.problem
@@ -191,11 +191,28 @@ def load_scanned(folder: Path) -> type | None:
         problem = plugin_id_problem(loaded.plugin_class.PLUGIN_INFO["id"])
         if problem is not None:
             purge_plugin_modules(f"plugin_{folder.name}")
+    return (loaded.plugin_class if problem is None else None), problem
+
+
+def load_scanned(folder: Path) -> type | None:
+    """One folder the startup scan found, loaded and its outcome recorded:
+    the plugin class it declares, or None (``_judged``)."""
+    plugin_class, problem = _judged(folder)
     note_load(folder, problem)
     if problem is not None:
         log.warning(f"Plugin folder '{folder.name}' was not loaded: {problem}")
         return None
-    return loaded.plugin_class
+    return plugin_class
+
+
+def loads(folder: Path) -> bool:
+    """Whether a folder's code loads as the startup scan would judge it
+    (``_judged``), tried and taken out again, so the scan loads it afresh and
+    nothing is recorded. The plugins' dependencies must already be loadable
+    (``plugin_import.make_deps_loadable``), as the scan makes them."""
+    plugin_class, _problem = _judged(folder)
+    purge_plugin_modules(f"plugin_{folder.name}")
+    return plugin_class is not None
 
 
 def not_loaded(plugin_repo: Path) -> dict[str, tuple[Path, Outcome]]:

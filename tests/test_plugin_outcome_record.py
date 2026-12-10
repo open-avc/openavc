@@ -10,7 +10,9 @@ installed, so it is never listed as missing.
 
 An update stopped halfway (the server killed or the power lost) leaves the
 working version in its backup folder; the next start puts it back before the
-plugins' drivers load.
+plugins' drivers load. The backup an earlier release named ``.<id>.update-bak``
+may be left over from an update that finished: it is put back only where the
+plugin's folder is missing or does not load.
 """
 
 from __future__ import annotations
@@ -247,6 +249,11 @@ async def test_a_bundled_plugin_whose_code_does_not_load_writes_the_record(repo)
 
 
 def _backup(repo: Path) -> Path:
+    return repo / f".{PLUGIN_ID}{plugin_update._BACKUP}"
+
+
+def _earlier_backup(repo: Path) -> Path:
+    """The name an earlier release gave the backup."""
     return repo / f".{PLUGIN_ID}.update-bak"
 
 
@@ -343,8 +350,101 @@ async def test_an_update_never_deletes_a_backup_under_its_restorable_name(repo, 
     assert result["status"] == "installed"
     assert _version_in(repo / PLUGIN_ID) == "2.0.0"
     assert deleted, "the update deleted nothing"
-    assert f".{PLUGIN_ID}.update-bak" not in deleted
+    assert _backup(repo).name not in deleted
+    assert _earlier_backup(repo).name not in deleted
     assert not [p for p in repo.iterdir() if p.name.startswith(f".{PLUGIN_ID}")]
+
+
+# ──── A backup an earlier release left behind ────
+
+
+def _no_update_folders_left(repo: Path) -> bool:
+    return not [p for p in repo.iterdir() if p.name.startswith(f".{PLUGIN_ID}.")]
+
+
+def test_an_earlier_releases_leftover_beside_a_working_plugin_is_deleted(repo):
+    """An earlier release could leave part of its backup behind after an
+    update it finished: it never replaces the plugin that is installed."""
+    _write(repo / PLUGIN_ID, _source(version="2.0.0"))
+    leftover = _earlier_backup(repo)
+    leftover.mkdir()
+    (leftover / "README.md").write_text("Acme Widget\n", encoding="utf-8")
+
+    plugin_update.restore_interrupted()
+
+    assert _version_in(repo / PLUGIN_ID) == "2.0.0"
+    assert not (repo / PLUGIN_ID / "README.md").exists()
+    assert _no_update_folders_left(repo)
+    # The judgement leaves nothing loaded or recorded: the scan loads it afresh.
+    assert not [name for name in sys.modules if name.startswith(f"plugin_{PLUGIN_ID}")]
+    assert plugin_outcome.read(repo / PLUGIN_ID) is None
+
+
+def test_an_earlier_releases_backup_with_no_plugin_folder_is_put_back(repo):
+    _write(repo / PLUGIN_ID, _source(version="1.0.0"))
+    (repo / PLUGIN_ID).rename(_earlier_backup(repo))
+
+    plugin_update.restore_interrupted()
+
+    assert _version_in(repo / PLUGIN_ID) == "1.0.0"
+    assert _no_update_folders_left(repo)
+
+
+def test_an_earlier_releases_backup_beside_a_plugin_that_does_not_load_is_put_back(repo):
+    """An earlier release's update cut short: the new version half written."""
+    _write(repo / PLUGIN_ID, _source(version="1.0.0"))
+    (repo / PLUGIN_ID).rename(_earlier_backup(repo))
+    _write(repo / PLUGIN_ID, BROKEN)
+
+    plugin_update.restore_interrupted()
+
+    assert _version_in(repo / PLUGIN_ID) == "1.0.0"
+    assert _no_update_folders_left(repo)
+
+
+def test_a_plugin_whose_dependency_is_in_deps_counts_as_loading(repo):
+    """The start judges the plugin before the scan puts ``.deps`` on the
+    path, so it puts it there first: a plugin that needs a package it
+    brought is not taken for one that does not load."""
+    deps = repo / ".deps"
+    (deps / "acme_sdk_for_restore").mkdir(parents=True)
+    (deps / "acme_sdk_for_restore" / "__init__.py").write_text("LEVEL = 1\n", encoding="utf-8")
+    _write(repo / PLUGIN_ID, _source(version="2.0.0", body="import acme_sdk_for_restore"))
+    leftover = _earlier_backup(repo)
+    leftover.mkdir()
+    (leftover / "README.md").write_text("Acme Widget\n", encoding="utf-8")
+    path_before = list(sys.path)
+    try:
+        plugin_update.restore_interrupted()
+    finally:
+        sys.path[:] = path_before
+        sys.modules.pop("acme_sdk_for_restore", None)
+
+    assert _version_in(repo / PLUGIN_ID) == "2.0.0"
+    assert _no_update_folders_left(repo)
+
+
+async def test_an_update_sweeps_an_earlier_releases_leftover(repo, monkeypatch):
+    from openavc.core.plugin_catalogs import COMMUNITY
+
+    _write(repo / PLUGIN_ID, _source(version="1.0.0"))
+    _write(_earlier_backup(repo), _source(version="0.9.0"))
+    plugin_installer.load_installed(PLUGIN_ID, repo / PLUGIN_ID)
+
+    async def download(plugin_id, file_url, plugin_dir, install):
+        _write(plugin_dir, _source(version="2.0.0"))
+
+    async def check(plugin_id, catalog):
+        return None
+
+    monkeypatch.setattr(plugin_installer, "_download_plugin", download)
+    monkeypatch.setattr(plugin_installer, "_plugin_catalog_check", check)
+
+    result = await plugin_update.update_plugin(PLUGIN_ID, COMMUNITY.file_url(f"utility/{PLUGIN_ID}"))
+
+    assert result["status"] == "installed"
+    assert _version_in(repo / PLUGIN_ID) == "2.0.0"
+    assert _no_update_folders_left(repo)
 
 
 def test_the_start_puts_an_interrupted_update_back_before_the_drivers_load(monkeypatch):

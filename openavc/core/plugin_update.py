@@ -11,7 +11,7 @@ this order:
 2. The stop: a running plugin is stopped by the running system's half of the
    update, which the door hands in (``PluginRun``; core/plugin_enable.py
    ``UpdateRun`` for a door that holds the engine).
-3. The swap: the working copy moves aside to a hidden ``.<id>.update-bak``
+3. The swap: the working copy moves aside to a hidden ``.<id>.update-previous``
    folder and the new version is installed and loaded where it was.
 4. The judgement: a plugin that was running is started in its new version; one
    that was not has the new version's declarations judged as a start judges
@@ -31,13 +31,19 @@ version is installed at the end; the devices on them follow once
 (drivers/plugin_drivers.py).
 
 An update the server never finished (stopped, or the power lost, part way)
-leaves the working copy in ``.<id>.update-bak``: that name means the previous
-version, whole, not yet given up. A folder is only ever deleted after it has
-been renamed to ``.<id>.update-old`` (``_discard``), so a delete cut short can
-never leave half a folder under the name that is put back. The next start
-puts each such backup back before the plugins' drivers load
+leaves the working copy in ``.<id>.update-previous``: that name means the
+previous version, whole, not yet given up. A folder is only ever deleted after
+it has been renamed to ``.<id>.update-old`` (``_discard``), so a delete cut
+short can never leave half a folder under the name that is put back. The next
+start puts each such backup back before the plugins' drivers load
 (``restore_interrupted``, core/engine_lifecycle.py) and sweeps what was being
 discarded.
+
+An earlier release named its backup ``.<id>.update-bak`` and could leave one
+behind after an update it finished (a delete a held file cut short), so that
+name may be part of an older version beside a working one. The start puts it
+back only when the plugin's folder is missing or its code does not load, and
+otherwise deletes it.
 """
 
 from __future__ import annotations
@@ -52,6 +58,7 @@ from openavc.core import plugin_catalogs, plugin_outcome
 from openavc.core import plugin_installer as installer
 from openavc.core.plugin_catalogs import PluginCatalog
 from openavc.core.plugin_declarations import is_plugin_id, platform_supported
+from openavc.core.plugin_import import make_deps_loadable
 from openavc.core.plugin_loader import (
     _PLUGIN_CLASS_REGISTRY,
     get_platform_id,
@@ -69,8 +76,11 @@ _SEE_THE_LOG = "the Log has the details"
 #: The same, said to the AI assistant in place of a plugin's own text.
 _SEE_THE_PROGRAMMERS_LOG = "the Programmer's Log has the details"
 
-#: The working copy, waiting while its update runs: ``.<id>.update-bak``.
-_BACKUP = ".update-bak"
+#: The working copy, waiting while its update runs: ``.<id>.update-previous``.
+_BACKUP = ".update-previous"
+#: The name an earlier release gave it, which may be left over from an update
+#: that finished: ``.<id>.update-bak``.
+_EARLIER_BACKUP = ".update-bak"
 #: A folder being deleted: ``.<id>.update-old``.
 _DISCARDED = ".update-old"
 
@@ -96,10 +106,12 @@ def _discard(folder: Path, plugin_id: str) -> None:
 
 def restore_interrupted() -> None:
     """Put back the working copy of each plugin whose update never finished
-    (its ``.<id>.update-bak``), over whatever part of the new version was
-    written, and finish deleting what an update was discarding. A plugin
-    whose install lock is held now is left to that operation. Run at the
-    start, before the plugins' drivers load; never fails the start."""
+    (its ``.<id>.update-previous``), over whatever part of the new version
+    was written; put back an earlier release's ``.<id>.update-bak`` only
+    where the plugin's folder is missing or its code does not load, and
+    delete it otherwise; and finish deleting what an update was discarding.
+    A plugin whose install lock is held now is left to that operation. Run
+    at the start, before the plugins' drivers load; never fails the start."""
     try:
         folders = sorted(installer.PLUGIN_REPO_DIR.iterdir())
     except OSError:  # no plugin folder yet, or it cannot be read: nothing to put back
@@ -116,7 +128,7 @@ def restore_interrupted() -> None:
 
 def _left_by_an_update(name: str) -> str | None:
     """The plugin id ``name`` is an update's backup or discard of, or None."""
-    for suffix in (_BACKUP, _DISCARDED):
+    for suffix in (_BACKUP, _EARLIER_BACKUP, _DISCARDED):
         if name.startswith(".") and name.endswith(suffix):
             plugin_id = name[1:-len(suffix)]
             return plugin_id if is_plugin_id(plugin_id) else None
@@ -128,10 +140,24 @@ def _restore_or_sweep(folder: Path, plugin_id: str) -> None:
         shutil.rmtree(folder, ignore_errors=True)
         return
     plugin_dir = installer.PLUGIN_REPO_DIR / plugin_id
+    if folder.name.endswith(_EARLIER_BACKUP) and plugin_dir.exists() and _loads(plugin_dir):
+        _discard(folder, plugin_id)
+        log.warning(
+            f"Plugin '{plugin_id}': removed a copy of an earlier version that an update left behind; "
+            "the installed version is kept"
+        )
+        return
     if plugin_dir.exists():
         _discard(plugin_dir, plugin_id)
     os.replace(folder, plugin_dir)
     log.warning(f"Plugin '{plugin_id}': an update did not finish, so the previous version was put back")
+
+
+def _loads(plugin_dir: Path) -> bool:
+    """Whether the plugin's folder loads as the startup scan will judge it,
+    its dependencies loadable first, as the scan makes them."""
+    make_deps_loadable(installer.PLUGIN_REPO_DIR / ".deps")
+    return plugin_outcome.loads(plugin_dir)
 
 
 def catalog_of_update(plugin_id: str, file_url: str) -> PluginCatalog:
@@ -235,8 +261,9 @@ class _Update:
     def move_aside(self) -> None:
         """The working copy into ``backup_dir`` (an atomic same-folder
         rename), its class unregistered."""
-        if self.backup_dir.exists():
-            _discard(self.backup_dir, self.plugin_id)
+        for backup in (self.backup_dir, installer.PLUGIN_REPO_DIR / f".{self.plugin_id}{_EARLIER_BACKUP}"):
+            if backup.exists():
+                _discard(backup, self.plugin_id)
         os.replace(self.plugin_dir, self.backup_dir)
         unregister_plugin_class(self.plugin_id)
 

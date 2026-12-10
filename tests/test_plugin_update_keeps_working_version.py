@@ -174,7 +174,7 @@ async def test_a_new_version_that_starts_is_kept(engine, client, catalog, repo):
     assert answer["restarted"] is True
     assert _version() == "2.0.0"
     assert engine.plugin_loader.is_running(PLUGIN_ID)
-    assert not (repo / f".{PLUGIN_ID}.update-bak").exists()
+    assert not list(repo.glob(f".{PLUGIN_ID}.update-*"))
 
 
 async def test_a_new_version_that_does_not_start_puts_the_running_version_back(
@@ -196,7 +196,7 @@ async def test_a_new_version_that_does_not_start_puts_the_running_version_back(
     assert engine.plugin_loader.is_running(PLUGIN_ID)
     assert engine.plugin_loader.get_plugin_status(PLUGIN_ID) == "running"
     assert engine.project.plugins[PLUGIN_ID].enabled
-    assert not (repo / f".{PLUGIN_ID}.update-bak").exists()
+    assert not list(repo.glob(f".{PLUGIN_ID}.update-*"))
 
 
 async def test_a_new_version_whose_declarations_are_refused_is_not_kept(
@@ -385,7 +385,7 @@ async def test_a_start_that_raises_is_a_start_that_did_not_run(catalog, repo):
     assert answer["restarted"] is True
     assert answer["error"] == "The new version did not start: the start broke. The previous version is running again."
     assert _version() == "1.0.0"
-    assert not (repo / f".{PLUGIN_ID}.update-bak").exists()
+    assert not list(repo.glob(f".{PLUGIN_ID}.update-*"))
 
 
 async def test_a_start_that_gives_no_reason_did_not_run(catalog, repo):

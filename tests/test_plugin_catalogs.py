@@ -446,7 +446,7 @@ async def test_the_same_id_in_another_catalog_never_replaces_it(github, client, 
     assert "already installed" in install.json()["detail"]
     assert github.requested == []
     assert _version() == "1.0.0"
-    assert not list(repo.glob(".*update-bak"))
+    assert not list(repo.glob(".*.update-*"))
     assert engine.plugin_loader.is_running(PLUGIN_ID)
 
 
@@ -495,7 +495,7 @@ async def test_an_update_from_an_address_outside_every_catalog_moves_nothing(git
 
     assert reply.status_code == 400
     assert reply.json()["detail"].startswith("Plugin URL must")
-    assert not list(repo.glob(".*update-bak"))
+    assert not list(repo.glob(".*.update-*"))
     assert engine.plugin_loader.is_running(PLUGIN_ID)
 
 

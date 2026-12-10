@@ -216,7 +216,7 @@ async def test_a_catalog_update_is_refused_before_anything_moves_or_stops(engine
     assert reply.status_code == 409
     assert reply.json()["detail"] == system_plugins.UPDATED_FROM_ITS_OWN_CATALOG
     assert (repo / PLUGIN_ID / "marker.txt").read_text(encoding="utf-8") == "the installed version"
-    assert not list(repo.glob(".*update-bak"))
+    assert not list(repo.glob(".*.update-*"))
     assert engine.plugin_loader.is_running(PLUGIN_ID)
     assert AcmeWidget.stops == 0
 

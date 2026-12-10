@@ -385,7 +385,7 @@ class TestUpdateRollback:
         restored = (tmp_path / "updnet" / "updnet_plugin.py").read_text(encoding="utf-8")
         assert restored == v1_src
         assert "updnet" in pi._PLUGIN_CLASS_REGISTRY
-        assert not (tmp_path / ".updnet.update-bak").exists()
+        assert not list(tmp_path.glob(".updnet.update-*"))
 
     async def test_rolls_back_on_broken_new_version(self, tmp_path):
         v1_src = await self._install_v1("updbad")
@@ -400,7 +400,7 @@ class TestUpdateRollback:
         restored = (tmp_path / "updbad" / "updbad_plugin.py").read_text(encoding="utf-8")
         assert restored == v1_src
         assert "updbad" in pi._PLUGIN_CLASS_REGISTRY
-        assert not (tmp_path / ".updbad.update-bak").exists()
+        assert not list(tmp_path.glob(".updbad.update-*"))
 
     async def test_update_success_swaps_version(self, tmp_path):
         await self._install_v1("updok", "1.0.0")
@@ -410,7 +410,7 @@ class TestUpdateRollback:
 
         assert result["status"] == "installed"
         assert pi._PLUGIN_CLASS_REGISTRY["updok"].PLUGIN_INFO["version"] == "2.0.0"
-        assert not (tmp_path / ".updok.update-bak").exists()
+        assert not list(tmp_path.glob(".updok.update-*"))
 
 
 # ═══════════════════════════════════════════════════════════
