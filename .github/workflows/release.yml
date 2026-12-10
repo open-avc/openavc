@@ -6,8 +6,8 @@ on:
       - "v*"
 
 # Read-only by default. The two jobs that publish raise their own: docker
-# pushes to GHCR, and release creates the GitHub Release and starts the Pi
-# image build.
+# pushes the version's image to GHCR, and release creates the GitHub Release,
+# moves the image's :latest to it and starts the Pi image build.
 permissions:
   contents: read
 
@@ -620,21 +620,15 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # The version's tag only. :latest moves in the release job, once the
+      # GitHub Release exists, so a build that fails anywhere in this run never
+      # leaves Docker users on a version with no release.
       - name: Determine Docker tags
         id: tags
         run: |
-          GHCR="ghcr.io/${{ github.repository_owner }}/openavc"
-          TAGS="${GHCR}:${VERSION}"
-          # Only a stable release is tagged :latest (the version job decides)
-          if [ "$PRERELEASE" = "false" ]; then
-            TAGS="${TAGS},${GHCR}:latest"
-          fi
-          # Add Docker Hub tags if configured
+          TAGS="ghcr.io/${{ github.repository_owner }}/openavc:${VERSION}"
           if [ "${{ vars.DOCKERHUB_ENABLED }}" = "true" ]; then
             TAGS="${TAGS},openavc/openavc:${VERSION}"
-            if [ "$PRERELEASE" = "false" ]; then
-              TAGS="${TAGS},openavc/openavc:latest"
-            fi
           fi
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
 
@@ -675,6 +669,8 @@ jobs:
     permissions:
       contents: write
       actions: write
+      # Moves the image's :latest on GHCR once the release exists.
+      packages: write
       # Build provenance: the job's OIDC token signs the attestation, which
       # GitHub stores against each file's digest.
       id-token: write
@@ -771,6 +767,36 @@ jobs:
           prerelease: ${{ needs.version.outputs.prerelease }}
           body_path: .github/RELEASE_NOTES.md
           files: release/*
+
+      # A stable release only (the version job decides): :latest now names
+      # the image the docker job pushed under this version, the same digest.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: ${{ needs.version.outputs.prerelease == 'false' }}
+
+      - name: Log in to GitHub Container Registry
+        if: ${{ needs.version.outputs.prerelease == 'false' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: ${{ needs.version.outputs.prerelease == 'false' && vars.DOCKERHUB_ENABLED == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Point the Docker image's latest at this release
+        if: ${{ needs.version.outputs.prerelease == 'false' }}
+        run: |
+          set -euo pipefail
+          GHCR="ghcr.io/${{ github.repository_owner }}/openavc"
+          docker buildx imagetools create -t "${GHCR}:latest" "${GHCR}:${VERSION}"
+          if [ "${{ vars.DOCKERHUB_ENABLED }}" = "true" ]; then
+            docker buildx imagetools create -t openavc/openavc:latest "openavc/openavc:${VERSION}"
+          fi
 
       - name: Trigger Pi image build
         if: ${{ needs.version.outputs.prerelease == 'false' }}
