@@ -9,13 +9,14 @@ somebody opens the panel again.
 So every ``ui.definition`` names the code the server serves
 (``Engine.panel_definition_frame``), and a page that hears another name than
 the first one it heard loads itself again (``web/panel/modules/panel_code.js``).
-Every file under /panel is revalidated on a load, so the load fetches what
-the server now has.
+The page names its code under a path that carries this stamp
+(``api/panel_files``), so the load fetches what the server now has.
 
 The stamp is of the files' paths and bytes, not the version number: two
 builds can share a version, and a build's panel can be the same as the last
-one's, which is no reason to load anything again. It is worked out once per
-process. An update restarts the server, which is what makes a new one.
+one's, which is no reason to load anything again. It is worked out again only
+when a file under the folder changes (its name, size or time), so an edit in
+a source checkout shows at the next load without a restart.
 """
 
 from __future__ import annotations
@@ -52,9 +53,26 @@ def stamp_of(folder: Path) -> str:
     return digest.hexdigest()[:_STAMP_LENGTH] if files else ""
 
 
-@lru_cache(maxsize=1)
+def _listing(folder: Path) -> tuple:
+    """Each file under ``folder`` with its size and time: what changes when a
+    file does, read without reading the files."""
+    try:
+        return tuple(sorted(
+            (path.relative_to(folder).as_posix(), info.st_size, info.st_mtime_ns)
+            for path in folder.rglob("*") if path.is_file()
+            for info in (path.stat(),)
+        ))
+    except OSError:
+        return ()
+
+
+@lru_cache(maxsize=4)
+def _stamp_while(folder: str, listing: tuple) -> str:
+    return stamp_of(Path(folder))
+
+
 def panel_code() -> str:
     """THE stamp of the panel code this process serves."""
     from openavc.system_config import WEB_PANEL_DIR
 
-    return stamp_of(WEB_PANEL_DIR)
+    return _stamp_while(str(WEB_PANEL_DIR), _listing(WEB_PANEL_DIR))

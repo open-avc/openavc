@@ -56,3 +56,21 @@ def test_the_release_job_can_move_it():
     logins = [step for step in job["steps"] if "docker/login-action" in str(step.get("uses", ""))]
     assert any(step["with"].get("registry") == "ghcr.io" for step in logins)
     assert all(STABLE_ONLY in step["if"] for step in logins)
+
+
+def test_latest_moves_last_and_whenever_the_release_was_created():
+    """A registry that refuses must not skip the Pi image, the site or the
+    announcement, and one of those failing must not leave :latest behind."""
+    job = JOBS["release"]
+    steps = job["steps"]
+    names = _names(job)
+    docker = [i for i, step in enumerate(steps)
+              if _moves_latest(step) or "docker/login-action" in str(step.get("uses", ""))
+              or "docker/setup-buildx-action" in str(step.get("uses", ""))]
+    others = [names.index(name) for name in
+              ("Trigger Pi image build", "Trigger marketing site rebuild", "Notify Discord")]
+    assert min(docker) > max(others)
+    assert steps[names.index("Create GitHub Release")]["id"] == "create_release"
+    for i in docker:
+        assert "!cancelled()" in steps[i]["if"]
+        assert "steps.create_release.outcome == 'success'" in steps[i]["if"]

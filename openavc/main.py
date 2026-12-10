@@ -593,6 +593,8 @@ from openavc.middleware.startup_splash import (
 app.add_middleware(StartupSplashMiddleware)
 
 # Serve Panel UI static files
+from openavc.api import panel_files
+from openavc.api.panel_files import PanelFiles
 from openavc.system_config import WEB_PANEL_DIR, WEB_PROGRAMMER_DIR
 
 
@@ -614,7 +616,7 @@ def _panel_host_category(scope):
 
 
 if WEB_PANEL_DIR.exists():
-    _panel_files = StaticFiles(directory=str(WEB_PANEL_DIR), html=True)
+    _panel_files = PanelFiles(directory=str(WEB_PANEL_DIR), html=True)
     app.router.routes.append(PolicyMount(
         "/panel", _panel_files,
         EndpointPolicy(_panel_host_category), name="panel",
@@ -627,8 +629,10 @@ def revalidate_header(path: str, content_type: str) -> str | None:
     ``no-cache`` makes the browser revalidate through the ETag every time: a
     304 when nothing changed, so it stays cheap, and never a stale copy.
 
-    /panel: everything. The panel iframe inside the Theme Studio otherwise
-    serves cached panel.css / panel.js for hours, masking deployed fixes.
+    /panel: everything but a stamped path (/panel/v/<stamp>/), whose header
+    ``api/panel_files`` decides. The panel iframe inside the Theme Studio
+    otherwise serves cached panel.css / panel.js for hours, masking deployed
+    fixes.
 
     /programmer and /simulator: the HTML page only. Its asset names change with
     every build, so the page is what must be fresh. Sent without a header it
@@ -637,6 +641,8 @@ def revalidate_header(path: str, content_type: str) -> str | None:
     the previous build, and once the old asset names are gone the page is
     blank.
     """
+    if path.startswith(f"/panel/{panel_files.STAMPED}/"):
+        return None
     if path.startswith("/panel"):
         return "no-cache"
     if path.startswith(("/programmer", "/simulator")) and content_type.startswith("text/html"):
