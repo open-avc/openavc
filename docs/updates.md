@@ -224,6 +224,31 @@ The all-in-one appliance applies updates through its device supervisor, and has 
 Update the source with your normal git workflow and restart the server.
 
 
+## Checking a Download
+
+Releases later than v0.41.0 also publish a record of where each file was built and a list of what is in it, for anyone who has to show that before a download is installed.
+
+### Where a file was built
+
+Every file in a release, the Docker image and the Raspberry Pi image carry a build provenance record from GitHub: a signed statement that the file was built by OpenAVC's release workflow from a named commit of the `open-avc/openavc` repository. Check a downloaded file with the GitHub CLI (`gh`):
+
+```bash
+gh attestation verify openavc-0.42.0-linux-amd64.tar.gz -R open-avc/openavc
+```
+
+Check the Docker image by its name and version:
+
+```bash
+gh attestation verify oci://ghcr.io/open-avc/openavc:0.42.0 -R open-avc/openavc
+```
+
+The check fails for a file changed after it was built, and for one built anywhere else. The `.sig` files beside each download are what an installed system checks before it updates; this check is the one to run by hand.
+
+### What is in a release
+
+`openavc-<version>.cdx.json`, in the release's Assets, is its software bill of materials (SBOM), in the CycloneDX format. It lists every Python package a Linux installation of that version installs, with its version and license, and every JavaScript package the Programmer and the Simulator include. It has its own `.sig` and is listed in `SHA256SUMS.txt`, like the other files.
+
+
 ## Rollback
 
 If an update causes problems, you can roll back to the previous version. A system goes back to an earlier version in one of three ways, and each puts back something different:
