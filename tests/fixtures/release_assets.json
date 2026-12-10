@@ -10,6 +10,7 @@
     "checksum_list is the published file sha256sums is the text of.",
     "final_release_adds: what release-pi.yml uploads to a final release afterwards, spelled with this",
     "version; no installed system updates from them, and SHA256SUMS.txt never lists them.",
+    "The SBOM (openavc-<version>.cdx.json) is listed, signed and attested like the rest; no install reads it.",
     "Renaming a release file: change the workflow, this list and the updater together."
   ],
   "version": "0.41.0-rc1",
@@ -84,6 +85,11 @@
           "machine": "aarch64"
         }
       ]
+    },
+    {
+      "name": "openavc-0.41.0-rc1.cdx.json",
+      "kind": null,
+      "installed_by": []
     }
   ],
   "published": [
@@ -102,7 +108,9 @@
     "openavc-0.41.0-rc1-macos-arm64.tar.gz",
     "openavc-0.41.0-rc1-macos-arm64.tar.gz.sig",
     "openavc-0.41.0-rc1-macos-x86_64.tar.gz",
-    "openavc-0.41.0-rc1-macos-x86_64.tar.gz.sig"
+    "openavc-0.41.0-rc1-macos-x86_64.tar.gz.sig",
+    "openavc-0.41.0-rc1.cdx.json",
+    "openavc-0.41.0-rc1.cdx.json.sig"
   ],
   "final_release_adds": [
     "openavc-0.41.0-rc1-pi.img.xz",
@@ -115,6 +123,7 @@
     "3e7c15c5e5433a5485256f19e9c9740fa6a89718c2a8c4326184051f8fca8483  openavc-0.41.0-rc1-linux-amd64.tar.gz",
     "2b6c5e5e47f1df790a73a71120c6bd60cf17f1d0ab483693d9f1e8a31fe082f6  openavc-0.41.0-rc1-linux-arm64.tar.gz",
     "aca8f6cd74a50291e4624d2bf5c5ee7a925100707726ffbee5ed7afa049e41d4  openavc-0.41.0-rc1-macos-arm64.tar.gz",
-    "b1429f23cd9053eb2511e75f78cc64952e3c810e490b51c0f75be2b674418f14  openavc-0.41.0-rc1-macos-x86_64.tar.gz"
+    "b1429f23cd9053eb2511e75f78cc64952e3c810e490b51c0f75be2b674418f14  openavc-0.41.0-rc1-macos-x86_64.tar.gz",
+    "d8d4ee4861cdcad05bd70daa25ce0da5cb4fa233628dced39780849ff348a22c  openavc-0.41.0-rc1.cdx.json"
   ]
 }

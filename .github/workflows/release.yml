@@ -532,6 +532,60 @@ jobs:
           name: linux-arm64
           path: openavc-*-linux-arm64.tar.gz
 
+  # ── Software bill of materials ─────────────────────────────────────
+  # A CycloneDX SBOM of what this release ships: the Python packages
+  # requirements.txt resolves to on Linux, transitive ones included, and the
+  # npm packages the Programmer and the Simulator UI bundle (their build and
+  # test tools are left out). Published, signed and attested like every other
+  # file. Syft is downloaded by version and checked against its SHA-256.
+  sbom:
+    name: Software bill of materials
+    needs: [test, version, security]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SYFT_VERSION: "1.57.2"
+      SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Syft
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/syft.tar.gz" \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  $RUNNER_TEMP/syft.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/syft.tar.gz" -C "$RUNNER_TEMP" syft
+
+      - name: Write the SBOM
+        env:
+          SYFT_FILE_METADATA_SELECTION: none
+          SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES: "false"
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/sbom-src"
+          mkdir -p "$SRC/programmer" "$SRC/simulator" sbom
+          python -m venv --without-pip "$SRC/python"
+          python -m pip --python "$SRC/python/bin/python" install -r requirements.txt
+          cp openavc/web/programmer/package.json openavc/web/programmer/package-lock.json "$SRC/programmer/"
+          cp openavc/web/simulator/package.json openavc/web/simulator/package-lock.json "$SRC/simulator/"
+          "$RUNNER_TEMP/syft" scan "dir:$SRC" \
+            --source-name openavc --source-version "$VERSION" --source-supplier "OpenAVC LLC" \
+            -o "cyclonedx-json=sbom/openavc-${VERSION}.cdx.json"
+          # A directory scan describes its subject as a file; this one is the application.
+          jq '.metadata.component.type = "application"' "sbom/openavc-${VERSION}.cdx.json" > "$RUNNER_TEMP/sbom.json"
+          mv "$RUNNER_TEMP/sbom.json" "sbom/openavc-${VERSION}.cdx.json"
+          jq '{components: (.components | length)}' "sbom/openavc-${VERSION}.cdx.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/openavc-*.cdx.json
+
   # ── Docker image (multi-arch) ──────────────────────────────────────
   docker:
     name: Docker image
@@ -604,7 +658,7 @@ jobs:
   # ── Create GitHub Release ──────────────────────────────────────────
   release:
     name: Create release
-    needs: [version, windows, macos, linux-amd64, linux-arm64, docker]
+    needs: [version, windows, macos, linux-amd64, linux-arm64, sbom, docker]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -638,6 +692,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux-arm64
+          path: release/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
           path: release/
 
       - name: List release files

@@ -134,6 +134,7 @@ def _names_each_job_writes() -> dict[str, set[str]]:
     }
     for job in ("linux-amd64", "linux-arm64"):
         written[job] = {_render(_one(r'ARCHIVE="([^"]+)"', _run_text(job), f"the {job} job"))}
+    written["sbom"] = {_render(_one(r'cyclonedx-json=sbom/(\S+?)"', _run_text("sbom"), "the sbom job"))}
     return written
 
 
@@ -161,7 +162,7 @@ def _uploaded_globs(job: str) -> list[str]:
     return paths
 
 
-@pytest.mark.parametrize("job", ["windows", "macos", "linux-amd64", "linux-arm64"])
+@pytest.mark.parametrize("job", ["windows", "macos", "linux-amd64", "linux-arm64", "sbom"])
 def test_each_build_job_uploads_every_file_it_writes(job):
     globs = [Path(path).name for path in _uploaded_globs(job)]
     written = _names_each_job_writes()[job]
@@ -171,7 +172,7 @@ def test_each_build_job_uploads_every_file_it_writes(job):
 
 def _uploaded_artifacts() -> set[str]:
     names = set()
-    for job in ("windows", "macos", "linux-amd64", "linux-arm64"):
+    for job in ("windows", "macos", "linux-amd64", "linux-arm64", "sbom"):
         for step in _uses(job, "actions/upload-artifact"):
             name = step["with"]["name"]
             if "${{ matrix.arch }}" in name:
@@ -233,6 +234,26 @@ def test_every_file_and_its_checksum_list_are_signed():
     assert CORPUS["checksum_list"] == release_files.CHECKSUMS_FILE
     signed = set(BUILT) | {release_files.CHECKSUMS_FILE}
     assert PUBLISHED == signed | {release_files.signature_name(name) for name in signed}
+
+
+def _ui_folders(text: str) -> set[str]:
+    return set(re.findall(r"openavc/web/([a-z]+)/package", text))
+
+
+def test_the_sbom_covers_every_ui_a_build_job_builds():
+    """The SBOM lists the npm packages of each web app the release builds,
+    read from that app's lockfile, and the Python packages requirements.txt
+    resolves to; a new app built into the release and left out of the SBOM
+    fails here."""
+    built = set()
+    for job in ("windows", "macos", "linux-amd64", "linux-arm64"):
+        built |= {step["working-directory"].rsplit("/", 1)[-1] for step in _steps(job)
+                  if str(step.get("working-directory", "")).startswith("openavc/web/")}
+    assert built == {"programmer", "simulator"}
+    sbom = _step("sbom", "Write the SBOM")["run"]
+    assert _ui_folders(sbom) == built
+    assert "install -r requirements.txt" in sbom
+
 
 
 def test_a_final_release_also_gets_the_listed_pi_image():
