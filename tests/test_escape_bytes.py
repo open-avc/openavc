@@ -83,8 +83,18 @@ def _widget(**over) -> dict:
     return definition
 
 
+@pytest.fixture(autouse=True)
+def _quiet_simulator_log():
+    """The simulator's INFO lines held back for these tests, and its level put
+    back after, so a later test in the same process still sees them."""
+    log = logging.getLogger("openavc.simulator.yaml_auto")
+    level = log.level
+    log.setLevel(logging.WARNING)
+    yield
+    log.setLevel(level)
+
+
 def _simulator(definition: dict) -> YAMLAutoSimulator:
-    logging.getLogger("openavc.simulator.yaml_auto").setLevel(logging.WARNING)
     return YAMLAutoSimulator("widget_1", {}, driver_def=definition)
 
 
