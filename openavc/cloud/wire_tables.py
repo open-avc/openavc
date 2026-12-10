@@ -165,30 +165,31 @@ _COMMAND_RESULT_FIELDS = (
     _RESULT_FIELDS[0], _RESULT_FIELDS[1],
     Field("result", "any", "OK",
           "What it produced; its shape is the request's. A device command's is what the "
-          "driver handed back, bytes as their text: null when it handed back nothing, "
+          "driver handed back, bytes as their text and every secret this system knows as "
+          "***: null when it handed back nothing, "
           "something JSON cannot hold, or something too large to send "
           "(answer_result_max_bytes). An applied config push's is the project it replaced "
           "(previous_project_json, the rollback copy, not held to that bound) and, from "
-          "0.41.1, each part of the new project not running (not_running: kind, id, reason, "
+          "0.42.0, each part of the new project not running (not_running: kind, id, reason, "
           "detail), left out past that bound or the message limit; when the push asked, the "
           "replaced project's sealed logins (previous_sealed_logins), what the new project "
           "leaves waiting for a login (needs_login: needs_login, plugins_need_login, "
           "isc_key_needed, saved_values_needed) and whether a restored backup's sealed logins "
           "wait for their passphrase (sealed_logins_waiting). An update's, "
-          "OpenAVC's or the panel software's, is null from 0.41.1: its sentence says "
+          "OpenAVC's or the panel software's, is null from 0.42.0: its sentence says "
           "what it did."),
     _RESULT_FIELDS[3],
     Field("sentence", "string", "Power On sent.",
           "What the request did, in words for the person who sent it, on success as on "
           "failure; on failure it is also error. Absent from an answer that does not fill "
-          "the record yet.", required=False, since="0.41.1"),
+          "the record yet.", required=False, since="0.42.0"),
     Field("code", "string", "command_incomplete",
           "Why the answer is not a plain success or a plain failure; absent when it is.",
-          required=False, since="0.41.1", vocabulary="answer_codes"),
+          required=False, since="0.42.0", vocabulary="answer_codes"),
     Field("outcome", "string", "uncertain",
           "How far a device command got that went out, or stopped short, without finishing "
           "(code command_incomplete); absent otherwise.",
-          required=False, since="0.41.1", vocabulary="command_outcomes"),
+          required=False, since="0.42.0", vocabulary="command_outcomes"),
 )
 
 _ALERT_RULE = (
@@ -377,7 +378,7 @@ MESSAGES: tuple[Message, ...] = (
                 "since": "2026-11-30T15:52:10+00:00"}],
               "Each service beside the project that has a record: how it is and, when it is "
               "not running, why, in words for the integrator. Absent when nobody read them.",
-              required=False, default=None, since="0.41.1", items=(
+              required=False, default=None, since="0.42.0", items=(
                   Field("name", "string", "isc", "Which service.", vocabulary="services"),
                   Field("state", "string", "retrying", "How it is.",
                         vocabulary="service_states"),
@@ -416,9 +417,9 @@ MESSAGES: tuple[Message, ...] = (
         Field("resolved_at", "string", "2026-11-17T15:52:00.000Z",
               "When this instance saw it end, on a raise sent after its alert cleared: the "
               "cloud stores it as history, and the clear is not sent apart.",
-              required=False, default=None, since="0.41.1"),
+              required=False, default=None, since="0.42.0"),
         Field("resolved_reason", "string", "recovered", "Why it ended, beside resolved_at.",
-              required=False, vocabulary="alert_resolved_reasons", default=None, since="0.41.1"),
+              required=False, vocabulary="alert_resolved_reasons", default=None, since="0.42.0"),
     ), priority=4),
     Message("alert_resolved", "up", "session", "An alert ended.", (
         Field("alert_id", "string", "rule:3c0e8d6a:system.cpu_percent", "The firing that ended."),
@@ -460,10 +461,10 @@ MESSAGES: tuple[Message, ...] = (
               "The project's logins sealed with this system's cloud backup passphrase, which the "
               "cloud never has (the export's sealed-login file); present when get_project asked "
               "for them, backups include logins here and the project holds one saved here.",
-              required=False, since="0.41.1"),
+              required=False, since="0.42.0"),
         Field("holds_logins", "boolean", True,
               "Whether the project marks a login this system has saved; present when get_project "
-              "asked for sealed logins.", required=False, since="0.41.1"),
+              "asked for sealed logins.", required=False, since="0.42.0"),
         Field("error", "string", doc="Why not; present on failure only.", required=False),
     ), priority=5),
     Message("backup_logins_changed", "up", "session",
@@ -471,7 +472,7 @@ MESSAGES: tuple[Message, ...] = (
             "new passphrase); sent only when the session granted sealed_backup_logins, so the "
             "cloud can take a fresh copy at once.", (
                 Field("included", "boolean", True, "Whether backups include logins now."),
-            ), priority=5, since="0.41.1"),
+            ), priority=5, since="0.42.0"),
     Message("device_commands_data", "up", "session", "Answers get_device_commands.", (
         _request_id(),
         Field("success", "boolean", True, "Whether the devices were read."),
@@ -594,14 +595,14 @@ MESSAGES: tuple[Message, ...] = (
                       default=0),
                 Field("retry_after_seconds", "number", 10, "How long to wait before "
                       "sending it again.", default=10),
-            ), priority=3, announced_by="alert_redelivery", since="0.41.1"),
+            ), priority=3, announced_by="alert_redelivery", since="0.42.0"),
     Message("alert_forget", "down", "session",
             "Somebody in the cloud marked these alerts the system raised resolved. The system "
             "forgets each one it holds open and judges its rule again at once, so a reading "
             "still outside it raises a new alert. An id it does not hold changes nothing.", (
                 Field("alert_ids", "array<string>", ["9b2f6c1e-4d0a-4e57-9a3c-2f1d8e7b6a50"],
                       "The system's own ids of the alerts that were closed.", default=[]),
-            ), priority=4, announced_by="alert_forget", since="0.41.1"),
+            ), priority=4, announced_by="alert_forget", since="0.42.0"),
     Message("error", "down", "session", "The cloud could not take an upstream message.", (
         Field("code", "string", "message_too_large", "What went wrong.", default="unknown"),
         Field("message", "string", "Message exceeds 1048576 bytes", "A sentence for the log.",
@@ -634,21 +635,21 @@ MESSAGES: tuple[Message, ...] = (
               "A restored backup's sealed logins (project_data's sealed_logins). Kept on this "
               "system until their passphrase is entered here, skipped, or another project "
               "arrives, when the restore left anything waiting for a login.",
-              required=False, default=None, since="0.41.1", ignorable=True,
+              required=False, default=None, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent restores the project without them, as every restore did "
                   "before, and the cloud says so before it sends."),
         Field("include_sealed_logins", "boolean", True,
               "Whether the answer carries the replaced project's logins sealed with the backup "
               "passphrase (previous_sealed_logins), for the cloud's copy of it.",
-              required=False, default=False, since="0.41.1", ignorable=True,
+              required=False, default=False, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent answers the replaced project alone: a copy without logins."),
         Field("report_logins_needed", "boolean", True,
               "Whether the answer names what the new project leaves waiting for a login "
               "(needs_login) and whether sealed logins wait for their passphrase "
               "(sealed_logins_waiting).",
-              required=False, default=False, since="0.41.1", ignorable=True,
+              required=False, default=False, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent leaves them out, and the cloud names nothing."),
         _USER_ID, _USER_NAME,
@@ -752,7 +753,7 @@ MESSAGES: tuple[Message, ...] = (
               "Whether the answer carries the project's logins sealed with this system's cloud "
               "backup passphrase, and whether the project holds one (sealed_logins, "
               "holds_logins). Asked by a backup alone.",
-              required=False, default=False, since="0.41.1", ignorable=True,
+              required=False, default=False, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent answers the project alone, a backup without logins."),
     ), priority=5, answer="project_data"),
@@ -891,23 +892,23 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("person_here",
               "This release's panel and Programmer, opened through Remote Access, say when somebody "
               "touches or types on them (tunnel_page_messages' person.here), so the session's idle "
-              "limit can count only that.", since="0.41.1"),
+              "limit can count only that.", since="0.42.0"),
         Entry("alert_comparison",
               "This release's alert rules compare a reading as a macro's condition does: words "
               "apart from case, and 1 and 1.0 as one number (=, !=, in and not_in, a project "
-              "monitor's named states among them).", since="0.41.1"),
+              "monitor's named states among them).", since="0.42.0"),
         Entry("alert_redelivery",
               "This release keeps a raised alert until the cloud acknowledges it, and sends "
-              "again one the cloud says it did not take (not_taken).", since="0.41.1"),
+              "again one the cloud says it did not take (not_taken).", since="0.42.0"),
         Entry("alert_forget",
               "This release forgets an alert somebody marked resolved in the cloud (alert_forget) "
-              "and raises it again while its reading is still outside the rule.", since="0.41.1"),
+              "and raises it again while its reading is still outside the rule.", since="0.42.0"),
         Entry("sealed_backup_logins",
               "This release can seal its logins into a cloud backup with a passphrase set on it "
               "(get_project's include_sealed_logins), keeps a restored backup's sealed logins until "
               "that passphrase is entered here (config_push's sealed_logins), says what a restore "
               "left waiting for a login (report_logins_needed) and says when the setting changes "
-              "(backup_logins_changed).", since="0.41.1"),
+              "(backup_logins_changed).", since="0.42.0"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (
@@ -1014,7 +1015,7 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
                               "in the room.", since="0.33.0"),
         Entry("reading_removed", "The reading is gone: its device was deleted, or taken down and "
                                  "set up again when it was edited. Not a repair. An older instance "
-                                 "says recovered.", since="0.41.1"),
+                                 "says recovered.", since="0.42.0"),
     ),
     "config_push_modes": (
         Entry("full_replace", "The pushed project replaces this one."),
@@ -1032,23 +1033,23 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
     # Why an answer is not a plain success or failure (command_result's code).
     "answer_codes": (
         Entry("command_incomplete", "A device command went out, or stopped short, and did not "
-                                    "finish; outcome says how far it got.", since="0.41.1"),
+                                    "finish; outcome says how far it got.", since="0.42.0"),
         Entry("applied_in_part", "A pushed project was applied and part of it is not running; "
                                  "the sentence names them, and result's not_running lists each "
-                                 "one when it fits.", since="0.41.1"),
+                                 "one when it fits.", since="0.42.0"),
     ),
     # How far a device command got (command_result's outcome): the platform's
     # own codes for a command that was not a plain success.
     "command_outcomes": (
         Entry("not_sent", "Nothing reached the device: the command is written in a form its "
-                          "connection cannot carry, or has nothing to send.", since="0.41.1"),
-        Entry("partial", "It changed the device and then stopped partway.", since="0.41.1"),
+                          "connection cannot carry, or has nothing to send.", since="0.42.0"),
+        Entry("partial", "It changed the device and then stopped partway.", since="0.42.0"),
         Entry("uncertain", "It went out and the product did not confirm it finished.",
-              since="0.41.1"),
+              since="0.42.0"),
         Entry("pending", "It went out and the product had not finished it when it answered.",
-              since="0.41.1"),
-        Entry("failed", "It went out and the product said it did not finish.", since="0.41.1"),
-        Entry("rejected", "It went out and the product could not accept it.", since="0.41.1"),
+              since="0.42.0"),
+        Entry("failed", "It went out and the product said it did not finish.", since="0.42.0"),
+        Entry("rejected", "It went out and the product could not accept it.", since="0.42.0"),
     ),
     "diagnostic_actions": (
         Entry("ping", "Ping a host.", since="0.11.0"),
@@ -1074,21 +1075,21 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
     # The services beside the project, each with a record (the heartbeat's
     # services), and the states a record holds.
     "services": (
-        Entry("isc", "Inter-System Communication.", since="0.41.1"),
+        Entry("isc", "Inter-System Communication.", since="0.42.0"),
         Entry("mdns_announcement", "The network announcement panels find this system by.",
-              since="0.41.1"),
-        Entry("cloud_agent", "The connection to OpenAVC Cloud.", since="0.41.1"),
-        Entry("cloud_certificate", "The trusted certificate the cloud issues.", since="0.41.1"),
-        Entry("update_checks", "The automatic checks for updates.", since="0.41.1"),
-        Entry("panel_software", "Panel software updates on appliance hardware.", since="0.41.1"),
+              since="0.42.0"),
+        Entry("cloud_agent", "The connection to OpenAVC Cloud.", since="0.42.0"),
+        Entry("cloud_certificate", "The trusted certificate the cloud issues.", since="0.42.0"),
+        Entry("update_checks", "The automatic checks for updates.", since="0.42.0"),
+        Entry("panel_software", "Panel software updates on appliance hardware.", since="0.42.0"),
     ),
     "service_states": (
-        Entry("running", "It runs.", since="0.41.1"),
-        Entry("retrying", "It is trying again; the reason says why.", since="0.41.1"),
+        Entry("running", "It runs.", since="0.42.0"),
+        Entry("retrying", "It is trying again; the reason says why.", since="0.42.0"),
         Entry("given_up", "It stopped trying until a person acts; the reason says what to do.",
-              since="0.41.1"),
-        Entry("failed_to_start", "Its start failed; the reason says so.", since="0.41.1"),
-        Entry("off", "Switched off, nothing to do on this system, or stopped.", since="0.41.1"),
+              since="0.42.0"),
+        Entry("failed_to_start", "Its start failed; the reason says so.", since="0.42.0"),
+        Entry("off", "Switched off, nothing to do on this system, or stopped.", since="0.42.0"),
     ),
     "cert_states": (
         Entry("requesting", "A request is under way.", since="0.23.0"),
@@ -1105,7 +1106,7 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
     # cloud to read on the way through. This instance takes it and does nothing.
     "tunnel_page_messages": (
         Entry("person.here", "Somebody touched, clicked or typed on the page: sent at most once a "
-                             "minute, and only by a page opened through Remote Access.", since="0.41.1"),
+                             "minute, and only by a page opened through Remote Access.", since="0.42.0"),
     ),
 }
 

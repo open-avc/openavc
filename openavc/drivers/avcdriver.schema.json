@@ -1698,7 +1698,7 @@
         },
         "ir": {
           "$ref": "#/$defs/irSendEntry",
-          "description": "Requires platform 0.41.1."
+          "description": "Requires platform 0.42.0."
         },
         "restarts_device_for": {
           "type": "integer",
@@ -2651,7 +2651,7 @@
         },
         "secret": {
           "type": "boolean",
-          "description": "For a setting that is a login, such as an admin PIN: the Programmer masks its value and its input, the value is masked in the log once written, and it is never queued for a device that is offline (it is entered on the device's page once the device is online). The cloud assistant never writes one. A setting named password is a secret without it. Give it no default. Takes effect on platform 0.41.1; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+          "description": "For a setting that is a login, such as an admin PIN: the Programmer masks its value and its input, the value is masked in the log once written, and it is never queued for a device that is offline (it is entered on the device's page once the device is online). The cloud assistant never writes one. A setting named password is a secret without it. Give it no default. Takes effect on platform 0.42.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "values": {
           "type": "array",

@@ -731,7 +731,7 @@ export interface DriverCommandDef {
   available_offline?: boolean;
   /** Requires platform 0.34.0. */
   udp?: DriverUdpSend;
-  /** Requires platform 0.41.1. */
+  /** Requires platform 0.42.0. */
   ir?: { pronto: string; repeat?: number };
   /**
    * Seconds this command takes the device's control channel away for, because
@@ -1339,7 +1339,7 @@ export interface DriverDeviceSettingDef {
    * it is never queued for a device that is offline (it is entered on the
    * device's page once the device is online). The cloud assistant never writes
    * one. A setting named password is a secret without it. Give it no default.
-   * Takes effect on platform 0.41.1; an older platform ignores it and still
+   * Takes effect on platform 0.42.0; an older platform ignores it and still
    * runs the driver, so it does not raise min_platform_version.
    */
   secret?: boolean;

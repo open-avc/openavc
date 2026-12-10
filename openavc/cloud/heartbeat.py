@@ -106,7 +106,7 @@ class HeartbeatCollector:
             notify_only=self._get_notify_only(),
         )
         # Each service's record, which the wire contract's heartbeat declares
-        # beside the metrics (services, since 0.41.1).
+        # beside the metrics (services, since 0.42.0).
         payload["services"] = self._get_services()
         return payload
 

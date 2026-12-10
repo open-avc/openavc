@@ -982,7 +982,7 @@ def test_the_heartbeat_declares_the_records():
     from openavc.cloud import protocol
 
     services = {f.name: f for f in protocol.MESSAGE_ROWS["heartbeat"].fields}["services"]
-    assert services.required is False and services.since == "0.41.1"
+    assert services.required is False and services.since == "0.42.0"
     items = {f.name: f for f in services.items}
     assert set(items) == {"name", "state", "reason", "since"}
     assert (items["name"].vocabulary, items["state"].vocabulary) == ("services", "service_states")
