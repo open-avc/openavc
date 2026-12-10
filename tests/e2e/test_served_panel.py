@@ -296,6 +296,25 @@ def test_loading_and_driving_the_panel_asks_for_nothing_that_is_not_there(
     assert served_panel.failed_requests == []
 
 
+def test_opening_the_panel_again_asks_for_none_of_its_code(served_panel) -> None:
+    """The page names its code under the stamp of the files the server serves
+    (``api/panel_files``), which the browser keeps for good, so a panel opened
+    again takes every file of it from the browser's own copy. Each file was
+    asked for again on every load, and through Remote Access each of those
+    round trips was most of the wait."""
+    page = served_panel.page
+    page.goto(f"{served_panel.base_url}/panel/", wait_until="domcontentloaded")
+    served_panel.element("btn_laptop").wait_for(state="visible", timeout=READY_TIMEOUT)
+
+    code = page.evaluate("""() => performance.getEntriesByType('resource')
+        .map(r => ({path: new URL(r.name).pathname, transferred: r.transferSize}))
+        .filter(r => /\\.(js|css)$/.test(r.path))""")
+
+    assert len(code) > 50, code
+    assert all(r["path"].startswith("/panel/v/") for r in code), code
+    assert [r["path"] for r in code if r["transferred"] != 0] == []
+
+
 # ---------------------------------------------------------------------------
 # A start that failed is shown on the glass by the server's own page
 # ---------------------------------------------------------------------------
