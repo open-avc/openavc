@@ -49,6 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     timeout-minutes: 150
     env:
       VERSION: ${{ inputs.tag }}
@@ -184,6 +186,13 @@ jobs:
             exit 1
           fi
           cp "$IMG" "openavc-${SEMVER}-pi.img.xz"
+
+      # Build provenance for the image, as release.yml gives every other file:
+      # `gh attestation verify openavc-<version>-pi.img.xz -R open-avc/openavc`.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: openavc-${{ steps.ver.outputs.version }}-pi.img.xz
 
       - name: Upload Pi image to release
         env:

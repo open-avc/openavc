@@ -255,6 +255,36 @@ def test_the_sbom_covers_every_ui_a_build_job_builds():
     assert "install -r requirements.txt" in sbom
 
 
+def test_every_file_the_checksum_list_names_gets_build_provenance():
+    """The release job attests every file SHA256SUMS.txt lists, after the
+    list is written and before the release is published, with the two
+    permissions an attestation needs on that job."""
+    names = [step.get("name") for step in _steps("release")]
+    attest = _uses("release", "actions/attest-build-provenance")
+    assert len(attest) == 1
+    assert attest[0]["with"] == {"subject-checksums": f"release/{release_files.CHECKSUMS_FILE}"}
+    at = names.index(attest[0]["name"])
+    assert names.index("Generate checksums") < at < names.index("Create GitHub Release")
+    permissions = JOBS["release"]["permissions"]
+    assert permissions["id-token"] == "write" and permissions["attestations"] == "write"
+
+
+def test_the_images_get_build_provenance_too():
+    """The Docker image is attested by the digest its build step pushed, and
+    the Pi image by the file release-pi.yml uploads, each from a job that may
+    mint the token an attestation is signed with."""
+    attest = _uses("docker", "actions/attest-build-provenance")
+    assert len(attest) == 1
+    build = [step for step in _uses("docker", "docker/build-push-action")]
+    assert len(build) == 1 and attest[0]["with"]["subject-digest"] == f"${{{{ steps.{build[0]['id']}.outputs.digest }}}}"
+    pi = yaml.safe_load(PI_WORKFLOW)["jobs"]["pi-image"]
+    for permissions in (JOBS["docker"]["permissions"], pi["permissions"]):
+        assert permissions["id-token"] == "write" and permissions["attestations"] == "write"
+    pi_attest = [step for step in pi["steps"] if str(step.get("uses", "")).startswith("actions/attest-build-provenance")]
+    assert len(pi_attest) == 1
+    image = _one(r'^\s*PI_IMAGE="([^"]+)"$', PI_WORKFLOW, ".github/workflows/release-pi.yml")
+    assert pi_attest[0]["with"]["subject-path"] == image.replace("${SEMVER}", "${{ steps.ver.outputs.version }}")
+
 
 def test_a_final_release_also_gets_the_listed_pi_image():
     """release-pi.yml adds the Pi image and its own checksum file afterwards;
