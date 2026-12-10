@@ -24,6 +24,10 @@ updates:
       # cron that 6 runs, and runs schedules that 6 refuses.
       - dependency-name: "croniter"
         update-types: ["version-update:semver-major"]
+      # 9.2 stores a test's id where pytest-xdist 3.8 cannot add its
+      # group, so --dist loadgroup spreads a file's tests across workers.
+      - dependency-name: "pytest"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       minor-and-patch:
         patterns: ["*"]
