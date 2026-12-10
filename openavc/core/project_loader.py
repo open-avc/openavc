@@ -1176,27 +1176,27 @@ def load_project(path: str | Path, *, keep_notes: bool = False, running: Project
     # Persist migrated format so we don't re-migrate next time
     if was_migrated:
         log.info("Saving migrated project format to disk")
-        from openavc.core.installed_equipment import InstalledEquipment
-        project = InstalledEquipment.from_environment().compose(project, for_load=True)
-        save_project(path, project)
+        _save_loaded(path, project, "The project in this release's format")
     elif stamped:
-        _save_stamp(path, project)
+        _save_loaded(path, project, "The project's stamp")
 
     return project
 
 
-def _save_stamp(path: Path, project: ProjectConfig) -> None:
-    """The stamp a load gave ``project`` written into its file, so the next
-    start reads the same one. Whatever stops the write (a file that cannot
-    be written, equipment this server refuses), the project loads as it
-    would have, with the stamp in the running project until its next save:
-    a load that raised here would have a start put a backup in its place."""
+def _save_loaded(path: Path, project: ProjectConfig, what: str) -> None:
+    """What a load changed in ``project`` (its format brought up to this
+    release's, or the stamp it was given) written into its file, so the next
+    start reads it as it runs. Whatever stops the write (a full disk, a file
+    another program holds, equipment this server refuses), the project loads
+    as it would have and runs with the change until its next save, and the
+    next load makes the same change again: a load that raised here would have
+    a start put a backup in its place, without the edits made since."""
     from openavc.core.installed_equipment import InstalledEquipment
 
     try:
         save_project(path, InstalledEquipment.from_environment().compose(project.model_copy(deep=True), for_load=True))
     except Exception as error:
-        log.warning(f"The project's stamp could not be written to its file: {error}")
+        log.warning(f"{what} could not be written to its file: {error}")
 
 
 
