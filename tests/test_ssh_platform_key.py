@@ -259,7 +259,8 @@ def test_route_returns_the_public_key_only(monkeypatch, tmp_path):
 
 def test_route_is_not_shadowed_by_the_device_route():
     """/devices/ssh-key must be matched before /devices/{device_id}."""
+    from openavc.api.host_policy import reachable_routes
     from openavc.main import app
 
-    paths = [getattr(r, "path", "") for r in app.routes]
+    paths = [getattr(view, "path", "") for _route, view in reachable_routes(app.routes)]
     assert paths.index("/api/devices/ssh-key") < paths.index("/api/devices/{device_id}")

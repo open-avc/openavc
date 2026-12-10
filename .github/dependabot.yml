@@ -15,11 +15,6 @@ updates:
     # updates, so these hold routine updates and still let a security fix
     # through.
     ignore:
-      # 0.137 keeps included routers as router objects in app.routes, which
-      # the host policy's route walk (openavc/api/host_policy.py) reads. Before
-      # 1.0 a minor release can break, so every minor is held.
-      - dependency-name: "fastapi"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       # 7 reads some schedules differently from 6: it refuses a six-field
       # cron that 6 runs, and runs schedules that 6 refuses.
       - dependency-name: "croniter"

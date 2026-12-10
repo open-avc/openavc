@@ -16,6 +16,7 @@ import re
 
 import pytest
 
+from openavc.api.host_policy import reachable_routes
 from openavc.main import app
 from openavc.middleware.rate_limit import _classify
 
@@ -198,9 +199,9 @@ _PARAM = re.compile(r"\{[^}]+\}")
 def _registered_routes():
     """(method, path_template) for every registered HTTP route."""
     out = set()
-    for route in app.routes:
-        path = getattr(route, "path", None)
-        methods = getattr(route, "methods", None)
+    for _route, view in reachable_routes(app.routes):
+        path = getattr(view, "path", None)
+        methods = getattr(view, "methods", None)
         if not path or not methods:
             continue
         for method in methods - {"HEAD", "OPTIONS"}:
@@ -257,10 +258,10 @@ def test_open_tier_routes_are_actually_unauthenticated():
         router = getattr(module, "open_router", None)
         if router is None:
             continue
-        # Sub-routers are included into these with the prefix already applied,
-        # so route.path is the full mounted path — don't add the prefix again.
-        for route in router.routes:
-            open_paths.add(getattr(route, "path", ""))
+        # A route's view carries the full mounted path, sub-router prefixes
+        # included — don't add the prefix again.
+        for _route, view in reachable_routes(router.routes):
+            open_paths.add(getattr(view, "path", ""))
 
     not_open = sorted(p for _m, p in EXPECTED_OPEN if p not in open_paths)
     assert not not_open, (

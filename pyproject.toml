@@ -9,7 +9,7 @@ authors = [
 ]
 
 dependencies = [
-    "fastapi==0.135.3",          # MIT - Web framework + WebSocket support
+    "fastapi==0.166.0",          # MIT - Web framework + WebSocket support
     "python-multipart==0.0.32",  # Apache-2.0 - Required by FastAPI for file uploads
     "uvicorn[standard]==0.44.0", # BSD-3 - ASGI server
     "websockets==17.4",          # BSD-3 - WebSocket library

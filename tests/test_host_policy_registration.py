@@ -168,3 +168,49 @@ def test_external_router_keeps_custom_handler_and_schema_with_platform_authority
         calls.clear()
         assert client.post("/extension/write", json={}).status_code == 403
         assert not calls
+
+
+def test_nested_external_router_authenticates_first_and_cannot_choose_its_websocket_category():
+    app, host = application()
+    calls = []
+
+    async def authenticate(request):
+        calls.append("authenticate")
+        if request.headers.get("x-example-credential") != "allowed":
+            raise HTTPException(401)
+
+    inner = APIRouter()
+
+    @inner.post("/write")
+    async def write(value: dict = Body()):
+        calls.append("endpoint")
+        return value
+
+    @inner.websocket("/feed")
+    @endpoint_policy(EndpointPolicy(HostCategory.PANEL))
+    async def feed(ws: WebSocket):
+        await ws.accept()
+        await ws.send_json({"feed": True})
+        await ws.close(code=1000)
+
+    outer = APIRouter()
+    outer.include_router(inner, prefix="/nested")
+    include_policy_router(app, outer, EndpointPolicy(HostCategory.PROGRAMMER, authenticate), prefix="/extension")
+    validate_policies(app)
+    assert "requestBody" in app.openapi()["paths"]["/extension/nested/write"]["post"]
+    with TestClient(app) as client:
+        # Invalid JSON would produce 422 if the parser ran before this guard.
+        assert client.post("/extension/nested/write", content=b"not json").status_code == 401
+        assert calls == ["authenticate"]
+        calls.clear()
+        assert client.post("/extension/nested/write", json={"value": 7},
+                           headers={"x-example-credential": "allowed"}).json() == {"value": 7}
+        assert calls == ["authenticate", "endpoint"]
+        with client.websocket_connect("/extension/nested/feed") as ws:
+            assert ws.receive_json() == {"feed": True}
+        # The registration's category decides, not the endpoint's own declaration.
+        host.current = PolicySnapshot(2, False, True)
+        with client.websocket_connect("/extension/nested/feed") as ws:
+            with pytest.raises(WebSocketDisconnect) as result:
+                ws.receive_json()
+            assert result.value.code == 4013

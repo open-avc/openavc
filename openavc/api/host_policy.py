@@ -23,20 +23,26 @@ refused. Disabled interfaces return non-cacheable 403 HTML/JSON or a WebSocket
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import inspect
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from contextlib import contextmanager
 
 from fastapi import APIRouter, Request
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute
 from starlette.requests import HTTPConnection
 from starlette.responses import HTMLResponse, JSONResponse
-from starlette.routing import Match, Mount
+from starlette.routing import Match, Mount, Route, WebSocketRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from openavc.api.auth import authenticate_programmer_request
 from openavc.core.host_policy import AdmissionLease, HostCategory, HostPolicy, HostPolicyDenied
 from openavc.utils.logger import get_logger
+
+try:
+    from fastapi.routing import iter_route_contexts
+except ImportError:  # Before 0.137, inclusion copied every route into the app's list.
+    iter_route_contexts = None
 
 
 EarlyGuard = Callable[[Request], Awaitable[None]]
@@ -459,39 +465,89 @@ class RuntimeRoute(PolicyRoute):
     endpoint_policy = EndpointPolicy(HostCategory.RUNTIME)
 
 
-def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, **kwargs) -> None:
-    """Register externally supplied HTTP routes with the platform's policy.
+def reachable_routes(routes) -> Iterator[tuple]:
+    """Every route a request can reach, lazily, in the order the router tries them.
 
-    FastAPI's public inclusion API copies schema/response/dependency settings.
-    Select its route class at that registration point so custom route handlers
-    still run and host authentication precedes the copied body parser. A plugin
-    cannot choose another host category through endpoint metadata.
+    Each entry pairs the registered route, which carries its policy, with its
+    view in the application, which has the full path and matches a scope. From
+    FastAPI 0.137 an included router stays one entry in ``app.routes``, and
+    FastAPI's ``iter_route_contexts`` walks into it.
     """
-    class ClassifiedRouter(APIRouter):
-        def add_api_route(self, path, endpoint, *, route_class_override=None, **options):
-            original = route_class_override or APIRoute
-            bases = ((original,) if issubclass(original, PolicyRoute)
-                     else (PolicyRoute, original))
-            classified = type("ClassifiedRoute", bases, {
-                "endpoint_policy": policy, "allow_endpoint_override": False,
-            })
-            super().add_api_route(path, endpoint, route_class_override=classified, **options)
+    if iter_route_contexts is None:
+        return ((route, route) for route in routes)
+    return ((context.original_route, context) for context in iter_route_contexts(routes))
 
-    prepared = ClassifiedRouter()
-    prepared.include_router(router)
-    previous = {id(route) for route in app.routes}
-    app.include_router(prepared, **kwargs)
-    for route in app.routes:
-        if id(route) in previous:
-            continue
-        if getattr(route, "methods", None) is None:
-            # WebSocket dependencies remain with FastAPI; HTTP pre-body guards
-            # are not WebSocket authentication functions.
-            route.endpoint_policy = EndpointPolicy(policy.category)
-        else:
-            route.endpoint_policy = policy
-            if not isinstance(route, PolicyRoute) and policy.authenticate is not None:
-                route.app = _EarlyAuthApp(route.app, policy.authenticate)
+
+# What add_api_route takes, each stored on a route under the same name.
+_ROUTE_OPTIONS = tuple(
+    name for name in inspect.signature(APIRouter.add_api_route).parameters
+    if name not in {"self", "path", "endpoint", "route_class_override"}
+)
+
+
+def _route_options(route, view) -> dict:
+    # The view holds what an enclosing inclusion added (prefix, dependencies,
+    # tags); a setting it does not hold is the route's own.
+    return {name: getattr(view, name) if hasattr(view, name) else getattr(route, name)
+            for name in _ROUTE_OPTIONS}
+
+
+def _classified_route_class(original: type, policy: EndpointPolicy) -> type:
+    bases = (original,) if issubclass(original, PolicyRoute) else (PolicyRoute, original)
+    return type("ClassifiedRoute", bases, {
+        "endpoint_policy": policy, "allow_endpoint_override": False,
+    })
+
+
+def _register_copy(staged: APIRouter, route, view, policy: EndpointPolicy) -> None:
+    if isinstance(route, APIRoute):
+        staged.add_api_route(
+            view.path, view.endpoint,
+            route_class_override=_classified_route_class(type(route), policy),
+            **_route_options(route, view),
+        )
+        return
+    if isinstance(route, APIWebSocketRoute):
+        staged.add_api_websocket_route(
+            view.path, view.endpoint, name=view.name, dependencies=view.dependencies,
+        )
+    elif isinstance(route, WebSocketRoute):
+        staged.routes.append(WebSocketRoute(staged.prefix + view.path, view.endpoint, name=view.name))
+    elif isinstance(route, Route):
+        copied = Route(
+            staged.prefix + view.path, view.endpoint,
+            methods=list(view.methods) if view.methods else None,
+            name=view.name, include_in_schema=view.include_in_schema,
+        )
+        copied.endpoint_policy = policy
+        if policy.authenticate is not None:
+            copied.app = _EarlyAuthApp(copied.app, policy.authenticate)
+        staged.routes.append(copied)
+        return
+    else:
+        raise ValueError(f"Only HTTP and WebSocket routes can be registered, not {type(route).__name__}")
+    # WebSocket dependencies remain with FastAPI; HTTP pre-body guards are
+    # not WebSocket authentication functions.
+    staged.routes[-1].endpoint_policy = EndpointPolicy(policy.category)
+
+
+def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, *,
+                          prefix: str = "", dependencies=None) -> None:
+    """Register externally supplied routes with the platform's policy.
+
+    Each route is registered again, as the platform's own object, straight
+    into the application's route list: never through ``include_router``, which
+    from FastAPI 0.137 keeps the supplied route objects themselves. The copy
+    keeps the route's schema, dependencies and custom route class; its class
+    authenticates before FastAPI reads the body, so custom handlers still run
+    after the guard. A plugin cannot choose another host category through
+    endpoint metadata or its own route class.
+    """
+    staged = APIRouter(prefix=prefix, dependencies=list(dependencies or ()),
+                       dependency_overrides_provider=app)
+    for route, view in reachable_routes(router.routes):
+        _register_copy(staged, route, view, policy)
+    app.router.routes.extend(staged.routes)
 
 
 class _EarlyAuthApp:
@@ -518,34 +574,29 @@ def registered_policy(route) -> EndpointPolicy:
     if declared is None:
         declared = getattr(getattr(route, "endpoint", None), _ENDPOINT_POLICY, None)
     if not isinstance(declared, EndpointPolicy):
-        raise ValueError(f"Route {route.path!r} has no explicit host policy")
+        where = getattr(route, "path", type(route).__name__)
+        raise ValueError(f"Route {where!r} has no explicit host policy")
     return declared
 
 
 def validate_policies(app) -> None:
     """Refuse startup with an unclassified operational route or mount."""
-    for route in app.routes:
+    for route, _view in reachable_routes(app.routes):
         registered_policy(route)
 
 
-def resolve_endpoint_policy(scope: Scope) -> EndpointPolicy:
-    """Resolve declared authority for dispatch, method refusal or slash redirect."""
-    def bound(route, child, overrides=None):
-        declared = registered_policy(route)
-        return EndpointPolicy(
-            lambda original: declared.resolve({**original, **(overrides or {}), **child}),
-            declared.authenticate,
-        )
-
+def _registered_match(scope: Scope):
+    """The registered route a request reaches: (route, its child scope, the
+    slash redirect's path or None), or None when nothing matches."""
     partial = None
-    for route in scope["app"].routes:
-        match, child = route.matches(scope)
+    for route, view in reachable_routes(scope["app"].routes):
+        match, child = view.matches(scope)
         if match is Match.FULL:
-            return bound(route, child)
+            return route, child, None
         if match is Match.PARTIAL and partial is None:
-            partial = (route, child)
+            partial = (route, child, None)
     if partial is not None:
-        return bound(*partial)
+        return partial
     # Starlette only redirects after all full and method-only matches fail.
     # The redirect receives the target's registered policy without dispatching
     # that target or changing the scope the real router will see.
@@ -553,11 +604,24 @@ def resolve_endpoint_policy(scope: Scope) -> EndpointPolicy:
     if scope["type"] == "http" and router.redirect_slashes and scope["path"] != "/":
         path = scope["path"]
         redirected = {"path": path.rstrip("/") if path.endswith("/") else path + "/"}
-        for route in router.routes:
-            match, child = route.matches({**scope, **redirected})
+        for route, view in reachable_routes(router.routes):
+            match, child = view.matches({**scope, **redirected})
             if match is not Match.NONE:
-                return bound(route, child, redirected)
-    return EndpointPolicy(HostCategory.PROGRAMMER)
+                return route, child, redirected
+    return None
+
+
+def resolve_endpoint_policy(scope: Scope) -> EndpointPolicy:
+    """Resolve declared authority for dispatch, method refusal or slash redirect."""
+    found = _registered_match(scope)
+    if found is None:
+        return EndpointPolicy(HostCategory.PROGRAMMER)
+    route, child, redirected = found
+    declared = registered_policy(route)
+    return EndpointPolicy(
+        lambda original: declared.resolve({**original, **(redirected or {}), **child}),
+        declared.authenticate,
+    )
 
 
 class HostPolicyMiddleware:

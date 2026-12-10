@@ -100,3 +100,48 @@ finally:
                             cwd=Path(__file__).resolve().parents[1],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_every_route_the_main_app_can_reach_resolves_a_registered_policy(tmp_path):
+    """A route the policy walk cannot match would fall back to the Programmer
+    default while the router still dispatches it: the wrong category, silently.
+    """
+    code = r'''
+import re
+from starlette.routing import Mount, WebSocketRoute
+from openavc import main
+from openavc.api.host_policy import _registered_match, reachable_routes
+
+SAMPLES = {"int": "1", "float": "1.5", "path": "a/b",
+           "uuid": "00000000-0000-0000-0000-000000000000"}
+
+def sample(path):
+    return re.sub(r"\{([^}:]+)(?::([^}]+))?\}", lambda m: SAMPLES.get(m.group(2) or "", "x"), path)
+
+def scope_for(route, view):
+    path = sample(view.path)
+    if isinstance(route, WebSocketRoute):
+        return {"type": "websocket", "path": path, "query_string": b"", "headers": [], "root_path": ""}
+    methods = {"GET"} if isinstance(route, Mount) else view.methods
+    if isinstance(route, Mount):  # anything below its prefix
+        path = path.rstrip("/") + "/"
+    return {"type": "http", "method": sorted(methods)[0], "path": path,
+            "query_string": b"", "headers": [], "root_path": ""}
+
+routes = list(reachable_routes(main.app.routes))
+order = {id(route): index for index, (route, _) in enumerate(routes)}
+assert len(routes) > 100, len(routes)
+for route, view in routes:
+    scope = {"app": main.app, **scope_for(route, view)}
+    found = _registered_match(scope)
+    assert found is not None, ("unmatched", view.path)
+    matched = found[0]
+    assert order[id(matched)] <= order[id(route)], ("matched a later route", view.path, matched)
+print(len(routes))
+'''
+    env = {**os.environ, "OPENAVC_DATA_DIR": str(tmp_path / "data"),
+           "OPENAVC_PROJECT": str(tmp_path / "data/projects/example/project.avc")}
+    result = subprocess.run([sys.executable, "-c", code], env=env,
+                            cwd=Path(__file__).resolve().parents[1],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr

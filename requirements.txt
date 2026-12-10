@@ -2,7 +2,7 @@
 # All licenses must be MIT-compatible (MIT, BSD, Apache-2.0, ISC, PSF)
 
 # Web framework
-fastapi==0.135.3             # MIT
+fastapi==0.166.0             # MIT
 python-multipart==0.0.32     # Apache-2.0 (required by FastAPI for file uploads)
 uvicorn[standard]==0.44.0    # BSD-3-Clause
 websockets==17.4             # BSD-3-Clause

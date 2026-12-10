@@ -60,6 +60,7 @@ from fastapi.security import HTTPBasicCredentials
 from openavc.api import auth as _auth
 from openavc.api.host_policy import (
     EndpointPolicy, admitted_category, application_policy, bind_request_authority, include_policy_router,
+    reachable_routes,
 )
 from openavc.core.host_policy import HostCategory, HostPolicyDenied
 from openavc.core.plugin_config import plugin_name
@@ -615,13 +616,13 @@ def _mount_guest_alias(app, plugin_id: str, router, alias: str) -> str | None:
             alias, plugin_id, claimed_by, plugin_id,
         )
         return _alias_held_by_plugin(plugin_id, alias, claimed_by)
-    for r in app.router.routes:
-        first_segment = getattr(r, "path", "").lstrip("/").split("/", 1)[0]
+    for _route, view in reachable_routes(app.routes):
+        first_segment = getattr(view, "path", "").lstrip("/").split("/", 1)[0]
         if first_segment == alias:
             log.error(
                 "Guest alias '/%s' for plugin '%s' collides with an existing route "
                 "(%s); alias not mounted",
-                alias, plugin_id, getattr(r, "path", "?"),
+                alias, plugin_id, getattr(view, "path", "?"),
             )
             return _alias_held_by_server(plugin_id, alias)
     previous = {id(route) for route in app.router.routes}

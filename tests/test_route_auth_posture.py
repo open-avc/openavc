@@ -22,6 +22,7 @@ the same table; this pins the auth posture underneath them.
 import pytest
 
 from openavc.api.auth import require_programmer_auth
+from openavc.api.host_policy import reachable_routes
 from openavc.main import app
 
 # Every (method, path) callable without a programmer credential.
@@ -118,14 +119,14 @@ EXPECTED_OPEN = {
 def _http_routes():
     """(method, path, requires_programmer_auth) for every mounted HTTP route."""
     out = []
-    for route in app.routes:
-        path = getattr(route, "path", None)
-        methods = getattr(route, "methods", None)
+    for _route, view in reachable_routes(app.routes):
+        path = getattr(view, "path", None)
+        methods = getattr(view, "methods", None)
         if not path or not methods:
             continue
-        dependant = getattr(route, "dependant", None)
+        dependant = getattr(view, "dependant", None)
         calls = {d.call for d in getattr(dependant, "dependencies", [])} if dependant else set()
-        calls |= {getattr(d, "dependency", None) for d in getattr(route, "dependencies", []) or []}
+        calls |= {getattr(d, "dependency", None) for d in getattr(view, "dependencies", []) or []}
         for method in methods - {"HEAD", "OPTIONS"}:
             out.append((method, path, require_programmer_auth in calls))
     return out

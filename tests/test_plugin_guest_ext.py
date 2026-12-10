@@ -482,6 +482,24 @@ class TestGuestAlias:
         finally:
             unmount_plugin_guest_router(app, "acme")
 
+    def test_alias_colliding_with_a_route_inside_an_included_router_refused(self):
+        app = FastAPI()
+        platform = APIRouter()
+
+        @platform.get("/shortcut/existing")
+        async def existing():
+            return {"platform": True}
+
+        app.include_router(platform)
+        try:
+            mount_plugin_guest_router(app, "acme", _ping_router(), alias="shortcut")
+            client = TestClient(app)
+            assert client.get("/shortcut/ping").status_code == 404  # alias refused
+            assert client.get("/api/plugins/acme/guest/ping").status_code == 200
+            assert client.get("/shortcut/existing").status_code == 200
+        finally:
+            unmount_plugin_guest_router(app, "acme")
+
     def test_unmount_does_not_sweep_lookalike_paths(self):
         """Removing alias /shortcut must not remove /shortcut2 or /shortcutx."""
         app = FastAPI()
