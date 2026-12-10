@@ -72,7 +72,6 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from starlette.requests import Request
 
 from openavc import config, listen, listen_sockets, restart, runtime_flags, start_retry, status_folder
 from openavc.api import rest, ws, isc_ws, discovery as discovery_api, plugins as plugins_api, assets as assets_api, themes as themes_api, ai_proxy as ai_proxy_api, ir_learn_ws
@@ -593,7 +592,7 @@ from openavc.middleware.startup_splash import (
 app.add_middleware(StartupSplashMiddleware)
 
 # Serve Panel UI static files
-from openavc.api.panel_files import PanelFiles
+from openavc.api.panel_files import panel_mount
 from openavc.system_config import WEB_PANEL_DIR, WEB_PROGRAMMER_DIR
 
 
@@ -604,22 +603,8 @@ from openavc.system_config import WEB_PANEL_DIR, WEB_PROGRAMMER_DIR
 mimetypes.add_type("text/javascript", ".js")
 
 
-def _panel_host_category(scope):
-    path = _panel_files.get_path(scope)
-    if path in (".", "index.html"):
-        query = Request(scope).query_params
-        if query.get("edit") == "1" or query.get("preview") == "1":
-            return HostCategory.PROGRAMMER
-        return HostCategory.PANEL
-    return HostCategory.RENDER
-
-
 if WEB_PANEL_DIR.exists():
-    _panel_files = PanelFiles(directory=str(WEB_PANEL_DIR), html=True)
-    app.router.routes.append(PolicyMount(
-        "/panel", _panel_files,
-        EndpointPolicy(_panel_host_category), name="panel",
-    ))
+    app.router.routes.append(panel_mount(WEB_PANEL_DIR))
 
 
 def revalidate_header(path: str, content_type: str) -> str | None:

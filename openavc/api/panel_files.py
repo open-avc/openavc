@@ -31,10 +31,13 @@ import re
 
 import anyio
 from starlette.datastructures import Headers
+from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from openavc.api.host_policy import EndpointPolicy, PolicyMount
+from openavc.core.host_policy import HostCategory
 from openavc.core.panel_code import panel_code
 
 #: The folder segment a stamped path starts with: ``v/<stamp>/<file>``.
@@ -117,6 +120,24 @@ class PanelFiles(StaticFiles):
         if etag in [tag.strip().removeprefix("W/") for tag in if_none_match.split(",")]:
             return Response(status_code=304, headers={"ETag": etag})
         return HTMLResponse(body, headers={"ETag": etag})
+
+
+def panel_mount(directory) -> PolicyMount:
+    """The /panel mount: the panel's files (:class:`PanelFiles`) behind the
+    host rule for each request. The page is the panel's, or the Programmer's
+    when it is opened to edit or preview (``?edit=1``, ``?preview=1``);
+    every other file is one the page renders with."""
+    files = PanelFiles(directory=str(directory), html=True)
+
+    def category(scope: Scope) -> HostCategory:
+        if files.get_path(scope) not in (".", "index.html"):
+            return HostCategory.RENDER
+        query = Request(scope).query_params
+        if "1" in (query.get("edit"), query.get("preview")):
+            return HostCategory.PROGRAMMER
+        return HostCategory.PANEL
+
+    return PolicyMount("/panel", files, EndpointPolicy(category), name="panel")
 
 
 def _read_text(path: str) -> str:
