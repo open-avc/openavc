@@ -1,6 +1,6 @@
 # OpenAVC built into equipment
 
-Equipment using the [OpenAVC SDK](https://github.com/open-avc/openavc-sdk) can be
+Equipment built with the OpenAVC SDK can be
 controlled by an OpenAVC server elsewhere on the network. A product can also
 include the full OpenAVC server and control its own hardware locally.
 
