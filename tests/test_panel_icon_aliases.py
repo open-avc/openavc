@@ -44,6 +44,9 @@ def test_the_names_saved_projects_hold_are_in_it() -> None:
     assert table["home"] == "house"
     assert table["tv-2"] == "tv-minimal"
     assert table["unlock"] == "lock-open"
+    # Renamed by Lucide with no alias file left behind (build-icons.mjs
+    # RETIRED_NAMES), so the panel would otherwise stop drawing it.
+    assert table["fingerprint"] == "fingerprint-pattern"
 
 
 def test_the_panel_draws_through_it() -> None:

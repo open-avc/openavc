@@ -16,7 +16,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-virtual": "^3.14.31",
     "js-yaml": "^4.3.2",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^0.577.0",
     "monaco-editor": "^0.58.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
@@ -41,7 +41,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
-    "lucide-static": "^0.468.0",
+    "lucide-static": "^0.577.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

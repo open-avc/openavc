@@ -50,11 +50,11 @@ export const ICON_CATEGORIES: Record<string, string[]> = {
     "fan", "wind", "cloud", "droplets", "snowflake",
   ],
   "Security": [
-    "shield", "shield-check", "key", "scan", "fingerprint",
+    "shield", "shield-check", "key", "scan", "fingerprint-pattern",
     "alarm-clock", "siren", "lock", "lock-open", "camera",
   ],
   "General": [
-    "check", "x", "triangle-alert", "info", "circle-help", "clock",
+    "check", "x", "triangle-alert", "info", "circle-question-mark", "clock",
     "calendar", "bell", "bell-off", "bookmark", "star", "heart",
     "thumbs-up", "thumbs-down", "plus", "minus", "hash",
     "circle", "square", "triangle", "diamond",
