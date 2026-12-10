@@ -550,8 +550,7 @@ def _register_copy(staged: APIRouter, route, view, policy: EndpointPolicy) -> No
     staged.routes[-1].endpoint_policy = EndpointPolicy(policy.category)
 
 
-def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, *,
-                          prefix: str = "", dependencies=None) -> None:
+def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, **inclusion) -> None:
     """Register externally supplied routes with the platform's policy.
 
     Each route is registered again, as the platform's own object, straight
@@ -562,8 +561,9 @@ def include_policy_router(app, router: APIRouter, policy: EndpointPolicy, *,
     after the guard. A plugin cannot choose another host category through
     endpoint metadata or its own route class.
     """
-    staged = APIRouter(prefix=prefix, dependencies=list(dependencies or ()),
-                       dependency_overrides_provider=app)
+    # What include_router took (prefix, dependencies, tags ...) are APIRouter's
+    # own settings, applied to each route as it is added.
+    staged = APIRouter(**inclusion, dependency_overrides_provider=app)
     for route, view in reachable_routes(router.routes):
         _register_copy(staged, route, view, policy)
     app.router.routes.extend(staged.routes)
@@ -605,30 +605,42 @@ def validate_policies(app) -> None:
         registered_policy(route)
 
 
-def _registered_match(scope: Scope):
-    """The registered route a request reaches: (route, its child scope, the
-    slash redirect's path or None), or None when nothing matches."""
+def _first_match(scope: Scope, routes):
+    """The first full match, else the first method-only match, as Starlette dispatches."""
     partial = None
-    for route, view in reachable_routes(scope["app"].routes):
+    for route, view in routes:
         match, child = view.matches(scope)
         if match is Match.FULL:
-            return route, child, None
+            return route, child
         if match is Match.PARTIAL and partial is None:
-            partial = (route, child, None)
-    if partial is not None:
-        return partial
+            partial = (route, child)
+    return partial
+
+
+def _redirects_slashes(scope: Scope) -> bool:
+    return scope["type"] == "http" and scope["app"].router.redirect_slashes and scope["path"] != "/"
+
+
+def _redirect_target(scope: Scope):
     # Starlette only redirects after all full and method-only matches fail.
     # The redirect receives the target's registered policy without dispatching
     # that target or changing the scope the real router will see.
-    router = scope["app"].router
-    if scope["type"] == "http" and router.redirect_slashes and scope["path"] != "/":
-        path = scope["path"]
-        redirected = {"path": path.rstrip("/") if path.endswith("/") else path + "/"}
-        for route, view in reachable_routes(router.routes):
-            match, child = view.matches({**scope, **redirected})
-            if match is not Match.NONE:
-                return route, child, redirected
+    path = scope["path"]
+    redirected = {"path": path.rstrip("/") if path.endswith("/") else path + "/"}
+    for route, view in reachable_routes(scope["app"].router.routes):
+        match, child = view.matches({**scope, **redirected})
+        if match is not Match.NONE:
+            return route, child, redirected
     return None
+
+
+def _registered_match(scope: Scope):
+    """The registered route a request reaches: (route, its child scope, the
+    slash redirect's path or None), or None when nothing matches."""
+    found = _first_match(scope, reachable_routes(scope["app"].routes))
+    if found is not None:
+        return (*found, None)
+    return _redirect_target(scope) if _redirects_slashes(scope) else None
 
 
 def resolve_endpoint_policy(scope: Scope) -> EndpointPolicy:
