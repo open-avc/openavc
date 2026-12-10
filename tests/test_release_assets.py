@@ -266,7 +266,7 @@ def test_every_file_the_checksum_list_names_gets_build_provenance():
     at = names.index(attest[0]["name"])
     assert names.index("Generate checksums") < at < names.index("Create GitHub Release")
     permissions = JOBS["release"]["permissions"]
-    assert permissions["id-token"] == "write" and permissions["attestations"] == "write"
+    assert permissions.get("id-token") == "write" and permissions.get("attestations") == "write"
 
 
 def test_the_images_get_build_provenance_too():
@@ -279,7 +279,7 @@ def test_the_images_get_build_provenance_too():
     assert len(build) == 1 and attest[0]["with"]["subject-digest"] == f"${{{{ steps.{build[0]['id']}.outputs.digest }}}}"
     pi = yaml.safe_load(PI_WORKFLOW)["jobs"]["pi-image"]
     for permissions in (JOBS["docker"]["permissions"], pi["permissions"]):
-        assert permissions["id-token"] == "write" and permissions["attestations"] == "write"
+        assert permissions.get("id-token") == "write" and permissions.get("attestations") == "write"
     pi_attest = [step for step in pi["steps"] if str(step.get("uses", "")).startswith("actions/attest-build-provenance")]
     assert len(pi_attest) == 1
     image = _one(r'^\s*PI_IMAGE="([^"]+)"$', PI_WORKFLOW, ".github/workflows/release-pi.yml")
