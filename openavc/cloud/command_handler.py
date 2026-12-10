@@ -35,6 +35,8 @@ from openavc.drivers.command_outcome import INCOMPLETE, outcome_of
 from openavc.drivers.spec import is_file_command
 from openavc.updater.checker import not_newer_refusal
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import message_as, text_as
 from openavc.utils.spawn import CREATE_NO_WINDOW
 from openavc.version import __version__
 
@@ -314,13 +316,17 @@ class CommandHandler:
             )
             outcome = outcome_of(e)
             await self._send_answer(request_id, Answer(
-                False, failure.programmer,
+                False, text_as(Exit.CLOUD, failure.programmer),
                 code=INCOMPLETE if outcome is not None else None, outcome=outcome,
             ))
             return
         # Outside the try: what the driver handed back can never turn a
-        # command that ran into one reported as failed.
+        # command that ran into one reported as failed. The cloud keeps the
+        # answer, so it leaves as the cloud may carry it: a stream address's
+        # password and every secret this system knows masked, in the result
+        # and in the sentence that quotes it.
         value, fits = answer_value(result)
+        value = message_as(Exit.CLOUD, value)
         await self._send_answer(request_id, Answer(
             True,
             describe_command_sent(self._devices.get_driver(device_id), command, value, fits=fits),

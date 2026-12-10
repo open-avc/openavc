@@ -163,6 +163,51 @@ async def test_an_answer_too_large_to_carry_is_left_out_and_the_line_says_so():
     assert payload["sentence"] == "Get Level sent. The device's answer is too large to show here."
 
 
+# --- what the cloud may carry of an answer ----------------------------------
+
+SECRET = "Hunter2-Acme-Answer"
+
+
+@pytest.fixture
+def known_secret():
+    """A login this system knows, as the registry holds a device's."""
+    from openavc.utils.log_redaction import get_secret_registry
+
+    registry = get_secret_registry()
+    registry.add_runtime_secret("acme1", SECRET)
+    yield SECRET
+    registry.forget("acme1")
+
+
+async def test_a_known_secret_in_the_answer_reaches_the_cloud_masked(known_secret):
+    """The cloud keeps the answer: a login the device quotes back is masked
+    in the result and in the sentence that quotes it."""
+    payload = await _answer(f"LOGIN admin {known_secret} OK")
+    assert payload["success"] is True
+    assert payload["result"] == "LOGIN admin *** OK"
+    assert payload["sentence"] == "Get Level sent. The device answered: LOGIN admin *** OK"
+    assert known_secret not in json.dumps(payload)
+
+
+async def test_a_stream_addresss_password_reaches_the_cloud_masked():
+    payload = await _answer({"stream": "rtsp://admin:pw-5521@192.0.2.9/live", "level": 3}, "status")
+    assert payload["result"] == {"stream": "rtsp://admin:***@192.0.2.9/live", "level": 3}
+    assert "pw-5521" not in json.dumps(payload)
+
+
+async def test_a_known_secret_in_a_structured_answer_is_masked_at_any_depth(known_secret):
+    payload = await _answer({"auth": {"token": known_secret}, "rows": [known_secret, 2]}, "status")
+    assert payload["result"] == {"auth": {"token": "***"}, "rows": ["***", 2]}
+    assert known_secret not in json.dumps(payload)
+
+
+async def test_a_drivers_failure_sentence_reaches_the_cloud_masked(known_secret):
+    payload = await _answer(CommandPartialError(f"Login {known_secret} was refused; the port is off."))
+    assert payload["outcome"] == "partial"
+    assert known_secret not in json.dumps(payload)
+    assert "Login *** was refused" in payload["sentence"]
+
+
 # --- what a command that did not run answers --------------------------------
 
 
