@@ -140,7 +140,7 @@ def _restore_or_sweep(folder: Path, plugin_id: str) -> None:
         shutil.rmtree(folder, ignore_errors=True)
         return
     plugin_dir = installer.PLUGIN_REPO_DIR / plugin_id
-    if folder.name.endswith(_EARLIER_BACKUP) and plugin_dir.exists() and _loads(plugin_dir):
+    if _left_beside_a_working_plugin(folder, plugin_dir):
         _discard(folder, plugin_id)
         log.warning(
             f"Plugin '{plugin_id}': removed a copy of an earlier version that an update left behind; "
@@ -151,6 +151,14 @@ def _restore_or_sweep(folder: Path, plugin_id: str) -> None:
         _discard(plugin_dir, plugin_id)
     os.replace(folder, plugin_dir)
     log.warning(f"Plugin '{plugin_id}': an update did not finish, so the previous version was put back")
+
+
+def _left_beside_a_working_plugin(folder: Path, plugin_dir: Path) -> bool:
+    """Whether ``folder`` is an earlier release's backup beside a plugin
+    folder whose code loads: one that update finished, left behind."""
+    if not folder.name.endswith(_EARLIER_BACKUP):
+        return False
+    return plugin_dir.exists() and _loads(plugin_dir)
 
 
 def _loads(plugin_dir: Path) -> bool:
