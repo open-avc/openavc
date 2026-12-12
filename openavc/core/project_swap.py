@@ -13,6 +13,13 @@ its place. Every rename is undone, last first, when one fails or when the
 caller asks (``Staged.swap_back``), and the working folder is removed once
 the caller is done (``Staged.discard``).
 
+What is staged is on disk before ``stage`` returns, so before the marker
+and the first rename. The renames themselves reach the disk at once, while
+what was written into the staged files can stay in memory for half a minute
+or more: without the flush, a power cut after the swap would find the
+swapped-in project file and its files empty, with the marker already gone
+and nothing to put back.
+
 The marker (``write_marker``) names the backup a replace took of the project
 it replaces. It is on disk before the first rename and removed after the
 last, so a power cut part way through leaves it there, and the next start
@@ -87,12 +94,46 @@ def moved_aside(project_dir: Path) -> Path:
     return project_dir / WORK_DIR / "old"
 
 
+def _flush_contents(path: Path) -> None:
+    """``path``'s contents on disk. Windows flushes only a file opened for
+    writing, and one that is read-only there is left as durable as the
+    system makes it; elsewhere the file is opened for reading, so a copy
+    that kept a read-only mode is flushed too."""
+    if os.name == "nt":
+        try:
+            with open(path, "r+b") as handle:
+                os.fsync(handle.fileno())
+        except PermissionError:
+            pass
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _sync_file(path: Path) -> None:
-    """``path``'s contents on disk, and its name in its folder. Opened for
-    writing, which Windows asks of a file it flushes."""
-    with open(path, "r+b") as handle:
-        os.fsync(handle.fileno())
+    """``path``'s contents on disk, and its name in its folder."""
+    _flush_contents(path)
     _sync_folder(path.parent)
+
+
+def _flush_tree(root: Path) -> None:
+    """Everything under ``root`` on disk: each file's contents, then each
+    folder's list of names, the deepest first and ``root`` last. A file
+    renamed into a name nothing held is kept empty through a power cut
+    until its contents are written out (ext4's delayed allocation), and the
+    swap's renames are flushed with the project folder, so what a swap
+    brings in is flushed before it starts. A link is neither followed nor
+    flushed."""
+    for folder, _folders, files in os.walk(root, topdown=False):
+        here = Path(folder)
+        for name in files:
+            path = here / name
+            if not path.is_symlink() and path.is_file():
+                _flush_contents(path)
+        _sync_folder(here)
 
 
 @dataclass
@@ -163,10 +204,10 @@ class Staged:
 def stage(project_file: Path, project_bytes: bytes, fill: Callable[[Path], None] | None, *, beside: bool = True) -> Staged:
     """``project_bytes`` and what ``fill`` writes into the folder it is given
     (the scripts, the file trees, the saved values, each under its own name),
-    staged beside ``project_file`` for a swap. With ``beside``, every
-    directory the project has beside its file is staged, empty when ``fill``
-    writes none, so a project that has none replaces the live one's with
-    nothing. A failure removes what was staged and raises."""
+    staged beside ``project_file`` for a swap and flushed to disk. With
+    ``beside``, every directory the project has beside its file is staged,
+    empty when ``fill`` writes none, so a project that has none replaces the
+    live one's with nothing. A failure removes what was staged and raises."""
     project_dir = project_file.parent
     clear_leftovers(project_dir)
     staged = Staged(project_dir, entries(project_file, beside=beside))
@@ -178,6 +219,7 @@ def stage(project_file: Path, project_bytes: bytes, fill: Callable[[Path], None]
                 (staged.incoming / name).mkdir()
             if fill is not None:
                 fill(staged.incoming)
+        _flush_tree(staged.incoming)
     except BaseException:
         staged.discard()
         raise

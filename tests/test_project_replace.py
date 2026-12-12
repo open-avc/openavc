@@ -504,6 +504,49 @@ async def test_the_backup_the_marker_names_is_on_disk_before_the_marker(hall, tm
         assert seen.index((backups_folder.st_dev, backups_folder.st_ino)) < seen.index(at_first_rename["marker"])
 
 
+async def test_what_comes_in_is_on_disk_before_the_marker(hall, tmp_path, monkeypatch):
+    """A power cut just after the swap finds the incoming project whole:
+    every file and folder staged for it, a nested one included, is written
+    through to the disk before the marker is, so before the renames that
+    put it in place reach the disk."""
+    library_id = _library_lobby(tmp_path, monkeypatch)
+    nested = tmp_path / "library" / library_id / "ui" / "meter"
+    nested.mkdir(parents=True)
+    (nested / "index.html").write_bytes(b"<p>meter</p>")
+    folder = hall.project_path.parent
+    synced: list[tuple[int, int]] = []
+    fsync = os.fsync
+
+    def watched_fsync(fd: int) -> None:
+        info = os.fstat(fd)
+        synced.append((info.st_dev, info.st_ino))
+        fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", watched_fsync)
+    at_marker: dict = {}
+    write_marker = project_swap.write_marker
+
+    def watched_write_marker(project_dir: Path, backup: str | None) -> None:
+        incoming = project_dir / project_swap.WORK_DIR / "new"
+        staged = [incoming, *incoming.rglob("*")]
+        at_marker["staged"] = {path.relative_to(incoming).as_posix(): os.stat(path) for path in staged}
+        at_marker["synced"] = list(synced)
+        write_marker(project_dir, backup)
+
+    monkeypatch.setattr(project_swap, "write_marker", watched_write_marker)
+
+    resp = await _open_lobby(hall, library_id, monkeypatch)
+
+    assert resp.status_code == 200, resp.text
+    assert (folder / "ui" / "meter" / "index.html").read_bytes() == b"<p>meter</p>"
+    staged = at_marker["staged"]
+    assert {"project.avc", "scripts/main.py", "assets/logo.png", "ui/meter/index.html"} <= set(staged)
+    for name, info in staged.items():
+        if os.path.isdir(folder / name) and os.name == "nt":
+            continue  # Windows opens no folder to flush it
+        assert (info.st_dev, info.st_ino) in at_marker["synced"], f"{name} was not on disk before the marker"
+
+
 # --- The backup of a replace that did not happen --------------------------------
 
 
