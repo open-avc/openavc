@@ -127,6 +127,26 @@ def test_an_edited_file_moves_the_stamp_and_the_page_without_a_restart(tmp_path,
     panel_code_module._stamp_while.cache_clear()
 
 
+def test_a_page_load_s_code_files_walk_the_panel_folder_once(monkeypatch):
+    """The code files a page asks for together are held to one stamp worked
+    out for them, not a walk of the folder each (a walk held the server about
+    6 ms on a Raspberry Pi, 55 files at once)."""
+    walks = []
+    real_listing = panel_code_module._listing
+    monkeypatch.setattr(panel_code_module, "_listing", lambda folder: walks.append(1) or real_listing(folder))
+    monkeypatch.setattr(panel_code_module, "_last", None)
+    client = TestClient(PanelFiles(directory=str(WEB_PANEL_DIR), html=True))
+
+    page = client.get("/").text
+    refs = re.findall(r'(?:src|href)="(v/[0-9a-f]+/[^"]+)"', page)
+    walks.clear()
+    answers = [client.get(ref) for ref in refs]
+
+    assert len(refs) > 20
+    assert all(a.headers["cache-control"] == panel_files.KEPT_FOR_GOOD for a in answers)
+    assert len(walks) <= 1
+
+
 def test_the_cache_header_rule_leaves_a_stamped_path_to_this_module():
     from openavc.main import revalidate_header
     assert revalidate_header(f"/panel/{panel_files.STAMPED}/abc/panel.js", "text/javascript") is None

@@ -75,10 +75,15 @@ def stamped(path: str) -> tuple[str, str] | None:
     return (stamp, os.path.join(*file)) if stamp else None
 
 
+#: How long the stamp a stamped file is held to may have been worked out
+#: before it: a page asks for all its code files at once.
+STAMP_REUSE_SECONDS = 1.0
+
+
 def cache_for(stamp: str, status_code: int) -> str:
     """The Cache-Control a stamped file goes out with: kept for good only
     when its stamp is this server's and the file is there."""
-    if stamp != panel_code():
+    if stamp != panel_code(reuse_for=STAMP_REUSE_SECONDS):
         return REVALIDATED
     return KEPT_FOR_GOOD if status_code in (200, 304) else REVALIDATED
 

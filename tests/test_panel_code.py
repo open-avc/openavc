@@ -58,3 +58,39 @@ def test_a_folder_with_nothing_to_serve_has_no_stamp(tmp_path):
 
 def test_this_server_s_stamp_is_of_the_panel_it_serves():
     assert panel_code.panel_code() == stamp_of(WEB_PANEL_DIR) != ""
+
+
+def test_a_stamp_just_worked_out_answers_a_burst_without_walking_again(monkeypatch):
+    """A panel's first load asks for every code file at once; a walk of the
+    folder for each held the server. A caller that may reuse a stamp walks
+    once in its window, and the page's own read always walks."""
+    walks = []
+    real_listing = panel_code._listing
+    monkeypatch.setattr(panel_code, "_listing", lambda folder: walks.append(1) or real_listing(folder))
+    clock = [1000.0]
+    monkeypatch.setattr(panel_code.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(panel_code, "_last", None)
+
+    first = panel_code.panel_code(reuse_for=1.0)
+    for _ in range(55):
+        assert panel_code.panel_code(reuse_for=1.0) == first
+    assert len(walks) == 1
+
+    clock[0] += 1.5
+    panel_code.panel_code(reuse_for=1.0)
+    assert len(walks) == 2
+
+    panel_code.panel_code()
+    panel_code.panel_code()
+    assert len(walks) == 4
+
+
+def test_a_stamp_is_reused_only_for_the_folder_it_is_of(tmp_path, monkeypatch):
+    import openavc.system_config as system_config
+
+    monkeypatch.setattr(panel_code, "_last", None)
+    served = panel_code.panel_code(reuse_for=60.0)
+    folder = _folder(tmp_path / "other", FILES)
+    monkeypatch.setattr(system_config, "WEB_PANEL_DIR", folder)
+
+    assert panel_code.panel_code(reuse_for=60.0) == stamp_of(folder) != served

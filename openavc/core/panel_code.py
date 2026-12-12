@@ -17,11 +17,19 @@ builds can share a version, and a build's panel can be the same as the last
 one's, which is no reason to load anything again. It is worked out again only
 when a file under the folder changes (its name, size or time), so an edit in
 a source checkout shows at the next load without a restart.
+
+Seeing whether a file changed means walking the folder, so a caller asked
+many times at once may take a stamp worked out moments ago: a panel's first
+load asks for every code file together, and a walk for each held the server
+(about 6 ms a walk of the folder's 58 files on a Raspberry Pi 4, 55 files at
+once). The page itself, and a panel that connects, are told the stamp of the
+files as they are now.
 """
 
 from __future__ import annotations
 
 import hashlib
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -71,8 +79,33 @@ def _stamp_while(folder: str, listing: tuple) -> str:
     return stamp_of(Path(folder))
 
 
-def panel_code() -> str:
-    """THE stamp of the panel code this process serves."""
+#: The last stamp worked out: (the folder, when, the stamp).
+_last: tuple[str, float, str] | None = None
+
+
+def panel_code(reuse_for: float = 0.0) -> str:
+    """THE stamp of the panel code this process serves.
+
+    ``reuse_for`` seconds: a stamp worked out less than that long ago is
+    given again without walking the folder; 0, the files as they are now.
+    """
+    global _last
     from openavc.system_config import WEB_PANEL_DIR
 
-    return _stamp_while(str(WEB_PANEL_DIR), _listing(WEB_PANEL_DIR))
+    folder = str(WEB_PANEL_DIR)
+    now = time.monotonic()
+    recent = _recent(folder, now, reuse_for)
+    if recent is not None:
+        return recent
+    stamp = _stamp_while(folder, _listing(WEB_PANEL_DIR))
+    _last = (folder, now, stamp)
+    return stamp
+
+
+def _recent(folder: str, now: float, reuse_for: float) -> str | None:
+    """The last stamp worked out, when it is of ``folder`` and less than
+    ``reuse_for`` seconds old."""
+    if _last is None:
+        return None
+    of, when, stamp = _last
+    return stamp if of == folder and now - when < reuse_for else None
