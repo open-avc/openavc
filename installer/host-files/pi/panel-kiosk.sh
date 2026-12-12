@@ -45,16 +45,25 @@ PYEOF
 #
 # Prints "scheme port". The screen starts with the computer, beside the
 # server, so until this start's listeners are bound the record is the last
-# start's: it is read again at every attempt of the wait below. With no
-# record yet, where a server with nothing saved listens.
+# start's: it is read again at every attempt of the wait below. A record an
+# earlier release wrote (one rolled back to keeps this script) names only its
+# ports: https on the HTTPS port when that is on, else http on the HTTP port,
+# as that release's own launcher opened it. With no record yet, where a
+# server with nothing saved listens.
 
 read_address() {
     python3 - "$SERVER_FILE" <<'PYEOF'
 import json, sys
+def where(record):
+    here = record.get('this_computer')
+    if here is not None:
+        return here['scheme'], here['port']
+    if record.get('tls_enabled') is True:
+        return 'https', record['tls_port']
+    return 'http', record['http_port']
 try:
     with open(sys.argv[1]) as f:
-        here = json.load(f)['this_computer']
-    scheme, port = here['scheme'], here['port']
+        scheme, port = where(json.load(f))
     if scheme not in ('http', 'https') or type(port) is not int or not 0 < port < 65536:
         raise ValueError(port)
 except Exception:

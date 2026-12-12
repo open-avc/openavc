@@ -122,11 +122,42 @@ def test_a_record_the_last_start_left_is_read_again_once_this_start_replaces_it(
     assert opened == "http://localhost:8091/setup"
 
 
-@pytest.mark.parametrize("record", [None, "{not json", '{"http_port": 8090}'])
+#: server.json as 0.41.0 writes it at every start (read off a Raspberry Pi
+#: running it): its ports, and no ``this_computer`` or ``other_devices``.
+EARLIER_RELEASE_RECORD = {
+    "http_port": 8085, "tls_enabled": False, "tls_port": 8443,
+    "listen": {"mode": "any", "addresses": ["0.0.0.0"], "problem": None},
+}
+
+
+@pytest.mark.parametrize("tls, expected", [(False, "http://localhost:8085"), (True, "https://localhost:8443")])
+def test_a_record_an_earlier_release_wrote_is_opened_by_its_ports(tmp_path, tls, expected):
+    """A rollback to an earlier release keeps this launcher, and that release
+    records only its ports: https on the HTTPS port when that is on, else
+    http on the HTTP port, as its own launcher opened it. Not port 8080,
+    where nothing may answer, so the screen would never leave the page that
+    waits for the server."""
+    record = json.dumps({**EARLIER_RELEASE_RECORD, "tls_enabled": tls})
+
+    asked, opened = _launch(tmp_path, {"network": {"http_port": 8090}}, curl_answers=True, recorded=record)
+
+    assert asked == [f"-sf -k {expected}/api/startup-status"]
+    assert opened == f"{expected}/setup"
+
+
+def test_where_this_computer_opens_it_outranks_the_ports(tmp_path):
+    record = json.dumps({**EARLIER_RELEASE_RECORD, "this_computer": {"scheme": "https", "port": 8444}})
+
+    asked, _ = _launch(tmp_path, {}, curl_answers=True, recorded=record)
+
+    assert asked == ["-sf -k https://localhost:8444/api/startup-status"]
+
+
+@pytest.mark.parametrize("record", [None, "{not json", "[]", '{"tls_enabled": true}'])
 def test_with_no_record_it_waits_where_a_new_server_listens(tmp_path, record):
-    """No start has recorded where it listens (or one from before the record
-    said where to open it): where a server with nothing saved listens, not
-    the port saved for the next start."""
+    """No start has recorded where it listens (or the record cannot be read):
+    where a server with nothing saved listens, not the port saved for the
+    next start."""
     from openavc.system_config import DEFAULTS
 
     asked, opened = _launch(tmp_path, {"network": {"http_port": 8090}}, curl_answers=True, recorded=record)

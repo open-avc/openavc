@@ -14,14 +14,22 @@ SERVER_FILE="${OPENAVC_DATA_DIR:-/var/lib/openavc}/status/server.json"
 TTY="/dev/tty1"
 
 # Where another device opens the server, "scheme port", as it recorded it.
-# With no record yet, where a server with nothing saved listens.
+# A record an earlier release wrote (one rolled back to keeps this script)
+# names only its ports: https on the HTTPS port when that is on, else http on
+# the HTTP port. With no record yet, where a server with nothing saved listens.
 read_address() {
     python3 - "$SERVER_FILE" <<'PYEOF'
 import json, sys
+def where(record):
+    there = record.get('other_devices')
+    if there is not None:
+        return there['scheme'], there['port']
+    if record.get('tls_enabled') is True:
+        return 'https', record['tls_port']
+    return 'http', record['http_port']
 try:
     with open(sys.argv[1]) as f:
-        there = json.load(f)['other_devices']
-    scheme, port = there['scheme'], there['port']
+        scheme, port = where(json.load(f))
     if scheme not in ('http', 'https') or type(port) is not int or not 0 < port < 65536:
         raise ValueError(port)
 except Exception:

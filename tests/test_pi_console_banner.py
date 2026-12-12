@@ -114,7 +114,37 @@ def test_a_record_the_last_start_left_is_read_again_once_this_start_replaces_it(
     assert f"Programmer:   http://{IP}:8091/programmer" in printed
 
 
-@pytest.mark.parametrize("record", [None, "{not json", '{"http_port": 8090}'])
+#: server.json as 0.41.0 writes it at every start (read off a Raspberry Pi
+#: running it): its ports, and no ``this_computer`` or ``other_devices``.
+EARLIER_RELEASE_RECORD = {
+    "http_port": 8085, "tls_enabled": False, "tls_port": 8443,
+    "listen": {"mode": "any", "addresses": ["0.0.0.0"], "problem": None},
+}
+
+
+@pytest.mark.parametrize("tls, expected", [(False, "http://{ip}:8085"), (True, "https://{ip}:8443")])
+def test_a_record_an_earlier_release_wrote_is_printed_by_its_ports(tmp_path, tls, expected):
+    """A rollback to an earlier release keeps this banner, and that release
+    records only its ports: https on the HTTPS port when that is on, else
+    http on the HTTP port. Not port 8080, where nothing may answer."""
+    record = json.dumps({**EARLIER_RELEASE_RECORD, "tls_enabled": tls})
+
+    asked, printed = _banner(tmp_path, record)
+
+    url = expected.format(ip=IP)
+    assert asked == [f"-sf -k {expected.format(ip='localhost')}/api/startup-status"]
+    assert f"Programmer:   {url}/programmer" in printed
+
+
+def test_where_other_devices_open_it_outranks_the_ports(tmp_path):
+    record = json.dumps({**EARLIER_RELEASE_RECORD, "other_devices": {"scheme": "https", "port": 8444}})
+
+    _, printed = _banner(tmp_path, record)
+
+    assert f"Programmer:   https://{IP}:8444/programmer" in printed
+
+
+@pytest.mark.parametrize("record", [None, "{not json", "[]", '{"tls_enabled": true}'])
 def test_with_no_record_it_prints_where_a_new_server_listens(tmp_path, record):
     from openavc.system_config import DEFAULTS
 
