@@ -63,7 +63,7 @@ On Windows, an update runs the new version's installer, which sets up the OpenAV
 
 ### If updates did not start
 
-In releases after OpenAVC 0.41.0, if OpenAVC could not start its updates, for example because it could not read a file in its data folder, the Updates view says "Updates did not start on this system" in place of its settings, and the Dashboard's Services section shows **Check for updates** as **Did not start**. The server log says what stopped it. OpenAVC keeps trying on its own, after a minute and then up to once an hour, and the Updates view shows its settings again as soon as it starts. An update sent from OpenAVC Cloud meanwhile is refused, and the portal shows it as failed.
+From OpenAVC 0.42.0, if OpenAVC could not start its updates, for example because it could not read a file in its data folder, the Updates view says "Updates did not start on this system" in place of its settings, and the Dashboard's Services section shows **Check for updates** as **Did not start**. The server log says what stopped it. OpenAVC keeps trying on its own, after a minute and then up to once an hour, and the Updates view shows its settings again as soon as it starts. An update sent from OpenAVC Cloud meanwhile is refused, and the portal shows it as failed.
 
 ### Update History
 
@@ -279,7 +279,7 @@ From the Updates view, scroll to the **Rollback** section and click **Rollback t
 
 Before it changes anything, the rollback keeps a copy of the running project in the **Backups** list of the Program view, as "Before rolling back to vX.Y.Z". If the earlier version cannot open the project, it starts on the newest backup it can open and the Dashboard says so. The copy stays in the Backups list, to restore once you update again, and the backup zip taken before the rollback holds it too. This holds on a system running a version later than v0.41.0.
 
-In releases after OpenAVC 0.41.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
+From OpenAVC 0.42.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
 
 On Linux, the Raspberry Pi and macOS, **Rollback** is offered only when the copy of the previous version kept beside the installation can be put back: on Linux and the Pi it holds its files and its Python environment runs, and on macOS its server program is there. One an operating system upgrade left without a working Python is not offered. This holds on a system running a version later than v0.41.0.
 

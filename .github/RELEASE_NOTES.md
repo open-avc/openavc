@@ -1,83 +1,97 @@
-# OpenAVC v0.41.0
+# OpenAVC v0.42.0
 
-If OpenAVC fails to start, the start is now retried automatically, then a **Start again** button is shown. Updates and rollbacks now shut the system down the same way a restart does. If a save can't be applied, the reason is shown and the running project is left as it was. Stream keys, passwords and PINs entered in macro steps and control actions are now stored on the system, like device passwords. HTTP commands that get an error response from the device now show as failed.
+This release adds sub-pages and a Web Page element to the UI Builder, lets a condition compare with another key's value, and gives every device one `presence` word for its connection state. Device settings can be changed while the device is offline. An update or rollback that can't back up the project stops before anything changes, Rollback keeps a copy of the running project, and Update History says how each one ended. A plugin that cannot install a package, load or start now says why and keeps the version that worked. The Dashboard has a Services section. Alerts raised while OpenAVC Cloud can't be reached are kept and sent when the connection is back, and cloud backups can include a system's logins, sealed with a passphrase set on the system. Panels opened through Remote Access load faster.
 
 ## UI Builder
 
-* Validate now checks toggle Off Actions, Long Press Actions, matrix destination routes, macro steps that go to a deleted page or device group, and icon names that aren't in the panel's icon set. The Validate button shows the number of issues.
-* Changing a control's ID now updates the macro triggers on that control and `$ui.<id>.` references. Deleting a page now removes the actions and macro steps that go to it and removes it from page groups.
-* Panel Settings: when Accent Color or Font Family is blank, the theme's accent and font are shown in the field. **Theme font** is the first Font Family option.
-* New limits on number fields: lock PIN up to 6 digits, dialog Width and Height 5 to 100%, Shown decimals 0 to 20, idle timeout up to 24 hours.
-* Fixed: Ctrl+Shift+Z redoes; an edit right after Undo, Redo or a canvas move gets its own undo step; Ctrl+P and Ctrl+E work with Caps Lock on; Escape in the ID field cancels a rename; page background pictures set to Stretch fill the page; dialogs stay open in Preview; leaving the UI Builder right after an edit no longer shows a "Leave without saving?" prompt.
+* New: **Sub-pages.** One area of a page changes while the rest of the page stays. Add a Sub-page from Add above the canvas, place a Sub-page Container, set its Default Sub-page, and give buttons a Show Sub-page action; a macro's Show Sub-page step does the same. The switch reaches every panel showing the container, and each switch raises the event `ui.subpage.<element_id>`. An idle panel returns every container to its Default Sub-page.
+* New: **Web Page** shows a page from another address in a box on the panel, such as a camera's viewer or a device's settings page. Page Width, Page Height, Zoom, From Left and From Top choose the part of the page shown, and Scrolling can be locked. **Forms**, **Dialogs**, **Pop-ups** and **Sign-in** each let the page do one more thing. `ui.<id>.url` changes the page while the program runs. A site that refuses to be shown inside another page stays blank, and so does an `http://` page on a panel opened in a browser over `https://`. The UI Builder guide says which device sign-ins stay signed in.
+* Deleting a control or a page lists the controls, macros, triggers, variables and scripts that still name it, in a message that stays until you close it.
+* Validate reports more: a binding left half set up, two controls or two pages with the same id, arrangements that clash or loop, a control inside something that is not a group, a Select option written as a list of actions, a control ID that is not lowercase letters, digits and underscores, and a `$var.` reference to a variable the project does not define. The AI assistant's panel review reports the same things.
+* Size warnings measure a control on a dialog, a sidebar or a sub-page against that box. The canvas of an overlay or a sidebar shows its own controls only.
+* In the built-in themes, a gauge's fill, a list's selected row and a matrix's routed crosspoint follow the accent color. Saving or importing a theme redraws the panels showing it without a reload. The icon picker offers Lucide's newer icon set, and icons saved under a renamed name still draw.
+* Fixed: Preview draws the page in Safari; buttons with an Appearance binding stay where you put them; an ID typed in the properties panel is no longer given to the next control clicked; the Value list names a device's channels as the Devices view does.
 
 ## Programmer
 
-* New: unsaved changes are kept through a page reload, with the choice to restore or discard them. Logins typed into device settings are not kept, and the devices that need them entered again are listed.
-* If a save can't be applied (for example, the disk is full), "Not applied:" and the reason are shown, and the running project and project file stay unchanged. If a save doesn't reach the server, a banner across the top of every view shows "Not saved yet. Trying again in 2 seconds." while it retries, then "Save failed" with a Retry button.
-* Saving a driver in the Driver Builder or Code view no longer overwrites a copy someone else saved in the meantime. Save then has three choices: Reload Theirs, Save Mine Over It, or Keep Editing.
-* Project events now use the `custom.` prefix. The `system.` prefix is reserved for OpenAVC's own events. Emit Event steps with a `system.` name are refused and are highlighted in the Macro editor, Validate and the script editor with the name to use.
-* If opening a project from an earlier release changes anything in it, each change is listed on the Dashboard with an **Open Validate** button.
-* New **Actions** section on each plugin's page in the Plugins view, with a button for each plugin action.
-* Plugin routing matrix: routed crosspoints are lit, rows and columns use the plugin's own names, and clicking a routed crosspoint unroutes it.
-* Scripts: the script editor now autocompletes every name and event available to scripts. Script errors, such as a timer callback that throws, are shown on the script's row in the Scripts list. Scripts and Set Variable steps can no longer write `system.` or `isc.` keys. Script templates and Convert to Script now produce scripts that load.
-* Fixed: driver search matches every word typed, in any order; Send Command sends numbers and Yes/No values the same way macros do; child dropdowns update when the device reports new names; an open device page goes back to Select a device when that device is deleted somewhere else; a setup wizard reopens after a restart signs you out; Stop Simulation pressed while simulation is starting now stops it; uptime is correct on computers that set their clock from the network.
+* New: a condition's value starting with `$`, such as `$var.wanted_input`, compares with that key's current value, in macro steps, trigger guards, State Change triggers, a control's Visible when and Stream Deck rules. A Wait Until finishes, and a control shows or hides, when either key changes.
+* A trigger guard can check what fired it with `trigger.<field>`, for example to run only when an event's `source` is `hdmi1`. A State Change trigger with a Delay can compare with `$trigger.old_value`. Fire now gives the macro the `$trigger.*` values its trigger can supply.
+* A trigger or macro that did not run says why. The trigger card and the macro editor show "Skipped:" with the reason, and Test and Fire now say why a macro did not start. `trigger.skipped` and `macro.skipped` include a `code` and a `message`.
+* A fire waiting in a trigger's delay, debounce or queue now survives a project save. A trigger's Cooldown starts only when its macro starts.
+* Scripts: `await macros.execute(...)` returns `"completed"`, `"failed"`, `"cancelled"` or `"skipped"`. A `ui.<id>.<property>` write that changes nothing on the panel is answered with a warning that says why, and the script and macro editors mark it.
+* Deleting a macro or a device lists what still uses it, Stream Deck keys and MQTT Bridge rules included. Delete Unused keeps a variable that a control's visibility reads.
+* Ask for Help's Urgency list offers Something has stopped working. The schedule editor no longer rewrites a schedule its quick controls can't show, and reads a cron the way the scheduler does.
+* Fixed: a failure inside a Conditional or a called macro shows on the step that holds it; Convert to Script keeps the trigger's values; a trigger that shares its id with another trigger is marked; scrolling over a number box leaves its number alone.
 
 ## Panel
 
-* Saving the project or a panel reconnecting no longer closes open dialogs and sidebars or replays the page transition. Rotating a tablet keeps them open too.
-* Macro buttons show as busy, and progress labels show the current step, after going back to the page or opening a dialog while the macro is running.
-* Value comparisons on the panel now work the same as macro conditions: text matches regardless of case, and `true` matches `on`, `yes` and any number other than 0. For example, an Appearance or Status LED color set for `on` now lights when the device reports `ON`.
-* Sliders and faders with an output range no longer jump after the device reports back. Gauges, sliders, faders and level meters show `--` when the device reports a value that isn't a number.
-* Icons no longer disappear from a panel left open through a restart or update. Icons saved under an old icon name now display.
-* Fixed: a quick double tap on a Page Nav with a page transition no longer lands on the wrong page; a tapped list row highlights immediately; dimmed controls stay dimmed with entry animations on; keypads and dropdowns on a closed dialog no longer send; an internal error on a press shows "This control couldn't finish. Contact support."; meeting timers end on 00:00.
+* Buttons and faders follow the finger that pressed them. Lifting one finger lets go only what that finger held, and two faders dragged at once each follow their own finger. A routing matrix routes one crosspoint at a time and ignores a palm on the grid.
+* Panels opened through Remote Access load the first time in about 1.5 to 2.5 seconds, where they took about 6, and in about 1 second when opened again in the same session. On a Raspberry Pi the first load takes about 3 seconds, and about 1.4 when opened again. A Remote Access session that nobody uses for an hour ends.
+* A panel left open through an update loads its page again when the update brings new panel code.
+* A toggle whose device is offline shows neither state, and a press sends its On Action. A Power On button whose device is paused, turned off in the project or waiting for its driver is marked as a press that will be refused.
+* A button stays busy while its Off or Long Press action runs a macro, so the macro can't be started twice from that button.
+* Fixed: a fader or camera preset lets go when the tablet interrupts the touch; a list lights no row while its device is offline; an overlay chosen as the Idle Page opens as a dialog over the home page; changing themes shows the new theme whole; a button with a damaged press mode no longer stops every panel loading.
 
 ## Devices and drivers
 
-* HTTP devices: a command or setting write that gets an error response (400 or higher) is now reported as failed. Send Command, panel presses and macro steps show that the equipment could not accept the command, and the HTTP status is in the device log. Live Test in the Driver Builder shows the status.
-* Driver value maps now match the same way as the rest of OpenAVC: exact match first, then ignoring case, then as true/false or a number. For example, a reply of `on` now matches a map entry for `"ON"`.
-* If a driver can't set up a device, the device stays in the device list with the reason on its Offline banner, and the rest of the space starts normally. A driver file that can't be read is skipped without affecting other drivers.
-* Connection settings that can never work, such as a serial parity no port supports, are shown on the device card, and reconnect attempts stop until the device is edited. Serial settings typed the way manuals write them (`Even`, `None`, `RTS/CTS`) now work. Add Device now has Mark and Space parity, XON/XOFF and 230400 baud.
-* USB-to-serial adapters: a device no longer connects to a different adapter that took its port name while its own adapter was unplugged. Two adapters with the same serial number are kept apart by port. An adapter that is slow to open no longer holds up other devices.
-* If a login is refused after a Live Test or Device Audit, automatic reconnects stop until the login is changed.
-* If a driver install, update or import fails, the existing driver is kept and the reason is shown. A driver in use by devices can't be deleted.
-* Discovery: identified devices are listed under their driver's name and category. Ports in use by a project device are shown as "in use by" that device. Projectors and cameras found through PJLink or another shared protocol now also list the manufacturer's driver. Install & Add no longer adds a device without its driver.
-* Driver Builder: Live Test raw probes use the driver's serial settings, HTTPS and TLS. Renaming a command updates everything that uses it.
-* Driver authors: problems that used to appear only once the device connected, such as a response rule that writes an undeclared state variable or a reply map key that isn't quoted, are now caught when the driver is saved, for Python drivers as well as YAML. Installed drivers with these problems still load, and the Installed list shows what to fix. Simulated devices now use the driver's line ending, framing and device settings.
-* Driver authors: new `self.spawn_task()` for background work that is stopped when the connection closes. Setup actions can now take a file, such as a project export. The BACnet/IP and KNX protocol libraries are now included with OpenAVC.
-* Fixed: Generic device commands typed with their own line ending no longer get a second one; serial devices connect when Reach devices through is set to an adapter with no address; editing a device during a firmware upload waits for the upload to finish; settings queued for an offline device are kept until they're applied; offline reasons no longer include the device password.
+* New: every device has `device.<id>.presence`, one of `online`, `restarting`, `asleep`, `paused`, `waiting_for_driver`, `disabled`, `offline` or `connecting`. The device list, the Dashboard and the device's page agree on it, and the device list has Paused, Restarting and Disabled filters.
+* New: a device setting can be changed while the device is offline. The value shows "Queued: sent when the device reconnects" and goes out when the device comes back. A login such as an admin PIN still waits until the device is online. A queued value that did not land says why, and can be removed.
+* A TCP device that is only sent commands goes offline about 90 seconds after its network dies. A TCP, UDP or OSC device whose polls time out stays offline until it answers again, and its Connected and Disconnected triggers no longer fire on every retry.
+* A serial device wired through a bridge goes offline with the bridge's reason when the bridge's port can't take its settings. Installing a bridge's missing driver brings the devices on it online.
+* An IR code's repeat is a whole number from 1 to 50, and a Driver Builder command can send an IR code. A command that asks before it is sent asks the same question everywhere.
+* Commands, responses or IR codes saved on a device whose driver does not take them are listed at the top of its page with a **Remove them** button. Commands & Responses saves only the rows you change.
+* Device Audit: Full support is suggested only when every command was tried and confirmed, and a status query counts as answered only when the driver read a value from the device's reply.
+* Driver authors: an HTTP poll, start-up or read-back line can name its method (`POST /api/status`). `enabled` and `disabled` mean true and false. A device setting can be marked `secret: true`. The driver checks refuse more mistakes, such as an unquoted `on` where the driver means a word, and an installed driver with one keeps loading with the problem named on its Installed entry. Simulated devices answer more commands the way the equipment does.
 
-## Starting, stopping and updating
+## Plugins
 
-* New: if OpenAVC fails to start, the start page shows the reason and a countdown, and the start is retried automatically up to three times. After that, the page shows the reason and a **Start again** button. Panels showing a space switch to this page (Android needs OpenAVC Panel 0.2.1 or newer). **Restart now** in Settings also shows the reason. If an updated version fails to start, the update is rolled back automatically.
-* If a non-essential part fails to start, such as the cloud connection or a plugin, the space still starts and the Programmer shows a notice listing what didn't start.
-* Updates and rollbacks now shut the system down the same way a restart does: System Stopping triggers run, persisted variables are saved, plugins stop and devices disconnect. Shutdown takes at most about 10 seconds, and every install type allows 20.
-* The Windows tray icon and Mac menu bar show Starting, Stopping or Could not start, with the reason. `/api/health` returns 503 while starting or stopping and after a failed start.
-* The Install button now shows the version it will install. While an update or rollback is installing, another update, a rollback or a restart is blocked, with a message showing the version being installed.
-* On appliance hardware paired to OpenAVC Cloud, panel software now updates from the cloud after the panel has been idle for ten minutes. Pre-update backups there now include the project.
-* Fixed: systems on a release candidate are offered the final release; a damaged update history no longer turns off updates; on Windows, Rollback goes back to the release you updated from instead of its release candidate; OpenAVC raises its own open-files limit, so projects with hundreds of network devices aren't stopped by the operating system's default; restarting on Linux while simulating no longer connects devices to real equipment during shutdown; old update downloads are deleted.
+* A plugin whose Python package or library could not be installed is installed and listed with "(needs attention)". Its page names each package and why, and **Retry** installs them again. A plugin whose code did not load is listed with "(did not load)" and the reason.
+* A plugin update that does not install, load or start puts the previous version back and starts it again.
+* A plugin's page says which required settings are still empty ("Needs: Host"), and a setting a plugin update adds shows its default.
+* Browse says what a plugin does before you install it, and greys **Install** on a plugin built for other platforms. **Uninstall** says why it is held back. A plugin is updated only from the catalog it was installed from, which its page names beside the version.
+* On Windows and macOS, a plugin's Python packages are chosen the way Linux and Docker choose them, and a community Python driver can use every library OpenAVC ships.
+* Plugin authors: a plugin can include its own drivers and add devices with `api.add_device()`, have a page of its own in the Programmer (`renderer: "page"`), and be told why it is being stopped. Creating Plugins has the details.
+* Stream Deck (plugin 1.39.0 to 1.48.0): a key runs every action in its list, conditions compare the way a touch panel does, a key on a device OpenAVC cannot reach shows `--`, and **Shown decimals** rounds a reading.
+* Fixed: a plugin whose port or short guest address is taken says so on its page; Present's ports are opened in the server's firewall; Present and Video Panel start again after the server ended without stopping them.
+
+## Projects, backups and updates
+
+* An update or rollback whose backup can't be written, for example on a full disk, stops before anything changes and says why. On Linux and the Raspberry Pi an update is unpacked and checked before it replaces anything, so a damaged download leaves the system as it was. Running the Linux install script again upgrades the way an update does.
+* **Rollback** goes back only to an earlier version. It keeps a copy of the running project under Backups as "Before rolling back to v0.41.0", and no longer deletes the backups taken before updates. On Windows, Rollback runs the kept installer only when it is signed by OpenAVC LLC.
+* An automatic rollback happens only when there is an earlier version to go back to, and stops with the reason if the projects can't be put back. Update History says how each update and rollback ended.
+* On Windows, an update now moves aside a file another program has open, where it used to stop halfway and leave the server stopped. The tray now opens your browser without OpenAVC's libraries, so the browser no longer keeps an OpenAVC file open. An installer that could not set up the OpenAVC service says so, and an unattended install ends with exit code 9.
+* On a Raspberry Pi flashed from the OpenAVC image, an update also brings the files the image put outside the application up to date, and on a Mac the launch settings, from the next time the Mac restarts. A file you changed is left as it is, with OpenAVC's version saved beside it as `.new`, and the Updates view lists it.
+* Opening another project, starting a blank one or restoring a backup replaces the whole project: scripts, images, custom controls, themes and saved values. A system whose project file is missing or will not load starts on that project's newest backup, and the Dashboard says so.
+* The Dashboard's Services section shows Inter-System, the network announcement, the cloud connection, the trusted certificate, update checks and panel software updates as Running, Retrying, Stopped trying or Did not start, with the reason. Scripts and panels can read them from `system.service.<name>.state`.
+* Fixed: the tray, the menu bar, the Raspberry Pi's screen and the Windows installer's Finish page open the address the server is serving, HTTPS included; Settings keeps saying a restart is needed until it happens; joining Wi-Fi on a Raspberry Pi works after a wrong password.
 
 ## Cloud
 
-* If OpenAVC Cloud needs a newer version of OpenAVC, a notice on the Dashboard and the Cloud Connection page shows the version needed. Click it to open Updates.
-* Fleet updates now install only a newer version. Systems already on that version or newer are left unchanged.
-* Remote Access sessions now end on the system as soon as its cloud connection drops, and an open remote panel or Programmer page shows right away that the session ended.
-* Deploying a template with "Update template content only" no longer overwrites changes saved on the system while the deployment was being prepared.
-* Fixed: the ping diagnostic works on systems without a ping program, such as appliance hardware.
+* Alerts raised while OpenAVC Cloud can't be reached are kept and sent when the connection is back, marked "Raised while this space was offline". **Mark resolved** makes the space raise the alert again if its reading is still outside its limits.
+* **Logins in Cloud Backups**, on the Cloud Connection page, includes the project's logins in its cloud backups, sealed with a passphrase set on that system. OpenAVC Cloud never receives the passphrase. Restoring onto a replacement system asks for it.
+* A device command sent from OpenAVC Cloud answers with what the device said. A slow command, ping, push or update no longer drops the system's connection. The Devices card shows each device as the Programmer does: Connected, Offline, Restarting, Asleep, Paused, Disabled or Driver not installed.
+* Alert rules compare the way a macro condition does, words in any case and 1 the same as 1.0, and offer contains, matches (regex), is one of and isn't one of. The built-in CPU and memory alerts wait five minutes, and a device paused by Live Test or a Device Audit raises no offline alert for its first hour.
+* The Cloud Connection page and the Dashboard's Cloud tile say why a connection stopped: Needs pairing, Needs update, Not encrypted or Not running.
+* The AI assistant names the release it needs, with a button to install it. It can set a macro's own Overlap and Cooldown, and update a plugin in place, keeping its settings.
 
 ## IT and security
 
-* Stream keys, passwords and PINs entered in macro steps and control actions are now stored on the system. Backups, exports, templates, cloud copies and panels no longer include them, and the editors show them as **Saved on this system**.
-* Command parameters marked secret, or named `password`, are masked in every form and never shown in error messages, the log or the device traffic view.
-* Revoking a panel, or switching Panel access to approved panels only, now blocks it from plugin panels (such as camera streams) right away.
-* Logins in project backups made by earlier versions are encrypted at the next start. On Linux and macOS, backups that contain logins are readable only by the service account.
-* Fixed: simulation no longer writes device logins to a temp file; the HTTP-to-HTTPS redirect no longer follows a malformed Host header; Device Audit reports mask passwords in driver files with any text encoding.
+* Each release publishes a software bill of materials (`openavc-<version>.cdx.json`), and every release file, the Docker image and the Raspberry Pi image can be checked with `gh attestation verify <file> -R open-avc/openavc`.
+* Logins and keys are masked wherever the cloud, the AI assistant, the Device Audit or an error would repeat them, including keys typed into a device's setup wizard and errors shown again after the screen is reopened.
+* Pairing with an `http://` cloud address on another computer is refused, and a Remote Access session whose data address is not encrypted ends at once.
 
 ## Updating
 
-* The project format is now 0.18.0. When an older project is opened, values outside the new limits are set to the nearest limit, project events are renamed from `system.` to `custom.`, and each change is listed on the Dashboard. Scripts and Node-RED flows that use an old `system.` event name need the new name.
-* Behavior changes: HTTP error responses now fail the command; scripts and Set Variable steps can't write `system.` or `isc.` keys; `cancel_all_timers()` cancels only the calling script's timers; a slider or fader with only Output Min or only Output Max set now uses it; serial ports named `SIM:` are refused (use Start Simulation); a device whose USB adapter was replaced shows the old adapter as not plugged in until the new one is picked in Edit Device; macros set to Queue skip a held run after five minutes; `system.startup_errors` is removed.
-* Node-RED: panel connections, and Node-RED connections without an API key, no longer receive trigger and plugin messages. Connect with an API key to get them. Macro nodes without an API key now get the same failure message the panel shows.
-* Plugins with an ID that isn't lowercase letters, digits and underscores no longer load. Drivers that passed the Driver Builder's Test tab before may now fail it.
-* Panels opened through Remote Access take a few seconds longer to load the first time than on 0.40.0. A fix is planned for the next update.
-* Linux and Pi installs restart once more about 90 seconds after this update and download the new BACnet/IP, KNX and ZIP packages. Docker: if your compose file was downloaded before this release, add `stop_grace_period: 20s` under the service.
-* Mac: after updating from 0.40.0 in the app, the menu bar shows its old wording until OpenAVC.app is quit and reopened.
+* The project format is now 0.19.0.
+* This update is installed by the version you are running now, so the new way an update is checked and put in place takes effect from the next update. The Windows installer's changes apply to this one.
+* Linux, Raspberry Pi and appliance hardware systems need the internet for this update, which installs new packages. A system that can't reach it puts the update off and stays on its current version.
+* A panel that is open while this update installs needs to be opened again once by hand (close and reopen the panel app, or refresh the browser). Until then, a Sub-page Container or Web Page added afterwards is a blank space on it.
+* Behavior changes: a toggle on an offline device sends its On Action; a condition value starting with `$` compares with that key, where it compared the text; a Visible when with an empty all-of group now hides the control; going back or closing an overlay no longer sends `ui.page.$back` or `ui.page.$dismiss`; flows and scripts that read the `reason` of `macro.skipped` should match on `code`; an HTTP driver line that starts with a method now sends that method; a device login setting is never queued; the Dashboard's Cloud tile reads Connected and Disconnected.
+* The First Monday schedule example is now `0 8 * * 1#1`. A trigger made from the old one also ran on the 1st through the 7th, so change it to the new cron.
+* Importing a plain `.avc` exported before this update can count as another project, and the space's scripts, images, themes and saved values then go to the "Before importing" backup. Export a fresh `.avc` or `.zip` from the running space before editing it.
+* A custom theme copied from a built-in theme keeps the colors it was saved with. Type `var(accent)` in its Theme Studio fields to make them follow the accent.
+* After a rollback to 0.41.0, Show Sub-page steps fail with "Unknown macro action", and a condition value starting with `$` is compared as text.
+
+## Thanks
+
+Special thanks to Ziki, who wrote the code sub-pages and the Web Page element are built from.

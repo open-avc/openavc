@@ -335,7 +335,7 @@ EXTENSIONS = {
 
 The page and everything it loads (scripts, styles, images) are served from your plugin's folder at `/api/plugins/{plugin_id}/files/{path}`, so relative links in the page work as they do on any site.
 
-The `page` renderer is new in releases after OpenAVC 0.41.0. An earlier release lists the view and says its renderer is not supported.
+The `page` renderer is new in OpenAVC 0.42.0. An earlier release lists the view and says its renderer is not supported.
 
 ### What the IDE Sends the Page
 
@@ -443,7 +443,7 @@ The settings are the ones Add Device would save. From then on it is an ordinary 
 
 A driver file can't import the plugin's own modules. It reaches the plugin the way it would reach any equipment, for example a TCP port the plugin listens on at `127.0.0.1`.
 
-Both are new in releases after OpenAVC 0.41.0. An earlier release ignores the `drivers` folder and has no `api.add_device()`.
+Both are new in OpenAVC 0.42.0. An earlier release ignores the `drivers` folder and has no `api.add_device()`.
 
 ---
 
@@ -505,11 +505,11 @@ class BrokerPlugin:
         host = connection.get("host")  # api.config.get("host") is not set
 ```
 
-A field marked `"required": True` with no `default` is one the integrator must fill in. In releases after OpenAVC 0.41.0, until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same; a field its `visible_when` hides is not listed. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
+A field marked `"required": True` with no `default` is one the integrator must fill in. From OpenAVC 0.42.0, until it has a value, the plugin's page in the Programmer says what is missing by the field's label ("Needs: Host"), and the AI assistant is told the same; a field its `visible_when` hides is not listed. OpenAVC still starts the plugin, so check for the value in `start()` and raise `PluginRefusal` when it is not set (see the next section).
 
 ## A Setting a New Version Adds
 
-A project saved before your plugin's update holds no value for a setting the new version adds. In releases after OpenAVC 0.41.0, `api.config` holds that setting's `default`, at its place (inside its group for a field in a group), and the plugin's settings form shows the same value. The project is not changed until the integrator next saves the plugin's settings. A value the saved config already holds is kept, an empty one or `null` included. A field inside a group is also left out when the saved config has the same key at the top level, written there by hand. So is a `default` of the wrong type for its field (`"5"` for an `integer`), which a save would refuse: give each `default` the field's own type.
+A project saved before your plugin's update holds no value for a setting the new version adds. From OpenAVC 0.42.0, `api.config` holds that setting's `default`, at its place (inside its group for a field in a group), and the plugin's settings form shows the same value. The project is not changed until the integrator next saves the plugin's settings. A value the saved config already holds is kept, an empty one or `null` included. A field inside a group is also left out when the saved config has the same key at the top level, written there by hand. So is a `default` of the wrong type for its field (`"5"` for an `integer`), which a save would refuse: give each `default` the field's own type.
 
 On OpenAVC 0.41.0 and earlier the new setting is missing from `api.config` until the settings are saved, so read it with the same fallback as its default:
 
@@ -537,13 +537,13 @@ class WeatherPlugin:
 
 The plugin's card in the Programmer shows the sentence, and the AI assistant answers with it as written, so it can tell the integrator what to change. Anything else `start()` raises still shows on the card, and the AI assistant is told only that the plugin couldn't start and that the Programmer's Log has the details.
 
-In releases after OpenAVC 0.41.0, a package in `dependencies` or a library in `native_dependencies` that could not be installed does not stop the install. The plugin is installed, and its page in the Programmer names the package and why under **Needs Attention**, with a **Retry** that installs it again. Import such a package inside `start()` or where it is used, and raise `PluginRefusal` saying what is missing when the import fails: a plugin that imports it at the top of its module does not load at all until the package is there.
+From OpenAVC 0.42.0, a package in `dependencies` or a library in `native_dependencies` that could not be installed does not stop the install. The plugin is installed, and its page in the Programmer names the package and why under **Needs Attention**, with a **Retry** that installs it again. Import such a package inside `start()` or where it is used, and raise `PluginRefusal` saying what is missing when the import fails: a plugin that imports it at the top of its module does not load at all until the package is there.
 
 `PluginRefusal` is new in OpenAVC 0.38.0. With the import above, the plugin still installs and runs on earlier releases, where the card shows the sentence as before, so it needs no `min_openavc_version`.
 
 ## Knowing Why a Plugin Is Stopped
 
-In releases after OpenAVC 0.41.0, OpenAVC tells a plugin why it is stopping it. Give `stop()` a `reason` parameter and it is handed one of these words:
+From OpenAVC 0.42.0, OpenAVC tells a plugin why it is stopping it. Give `stop()` a `reason` parameter and it is handed one of these words:
 
 | Reason | When |
 |--------|------|
@@ -576,7 +576,7 @@ Write the parameter as `reason=None`. An earlier release calls `stop()` with not
 
 ## Naming Macros and Devices in Your Settings
 
-Before someone deletes a macro or a device, the Programmer lists what still uses it, and so does the AI assistant. In releases after OpenAVC 0.41.0 that list includes your plugin's settings.
+Before someone deletes a macro or a device, the Programmer lists what still uses it, and so does the AI assistant. From OpenAVC 0.42.0 that list includes your plugin's settings.
 
 - **A settings field:** give it the type `macro_ref` for a macro, `device_ref` for a device, or `state_key` for a state key (a `device.<id>.<property>` key names that device), at the top level, inside a `group`, or as a column of a `mapping_list`. Each field with a value chosen is listed under the field's label, such as "Inbound, row 2, Macro". A field its `visible_when` hides is not listed, since the settings form keeps a hidden field's value. A `command_ref` field holds a command's name; the `device_ref` field beside it is the one a device delete lists.
 - **A layout no schema describes** (the keys of a control surface): define `config_references` on your plugin's class. It is handed a copy of the plugin's saved settings and returns one entry for each macro they run (`macro_ref`), each device they send commands to (`device_ref`) and each state key they read (`state_key`), with the place an integrator finds it in your plugin's own words.
