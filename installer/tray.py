@@ -33,6 +33,7 @@ from status_reader import FAILED, READY, STARTING, STOPPED, STOPPING
 
 # Windows-only flag; 0 elsewhere, so the module imports (and is tested) anywhere.
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+WINDOWS = sys.platform == 'win32'
 
 # Determine paths
 if getattr(sys, 'frozen', False):
@@ -137,12 +138,57 @@ def _service_command(command: str) -> bool:
         return False
 
 
+def _kernel32():
+    import ctypes
+    return ctypes.windll.kernel32
+
+
+def _search_path_as_windows_sets_it() -> None:
+    """Undo what the frozen program's loader changed about where a program
+    finds its libraries, for this process and every program it starts.
+
+    The loader points the library search folder at the bundle folder inside
+    the install folder, and a program started from here inherits that, as
+    does every program that one starts. A browser started that way can load
+    the bundle's copy of a shared library and hold it for as long as it runs,
+    and an install cannot replace a file that is held. So the folder is reset
+    and the bundle's entries are taken off PATH before a browser is opened.
+    The tray has loaded what it needs by then.
+    """
+    if not WINDOWS:
+        return
+    try:
+        _kernel32().SetDllDirectoryW(None)
+    except (AttributeError, OSError):
+        pass
+    bundle = getattr(sys, '_MEIPASS', None)
+    if not bundle:
+        return
+    inside = os.path.normcase(os.path.abspath(bundle))
+    kept = [
+        entry for entry in os.environ.get('PATH', '').split(os.pathsep)
+        if entry and not _within(os.path.normcase(os.path.abspath(entry)), inside)
+    ]
+    os.environ['PATH'] = os.pathsep.join(kept)
+
+
+def _within(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def _open_in_browser(url: str) -> None:
+    """Open ``url`` in the browser. Every page the tray opens goes through
+    here (_search_path_as_windows_sets_it says why)."""
+    _search_path_as_windows_sets_it()
+    webbrowser.open(url)
+
+
 def _open_page(page: str) -> int:
     """The --open half: open one page in the browser and return an exit code."""
     path = OPEN_PAGES.get(page)
     if path is None:
         return 2
-    webbrowser.open(f'{_base_url(_server_address())}{path}')
+    _open_in_browser(f'{_base_url(_server_address())}{path}')
     return 0
 
 
@@ -305,10 +351,10 @@ class OpenAVCTray:
             time.sleep(POLL_INTERVAL)
 
     def _open_programmer(self, systray):
-        webbrowser.open(f'{self._base_url}/programmer')
+        _open_in_browser(f'{self._base_url}/programmer')
 
     def _open_panel(self, systray):
-        webbrowser.open(f'{self._base_url}/panel')
+        _open_in_browser(f'{self._base_url}/panel')
 
     def _check_updates(self, systray):
         """Trigger an update check, then open the Updates view in the browser."""
@@ -318,7 +364,7 @@ class OpenAVCTray:
         # The hash must be '#updates' (no slash): the IDE router strips the
         # leading '#' and matches the bare view id, so '#/updates' falls back
         # to the Dashboard and the update result never shows.
-        webbrowser.open(f'{self._base_url}/programmer#updates')
+        _open_in_browser(f'{self._base_url}/programmer#updates')
 
     def _run_service_command(self, command: str) -> None:
         """Run a service command and surface a dialog if it clearly fails.

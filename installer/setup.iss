@@ -133,29 +133,14 @@ Filename: "{app}\uninstall-service.bat"; Parameters: """{app}"""; Flags: runhidd
 Filename: "taskkill.exe"; Parameters: "/F /IM openavc-tray.exe"; Flags: runhidden; RunOnceId: "KillTray"; Components: tray
 
 [Code]
-// Whether PrepareToInstall stopped a running tray (StartTray below).
+// What PrepareToInstall (below) stopped: the service and a running tray
+// (StartTray below). StartAgainWhatWasStopped starts each again when the
+// install does not go ahead; InstallFinished says it got as far as its
+// post-install step, which sets up and starts the service itself.
 var
+  ServiceStopped: Boolean;
   TrayWasRunning: Boolean;
-
-// Stop the NSSM service and kill processes BEFORE file copy.
-// Without this, openavc-server.exe is locked and Inno Setup silently
-// skips it during /VERYSILENT upgrades — the update "succeeds" but
-// the old binary remains.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
-  NssmPath: String;
-begin
-  Result := '';
-  NeedsRestart := False;
-  NssmPath := ExpandConstant('{app}\nssm.exe');
-  if FileExists(NssmPath) then
-    Exec(NssmPath, 'stop OpenAVC', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('taskkill.exe', '/F /IM openavc-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  // taskkill answers 0 when it stopped one and 128 when none was running.
-  Exec('taskkill.exe', '/F /IM openavc-tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  TrayWasRunning := (ResultCode = 0);
-end;
+  InstallFinished: Boolean;
 
 // The tray after a silent install.
 //
@@ -253,6 +238,224 @@ begin
     Exec(SchTasks, '/delete /f /tn "' + TrayTaskName + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
+end;
+
+// The service and the tray as they were, when the install does not go ahead
+// after PrepareToInstall stopped them. Each is started once.
+procedure StartAgainWhatWasStopped();
+var
+  ResultCode: Integer;
+begin
+  if ServiceStopped then
+  begin
+    Log('Starting the OpenAVC service again');
+    Exec(ExpandConstant('{app}\nssm.exe'), 'start OpenAVC', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+  ServiceStopped := False;
+  if TrayWasRunning then
+    StartTray(ExpandConstant('{app}\openavc-tray.exe'));
+  TrayWasRunning := False;
+end;
+
+// Files another program holds.
+//
+// A program that is not OpenAVC's can hold a file in the install folder: a
+// web browser started from OpenAVC can load a library from there and keep it
+// loaded for as long as it runs. Setup cannot replace a held file, and an
+// install run silently, as an update runs it, gives up at the first one with
+// part of the install already replaced, which leaves a server that cannot
+// start. So before anything is copied, each file that cannot be replaced
+// where it is is moved aside under another name in its own folder (Windows
+// lets a loaded library be renamed, though not replaced or deleted), and the
+// new one goes where it was. The holder goes on with the old copy until it
+// ends. A moved copy is deleted at the next restart of Windows, or by the
+// next install once nothing holds it. A held file that cannot be moved stops
+// the install before anything is replaced: what was moved is put back, and
+// what PrepareToInstall stopped is started again.
+const
+  MovedAsideEnding = '.openavc-replaced';
+  ReparsePoint = $400;
+  // How long PrepareToInstall waits for a program it stopped to let go of
+  // its own file, in quarter seconds.
+  StoppedProgramWait = 40;
+
+function IsMovedAside(const FileName: String): Boolean;
+var
+  Ending: Integer;
+begin
+  Ending := Length(FileName) - Length(MovedAsideEnding);
+  Result := (Ending > 0) and
+    (CompareText(Copy(FileName, Ending + 1, Length(MovedAsideEnding)), MovedAsideEnding) = 0);
+end;
+
+// True when Setup can replace the file where it is: it opens for writing
+// with nothing else let in. A loaded library, a file another program has
+// open and a read-only file all refuse.
+function CanReplaceInPlace(const FileName: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  try
+    Stream := TFileStream.Create(FileName, fmOpenReadWrite or fmShareExclusive);
+    Stream.Free;
+    Result := True;
+  except
+  end;
+end;
+
+procedure AddTo(var List: TArrayOfString; const Item: String);
+begin
+  SetArrayLength(List, GetArrayLength(List) + 1);
+  List[GetArrayLength(List) - 1] := Item;
+end;
+
+// A folder of the install's own to look inside: not . or .., nor a link to
+// somewhere else.
+function IsSubfolder(const FindRec: TFindRec): Boolean;
+begin
+  Result := ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+    (FindRec.Name <> '.') and (FindRec.Name <> '..') and
+    ((FindRec.Attributes and ReparsePoint) = 0);
+end;
+
+// Deletes every copy under Folder an install moved aside, where nothing
+// holds it any more. The install and the uninstall both run it.
+procedure DeleteMovedAside(const Folder: String);
+var
+  FindRec: TFindRec;
+  Path: String;
+begin
+  if not FindFirst(Folder + '\*', FindRec) then
+    Exit;
+  try
+    repeat
+      Path := Folder + '\' + FindRec.Name;
+      if IsSubfolder(FindRec) then
+        DeleteMovedAside(Path)
+      else if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and IsMovedAside(FindRec.Name) then
+        DeleteFile(Path);
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+// Adds to Held every file under Folder that cannot be replaced where it is.
+// A copy moved aside earlier is not the install's: it is left to
+// DeleteMovedAside.
+procedure FindHeldFiles(const Folder: String; var Held: TArrayOfString);
+var
+  FindRec: TFindRec;
+  Path: String;
+begin
+  if not FindFirst(Folder + '\*', FindRec) then
+    Exit;
+  try
+    repeat
+      Path := Folder + '\' + FindRec.Name;
+      if IsSubfolder(FindRec) then
+        FindHeldFiles(Path, Held)
+      else if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and
+        not IsMovedAside(FindRec.Name) and not CanReplaceInPlace(Path) then
+      begin
+        Log('Cannot be replaced where it is: ' + Path);
+        AddTo(Held, Path);
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+// A name beside FileName that no file has, ending in MovedAsideEnding.
+function AsideName(const FileName: String): String;
+var
+  N: Integer;
+begin
+  Result := FileName + MovedAsideEnding;
+  N := 1;
+  while FileExists(Result) do
+  begin
+    Result := FileName + '.' + IntToStr(N) + MovedAsideEnding;
+    N := N + 1;
+  end;
+end;
+
+// Moves each of Held aside and marks the moved copy for deletion at the next
+// restart of Windows. Returns the first that could not be moved, after
+// putting back every one moved before it, or '' when all were moved.
+function MoveAside(const Held: TArrayOfString): String;
+var
+  Moved, Aside: TArrayOfString;
+  I, J: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Held) - 1 do
+  begin
+    AddTo(Aside, AsideName(Held[I]));
+    if not RenameFile(Held[I], Aside[I]) then
+    begin
+      Result := Held[I];
+      Log('Could not move aside ' + Held[I]);
+      for J := GetArrayLength(Moved) - 1 downto 0 do
+        if not RenameFile(Aside[J], Moved[J]) then
+          Log('Could not put back ' + Moved[J] + ' from ' + Aside[J]);
+      Exit;
+    end;
+    AddTo(Moved, Held[I]);
+  end;
+  for I := 0 to GetArrayLength(Moved) - 1 do
+  begin
+    Log('Moved aside a file another program holds: ' + Moved[I] + ' to ' + Aside[I]);
+    try
+      RestartReplace(Aside[I], '');
+    except
+      Log('Could not mark ' + Aside[I] + ' for deletion at the next restart: ' + GetExceptionMessage);
+    end;
+  end;
+end;
+
+// Moves aside every file under Folder that cannot be replaced where it is.
+// Returns the first one that could not be moved, with nothing left moved, or
+// '' when there was none.
+function MoveHeldFilesAside(const Folder: String): String;
+var
+  Held: TArrayOfString;
+begin
+  Result := '';
+  if not DirExists(Folder) then
+    Exit;
+  DeleteMovedAside(Folder);
+  FindHeldFiles(Folder, Held);
+  Result := MoveAside(Held);
+end;
+
+// Waits a while for a program PrepareToInstall stopped to let go of its own
+// file, so a program that is ending is not taken for one that holds it.
+procedure WaitUntilReplaceable(const FileName: String);
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  while FileExists(FileName) and not CanReplaceInPlace(FileName) and (Tries < StoppedProgramWait) do
+  begin
+    Sleep(250);
+    Tries := Tries + 1;
+  end;
+end;
+
+function HeldFileMessage(const FileName: String): String;
+begin
+  Result := 'OpenAVC was not installed, because another program is using one of its files:' + #13#10 +
+    FileName + #13#10#13#10 +
+    'Nothing was changed. Close the program that has this file open, then run this installer again.';
+end;
+
+// The reason the Updates page gives after "because it".
+function HeldFileReason(const FileName: String): String;
+begin
+  Result := 'could not replace ' + FileName + ', which another program has open';
 end;
 
 // The firewall's own rule store: one string value per rule, shaped
@@ -590,17 +793,42 @@ begin
       'restart the computer and run the installer once more.';
 end;
 
+// S as the text of a JSON string in plain ASCII: a quote and a backslash
+// escaped, and anything outside printable ASCII as \u and its UTF-16 unit.
+function JsonText(const S: String): String;
+var
+  I, Code: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    Code := Ord(S[I]);
+    if (Code = 34) or (Code = 92) then
+      Result := Result + '\' + S[I]
+    else if (Code < 32) or (Code > 126) then
+      Result := Result + '\u' + Format('%.4x', [Code])
+    else
+      Result := Result + S[I];
+  end;
+end;
+
 // The record of an update that did not apply, in the shape
 // UpdateManager.get_deferred_update reads; never made where no data folder is
 // (a first install, with nothing earlier to start). SaveStringToFile writes
-// the system code page: a version and the reasons above are ASCII.
-procedure RecordServiceFailure(const DataDir, Version: String; Code: Integer);
+// the system code page, so the reason goes in as plain ASCII (JsonText): a
+// file's path can hold any character.
+procedure RecordNotApplied(const DataDir, Version, Reason: String);
 begin
   if not DirExists(DataDir) then
     Exit;
   SaveStringToFile(DataDir + '\' + ServiceRecordName,
     '{"to_version": "' + Version + '", "attempts": 1, "reason": "' +
-    ServiceFailureReason(Code) + '", "final": true}', False);
+    JsonText(Reason) + '", "final": true}', False);
+end;
+
+procedure RecordServiceFailure(const DataDir, Version: String; Code: Integer);
+begin
+  RecordNotApplied(DataDir, Version, ServiceFailureReason(Code));
 end;
 
 // Drops the record when it names Version (RecordServiceFailure's shape).
@@ -709,10 +937,47 @@ begin
     FileCopy(ExpandConstant('{srcexe}'), CacheDir + '\' + VersionedName, False);
 end;
 
+// Stop the NSSM service and kill processes BEFORE file copy.
+// Without this, openavc-server.exe is locked and Inno Setup silently
+// skips it during /VERYSILENT upgrades — the update "succeeds" but
+// the old binary remains. Then every file another program still holds is
+// moved aside (Files another program holds, above); one that cannot be
+// stops the install here, before anything is replaced.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  App, NssmPath, Held: String;
+begin
+  Result := '';
+  NeedsRestart := False;
+  App := ExpandConstant('{app}');
+  NssmPath := App + '\nssm.exe';
+  if FileExists(NssmPath) then
+  begin
+    Exec(NssmPath, 'stop OpenAVC', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    ServiceStopped := True;
+  end;
+  Exec('taskkill.exe', '/F /IM openavc-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // taskkill answers 0 when it stopped one and 128 when none was running.
+  Exec('taskkill.exe', '/F /IM openavc-tray.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  TrayWasRunning := (ResultCode = 0);
+  WaitUntilReplaceable(App + '\openavc-server.exe');
+  WaitUntilReplaceable(App + '\openavc-tray.exe');
+  Held := MoveHeldFilesAside(App);
+  if Held <> '' then
+  begin
+    Log('Not installed: another program is using ' + Held);
+    RecordNotApplied(ExpandConstant(ServiceDataDir), '{#MyAppVersion}', HeldFileReason(Held));
+    StartAgainWhatWasStopped();
+    Result := HeldFileMessage(Held);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    InstallFinished := True;
     SetUpService();
     AddFirewallRule();
     CacheInstallerForRollback();
@@ -720,6 +985,16 @@ begin
   // An install with its wizard showing starts the tray from [Run] instead.
   if (CurStep = ssDone) and WizardSilent() and TrayWasRunning then
     StartTray(ExpandConstant('{app}\openavc-tray.exe'));
+end;
+
+// An install that stopped part way through its files (cancelled, or a file it
+// could not write) starts again what PrepareToInstall stopped. What it had
+// already replaced stays, so the server may not start until the installer
+// is run again.
+procedure DeinitializeSetup();
+begin
+  if not InstallFinished then
+    StartAgainWhatWasStopped();
 end;
 
 procedure RemoveAppDirLeftovers();
@@ -743,6 +1018,7 @@ begin
   end;
   if CurUninstallStep = usPostUninstall then
   begin
+    DeleteMovedAside(ExpandConstant('{app}'));
     RemoveAppDirLeftovers();
   end;
 end;

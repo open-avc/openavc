@@ -325,6 +325,95 @@ def test_open_refuses_a_page_it_does_not_know(monkeypatch):
     assert tray_mod._open_page("settings") == 2
 
 
+# --- A browser the tray opens finds its libraries where Windows says ----------
+
+
+class _Kernel32:
+    """Stands in for kernel32: records the library search folder set."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def SetDllDirectoryW(self, folder):
+        self.calls.append(folder)
+        return 1
+
+
+def _open_each_way(monkeypatch):
+    """Open a page each way the tray does: the --open shortcuts, the menu's
+    two pages and Check for Updates."""
+    tray = OpenAVCTray()
+    monkeypatch.setattr(tray_mod, "_api_get", lambda *a, **k: None)
+    tray_mod._open_page("programmer")
+    tray._open_programmer(None)
+    tray._open_panel(None)
+    tray._check_updates(None)
+
+
+def test_every_page_the_tray_opens_starts_the_browser_on_windows_own_search_path(monkeypatch, tmp_path):
+    """The frozen tray's loader points the library search folder at the bundle
+    inside the install folder, and a program it starts inherits that: a browser
+    started from it can load a library from there and hold it, and an install
+    cannot replace a held file. Each open resets the folder and takes the
+    bundle off PATH first."""
+    bundle = tmp_path / "OpenAVC" / "_internal"
+    elsewhere = [str(tmp_path / "Windows" / "System32"), str(tmp_path / "OpenAVC")]
+    monkeypatch.setattr(tray_mod, "WINDOWS", True)
+    folders = []
+    monkeypatch.setattr(tray_mod, "_kernel32", lambda: _Kernel32(folders))
+    monkeypatch.setattr(tray_mod.sys, "_MEIPASS", str(bundle), raising=False)
+    monkeypatch.setenv("PATH", os.pathsep.join(
+        [str(bundle), elsewhere[0], str(bundle / "pywin32_system32"), elsewhere[1]]
+    ))
+    seen = []
+    monkeypatch.setattr(
+        tray_mod.webbrowser, "open",
+        lambda url: seen.append((url, list(folders), os.environ["PATH"])),
+    )
+
+    _open_each_way(monkeypatch)
+
+    assert len(seen) == 4
+    for url, folders_set, path in seen:
+        assert folders_set and folders_set[-1] is None, url
+        assert path.split(os.pathsep) == elsewhere, url
+
+
+def test_a_tray_run_from_source_leaves_the_search_path_alone(monkeypatch, tmp_path):
+    """Not frozen, nothing changed the search folder, so PATH is kept whole."""
+    monkeypatch.setattr(tray_mod, "WINDOWS", True)
+    folders = []
+    monkeypatch.setattr(tray_mod, "_kernel32", lambda: _Kernel32(folders))
+    monkeypatch.delattr(tray_mod.sys, "_MEIPASS", raising=False)
+    path = os.pathsep.join([str(tmp_path / "a"), str(tmp_path / "b")])
+    monkeypatch.setenv("PATH", path)
+    monkeypatch.setattr(tray_mod.webbrowser, "open", lambda url: None)
+
+    tray_mod._open_page("panel")
+
+    assert os.environ["PATH"] == path
+
+
+def test_off_windows_nothing_about_the_search_path_changes(monkeypatch, tmp_path):
+    monkeypatch.setattr(tray_mod, "WINDOWS", False)
+    monkeypatch.setattr(tray_mod, "_kernel32", lambda: pytest.fail("reached for kernel32"))
+    monkeypatch.setattr(tray_mod.sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    opened = []
+    monkeypatch.setattr(tray_mod.webbrowser, "open", lambda url: opened.append(url))
+
+    tray_mod._open_page("programmer")
+
+    assert opened and os.environ["PATH"] == str(tmp_path)
+
+
+def test_no_page_is_opened_any_other_way():
+    """One door for the browser, so a new menu item cannot skip the reset."""
+    source = (INSTALLER / "tray.py").read_text(encoding="utf-8")
+    assert source.count("webbrowser.open(") == 1
+    assert "    webbrowser.open(url)" in source
+
+
 def test_open_runs_without_starting_a_tray(monkeypatch):
     monkeypatch.setattr(tray_mod.sys, "argv", ["openavc-tray.exe", tray_mod.OPEN_ARG, "panel"])
     opened = []
