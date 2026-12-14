@@ -603,18 +603,33 @@ def test_the_mqtt_dial_copies_the_gmqtt_it_was_written_against():
 
     assert body(Client._create_connection) == textwrap.dedent('''\
         async def _create_connection(self, host, port, ssl, clean_session, keepalive):
-            # important for reconnects, make sure u know what u are doing if wanna change :(
+            # important for reconnects! Make sure u know what u're doing if you wanna change it :(
             self._exit_reconnecting_state()
-            self._clear_topics_aliases()
-            connection = await MQTTConnection.create_connection(host, port, ssl, clean_session, keepalive, logger=self._logger)
-            connection.set_handler(self)
+            self._package_handler.clear_topics_aliases()
+            # A CONNACK left set by a refused attempt would otherwise make
+            # connect() return before this connection's CONNACK arrives, and the
+            # previous loss must not short-circuit the drain on this connection.
+            self._connack_received.clear()
+            self._connection_lost.clear()
+            connection = await MQTTConnection.create_connection(
+                host,
+                port,
+                ssl,
+                clean_session,
+                keepalive,
+                connection_state=self._connection_state,
+                package_handler=self._package_handler,
+                logger=self._logger,
+            )
             return connection''')
     assert body(MQTTConnection.create_connection.__func__) == textwrap.dedent('''\
         @classmethod
-        async def create_connection(cls, host, port, ssl, clean_session, keepalive, loop=None, logger=None):
+        async def create_connection(cls, host, port, ssl, clean_session, keepalive, connection_state: ConnectionState,
+                                    package_handler: MqttPackageHandler, loop=None, logger=None):
             loop = loop or asyncio.get_event_loop()
-            transport, protocol = await loop.create_connection(MQTTProtocol, host, port, ssl=ssl)
-            return MQTTConnection(transport, protocol, clean_session, keepalive, logger=logger)''')
+            protocol_factory = partial(MQTTProtocol, connection_state=connection_state, id_generator=package_handler.id_generator)
+            transport, protocol = await loop.create_connection(protocol_factory, host, port, ssl=ssl)
+            return MQTTConnection(transport, protocol, clean_session, keepalive, package_handler=package_handler, logger=logger)''')
 
 
 @needs_network

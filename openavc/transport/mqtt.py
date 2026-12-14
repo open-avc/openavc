@@ -46,6 +46,7 @@ Protocol version:
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import ssl
 import time
@@ -78,10 +79,10 @@ _bound_client: type | None = None
 def _bound_client_class() -> type:
     """gmqtt's ``Client``, dialing from the address in ``local_address``.
 
-    gmqtt 0.7.0 opens its connection in ``Client._create_connection`` through
+    gmqtt 0.10.0 opens its connection in ``Client._create_connection`` through
     ``MQTTConnection.create_connection``, which passes no local address to
-    ``loop.create_connection``. This override does the same four steps with
-    the address added; ``tests/test_reach_devices_own_connections.py`` fails if a gmqtt
+    ``loop.create_connection``. This override does the same steps with the
+    address added; ``tests/test_reach_devices_own_connections.py`` fails if a gmqtt
     upgrade changes either method, so the copy cannot drift silently.
     """
     global _bound_client
@@ -95,17 +96,23 @@ def _bound_client_class() -> type:
 
             async def _create_connection(self, host, port, ssl, clean_session, keepalive):
                 self._exit_reconnecting_state()
-                self._clear_topics_aliases()
+                self._package_handler.clear_topics_aliases()
+                self._connack_received.clear()
+                self._connection_lost.clear()
                 loop = asyncio.get_running_loop()
+                protocol_factory = functools.partial(
+                    MQTTProtocol,
+                    connection_state=self._connection_state,
+                    id_generator=self._package_handler.id_generator,
+                )
                 transport, protocol = await loop.create_connection(
-                    MQTTProtocol, host, port, ssl=ssl,
+                    protocol_factory, host, port, ssl=ssl,
                     local_addr=(self.local_address, 0) if self.local_address else None,
                 )
-                connection = MQTTConnection(
-                    transport, protocol, clean_session, keepalive, logger=self._logger,
+                return MQTTConnection(
+                    transport, protocol, clean_session, keepalive,
+                    package_handler=self._package_handler, logger=self._logger,
                 )
-                connection.set_handler(self)
-                return connection
 
         _bound_client = BoundClient
     return _bound_client

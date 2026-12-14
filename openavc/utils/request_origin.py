@@ -247,27 +247,62 @@ def forwarded_client(request: HTTPConnection) -> str | None:
     ``X-Forwarded-For``. Then the header is read right to left and the first
     address that is not a proxy is the answer: the one the last trusted proxy
     saw, whatever the client wrote in front of it. When every entry is a
-    proxy, the leftmost is, as uvicorn does.
+    proxy, the leftmost is, as uvicorn does. As uvicorn does too, a header
+    sent more than once is read as one list, and a port written after an
+    address is dropped.
 
     The peer here is ``request.client`` as uvicorn hands it over, which for a
     loopback peer has already been through the same walk (module docstring).
     """
     if not config.TRUST_FORWARDED_FOR:
         return None
-    header = request.headers.get("x-forwarded-for", "")
+    header = ", ".join(request.headers.getlist("x-forwarded-for"))
     client = request.client
     if not header or client is None:
         return None
     networks = _proxy_networks()
     if not _is_proxy(client.host, networks):
         return None
-    hops = [hop.strip() for hop in header.split(",") if hop.strip()]
+    hops = [_hop_host(hop.strip()) for hop in header.split(",") if hop.strip()]
     if not hops:
         return None
     for hop in reversed(hops):
         if not _is_proxy(hop, networks):
             return hop
     return hops[0]
+
+
+def _hop_host(hop: str) -> str:
+    """The address in one ``X-Forwarded-For`` entry, without the port a proxy
+    may write after it (``198.51.100.9:5000``, ``[2001:db8::1]:5000``), read
+    the way uvicorn reads it. Anything else is returned as written."""
+    if hop.startswith("["):
+        return _bracketed_hop_host(hop)
+    if hop.count(":") == 1:
+        return _hop_host_before_port(hop)
+    return hop
+
+
+def _bracketed_hop_host(hop: str) -> str:
+    """``[2001:db8::1]`` or ``[2001:db8::1]:5000`` as the address inside the
+    brackets; anything else after the bracket, or no closing bracket (``rest``
+    is then the whole entry), keeps the entry as written."""
+    end = hop.find("]")
+    rest = hop[end + 1:]
+    if rest[:1] not in ("", ":"):
+        return hop
+    return hop[1:end]
+
+
+def _hop_host_before_port(hop: str) -> str:
+    """``198.51.100.9:5000`` as ``198.51.100.9``; when what follows the colon
+    is not a number, the entry stays as written."""
+    host, port = hop.rsplit(":", 1)
+    try:
+        int(port)
+    except ValueError:
+        return hop
+    return host
 
 
 def client_used_https(request: HTTPConnection) -> bool:

@@ -29,8 +29,9 @@ from openavc.utils.request_origin import (
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _request(peer: str, xff: str | None = None) -> Request:
-    headers = [(b"x-forwarded-for", xff.encode())] if xff is not None else []
+def _request(peer: str, xff: str | list[str] | None = None) -> Request:
+    lines = [xff] if isinstance(xff, str) else (xff or [])
+    headers = [(b"x-forwarded-for", line.encode()) for line in lines]
     return Request({
         "type": "http",
         "method": "GET",
@@ -195,12 +196,29 @@ def test_every_peer_uvicorn_trusts_is_a_proxy_here_too():
     "203.0.113.1, 198.51.100.9, ::1",
     "127.0.0.1",
     "127.0.0.1, ::1",
+    "198.51.100.9:5000",
+    "198.51.100.9:5000, 127.0.0.1:8080",
+    "127.0.0.1:443",
+    "[2001:db8::1]:5000, [::1]:443",
+    "[2001:db8::1], ::1",
+    "2001:db8::1, ::1",
+    "198.51.100.9:http",
+    "[2001:db8::1",
 ])
 def test_the_walk_agrees_with_uvicorn_s(behind_proxy, header):
     """Same header, same trusted set, same answer: right to left, skip the
-    proxies, leftmost when they all are."""
-    uvicorn_answer = _TrustedHosts(list(UVICORN_FORWARDED_ALLOW_IPS)).get_trusted_client_host(header)
+    proxies, leftmost when they all are, a port after an address dropped."""
+    uvicorn_answer, _port = _TrustedHosts(list(UVICORN_FORWARDED_ALLOW_IPS)).get_trusted_client_address(header)
     assert forwarded_client(_request("127.0.0.1", header)) == uvicorn_answer
+
+
+def test_a_header_sent_twice_is_one_list_as_uvicorn_reads_it(behind_proxy):
+    """A proxy chain can send the header on two lines; uvicorn joins them."""
+    lines = ["203.0.113.1", "198.51.100.9, 127.0.0.1"]
+    uvicorn_answer, _port = _TrustedHosts(list(UVICORN_FORWARDED_ALLOW_IPS)).get_trusted_client_address(
+        ", ".join(lines))
+    assert uvicorn_answer == "198.51.100.9"
+    assert forwarded_client(_request("127.0.0.1", lines)) == uvicorn_answer
 
 
 def test_uvicorn_s_variable_cannot_widen_the_pinned_peers(monkeypatch):
