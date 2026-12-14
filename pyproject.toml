@@ -11,7 +11,7 @@ authors = [
 dependencies = [
     "fastapi==0.166.0",          # MIT - Web framework + WebSocket support
     "python-multipart==0.0.34",  # Apache-2.0 - Required by FastAPI for file uploads
-    "uvicorn[standard]==0.55.0", # BSD-3 - ASGI server
+    "uvicorn[standard]==0.56.0", # BSD-3 - ASGI server
     "websockets==17.4",          # BSD-3 - WebSocket library
     "pyserial==3.5",             # BSD-3 - RS-232 serial communication
     "pyserial-asyncio==0.6",     # BSD-3 - Async serial support

@@ -4,7 +4,7 @@
 # Web framework
 fastapi==0.166.0             # MIT
 python-multipart==0.0.34     # Apache-2.0 (required by FastAPI for file uploads)
-uvicorn[standard]==0.55.0    # BSD-3-Clause
+uvicorn[standard]==0.56.0    # BSD-3-Clause
 websockets==17.4             # BSD-3-Clause
 
 # Device communication
