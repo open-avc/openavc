@@ -59,13 +59,19 @@ seed = get_seed_project_path()
 if seed is None:
     fail("no starter project in the wheel: a first run would start an empty Recovery Project")
 seed_name = json.loads(seed.read_text(encoding="utf-8"))["project"]["name"]
-# The two Vite apps ship their built dist/ and nothing of the build itself
-# (package.json, lockfiles, configs, the Vite input index.html):
-# pyproject.toml's source-exclude keeps them out.
-for app_dist in (WEB_PROGRAMMER_DIR, WEB_SIMULATOR_DIR):
+
+
+def _no_build_files(app_dist: Path) -> None:
+    """A Vite app ships its built dist/ and nothing of the build itself
+    (package.json, lockfiles, configs, the Vite input index.html):
+    pyproject.toml's source-exclude keeps them out."""
     extra = sorted(p.name for p in app_dist.parent.iterdir() if p != app_dist)
     if extra:
         fail(f"build files bundled beside {app_dist}: {', '.join(extra)}")
+
+
+_no_build_files(WEB_PROGRAMMER_DIR)
+_no_build_files(WEB_SIMULATOR_DIR)
 
 import openavc.main  # noqa: E402,F401 — proves the package imports from the wheel
 
