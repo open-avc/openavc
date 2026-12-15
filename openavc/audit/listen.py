@@ -64,7 +64,7 @@ from openavc.core.device_traffic import RX, TX, TrafficEntry, serialize_entry
 from openavc.core.setting_readback import readback_state_key
 from openavc.utils.boolean_words import value_text
 from openavc.audit.setting_reading import (
-    secret_status_values, shown_status_records, shown_status_value,
+    secret_status_values, shown_child_values, shown_status_records, shown_status_value,
 )
 from openavc.drivers.secret_params import reported_secret_values
 from openavc.utils.log_redaction import REDACTED
@@ -769,7 +769,14 @@ class ListenPass:
         value it reports through, and so does text under a credential's name
         (``setting_reading.shown_status_value``). :meth:`status_table` keeps
         the values, for what changed."""
-        return shown_status_records(self._secret_state_keys(), self.status_table())
+        table = self.status_table()
+        secret = self._secret_state_keys()
+        return {
+            **table,
+            "variables": shown_status_records(secret, table["variables"]),
+            "settings": shown_status_records(secret, table["settings"]),
+            "children": shown_child_values(table["children"]),
+        }
 
     def status_table(self) -> dict[str, Any]:
         if self._final_table is not None and not self.sandbox.started:
@@ -857,7 +864,9 @@ class ListenPass:
                 "counts": dict(observer.event_counts),
                 "labels": contract_labels(observer.event_counts),
                 "beyond_setup": beyond_setup(observer.event_counts),
-                "recent": [e.to_dict() for e in observer.events[-10:]],
+                "recent": shown_status_records(
+                    self._secret_state_keys(), [e.to_dict() for e in observer.events[-10:]],
+                ),
             },
             "status_table": self.shown_status_table(),
             "front_panel": shown_status_records(self._secret_state_keys(), self.front_panel),
@@ -882,10 +891,10 @@ class ListenPass:
             "contract": {
                 "counts": dict(observer.event_counts),
                 "beyond_setup": beyond_setup(observer.event_counts),
-                "events": [
+                "events": shown_status_records(self._secret_state_keys(), [
                     {**e.to_dict(), "detail": redactor.value(dict(e.detail))}
                     for e in observer.events
-                ],
+                ]),
             },
             "unprompted_replies": {
                 "count": len(unprompted),

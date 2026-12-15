@@ -851,7 +851,7 @@ class CommandPass:
         info = self._reading().info
         out["moved"] = moved_from(moves, trial.already_moving, info)
         secret = secret_status_values(info)
-        for key in (*_MASKED, "moved"):
+        for key in _STATUS_RECORDS:
             out[key] = shown_status_records(secret, out[key])
         out["summary"] = trial_sentence(out) if trial.status == DONE else ""
         if not every_entry:
@@ -935,6 +935,9 @@ class CommandPass:
 # the declared effects filled from typed values and a status query's answer
 # among them. Masked before the sentence is written, so it masks that too.
 _MASKED = ("params", "changes", "device_errors", "refusals", "effects", "query")
+# What a trial view keeps about status values, each record naming the value
+# it holds: a status value under a credential's name reads *** there.
+_STATUS_RECORDS = ("changes", "effects", "query", "moved")
 # What a trial keeps of what the command declares, each only when set.
 _DECLARED = ("sets", "query_for", "restarts_device_for", "available_offline", "confirm")
 

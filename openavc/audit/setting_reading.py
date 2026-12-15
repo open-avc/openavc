@@ -35,7 +35,8 @@ traffic keeps it as the device sent it, which is what a driver is graded on.
 A record the audit keeps about a status value names it in one of
 :data:`NAMING_FIELDS` and holds it in :data:`VALUE_FIELDS`
 (:func:`shown_status_records`: a change, a command's moves, a status query's
-answer).
+answer, a contract event's detail); a channel's or zone's values are read
+by their own property names (:func:`shown_child_values`).
 """
 
 from __future__ import annotations
@@ -106,6 +107,19 @@ def shown_status_records(secret: frozenset[str], value: Any) -> Any:
     for name in filter(None, names):
         out.update(_values_shown(secret, name, out))
     return out
+
+
+def shown_child_values(children: dict[str, Any]) -> dict[str, Any]:
+    """The status table's channels and zones (``{type: {id: {property:
+    value}}}``) as the audit shows them: text under a credential's name reads
+    ``***``, by each property's own name."""
+    return {
+        child_type: {
+            local_id: {prop: shown_status_value(frozenset(), prop, value) for prop, value in props.items()}
+            for local_id, props in ids.items()
+        }
+        for child_type, ids in children.items()
+    }
 
 
 def _values_shown(secret: frozenset[str], name: str, record: dict[str, Any]) -> dict[str, Any]:

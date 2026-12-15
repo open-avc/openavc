@@ -24,7 +24,7 @@ from openavc.audit.listen import start_listen
 from openavc.audit.passes import DriverRun
 from openavc.audit.report import report_zip
 from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
-from openavc.audit.setting_reading import shown_status_value
+from openavc.audit.setting_reading import shown_status_records, shown_status_value
 from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
@@ -32,6 +32,8 @@ from openavc.utils.log_redaction import REDACTED, get_secret_registry
 
 TOKEN = "Tok-55aa-9917"
 NEW_TOKEN = "Tok-71cc-3304"
+# A relay's own token: a channel's value, read by its own property name.
+RELAY_TOKEN = "Rly-77ff-5521"
 
 DRIVER = {
     "id": "acme_widget",
@@ -44,11 +46,24 @@ DRIVER = {
         "session_token": {"type": "string", "label": "Session"},
         "mode": {"type": "enum", "values": ["auto", "manual"], "label": "Mode"},
     },
+    "child_entity_types": {
+        "relay": {
+            "label": "Relay",
+            "id_format": {"type": "integer", "min": 1, "max": 4},
+            "state_variables": {
+                "token": {"type": "string", "label": "Token"},
+                "name": {"type": "string", "label": "Name"},
+            },
+            "instances": {"count": 1, "label": "Relay {id}"},
+        },
+    },
     "commands": {"renew": {"label": "Renew session", "send": "RENEW\\r"}},
     "polling": {"queries": ["STATUS?\\r"]},
     "responses": [
         {"match": r"TOKEN=(\S+)", "set": {"session_token": "$1"}},
         {"match": r"MODE=(\w+)", "set": {"mode": "$1"}},
+        {"match": r"RELAY=(\d) (\S+)",
+         "child_set": [{"type": "relay", "id": "$1", "state": {"token": "$2", "name": "Lobby"}}]},
     ],
 }
 
@@ -76,7 +91,7 @@ async def _fake_widget():
                 line = (await reader.readuntil(b"\r")).decode().strip()
                 if line == "RENEW":
                     state["token"] = NEW_TOKEN
-                writer.write(f"TOKEN={state['token']}\rMODE=auto\r".encode())
+                writer.write(f"TOKEN={state['token']}\rMODE=auto\rRELAY=1 {RELAY_TOKEN}\r".encode())
                 await writer.drain()
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
@@ -133,6 +148,16 @@ def _outside_the_traffic(tree, text: str) -> list[str]:
     ]
 
 
+def test_a_contract_event_about_a_token_shows_it_masked():
+    """A value of the wrong type under a credential's name, as the event
+    records it: the value reads ***, its name and what is wrong stay."""
+    event = {"kind": "type_mismatch", "detail": {
+        "state": "auth_token", "declared": "integer", "value": TOKEN, "problem": "declared integer, got str",
+    }}
+    shown = shown_status_records(frozenset(), [event])
+    assert shown[0]["detail"] == {**event["detail"], "value": REDACTED}
+
+
 def test_a_status_value_under_a_credential_s_name_is_shown_masked():
     assert shown_status_value(frozenset(), "session_token", TOKEN) == REDACTED
     assert shown_status_value(frozenset(), "username", "operator7") == REDACTED
@@ -149,6 +174,8 @@ async def test_the_token_is_masked_where_the_audit_writes_it_as_a_status_value(d
         table = run.listen.to_dict()["status_table"]
         values = {v["name"]: v["value"] for v in table["variables"]}
         assert values == {"session_token": REDACTED, "mode": "auto"}
+        relay = table["children"]["relay"]["1"]
+        assert (relay["token"], relay["name"]) == (REDACTED, "Lobby")
         trial = await _renewed(session, run)
         moved = {m["key"]: (m["first"], m["last"]) for m in trial["moved"]}
         assert moved["session_token"] == (REDACTED, REDACTED)
@@ -160,6 +187,7 @@ async def test_the_token_is_masked_where_the_audit_writes_it_as_a_status_value(d
 
     _only_in_the_traffic(answered, heard)
     assert f"TOKEN={TOKEN}" in " ".join(_received(heard))
+    assert f"RELAY=1 {RELAY_TOKEN}" in " ".join(_received(heard))
     _the_report_keeps_it_only_in_the_traffic(_zip_texts(session))
 
 
@@ -183,7 +211,7 @@ def _received(heard: list[dict]) -> list[str]:
 def _only_in_the_traffic(answered: dict, heard: list[dict]) -> None:
     """The traffic keeps the token, as the device sent it; nothing else the
     session answers or the wizard hears does."""
-    for value in (TOKEN, NEW_TOKEN):
+    for value in (TOKEN, NEW_TOKEN, RELAY_TOKEN):
         outside = _outside_the_traffic(answered, value)
         assert not outside, f"{value!r} is in the session's answer at {outside}"
         reached = [(m["type"], _outside_the_traffic(m, value)) for m in heard]
@@ -192,9 +220,10 @@ def _only_in_the_traffic(answered: dict, heard: list[dict]) -> None:
 
 def _the_report_keeps_it_only_in_the_traffic(texts: dict[str, str]) -> None:
     report = json.loads(texts["report.json"])
-    for value in (TOKEN, NEW_TOKEN):
+    for value in (TOKEN, NEW_TOKEN, RELAY_TOKEN):
         assert value not in texts["summary.html"]
         outside = _outside_the_traffic(report, value)
         assert not outside, f"{value!r} outside the traffic at {outside}"
         timeline = [line for line in texts["timeline.txt"].splitlines() if value in line]
-        assert timeline and all("TOKEN=" in line for line in timeline), timeline
+        # Only the traffic's own lines: what was received, as received.
+        assert timeline and all(" rx " in line for line in timeline), timeline
