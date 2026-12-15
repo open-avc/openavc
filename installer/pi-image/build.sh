@@ -79,57 +79,13 @@ fi
 echo "Building Simulator UI..."
 (cd "$REPO_ROOT/openavc/web/simulator" && npm ci --silent && npm run build) || { echo "ERROR: Simulator UI build failed"; exit 1; }
 
-# --- Package server archive ---
+# --- Stage the server ---
 
+# The archive and the files the stage installs, by the one script the
+# published image (release-pi.yml) runs too, so the two images cannot drift.
 echo ""
 echo "Packaging OpenAVC server..."
-
-# Ensure the target directory exists
-mkdir -p "$STAGE_DIR/01-install-openavc/files"
-OPENAVC_ARCHIVE="$STAGE_DIR/01-install-openavc/files/openavc.tar.gz"
-
-# One entry, not six: the package holds the simulator, the web UIs and the
-# themes now, and a hand-listed set of its parts is what goes quietly stale the
-# first time somebody adds one. The --exclude lines below still do the real
-# filtering (sources and node_modules stay out; the built dist/ ships).
-tar czf "$OPENAVC_ARCHIVE" \
-    -C "$REPO_ROOT" \
-    --exclude='__pycache__' \
-    --exclude='*.pyc' \
-    --exclude='.git' \
-    --exclude='node_modules' \
-    --exclude='.env' \
-    --exclude='data' \
-    --exclude='tests' \
-    --exclude='.pytest_cache' \
-    --exclude='.ruff_cache' \
-    --exclude='installer/pi-image/pi-gen' \
-    --exclude='openavc/web/programmer/node_modules' \
-    --exclude='openavc/web/programmer/src' \
-    --exclude='openavc/web/programmer/.env*' \
-    --exclude='openavc/web/simulator/node_modules' \
-    --exclude='openavc/web/simulator/src' \
-    --exclude='openavc/web/simulator/.env*' \
-    openavc/ \
-    requirements.txt \
-    pyproject.toml \
-    installer/apply-lib.sh \
-    installer/host-files/ \
-    installer/trusted-keys/ \
-    LICENSE
-
-ARCHIVE_SIZE=$(du -h "$OPENAVC_ARCHIVE" | cut -f1)
-echo "Archive created: $ARCHIVE_SIZE"
-
-# Copy update-helper.sh and the systemd unit into the stage files directory so
-# 00-run.sh can find them. Both come straight from installer/ — the single
-# source of truth — so the Pi unit can't drift from the one the in-app updater
-# syncs against (server's sync_unit compares the active unit to the generic
-# installer/openavc.service shipped in the release tarball).
-cp "$REPO_ROOT/installer/update-helper.sh" "$STAGE_DIR/01-install-openavc/files/update-helper.sh"
-cp "$REPO_ROOT/installer/openavc-privileged-helper.sh" "$STAGE_DIR/01-install-openavc/files/openavc-privileged-helper.sh"
-cp "$REPO_ROOT/installer/firewall-sync.sh" "$STAGE_DIR/01-install-openavc/files/firewall-sync.sh"
-cp "$REPO_ROOT/installer/openavc.service" "$STAGE_DIR/01-install-openavc/files/openavc.service"
+bash "$SCRIPT_DIR/package-stage.sh"
 
 # --- Configure pi-gen ---
 

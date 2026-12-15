@@ -36,10 +36,9 @@ RELEASE_YML = REPO_ROOT / ".github" / "workflows" / "release.yml"
 # separately below, because there are two of them and a substring match over the
 # whole workflow passes when only one carries it.
 BUILD_PATHS = {
-    "pi image (CI, the published one)":
-        REPO_ROOT / ".github" / "workflows" / "release-pi.yml",
-    "pi image (local build script)":
-        REPO_ROOT / "installer" / "pi-image" / "build.sh",
+    # Both Pi image builds stage through it (tests/test_apply_lib_delivery.py).
+    "pi image (both builds)":
+        REPO_ROOT / "installer" / "pi-image" / "package-stage.sh",
     "pi-gen stage that installs it into the rootfs":
         REPO_ROOT / "installer" / "pi-image" / "stage-openavc" / "01-install-openavc" / "00-run.sh",
 }
@@ -168,10 +167,9 @@ def test_the_helper_runs_after_the_update_helper() -> None:
 # without this line -- and without any other unit change -- while every check
 # above still passes, which is the exact shape of the bug this module exists for.
 PI_UNIT_STAGERS = {
-    "pi image (CI, the published one)":
-        REPO_ROOT / ".github" / "workflows" / "release-pi.yml",
-    "pi image (local build script)":
-        REPO_ROOT / "installer" / "pi-image" / "build.sh",
+    # Both Pi image builds stage through it (tests/test_apply_lib_delivery.py).
+    "pi image (both builds)":
+        REPO_ROOT / "installer" / "pi-image" / "package-stage.sh",
 }
 
 _STAGES_THE_UNIT = re.compile(

@@ -16,8 +16,9 @@ That is not hypothetical. `release-pi.yml` shipped without the keys while
 `installer/pi-image/build.sh` shipped with them, so the Pi image users flash had
 no trust anchor while the locally built one did -- which is also the likely
 reason a Pi-tested sign-off did not catch it. Same two-parallel-build-paths trap
-as `build.bat`: the local script and the CI job are separate hand-kept
-copies, and nothing read either of them.
+as `build.bat`: the local script and the CI job were separate hand-kept
+copies, and nothing read either of them. Both Pi builds now stage the server
+through `installer/pi-image/package-stage.sh`, the one list read here.
 
 Reading the pack lists and asserting the anchor is in all of them is the guard.
 """
@@ -38,8 +39,8 @@ TRUST_ANCHOR = "installer/trusted-keys/"
 # macOS seeds the anchor into the .app through build-macos.sh instead.
 PACKERS = {
     "linux release archive": REPO_ROOT / ".github" / "workflows" / "release.yml",
-    "pi image (CI, the published one)": REPO_ROOT / ".github" / "workflows" / "release-pi.yml",
-    "pi image (local build script)": REPO_ROOT / "installer" / "pi-image" / "build.sh",
+    # Both Pi image builds stage through it (tests/test_apply_lib_delivery.py).
+    "pi image (both builds)": REPO_ROOT / "installer" / "pi-image" / "package-stage.sh",
 }
 
 

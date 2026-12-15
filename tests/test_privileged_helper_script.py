@@ -199,10 +199,9 @@ def test_a_result_is_written_only_when_one_was_asked_for(appliance):
 PACKERS = {
     "linux release archive (what an in-app update installs)":
         REPO_ROOT / ".github" / "workflows" / "release.yml",
-    "pi image (CI, the published one)":
-        REPO_ROOT / ".github" / "workflows" / "release-pi.yml",
-    "pi image (local build script)":
-        REPO_ROOT / "installer" / "pi-image" / "build.sh",
+    # Both Pi image builds stage through it (tests/test_apply_lib_delivery.py).
+    "pi image (both builds)":
+        REPO_ROOT / "installer" / "pi-image" / "package-stage.sh",
     "pi-gen stage that installs it into the rootfs":
         REPO_ROOT / "installer" / "pi-image" / "stage-openavc" / "01-install-openavc" / "00-run.sh",
 }

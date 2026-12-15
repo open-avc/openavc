@@ -69,6 +69,7 @@ INSTALLERS = (
     "installer/macos/scripts/postinstall",
     "installer/pi-image/stage-openavc/01-install-openavc/00-run.sh",
     "installer/pi-image/build.sh",
+    "installer/pi-image/package-stage.sh",
     ".github/workflows/release-pi.yml",
     "Dockerfile",
 )

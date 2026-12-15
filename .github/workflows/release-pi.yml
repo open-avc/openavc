@@ -94,51 +94,11 @@ jobs:
       - name: Clone pi-gen (arm64 branch)
         run: git clone --depth 1 --branch arm64 https://github.com/RPi-Distro/pi-gen.git installer/pi-image/pi-gen
 
-      - name: Package server archive
-        run: |
-          mkdir -p installer/pi-image/stage-openavc/01-install-openavc/files
-          tar czf installer/pi-image/stage-openavc/01-install-openavc/files/openavc.tar.gz \
-            --exclude='__pycache__' \
-            --exclude='*.pyc' \
-            --exclude='.git' \
-            --exclude='node_modules' \
-            --exclude='.env' \
-            --exclude='tests' \
-            --exclude='.pytest_cache' \
-            --exclude='.ruff_cache' \
-            --exclude='installer/pi-image/pi-gen' \
-            --exclude='openavc/web/programmer/node_modules' \
-            --exclude='openavc/web/programmer/src' \
-            --exclude='openavc/web/programmer/.env*' \
-            --exclude='openavc/web/simulator/node_modules' \
-            --exclude='openavc/web/simulator/src' \
-            --exclude='openavc/web/simulator/.env*' \
-            openavc/ \
-            installer/apply-lib.sh \
-            installer/host-files/ \
-            installer/trusted-keys/ \
-            requirements.txt \
-            pyproject.toml \
-            LICENSE
-
-      - name: Stage update-helper.sh
-        run: cp installer/update-helper.sh installer/pi-image/stage-openavc/01-install-openavc/files/update-helper.sh
-
-      # The privileged action helper, from installer/ like everything else here.
-      # It used to be written inline by the pi-gen stage script, which froze it
-      # at image-build time; the release tarball carries the same file now so an
-      # in-app update can refresh an already-flashed appliance.
-      - name: Stage privileged helper
-        run: cp installer/openavc-privileged-helper.sh installer/pi-image/stage-openavc/01-install-openavc/files/openavc-privileged-helper.sh
-
-      - name: Stage firewall-sync.sh
-        run: cp installer/firewall-sync.sh installer/pi-image/stage-openavc/01-install-openavc/files/firewall-sync.sh
-
-      # Stage the systemd unit from installer/ (single source of truth). The Pi
-      # image no longer ships a bespoke copy; this mirrors build.sh so the unit
-      # the image installs matches the one the in-app updater syncs against.
-      - name: Stage systemd unit
-        run: cp installer/openavc.service installer/pi-image/stage-openavc/01-install-openavc/files/openavc.service
+      # The server archive and the helpers and unit the stage installs, by the
+      # one script the local build (installer/pi-image/build.sh) runs too, so a
+      # locally built image carries the same tree as this one.
+      - name: Stage the server
+        run: bash installer/pi-image/package-stage.sh
 
       - name: Configure pi-gen
         env:

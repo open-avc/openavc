@@ -7,8 +7,9 @@ helper reaches an install by three roads, and the library has to travel each:
 - the Linux release archives (amd64 and arm64): what `install.sh` unpacks and
   what an in-app update swaps in, on Linux, the Raspberry Pi and appliance
   hardware alike;
-- the Pi image's server archive, built twice (the published CI job and the
-  local build script), which lays down the tree the image's helper starts on.
+- the Pi image's server archive, which lays down the tree the image's helper
+  starts on, packed by `installer/pi-image/package-stage.sh` for both Pi image
+  builds (the published CI job and the local build script).
 
 An archive without it ships a helper that refuses every update, which reads in
 the field as an update that did not apply and nothing more. Read the pack
@@ -37,8 +38,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 # it builds.
 PACKERS = {
     "linux release archives": (REPO_ROOT / ".github" / "workflows" / "release.yml", 2),
-    "pi image (CI, the published one)": (REPO_ROOT / ".github" / "workflows" / "release-pi.yml", 1),
-    "pi image (local build script)": (REPO_ROOT / "installer" / "pi-image" / "build.sh", 1),
+    "pi image (both builds)": (REPO_ROOT / "installer" / "pi-image" / "package-stage.sh", 1),
 }
 
 
@@ -110,20 +110,33 @@ def test_no_install_tree_archive_packs_the_legacy_repo_folders(label: str) -> No
         assert not packed, f"{path.name} packs {', '.join(packed)} into the {label}"
 
 
-def _packed_paths(targets: list[str]) -> set[str]:
-    """The repository paths an archive packs: its own file name and the
-    directory `-C` moves into are shell words, not paths."""
-    return {t for t in targets if not t.startswith('"') and not t.endswith(".tar.gz")}
+PI_STAGE_SCRIPT = "installer/pi-image/package-stage.sh"
+PI_IMAGE_BUILDS = {
+    "pi image (CI, the published one)": REPO_ROOT / ".github" / "workflows" / "release-pi.yml",
+    "pi image (local build script)": REPO_ROOT / "installer" / "pi-image" / "build.sh",
+}
+PI_STAGE_FILES = "01-install-openavc/files"
 
 
-def test_both_pi_image_builds_pack_the_same_tree() -> None:
+@pytest.mark.parametrize("label", sorted(PI_IMAGE_BUILDS))
+def test_both_pi_image_builds_stage_the_server_through_the_one_script(label: str) -> None:
     """The published image is built by CI and a local image by build.sh. Each
-    is a hand-kept tar list, and one has drifted from the other before."""
-    ci, _ = PACKERS["pi image (CI, the published one)"]
-    local, _ = PACKERS["pi image (local build script)"]
-    (ci_targets,) = _install_tree_archives(ci.read_text(encoding="utf-8"))
-    (local_targets,) = _install_tree_archives(local.read_text(encoding="utf-8"))
-    assert _packed_paths(ci_targets) == _packed_paths(local_targets)
+    kept its own tar list and copy steps once, and one drifted from the other.
+    Both run the one script now, and neither packs or copies a stage file of
+    its own, so every check here that reads the script covers both images."""
+    path = PI_IMAGE_BUILDS[label]
+    code = [
+        line for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    ]
+    assert any(Path(PI_STAGE_SCRIPT).name in line for line in code), (
+        f"{path.name} does not run {PI_STAGE_SCRIPT}, so the {label} is staged some other way"
+    )
+    assert _install_tree_archives("\n".join(code)) == [], (
+        f"{path.name} packs an install tree of its own; add what it needs to {PI_STAGE_SCRIPT}"
+    )
+    own = [line.strip() for line in code if PI_STAGE_FILES in line]
+    assert own == [], f"{path.name} writes into the stage itself: {own}"
 
 
 def test_the_mac_bundle_carries_the_library_beside_its_wrapper() -> None:
