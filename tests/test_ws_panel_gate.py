@@ -202,6 +202,9 @@ def test_a_programmer_socket_is_not_a_panel(claimed_engine, access_mode):
 # decided who may open the session), never on what the browser carries for it:
 # this computer's own screen, an approved panel's cookie, or the open mode.
 
+# The panel page at the address each client connects to: this computer's
+# screen opens localhost (loopback_client), a tablet the test server's name.
+SCREEN_PAGE = {"origin": "http://localhost"}
 OWN_PAGE = {"origin": "http://testserver"}
 ANOTHER_SITE = {"origin": "http://example.com"}
 SANDBOXED_FRAME = {"origin": "null"}
@@ -222,7 +225,7 @@ def test_another_page_on_this_computer_is_not_its_screen(claimed_engine, access_
 
 def test_this_system_s_own_page_on_this_computer_is(claimed_engine, access_mode):
     access_mode("approved")
-    with loopback_client().websocket_connect("/ws?client=panel", headers=OWN_PAGE) as sock:
+    with loopback_client().websocket_connect("/ws?client=panel", headers=SCREEN_PAGE) as sock:
         _handshake(sock)
         assert _alive(sock)
 

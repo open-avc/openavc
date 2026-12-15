@@ -584,6 +584,6 @@ async def test_loopback_anonymous_is_allowed(claimed_with_backend):
     """The on-device bootstrap path: the device's own screen needs network
     config before the device has any network or credentials."""
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get("/api/system/network")
     assert resp.status_code == 200

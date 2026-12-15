@@ -95,6 +95,7 @@ from urllib.parse import urlsplit
 from starlette.requests import HTTPConnection
 
 from openavc import config
+from openavc.utils.hostnames import address_host, cannot_be_rebound
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -369,12 +370,18 @@ def is_local_console_request(request: HTTPConnection) -> bool:
 
     Nor can a page at another address that this computer's browser is showing
     (``made_by_another_page``): the screen is this system's own page on it.
+    And the browser must have addressed this computer by a name no page can
+    take for its own (``hostnames.cannot_be_rebound``: localhost or an address
+    in numbers), or a page that made its own name resolve here would pass as
+    this system's own.
     """
     if not socket_peer_is_loopback(request):
         return False
     if TUNNEL_HEADER in request.headers:
         return False
     if config.TRUST_FORWARDED_FOR and request.headers.get("x-forwarded-for"):
+        return False
+    if not cannot_be_rebound(address_host(request.headers.get("host"))):
         return False
     return not made_by_another_page(request)
 

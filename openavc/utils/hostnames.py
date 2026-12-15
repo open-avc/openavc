@@ -15,13 +15,24 @@ screen made the mirror-image mistake and appended ``.local`` to a name that
 already ended in it. So the suffix decision lives here, once, and the rule is
 that a name already carrying a dot is already resolvable and is left alone.
 
-Pure stdlib and no imports from the rest of the package, so the TLS path can
-ask without pulling discovery in.
+The second half answers a narrower question about a request: which host the
+browser addressed (``address_host``), and whether a page elsewhere could have
+put that name there (``cannot_be_rebound``). A page can make its own name
+resolve to this machine (DNS rebinding), and the browser then sends that name
+as the Host, so only names no other site can hold, localhost and an address
+written as numbers, show that a browser meant this machine. The console rule
+(``utils/request_origin.py``) asks it; the simulator's guard
+(``simulator/server.py``) holds its API to the same rule.
+
+Pure stdlib and no imports from the rest of the package, so the TLS path and
+the simulator can ask without pulling discovery in.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from urllib.parse import urlsplit
 
 # A DNS label is letters, digits and hyphens. Spaces become hyphens because a
 # machine named "Sam's Pi 4" should still produce something typable.
@@ -96,3 +107,33 @@ def cert_hostnames(name: str) -> list[str]:
             names.append(short)
 
     return names
+
+
+#: The names that mean this machine on every computer, whatever a DNS server says.
+LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def address_host(value: str | None) -> str | None:
+    """The host name in a ``Host`` header (``box:8080``) or an ``Origin``
+    (``http://box:8080``), lower-cased and without its port; None when there
+    is nothing to read."""
+    if not value:
+        return None
+    # A Host header has no scheme: "//" makes the parser read it as one.
+    return urlsplit(value if "//" in value else "//" + value).hostname
+
+
+def cannot_be_rebound(host: str | None) -> bool:
+    """Whether a browser that addressed ``host`` can only have meant the
+    machine that name or number always reaches: localhost or an address in
+    numbers. Any other name could be a page's own, made to resolve here.
+    None (no Host at all) is not a browser, so not the threat."""
+    if host is None:
+        return True
+    if host in LOOPBACK_NAMES:
+        return True
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True

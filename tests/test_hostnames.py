@@ -15,6 +15,8 @@ hostname shapes the product actually meets.
 import pytest
 
 from openavc.utils.hostnames import (
+    address_host,
+    cannot_be_rebound,
     cert_hostnames,
     resolvable_hostname,
     sanitize_hostname,
@@ -103,3 +105,46 @@ class TestTheNamesACertificateHasToCover:
     @pytest.mark.parametrize("raw", ["", "localhost", "!!!"])
     def test_a_host_with_no_name_contributes_none(self, raw):
         assert cert_hostnames(raw) == []
+
+
+# --- The host a browser addressed, and whether a page could rebind it ------
+#
+# A page whose own name is made to resolve to this machine (DNS rebinding)
+# sends that name as the Host. So the names a request may carry and still be
+# taken for this machine's own screen are the ones no other site can hold:
+# localhost and an address written as numbers.
+
+
+class TestTheHostABrowserAddressed:
+    @pytest.mark.parametrize("value,host", [
+        ("localhost:8080", "localhost"),
+        ("LOCALHOST", "localhost"),
+        ("127.0.0.1:8080", "127.0.0.1"),
+        ("[::1]:8080", "::1"),
+        ("http://box.local:8080", "box.local"),
+        ("https://Example.COM", "example.com"),
+        ("null", "null"),
+    ])
+    def test_a_host_header_or_an_origin_reads_as_its_name(self, value, host):
+        assert address_host(value) == host
+
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_nothing_to_read_is_none(self, value):
+        assert address_host(value) is None
+
+
+class TestWhatCannotBeRebound:
+    @pytest.mark.parametrize("host", [
+        "localhost", "127.0.0.1", "::1", "192.168.1.50", "fe80::1",
+    ])
+    def test_localhost_and_an_address_in_numbers(self, host):
+        assert cannot_be_rebound(host)
+
+    @pytest.mark.parametrize("host", [
+        "attacker.example", "box.local", "openavc", "localhost.attacker.example", "null",
+    ])
+    def test_any_other_name(self, host):
+        assert not cannot_be_rebound(host)
+
+    def test_no_host_is_not_a_browser_and_not_the_threat(self):
+        assert cannot_be_rebound(None)

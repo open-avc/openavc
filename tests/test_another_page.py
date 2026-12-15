@@ -84,3 +84,19 @@ class TestTheConsoleIsThisSystemsOwnPage:
 
     def test_a_program_on_this_computer_still_is(self):
         assert is_local_console_request(_conn({"host": "localhost:8080"}))
+
+
+class TestARenamedAddressIsNotTheConsole:
+    """A page can make its own name resolve to this computer (DNS rebinding).
+    Its requests then come from loopback, at its own address, so the Origin
+    matches; the Host names the page's site, which no browser on this
+    computer's screen uses for this system."""
+
+    def test_a_page_whose_name_was_made_to_resolve_here_is_not(self):
+        assert not is_local_console_request(_conn({
+            "host": "attacker.example:8080", "origin": "http://attacker.example:8080",
+        }))
+
+    @pytest.mark.parametrize("host", ["localhost:8080", "127.0.0.1:8080", "[::1]:8080"])
+    def test_this_computer_s_own_names_are(self, host):
+        assert is_local_console_request(_conn({"host": host, "origin": f"http://{host}"}))

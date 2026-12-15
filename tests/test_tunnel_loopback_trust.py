@@ -162,7 +162,7 @@ def claimed_no_backend(monkeypatch):
 
 async def _loopback_get(path, headers=None, auth=None):
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         return await c.get(path, headers=headers or {}, auth=auth)
 
 
@@ -178,7 +178,7 @@ async def test_tunneled_request_cannot_configure_host_network(claimed_no_backend
 async def test_tunneled_write_route_also_refused(claimed_no_backend):
     """The reads are the harmless half — pin a mutating route too."""
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.post(
             "/api/system/network/hostname",
             headers=TUNNEL_HEADERS,
@@ -303,7 +303,7 @@ def test_lan_client_cannot_claim_the_tunnel_bucket():
 @pytest.mark.asyncio
 async def test_device_push_refuses_tunneled_requests():
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.post(
             "/api/push/some-device", headers=TUNNEL_HEADERS, content=b"{}"
         )

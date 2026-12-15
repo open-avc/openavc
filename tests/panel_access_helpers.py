@@ -88,13 +88,19 @@ def access_mode_fixture():
         cfg.file_path.write_bytes(saved_bytes)
 
 
-def peer_app(host: str):
-    """The app as seen from a socket peer at ``host``."""
+def peer_app(host: str, addressed: str | None = None):
+    """The app as seen from a socket peer at ``host``, which addressed the
+    server as ``addressed`` (the Host header) when one is given: the test
+    client's sockets otherwise name ``testserver`` whatever its base URL."""
 
     async def _app(scope, receive, send):
         if scope["type"] in ("http", "websocket"):
             scope = dict(scope)
             scope["client"] = (host, 50000)
+            if addressed is not None:
+                scope["headers"] = [
+                    (k, v) for k, v in scope.get("headers", []) if k != b"host"
+                ] + [(b"host", addressed.encode())]
         await app(scope, receive, send)
 
     return _app
@@ -105,7 +111,10 @@ def lan_client(**kwargs) -> TestClient:
 
 
 def loopback_client(**kwargs) -> TestClient:
-    return TestClient(peer_app("127.0.0.1"), **kwargs)
+    """This computer's own screen: a loopback peer that addressed localhost,
+    as the kiosk and the shortcuts do (a name a page could rebind is not the
+    console)."""
+    return TestClient(peer_app("127.0.0.1", addressed="localhost"), **kwargs)
 
 
 TUNNEL_HEADERS = {"x-openavc-tunneled": "1"}

@@ -198,7 +198,7 @@ async def _network(engine, monkeypatch, *, bind: str, hostname: str, ips=None) -
         lambda: (ips[0] if ips else "127.0.0.1", hostname, list(ips)),
     )
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get("/api/setup/status")
         assert resp.status_code == 200
         return resp.json()["network"]
@@ -296,7 +296,7 @@ class TestTheSetupScreenUnderOneAdapter:
             lambda: (ips[0] if ips else "127.0.0.1", "avc-1", list(ips)),
         )
         transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-        async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+        async with AsyncClient(transport=transport, base_url="http://localhost") as c:
             resp = await c.get("/api/setup/status")
             assert resp.status_code == 200
             return resp.json()["network"]

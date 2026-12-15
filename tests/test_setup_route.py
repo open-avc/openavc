@@ -72,7 +72,7 @@ def remote_client():
 
 async def _loopback_get(path: str) -> dict:
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get(path)
         assert resp.status_code == 200
         return resp.json()
@@ -130,7 +130,7 @@ async def test_status_redacted_for_tunneled_caller(claimed):
     from openavc.utils.request_origin import TUNNEL_HEADER
 
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get("/api/setup/status", headers={TUNNEL_HEADER: "1"})
     assert resp.status_code == 200
     assert resp.json()["network"] is None
@@ -141,7 +141,7 @@ async def test_status_full_for_authenticated_tunneled_caller(claimed):
     from openavc.utils.request_origin import TUNNEL_HEADER
 
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+    async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get(
             "/api/setup/status",
             headers={TUNNEL_HEADER: "1"},
