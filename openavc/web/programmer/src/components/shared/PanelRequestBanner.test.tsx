@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // The notice on every view while a panel is waiting. One request is named in
@@ -77,6 +77,9 @@ describe("PanelRequestBanner", () => {
     const dialog = screen.getByRole("dialog", { name: "Name this panel" });
     const field = dialog.querySelector("input") as HTMLInputElement;
     expect(field.value).toBe("iPad at 10.1.1.50");
+    // The dialog puts focus in the box a frame after it opens; typing before
+    // then loses the first letters to whatever had focus.
+    await waitFor(() => expect(field).toHaveFocus());
     await userEvent.clear(field);
     await userEvent.type(field, "Lobby iPad");
     // The dialog's own Approve, not the notice's behind it.
