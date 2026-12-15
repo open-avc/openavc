@@ -7,10 +7,11 @@ import { act, renderHook } from "@testing-library/react";
 
 const socket = vi.hoisted(() => ({
   handlers: [] as Array<(msg: Record<string, unknown>) => void>,
-  disconnects: [] as Array<() => void>,
+  disconnects: [] as Array<(close: { code: number; reason: string }) => void>,
 }));
 
 vi.mock("../api/wsClient", () => ({
+  ANOTHER_PAGE_CLOSE: 4015,
   connect: vi.fn(),
   disconnect: vi.fn(),
   send: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("../api/wsClient", () => ({
     return () => {};
   }),
   onConnect: vi.fn(() => () => {}),
-  onDisconnect: vi.fn((h: () => void) => {
+  onDisconnect: vi.fn((h: (close: { code: number; reason: string }) => void) => {
     socket.disconnects.push(h);
     return () => {};
   }),
@@ -179,7 +180,7 @@ describe("useWebSocket: a fire or a run that did not go ahead", () => {
     renderHook(() => useWebSocket());
     receive(TRIGGER_SKIPPED);
     receive(MACRO_SKIPPED);
-    act(() => socket.disconnects.forEach((h) => h()));
+    act(() => socket.disconnects.forEach((h) => h({ code: 1006, reason: "" })));
     expect(useLogStore.getState().triggerSkips).toEqual({});
     expect(useLogStore.getState().macroSkips).toEqual({});
   });

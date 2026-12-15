@@ -13,6 +13,7 @@ const lifecycle = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/wsClient", () => ({
+  ANOTHER_PAGE_CLOSE: 4015,
   connect: vi.fn(),
   disconnect: vi.fn(),
   send: vi.fn(),
