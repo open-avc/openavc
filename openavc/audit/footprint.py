@@ -933,6 +933,7 @@ class NetworkCheck:
         if result is not None:
             fp.ws_discovery = {
                 "types": list(result.types),
+                "fields": result.scope_fields(),
                 "scopes": list(result.scopes),
                 "xaddrs": list(result.xaddrs),
                 "endpoint_reference": result.endpoint_reference,

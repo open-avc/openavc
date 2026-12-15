@@ -838,6 +838,7 @@ export function summaryLines(report: AuditReport): SummaryLine[] {
   }
   if (fp.ssdp) heard.push("SSDP");
   if (fp.amx_ddp) heard.push("AMX DDP");
+  if (fp.ws_discovery) heard.push("WS-Discovery");
   lines.push({ label: "Announcements", value: heard.length > 0 ? heard.join(", ") : "None heard" });
 
   if (fp.snmp) {

@@ -73,10 +73,16 @@ _ACTION_PROBE = "http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe"
 
 _ONVIF_SCOPE = "onvif://www.onvif.org/"
 
-# The scope categories read into a device's fields: what a driver's entry
-# may filter on (``WS_DISCOVERY_FILTER_KEYS``) plus the per-unit ones a
-# device card shows.
+# The scope categories a driver's entry may filter on
+# (``WS_DISCOVERY_FILTER_KEYS``).
 _FILTER_SCOPES = ("manufacturer", "hardware", "name")
+# The evidence keys read from scopes, each with its category.
+_EVIDENCE_SCOPES = (
+    ("manufacturer", "manufacturer"),
+    ("model", "hardware"),
+    ("serial_number", "SerialNumber"),
+    ("mac_address", "MacAddress"),
+)
 
 
 @dataclass(frozen=True)
@@ -254,26 +260,38 @@ class WSDiscoveryResult:
         from openavc.discovery.result import Evidence, SignalTier
         from openavc.discovery.tier_matcher import KIND_WS_DISCOVERY
 
-        fields = self.scope_fields()
-        records = []
-        for type_name in self.types:
-            data: dict[str, Any] = {"kind": KIND_WS_DISCOVERY, "source_id": type_name}
-            if fields:
-                data["txt"] = dict(fields)
-            if "manufacturer" in fields:
-                data["manufacturer"] = fields["manufacturer"]
-            if "hardware" in fields:
-                data["model"] = fields["hardware"]
-            if self.xaddrs:
-                data["xaddrs"] = list(self.xaddrs)
-            if self.endpoint_reference:
-                data["endpoint_reference"] = self.endpoint_reference
-            records.append(Evidence(
+        heard = self._evidence_data()
+        return [
+            Evidence(
                 tier=SignalTier.PASSIVE_LISTENER,
                 source=f"{KIND_WS_DISCOVERY}:{type_name}",
-                data=data,
-            ))
-        return records
+                data={"kind": KIND_WS_DISCOVERY, "source_id": type_name, **heard},
+            )
+            for type_name in self.types
+        ]
+
+    def _evidence_data(self) -> dict[str, Any]:
+        """What every record of this answer carries: the filter scopes as
+        ``txt`` (what a driver's entry is matched against), the maker and
+        hardware (as the model), the serial number and MAC address the
+        device names, and its scopes, service addresses and endpoint
+        reference as heard."""
+        data: dict[str, Any] = {}
+        fields = self.scope_fields()
+        if fields:
+            data["txt"] = dict(fields)
+        for key, category in _EVIDENCE_SCOPES:
+            value = self.scope_value(category)
+            if value:
+                data[key] = value
+        for key, heard in (
+            ("scopes", list(self.scopes)),
+            ("xaddrs", list(self.xaddrs)),
+            ("endpoint_reference", self.endpoint_reference),
+        ):
+            if heard:
+                data[key] = heard
+        return data
 
 
 @dataclass(frozen=True)

@@ -214,6 +214,19 @@ def test_one_record_per_type_answered_for() -> None:
     assert records[0].data["txt"] == {"hardware": "W-100", "name": "Acme W-100"}
     assert records[0].data["model"] == "W-100"
     assert "manufacturer" not in records[0].data
+    assert "onvif://www.onvif.org/hardware/W-100" in records[0].data["scopes"]
+    assert records[1].data == {**records[0].data, "source_id": "Device"}
+
+
+def test_the_serial_and_mac_the_device_names_are_kept_as_heard() -> None:
+    scopes = (
+        "onvif://www.onvif.org/hardware/W-100 "
+        "onvif://www.onvif.org/SerialNumber/ACME0042 "
+        "onvif://www.onvif.org/MacAddress/00:11:22:33:44:55"
+    )
+    record = _heard(probe_match_reply(scopes=scopes)).to_evidence_records()[0]
+    assert record.data["serial_number"] == "ACME0042"
+    assert record.data["mac_address"] == "00:11:22:33:44:55"
 
 
 def _matcher(*rules: SignalRule) -> TierMatcher:

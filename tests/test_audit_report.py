@@ -390,6 +390,38 @@ def test_the_name_row_is_the_devices_own_name_when_the_driver_read_one():
     assert "<th>Name</th><td>acmeAW3_0042 (as the driver read it)</td>" in page
 
 
+def test_the_summary_shows_the_ws_discovery_answer_and_what_it_named():
+    import html
+
+    from openavc.audit.report import identity_sources
+
+    fp = {"ws_discovery": {
+        "types": ["AcmeCamera", "Device"],
+        "fields": {"hardware": "Widget3000", "name": "Lobby Widget"},
+        "scopes": ["onvif://www.onvif.org/hardware/Widget3000",
+                   "onvif://www.onvif.org/name/Lobby%20Widget"],
+        "xaddrs": ["http://10.0.0.50/acme/device_service"],
+        "endpoint_reference": "urn:uuid:aw3-0042",
+    }}
+    reported = {"model": "Widget3000", "device_name": "Lobby Widget"}
+    sources = identity_sources(fp, reported)
+    assert sources == {"model": "the WS-Discovery answer", "device_name": "the WS-Discovery answer"}
+
+    report = {
+        "generator": {}, "session": {"started_at": 1_700_000_000.0, "tester": {}},
+        "target": {"address": "10.0.0.50"}, "catalog": {"used": "none"},
+        "complete": True, "limits": [], "footprint": fp,
+        "device": {"reported": reported, "reported_sources": sources},
+        "verdict": {"sentence": "OpenAVC recognizes this device: Acme Camera."},
+        "drivers": [],
+    }
+    page = html.unescape(render_summary(report))
+    assert "<h3>WS-Discovery answer</h3>" in page
+    assert "<th>Types</th><td>AcmeCamera, Device</td>" in page
+    assert "<th>Endpoint</th><td>urn:uuid:aw3-0042</td>" in page
+    assert "announced nothing" not in page
+
+
 def test_a_manufacturer_one_drivers_probe_supplies_names_that_driver():
     """The line lists every driver the manufacturer points at, so "the driver"
     would read as all of them: it names the one whose probe supplied it."""

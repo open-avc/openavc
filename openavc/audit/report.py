@@ -431,6 +431,8 @@ def identity_sources(fp: dict[str, Any], reported: dict[str, Any]) -> dict[str, 
     from: the raw observation in ``footprint`` that holds the same value."""
     ssdp = fp.get("ssdp") or {}
     amx = fp.get("amx_ddp") or {}
+    wsd = (fp.get("ws_discovery") or {}).get("fields") or {}
+    wsd_answer = "the WS-Discovery answer"
     names = fp.get("names") or {}
     netbios = names.get("netbios") or {}
     snmp = (fp.get("snmp") or {}).get("values") or {}
@@ -439,15 +441,17 @@ def identity_sources(fp: dict[str, Any], reported: dict[str, Any]) -> dict[str, 
     upnp = "the UPnP description"
     places: dict[str, list[tuple[Any, str]]] = {
         "manufacturer": [(ssdp.get("manufacturer"), upnp), (amx.get("make"), "the AMX DDP beacon"),
+                         (wsd.get("manufacturer"), wsd_answer),
                          (snmp.get("entPhysicalMfgName"), "SNMP")],
         "model": [(ssdp.get("model_name"), upnp), (amx.get("model"), "the AMX DDP beacon"),
+                  (wsd.get("hardware"), wsd_answer),
                   (snmp.get("entPhysicalModelName"), "SNMP")],
         "model_number": [(ssdp.get("model_number"), upnp)],
         "serial_number": [(ssdp.get("serial_number"), upnp), (snmp.get("entPhysicalSerialNum"), "SNMP")],
         "firmware": [(snmp.get("entPhysicalFirmwareRev"), "SNMP")],
         "device_name": [(ssdp.get("friendly_name"), upnp), (snmp.get("sysName"), "SNMP"),
                         (netbios.get("hostname"), "NetBIOS"), *mdns_names,
-                        (mdns.get("address_name"), "mDNS")],
+                        (mdns.get("address_name"), "mDNS"), (wsd.get("name"), wsd_answer)],
         "hostname": [(names.get("reverse_dns"), "reverse DNS"), (netbios.get("hostname"), "NetBIOS")],
     }
     out: dict[str, str] = {}
@@ -1000,9 +1004,13 @@ def _certificate_text(cert: dict[str, Any]) -> str:
 
 
 def _summary_announcements(fp: dict[str, Any]) -> list[str]:
-    """What the device announced (mDNS, SSDP, an AMX beacon), or that it announced nothing."""
+    """What the device announced (mDNS, SSDP, an AMX beacon) and answered
+    the WS-Discovery question with, or that it announced nothing."""
     mdns = fp.get("mdns")
-    heard = _summary_mdns(mdns) + _summary_ssdp(fp.get("ssdp")) + _summary_amx(fp.get("amx_ddp"))
+    heard = [
+        *_summary_mdns(mdns), *_summary_ssdp(fp.get("ssdp")), *_summary_amx(fp.get("amx_ddp")),
+        *_summary_ws_discovery(fp.get("ws_discovery")),
+    ]
     if not heard:
         heard = ["<p>The device announced nothing during the check.</p>"]
     elif not mdns:
@@ -1082,6 +1090,19 @@ def _summary_amx(amx: dict[str, Any] | None) -> list[str]:
         return []
     rows = [_row(key, _e(value)) for key, value in (amx.get("fields") or {}).items()]
     return ["<h3>AMX DDP beacon</h3><table>", *rows, "</table>"]
+
+
+def _summary_ws_discovery(answer: dict[str, Any] | None) -> list[str]:
+    if not answer:
+        return []
+    return [
+        "<h3>WS-Discovery answer</h3><table>",
+        _row("Types", _e(_join(answer.get("types") or []))),
+        _row("Scopes", _e(_join(answer.get("scopes") or []))),
+        _row("Service addresses", _e(_join(answer.get("xaddrs") or []))),
+        _row("Endpoint", _e(answer.get("endpoint_reference") or "")),
+        "</table>",
+    ]
 
 
 def _summary_snmp(fp: dict[str, Any]) -> list[str]:

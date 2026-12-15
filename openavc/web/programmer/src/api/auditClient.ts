@@ -793,6 +793,9 @@ export interface AuditReport {
     mdns?: { services: { service_type: string | null }[] } | null;
     ssdp?: { device_types: string[] } | null;
     amx_ddp?: { make: string | null; model: string | null } | null;
+    /** What the device answered the WS-Discovery question with; null when
+     *  it was asked and did not answer, or was not asked. */
+    ws_discovery?: { types: string[]; fields: Record<string, string> } | null;
     snmp?: { answered: boolean; values?: Record<string, string> };
   };
   verdict: Omit<AuditVerdict, "catalog">;

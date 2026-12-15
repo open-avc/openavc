@@ -156,8 +156,8 @@ OpenAVC keeps the ten newest reports, listed under **Recent reports** on the fir
 - The report never includes OpenAVC's own settings.
 - A file sent with a command, or brought back by one, is never in the report. The report and
   its traffic name the file and its size only.
-- The audit listens for network announcements, but keeps only the ones from the device being
-  audited.
+- The audit listens for network announcements and WS-Discovery answers, but keeps only the ones
+  from the device being audited.
 
 ## What the Audit Sends on the Network
 
@@ -176,6 +176,10 @@ the multicast queries, and the driver catalog.
 - SNMP v2c reads (UDP 161) with `public`, then any community you added.
 - mDNS and SSDP queries, and listening for mDNS, SSDP and AMX DDP announcements until the audit
   ends.
+- A WS-Discovery question (UDP 3702) for each device type a catalog driver names, such as a
+  network camera. It goes to the device's address and, when the device is on this computer's
+  network, to the WS-Discovery multicast group (239.255.255.250). The audit waits up to four
+  seconds for the answer.
 - Each catalog driver's identification check: TCP probes on the device's open ports, and UDP
   probes sent to the device's address. Each sends that driver's own query, one at a time on a
   port. A plain TCP check that sends nothing and only reads what the port says is matched against

@@ -254,6 +254,20 @@ describe("the on-screen summary", () => {
     ]);
   });
 
+  it("names the WS-Discovery answer among what was heard", () => {
+    const answered = {
+      ...report,
+      footprint: {
+        ...report.footprint,
+        ws_discovery: { types: ["AcmeCamera"], fields: { hardware: "Widget3000" } },
+      },
+    } as AuditReport;
+    expect(summaryLines(answered).find((l) => l.label === "Announcements")).toEqual({
+      label: "Announcements",
+      value: "mDNS (1 service), WS-Discovery",
+    });
+  });
+
   it("says what the page a redirect led to answered, after the redirect", () => {
     const redirected = {
       ...report,
