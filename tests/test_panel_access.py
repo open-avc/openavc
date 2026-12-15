@@ -27,6 +27,7 @@ from tests.panel_access_helpers import (
     loopback_client,
     peer_app,
     set_cookie_of,
+    tablet_client,
 )
 
 AUTH = ("admin", PASSWORD)
@@ -37,7 +38,7 @@ AUTH = ("admin", PASSWORD)
 
 def test_open_mode_answers_open_and_creates_nothing(claimed_engine, access_mode):
     access_mode("open")
-    resp = lan_client().get("/api/panel/access")
+    resp = tablet_client().get("/api/panel/access")
     assert resp.status_code == 200
     assert resp.json() == {"access": "open"}
     assert "set-cookie" not in resp.headers
@@ -340,8 +341,31 @@ def test_the_claim_on_an_unclaimed_box_says_so(tmp_path, access_mode, isolated_a
 
 def test_the_claim_in_open_mode_has_nothing_to_do(claimed_engine, access_mode):
     access_mode("open")
-    resp = lan_client().post("/api/panel/access/claim", auth=AUTH)
+    resp = tablet_client().post("/api/panel/access/claim", auth=AUTH)
     assert resp.json() == {"access": "open"}
+
+
+def test_open_mode_at_a_name_the_system_does_not_answer_to_waits_with_a_code(claimed_engine, access_mode):
+    """A tablet opened at a name of the site's own DNS, not yet added in
+    Settings, is approved as it would be with Approved panels only."""
+    access_mode("open")
+    client = tablet_client("av-room1.example.edu:8080")
+    body = client.get("/api/panel/access").json()
+    assert body["access"] == "approved"
+    assert body["status"] == "pending" and re.fullmatch(r"\d{3}-\d{3}", body["code"])
+    assert len(claimed_engine.panel_devices.list_devices()["pending"]) == 1
+
+
+def test_open_mode_at_another_name_takes_the_admin_password_on_the_panel(claimed_engine, access_mode):
+    access_mode("open")
+    client = tablet_client("av-room1.example.edu:8080")
+    first = client.get("/api/panel/access")
+    pending = set_cookie_of(first)[cookie_name(claimed_engine.instance_id)].value
+    resp = client.post(
+        "/api/panel/access/claim", auth=AUTH, headers=cookie_header(claimed_engine, pending),
+    )
+    assert resp.json()["status"] == "approved"
+    assert set_cookie_of(resp)[cookie_name(claimed_engine.instance_id)].value
 
 
 def test_the_tiers_the_two_doors_sit_on():

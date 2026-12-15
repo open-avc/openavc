@@ -489,27 +489,32 @@ class Engine(
     # --- Panel access ---
 
     async def panel_access_changed(self) -> None:
-        """Apply a saved ``panels.access`` to the live sockets.
+        """Apply a saved ``panels.access``, or a saved list of the system's
+        own names (``network.host_names``), to the live sockets.
 
-        Switching to approved closes every panel socket that was admitted
-        only because the mode was open (with 4010, so the page shows the
-        waiting screen and checks in); a socket admitted by a credential, the
-        box's own screen, a tunnel or an approved cookie stays up. Switching
-        to open changes nothing for connected clients. Programmer clients are
-        told either way, so the Panels card can redraw.
+        Every panel socket that was admitted only because the mode was open,
+        and that the open mode no longer covers, is closed (with 4010, so the
+        page shows the waiting screen and checks in): all of them on a switch
+        to approved, and those opened at a name taken off the list while the
+        mode stays open (``api/panel_access.open_to``). A socket admitted by a
+        credential, the box's own screen, a tunnel or an approved cookie
+        stays up. Switching to open changes nothing for connected clients.
+        Programmer clients are told either way, so the Panels card can redraw.
         """
+        from openavc.api.panel_access import open_to
         from openavc.system_config import get_system_config
 
         config = get_system_config()
         mode = access_mode()
+        closed = await self.ws.close_clients(
+            admitted_by="open",
+            keep=open_to,
+            code=CLOSE_CODE_NOT_APPROVED,
+            reason=CLOSE_REASON_NOT_APPROVED,
+        )
+        if closed:
+            log.info(f"{closed} panel socket(s) the open mode no longer covers sent to the waiting screen")
         if mode == ACCESS_APPROVED:
-            closed = await self.ws.close_clients(
-                admitted_by="open",
-                code=CLOSE_CODE_NOT_APPROVED,
-                reason=CLOSE_REASON_NOT_APPROVED,
-            )
-            if closed:
-                log.info(f"Panel access is now approved panels only; {closed} panel socket(s) sent to the waiting screen")
             # The one-time notice that a system updated with its panels
             # connected is still open has nothing left to say.
             if config.get("panels", "upgrade_notice", False):

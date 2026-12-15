@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 // The notice on every view while a panel is waiting. One request is named in
 // full and can be answered from the notice; several are counted and sent to
-// the Dashboard. Nothing shows while Panel access is Anyone on the network.
+// the Dashboard. With Panel access set to Anyone on the network it shows the
+// panels opened at a name the system does not answer to, which still wait.
 
 vi.mock("../../api/restClient", () => ({
   listPanelDevices: vi.fn(),
@@ -61,12 +62,17 @@ describe("PanelRequestBanner", () => {
     expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
   });
 
-  it("is absent with nothing waiting, and with Panel access set to anyone on the network", () => {
-    const { rerender } = render(<PanelRequestBanner />);
+  it("is absent with nothing waiting", () => {
+    render(<PanelRequestBanner />);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows a panel waiting with Panel access set to anyone on the network", () => {
+    // Opened at a name the system does not answer to, it waits all the same.
     usePanelDevicesStore.setState({ access: "open", pending: [ipad] });
-    rerender(<PanelRequestBanner />);
-    expect(screen.queryByRole("status")).toBeNull();
+    render(<PanelRequestBanner />);
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
   it("Approve asks for a name, offering the platform and address, then approves", async () => {

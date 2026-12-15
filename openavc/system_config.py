@@ -267,6 +267,12 @@ DEFAULTS: dict[str, Any] = {
         # on this machine (loopback) always is; any other peer's header is
         # ignored, so a client reaching the port directly cannot name itself.
         "trusted_proxies": [],
+        # Settings > Access > Panel access: names this system answers to
+        # besides its addresses, its computer name and its certificates' names,
+        # such as a name the site's own DNS gives it. With Panel access set to
+        # Anyone on the network, a panel opened at any other name waits for
+        # approval. The rule is openavc/utils/system_names.py.
+        "host_names": [],
         # Convenience redirect listener on port 80 so typed URLs can drop the
         # port (http://<ip>/panel just works). Pure redirect to the real
         # HTTP/HTTPS port — never serves content. Off by default: binding
@@ -428,6 +434,8 @@ APPLIES: dict[tuple[str, str], str] = {
     # utils/request_origin.py reads config.py's mirror, taken at start.
     ("network", "trust_forwarded_for"): RESTART,
     ("network", "trusted_proxies"): RESTART,
+    # Read at every panel check-in and connection (openavc/utils/system_names.py).
+    ("network", "host_names"): LIVE,
     # Loaded the first time the host network is asked about, then kept.
     ("network", "backend_module"): RESTART,
     # Read at every sign-in and request (openavc/api/auth.py).
@@ -506,6 +514,7 @@ ENV_OVERRIDES: dict[tuple[str, str], tuple[str, type]] = {
     ("network", "control_interface"): ("OPENAVC_CONTROL_INTERFACE", str),
     ("network", "trust_forwarded_for"): ("OPENAVC_TRUST_FORWARDED_FOR", bool),
     ("network", "trusted_proxies"): ("OPENAVC_TRUSTED_PROXIES", list),
+    ("network", "host_names"): ("OPENAVC_HOST_NAMES", list),
     ("network", "port80_redirect"): ("OPENAVC_PORT80_REDIRECT", bool),
     ("auth", "programmer_username"): ("OPENAVC_PROGRAMMER_USERNAME", str),
     ("auth", "programmer_password"): ("OPENAVC_PROGRAMMER_PASSWORD", str),

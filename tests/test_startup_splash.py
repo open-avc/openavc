@@ -362,9 +362,9 @@ def test_no_other_route_is_opened_to_another_address():
 
 
 def test_a_page_at_this_computers_own_name_may_read_it(monkeypatch):
-    from openavc.middleware import startup_splash
+    import socket
 
-    monkeypatch.setattr(startup_splash.socket, "gethostname", lambda: "AVC-Room1.lan")
+    monkeypatch.setattr(socket, "gethostname", lambda: "AVC-Room1.lan")
     record = _record()
     for origin in ("http://avc-room1.local:8080", "http://avc-room1:8080", "http://avc-room1.lan"):
         reply = _status_from(record, origin, "127.0.0.1:8080")

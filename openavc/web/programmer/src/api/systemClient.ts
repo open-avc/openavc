@@ -473,6 +473,12 @@ export interface SystemConfig {
     /** Written for a rollback only; the server refuses a change to it. */
     control_interface: string;
     port80_redirect: boolean;
+    /** Settings > Access > Panel access, Names for this system: names this
+     *  system answers to besides its addresses, its own name and its
+     *  certificates'. With Panel access set to Anyone on the network, a panel
+     *  opened at any other name waits for approval. Applies as soon as it is
+     *  saved; the server refuses an entry that is not a name. */
+    host_names?: string[];
   };
   auth: { programmer_username: string; programmer_password: string; api_key: string };
   isc: { enabled: boolean };

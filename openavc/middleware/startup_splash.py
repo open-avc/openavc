@@ -58,7 +58,6 @@ from __future__ import annotations
 
 import ipaddress
 import math
-import socket
 import time
 from collections.abc import Callable
 from typing import Any
@@ -71,6 +70,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from openavc.core.start_stages import StartProblem, StartRun
 from openavc.transport.http_listener import PUSH_PREFIX
 from openavc.utils.logger import get_logger
+from openavc.utils.system_names import is_own_name
 from openavc.version import __version__
 
 log = get_logger(__name__)
@@ -259,13 +259,14 @@ def readable_from(origin: str, host: str) -> bool:
     """Whether a page at ``origin`` may read the status from another address,
     for a request sent to ``host`` (its Host header): a page on this server's
     own network, which can reach the server itself anyway. That is the name
-    the request was sent to (another port or scheme of it), this computer's
-    own name, or an address that is not on the internet (loopback, private,
-    link-local, shared). A page from the internet may not."""
+    the request was sent to (another port or scheme of it), one of this
+    system's own names (``utils/system_names.is_own_name``), or an address
+    that is not on the internet (loopback, private, link-local, shared). A
+    page from the internet may not."""
     name = _page_host(origin)
     if name is None:
         return False
-    if name == _host_name(host) or name in _own_names():
+    if name == _host_name(host) or is_own_name(name):
         return True
     try:
         return not ipaddress.ip_address(name).is_global
@@ -289,12 +290,6 @@ def _host_name(host: str) -> str:
         return (urlsplit(f"//{host}").hostname or "").lower()
     except ValueError:
         return ""
-
-
-def _own_names() -> set[str]:
-    name = socket.gethostname().lower()
-    short = name.split(".")[0]
-    return {"localhost", name, short, f"{short}.local"} - {"", ".local"}
 
 
 def _open_to_this_network(request: Request, response):

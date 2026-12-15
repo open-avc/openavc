@@ -66,7 +66,8 @@ def test_plugin_scope_and_guest_alias_keep_distinct_authority(product):
     panel = {"x-openavc-plugin-token": mint_panel_token("policy_example", OPEN)[0]}
     programmer = {"x-openavc-plugin-token": mint_plugin_token("policy_example")[0]}
     root = "/api/plugins/policy_example"
-    with TestClient(app) as client:
+    # A panel at the system's address: the open mode covers no other name.
+    with TestClient(app, base_url="http://192.0.2.10:8080") as client:
         assert client.get(root + "/ext/view", headers=panel).json() == {"value": 12}
         assert client.post(root + "/ext/configure", headers=panel, content=b"not json").status_code == 401
         assert not effects

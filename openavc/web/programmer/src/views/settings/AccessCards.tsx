@@ -271,6 +271,8 @@ const PANEL_ACCESS_CHOICES = [
 function PanelAccessCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHold }) {
   const mode = panelAccessMode(draft.merged("panels")?.access);
   const held = hold.by("panels", "access");
+  // A save replaces the saved list, and the field starts again from it.
+  const savedNames = (draft.config?.network.host_names ?? []).join(", ");
   return (
     <div style={cardStyle}>
       <h4 style={subCardTitle}>Panel access</h4>
@@ -296,6 +298,48 @@ function PanelAccessCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHold 
           </label>
         ))}
       </EnvLock>
+      {mode === "open" && <SystemNamesField key={savedNames} draft={draft} hold={hold} />}
     </div>
+  );
+}
+
+/** Names typed into the field, as the list the server keeps: separated by
+ *  commas or spaces, empty entries dropped. */
+export function namesOf(text: string): string[] {
+  return text.split(/[\s,]+/).filter(Boolean);
+}
+
+/** The names this system answers to besides its addresses and its own name
+ *  (`network.host_names`), shown with Anyone on the network, where a panel
+ *  opened at any other name waits for approval. The text is the field's own
+ *  while it is typed, so a comma just typed stays on screen. */
+function SystemNamesField({ draft, hold }: { draft: SettingsDraft; hold: EnvHold }) {
+  const [text, setText] = useState(() => (draft.merged("network").host_names ?? []).join(", "));
+  return (
+    <FieldRow
+      label="Names for this system"
+      htmlFor="cfg-host-names"
+      held={heldSetting(hold, "network", "host_names")}
+      help={<>
+        A panel opened at this system&apos;s address or its own name connects. A panel opened
+        at any other name waits for approval. To let panels in at a name your network&apos;s
+        DNS gives this system, such as <code>av-room1.example.edu</code>, add it here.
+        Separate names with commas.
+      </>}
+    >
+      <input
+        id="cfg-host-names"
+        style={inputStyle}
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        value={text}
+        placeholder="No other names"
+        onChange={(e) => {
+          setText(e.target.value);
+          draft.update("network", "host_names", namesOf(e.target.value));
+        }}
+      />
+    </FieldRow>
   );
 }

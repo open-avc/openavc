@@ -4,7 +4,8 @@ The panel page and its WebSocket used to be open to anything that could reach
 the port. This module is the gate. A panel-type connection is admitted when
 any of these holds:
 
-1. **Panel access is ``open``** (``panels.access`` in ``system.json``).
+1. **Panel access is ``open``** (``panels.access`` in ``system.json``), for a
+   panel opened at one of this system's own names (``open_to``).
 2. **A credential was presented and accepted**, or the instance allows
    anonymous access (a dev checkout, or an explicit ``allow_anonymous``). This
    covers the Programmer's own preview of a page, an integration with an API
@@ -19,6 +20,15 @@ any of these holds:
 The reason recorded on the socket is the most specific one (``admit`` says
 why), so a later switch to approved-only closes exactly the sockets that were
 in because the mode was open.
+
+**A name this system does not answer to.** A site can make its own name
+resolve to this system's address, and its page then matches the address it
+opened, so the open mode admits a panel only at a name the system answers to
+(``utils/system_names.py``: an address, its computer name, a certificate's, or
+one added in Settings). At any other name the panel is approved as it would be
+with Approved panels only: the check-in gives it a code, the claim route takes
+the admin password, and an approved cookie lets it in, so a tablet the
+integrator opened at their own DNS name keeps working once approved.
 
 **A page at another address** (``request_origin.made_by_another_page``) is
 asked first. A browser carries the console's loopback address, an approved
@@ -98,6 +108,7 @@ from openavc.utils.request_origin import (
     made_by_another_page,
     peer_address,
 )
+from openavc.utils.system_names import addressed_by_own_name, names_not_its_own, parse_host_names
 
 log = get_logger(__name__)
 
@@ -160,6 +171,27 @@ def _presented_by_the_page(conn: HTTPConnection, authenticated: bool) -> bool:
     return get_ws_auth_subprotocol(dict(conn.headers)) is not None
 
 
+def open_to(conn: HTTPConnection) -> bool:
+    """Whether the open mode admits ``conn``: Panel access is Anyone on the
+    network, and the browser opened the panel at a name this system answers
+    to (``system_names.addressed_by_own_name``), or ``conn`` is a socket no
+    browser opened (``_opened_by_a_program``). Asked by every door that reads
+    the open mode, so the check-in, the claim route and the socket give one
+    answer."""
+    if access_mode() != ACCESS_OPEN:
+        return False
+    return _opened_by_a_program(conn) or addressed_by_own_name(conn)
+
+
+def _opened_by_a_program(conn: HTTPConnection) -> bool:
+    """A socket whose handshake carries no ``Origin``. Every browser sends
+    one on a socket, so this is a program (Node-RED, a script) connecting at
+    whatever name it was given, which no site can make a browser open. A
+    request is not judged this way: a browser leaves ``Origin`` off a page's
+    own GET."""
+    return conn.scope.get("type") == "websocket" and "origin" not in conn.headers
+
+
 def cookie_name(instance_id: str) -> str:
     """One cookie per instance, because several instances can share a host on
     different ports and browsers scope cookies by host, not port."""
@@ -200,7 +232,8 @@ def still_admits(conn: HTTPConnection, admission: Admission, *, engine: Any = No
     panels only, ends it at once rather than when it expires.
 
     A device admission holds while that device is still approved; an open one
-    while the mode is still open; the console and a cloud tunnel while
+    while the mode is still open and ``conn`` came at one of the system's own
+    names (``open_to``); the console and a cloud tunnel while
     ``conn`` still comes that way. A credential admission is never minted on
     (a signed-in Programmer gets a full plugin token instead), so it holds for
     nothing here.
@@ -213,7 +246,7 @@ def still_admits(conn: HTTPConnection, admission: Admission, *, engine: Any = No
         device = store.get(admission.device_id) if store and admission.device_id else None
         return device is not None and device.status == STATUS_APPROVED
     if admission.kind == "open":
-        return access_mode() == ACCESS_OPEN
+        return open_to(conn)
     if admission.kind == "console":
         return is_local_console_request(conn)
     if admission.kind == "tunnel":
@@ -244,9 +277,24 @@ def admit(conn: HTTPConnection, *, authenticated: bool, engine: Any = None) -> A
     device = _approved_device(conn, engine)
     if device is not None:
         return Admission(True, "device", device.id)
-    if access_mode() == ACCESS_OPEN:
+    if open_to(conn):
         return Admission(True, "open")
     return REFUSED
+
+
+def _opened_at_another_name(request: Request) -> str:
+    """What the waiting-panel log line adds when Panel access is Anyone on
+    the network: the panel waits only because of the name it was opened at,
+    which the integrator can add in Settings. Only a name is written; a Host
+    that is not one is left out of the log."""
+    if access_mode() != ACCESS_OPEN:
+        return ""
+    names, _ = parse_host_names(names_not_its_own(request)[:1])
+    shown = f" {names[0]}" if names else " a name"
+    return (
+        f", opened at{shown}, which is not one of this system's names "
+        "(add it under Settings, Panel access, Names for this system)"
+    )
 
 
 def _set_cookie(
@@ -321,9 +369,10 @@ async def panel_access_check_in(
 ) -> dict[str, Any]:
     """A panel page's first request: may this device connect, and if not, why.
 
-    Answers ``{"access": "open"}`` when anyone may connect; otherwise the
-    device's status. A device seen for the first time gets a pending record,
-    a code and a pending cookie; an approved device gets its cookie re-issued
+    Answers ``{"access": "open"}`` when anyone may connect at the name the
+    panel was opened at (``open_to``); otherwise the device's status. A
+    device seen for the first time gets a pending record, a code and a
+    pending cookie; an approved device gets its cookie re-issued
     when it is a day old; a device the programmer just approved collects its
     real cookie here. Open tier: a waiting panel polls this every 3 seconds.
 
@@ -334,7 +383,7 @@ async def panel_access_check_in(
     engine = _get_engine()
     if time_zone and is_local_console_request(request):
         _take_screen_time_zone(engine, time_zone)
-    if access_mode() == ACCESS_OPEN:
+    if open_to(request):
         return {"access": "open"}
     authenticated = programmer_auth_satisfied(request, credentials)
     if _admitted_without_a_record(request, authenticated) is not None:
@@ -354,8 +403,9 @@ async def panel_access_check_in(
         )
     if result.created and result.device is not None:
         log.info(
-            "Panel waiting for approval: code %s, %s at %s",
+            "Panel waiting for approval: code %s, %s at %s%s",
             result.device.code, result.device.platform, result.device.address,
+            _opened_at_another_name(request),
         )
         await push_change(engine, "pending", result.device)
 
@@ -388,7 +438,7 @@ async def panel_access_claim(
         if not is_claimed() and not anonymous_access_allowed():
             raise HTTPException(status_code=409, detail=CLAIM_UNCLAIMED)
         raise HTTPException(status_code=401, detail=CLAIM_WRONG_PASSWORD)
-    if access_mode() == ACCESS_OPEN:
+    if open_to(request):
         return {"access": "open"}
 
     store = _require_store(engine)

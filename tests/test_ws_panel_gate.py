@@ -15,8 +15,10 @@ from tests.panel_access_helpers import (
     TUNNEL_HEADERS,
     approve_a_device,
     cookie_header,
+    SYSTEM_ADDRESS,
     lan_client,
     loopback_client,
+    tablet_client,
 )
 
 AUTH = ("admin", PASSWORD)
@@ -246,9 +248,11 @@ def test_another_page_does_not_get_in_on_an_approved_cookie(claimed_engine, acce
 
 def test_another_page_does_not_get_in_on_the_open_mode(claimed_engine, access_mode):
     access_mode("open")
-    with lan_client().websocket_connect("/ws?client=panel", headers=ANOTHER_SITE) as sock:
+    with tablet_client().websocket_connect("/ws?client=panel", headers=ANOTHER_SITE) as sock:
         _refused_as_another_page(sock)
-    with lan_client().websocket_connect("/ws?client=panel", headers=OWN_PAGE) as sock:
+    with tablet_client().websocket_connect(
+        "/ws?client=panel", headers={"origin": f"http://{SYSTEM_ADDRESS}"},
+    ) as sock:
         _handshake(sock)
 
 
@@ -285,14 +289,6 @@ def test_the_cloud_tunnel_carries_the_session_s_origin_and_gets_in(claimed_engin
         assert _alive(sock)
 
 
-def test_a_proxy_s_forwarded_host_is_this_system_s_address(claimed_engine, access_mode, monkeypatch):
-    access_mode("open")
-    monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", True)
-    headers = {"origin": "https://av.example.edu", "x-forwarded-host": "av.example.edu"}
-    with lan_client().websocket_connect("/ws?client=panel", headers=headers) as sock:
-        _handshake(sock)
-
-
 def test_an_open_instance_s_programmer_is_not_another_page_s(claimed_engine, monkeypatch):
     """With no credential set and anonymous access allowed, every socket is
     signed in. A page at another address still is not."""
@@ -306,3 +302,156 @@ def test_an_open_instance_s_programmer_is_not_another_page_s(claimed_engine, mon
         _refused_as_another_page(sock)
     with lan_client().websocket_connect("/ws?client=programmer", headers=OWN_PAGE) as sock:
         _handshake(sock)
+
+
+# --- A name this system does not answer to ------------------------------------
+#
+# A site can make its own name resolve to this system's address. Its page's
+# Origin then matches the Host it addressed, so it is not another page; what
+# tells it apart is the name. Anyone on the network covers a panel opened at
+# one of the system's own names (an address, its computer name, a
+# certificate's, or one added in Settings); at any other name the panel waits
+# for approval as it would with Approved panels only.
+
+REBOUND = "attacker.example:8080"
+SITE_NAME = "av-room1.example.edu"
+
+
+def _tablet(addressed: str):
+    """A tablet that opened the panel at ``addressed``, and its page's
+    Origin, the same address."""
+    return tablet_client(addressed), {"origin": f"http://{addressed}"}
+
+
+def test_a_name_made_to_resolve_here_waits_for_approval_in_open_mode(claimed_engine, access_mode):
+    access_mode("open")
+    client, page = _tablet(REBOUND)
+    with client.websocket_connect("/ws?client=panel", headers=page) as sock:
+        _refused(sock)
+    first = client.get("/api/panel/access", headers=page).json()
+    assert first["access"] == "approved"
+    assert first["status"] == "pending" and first["code"]
+
+
+def test_the_system_s_address_is_still_open(claimed_engine, access_mode):
+    access_mode("open")
+    client, page = _tablet(SYSTEM_ADDRESS)
+    with client.websocket_connect("/ws?client=panel", headers=page) as sock:
+        _handshake(sock)
+        assert _alive(sock)
+    assert client.get("/api/panel/access", headers=page).json() == {"access": "open"}
+
+
+def test_the_computer_s_own_name_is_still_open(claimed_engine, access_mode, monkeypatch):
+    import socket
+
+    access_mode("open")
+    monkeypatch.setattr(socket, "gethostname", lambda: "boardroom-pi")
+    client, page = _tablet("boardroom-pi.local:8080")
+    with client.websocket_connect("/ws?client=panel", headers=page) as sock:
+        _handshake(sock)
+
+
+def test_a_name_added_in_settings_is_open(claimed_engine, access_mode, host_names):
+    access_mode("open")
+    client, page = _tablet(f"{SITE_NAME}:8080")
+    with client.websocket_connect("/ws?client=panel", headers=page) as sock:
+        _refused(sock)
+    resp = lan_client().patch(
+        "/api/system/config", json={"network": {"host_names": [SITE_NAME]}}, auth=AUTH,
+    )
+    assert resp.status_code == 200, resp.text
+    with client.websocket_connect("/ws?client=panel", headers=page) as sock:
+        _handshake(sock)
+    assert client.get("/api/panel/access", headers=page).json() == {"access": "open"}
+
+
+def test_a_panel_approved_at_another_name_gets_in_in_open_mode(claimed_engine, access_mode):
+    access_mode("open")
+    client, page = _tablet(f"{SITE_NAME}:8080")
+    value = approve_a_device(client, claimed_engine)
+    with client.websocket_connect(
+        "/ws?client=panel", headers={**page, **cookie_header(claimed_engine, value)},
+    ) as sock:
+        _handshake(sock)
+        assert _alive(sock)
+
+
+def test_a_proxy_s_forwarded_name_has_to_be_one_too(claimed_engine, access_mode, monkeypatch, host_names):
+    """Behind a trusted proxy, the name the browser used may arrive as the
+    proxy's X-Forwarded-Host; each name it was addressed by is judged."""
+    access_mode("open")
+    monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", True)
+    client, _ = _tablet("localhost:8080")
+    headers = {"origin": "https://av.example.edu", "x-forwarded-host": "av.example.edu"}
+    with client.websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _refused(sock)
+    host_names(["av.example.edu"])
+    with client.websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _handshake(sock)
+
+
+def test_the_log_names_the_name_a_waiting_panel_was_opened_at(claimed_engine, access_mode, caplog):
+    import logging
+
+    access_mode("open")
+    client, page = _tablet(f"{SITE_NAME}:8080")
+    with caplog.at_level(logging.INFO, logger="openavc.api.panel_access"):
+        client.get("/api/panel/access", headers=page)
+    assert f"opened at {SITE_NAME}, which is not one of this system's names" in caplog.text
+
+
+def test_an_open_admission_holds_only_at_the_system_s_own_names(access_mode):
+    """What a plugin's panel token asks again on every use."""
+    from starlette.requests import Request
+
+    from openavc.api.panel_access import Admission, still_admits
+
+    def at(host: str) -> Request:
+        return Request({"type": "http", "method": "GET", "path": "/", "client": ("192.0.2.30", 1),
+                        "headers": [(b"host", host.encode())]})
+
+    access_mode("open")
+    assert still_admits(at(SYSTEM_ADDRESS), Admission(True, "open"))
+    assert not still_admits(at(REBOUND), Admission(True, "open"))
+
+
+def test_a_program_connecting_at_a_name_of_its_own_keeps_the_open_mode(claimed_engine, access_mode):
+    """Node-RED, or a script, joins as a panel with no API key at whatever
+    name it was given. No browser opened its socket (every browser sends an
+    Origin on one), so no site can make one."""
+    access_mode("open")
+    client, _ = _tablet(f"{SITE_NAME}:8080")
+    with client.websocket_connect("/ws?client=panel") as sock:
+        _handshake(sock)
+        assert _alive(sock)
+
+
+def test_taking_a_name_off_the_list_sends_its_panels_to_the_waiting_screen(
+    claimed_engine, access_mode, host_names,
+):
+    access_mode("open")
+    host_names([SITE_NAME])
+    at_the_name, page = _tablet(f"{SITE_NAME}:8080")
+    at_the_address, own = _tablet(SYSTEM_ADDRESS)
+    with at_the_name.websocket_connect("/ws?client=panel", headers=page) as named, \
+            at_the_address.websocket_connect("/ws?client=panel", headers=own) as addressed:
+        _handshake(named)
+        _handshake(addressed)
+        resp = lan_client().patch(
+            "/api/system/config", json={"network": {"host_names": []}}, auth=AUTH,
+        )
+        assert resp.status_code == 200, resp.text
+        _refused(named)
+        assert _alive(addressed)
+
+
+def test_the_log_names_the_name_a_proxy_passed_on_not_its_upstream(claimed_engine, access_mode, monkeypatch, caplog):
+    import logging
+
+    access_mode("open")
+    monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", True)
+    client, _ = _tablet("localhost:8080")
+    with caplog.at_level(logging.INFO, logger="openavc.api.panel_access"):
+        client.get("/api/panel/access", headers={"x-forwarded-host": SITE_NAME})
+    assert f"opened at {SITE_NAME}, which is not one of this system's names" in caplog.text

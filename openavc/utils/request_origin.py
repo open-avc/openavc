@@ -96,6 +96,7 @@ from starlette.requests import HTTPConnection
 
 from openavc import config
 from openavc.utils.hostnames import address_host, cannot_be_rebound
+from openavc.utils.list_setting import entries_key, list_entries
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -185,17 +186,9 @@ def parse_trusted_proxies(value: Any) -> tuple[tuple, list[str]]:
     own one-address range. Returns ``(networks, bad)``; the config door refuses
     a value with anything in ``bad``, and the runtime drops it with a warning.
     """
-    if value is None or value == "":
-        entries: list[Any] = []
-    elif isinstance(value, str):
-        entries = value.split(",")
-    elif isinstance(value, (list, tuple)):
-        entries = list(value)
-    else:
-        entries = [value]
     networks = []
     bad: list[str] = []
-    for entry in entries:
+    for entry in list_entries(value):
         # Text only: ipaddress reads a bare integer as an address, and 10 in a
         # JSON list is a typo, not 0.0.0.10.
         if not isinstance(entry, str):
@@ -223,19 +216,7 @@ def _proxy_networks_for(key: tuple) -> tuple:
 
 def _proxy_networks() -> tuple:
     """The parsed ``network.trusted_proxies``, cached on its current value."""
-    raw = config.TRUSTED_PROXIES
-    if isinstance(raw, str):
-        entries: list = raw.split(",")
-    elif isinstance(raw, (list, tuple)):
-        entries = list(raw)
-    else:
-        entries = [] if raw is None else [raw]
-    # A hand-edited file can hold anything, and the cache key must hash; a
-    # non-text entry becomes its repr, which no address parses, so it is
-    # dropped with the warning rather than raising on every request.
-    return _proxy_networks_for(
-        tuple(e if isinstance(e, str) else repr(e) for e in entries)
-    )
+    return _proxy_networks_for(entries_key(config.TRUSTED_PROXIES))
 
 
 def _is_proxy(host: str, networks: tuple) -> bool:
@@ -422,7 +403,7 @@ def made_by_another_page(conn: HTTPConnection) -> bool:
         return True
     if origin is None:
         return False
-    return urlsplit(origin.strip()).netloc.lower() not in _addressed(conn)
+    return urlsplit(origin.strip()).netloc.lower() not in addressed_hosts(conn)
 
 
 def _listed(origin: str) -> bool:
@@ -432,10 +413,11 @@ def _listed(origin: str) -> bool:
     return any(wanted == listed.rstrip("/").lower() for listed in config.CORS_ORIGINS)
 
 
-def _addressed(conn: HTTPConnection) -> set[str]:
+def addressed_hosts(conn: HTTPConnection) -> set[str]:
     """The host and port the browser connected to (``box:8080``), lower-cased:
     the ``Host`` header, and each ``X-Forwarded-Host`` entry while a proxy is
-    trusted."""
+    trusted. Also read by ``utils/system_names.addressed_by_own_name``, which
+    judges each name."""
     hosts = [conn.headers.get("host", "")]
     if config.TRUST_FORWARDED_FOR:
         hosts += ",".join(conn.headers.getlist("x-forwarded-host")).split(",")

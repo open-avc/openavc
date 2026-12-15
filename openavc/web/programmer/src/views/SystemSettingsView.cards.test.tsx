@@ -224,6 +224,34 @@ describe("Panel access", () => {
     ]);
   });
 
+  it("offers Names for this system only with Anyone on the network", async () => {
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.queryByLabelText("Names for this system")).toBeNull();
+    fireEvent.click(screen.getByText("Anyone on the network").closest("label")!.querySelector("input")!);
+    expect(screen.getByLabelText("Names for this system")).toBeInTheDocument();
+  });
+
+  it("sends the names typed, separated by commas, as a list", async () => {
+    served.config.panels.access = "open";
+    await renderLoaded(<SystemSettingsView />);
+    const field = screen.getByLabelText("Names for this system") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "av-room1.example.edu, " } });
+    // A comma just typed stays on screen while the next name is typed.
+    expect(field.value).toBe("av-room1.example.edu, ");
+    fireEvent.change(field, { target: { value: "av-room1.example.edu, av-room2.example.edu" } });
+    expect(await saved()).toEqual({
+      network: { host_names: ["av-room1.example.edu", "av-room2.example.edu"] },
+    });
+  });
+
+  it("shows the saved names", async () => {
+    served.config.panels.access = "open";
+    served.config.network.host_names = ["av-room1.example.edu", "av-room2.example.edu"];
+    await renderLoaded(<SystemSettingsView />);
+    expect((screen.getByLabelText("Names for this system") as HTMLInputElement).value)
+      .toBe("av-room1.example.edu, av-room2.example.edu");
+  });
+
   it("reads anything but the word open as approved panels only", async () => {
     served.config.panels.access = "Open";
     await renderLoaded(<SystemSettingsView />);

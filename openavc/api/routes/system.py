@@ -7,6 +7,7 @@ and asking the process to restart. The neighbouring modules own the rest —
 ``updates.py``, ``simulation.py``.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy, ProgrammerRoute, PublicProgrammerRoute
@@ -635,25 +636,7 @@ async def update_system_config(request: Request) -> dict[str, Any]:
                     "or 'open' (anyone on the network)."
                 ),
             )
-    # A trusted proxy that does not parse is dropped at runtime, so every
-    # client behind it is metered as the proxy with nothing said. Refused here
-    # instead, naming the entry.
-    if (
-        "network" in body and isinstance(body["network"], dict)
-        and "trusted_proxies" in body["network"]
-    ):
-        from openavc.utils.request_origin import parse_trusted_proxies
-        proxies = body["network"]["trusted_proxies"]
-        _, bad = parse_trusted_proxies(proxies)
-        if bad or not isinstance(proxies, list):
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Trusted proxies is a list of addresses or ranges, such as "
-                    '["10.0.0.5", "10.0.1.0/24"].'
-                    + (f" Not an address or range: {', '.join(bad)}." if bad else "")
-                ),
-            )
+    _refuse_a_network_list_that_does_not_parse(body)
     # The one-time notice flag is a switch the Programmer turns off (Dismiss);
     # anything but a bool would read as "due" forever or never.
     if (
@@ -859,6 +842,65 @@ def _sent(body: dict[str, Any], section: str, keys: tuple[str, ...]) -> bool:
     return isinstance(fields, dict) and any(k in fields for k in keys)
 
 
+def _changes_who_the_panel_admits(body: dict[str, Any]) -> bool:
+    """Panel access, its one-time notice, or the names the open mode covers."""
+    return _sent(body, "panels", ("access", "upgrade_notice")) or _sent(body, "network", ("host_names",))
+
+
+def _trusted_proxies_refusal(value: Any) -> str | None:
+    from openavc.utils.request_origin import parse_trusted_proxies
+
+    _, bad = parse_trusted_proxies(value)
+    if not bad and isinstance(value, list):
+        return None
+    return (
+        'Trusted proxies is a list of addresses or ranges, such as ["10.0.0.5", "10.0.1.0/24"].'
+        + (f" Not an address or range: {', '.join(bad)}." if bad else "")
+    )
+
+
+def _host_names_refusal(value: Any) -> str | None:
+    from openavc.utils.system_names import parse_host_names
+
+    _, bad = parse_host_names(value)
+    if not bad and isinstance(value, list):
+        return None
+    return (
+        'Names for this system is a list of names, such as ["av-room1.example.edu"], '
+        "with no http:// and no port."
+        + (f" Not a name: {', '.join(bad)}." if bad else "")
+    )
+
+
+# The list settings under network, each with what refuses a value that does
+# not parse. A trusted proxy that does not parse would be dropped at runtime,
+# so every client behind it is metered as the proxy, and a name that does not
+# parse would leave the panels opened at the name meant waiting for approval,
+# both with nothing said; so each is refused at the save, naming the entry.
+_NETWORK_LISTS: dict[str, Callable[[Any], str | None]] = {
+    "trusted_proxies": _trusted_proxies_refusal,
+    "host_names": _host_names_refusal,
+}
+
+
+def _refuse_a_network_list_that_does_not_parse(body: dict[str, Any]) -> None:
+    """422 for a ``network`` list setting with an entry that is not one;
+    names are kept as the rule reads them (lower-cased, no trailing dot)."""
+    network = body.get("network")
+    if not isinstance(network, dict):
+        return
+    for key, refusal in _NETWORK_LISTS.items():
+        if key not in network:
+            continue
+        detail = refusal(network[key])
+        if detail is not None:
+            raise HTTPException(status_code=422, detail=detail)
+    if "host_names" in network:
+        from openavc.utils.system_names import parse_host_names
+
+        network["host_names"] = list(parse_host_names(network["host_names"])[0])
+
+
 def _sync_os_password(new_password: str | None) -> None:
     """A changed admin password re-syncs the OS login on a Pi appliance
     (no-op everywhere else)."""
@@ -880,7 +922,7 @@ async def _apply_live(cfg: Any, body: dict[str, Any]) -> None:
     # reconciling the live subsystems against the just-saved config.
     if "isc" in body or "discovery" in body:
         await _reconcile_runtime_services()
-    if _sent(body, "panels", ("access", "upgrade_notice")):
+    if _changes_who_the_panel_admits(body):
         await _panel_access_changed()
     _apply_logging(cfg, body)
     if _sent(body, "updates", ("check_enabled", "auto_check_interval_hours")):
@@ -900,8 +942,9 @@ async def _reconcile_runtime_services() -> None:
 
 
 async def _panel_access_changed() -> None:
-    """Panel access applies live: switching to approved sends every panel
-    that was in only because the mode was open to the waiting screen. A
+    """Panel access applies live: switching to approved, or taking a name off
+    Names for this system, sends every panel the open mode no longer covers
+    to the waiting screen. A
     dismissed upgrade notice rides the same push, so every open Programmer
     drops it, not only the one that pressed Dismiss."""
     try:

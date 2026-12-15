@@ -150,8 +150,10 @@ async def test_ext_token_panel_scope_when_plugin_declares_panel_paths(claimed_cl
         return {}
 
     mount_plugin_router(main_app, "audio_player", router, ["GET /media"])
+    # A panel opened at the system's address, which the open mode covers.
+    panel = TestClient(main_app, base_url="http://192.0.2.10:8080")
     try:
-        resp = claimed_client.get("/api/plugins/audio_player/ext-token")
+        resp = panel.get("/api/plugins/audio_player/ext-token")
         assert resp.status_code == 200
         body = resp.json()
         assert body["token"]
@@ -160,7 +162,7 @@ async def test_ext_token_panel_scope_when_plugin_declares_panel_paths(claimed_cl
         # Never a full plugin token for an unauthenticated caller.
         assert not verify_plugin_token(body["token"], "audio_player")
         # And the token actually opens the declared route on the live app.
-        media_resp = claimed_client.get(
+        media_resp = panel.get(
             "/api/plugins/audio_player/ext/media",
             headers={"x-openavc-plugin-token": body["token"]},
         )

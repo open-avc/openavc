@@ -10,17 +10,17 @@ import type { PanelDevice } from "../../api/restClient";
  *
  * One waiting panel is named in full (its code, what it is, its address) and
  * can be approved or denied right here; several are counted, and Show all
- * goes to the Dashboard's Panels card, which tells them apart. Nothing is
- * shown while Panel access is Anyone on the network, because nothing waits.
+ * goes to the Dashboard's Panels card, which tells them apart. With Panel
+ * access set to Anyone on the network, the panels that wait are the ones
+ * opened at a name the system does not answer to, and they are shown the same.
  */
 export function PanelRequestBanner() {
-  const access = usePanelDevicesStore((s) => s.access);
   const pending = usePanelDevicesStore((s) => s.pending);
   const approve = usePanelDevicesStore((s) => s.approve);
   const deny = usePanelDevicesStore((s) => s.deny);
   const [naming, setNaming] = useState<PanelDevice | null>(null);
 
-  if (access !== "approved" || pending.length === 0) return null;
+  if (pending.length === 0) return null;
   const one = pending.length === 1 ? pending[0] : null;
 
   const buttonStyle: React.CSSProperties = {

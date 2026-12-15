@@ -411,6 +411,16 @@ def access_mode():
 
 
 @pytest.fixture
+def host_names():
+    """``network.host_names`` (the names added in Settings that this system
+    answers to) set for one test and put back afterwards. Yields a setter
+    taking the list."""
+    from tests.panel_access_helpers import setting_fixture
+
+    yield from setting_fixture("network", "host_names")
+
+
+@pytest.fixture
 def isolated_auth_config():
     """Snapshot and restore the auth credential around a test.
 

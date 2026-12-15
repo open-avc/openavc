@@ -627,25 +627,30 @@ class WSHub:
         if queues:
             await asyncio.gather(*(q.join() for q in queues))
 
+    def _admitted_as(self, ws: Any, admitted_by: str | None, panel_device: str | None) -> bool:
+        """Whether the panel gate let ``ws`` in by ``admitted_by`` and for
+        ``panel_device``, each when given."""
+        kind, device = self._admissions.get(id(ws), ("", None))
+        if admitted_by is not None and kind != admitted_by:
+            return False
+        return panel_device is None or device == panel_device
+
     async def close_clients(
         self, *, admitted_by: str | None = None, panel_device: str | None = None,
-        code: int, reason: str,
+        keep: Callable[[Any], bool] | None = None, code: int, reason: str,
     ) -> int:
         """Close every client that matches, and forget it. Returns how many.
 
         ``admitted_by`` selects the sockets the panel gate let in by that
-        rule (``"open"`` when the mode switches to approved); ``panel_device``
-        selects one device's sockets (a revoke). The connection handler's own
-        unwind finds the client already gone and stays idempotent.
+        rule (``"open"`` when the open mode stops covering them);
+        ``panel_device`` selects one device's sockets (a revoke). ``keep``
+        spares a matching socket it holds true for. The connection handler's
+        own unwind finds the client already gone and stays idempotent.
         """
-        targets = []
-        for ws in list(self._clients):
-            kind, device = self._admissions.get(id(ws), ("", None))
-            if admitted_by is not None and kind != admitted_by:
-                continue
-            if panel_device is not None and device != panel_device:
-                continue
-            targets.append(ws)
+        targets = [
+            ws for ws in list(self._clients)
+            if self._admitted_as(ws, admitted_by, panel_device) and not (keep and keep(ws))
+        ]
         for ws in targets:
             self._drop_client(ws, cancel_writer=True)
             try:

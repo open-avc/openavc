@@ -479,6 +479,63 @@ const panelGroupTitle: React.CSSProperties = {
   background: "var(--bg-hover)",
 };
 
+const panelsCardStyle: React.CSSProperties = {
+  background: "var(--bg-surface)",
+  border: "1px solid var(--border-color)",
+  borderRadius: "var(--border-radius)",
+  padding: "var(--space-lg)",
+};
+
+const panelsSectionTitle: React.CSSProperties = {
+  fontSize: "var(--font-size-sm)",
+  color: "var(--text-secondary)",
+  textTransform: "uppercase",
+  letterSpacing: "0.5px",
+  fontWeight: 600,
+  marginBottom: "var(--space-md)",
+};
+
+const panelApproveButton: React.CSSProperties = {
+  ...panelRowButton, border: "none", background: "var(--accent-bg)", color: "var(--text-on-accent)",
+};
+
+const panelsNoteStyle: React.CSSProperties = {
+  ...panelsCardStyle, fontSize: "var(--font-size-sm)", color: "var(--text-muted)",
+};
+
+/** With Panel access set to Anyone on the network: what the open mode covers,
+ *  and that a panel at any other name waits here. */
+function OpenAccessNote({ spaced }: { spaced: boolean }) {
+  return (
+    <div data-testid="panels-open-note" style={{ ...panelsNoteStyle, marginBottom: spaced ? "var(--space-md)" : 0 }}>
+      Panel access is set to Anyone on the network. A panel opened at this system&apos;s
+      address or its own name connects. A panel opened at any other name waits here for
+      approval. Change Panel access, or add a name, in{" "}
+      <strong
+        onClick={() => useNavigationStore.getState().navigateTo("settings")}
+        style={{ color: "var(--accent)", cursor: "pointer" }}
+      >
+        Settings
+      </strong>.
+    </div>
+  );
+}
+
+/** One titled group of the card's rows, or nothing when it has none. */
+function PanelGroup({ title, devices, row }: {
+  title: string;
+  devices: PanelDevice[];
+  row: (device: PanelDevice) => React.ReactNode;
+}) {
+  if (devices.length === 0) return null;
+  return (
+    <>
+      <div style={panelGroupTitle}>{title}</div>
+      {devices.map(row)}
+    </>
+  );
+}
+
 function PanelRow({ device, headline, detail, children }: {
   device: PanelDevice;
   headline: React.ReactNode;
@@ -501,7 +558,9 @@ function PanelRow({ device, headline, detail, children }: {
 /** The panels this system knows: waiting for approval at the top, then the
  *  approved ones, then any that were denied (a denied panel can still be
  *  approved; the record expires a day after the denial). With Panel access
- *  set to Anyone on the network nothing waits, and the card says so. */
+ *  set to Anyone on the network the card says so, and lists only the panels
+ *  opened at a name the system does not answer to, which still wait for
+ *  approval. */
 function PanelsCard() {
   const access = usePanelDevicesStore((s) => s.access);
   const pending = usePanelDevicesStore((s) => s.pending);
@@ -525,103 +584,61 @@ function PanelsCard() {
   }, [load]);
 
   const now = Date.now();
-  const cardStyle: React.CSSProperties = {
-    background: "var(--bg-surface)",
-    border: "1px solid var(--border-color)",
-    borderRadius: "var(--border-radius)",
-    padding: "var(--space-lg)",
-  };
-  const sectionTitle: React.CSSProperties = {
-    fontSize: "var(--font-size-sm)",
-    color: "var(--text-secondary)",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-    fontWeight: 600,
-    marginBottom: "var(--space-md)",
-  };
-  const approveButton: React.CSSProperties = {
-    ...panelRowButton, border: "none", background: "var(--accent-bg)", color: "var(--text-on-accent)",
-  };
-
   const empty = pending.length === 0 && approved.length === 0 && denied.length === 0;
 
   return (
     <div style={{ marginBottom: "var(--space-xl)" }} data-testid="panels-card">
-      <h3 style={sectionTitle}>
+      <h3 style={panelsSectionTitle}>
         <span style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
           <Tablet size={14} />
           Panels
         </span>
       </h3>
-      {access === "open" ? (
-        <div style={{ ...cardStyle, fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
-          Panel access is set to Anyone on the network. Change it in{" "}
-          <strong
-            onClick={() => useNavigationStore.getState().navigateTo("settings")}
-            style={{ color: "var(--accent)", cursor: "pointer" }}
-          >
-            Settings
-          </strong>.
-        </div>
-      ) : empty ? (
-        <div style={{ ...cardStyle, fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
+      {access === "open" && <OpenAccessNote spaced={!empty} />}
+      {empty ? (access !== "open" && (
+        <div style={panelsNoteStyle}>
           {loaded ? "No panels have connected yet." : "Loading..."}
         </div>
-      ) : (
-        <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
-          {pending.length > 0 && (
-            <>
-              <div style={panelGroupTitle}>Waiting for approval</div>
-              {pending.map((d) => (
-                <PanelRow
-                  key={d.id}
-                  device={d}
-                  headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
-                  detail={[defaultPanelName(d), panelAppText(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
-                >
-                  <button type="button" style={approveButton} onClick={() => setNaming(d)}>Approve</button>
-                  <button type="button" style={panelRowButton} onClick={() => { void deny(d.id); }}>Deny</button>
-                </PanelRow>
-              ))}
-            </>
-          )}
-          {approved.length > 0 && (
-            <>
-              <div style={panelGroupTitle}>Approved</div>
-              {approved.map((d) => (
-                <PanelRow
-                  key={d.id}
-                  device={d}
-                  headline={d.name || defaultPanelName(d)}
-                  detail={[defaultPanelName(d), panelAppText(d), lastSeenText(d.last_seen, now)].filter(Boolean).join(" · ")}
-                >
-                  <button type="button" style={panelRowButton} onClick={() => setRenaming(d)}>Rename</button>
-                  <button
-                    type="button"
-                    style={{ ...panelRowButton, color: "var(--color-error)" }}
-                    onClick={() => setRevoking(d)}
-                  >
-                    Revoke
-                  </button>
-                </PanelRow>
-              ))}
-            </>
-          )}
-          {denied.length > 0 && (
-            <>
-              <div style={panelGroupTitle}>Denied</div>
-              {denied.map((d) => (
-                <PanelRow
-                  key={d.id}
-                  device={d}
-                  headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
-                  detail={[defaultPanelName(d), panelAppText(d), deniedText(d.denied_at, now)].filter(Boolean).join(" · ")}
-                >
-                  <button type="button" style={approveButton} onClick={() => setNaming(d)}>Approve</button>
-                </PanelRow>
-              ))}
-            </>
-          )}
+      )) : (
+        <div style={{ ...panelsCardStyle, padding: 0, overflow: "hidden" }}>
+          <PanelGroup title="Waiting for approval" devices={pending} row={(d) => (
+            <PanelRow
+              key={d.id}
+              device={d}
+              headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
+              detail={[defaultPanelName(d), panelAppText(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
+            >
+              <button type="button" style={panelApproveButton} onClick={() => setNaming(d)}>Approve</button>
+              <button type="button" style={panelRowButton} onClick={() => { void deny(d.id); }}>Deny</button>
+            </PanelRow>
+          )} />
+          <PanelGroup title="Approved" devices={approved} row={(d) => (
+            <PanelRow
+              key={d.id}
+              device={d}
+              headline={d.name || defaultPanelName(d)}
+              detail={[defaultPanelName(d), panelAppText(d), lastSeenText(d.last_seen, now)].filter(Boolean).join(" · ")}
+            >
+              <button type="button" style={panelRowButton} onClick={() => setRenaming(d)}>Rename</button>
+              <button
+                type="button"
+                style={{ ...panelRowButton, color: "var(--color-error)" }}
+                onClick={() => setRevoking(d)}
+              >
+                Revoke
+              </button>
+            </PanelRow>
+          )} />
+          <PanelGroup title="Denied" devices={denied} row={(d) => (
+            <PanelRow
+              key={d.id}
+              device={d}
+              headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
+              detail={[defaultPanelName(d), panelAppText(d), deniedText(d.denied_at, now)].filter(Boolean).join(" · ")}
+            >
+              <button type="button" style={panelApproveButton} onClick={() => setNaming(d)}>Approve</button>
+            </PanelRow>
+          )} />
         </div>
       )}
       {naming && (

@@ -93,6 +93,7 @@ A value in the service's environment takes precedence over `system.json` and ove
 | `OPENAVC_PORT80_REDIRECT` | `network.port80_redirect` |
 | `OPENAVC_TRUST_FORWARDED_FOR` | `network.trust_forwarded_for` |
 | `OPENAVC_TRUSTED_PROXIES` | `network.trusted_proxies` (comma-separated) |
+| `OPENAVC_HOST_NAMES` | `network.host_names` (comma-separated) |
 | `OPENAVC_BIND` | `network.accept_connections_from`: `0.0.0.0` for any network, `127.0.0.1` for this computer only, or one of this computer's addresses for that adapter only |
 | `OPENAVC_CONTROL_INTERFACE` | `network.reach_devices_through`: one of this computer's addresses |
 | `OPENAVC_MDNS_ADVERTISE` | `discovery.advertise` |
@@ -202,7 +203,7 @@ The Video Panel and Present plugins open UDP and TCP ports of their own while th
 If nginx, Caddy, HAProxy or another proxy is in front of OpenAVC:
 
 1. Have the proxy set `X-Forwarded-For` to the client's address. In nginx that is `proxy_set_header X-Forwarded-For $remote_addr;`. Caddy sets it by default.
-2. Have the proxy pass on the address the browser opened, in the `Host` header or in `X-Forwarded-Host` (read once step 3 is done). In nginx that is `proxy_set_header Host $http_host;` (`$host` leaves out the port, which a proxy on a port other than 80 or 443 needs). Caddy and HAProxy pass `Host` on by default, and Apache sends `X-Forwarded-Host`. Without it, a panel opened through the proxy shows **Address not accepted**.
+2. Have the proxy pass on the address the browser opened, in the `Host` header or in `X-Forwarded-Host` (read once step 3 is done). In nginx that is `proxy_set_header Host $http_host;` (`$host` leaves out the port, which a proxy on a port other than 80 or 443 needs). Caddy and HAProxy pass `Host` on by default, and Apache sends `X-Forwarded-Host`. Without it, a panel opened through the proxy shows **Address not accepted**. With Panel access set to Anyone on the network, also add the name browsers open through the proxy under Settings > Access > **Names for this system**, or each browser is approved once.
 3. Set `network.trust_forwarded_for` to `true`. Unless the proxy reaches OpenAVC over loopback, also list it in `network.trusted_proxies`, as an address or a range: `["10.20.30.5"]`, or `OPENAVC_TRUSTED_PROXIES=10.20.30.5`. That means a proxy on another machine, and any proxy in front of Docker with published ports, which arrives from the Docker network: list that network's range, which `docker network inspect <network> --format '{{(index .IPAM.Config 0).Subnet}}'` prints. OpenAVC reads `X-Forwarded-For` only from loopback and these proxies. uvicorn's `FORWARDED_ALLOW_IPS` variable has no effect.
 4. Make the proxy the only way to reach OpenAVC.
    - **Proxy on the same machine:** set Settings > Network > **Accept connections from** to **This computer only**. In Docker, set `OPENAVC_BIND=127.0.0.1` under `environment:` with host networking, or publish on loopback, `"127.0.0.1:8081:8080"`, with published ports.

@@ -68,24 +68,30 @@ def claimed_engine_fixture(tmp_path, monkeypatch):
     ws.set_engine(None)
 
 
-def access_mode_fixture():
-    """Set ``panels.access`` for one test and restore every layer after it,
-    the file included, so a PATCH in one test cannot leak into the next."""
+def setting_fixture(section: str, key: str):
+    """Set ``section.key`` for one test and restore every layer of the
+    section after it, the file included, so a PATCH in one test cannot leak
+    into the next. Yields the setter."""
     cfg = get_system_config()
-    saved_data = dict(cfg._data.get("panels", {}))
-    saved_file_data = dict(cfg._file_data.get("panels", {}))
+    saved_data = dict(cfg._data.get(section, {}))
+    saved_file_data = dict(cfg._file_data.get(section, {}))
     saved_bytes = cfg.file_path.read_bytes() if cfg.file_path.exists() else None
 
-    def _set(mode: str) -> None:
-        cfg.set("panels", "access", mode)
+    def _set(value) -> None:
+        cfg.set(section, key, value)
 
     yield _set
-    cfg._data["panels"] = saved_data
-    cfg._file_data["panels"] = saved_file_data
+    cfg._data[section] = saved_data
+    cfg._file_data[section] = saved_file_data
     if saved_bytes is None:
         cfg.file_path.unlink(missing_ok=True)
     else:
         cfg.file_path.write_bytes(saved_bytes)
+
+
+def access_mode_fixture():
+    """``panels.access`` for one test: "approved" or "open"."""
+    yield from setting_fixture("panels", "access")
 
 
 def peer_app(host: str, addressed: str | None = None):
@@ -108,6 +114,20 @@ def peer_app(host: str, addressed: str | None = None):
 
 def lan_client(**kwargs) -> TestClient:
     return TestClient(app, **kwargs)
+
+
+# Where a tablet on the network finds this system: an address, as the panel
+# app, the QR code and the Dashboard give it.
+SYSTEM_ADDRESS = "192.0.2.10:8080"
+
+
+def tablet_client(addressed: str = SYSTEM_ADDRESS, **kwargs) -> TestClient:
+    """A tablet on the network that opened the panel at ``addressed``. The
+    plain ``lan_client`` addresses the test client's own name, ``testserver``,
+    which is not one this system answers to, so with Panel access set to
+    Anyone on the network it waits for approval like any panel at a name
+    that is not the system's."""
+    return TestClient(peer_app("192.0.2.30", addressed=addressed), **kwargs)
 
 
 def loopback_client(**kwargs) -> TestClient:

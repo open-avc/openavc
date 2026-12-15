@@ -247,6 +247,46 @@ def test_an_instance_open_to_anyone_shows_no_waiting_screen(server_factory, page
     assert _api(handle.base_url, "GET", "/api/panel/devices")["pending"] == []
 
 
+def test_open_to_anyone_a_name_the_system_does_not_answer_to_is_approved_once(
+    server_factory, browser_type, page: Page,
+) -> None:
+    """A tablet that opens the panel at a name of the site's own DNS, not yet
+    added under Names for this system, waits with a code as it would on
+    Approved panels only; the Programmer's notice and Panels card show it,
+    and it goes on once approved. The browser resolves the name to the
+    system's address itself, as a site's DNS would."""
+    from urllib.parse import urlsplit
+
+    handle = _lan_server(server_factory, OPENAVC_PANEL_ACCESS="open")
+    address = urlsplit(handle.base_url)
+    name = "av-room1.example.test"
+    browser = browser_type.launch(args=[f"--host-resolver-rules=MAP {name} {address.hostname}"])
+    try:
+        tablet = browser.new_page()
+        tablet.goto(f"http://{name}:{address.port}/panel/", wait_until="domcontentloaded")
+        overlay = tablet.locator("#panel-access-overlay")
+        expect(overlay).to_be_visible(timeout=READY_TIMEOUT)
+        code = _code_on_screen(tablet)
+        expect(tablet.locator('[data-element-id="btn_laptop"]')).to_have_count(0)
+
+        _sign_in(page, handle.base_url)
+        expect(page.get_by_test_id("panel-request-banner")).to_contain_text(
+            f"A panel is asking to connect: code {code},", timeout=READY_TIMEOUT,
+        )
+        card = page.get_by_test_id("panels-card")
+        expect(card).to_contain_text("Panel access is set to Anyone on the network")
+        expect(card.locator(f'[data-panel-status="pending"]:has-text("{code}")')).to_be_visible()
+
+        listed = _api(handle.base_url, "GET", "/api/panel/devices")
+        assert [d["code"] for d in listed["pending"]] == [code]
+        _api(handle.base_url, "POST", f"/api/panel/devices/{listed['pending'][0]['id']}/approve",
+             {"name": "Room 1 tablet"})
+        expect(overlay).to_have_count(0, timeout=EXPECT_TIMEOUT)
+        expect(tablet.locator('[data-element-id="btn_laptop"]')).to_be_visible(timeout=READY_TIMEOUT)
+    finally:
+        browser.close()
+
+
 # ---------------------------------------------------------------------------
 # The Programmer's Preview
 # ---------------------------------------------------------------------------

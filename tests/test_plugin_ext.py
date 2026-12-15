@@ -827,7 +827,9 @@ PANEL_PATTERNS = ["GET /streams", "/whep/*"]
 def _client_with_panel_paths(plugin_id="vp", panel_paths=PANEL_PATTERNS):
     app = FastAPI()
     mount_plugin_router(app, plugin_id, _media_router(), panel_paths)
-    return TestClient(app), app
+    # A panel opened at the system's address: with Panel access open, a name
+    # the system does not answer to holds no open admission.
+    return TestClient(app, base_url="http://192.0.2.10:8080"), app
 
 
 @pytest.mark.usefixtures("open_panels")
