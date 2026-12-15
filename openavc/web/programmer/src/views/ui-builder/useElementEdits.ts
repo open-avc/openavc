@@ -6,9 +6,12 @@
  * Each edit is bound to what it reads from the page as last drawn and keeps
  * its identity until one of those changes, as the page's own handlers did
  * (the masters are held while the project is the same, where the page's list
- * for a project with none was new on every draw). What reads an edit's
- * identity is a hook's list: the palette's drop and add (`usePaletteDrop`) and
- * the outline's drag (`onReparent`); none reruns an effect on a new one.
+ * for a project with none was new on every draw). The one exception is the
+ * pages an edit of the pages changes, which it reads when it runs
+ * (`editPagesOf`), so a second edit in one event keeps the first. What reads
+ * an edit's identity is a hook's list: the palette's drop and add
+ * (`usePaletteDrop`) and the outline's drag (`onReparent`); none reruns an
+ * effect on a new one.
  */
 import { useCallback, useMemo } from "react";
 import type { MasterElement, ProjectConfig, UIElement, UIPage } from "../../api/types";
@@ -54,7 +57,7 @@ export function useElementEdits({ project, page, layoutId, run, clipboard, selec
   const masterIds = useMemo(() => masters.map((m) => m.id), [masters]);
   const { elementId, masterId } = selected;
 
-  const editPages = useCallback<edit.EditPages>((...a) => edit.editPagesOf({ project, run }, ...a), [project, run]);
+  const editPages = useCallback<edit.EditPages>((...a) => edit.editPagesOf(run, ...a), [run]);
 
   const remove = useCallback(
     (ids: string[]) => edit.removeControls({ page, editPages, project }, ids),

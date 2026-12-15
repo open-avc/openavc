@@ -19,6 +19,7 @@
  */
 import type { MasterElement, Placement, ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { isRegularPage } from "../../components/shared/pageType";
+import { useProjectStore } from "../../store/projectStore";
 import { showError, showInfo, showSuccess } from "../../store/toastStore";
 import { useUIBuilderStore, type UndoScope } from "../../store/uiBuilderStore";
 import {
@@ -95,10 +96,12 @@ function counted(verb: string, n: number): string {
   return n === 1 ? `${verb} element` : `${verb} ${n} elements`;
 }
 
-export function editPagesOf(
-  { project, run }: Pick<OnProject, "project" | "run">,
-  ...[mutate, description, coalesce = false]: Parameters<EditPages>
-): void {
+/** An edit of the pages, made on the project as it is when the edit runs, not
+ *  as the page last drew it: one change can make two edits before the page
+ *  draws again (a slider's Orientation turns the slider, then its box), and
+ *  the second is made on the first. */
+export function editPagesOf(run: EditRun, ...[mutate, description, coalesce = false]: Parameters<EditPages>): void {
+  const project = useProjectStore.getState().project;
   if (!project) return;
   const edit = projectEdit(project, { pages: mutate(project.ui.pages) }, description);
   if (coalesce) run.join(edit);

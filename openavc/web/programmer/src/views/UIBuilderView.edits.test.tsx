@@ -28,9 +28,11 @@ import { useProjectStore } from "../store/projectStore";
 import { THEME_VALUES } from "../api/themeValues.gen";
 import {
   builder,
+  el,
   installFetch,
   makeProject,
   master,
+  page,
   pageOf,
   press,
   project,
@@ -96,6 +98,29 @@ describe("a run of quick edits is one undo entry", () => {
     call(() => builder().undo());
     expect(pageOf("main").name).toBe("Main");
     expect(elOf("main", "btn_1").label).toBe("btn_1");
+  });
+
+  it("keeps both of two edits made in one event, before the page draws again: a slider turned and its box swapped", async () => {
+    // A slider's Orientation sends the new orientation and then the box turned
+    // to match, from one change of the select, through the props as drawn.
+    seed(
+      makeProject({ pages: [page("main", [el("sld_1", "slider", { orientation: "horizontal" })], { sld_1: { x: 10, y: 10, w: 40, h: 8 } })] }),
+      { selectedPageId: "main", selectedElementId: "sld_1", selectedElementIds: ["sld_1"] },
+    );
+    await drawn();
+    const asDrawn = props();
+    const [primary, portrait] = pageOf("main").layouts!;
+    const turned = { ...primary, placements: { sld_1: { x: 10, y: 10, w: 8, h: 40 } } };
+    call(() => {
+      asDrawn.onChange("sld_1", { orientation: "vertical" });
+      asDrawn.onPageChange({ layouts: [turned, portrait] });
+    });
+    expect(elOf("main", "sld_1").orientation).toBe("vertical");
+    expect(pageOf("main").layouts![0].placements.sld_1).toEqual({ x: 10, y: 10, w: 8, h: 40 });
+    expect(undoLog()).toEqual([["Edit element", "pages"]]);
+    call(() => builder().undo());
+    expect(elOf("main", "sld_1").orientation).toBe("horizontal");
+    expect(pageOf("main").layouts![0].placements.sld_1).toEqual({ x: 10, y: 10, w: 40, h: 8 });
   });
 
   it("ends a run on an edit of another part of the project, each entry undoing its own part", async () => {
