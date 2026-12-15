@@ -9,6 +9,7 @@ this module is only the HTTP door onto it.
 
 from typing import Any
 
+from openavc.api import security_log
 from openavc.api.host_policy import PublicProgrammerRoute
 from fastapi import APIRouter, HTTPException, Request
 
@@ -74,6 +75,7 @@ async def auth_setup(request: Request) -> dict[str, Any]:
                 ),
             )
         raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
+    security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
 
 
@@ -106,7 +108,9 @@ async def create_auth_session(request: Request) -> dict[str, Any]:
         user, password = decoded
         if _check_credentials(user, password):
             token, expires_in = store.issue(credential_fingerprint())
+            security_log.signed_in(request, security_log.PROGRAMMER, security_log.PASSWORD)
             return {"token": token, "expires_in": expires_in}
+        security_log.sign_in_failed(request, security_log.PROGRAMMER, [security_log.PASSWORD])
     raise HTTPException(status_code=401, detail="Wrong username or password.")
 
 

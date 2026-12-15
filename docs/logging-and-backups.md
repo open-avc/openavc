@@ -20,6 +20,15 @@ An OpenAVC system writes two logs: its log file, and its console output, which t
 
 **The log file** records every message at the Info level and above: devices connecting and disconnecting, connection errors and other errors, panel approvals, denials and removals (with who approved), sign-ins throttled after repeated failures (with the address they came from), project saves, updates, and driver and plugin installs. It starts a new file at 50 MB and keeps the five before it, then deletes the oldest. Change the size and the count under **Settings > Logging**, where **File logging** also turns the file off.
 
+**Sign-ins and changes in the log file.** On a version later than v0.42.0, the log file also records the following, each line with the address it came from, or OpenAVC Cloud remote access:
+
+- Each sign-in to the Programmer.
+- A sign-in with the Programmer password or the API key to the REST API or a WebSocket, when an address starts using it, and again once it has gone unused from that address for 15 minutes.
+- A failed sign-in to any of the three: a password or API key that was wrong. More from the same address within a minute are counted and written as one line when the minute ends. A request with no password or key, and a Programmer session that has ended, are not failed sign-ins.
+- The Programmer password set at first-run setup, a change of the Programmer password, the API key or **Panel access**, the name of every other setting a Settings save changed, and a server certificate uploaded.
+
+No line holds a username, password or key that someone typed, or a setting's new value.
+
 **The console output** holds the same messages at the level set in **Settings > Logging > Log level** (Info by default), and the web server's request log: for each request, the address it came from, the page or API address asked for, and the result code. A failed sign-in to the Programmer or the REST API appears there as a `401` result. A value in a web address that unlocks something, a plugin page's token or a panel approval's one-time code, is replaced with `REDACTED`. How long the console output is kept depends on the install:
 
 - **Windows:** when the service starts, a file over 50 MB is renamed with its date and a new one begins. The renamed copies are kept until they are deleted, and while the service runs the file grows.
@@ -30,7 +39,7 @@ An OpenAVC system writes two logs: its log file, and its console output, which t
 
 **Logins in logs.** Each login the system holds, four characters or longer, is replaced with `***` wherever it appears in a line OpenAVC writes: device and plugin logins, the inter-system key and the cloud key. A device's username is hidden in that device's own traffic only. The Programmer password and the API key are saved as hashes; one set in the service's environment is replaced with `***` too. No login travels in a web address apart from the two values replaced with `REDACTED` above, so the request log holds none.
 
-**Not in the log file:** a successful sign-in, a change of the Programmer password or the API key, and what a change saved in Settings or the project was (a project save is logged, not its content). The request behind each is in the request log. The Programmer has one account, so the logs do not record which person made a change.
+**Not in the log file:** a setting's new value, and what a project save changed (a project save is logged, not its content). On v0.42.0 and earlier, sign-ins and the changes above are not in it either; the request behind each is in the request log. The Programmer has one account, so the logs record the address a change came from, not the person who made it.
 
 OpenAVC has no syslog output of its own. To collect its logs centrally, point your log agent at the log file, or on Linux forward the systemd journal.
 

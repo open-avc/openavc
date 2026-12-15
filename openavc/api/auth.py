@@ -44,6 +44,7 @@ import binascii
 import hashlib
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -51,6 +52,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
+from openavc.api import security_log
 from openavc.middleware.rate_limit import UNMETERED, GuessMeter
 from openavc.system_config import get_system_config
 from openavc.utils.logger import get_logger
@@ -600,14 +602,28 @@ def programmer_authority(
     if not pw and not api_key:
         return _anonymous_authority if anonymous_access_allowed() else None
     provided_key = request.headers.get("x-api-key", "")
-    if provided_key and api_key and _check_api_key(provided_key):
+    key_presented = bool(provided_key and api_key)
+    if key_presented and _check_api_key(provided_key):
+        security_log.signed_in(request, security_log.REST_API, security_log.API_KEY)
         return _key_authority()
     bearer = _extract_bearer(request.headers.get("authorization", ""))
     if bearer and _check_session_token(bearer, refresh=refresh_session):
         return lambda: _check_session_token(bearer, refresh=False)
-    if credentials and pw and _check_credentials(credentials.username, credentials.password):
+    password_presented = bool(credentials and pw)
+    if password_presented and _check_credentials(credentials.username, credentials.password):
+        security_log.signed_in(request, security_log.REST_API, security_log.PASSWORD)
         return _password_authority()
+    security_log.sign_in_failed(
+        request, security_log.REST_API,
+        _wrong_credentials(key=key_presented, password=password_presented),
+    )
     return None
+
+
+def _wrong_credentials(*, key: bool, password: bool) -> list[str]:
+    """The kinds of credential a refused caller presented, each checked."""
+    wrong = [security_log.API_KEY] if key else []
+    return wrong + ([security_log.PASSWORD] if password else [])
 
 
 def _bind_authority(connection: HTTPConnection, authority: Callable[[], bool]) -> None:
@@ -842,16 +858,27 @@ def check_ws_auth(query_params: dict, headers: dict, cloud_secret: str = "") -> 
     return websocket_authority(headers, cloud_secret) is not None
 
 
+@dataclass
+class _Guesses:
+    """The passwords and keys a socket presents: the brute-force budget they
+    spend from (``meter``), the kind that signed it in, and each kind checked
+    and found wrong before that, for the log file's sign-in record."""
+
+    meter: GuessMeter = UNMETERED
+    accepted: str = ""
+    wrong: list[str] = field(default_factory=list)
+
+
 def websocket_authority(
     headers: dict, cloud_secret: str = "", *,
-    refresh_session: bool = True, meter: GuessMeter = UNMETERED,
+    refresh_session: bool = True, guesses: _Guesses | None = None,
 ) -> Callable[[], bool] | None:
     """Retain the canonical WebSocket grant without renewing it during polling.
 
-    ``meter`` is the caller's brute-force budget: every password or key
-    presented is checked only while the budget lasts, and a wrong one spends
-    from it, so a handshake carries no more guesses than the strict rate allows
-    however many credentials it offers.
+    ``guesses.meter`` is the caller's brute-force budget: every password or
+    key presented is checked only while the budget lasts, and a wrong one
+    spends from it, so a handshake carries no more guesses than the strict
+    rate allows however many credentials it offers.
     """
     if _is_cloud_session(cloud_secret):
         return lambda: _is_cloud_session(cloud_secret)
@@ -871,13 +898,16 @@ def websocket_authority(
         if _check_session_token(token, refresh=refresh_session):
             return lambda token=token: _check_session_token(token, refresh=False)
 
-    for guess in _presented_guesses(headers, offered, pw, api_key):
-        if meter.spent():
+    guesses = guesses if guesses is not None else _Guesses()
+    for label, guess in _presented_guesses(headers, offered, pw, api_key):
+        if guesses.meter.spent():
             return None
-        authority = guess()
+        authority, kind = guess()
         if authority is not None:
+            guesses.accepted = kind
             return authority
-        meter.missed()
+        guesses.wrong.append(label)
+        guesses.meter.missed()
     return None
 
 
@@ -913,31 +943,42 @@ def _decode_offered(raw: str) -> str:
         return ""
 
 
+_Grant = tuple[Callable[[], bool] | None, str]
+
+
 def _presented_guesses(headers: dict, offered: list[str], pw: str, api_key: str):
-    """Each password or API key a handshake presents, as a check returning the
-    grant it earns or None. Only what this system could accept is yielded, so
-    a credential of a kind it does not have costs nothing and counts as no
-    guess."""
+    """Each password or API key a handshake presents, as (what it is, a check
+    returning the grant it earns or None, and the kind that earned it). Only
+    what this system could accept is yielded, so a credential of a kind it
+    does not have costs nothing and counts as no guess."""
     provided_key = headers.get("x-api-key", "")
     if provided_key and api_key:
-        yield lambda: _key_authority() if _check_api_key(provided_key) else None
+        yield security_log.API_KEY, lambda: _key_grant(provided_key)
     decoded = _decode_basic_header(headers.get("authorization", ""))
     if decoded is not None and pw:
-        user, password = decoded
-        yield lambda: _password_authority() if _check_credentials(user, password) else None
+        yield security_log.PASSWORD, lambda: _password_grant(*decoded)
     for value in offered:
-        yield lambda value=value: _offered_authority(value, pw, api_key)
+        yield security_log.PASSWORD_OR_KEY, lambda value=value: _offered_authority(value, pw, api_key)
 
 
-def _offered_authority(value: str, pw: str, api_key: str) -> Callable[[], bool] | None:
+def _key_grant(provided_key: str) -> _Grant:
+    return (_key_authority() if _check_api_key(provided_key) else None), security_log.API_KEY
+
+
+def _password_grant(user: str, password: str) -> _Grant:
+    granted = _check_credentials(user, password)
+    return (_password_authority() if granted else None), security_log.PASSWORD
+
+
+def _offered_authority(value: str, pw: str, api_key: str) -> _Grant:
     """A value offered as ``auth.<value>``, which may be the API key or the
     password. The key first: its check is a cheap digest, so an integration
     that signs in with its key never pays the password's derivation."""
     if api_key and _check_api_key(value):
-        return _key_authority()
+        return _key_authority(), security_log.API_KEY
     if pw and _check_password(value):
-        return _password_authority()
-    return None
+        return _password_authority(), security_log.PASSWORD
+    return None, security_log.PASSWORD_OR_KEY
 
 
 def authenticate_websocket(connection: HTTPConnection, *, allow_cloud_session: bool = False) -> bool:
@@ -949,13 +990,17 @@ def authenticate_websocket(connection: HTTPConnection, *, allow_cloud_session: b
     it gets no credential checked and reads as unauthenticated: a Programmer
     socket is refused, a panel still meets the panel gate.
     """
+    guesses = _Guesses(meter=GuessMeter(connection))
     authority = websocket_authority(
         dict(connection.headers),
         cloud_session_secret(connection) if allow_cloud_session else "",
-        meter=GuessMeter(connection),
+        guesses=guesses,
     )
     if authority is None:
+        security_log.sign_in_failed(connection, security_log.WEBSOCKET, guesses.wrong)
         return False
+    if guesses.accepted:
+        security_log.signed_in(connection, security_log.WEBSOCKET, guesses.accepted)
     _bind_authority(connection, authority)
     return True
 

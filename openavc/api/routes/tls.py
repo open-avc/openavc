@@ -19,8 +19,9 @@ then points at.
 
 from typing import Any
 
+from openavc.api import security_log
 from openavc.api.host_policy import ProgrammerRoute, PublicProgrammerRoute
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from openavc.api.errors import api_error as _api_error
 
@@ -167,7 +168,7 @@ async def get_tls_status() -> dict[str, Any]:
 
 
 @router.post("/system/tls/cloud-cert/enable")
-async def enable_cloud_cert() -> dict[str, Any]:
+async def enable_cloud_cert(request: Request) -> dict[str, Any]:
     """Enroll for a cloud-issued trusted certificate (or retry after a failure).
 
     Requires HTTPS on and an active cloud pairing. Issuance runs
@@ -196,7 +197,9 @@ async def enable_cloud_cert() -> dict[str, Any]:
                    "certificate is issued through the cloud connection.",
         )
 
+    before = sys_cfg.to_dict()
     started, reason = await manager.enable()
+    security_log.settings_saved(request, before, sys_cfg.to_dict())
     result: dict[str, Any] = {"status": "enabled", "enabled": True, "started": started}
     if not started:
         result["reason"] = reason
@@ -212,7 +215,7 @@ async def enable_cloud_cert() -> dict[str, Any]:
 
 
 @router.post("/system/tls/cloud-cert/disable")
-async def disable_cloud_cert() -> dict[str, Any]:
+async def disable_cloud_cert(request: Request) -> dict[str, Any]:
     """Turn the trusted certificate off: stop serving it, delete the files,
     and notify the cloud best-effort. Never blocked by cloud reachability
     (works even after unpairing)."""
@@ -222,16 +225,18 @@ async def disable_cloud_cert() -> dict[str, Any]:
     engine = get_engine_optional()
     agent = getattr(engine, "cloud_agent", None) if engine else None
     manager = agent.cert_manager if agent else None
+    sys_cfg = get_system_config()
+    before = sys_cfg.to_dict()
     if manager is not None:
         await manager.disable()
     else:
         # Not paired (anymore) — still clean up locally.
         from openavc import tls as tls_module
 
-        sys_cfg = get_system_config()
         sys_cfg.set("tls", "cloud_cert", False)
         sys_cfg.save()
         tls_module.remove_cloud_cert(sys_cfg.data_dir)
+    security_log.settings_saved(request, before, sys_cfg.to_dict())
     return {"enabled": False}
 
 
@@ -240,6 +245,7 @@ _UPLOAD_MAX_BYTES = 100_000  # 100 KB — real cert+key combos are 5-20 KB even 
 
 @router.post("/system/tls/upload-cert")
 async def upload_tls_cert(
+    request: Request,
     cert: UploadFile = File(...),
     key: UploadFile = File(...),
 ) -> dict[str, Any]:
@@ -353,6 +359,7 @@ async def upload_tls_cert(
     sys_cfg = get_system_config()
     sys_cfg.replaced_in_place("tls", "cert_file", str(cert_path))
     sys_cfg.replaced_in_place("tls", "key_file", str(key_path))
+    security_log.certificate_uploaded(request)
 
     if os.name == "posix":
         try:

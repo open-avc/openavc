@@ -764,3 +764,34 @@ def test_disable_cloud_cert_without_pairing_cleans_up_locally(
     cert_path, key_path = tls_module.cloud_cert_paths(tls_dir.parent)
     assert not cert_path.exists() and not key_path.exists()
     assert tls_module.cloud_cert_holder().get() is None
+
+
+# ---------------------------------------------------------------------------
+# The log file's record of a certificate change
+# ---------------------------------------------------------------------------
+
+
+def _security_lines(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == "openavc.api.security_log"]
+
+
+def test_an_upload_is_written_to_the_log(client, tls_dir, caplog):
+    caplog.set_level("INFO", logger="openavc.api.security_log")
+    cert_pem, key_pem = _make_cert_key_pair()
+    assert _upload(client, cert_pem, key_pem).status_code == 200
+    assert _security_lines(caplog) == ["Server certificate uploaded from testclient"]
+
+
+def test_turning_the_trusted_certificate_off_is_written_to_the_log(
+    client, monkeypatch, tls_dir, no_engine, tmp_path, caplog
+):
+    caplog.set_level("INFO", logger="openavc.api.security_log")
+    cfg = get_system_config()
+    monkeypatch.setattr(cfg, "_file_path", tmp_path / "system.json")
+    _set_cfg(monkeypatch, "tls", enabled=True, cloud_cert=True)
+    _install_cloud_cert(tls_dir.parent)
+
+    assert client.post("/api/system/tls/cloud-cert/disable").status_code == 200
+    assert _security_lines(caplog) == [
+        "Settings saved from testclient, changing tls.cloud_cert"
+    ]

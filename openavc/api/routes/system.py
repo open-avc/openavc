@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBasicCredentials
 
 from openavc import restart, start_retry
+from openavc.api import security_log
 from openavc.api._engine import _get_engine
 from openavc.api.system_plugins import refuse_list_change
 from openavc.core.device_records import DISABLED, ORPHANED
@@ -798,6 +799,7 @@ async def update_system_config(request: Request) -> dict[str, Any]:
 
     from openavc.api.host_policy import synchronous_response_commit
 
+    before = cfg.to_dict()
     with synchronous_response_commit(request):
         updated_sections = []
         for section_name, section_data in body.items():
@@ -834,6 +836,7 @@ async def update_system_config(request: Request) -> dict[str, Any]:
 
         cfg.save(raise_errors=True)
 
+    security_log.settings_saved(request, before, cfg.to_dict())
     _sync_os_password(new_password)
     await _apply_live(cfg, body)
 
