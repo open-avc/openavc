@@ -57,7 +57,10 @@ log = get_logger(__name__)
 # mode), so without a ceiling a misbehaving or malicious client could exhaust
 # server resources by opening connections in a loop. Generous for real
 # deployments (one instance serves one space's panels plus the Programmer
-# IDE). A refused panel holds no slot: it is closed before the count.
+# IDE). Checked before anything else a handshake costs, the credential check
+# first among them: a password check is a slow derivation, so a full house
+# turns a sign-in away unchecked. A refused socket gives its slot back as it
+# closes.
 MAX_WS_CONNECTIONS = 100
 _ws_connection_count = 0
 
@@ -138,6 +141,27 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         await ws.close(code=4003, reason="Unknown client type")
         return
 
+    # Connection cap: reject before accepting the handshake, and before the
+    # credential check (MAX_WS_CONNECTIONS). The counter is incremented before
+    # any await so concurrent handshakes can't slip past the check, and
+    # decremented in the finally on every exit path.
+    if _ws_connection_count >= MAX_WS_CONNECTIONS:
+        log.warning(
+            f"WebSocket connection rejected: {MAX_WS_CONNECTIONS} connections already open"
+        )
+        await ws.close(code=1013, reason="Too many connections")
+        return
+    _ws_connection_count += 1
+    try:
+        await _admit_and_run(ws, query_params, headers, requested_type)
+    finally:
+        _ws_connection_count -= 1
+
+
+async def _admit_and_run(
+    ws: WebSocket, query_params: dict, headers: dict, requested_type: str,
+) -> None:
+    """Authenticate the socket, let it in, and run it, within its slot."""
     # Derive client type from authentication level, not client declaration
     is_authenticated = authenticate_websocket(ws, allow_cloud_session=True)
     if requested_type in ("programmer", "preview") and not is_authenticated:
@@ -151,21 +175,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         return
     if client_type == "panel" and not is_authenticated:
         bind_request_authority(ws, lambda: admit_panel(ws, authenticated=False) == admission)
-
-    # Connection cap: reject before accepting the handshake. The counter is
-    # incremented before any await so concurrent handshakes can't slip past
-    # the check, and decremented in the outer finally on every exit path.
-    if _ws_connection_count >= MAX_WS_CONNECTIONS:
-        log.warning(
-            f"WebSocket connection rejected: {MAX_WS_CONNECTIONS} connections already open"
-        )
-        await ws.close(code=1013, reason="Too many connections")
-        return
-    _ws_connection_count += 1
-    try:
-        await _run_ws_connection(ws, query_params, headers, client_type, admission)
-    finally:
-        _ws_connection_count -= 1
+    await _run_ws_connection(ws, query_params, headers, client_type, admission)
 
 
 async def _let_in(
