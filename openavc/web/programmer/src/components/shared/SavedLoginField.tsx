@@ -94,13 +94,15 @@ export function SavedLoginField({
   savedActions,
   savedView,
   saveOnLeave,
+  generate,
 }: {
   label: string;
   state: SavedLoginState;
   /** Send the login typed. Resolve `false` (or throw) when it was not saved,
    *  and the box stays open with what was typed; a thrown error's reason is
-   *  shown under it. */
-  onSave: (value: string) => Promise<boolean | void>;
+   *  shown under it. `generated` is true when the value is one Generate made
+   *  and nobody has typed over. */
+  onSave: (value: string, generated: boolean) => Promise<boolean | void>;
   /** For an empty box (nothing saved, or not saved here). */
   placeholder?: string;
   /** More buttons beside Change while the login is saved. */
@@ -111,9 +113,14 @@ export function SavedLoginField({
    *  buttons: on a surface whose other fields save themselves (a macro step,
    *  a control's action), its own Save is easy to miss. */
   saveOnLeave?: boolean;
+  /** Offer Generate in the box: it fills in this function's value, shown
+   *  until it is typed over, and saves nothing until Save. Only in the box,
+   *  so a saved login is replaced through Change and never by one press. */
+  generate?: () => string;
 }) {
   const [changing, setChanging] = useState(false);
   const [value, setValue] = useState("");
+  const [generated, setGenerated] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noteId = useId();
@@ -129,6 +136,7 @@ export function SavedLoginField({
   const close = () => {
     setChanging(false);
     setValue("");
+    setGenerated(null);
     setError(null);
   };
 
@@ -152,7 +160,7 @@ export function SavedLoginField({
     setSaving(true);
     setError(null);
     try {
-      const saved = await onSave(value);
+      const saved = await onSave(value, value === generated);
       if (saved === false) return;
       close();
     } catch (e) {
@@ -161,6 +169,8 @@ export function SavedLoginField({
       setSaving(false);
     }
   };
+
+  const shown = generated !== null && value === generated;
 
   return (
     <div>
@@ -172,7 +182,7 @@ export function SavedLoginField({
         }}
       >
         <input
-          type="password"
+          type={shown ? "text" : "password"}
           autoComplete="new-password"
           {...PASSWORD_MANAGER_IGNORE}
           aria-label={label}
@@ -187,6 +197,21 @@ export function SavedLoginField({
           }}
           style={inputStyle}
         />
+        {generate && (
+          <button
+            type="button"
+            aria-label={`Generate ${label}`}
+            disabled={saving}
+            onClick={() => {
+              const made = generate();
+              setGenerated(made);
+              setValue(made);
+            }}
+            style={smallButton}
+          >
+            Generate
+          </button>
+        )}
         <button
           type="submit"
           aria-label={`Save ${label}`}

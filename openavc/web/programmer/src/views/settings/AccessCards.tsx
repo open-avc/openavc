@@ -11,6 +11,7 @@ import type { SshStatus, SystemConfig } from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { PASSWORD_TOO_SHORT } from "../../api/auth";
 import { copyToClipboard } from "../../components/shared/clipboard";
+import { generateRandomKey } from "../../components/shared/randomKey";
 import { EnvLock, HeldNote, heldSetting, type EnvHold } from "../../components/system/EnvHeldNote";
 import {
   btnStyle,
@@ -201,19 +202,6 @@ function sshLine(busy: boolean, enabled: boolean | null | undefined): string {
   return enabled ? "SSH is on" : "SSH is off";
 }
 
-/** A new API key: 32 random bytes, url-safe, the same shape the server would
- *  produce. The server stores only a digest of whatever is saved here, so this
- *  is the one moment the key exists in readable form -- and its length is what
- *  makes a key safe to store that way. */
-function generateApiKey(): string {
-  const raw = new Uint8Array(32);
-  crypto.getRandomValues(raw);
-  return btoa(String.fromCharCode(...raw))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
 function ApiKeyCard({ draft, hold, needsPassword }: { draft: SettingsDraft; hold: EnvHold; needsPassword: boolean }) {
   const key = draft.merged("auth").api_key;
   return (
@@ -257,7 +245,7 @@ function ApiKeyCard({ draft, hold, needsPassword }: { draft: SettingsDraft; hold
         )}
         <button
           type="button"
-          onClick={() => draft.update("auth", "api_key", generateApiKey())}
+          onClick={() => draft.update("auth", "api_key", generateRandomKey())}
           style={{ ...btnStyle, background: "none", color: "var(--text-secondary)", border: "1px solid var(--border)", flexShrink: 0 }}
         >
           Generate

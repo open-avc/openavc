@@ -138,3 +138,59 @@ describe("no mesh key at all", () => {
     expect((screen.getByRole("button", { name: "Save Shared auth key" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+const GENERATED = /^[A-Za-z0-9_-]{43}$/;
+
+describe("Generate", () => {
+  it("fills an empty box with a strong key it shows, and saves nothing until Save", async () => {
+    keyState = "none";
+    projectState.project.isc.auth_key = "";
+    render(<ISCView />);
+    await userEvent.click(screen.getByRole("button", { name: "Generate Shared auth key" }));
+    const box = screen.getByLabelText("Shared auth key") as HTMLInputElement;
+    expect(box.value).toMatch(GENERATED);
+    expect(box.type).toBe("text");
+    expect(saveIscAuthKey).not.toHaveBeenCalled();
+  });
+
+  it("saves the generated key and leaves it shown with Copy, for the other systems", async () => {
+    keyState = "none";
+    projectState.project.isc.auth_key = "";
+    vi.mocked(saveIscAuthKey).mockImplementation(async () => {
+      keyState = "saved";
+    });
+    render(<ISCView />);
+    await userEvent.click(screen.getByRole("button", { name: "Generate Shared auth key" }));
+    const key = (screen.getByLabelText("Shared auth key") as HTMLInputElement).value;
+    await userEvent.click(screen.getByRole("button", { name: "Save Shared auth key" }));
+
+    await waitFor(() => expect(saveIscAuthKey).toHaveBeenCalledWith(key));
+    expect(await screen.findByText(key)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(getIscAuthKey).not.toHaveBeenCalled();
+  });
+
+  it("is behind Change on a saved key, so one press never replaces the mesh's key", async () => {
+    render(<ISCView />);
+    expect(await screen.findByText("Saved on this system")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Generate Shared auth key" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Change Shared auth key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Generate Shared auth key" }));
+    expect(saveIscAuthKey).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Saved on this system")).toBeTruthy();
+    expect(saveIscAuthKey).not.toHaveBeenCalled();
+  });
+
+  it("hides the box again once the generated key is typed over", async () => {
+    keyState = "none";
+    projectState.project.isc.auth_key = "";
+    render(<ISCView />);
+    await userEvent.click(screen.getByRole("button", { name: "Generate Shared auth key" }));
+    const box = screen.getByLabelText("Shared auth key") as HTMLInputElement;
+    await userEvent.clear(box);
+    await userEvent.type(box, "typed");
+    expect(box.type).toBe("password");
+  });
+});

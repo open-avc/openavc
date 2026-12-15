@@ -150,6 +150,7 @@
     "INPUT placeholder: e.g. projector1.* or *.power_off",
     "BUTTON (unnamed)",
     "INPUT Shared auth key",
+    "BUTTON Generate Shared auth key",
     "BUTTON Save Shared auth key",
     "CLICKABLE Disabled"
   ],

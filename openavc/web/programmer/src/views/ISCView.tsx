@@ -4,6 +4,7 @@ import { getIscAuthKey, saveIscAuthKey, type IscKeyState } from "../api/iscClien
 import { parseApiError } from "../api/errors";
 import { SavedLoginField, type SavedLoginState } from "../components/shared/SavedLoginField";
 import { copyToClipboard } from "../components/shared/clipboard";
+import { generateRandomKey } from "../components/shared/randomKey";
 import { showError } from "../store/toastStore";
 import { SAVED_LOGIN } from "./devices/deviceLogins";
 import {
@@ -121,10 +122,13 @@ export function ISCView() {
     }
   }, [readKeyState]);
 
-  const handleSaveKey = useCallback(async (value: string) => {
+  // A generated key stays shown with Copy once saved: it goes into the same
+  // box on every other system in the mesh.
+  const handleSaveKey = useCallback(async (value: string, generated: boolean) => {
     await saveIscAuthKey(value);
     setShownKey(null);
     await readKeyState();
+    if (generated) setShownKey(value);
     await useProjectStore.getState().load?.();
   }, [readKeyState]);
 
@@ -570,8 +574,9 @@ export function ISCView() {
               Authentication
             </h3>
             <div style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)", marginBottom: "var(--space-md)", lineHeight: 1.5 }}>
-              Shared secret key required for ISC connections.
-              All instances must use the same key to communicate.
+              Every system that shares state with this one needs the same key.
+              Generate makes a strong one: save it here, then copy it into this
+              box on each of the others.
             </div>
             {keyState === "none" && (
               <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-warning, #f59e0b)", marginBottom: "var(--space-sm)", lineHeight: 1.5 }}>
@@ -583,6 +588,7 @@ export function ISCView() {
               label="Shared auth key"
               state={keyState}
               onSave={handleSaveKey}
+              generate={generateRandomKey}
               placeholder="Shared auth key (required)"
               savedActions={
                 <button type="button" onClick={handleShowKey} disabled={showing} style={textBtn}>
