@@ -142,7 +142,9 @@ OpenAVC keeps the ten newest reports, listed under **Recent reports** on the fir
 - Every password and credential you type, and any SNMP community other than `public`, is
   replaced with `[redacted]` everywhere in the report (`***` in the traffic). So is the value of
   a device setting the driver marks secret, such as an access code, whether the audit wrote it
-  or the device only reported it. A driver file that matches the catalog is included as the
+  or the device only reported it. A status value the driver names like a credential (a session
+  token, a password, a username) shows as `***` wherever the report lists it as that status value,
+  and stays as the device sent it in the traffic. A driver file that matches the catalog is included as the
   catalog publishes it. If a password you typed is the driver's published default, the Report step says
   so before you download.
 - **Leave the serial number out of the report** removes every serial number the audit heard,

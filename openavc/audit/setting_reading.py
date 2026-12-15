@@ -26,7 +26,16 @@ None): each caller reads those by its own rule.
 A variable a setting the driver marks secret reads through
 (:func:`secret_status_values`) is shown as ``***`` wherever the audit shows
 it as a status value (:func:`shown_status_value`: the connect step's status
-table, what changed), as the settings step shows the setting itself.
+table, what changed), as the settings step shows the setting itself. So is
+text a driver wrote under a credential's name (``session_token``,
+``password``, a ``username`` too, as a report about one device masks it),
+by the rule the cloud, the assistant and a problem report mask state by
+(``utils/secret_exits.named_secret_state``); nothing registered it, so the
+traffic keeps it as the device sent it, which is what a driver is graded on.
+A record the audit keeps about a status value names it in one of
+:data:`NAMING_FIELDS` and holds it in :data:`VALUE_FIELDS`
+(:func:`shown_status_records`: a change, a command's moves, a status query's
+answer).
 """
 
 from __future__ import annotations
@@ -38,10 +47,16 @@ from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
 from openavc.drivers.secret_params import secret_setting_state_keys
 from openavc.utils.log_redaction import REDACTED
+from openavc.utils.secret_exits import named_secret_state
 
 # What the value gate raises for a value a declaration refuses, and for a
 # declaration it cannot read.
 _REFUSED = (ValueError, TypeError)
+
+# Where a record the audit keeps about a status value names it, and the
+# fields that hold the value itself.
+NAMING_FIELDS = ("name", "key", "state", "state_key")
+VALUE_FIELDS = ("value", "now", "before", "old", "new", "first", "last", "original")
 
 
 class Setting(NamedTuple):
@@ -71,8 +86,28 @@ def secret_status_values(info: Mapping[str, Any]) -> frozenset[str]:
 
 def shown_status_value(secret: frozenset[str], key: str, value: Any) -> Any:
     """The status value ``key`` as the audit shows it: ``***`` when it is one
-    of ``secret`` (:func:`secret_status_values`) and holds anything."""
-    return REDACTED if key in secret and value not in (None, "") else value
+    of ``secret`` (:func:`secret_status_values`) and holds anything, or when
+    it is text under a credential's name (``named_secret_state``)."""
+    if key in secret and value not in (None, ""):
+        return REDACTED
+    return REDACTED if named_secret_state(key, value, usernames=True) else value
+
+
+def shown_status_records(secret: frozenset[str], value: Any) -> Any:
+    """``value`` with each record in it that names a status value showing
+    that value as :func:`shown_status_value` does, at any depth. Never
+    changes ``value``."""
+    if isinstance(value, list):
+        return [shown_status_records(secret, item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: shown_status_records(secret, item) for key, item in value.items()}
+    for name in (out.get(field) for field in NAMING_FIELDS):
+        if isinstance(name, str) and name:
+            for field in VALUE_FIELDS:
+                if field in out:
+                    out[field] = shown_status_value(secret, name, out[field])
+    return out
 
 
 def _written(setting: Setting, value: Any) -> tuple[bool, Any]:

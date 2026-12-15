@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from openavc.audit.session import footprint_of
+from openavc.audit.setting_reading import NAMING_FIELDS, VALUE_FIELDS
 from openavc.audit.signal_text import evidence_text
 
 if TYPE_CHECKING:
@@ -228,10 +229,6 @@ def _run_secrets(session: "AuditSession") -> set[Any]:
 
 
 _SERIAL = re.compile(r"serial", re.IGNORECASE)
-# Where a record holding a value names it (a status value, a change), and
-# the fields that hold the value itself.
-_NAMING_FIELDS = ("name", "key", "state", "state_key")
-_VALUE_FIELDS = ("value", "now", "before", "old", "new", "first", "last", "original")
 # ENTITY-MIB entPhysicalSerialNum, as an SNMP walk's rows name it.
 _SERIAL_OID = "1.3.6.1.2.1.47.1.1.1.1.11."
 
@@ -264,7 +261,7 @@ def _record_serials(record: dict[Any, Any]) -> list[str]:
 def _names_a_serial(record: dict[Any, Any]) -> bool:
     """The record names a value with "serial" in its name (a status value, a change)."""
     return any(
-        isinstance(record.get(k), str) and _SERIAL.search(record[k]) for k in _NAMING_FIELDS
+        isinstance(record.get(k), str) and _SERIAL.search(record[k]) for k in NAMING_FIELDS
     )
 
 
@@ -281,7 +278,7 @@ def _holds_a_serial(key: Any, item: Any, named: bool, certificate: bool) -> bool
     under a value field of a record that names a serial."""
     if not isinstance(item, (str, int)) or isinstance(item, bool):
         return False
-    if named and key in _VALUE_FIELDS:
+    if named and key in VALUE_FIELDS:
         return True
     return _says_serial(key) and not certificate
 

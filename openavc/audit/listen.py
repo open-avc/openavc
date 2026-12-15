@@ -62,7 +62,9 @@ from openavc.core.connection_fault import is_permanent_fault
 from openavc.core.device_traffic import RX, TX, TrafficEntry, serialize_entry
 from openavc.core.setting_readback import readback_state_key
 from openavc.utils.boolean_words import value_text
-from openavc.audit.setting_reading import secret_status_values, shown_status_value
+from openavc.audit.setting_reading import (
+    secret_status_values, shown_status_records, shown_status_value,
+)
 from openavc.drivers.secret_params import reported_secret_values
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.logger import get_logger
@@ -629,7 +631,8 @@ class ListenPass:
         ):
             self.first_reported[prop] = now
             if prop in self._declared():
-                self._note_reported(prop, REDACTED if secret else value_text(new)[:80], now)
+                masked = secret or shown_status_value(frozenset(), prop, new) == REDACTED
+                self._note_reported(prop, REDACTED if masked else value_text(new)[:80], now)
         self._dirty = True
 
     def _learn_secret(self, prop: str, new: Any) -> bool:
@@ -754,21 +757,10 @@ class ListenPass:
     def shown_status_table(self) -> dict[str, Any]:
         """The status table as the wizard and the report show it: a setting
         the driver marks secret reads ``***``, as its row and as the status
-        value it reports through. :meth:`status_table` keeps the values, for
-        what changed."""
-        table = self.status_table()
-        secret = self._secret_state_keys()
-        if not secret:
-            return table
-
-        def shown(row: dict[str, Any], key: str) -> dict[str, Any]:
-            return {**row, "value": shown_status_value(secret, row[key], row["value"])}
-
-        return {
-            **table,
-            "variables": [shown(v, "name") for v in table["variables"]],
-            "settings": [shown(s, "state_key") for s in table["settings"]],
-        }
+        value it reports through, and so does text under a credential's name
+        (``setting_reading.shown_status_value``). :meth:`status_table` keeps
+        the values, for what changed."""
+        return shown_status_records(self._secret_state_keys(), self.status_table())
 
     def status_table(self) -> dict[str, Any]:
         if self._final_table is not None and not self.sandbox.started:
@@ -858,7 +850,7 @@ class ListenPass:
                 "recent": [e.to_dict() for e in observer.events[-10:]],
             },
             "status_table": self.shown_status_table(),
-            "front_panel": self.front_panel,
+            "front_panel": shown_status_records(self._secret_state_keys(), self.front_panel),
             "push": self.push_status(),
         }
 
@@ -889,7 +881,9 @@ class ListenPass:
                 "window_seconds": REPLY_WINDOW_SECONDS,
                 "seq": [e.seq for e in unprompted],
             },
-            "state_changes": [redactor.value(dict(c)) for c in self.changes],
+            "state_changes": shown_status_records(
+                self._secret_state_keys(), [redactor.value(dict(c)) for c in self.changes],
+            ),
             "push_callbacks": self.sandbox.push_callbacks(),
             "traffic": {
                 "count": len(frames),
