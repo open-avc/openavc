@@ -23,7 +23,9 @@ Four tiers based on request path:
 Auth failures (401 responses) feed a dedicated brute-force counter that is
 checked on every request at the strict rate, regardless of the endpoint's tier
 — so credential probing is throttled even against a standard-tier protected
-endpoint, and even when auth is opt-in.
+endpoint, and even when auth is opt-in. A wrong password or API key at a
+WebSocket handshake feeds the same counter and is refused by it (`GuessMeter`),
+though no WebSocket passes through this middleware.
 
 Disabled entirely with OPENAVC_RATE_LIMIT_ENABLED=false.
 """
@@ -35,7 +37,7 @@ import time
 from collections import deque
 
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
 
 from openavc import config
@@ -286,7 +288,7 @@ def _classify(method: str, path: str) -> str:
     return "standard"
 
 
-def _client_key(request: Request) -> tuple[str, bool]:
+def _client_key(request: HTTPConnection) -> tuple[str, bool]:
     """The bucket this request is metered in, and whether it is exempt.
 
     Exempt means the machine's own screen: a loopback peer that neither the
@@ -400,6 +402,73 @@ def _cleanup(now: float) -> None:
             del _warn_dedup[k]
 
 
+def _buckets_for(client: str, now: float) -> _IPBuckets:
+    buckets = _ip_buckets.get(client)
+    if buckets is None:
+        buckets = _IPBuckets()
+        _ip_buckets[client] = buckets
+    buckets.last_seen = now
+    return buckets
+
+
+class GuessMeter:
+    """The brute-force counter, for a credential check the middleware never sees.
+
+    The middleware meters HTTP only: a WebSocket scope never reaches it, and
+    ``/ws`` is skipped besides. The WebSocket handshake checks a password or an
+    API key all the same, so the door that checks one asks here, against the
+    same per-client counter a 401 feeds. One counter, whichever way a guess
+    arrives: once a client has spent the strict rate on wrong credentials,
+    neither the API nor a socket checks another credential from it until the
+    window opens. Refused unchecked, because the check is what costs the box:
+    a password check is a deliberately slow, memory-hungry derivation.
+
+    The same client key and exemptions as the middleware (`_client_key`): the
+    machine's own screen is never metered, the cloud tunnel is one client, a
+    proxy's client is believed only from a declared proxy. Nothing is kept
+    until a credential is actually checked, so a panel that presents none
+    costs no bucket.
+    """
+
+    __slots__ = ("_client", "_path")
+
+    def __init__(self, conn: HTTPConnection | None) -> None:
+        self._client: str | None = None
+        self._path = ""
+        if conn is None or not config.RATE_LIMIT_ENABLED:
+            return
+        client, exempt = _client_key(conn)
+        if not exempt:
+            self._client = client
+            self._path = conn.url.path
+
+    def _window(self, now: float) -> _SlidingWindow | None:
+        if self._client is None:
+            return None
+        _cleanup(now)
+        return _buckets_for(self._client, now).auth_fail
+
+    def spent(self) -> bool:
+        """Whether this client may not have another credential checked now."""
+        now = time.monotonic()
+        window = self._window(now)
+        if window is None or not window.is_exceeded(now):
+            return False
+        _log_limited(self._client, "auth_fail", self._path, now)
+        return True
+
+    def missed(self) -> None:
+        """A password or key this client presented was checked and was wrong."""
+        now = time.monotonic()
+        window = self._window(now)
+        if window is not None:
+            window.record(now)
+
+
+# For a check with no connection to meter.
+UNMETERED = GuessMeter(None)
+
+
 def _make_429(retry_after: float) -> Response:
     seconds = max(1, int(math.ceil(retry_after)))
     return Response(
@@ -433,11 +502,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # already given it a key of its own.
         if exempt:
             return await call_next(request)
-        buckets = _ip_buckets.get(client_ip)
-        if buckets is None:
-            buckets = _IPBuckets()
-            _ip_buckets[client_ip] = buckets
-        buckets.last_seen = now
+        buckets = _buckets_for(client_ip, now)
 
         window = buckets.get_window(tier)
 

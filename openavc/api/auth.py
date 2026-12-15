@@ -51,6 +51,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
+from openavc.middleware.rate_limit import UNMETERED, GuessMeter
 from openavc.system_config import get_system_config
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import (
@@ -822,25 +823,36 @@ def check_ws_auth(query_params: dict, headers: dict, cloud_secret: str = "") -> 
        only place that reads the socket peer. The Programmer is not usable
        without its WebSocket, so a session that authenticates over REST and
        then fails here would load the IDE and show it empty.
-    1. X-API-Key header (best for programmatic access)
-    2. Authorization header — Basic (browsers send this when cached HTTP
-       Basic credentials exist for the origin) or Bearer (a session token,
-       for programmatic clients that can set headers)
-    3. Sec-WebSocket-Protocol subprotocol prefixed with "auth." — the
-       browser-safe channel for clients that can't set arbitrary headers.
-       `auth.bearer.<token>` carries a session token (the Programmer SPA's
-       channel); `auth.<value>` / `auth.b64.<value>` carry a password or an
-       API key.
+    1. A session token: ``Authorization: Bearer`` (programmatic clients that
+       can set headers), or the ``auth.bearer.<token>`` subprotocol (the
+       Programmer SPA's channel).
+    2. The X-API-Key header (best for programmatic access).
+    3. HTTP Basic in ``Authorization`` (browsers send this when cached HTTP
+       Basic credentials exist for the origin).
+    4. ``auth.<value>`` / ``auth.b64.<value>`` subprotocols carrying a password
+       or an API key: the browser-safe channel for clients that can't set
+       arbitrary headers.
+
+    Session tokens come first because they are unguessable and cheap to check.
+    A password check is a slow derivation, and through `authenticate_websocket`
+    every wrong password or key spends from the caller's brute-force budget.
 
     Returns True if auth passes or is not required.
     """
-    return websocket_authority(query_params, headers, cloud_secret) is not None
+    return websocket_authority(headers, cloud_secret) is not None
 
 
 def websocket_authority(
-    query_params: dict, headers: dict, cloud_secret: str = "", *, refresh_session: bool = True,
+    headers: dict, cloud_secret: str = "", *,
+    refresh_session: bool = True, meter: GuessMeter = UNMETERED,
 ) -> Callable[[], bool] | None:
-    """Retain the canonical WebSocket grant without renewing it during polling."""
+    """Retain the canonical WebSocket grant without renewing it during polling.
+
+    ``meter`` is the caller's brute-force budget: every password or key
+    presented is checked only while the budget lasts, and a wrong one spends
+    from it, so a handshake carries no more guesses than the strict rate allows
+    however many credentials it offers.
+    """
     if _is_cloud_session(cloud_secret):
         return lambda: _is_cloud_session(cloud_secret)
 
@@ -850,55 +862,96 @@ def websocket_authority(
     if not pw and not api_key:
         return _anonymous_authority if anonymous_access_allowed() else None
 
-    provided_key = headers.get("x-api-key", "")
-    if provided_key:
-        if api_key and _check_api_key(provided_key):
-            return _key_authority()
-
     auth_header = headers.get("authorization", "")
-    decoded = _decode_basic_header(auth_header)
+    tokens, offered = _offered_credentials(headers)
+    bearer = _extract_bearer(auth_header)
+    if bearer:
+        tokens.insert(0, bearer)
+    for token in tokens:
+        if _check_session_token(token, refresh=refresh_session):
+            return lambda token=token: _check_session_token(token, refresh=False)
+
+    for guess in _presented_guesses(headers, offered, pw, api_key):
+        if meter.spent():
+            return None
+        authority = guess()
+        if authority is not None:
+            return authority
+        meter.missed()
+    return None
+
+
+def _offered_credentials(headers: dict) -> tuple[list[str], list[str]]:
+    """The ``auth.`` subprotocols a socket offered: (session tokens, the
+    passwords or API keys).
+
+    ``auth.b64.<urlsafe-b64>`` carries a value with characters that aren't
+    valid in a WebSocket subprotocol token (RFC 6455 restricts subprotocol
+    values to HTTP token chars); one that does not decode is dropped.
+    """
+    tokens: list[str] = []
+    offered: list[str] = []
+    for proto in headers.get("sec-websocket-protocol", "").split(","):
+        proto = proto.strip()
+        if not proto.startswith("auth."):
+            continue
+        value = proto[5:]
+        if value.startswith("bearer."):
+            tokens.append(value[7:])
+            continue
+        if value.startswith("b64."):
+            value = _decode_offered(value[4:])
+        if value:
+            offered.append(value)
+    return tokens, offered
+
+
+def _decode_offered(raw: str) -> str:
+    try:
+        return base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return ""
+
+
+def _presented_guesses(headers: dict, offered: list[str], pw: str, api_key: str):
+    """Each password or API key a handshake presents, as a check returning the
+    grant it earns or None. Only what this system could accept is yielded, so
+    a credential of a kind it does not have costs nothing and counts as no
+    guess."""
+    provided_key = headers.get("x-api-key", "")
+    if provided_key and api_key:
+        yield lambda: _key_authority() if _check_api_key(provided_key) else None
+    decoded = _decode_basic_header(headers.get("authorization", ""))
     if decoded is not None and pw:
         user, password = decoded
-        if _check_credentials(user, password):
-            return _password_authority()
-    bearer = _extract_bearer(auth_header)
-    if bearer and _check_session_token(bearer, refresh=refresh_session):
-        return lambda: _check_session_token(bearer, refresh=False)
+        yield lambda: _password_authority() if _check_credentials(user, password) else None
+    for value in offered:
+        yield lambda value=value: _offered_authority(value, pw, api_key)
 
-    ws_protocols = headers.get("sec-websocket-protocol", "")
-    for proto in ws_protocols.split(","):
-        proto = proto.strip()
-        if proto.startswith("auth."):
-            token = proto[5:]
-            if token.startswith("bearer."):
-                if _check_session_token(token[7:], refresh=refresh_session):
-                    bearer = token[7:]
-                    return lambda: _check_session_token(bearer, refresh=False)
-                continue
-            # Support `auth.b64.<urlsafe-b64>` for tokens with characters
-            # that aren't valid in a WebSocket subprotocol token (RFC 6455
-            # restricts subprotocol values to HTTP token chars).
-            if token.startswith("b64."):
-                try:
-                    raw = token[4:]
-                    raw += "=" * (-len(raw) % 4)
-                    token = base64.urlsafe_b64decode(raw).decode("utf-8")
-                except (binascii.Error, UnicodeDecodeError, ValueError):
-                    continue
-            if token:
-                if pw and _check_password(token):
-                    return _password_authority()
-                if api_key and _check_api_key(token):
-                    return _key_authority()
 
+def _offered_authority(value: str, pw: str, api_key: str) -> Callable[[], bool] | None:
+    """A value offered as ``auth.<value>``, which may be the password or the
+    API key."""
+    if pw and _check_password(value):
+        return _password_authority()
+    if api_key and _check_api_key(value):
+        return _key_authority()
     return None
 
 
 def authenticate_websocket(connection: HTTPConnection, *, allow_cloud_session: bool = False) -> bool:
-    """Authenticate a socket and bind its original grant to the connection."""
+    """Authenticate a socket and bind its original grant to the connection.
+
+    Every password or key the socket presents is metered against the same
+    brute-force counter an HTTP 401 feeds (`middleware/rate_limit.GuessMeter`),
+    because no middleware sees a WebSocket handshake. A caller that has spent
+    it gets no credential checked and reads as unauthenticated: a Programmer
+    socket is refused, a panel still meets the panel gate.
+    """
     authority = websocket_authority(
-        dict(connection.query_params), dict(connection.headers),
+        dict(connection.headers),
         cloud_session_secret(connection) if allow_cloud_session else "",
+        meter=GuessMeter(connection),
     )
     if authority is None:
         return False

@@ -25,10 +25,10 @@ trades it for a session token immediately. scrypt, deliberately slow.
 An API key is a bearer token a machine presents on **every request**. The same
 slow hash there would be paid by the legitimate caller on each poll (22 ms and
 16 MiB per request on a dev Mac, several times that on a Pi) and by anyone who
-sends a wrong key, on a path that includes the WebSocket handshake, which no
-rate limiter sees. So the cost has to stay near zero, which means the key's own
-entropy has to carry the offline case — which is why Settings grew a Generate
-button producing 32 random bytes, and why it is the easy path there.
+sends a wrong key, up to the brute-force limit, on every path including the
+WebSocket handshake. So the cost has to stay near zero, which means the key's
+own entropy has to carry the offline case — which is why Settings grew a
+Generate button producing 32 random bytes, and why it is the easy path there.
 
 What that leaves: a key somebody types by hand instead is as guessable offline
 as they made it. That is worth knowing and is not worth a slow hash, because it
@@ -74,14 +74,13 @@ import secrets
 # a Raspberry Pi, where it is several times that and still fine for a sign-in.
 #
 # Raising n buys resistance to cracking a stolen `system.json`, which is the
-# threat this module exists for. What holds it here is the other side: a
-# password check runs on requests nobody has authenticated yet. A wrong password
-# over HTTP is throttled (401s feed the brute-force counter at the strict rate),
-# but the WebSocket handshake checks a credential too and no rate limiter sees
-# it — `/ws` is skipped, and the middleware never runs on a websocket scope
-# regardless. So n is also what an unauthenticated caller can make the box spend
-# per attempt, in memory as much as in time, and 16 MiB is where that stays
-# survivable on a Pi.
+# threat this module exists for. What bounds it is the other side: a password
+# check runs on requests nobody has authenticated yet, so n is also what an
+# unauthenticated caller can make the box spend per attempt, in memory as much
+# as in time. Every such attempt, over HTTP or at a WebSocket handshake, spends
+# from one per-client brute-force counter at the strict rate
+# (`middleware/rate_limit`), and a client that has spent it gets no password
+# checked at all.
 _N = 1 << 14
 _R = 8
 _P = 1

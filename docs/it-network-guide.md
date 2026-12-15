@@ -529,7 +529,7 @@ Rate limiting is enabled by default on the HTTP REST API for remote clients. Req
 
 If a space uses **remote viewing** through OpenAVC Cloud, note that everything arriving over the cloud connection is counted together rather than per viewer. Around seventeen people watching video remotely at the same time will reach the media limit. Panels in the space are unaffected, because their video never travels through the cloud.
 
-Failed authentication attempts over HTTP are throttled at the strict (10/min) rate on every endpoint, not just strict-tier ones. Successful control traffic is tracked separately: volume ramps, rapid command sequences, and multi-room control from the touch panel are unaffected by the brute-force limit.
+Failed sign-ins are throttled at the strict (10/min) rate per IP. A wrong password or API key on any HTTP endpoint, not just strict-tier ones, and one presented when opening a WebSocket all count toward the same limit. Once an address reaches it, every HTTP request from it is refused with 429, and no password or API key it presents when opening a WebSocket is checked, until its oldest failure is a minute old. A touch panel that connects without a password is not counted. Successful control traffic is tracked separately: volume ramps, rapid command sequences, and multi-room control from the touch panel are unaffected by the brute-force limit.
 
 ---
 
