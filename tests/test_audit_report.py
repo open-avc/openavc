@@ -279,6 +279,27 @@ async def test_every_serial_number_heard_is_left_out():
         await manager.shutdown()
 
 
+async def test_a_serial_number_the_ws_discovery_answer_names_is_left_out():
+    """One that differs from the device's, written in the raw scopes
+    percent-encoded, goes from the report and the summary too."""
+    manager, session = await _session(leave_out_serial=True)
+    try:
+        session.footprint.ws_discovery = {
+            "types": ["AcmeCamera"], "fields": {"hardware": "Widget3000"},
+            "serial_number": "WSD 9001",
+            "scopes": ["onvif://www.onvif.org/SerialNumber/WSD%209001"],
+            "xaddrs": [], "endpoint_reference": "",
+        }
+        _, data = report_zip(session)
+    finally:
+        await manager.shutdown()
+    files = _files(data)
+    for fname, text in files.items():
+        assert "WSD 9001" not in text and "WSD%209001" not in text, fname
+    answer = json.loads(files["report.json"])["footprint"]["ws_discovery"]
+    assert answer["serial_number"] == SERIAL_REMOVED
+
+
 async def test_the_serial_number_stays_unless_asked():
     manager, session = await _session()
     try:

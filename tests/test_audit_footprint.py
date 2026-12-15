@@ -1075,6 +1075,7 @@ async def test_the_device_is_asked_the_ws_discovery_question(monkeypatch, bench,
     assert fp.ws_discovery == {
         "types": ["AcmeCamera"],
         "fields": {"hardware": "Widget3000", "name": "Lobby Widget"},
+        "serial_number": None,
         "scopes": [
             "onvif://www.onvif.org/hardware/Widget3000",
             "onvif://www.onvif.org/name/Lobby%20Widget",

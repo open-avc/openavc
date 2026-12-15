@@ -100,3 +100,26 @@ class TestListenWindow:
         started = time.monotonic()
         await engine._collect_passive_results(*done, wait_seconds=5.0)
         assert time.monotonic() - started < 1.0
+
+    async def test_a_ws_discovery_question_still_running_keeps_the_window_open(self):
+        """The three listeners could not start, but the WS-Discovery question
+        is still being answered: the window waits for it, then stops it."""
+        engine = DiscoveryEngine()
+        stopped = asyncio.Event()
+
+        class Asking:
+            results: dict = {}
+            env_error = None
+
+            async def stop(self) -> None:
+                stopped.set()
+
+        engine._ws_discovery = Asking()
+        engine._ws_discovery_task = asyncio.create_task(stopped.wait())
+        done = [asyncio.create_task(asyncio.sleep(0)) for _ in range(3)]
+        await asyncio.sleep(0)
+        started = time.monotonic()
+        await engine._collect_passive_results(*done, wait_seconds=0.2)
+        assert time.monotonic() - started >= 0.2
+        assert stopped.is_set()
+        assert engine._ws_discovery_task.done()

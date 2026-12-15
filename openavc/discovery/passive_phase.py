@@ -40,7 +40,7 @@ The rules worth knowing before changing anything here:
 ``PassiveCollection`` is a mixin that ``DiscoveryEngine`` inherits, so every
 name stays on the engine. From its host it needs ``config``, ``results``,
 ``scan_status``, ``signal_index``, ``discovery_hints``, ``_scope``, ``_budget``,
-``_passive_scanners``, ``_ws_discovery``, ``_passive_merged``, ``_passive_sources_created``,
+``_passive_scanners``, ``_ws_discovery``, ``_ws_discovery_task``, ``_passive_merged``, ``_passive_sources_created``,
 ``_passive_cap_warned``, ``_get_or_create()``, ``_set_phase()``,
 ``_apply_plan()``, ``_run_budgeted()``, ``_cancel_background_tasks()``,
 ``_update_intra_progress()``, ``_emit_progress()`` and
@@ -248,6 +248,7 @@ class PassiveCollection:
         asking = getattr(self, "_ws_discovery", None)
         if asking is not None and asking.asks:
             background.ws_discovery = asyncio.create_task(asking.scan(timeout=600.0))
+            self._ws_discovery_task = background.ws_discovery
 
     def _snmp_launch_settings(self, control_ip: str, gentle: bool) -> _SnmpLaunch:
         """What phase 6 asks SNMP with, read from the settings as the scan starts."""
@@ -374,28 +375,30 @@ class PassiveCollection:
 
         ``wait_seconds`` is the window the scan budget granted (the depth
         policy's value, possibly shortened to leave room for driver probes).
-        None falls back to the module default. The WS-Discovery scanner, when
-        the scan asked a question, keeps hearing answers through the same
-        window and is stopped with the listeners; its answers are read from
-        the scanner, and its task is released with the others.
+        None falls back to the module default. The WS-Discovery question,
+        when the scan asked one (``_ws_discovery_task``), is listened out the
+        same way: through the window, then stopped with the listeners.
         """
         total_wait = (
             wait_seconds if wait_seconds is not None
             else _PASSIVE_COLLECT_DEFAULT_WAIT_SECONDS
         )
-        remaining = await self._listen_out_window(
-            {mdns_task, ssdp_task, amx_ddp_task}, total_wait,
-        )
+        labelled = [(mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP"),
+                    *self._asking_labelled()]
+        remaining = await self._listen_out_window({task for task, _ in labelled}, total_wait)
         await self._stop_passive_listeners()
         if remaining:
             _, remaining = await asyncio.wait(
                 remaining, timeout=_LISTENER_DRAIN_SECONDS,
             )
         await self._cancel_background_tasks(*remaining)
-        _log_listener_failures(
-            ((mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP")),
-        )
+        _log_listener_failures(labelled)
         await self.merge_passive_results()
+
+    def _asking_labelled(self) -> list[tuple[asyncio.Task, str]]:
+        """The WS-Discovery question's task with its label, when one was asked."""
+        task = getattr(self, "_ws_discovery_task", None)
+        return [] if task is None else [(task, "WS-Discovery")]
 
     async def _listen_out_window(
         self, tasks: set[asyncio.Task], total_wait: float,

@@ -931,9 +931,13 @@ class NetworkCheck:
         fp = self.footprint
         result = self._wsd.results.get(fp.ip) if self._wsd is not None else None
         if result is not None:
+            # The serial number under a key that says so, which is how the
+            # audit finds a serial to leave out (also where the raw scopes
+            # hold it, percent-encoded).
             fp.ws_discovery = {
                 "types": list(result.types),
                 "fields": result.scope_fields(),
+                "serial_number": result.scope_value("SerialNumber"),
                 "scopes": list(result.scopes),
                 "xaddrs": list(result.xaddrs),
                 "endpoint_reference": result.endpoint_reference,

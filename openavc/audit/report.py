@@ -431,7 +431,8 @@ def identity_sources(fp: dict[str, Any], reported: dict[str, Any]) -> dict[str, 
     from: the raw observation in ``footprint`` that holds the same value."""
     ssdp = fp.get("ssdp") or {}
     amx = fp.get("amx_ddp") or {}
-    wsd = (fp.get("ws_discovery") or {}).get("fields") or {}
+    wsd_heard = fp.get("ws_discovery") or {}
+    wsd = wsd_heard.get("fields") or {}
     wsd_answer = "the WS-Discovery answer"
     names = fp.get("names") or {}
     netbios = names.get("netbios") or {}
@@ -447,7 +448,8 @@ def identity_sources(fp: dict[str, Any], reported: dict[str, Any]) -> dict[str, 
                   (wsd.get("hardware"), wsd_answer),
                   (snmp.get("entPhysicalModelName"), "SNMP")],
         "model_number": [(ssdp.get("model_number"), upnp)],
-        "serial_number": [(ssdp.get("serial_number"), upnp), (snmp.get("entPhysicalSerialNum"), "SNMP")],
+        "serial_number": [(ssdp.get("serial_number"), upnp), (snmp.get("entPhysicalSerialNum"), "SNMP"),
+                          (wsd_heard.get("serial_number"), wsd_answer)],
         "firmware": [(snmp.get("entPhysicalFirmwareRev"), "SNMP")],
         "device_name": [(ssdp.get("friendly_name"), upnp), (snmp.get("sysName"), "SNMP"),
                         (netbios.get("hostname"), "NetBIOS"), *mdns_names,
