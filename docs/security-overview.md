@@ -42,9 +42,9 @@ Where each credential and secret is stored, and in what form, is in [What is sto
 | Macros and triggers | Not code: a fixed set of steps, such as sending a command or setting a variable | An administrator |
 | Custom controls | In the panel's browser, in a sandboxed frame, reaching only the devices, variables, macros and page changes granted to that element ([What it is allowed to reach](custom-controls.md#what-it-is-allowed-to-reach)) | An administrator |
 
-On a paired system, OpenAVC Cloud can add or change the same things through the AI assistant and configuration pushes.
+On a paired system, the same changes can come through OpenAVC Cloud: the AI assistant writes scripts and drivers and installs drivers and plugins, a configuration push replaces the project file, and remote access opens the Programmer itself.
 
-A plugin's card in Browse lists what its author declares it does. The server does not hold a plugin to that list: a plugin runs with the same access as the server itself ([Integrity of downloaded code](it-network-guide.md#integrity-of-downloaded-code)).
+A plugin's card in Browse lists what its author declares it does. That list is not enforced: a plugin runs with the same access as the server itself ([Integrity of downloaded code](it-network-guide.md#integrity-of-downloaded-code)).
 
 The account the server runs as:
 
@@ -61,10 +61,10 @@ The account the server runs as:
 
 - **An approved panel can send any device command and run any macro**, not only the ones on its pages. Approve only the tablets and browsers that belong in the space, and keep the web port reachable only from the networks they are on ([Restrict the web ports](hardened-deployment.md#restrict-the-web-ports-to-the-av-network)).
 - **AV equipment does not authenticate.** Device control and the changes devices report back carry no credentials. Keep the equipment and the OpenAVC host on an AV network you trust.
-- **Peer systems trust one shared key.** Set a distinct, strong key, and keep peers on a network you trust.
-- **A catalog's checksums confirm the download, not who wrote it.** Read a driver or plugin before installing it, as you would any software.
+- **The shared inter-system key is the only check between peer systems.** Set a distinct, strong key, and keep peers on a network you trust.
+- **Catalog checksums cover the download, not who wrote it**, and a driver or plugin in a project package is not checked against a catalog at all. Read a driver or plugin before installing it, as you would any software.
 - **On Windows and macOS, a plugin, Python driver or script has administrator rights on the host.** Install only code you trust, and give the Programmer password only to people you would trust with the host.
-- **The OpenAVC Panel app trusts the certificate it is shown when it is paired.** After that, a different certificate is refused. Pair it on a network you trust.
+- **With HTTPS on, the OpenAVC Panel app pins the certificate it is shown when it is paired** (for OpenAVC's own certificate, the certificate authority that signs it). A server presenting a different one is refused until the panel is paired again. Pair it on a network you trust.
 - **HTTPS is off by default.** Turn it on in Settings > Security where panel or Programmer traffic crosses a network you do not control ([TLS/HTTPS](it-network-guide.md#tlshttps)).
 - **An instance opened to anonymous access gives full control to everyone who can reach it** ([Opening an instance](it-network-guide.md#web-interface-and-api)).
 - **A paired system can be managed from OpenAVC Cloud as fully as from the Programmer.** Leave it unpaired if your policy does not allow that.
