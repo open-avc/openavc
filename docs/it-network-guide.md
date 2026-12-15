@@ -370,6 +370,7 @@ The following features require outbound internet access if enabled:
 | `api.github.com` | 443 | HTTPS | Check for software updates | Yes (`updates.check_enabled: false`) |
 | `github.com`, `raw.githubusercontent.com` | 443 | HTTPS | Download updates, community drivers, plugins, and the driver catalog a discovery scan refreshes | Yes (manual install alternative; a scan falls back to its cached catalog) |
 | `cdn.jsdelivr.net` | 443 | HTTPS | IR code database search (only while searching in the IR Codes editor) | Yes (feature is only used on demand) |
+| `pypi.org`, `files.pythonhosted.org` | 443 | HTTPS | Python packages a plugin needs, when that plugin is installed. A plugin that needs a system library downloads it from the address the plugin gives, or installs it with the host's package manager. | Yes (the plugin is still installed, and marked Needs Attention until its packages can be installed) |
 | `cloud.openavc.com` | 443 | WSS | Cloud management platform (see below) | Yes (disabled by default) |
 | `cloud.openavc.com` | 443 | HTTPS | Problem reports and device audit reports, only when someone presses Send to OpenAVC; the browser of the person pressing it may send it instead | Nothing is sent unless someone presses Send; with the host blocked, Download still works |
 
@@ -528,7 +529,7 @@ Rate limiting is enabled by default on the HTTP REST API for remote clients. Req
 
 If a space uses **remote viewing** through OpenAVC Cloud, note that everything arriving over the cloud connection is counted together rather than per viewer. Around seventeen people watching video remotely at the same time will reach the media limit. Panels in the space are unaffected, because their video never travels through the cloud.
 
-Failed authentication attempts are throttled at the strict (10/min) rate on every endpoint, not just strict-tier ones, so credential probing is capped wherever it is aimed. Successful control traffic is tracked separately: volume ramps, rapid command sequences, and multi-room control from the touch panel are unaffected by the brute-force limit.
+Failed authentication attempts over HTTP are throttled at the strict (10/min) rate on every endpoint, not just strict-tier ones. Successful control traffic is tracked separately: volume ramps, rapid command sequences, and multi-room control from the touch panel are unaffected by the brute-force limit.
 
 ---
 
@@ -704,6 +705,7 @@ Add to the minimum rules:
 | Device push notifications (event stream) | Outbound | OpenAVC host | Device | Device's API port | Drivers that declare an SSE push channel hold the device's existing HTTP(S) control connection open — no new port, no inbound listener |
 | Device push notifications (HTTP callback) | Inbound | AV device IPs | OpenAVC host | 8080/tcp (the web port) | Drivers that declare an HTTP-listener push channel register a callback URL on the device; the device posts to `/api/push/` on the existing web port — no new port, accepted only from the device's own address |
 | Update checks | Outbound | OpenAVC host | api.github.com | 443/tcp | HTTPS |
+| Plugin packages | Outbound | OpenAVC host | pypi.org, files.pythonhosted.org | 443/tcp | HTTPS, only when a plugin that needs Python packages is installed |
 | Driver catalog refresh (discovery) | Outbound | OpenAVC host | raw.githubusercontent.com | 443/tcp | HTTPS, once per scan; falls back to the cached catalog when blocked |
 | Problem and audit reports | Outbound | OpenAVC host, or the browser of the person sending | cloud.openavc.com | 443/tcp | HTTPS, only when someone presses Send to OpenAVC |
 
@@ -763,7 +765,7 @@ OpenAVC does not use UPnP port mapping, NAT traversal, or any technique that mod
 | Admin authentication | Secure by default | Shipped deployments refuse the Programmer and admin API until an admin password is set. A source checkout is open on localhost for development. |
 | Panel access | Approved panels only on a fresh install; a system updated from a version without the setting stays Anyone on the network until switched | A new tablet or browser waits until an administrator approves it once; the host's own screen and Remote Panel through OpenAVC Cloud need no approval. Can be set either way in Settings > Access. |
 | TLS | Off, opt-in built-in | Enable via Settings > Security. TLS 1.2/1.3 only (1.0/1.1 refused). Auto-generated self-signed cert, supply your own, or a cloud-issued publicly trusted cert for paired systems. Reverse-proxy TLS also supported. |
-| Outbound internet | Not required | Only for optional updates, cloud, and reports someone sends |
+| Outbound internet | Not required | Only for optional updates, driver and plugin installs, cloud, and reports someone sends |
 | Cloud connectivity | Disabled by default | Opt-in. When paired, it is an administrator-equivalent management plane (see Cloud Platform above). |
 | OpenAVC staff access | None, ever, until granted | Nobody at OpenAVC can reach a paired system by default. Access comes only from a support session your own account creates: one named system, one support request, one to twenty-four hours, visible while live, revocable instantly, and the changes staff make recorded against the named staff member in your portal. See Remote access tunnels. |
 | Privileged access | None on Linux and Docker | Linux runs the service as the unprivileged `openavc` account, Docker as an unprivileged user. The Windows service runs as Local System and the macOS service as root; on Windows the installer restricts the data folder to the service and administrators. |
