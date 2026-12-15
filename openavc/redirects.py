@@ -17,9 +17,10 @@ these apps are started in ``openavc.main``.
 from __future__ import annotations
 
 from starlette.applications import Starlette
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket
 
 from openavc.utils.logger import get_logger
 
@@ -27,6 +28,10 @@ log = get_logger(__name__)
 
 # A Host header holding one of these is not a host, and is never put in a URL.
 _BAD_HOST_CHARS = (" ", "/", "\\", "@", "<", ">", "\"", "'")
+
+# The close a socket on the plain port gets once HTTPS has a certified name to
+# send it to: the panel loads its page again (web/panel/modules/moved.js).
+MOVED_CLOSE = 4302
 
 
 def certified_host_for(host: str) -> str | None:
@@ -187,7 +192,7 @@ def _approval_transfer(
         return None
 
 
-def _host_from_header(request: Request) -> str:
+def _host_from_header(request: HTTPConnection) -> str:
     """The host the client addressed, from its Host header with the port
     dropped. Pathological values fall back to the address the server
     listens on, then localhost (never ``request.url``: ``_path_and_query``
@@ -265,6 +270,11 @@ def build_redirect_app(target_port: int, scheme: str = "https"):
     and falls back to bare-IP HTTPS. Non-browser clients (no text/html) and
     non-GET methods keep the plain 302/307; with no active cloud cert every
     response is a plain redirect.
+
+    A WebSocket cannot follow a redirect. While a certified name awaits, a
+    socket is accepted and closed with ``MOVED_CLOSE``, so a panel left open
+    on the plain address loads its page again and is sent on; any other is
+    refused before the handshake.
     """
     from openavc.transport import http_listener
 
@@ -276,6 +286,18 @@ def build_redirect_app(target_port: int, scheme: str = "https"):
         target_host = host if certified is None else certified
         return _redirect(request, f"{scheme}://{target_host}:{target_port}")
 
+    async def _socket(websocket: WebSocket) -> None:
+        # A socket cannot follow a redirect. One that a certified name awaits
+        # is accepted so the page can read why it closed, and loads itself
+        # again; any other is refused before the handshake, as it always was
+        # (a reload would land on the bare address's certificate warning).
+        host = _host_from_header(websocket)
+        if scheme == "https" and certified_host_for(host) is not None:
+            await websocket.accept()
+            await websocket.close(code=MOVED_CLOSE, reason="moved")
+            return
+        await websocket.close()
+
     # Device push is served here rather than redirected: see
     # http_listener.push_routes.
     return Starlette(routes=[
@@ -285,6 +307,7 @@ def build_redirect_app(target_port: int, scheme: str = "https"):
             _handler,
             methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
         ),
+        WebSocketRoute("/{path:path}", _socket),
     ])
 
 

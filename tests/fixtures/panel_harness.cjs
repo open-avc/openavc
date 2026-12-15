@@ -5682,6 +5682,52 @@ const tests = {
         }
     },
 
+    // With HTTPS on and a cloud certificate active, the system's plain port
+    // sends every page to the certificate's name and answers a panel's
+    // socket with 4302, the address moved. A panel left open on the plain
+    // address loads its page again, once, which the plain port sends on to
+    // the certified name, and schedules no reconnect. The Builder's own frame
+    // (the Programmer around it moves) and a panel opened through Remote
+    // Access (which never reaches the plain port) back off as after any drop.
+    async reconnect_a_moved_address_loads_the_page_again() {
+        clearAccessOverlay();
+        const rig = remoteRig(reply(200, '{"access":"open"}', true));
+        const realSetTimeout = window.setTimeout;
+        const scheduled = [];
+        window.setTimeout = (fn, ms) => { scheduled.push({ fn, ms }); return 0; };
+        const turnAway = (app) => {
+            scheduled.length = 0;
+            let loaded = 0;
+            app.showServerPage = () => { loaded++; };
+            app.connect();
+            app.ws.onclose({ code: 4302, reason: 'moved' });
+            return { loaded, delays: scheduled.map((t) => t.ms) };
+        };
+        const apps = [];
+        const made = (setUp) => { const app = mkApp(); setUp(app); apps.push(app); return app; };
+        try {
+            const room = turnAway(made(() => {}));
+            assert(room.loaded === 1, `a moved address loads the page again once, got ${room.loaded}`);
+            assert(room.delays.length === 0,
+                `and schedules no reconnect, got ${JSON.stringify(room.delays)}`);
+            assert(rig.fetched.length === 0, 'the server said why: no question about the session');
+
+            const preview = turnAway(made((app) => { app.embedded = true; }));
+            assert(preview.loaded === 0, "the Builder's frame is left to the Programmer");
+            assert(JSON.stringify(preview.delays) === '[1000]',
+                `the Builder's frame backs off, got ${JSON.stringify(preview.delays)}`);
+
+            const remote = await atPath('/tunnel/t1/panel/', async () => turnAway(made(() => {})));
+            assert(remote.loaded === 0, 'a panel opened through Remote Access keeps reconnecting');
+            assert(JSON.stringify(remote.delays) === '[1000]',
+                `through Remote Access it backs off, got ${JSON.stringify(remote.delays)}`);
+        } finally {
+            window.setTimeout = realSetTimeout;
+            for (const app of apps) resetAfterDrop(app);
+            rig.restore();
+        }
+    },
+
     // A panel page outlives a restart: its socket comes back by itself, and
     // after an update the page would draw the new server's project with the
     // code it loaded before. The server names the panel code it serves in

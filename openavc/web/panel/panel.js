@@ -8,7 +8,8 @@
 import { NOT_APPROVED_CLOSE, PanelAccess, inRemoteSession } from './modules/access.js';
 import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/person_here.js';
 import { assetUrl, basePath } from './modules/base_path.js';
-import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS, afterNotReady } from './modules/not_ready.js';
+import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS } from './modules/not_ready.js';
+import { afterClose } from './modules/moved.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
@@ -585,10 +586,11 @@ class PanelApp {
     }
 
     /** What a closed socket means: a refusal with a reason, or the cloud
-     *  ending a Remote Access session, says so in place of the panel; a device
-     *  not approved asks again before connecting; a server not ready for it
-     *  shows its page or is asked again soon (modules/not_ready.js); and
-     *  anything else reconnects, a little later each time. */
+     *  ending a Remote Access session, says so in place of the panel; a
+     *  device not approved asks again before connecting; a server not ready
+     *  for it, or an address that moved to HTTPS, shows its page or is asked
+     *  again soon (modules/moved.js, modules/not_ready.js); and anything else
+     *  reconnects, a little later each time. */
     _socketClosed(event) {
         if (this.access.ended) return;
         const code = event.code;
@@ -606,7 +608,7 @@ class PanelApp {
             this.access.waitForAccess({ afterRefusal: true }).then(() => this.connect());
             return;
         }
-        const notReady = afterNotReady(event, this.embedded);
+        const notReady = afterClose(event, this.embedded);
         if (notReady === SHOW_SERVER_PAGE) {
             this.showServerPage();
             return;
@@ -630,7 +632,8 @@ class PanelApp {
 
     /** Load this page again. While a start has failed the server answers
      *  every page's address with its own page, and with the panel again once
-     *  a start succeeds. */
+     *  a start succeeds; once the plain address moved to HTTPS, with the page
+     *  that sends it on. */
     showServerPage() {
         location.reload();
     }
