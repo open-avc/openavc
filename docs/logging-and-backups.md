@@ -1,0 +1,108 @@
+# Logging, Telemetry and Backups
+
+**Audience:** security teams evaluating OpenAVC, and the integrators who answer their questions.
+
+**Scope:** What an OpenAVC system writes to its logs and keeps on disk, what it sends out on its own, and how its backups are made, kept and restored. What each part is trusted with is in the [Security Overview](security-overview.md).
+
+---
+
+## Logs
+
+An OpenAVC system writes two logs: its log file, and its console output, which the service manager saves.
+
+| Install | Log file | Console output |
+|---|---|---|
+| Windows | `C:\ProgramData\OpenAVC\logs\openavc.log` | `service-stdout.log` and `service-stderr.log` in the same folder |
+| Linux, Raspberry Pi | `/var/log/openavc/openavc.log` | The systemd journal: `journalctl -u openavc` |
+| macOS | `/Library/Logs/OpenAVC/openavc.log` | `server.out.log` and `server.err.log` in the same folder |
+| Docker | `/data/logs/openavc.log`, in the data volume | The container's log: `docker logs <container>` |
+| Appliance hardware | Kept on the device | Kept on the device |
+
+**The log file** records every message at the Info level and above: devices connecting, going offline and why, errors, panel approvals, denials and removals (with who approved), sign-ins throttled after repeated failures (with the address they came from), project saves, updates, and driver and plugin installs. It starts a new file at 50 MB and keeps the five before it, then deletes the oldest. Change the size and the count under **Settings > Logging**, where **File logging** also turns the file off.
+
+**The console output** holds the same messages at the level set in **Settings > Logging > Log level** (Info by default), and the web server's request log: for each request, the address it came from, the page or API address asked for, and the result code. A failed sign-in to the Programmer or the API appears there as a `401` result. A value in a web address that unlocks something, a plugin page's token or a panel approval's one-time code, is replaced with `REDACTED`. How long the console output is kept depends on the install:
+
+- **Windows:** when the service starts, a file over 50 MB is renamed with its date and a new one begins. The renamed copies are kept until they are deleted, and while the service runs the file grows.
+- **Linux and the Raspberry Pi:** the journal's own size and age limits apply.
+- **macOS:** the files grow until they are deleted.
+- **Appliance hardware:** both logs are kept to a fixed size.
+- **Docker:** Docker's logging settings for the container apply. The whole log is kept unless a size limit is set, such as `--log-opt max-size=50m --log-opt max-file=5`.
+
+**Logins in logs.** Each login the system holds, four characters or longer, is replaced with `***` wherever it appears in a log line: device and plugin logins, the inter-system key, the API key and the cloud key. A device's username is hidden in that device's own traffic only.
+
+**Not recorded as events of their own:** a successful sign-in, and a change saved in Settings or the project. Both appear in the request log above. The Programmer has one account, so the logs do not record which person made a change.
+
+OpenAVC has no syslog output of its own. To collect its logs centrally, point your log agent at the log file, or on Linux forward the systemd journal.
+
+### Device traffic
+
+Everything each device sends and receives is kept in memory, and is gone when OpenAVC restarts:
+
+- the newest 500 messages for each device, up to 512 KB, shown in the device page's communication monitor;
+- the newest 500 log lines across the system, shown in the Programmer's **Log** view, which also downloads them as a file;
+- the newest 100 log lines for each device, shown on its page.
+
+Each login the system holds is shown as `***` in this traffic, and a file sent to or brought back from a device is recorded by its name and size only.
+
+At the default **Log level**, Info, device traffic is written to disk only in the reports below. At **Debug**, the console output includes it, with logins hidden, and that output is saved to disk as above. Use Debug only while diagnosing a problem, and set it back to Info afterwards.
+
+### Reports kept on the system
+
+Two reports a person builds by hand are saved on the system, the newest ten of each, in the data folder:
+
+| Report | Folder | Made by |
+|---|---|---|
+| [Problem report](devices-and-drivers.md#reporting-a-problem) | `problem_reports/` | **Report a problem** on a device's page |
+| [Device audit](device-audit.md) | `audit_reports/` | A Device Audit, started in the Programmer |
+
+Each holds one device's settings with its logins hidden, its address, its recent messages and log lines, and its driver file. A report leaves the system only when someone downloads it or presses **Send to OpenAVC**. Setting `OPENAVC_REPORT_URL` to an empty value in the service's environment turns sending off; **Download** still works. On a version later than v0.42.0, only the account the OpenAVC service runs as, and an administrator, can open the saved reports on the host.
+
+---
+
+## What OpenAVC sends on its own
+
+OpenAVC sends no usage analytics, crash reports or telemetry. The Programmer and the panel load nothing from other servers; a custom control or a plugin's page loads what its author wrote into it.
+
+On a system that is not paired with OpenAVC Cloud, the one connection OpenAVC makes to the internet without someone asking for it is the update check: 30 seconds after the server starts, then once a day, a request to `api.github.com` for the list of OpenAVC releases. GitHub sees the system's public address and, in the request's `User-Agent`, its OpenAVC version. Turn it off with **Settings > Updates > Check for updates**.
+
+Everything else goes out only when someone uses the feature: browsing or installing drivers and plugins, installing an update, a discovery scan or device audit refreshing the driver catalog, searching IR codes, and sending a report ([Internet access](it-network-guide.md#internet-access-optional)). On the local network, the system announces itself over mDNS so the OpenAVC Panel app can find it; turn that off with **Settings > Network > Advertise on the network**.
+
+A plugin is code that runs on the server, and can open connections of its own. Its card in **Browse** lists what its author declares it does ([Integrity of downloaded code](it-network-guide.md#integrity-of-downloaded-code)).
+
+### On a system paired with OpenAVC Cloud
+
+| What | When |
+|---|---|
+| Health readings: CPU, memory, disk, uptime, device counts, error count | Every 30 seconds |
+| Changes to device, variable, system, panel and plugin values | As they happen, sent in batches a few seconds apart |
+| Alerts | As they are raised and resolved |
+| The readings chosen for watching in the project | On connecting, and each time the project changes |
+| A copy of the project file | Once a day; before each change pushed from the portal; and when someone backs it up, makes a template, uses the AI assistant or opens a support session |
+| Recent log lines | Only while someone uses the AI assistant, when it needs them |
+
+On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, unless a backup passphrase seals them into the daily copy. What each item holds is in [What data is sent to the cloud](it-network-guide.md#what-data-is-sent-to-the-cloud), every connection is drawn in [Data Flows and Trust Boundaries](security-diagrams.md#diagram-2-a-system-paired-with-openavc-cloud), and how long the cloud keeps each kind of data is in [How long data is kept](cloud-security-and-data.md#how-long-data-is-kept).
+
+---
+
+## Backups
+
+All of these are kept on the system's own disk, except a cloud Project Backup. For a copy somewhere else, use **Export**, pair the system with OpenAVC Cloud, or copy the backup folders with your own backup tool.
+
+| Backup | Where | When it is taken | How many are kept |
+|---|---|---|---|
+| Project backup | `backups/` beside the project file | Every 30 minutes if the project has changed since the last one; before another project replaces it, an AI assistant change, a configuration push from the cloud, or a rollback; and on **Create Backup** | The newest 15 |
+| Before an update or rollback | `backups/` in the data folder, as `pre-update-v<version>-<date>.zip` or `pre-rollback-v<version>-<date>.zip` | Before every update and every rollback | The newest five of each kind |
+| Export | Downloaded by the person who presses **Export** in the Program view | On request | Not kept on the system |
+| Cloud Project Backup | OpenAVC Cloud, on a paired system | Once a day, and on **Back up now** | Up to 30 for each system, each older copy for 90 days ([How long data is kept](cloud-security-and-data.md#how-long-data-is-kept)) |
+
+What each holds, item by item, is in [What each backup holds](updates.md#what-each-backup-holds). In short: a project backup holds the project with its scripts, images, custom controls, themes and saved variable values, and its device logins sealed with this system's own key, so they open only on this system. A backup taken before an update or rollback holds the system's login file instead, and also `system.json`, the approved panels, the cloud pairing, and the installed drivers and plugins. No backup holds the key that seals the device logins, the HTTPS certificate or plugin data.
+
+On Linux, the Raspberry Pi, macOS and Docker, each backup is readable only by the account the OpenAVC service runs as. On Windows the data folder is limited to the service and administrators.
+
+### Restoring
+
+- **A project backup:** in the Program view, **Backups**, press **Restore** beside it. The running project is backed up first, as "Before restore" ([Backups](programmer-overview.md#backups)).
+- **After a failed update:** when the new version cannot start, the version before it is put back with the projects as they were, from the backup taken before the update ([Rollback](updates.md#rollback)).
+- **From an update's backup, without rolling back:** copy the zip off the system and import it with **Import to Library** in the Program view ([What each backup holds](updates.md#what-each-backup-holds)).
+- **Onto a replacement system:** import an export, or restore a cloud Project Backup. The device logins come back when they were included with a passphrase and the same passphrase is entered; otherwise each device's login is entered again on its page ([Program](programmer-overview.md#program)).
+- **After a power cut during a save:** OpenAVC starts on the most recent backup of the project that opens, and the Dashboard shows which one ([Backups](programmer-overview.md#backups)).

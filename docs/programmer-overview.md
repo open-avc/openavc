@@ -140,7 +140,7 @@ The Settings view configures the server itself: networking, authentication, and 
 - A setting held by the server's environment (an `OPENAVC_` variable) shows locked, with the variable's name.
 - **Panel access**: **Approved panels only** (the default on a fresh install) makes a new tablet or browser wait until you approve it once, from the notice or the Dashboard's **Panels** card; **Anyone on the network** lets any device that can reach the port open the panel and control the space. A system updated from a version without this setting starts as Anyone on the network so its panels stay connected, and a notice says so once. Applies as soon as you save
 - **Advertise on the network**: lets the OpenAVC Panel app find this system in its list. Turned off, devices still connect by address
-- **Log level**: debug, info, warning, or error
+- **Log level**: debug, info, warning, or error, for the service's console output. The log file is always at info. At debug, the console output includes each device's traffic and is saved to disk ([Logging, Telemetry and Backups](logging-and-backups.md#device-traffic))
 
 A saved change that takes a restart (who can connect, the HTTP port, Short URLs, the HTTPS settings, and a setting saved through the API such as the trusted proxies) is not in use until the server restarts. Until it does, a line at the top of Settings says so, with **Restart now**, each time Settings is opened. This holds on a system running a version later than v0.41.0; on v0.41.0 or earlier, only a change of who can connect is said again once Settings is closed.
 
