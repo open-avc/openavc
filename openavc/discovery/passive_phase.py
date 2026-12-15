@@ -318,7 +318,7 @@ class PassiveCollection:
         """
         await self._collect_passive_results(
             background.mdns, background.ssdp, background.amx_ddp,
-            wait_seconds=passive_wait, ws_discovery_task=background.ws_discovery,
+            wait_seconds=passive_wait,
         )
         await self._collect_snmp_results(background.snmp, background.snmp_scanner)
         await self._port_scan_passive_only(alive_ips, followup)
@@ -358,7 +358,6 @@ class PassiveCollection:
         ssdp_task: asyncio.Task,
         amx_ddp_task: asyncio.Task,
         wait_seconds: float | None = None,
-        ws_discovery_task: asyncio.Task | None = None,
     ) -> None:
         """Listen through the collect window, stop the listeners, then merge.
 
@@ -375,28 +374,27 @@ class PassiveCollection:
 
         ``wait_seconds`` is the window the scan budget granted (the depth
         policy's value, possibly shortened to leave room for driver probes).
-        None falls back to the module default. ``ws_discovery_task``, when
-        the scan asked a WS-Discovery question, keeps hearing answers through
-        the same window and is stopped with the listeners.
+        None falls back to the module default. The WS-Discovery scanner, when
+        the scan asked a question, keeps hearing answers through the same
+        window and is stopped with the listeners; its answers are read from
+        the scanner, and its task is released with the others.
         """
         total_wait = (
             wait_seconds if wait_seconds is not None
             else _PASSIVE_COLLECT_DEFAULT_WAIT_SECONDS
         )
-        listening = {mdns_task, ssdp_task, amx_ddp_task}
-        if ws_discovery_task is not None:
-            listening.add(ws_discovery_task)
-        remaining = await self._listen_out_window(listening, total_wait)
+        remaining = await self._listen_out_window(
+            {mdns_task, ssdp_task, amx_ddp_task}, total_wait,
+        )
         await self._stop_passive_listeners()
         if remaining:
             _, remaining = await asyncio.wait(
                 remaining, timeout=_LISTENER_DRAIN_SECONDS,
             )
         await self._cancel_background_tasks(*remaining)
-        labelled = [(mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP")]
-        if ws_discovery_task is not None:
-            labelled.append((ws_discovery_task, "WS-Discovery"))
-        _log_listener_failures(labelled)
+        _log_listener_failures(
+            ((mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP")),
+        )
         await self.merge_passive_results()
 
     async def _listen_out_window(

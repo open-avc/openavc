@@ -180,28 +180,27 @@ def _hearing(listener: str):
     """The fake receive loop for each listener: the one named hears every
     device in ``HEARD`` through its own parser; the others hear nothing."""
 
+    def heard(name: str) -> tuple[str, ...]:
+        return HEARD if listener == name else ()
+
     async def mdns(scanner: MDNSScanner, duration: float) -> None:
-        if listener == "mdns":
-            for ip in HEARD:
-                scanner._results[ip] = MDNSResult(
-                    ip=ip, service_type="_acme._tcp.local.",
-                    instance_name="Acme Widget", port=PROBE_PORT,
-                )
+        for ip in heard("mdns"):
+            scanner._results[ip] = MDNSResult(
+                ip=ip, service_type="_acme._tcp.local.",
+                instance_name="Acme Widget", port=PROBE_PORT,
+            )
 
     async def ssdp(scanner: SSDPScanner, timeout: float) -> None:
-        if listener == "ssdp":
-            for ip in HEARD:
-                scanner._process_response(_ssdp_notify(ip), ip)
+        for ip in heard("ssdp"):
+            scanner._process_response(_ssdp_notify(ip), ip)
 
     async def amx(scanner: AMXDDPScanner, duration: float) -> None:
-        if listener == "amx":
-            for ip in HEARD:
-                scanner._handle_datagram(_amx_beacon(), ip)
+        for ip in heard("amx"):
+            scanner._handle_datagram(_amx_beacon(), ip)
 
     async def ws_discovery(scanner: WSDiscoveryScanner, timeout: float) -> None:
-        if listener == "ws_discovery":
-            for ip in HEARD:
-                scanner.process_reply(_probe_match(ip), ip)
+        for ip in heard("ws_discovery"):
+            scanner.process_reply(_probe_match(ip), ip)
 
     return mdns, ssdp, amx, ws_discovery
 

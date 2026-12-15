@@ -100,26 +100,24 @@ function budgetLabel(seconds: number | undefined): string {
  * Hostname evidence is emitted for every alive host and is not on its own
  * AV-specific.
  */
+const AV_SIGNAL_SCHEMES: ReadonlySet<string> = new Set([
+  "open_port",
+  "snmp_pen",
+  "snmp",
+  "mdns",
+  "ssdp",
+  "amx_ddp",
+  "ws_discovery",
+  "broadcast",
+  "probe",
+]);
+
 function hasAvSignal(device: api.DiscoveredDevice): boolean {
-  for (const ev of device.evidence_log) {
+  return device.evidence_log.some((ev) => {
     const scheme = ev.source.split(":")[0];
-    switch (scheme) {
-      case "open_port":
-      case "snmp_pen":
-      case "snmp":
-      case "mdns":
-      case "ssdp":
-      case "amx_ddp":
-      case "ws_discovery":
-      case "broadcast":
-      case "probe":
-        return true;
-      case "oui":
-        if (ev.data && ev.data.vendor) return true;
-        break;
-    }
-  }
-  return false;
+    if (AV_SIGNAL_SCHEMES.has(scheme)) return true;
+    return scheme === "oui" && Boolean(ev.data && ev.data.vendor);
+  });
 }
 
 function stateTone(state: DeviceState): { bg: string; fg: string; label: string } {

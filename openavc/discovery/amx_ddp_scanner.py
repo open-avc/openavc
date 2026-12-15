@@ -37,7 +37,11 @@ import socket
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from openavc.discovery.multicast import join_group_on_interfaces, set_shared_port_reuse
+from openavc.discovery.multicast import (
+    join_group_on_interfaces,
+    run_then_close,
+    set_shared_port_reuse,
+)
 from openavc.discovery.result import Evidence
 from openavc.discovery.tier_matcher import evidence_amx_ddp
 
@@ -207,23 +211,15 @@ class AMXDDPScanner:
             self.env_error = f"AMX DDP listener unavailable: {exc}"
             return {}
 
-        try:
-            await self._listen(duration)
-        except asyncio.CancelledError:
-            # As the mDNS scan's: the cancel goes on once the socket is
-            # closed, and what was heard stays on ``results``.
-            log.debug("AMX DDP listener cancelled")
-            raise
-        except Exception:
-            log.warning("AMX DDP listener error", exc_info=True)
-        finally:
-            self._running = False
-            self._close_socket()
+        await run_then_close(self._listen(duration), log, "AMX DDP listener", self._finish)
 
         log.info("AMX DDP scan found %d beaconing device(s)", len(self._results))
         return dict(self._results)
 
     async def stop(self) -> None:
+        self._finish()
+
+    def _finish(self) -> None:
         self._running = False
         self._close_socket()
 

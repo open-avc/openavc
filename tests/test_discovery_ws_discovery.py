@@ -288,7 +288,7 @@ def test_with_no_interface_to_judge_by_the_group_is_asked() -> None:
 
 def test_targets_name_every_send() -> None:
     targets = ProbeTargets(multicast_via=("10.77.0.5",), unicast=("10.88.0.20",))
-    assert targets.destinations(3702) == [
+    assert targets.destinations() == [
         ("10.77.0.5", ("239.255.255.250", 3702)),
         (None, ("10.88.0.20", 3702)),
     ]
@@ -323,9 +323,8 @@ async def test_a_scan_asks_once_per_type_and_keeps_the_answers(responder) -> Non
     receiver = ProbeType("http://example.com/acme/other", "AcmeReceiver")
     scanner = WSDiscoveryScanner(
         [TRANSMITTER, receiver, TRANSMITTER],
-        ProbeTargets(unicast=("127.0.0.1",)),
+        ProbeTargets(unicast=("127.0.0.1",), port=port),
         control_ip="127.0.0.1",
-        port=port,
     )
     answering = asyncio.create_task(_answer(sock, heard, 2))
     results = await scanner.scan(timeout=1.0)
@@ -339,7 +338,7 @@ async def test_a_scan_asks_once_per_type_and_keeps_the_answers(responder) -> Non
 async def test_with_no_type_named_nothing_is_sent(responder) -> None:
     sock, heard = responder
     scanner = WSDiscoveryScanner(
-        [], ProbeTargets(unicast=("127.0.0.1",)), port=sock.getsockname()[1],
+        [], ProbeTargets(unicast=("127.0.0.1",), port=sock.getsockname()[1]),
     )
     assert await scanner.scan(timeout=0.3) == {}
     await asyncio.sleep(0.1)
@@ -351,8 +350,8 @@ async def test_with_no_type_named_nothing_is_sent(responder) -> None:
 async def test_a_stop_ends_the_listen(responder) -> None:
     sock, _ = responder
     scanner = WSDiscoveryScanner(
-        [TRANSMITTER], ProbeTargets(unicast=("127.0.0.1",)),
-        control_ip="127.0.0.1", port=sock.getsockname()[1],
+        [TRANSMITTER], ProbeTargets(unicast=("127.0.0.1",), port=sock.getsockname()[1]),
+        control_ip="127.0.0.1",
     )
     task = asyncio.create_task(scanner.scan(timeout=30.0))
     await asyncio.sleep(0.2)

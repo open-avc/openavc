@@ -173,18 +173,15 @@ class ScanScope:
         if not known:
             return ((_ANY_INTERFACE,), ()) if self.subnets else ((), ())
         via = tuple(ip for ip in known if self.covers(ip))
-        elsewhere = [
-            net for net in (_ipv4_network(cidr) for cidr in self.subnets)
-            if net is not None and not any(_holds(net, ip) for ip in known)
+        return via, _addresses_to_ask(self._subnets_elsewhere(known))
+
+    def _subnets_elsewhere(self, interface_ips: Sequence[str]) -> list[ipaddress.IPv4Network]:
+        """The scanned subnets that hold none of ``interface_ips``."""
+        nets = (_ipv4_network(cidr) for cidr in self.subnets)
+        return [
+            net for net in nets
+            if net is not None and not any(_holds(net, ip) for ip in interface_ips)
         ]
-        if sum(net.num_addresses for net in elsewhere) > MAX_WS_DISCOVERY_UNICAST:
-            return via, ()
-        hosts = [
-            str(addr)
-            for net in elsewhere
-            for addr in (net if net.prefixlen >= 31 else net.hosts())
-        ]
-        return via, tuple(dict.fromkeys(hosts))
 
 
 def scope_for(
@@ -229,6 +226,17 @@ def _ipv4_network(cidr: str) -> ipaddress.IPv4Network | None:
         return ipaddress.IPv4Network(cidr, strict=False)
     except ValueError:
         return None
+
+
+def _addresses_to_ask(nets: list[ipaddress.IPv4Network]) -> tuple[str, ...]:
+    """Every address of ``nets`` (each one of a /31 or /32), or none when
+    they add up to more than ``MAX_WS_DISCOVERY_UNICAST``."""
+    if sum(net.num_addresses for net in nets) > MAX_WS_DISCOVERY_UNICAST:
+        return ()
+    hosts = (
+        str(addr) for net in nets for addr in (net if net.prefixlen >= 31 else net.hosts())
+    )
+    return tuple(dict.fromkeys(hosts))
 
 
 def _holds(net: ipaddress.IPv4Network, ip: str) -> bool:

@@ -158,6 +158,8 @@ WEB_RETRY_PAUSE = 2.0
 # How long the WS-Discovery question's answers are waited for: a device
 # answers within a few seconds of being asked.
 WS_DISCOVERY_SECONDS = 4.0
+# The port the question is asked on (tests answer on one of their own).
+WS_DISCOVERY_PORT = WSD_PORT
 # How long the listeners run at most. The session ends them first.
 _LISTENER_CEILING_SECONDS = 24 * 3600.0
 # Messages from the audited device the listeners keep, with their times.
@@ -290,10 +292,11 @@ class Footprint:
 
     def answered(self) -> bool:
         """Did anything at this address answer anything?"""
+        said = (self.mdns, self.ssdp, self.amx_ddp, self.ws_discovery, self.netbios)
         return bool(
             self.ping.get("result") == icmp.RESULT_ALIVE
             or any(state in (PORT_OPEN, PORT_REFUSED) for state in self.port_states.values())
-            or self.mdns or self.ssdp or self.amx_ddp or self.ws_discovery or self.netbios
+            or any(said)
             or self.snmp.get("answered")
             or any(p.reply for p in self.probes)
         )
@@ -479,14 +482,11 @@ class NetworkCheck:
         port_list: list[int] | None = None,
         web_ports: dict[int, str] | None = None,
         listeners: tuple[MDNSScanner, SSDPScanner, AMXDDPScanner] | None = None,
-        ws_discovery_port: int = WSD_PORT,
     ) -> None:
         """``port_list``, ``web_ports`` and ``listeners`` replace the ports
         checked, the web-port map and the passive listeners (tests, which
         cannot bind privileged ports or join multicast groups everywhere).
-        Given listeners are read, never started or stopped here.
-        ``ws_discovery_port`` replaces the port the WS-Discovery question is
-        asked on (tests, which answer on a port of their own)."""
+        Given listeners are read, never started or stopped here."""
         self.discovery = discovery
         self._port_override = port_list
         self._web_ports = dict(web_ports) if web_ports is not None else dict(WEB_PORTS)
@@ -528,7 +528,6 @@ class NetworkCheck:
         self._mdns: MDNSScanner | None = None
         self._ssdp: SSDPScanner | None = None
         self._amx: AMXDDPScanner | None = None
-        self._ws_discovery_port = ws_discovery_port
         self._wsd: WSDiscoveryScanner | None = None
         self._listener_tasks: list[asyncio.Task] = []
         # Every message the audited device sent the listeners, with when it
@@ -887,9 +886,8 @@ class NetworkCheck:
         via = (self._source_ip or ANY_INTERFACE,) if fp.same_subnet else ()
         self._wsd = WSDiscoveryScanner(
             types,
-            ProbeTargets(multicast_via=via, unicast=(fp.ip,)),
+            ProbeTargets(multicast_via=via, unicast=(fp.ip,), port=WS_DISCOVERY_PORT),
             control_ip=self._source_ip,
-            port=self._ws_discovery_port,
             on_message=self._hear("ws_discovery"),
         )
         await self._wsd.scan(timeout=WS_DISCOVERY_SECONDS)
@@ -1200,6 +1198,31 @@ class NetworkCheck:
 
     # -- evidence and verdict -------------------------------------------------
 
+    def _announcement_evidence(
+        self, device: DiscoveredDevice, evidence: list[Evidence], index: Any,
+    ) -> None:
+        """What the device announced, and answered the WS-Discovery
+        question with, as a scan reads it."""
+        ip = self.footprint.ip
+        mdns = self._mdns.results.get(ip) if self._mdns is not None else None
+        if mdns is not None:
+            evidence.extend(mdns.to_evidence_records())
+            evidence.extend(mdns_hostname_evidence(mdns, index, evidence))
+            merge_device_info(device, mdns.to_device_info(), "mdns")
+        ssdp = self._ssdp.results.get(ip) if self._ssdp is not None else None
+        if ssdp is not None:
+            evidence.extend(ssdp.to_evidence_records())
+            # The model name alone: the report gives the model number apart.
+            merge_device_info(device, ssdp.to_device_info(join_model_number=False), "ssdp")
+        beacon = self._amx.results.get(ip) if self._amx is not None else None
+        if beacon is not None:
+            evidence.append(beacon.to_evidence())
+            merge_device_info(device, beacon.to_device_info(), "amx_ddp")
+        answer = self._wsd.results.get(ip) if self._wsd is not None else None
+        if answer is not None:
+            evidence.extend(answer.to_evidence_records())
+            merge_device_info(device, answer.to_device_info(), "ws_discovery")
+
     def _build_evidence(self) -> None:
         """The evidence a scan would build from these observations."""
         fp = self.footprint
@@ -1221,24 +1244,7 @@ class NetworkCheck:
         if banners:
             merge_device_info(device, {"banners": banners}, "banner")
 
-        if self._mdns is not None and fp.ip in self._mdns.results:
-            result = self._mdns.results[fp.ip]
-            evidence.extend(result.to_evidence_records())
-            evidence.extend(mdns_hostname_evidence(result, index, evidence))
-            merge_device_info(device, result.to_device_info(), "mdns")
-        if self._ssdp is not None and fp.ip in self._ssdp.results:
-            result = self._ssdp.results[fp.ip]
-            evidence.extend(result.to_evidence_records())
-            # The model name alone: the report gives the model number apart.
-            merge_device_info(device, result.to_device_info(join_model_number=False), "ssdp")
-        if self._amx is not None and fp.ip in self._amx.results:
-            beacon = self._amx.results[fp.ip]
-            evidence.append(beacon.to_evidence())
-            merge_device_info(device, beacon.to_device_info(), "amx_ddp")
-        if self._wsd is not None and fp.ip in self._wsd.results:
-            answer = self._wsd.results[fp.ip]
-            evidence.extend(answer.to_evidence_records())
-            merge_device_info(device, answer.to_device_info(), "ws_discovery")
+        self._announcement_evidence(device, evidence, index)
         snmp_info = self._snmp_info
         if snmp_info is not None:
             ev = snmp_info.to_evidence()

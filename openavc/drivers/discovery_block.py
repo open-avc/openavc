@@ -41,15 +41,18 @@ Which release a block's ``requires:`` should name is ``discovery_release``'s
 (the driver file writes it where the block needs more than the driver's floor,
 and the catalog's index for every block; this reader honors it).
 
-Standard library, the contract's own ``spec``, the transport rule
-(``transport_choice``) and the version rule (``utils/version_rule.py``) only:
-the catalog runs this in a job with no ``openavc`` package installed.
+How a part is read and its problem recorded is ``discovery_reading``'s.
+
+Standard library, the contract's own ``spec``, the reading
+(``discovery_reading``), the transport rule (``transport_choice``) and the
+version rule (``utils/version_rule.py``) only: the catalog runs this in a job
+with no ``openavc`` package installed.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from openavc.drivers.discovery_hint import (
@@ -65,11 +68,21 @@ from openavc.drivers.discovery_hint import (
     WsDiscoveryFingerprint,
     normalize_oui_prefix,
 )
+from openavc.drivers.discovery_reading import (
+    NOT_READ as _NOT_READ,
+    DiscoveryRead,
+    Failed as _Failed,
+    Reader as _Reader,
+    all_read as _all_read,
+    as_list as _as_list,
+    is_count as _is_count,
+    is_int as _is_int,
+    is_text as _is_text,
+)
 from openavc.drivers.spec import (
     DEFS,
     DISALLOWED_OPEN_PORTS as _DISALLOWED_OPEN_PORTS,
     GENERIC_ID_PREFIXES,
-    MAX_PROBE_TIMEOUT_MS,
     TCP_PROBE_TIMEOUT_MS,
     TLS_ONLY_PROBE_KEYS,
     UDP_PROBE_TIMEOUT_MS,
@@ -109,36 +122,6 @@ NO_SIGNAL_WARNING = (
 )
 
 
-@dataclass
-class DiscoveryRead:
-    """What reading one block came to.
-
-    ``hint`` holds every part that read cleanly, so a caller that wants what
-    the block claims (the catalog's cross-driver checks) has it even beside
-    an error; it is None for a template, a block that is not a mapping, or a
-    block not read (``skipped``). The three lists are module docstring's.
-    """
-
-    hint: DiscoveryHint | None = None
-    errors: list[str] = field(default_factory=list)
-    authored: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-    skipped: bool = False
-
-
-# ---------------------------------------------------------------------------
-# The reading
-# ---------------------------------------------------------------------------
-
-
-class _Failed(Exception):
-    """One value did not read; its error is already recorded."""
-
-
-# What ``_Reader.part`` hands back for a part that did not read, where None is
-# a value the part may read as (no follow-up step, no reply port).
-_NOT_READ = object()
-
 # A ``requires:`` that names no version: reported, and the block not read.
 _NO_VERSION = object()
 
@@ -150,139 +133,11 @@ _SSDP_FORMS = (
 _PYTHON_FORMS = "a path string or a {file, cross_vendor} mapping"
 
 
-def _is_int(value: Any) -> bool:
-    """An integer that is not a bool (YAML's ``true`` is an int to Python)."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_count(value: Any) -> bool:
-    return _is_int(value) and value >= 0
-
-
-def _is_text(value: Any) -> bool:
-    return isinstance(value, str) and bool(value)
-
-
-def _all_read(*values: Any) -> bool:
-    return all(value is not None for value in values)
-
-
-def _out_of_bounds(value: int, minimum: int | None, maximum: int | None) -> str:
-    if minimum is not None and value < minimum:
-        return f"must be >= {minimum} (got {value})"
-    if maximum is not None and value > maximum:
-        return f"must be <= {maximum} (got {value})"
-    return ""
-
-
-class _Reader:
-    """One block's reading: each part records what is wrong with it and goes
-    on, so every problem is found. A value that does not read raises
-    ``_Failed`` to the part that asked, which leaves out what depends on it,
-    so a later message never follows from an earlier one."""
-
-    def __init__(self, driver_id: str) -> None:
-        self.driver_id = driver_id
-        self.read = DiscoveryRead()
-
-    # --- recording -------------------------------------------------------
-
-    def error(self, message: str) -> None:
-        self.read.errors.append(message)
-
-    def authored(self, message: str) -> None:
-        self.read.authored.append(message)
-
-    def fail(self, message: str) -> _Failed:
-        self.error(message)
-        return _Failed()
-
-    def part(self, reading, *args, default=None, **kwargs):
-        """``reading(*args)``, or ``default`` when it failed (its error
-        recorded)."""
-        try:
-            return reading(*args, **kwargs)
-        except _Failed:
-            return default
-
-    # --- values ----------------------------------------------------------
-
-    def mapping(self, where: str, raw: Any) -> dict[str, Any]:
-        if not isinstance(raw, dict):
-            raise self.fail(f"discovery.{where} must be a mapping, got {type(raw).__name__}")
-        return raw
-
-    def form(self, where: str, raw: Any, forms: str) -> dict[str, Any]:
-        """``raw`` as the mapping form of a value that may also be a string."""
-        if not isinstance(raw, dict):
-            raise self.fail(f"discovery.{where} must be {forms}, got {type(raw).__name__}")
-        return raw
-
-    def text(self, where: str, raw: Any) -> str:
-        if not _is_text(raw):
-            raise self.fail(f"discovery.{where} must be a non-empty string")
-        return raw
-
-    def flag(self, where: str, raw: Any) -> bool:
-        if raw is None:
-            return False
-        if not isinstance(raw, bool):
-            raise self.fail(f"discovery.{where} must be a bool")
-        return raw
-
-    def integer(self, where: str, raw: Any, *, minimum: int | None = None,
-                maximum: int | None = None) -> int:
-        if not _is_int(raw):
-            raise self.fail(f"discovery.{where} must be an integer")
-        bound = _out_of_bounds(raw, minimum, maximum)
-        if bound:
-            raise self.fail(f"discovery.{where} {bound}")
-        return raw
-
-    def timeout(self, where: str, raw: dict[str, Any], default: int) -> int:
-        value = raw.get("timeout_ms")
-        if value is None:
-            return default
-        return self.integer(f"{where}.timeout_ms", value, minimum=1, maximum=MAX_PROBE_TIMEOUT_MS)
-
-    def hex_bytes(self, where: str, raw: str) -> bytes:
-        try:
-            return bytes.fromhex(raw.replace(" ", "").replace(":", ""))
-        except ValueError as exc:
-            raise self.fail(f"discovery.{where} is not valid hex: {exc}") from exc
-
-    def pattern(self, where: str, raw: str) -> re.Pattern:
-        try:
-            return re.compile(raw)
-        except re.error as exc:
-            raise self.fail(f"discovery.{where} failed to compile: {exc}") from exc
-
-    def unknown_keys(self, at: str, raw: dict[str, Any], known: frozenset[str]) -> None:
-        unknown = set(raw.keys()) - known
-        if unknown:
-            self.error(f"discovery.{at} has unknown keys: {sorted(unknown)}")
-
-    def entry_keys(self, at: str, raw: dict[str, Any], known: frozenset[str]) -> None:
-        """A key a fingerprint entry does not read: refused where it is written."""
-        unknown = set(raw.keys()) - known
-        if unknown:
-            self.authored(f"discovery.{at} entry has unknown keys: {sorted(unknown)}")
-
-
 def _service(service: str) -> str:
     s = service.strip()
     if not s.endswith("."):
         s = s + "."
     return s.lower()
-
-
-def _as_list(value: Any) -> list[Any]:
-    """A single-or-list input as a list. ``None`` -> ``[]``."""
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    return [value]
 
 
 # --- Fingerprint entries ----------------------------------------------------
@@ -327,17 +182,20 @@ def _ssdp_entry(r: _Reader, raw: Any) -> SsdpFingerprint:
     mapping = r.form("ssdp entry", raw, _SSDP_FORMS)
     r.entry_keys("ssdp", mapping, _KNOWN_SSDP_KEYS)
     device_type = r.part(r.text, "ssdp.device_type", mapping.get("device_type"))
-    filters = r.part(_ssdp_filters, r, mapping)
+    filters = r.part(_filters, r, "ssdp", mapping, _SSDP_FILTER_KEYS)
     cross_vendor = r.part(r.flag, "ssdp.cross_vendor", mapping.get("cross_vendor"))
     if not _all_read(device_type, filters, cross_vendor):
         raise _Failed()
     return SsdpFingerprint(device_type=device_type, fields=filters, cross_vendor=cross_vendor)
 
 
-def _ssdp_filters(r: _Reader, mapping: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+def _filters(
+    r: _Reader, at: str, mapping: dict[str, Any], keys: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    """The filters an entry at ``at`` writes, of ``keys``, sorted by key."""
     filters = [
-        (key, r.part(r.text, f"ssdp.{key}", mapping[key]))
-        for key in _SSDP_FILTER_KEYS
+        (key, r.part(r.text, f"{at}.{key}", mapping[key]))
+        for key in keys
         if mapping.get(key) is not None
     ]
     if not _all_read(*(value for _, value in filters)):
@@ -366,7 +224,7 @@ def _ws_discovery_entry(r: _Reader, raw: Any) -> WsDiscoveryFingerprint:
     r.entry_keys("ws_discovery", mapping, _KNOWN_WS_DISCOVERY_KEYS)
     type_name = r.part(_ws_type, r, mapping.get("type"))
     namespace = r.part(r.text, "ws_discovery.namespace", mapping.get("namespace"))
-    filters = r.part(_scope_filters, r, mapping)
+    filters = r.part(_filters, r, "ws_discovery", mapping, WS_DISCOVERY_FILTER_KEYS)
     cross_vendor = r.part(r.flag, "ws_discovery.cross_vendor", mapping.get("cross_vendor"))
     if not _all_read(type_name, namespace, filters, cross_vendor):
         raise _Failed()
@@ -385,17 +243,6 @@ def _ws_type(r: _Reader, raw: Any) -> str:
         )
         raise _Failed()
     return type_name
-
-
-def _scope_filters(r: _Reader, mapping: dict[str, Any]) -> tuple[tuple[str, str], ...]:
-    filters = [
-        (key, r.part(r.text, f"ws_discovery.{key}", mapping[key]))
-        for key in WS_DISCOVERY_FILTER_KEYS
-        if mapping.get(key) is not None
-    ]
-    if not _all_read(*(value for _, value in filters)):
-        raise _Failed()
-    return tuple(sorted(filters))
 
 
 def _model_pattern(r: _Reader, mapping: dict[str, Any]) -> str:

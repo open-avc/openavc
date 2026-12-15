@@ -44,7 +44,7 @@ from xml.sax.saxutils import escape, quoteattr
 from defusedxml.ElementTree import ParseError as _XMLParseError
 from defusedxml.ElementTree import fromstring as _safe_fromstring
 
-from openavc.discovery.multicast import ANY_INTERFACE, readable
+from openavc.discovery.multicast import ANY_INTERFACE, readable, run_then_close
 
 log = logging.getLogger("discovery.ws_discovery")
 
@@ -137,40 +137,52 @@ def type_local_name(qname: str) -> str:
     return qname.rsplit(":", 1)[-1]
 
 
-def parse_probe_matches(data: bytes) -> list[ProbeMatch]:
-    """Every ProbeMatch in one reply. Empty for anything else heard on the
-    port (a Probe, a Hello, a fault, something that is not XML)."""
+def _envelope_body(data: bytes) -> Any:
+    """The SOAP Body of a reply, or None for anything that is not one."""
     try:
         root = _safe_fromstring(data.decode("utf-8", errors="replace"))
     except (_XMLParseError, ValueError):
-        return []
+        return None
     except Exception:  # Catch-all: defusedxml refuses a hostile document with its own errors
         log.debug("WS-Discovery reply refused", exc_info=True)
-        return []
+        return None
     if _localname(root.tag) != "Envelope":
-        return []
-    body = _child(root, "Body")
+        return None
+    return _child(root, "Body")
+
+
+def _probe_match_elements(body: Any) -> list[Any]:
+    """The ProbeMatch elements, in a ProbeMatches or (as some firmware
+    writes them) straight under the Body."""
+    holder = _child(body, "ProbeMatches")
+    within = body if holder is None else holder
+    return [el for el in within if _localname(el.tag) == "ProbeMatch"]
+
+
+def _endpoint_address(element: Any) -> str:
+    endpoint = _child(element, "EndpointReference")
+    address = _child(endpoint, "Address") if endpoint is not None else None
+    return (address.text or "").strip() if address is not None else ""
+
+
+def _read_probe_match(element: Any) -> ProbeMatch:
+    return ProbeMatch(
+        types=[type_local_name(t) for t in _words(_child(element, "Types"))],
+        scopes=_words(_child(element, "Scopes")),
+        xaddrs=_words(_child(element, "XAddrs")),
+        endpoint_reference=_endpoint_address(element),
+    )
+
+
+def parse_probe_matches(data: bytes) -> list[ProbeMatch]:
+    """Every ProbeMatch in one reply that says something. Empty for anything
+    else heard on the port (a Probe, a Hello, a fault, something that is not
+    XML)."""
+    body = _envelope_body(data)
     if body is None:
         return []
-    holder = _child(body, "ProbeMatches")
-    elements = (
-        [el for el in holder if _localname(el.tag) == "ProbeMatch"]
-        if holder is not None
-        else [el for el in body if _localname(el.tag) == "ProbeMatch"]
-    )
-    matches = []
-    for element in elements:
-        endpoint = _child(element, "EndpointReference")
-        address = _child(endpoint, "Address") if endpoint is not None else None
-        match = ProbeMatch(
-            types=[type_local_name(t) for t in _words(_child(element, "Types"))],
-            scopes=_words(_child(element, "Scopes")),
-            xaddrs=_words(_child(element, "XAddrs")),
-            endpoint_reference=(address.text or "").strip() if address is not None else "",
-        )
-        if match.types or match.scopes:
-            matches.append(match)
-    return matches
+    matches = (_read_probe_match(element) for element in _probe_match_elements(body))
+    return [match for match in matches if match.types or match.scopes]
 
 
 def _append_new(into: list[str], values: Iterable[str], limit: int) -> None:
@@ -268,17 +280,18 @@ class WSDiscoveryResult:
 class ProbeTargets:
     """Where a scan's Probes go: the multicast group through each of
     ``multicast_via`` (an interface address, or ``ANY_INTERFACE`` for the
-    system's choice), and each of ``unicast`` directly."""
+    system's choice), and each of ``unicast`` directly, on ``port``."""
 
     multicast_via: tuple[str, ...] = ()
     unicast: tuple[str, ...] = ()
+    port: int = WSD_PORT
 
-    def destinations(self, port: int) -> list[tuple[str | None, tuple[str, int]]]:
+    def destinations(self) -> list[tuple[str | None, tuple[str, int]]]:
         """Each send as (the interface to pin, or None, and the address)."""
         sends: list[tuple[str | None, tuple[str, int]]] = [
-            (via, (WSD_GROUP, port)) for via in self.multicast_via
+            (via, (WSD_GROUP, self.port)) for via in self.multicast_via
         ]
-        sends.extend((None, (host, port)) for host in self.unicast)
+        sends.extend((None, (host, self.port)) for host in self.unicast)
         return sends
 
 
@@ -314,7 +327,6 @@ class WSDiscoveryScanner:
         probe_types: Iterable[ProbeType],
         targets: ProbeTargets,
         control_ip: str = "",
-        port: int = WSD_PORT,
         on_message: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         """``control_ip``: the address the Probes leave from, which the
@@ -327,7 +339,6 @@ class WSDiscoveryScanner:
         self._probe_types = tuple(dict.fromkeys(probe_types))
         self._targets = targets
         self._control_ip = control_ip
-        self._port = port
         self._on_message = on_message
         self._sock: socket.socket | None = None
         self._running = False
@@ -344,7 +355,7 @@ class WSDiscoveryScanner:
     @property
     def asks(self) -> bool:
         """Whether there is anything to ask, and anywhere to ask it."""
-        return bool(self._probe_types and self._targets.destinations(self._port))
+        return bool(self._probe_types and self._targets.destinations())
 
     async def scan(self, timeout: float = 4.0) -> dict[str, WSDiscoveryResult]:
         """Send every Probe, then keep the answers for ``timeout`` seconds or
@@ -361,23 +372,20 @@ class WSDiscoveryScanner:
             self.env_error = f"WS-Discovery scanner unavailable: {exc}"
             return {}
         self._running = True
-        try:
-            if await self._send_probes():
-                await self._listen(timeout)
-        except asyncio.CancelledError:
-            log.debug("WS-Discovery scan cancelled")
-            raise
-        except Exception:
-            log.warning("WS-Discovery scan error", exc_info=True)
-        finally:
-            self._running = False
-            self._close_socket()
+        await run_then_close(self._ask(timeout), log, "WS-Discovery scan", self._finish)
         log.info("WS-Discovery scan found %d devices", len(self._results))
         return dict(self._results)
 
     async def stop(self) -> None:
+        self._finish()
+
+    def _finish(self) -> None:
         self._running = False
         self._close_socket()
+
+    async def _ask(self, timeout: float) -> None:
+        if await self._send_probes():
+            await self._listen(timeout)
 
     async def _send_probes(self) -> bool:
         """One Probe per type to every destination, each with its own
@@ -385,7 +393,7 @@ class WSDiscoveryScanner:
         loop = asyncio.get_running_loop()
         sent = 0
         for probe_type in self._probe_types:
-            for via, dest in self._targets.destinations(self._port):
+            for via, dest in self._targets.destinations():
                 if self._sock is None:
                     return False
                 try:

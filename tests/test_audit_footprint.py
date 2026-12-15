@@ -1064,9 +1064,10 @@ def _camera_catalog() -> bytes:
 
 async def test_the_device_is_asked_the_ws_discovery_question(monkeypatch, bench, camera):
     port, heard = camera
+    monkeypatch.setattr(fpmod, "WS_DISCOVERY_PORT", port)
     check, progress = _check(
         _engine_reading(monkeypatch, _camera_catalog()), bench,
-        listeners=_heard_listeners(bench, device_heard=False), ws_discovery_port=port,
+        listeners=_heard_listeners(bench, device_heard=False),
     )
     fp = await check.run()
 
@@ -1093,11 +1094,11 @@ async def test_a_device_on_another_network_that_does_not_answer_is_a_limit(
 ):
     silent = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     silent.bind((HOST, 0))
+    monkeypatch.setattr(fpmod, "WS_DISCOVERY_PORT", silent.getsockname()[1])
     try:
         check, _ = _check(
             _engine_reading(monkeypatch, _camera_catalog()), bench,
             listeners=_heard_listeners(bench, device_heard=False),
-            ws_discovery_port=silent.getsockname()[1],
         )
         fp = await check.run()
     finally:
@@ -1107,9 +1108,12 @@ async def test_a_device_on_another_network_that_does_not_answer_is_a_limit(
     assert "ws_discovery_direct_only" in {limit.id for limit in fp.limits}
 
 
-async def test_nothing_is_asked_when_no_driver_names_a_type(discovery, bench, camera):
+async def test_nothing_is_asked_when_no_driver_names_a_type(
+    monkeypatch, discovery, bench, camera,
+):
     port, heard = camera
-    check, _ = _check(discovery, bench, ws_discovery_port=port)
+    monkeypatch.setattr(fpmod, "WS_DISCOVERY_PORT", port)
+    check, _ = _check(discovery, bench)
     fp = await check.run()
 
     assert heard == []

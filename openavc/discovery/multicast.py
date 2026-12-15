@@ -22,10 +22,12 @@ Used by the mDNS, SSDP, AMX DDP and WS-Discovery scanners and the mDNS advertise
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import selectors
 import socket
 import struct
+from collections.abc import Awaitable, Callable
 
 from openavc.discovery.network_scanner import get_interface_ips
 
@@ -116,6 +118,23 @@ def join_group_on_interfaces(
             group, exc,
         )
         return []
+
+
+async def run_then_close(
+    work: Awaitable[None], logger: logging.Logger, label: str, close: Callable[[], None],
+) -> None:
+    """A listener's receive loop, ended the same way whatever ends it: a
+    cancel goes on once ``close`` has run (what was heard stays on the
+    listener's results), an error is logged, and ``close`` always runs."""
+    try:
+        await work
+    except asyncio.CancelledError:
+        logger.debug("%s cancelled", label)
+        raise
+    except Exception:
+        logger.warning("%s error", label, exc_info=True)
+    finally:
+        close()
 
 
 def readable(socks: list[socket.socket], timeout: float) -> list[socket.socket]:

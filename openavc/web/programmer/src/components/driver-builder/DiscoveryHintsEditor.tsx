@@ -313,6 +313,58 @@ function MdnsList({
   );
 }
 
+interface FilterInput<K extends string> {
+  key: K;
+  placeholder: string;
+}
+
+const SSDP_FILTERS: readonly FilterInput<
+  "model" | "manufacturer" | "friendly_name"
+>[] = [
+  { key: "model", placeholder: "Model filter (exact, e.g. ATDM-0604a)" },
+  { key: "manufacturer", placeholder: "Manufacturer filter" },
+  { key: "friendly_name", placeholder: "Friendly-name filter" },
+];
+
+const WS_DISCOVERY_FILTERS: readonly FilterInput<
+  "hardware" | "manufacturer" | "name"
+>[] = [
+  { key: "hardware", placeholder: "Hardware filter (exact, e.g. P3265-V)" },
+  { key: "manufacturer", placeholder: "Manufacturer filter" },
+  { key: "name", placeholder: "Name filter" },
+];
+
+/** A fingerprint's exact-match filters, one input each; an emptied one is
+ *  left out of the entry. */
+function FilterInputs<K extends string>({
+  filters,
+  values,
+  onChange,
+}: {
+  filters: readonly FilterInput<K>[];
+  values: Partial<Record<K, string>>;
+  onChange: (patch: Partial<Record<K, string>>) => void;
+}) {
+  return (
+    <div style={ROW}>
+      {filters.map(({ key, placeholder }) => (
+        <input
+          key={key}
+          type="text"
+          value={values[key] ?? ""}
+          placeholder={placeholder}
+          onChange={(e) =>
+            onChange({ [key]: e.target.value || undefined } as Partial<
+              Record<K, string>
+            >)
+          }
+          style={MONO}
+        />
+      ))}
+    </div>
+  );
+}
+
 function SsdpList({
   items,
   onChange,
@@ -349,33 +401,11 @@ function SsdpList({
               onClick={() => onChange(items.filter((_, j) => j !== i))}
             />
           </div>
-          <div style={ROW}>
-            <input
-              type="text"
-              value={item.model ?? ""}
-              placeholder="Model filter (exact, e.g. ATDM-0604a)"
-              onChange={(e) => setAt(i, { model: e.target.value || undefined })}
-              style={MONO}
-            />
-            <input
-              type="text"
-              value={item.manufacturer ?? ""}
-              placeholder="Manufacturer filter"
-              onChange={(e) =>
-                setAt(i, { manufacturer: e.target.value || undefined })
-              }
-              style={MONO}
-            />
-            <input
-              type="text"
-              value={item.friendly_name ?? ""}
-              placeholder="Friendly-name filter"
-              onChange={(e) =>
-                setAt(i, { friendly_name: e.target.value || undefined })
-              }
-              style={MONO}
-            />
-          </div>
+          <FilterInputs
+            filters={SSDP_FILTERS}
+            values={item}
+            onChange={(patch) => setAt(i, patch)}
+          />
         </div>
       ))}
       <button
@@ -507,33 +537,11 @@ function WsDiscoveryList({
               onClick={() => onChange(items.filter((_, j) => j !== i))}
             />
           </div>
-          <div style={ROW}>
-            <input
-              type="text"
-              value={item.hardware ?? ""}
-              placeholder="Hardware filter (exact, e.g. P3265-V)"
-              onChange={(e) =>
-                setAt(i, { hardware: e.target.value || undefined })
-              }
-              style={MONO}
-            />
-            <input
-              type="text"
-              value={item.manufacturer ?? ""}
-              placeholder="Manufacturer filter"
-              onChange={(e) =>
-                setAt(i, { manufacturer: e.target.value || undefined })
-              }
-              style={MONO}
-            />
-            <input
-              type="text"
-              value={item.name ?? ""}
-              placeholder="Name filter"
-              onChange={(e) => setAt(i, { name: e.target.value || undefined })}
-              style={MONO}
-            />
-          </div>
+          <FilterInputs
+            filters={WS_DISCOVERY_FILTERS}
+            values={item}
+            onChange={(patch) => setAt(i, patch)}
+          />
         </div>
       ))}
       <button

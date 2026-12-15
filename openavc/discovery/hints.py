@@ -37,7 +37,6 @@ from openavc.discovery.tier_matcher import (
 )
 from openavc.drivers.discovery_block import (  # noqa: F401  (the names discovery code imports from here)
     DISALLOWED_OPEN_PORTS,
-    MAX_PROBE_TIMEOUT_MS,
     read_discovery_block,
 )
 from openavc.drivers.discovery_hint import (  # noqa: F401
@@ -52,6 +51,7 @@ from openavc.drivers.discovery_hint import (  # noqa: F401
     ResponseMatch,
     SsdpFingerprint,
 )
+from openavc.drivers.spec import MAX_PROBE_TIMEOUT_MS  # noqa: F401  (imported from here)
 
 log = logging.getLogger("discovery.hints")
 
@@ -166,62 +166,62 @@ def signal_rules(hint: DiscoveryHint) -> list[SignalRule]:
     the Python companion's two IDs), then the hints (SNMP PEN, OUI, host
     name, open port, manufacturer alias), in declaration order within each.
     """
-    rules: list[SignalRule] = []
-    for fp in hint.mdns:
-        rules.append(SignalRule.for_mdns(
-            hint.driver_id,
-            fp.service,
-            txt_match={k: v for k, v in fp.txt} or None,
-            generic=fp.cross_vendor,
-        ))
-    for fp in hint.ssdp:
-        rules.append(SignalRule.for_ssdp(
-            hint.driver_id, fp.device_type,
-            txt_match={k: v for k, v in fp.fields} or None,
-            generic=fp.cross_vendor,
-        ))
-    for fp in hint.amx_ddp:
-        rules.append(SignalRule.for_amx_ddp(
-            hint.driver_id, fp.make, fp.model_pattern,
-            generic=fp.cross_vendor,
-        ))
-    for fp in hint.ws_discovery:
-        rules.append(SignalRule.for_ws_discovery(
-            hint.driver_id, fp.type,
-            txt_match={k: v for k, v in fp.fields} or None,
-            generic=fp.cross_vendor,
-        ))
+    return [*_announcement_rules(hint), *_probe_rules(hint), *_hint_rules(hint)]
 
+
+def _filter(fields: tuple[tuple[str, str], ...]) -> dict[str, str] | None:
+    return dict(fields) or None
+
+
+def _announcement_rules(hint: DiscoveryHint) -> list[SignalRule]:
+    """mDNS, SSDP, AMX DDP and WS-Discovery, in that order."""
+    driver = hint.driver_id
+    return [
+        *(SignalRule.for_mdns(driver, fp.service, txt_match=_filter(fp.txt),
+                              generic=fp.cross_vendor) for fp in hint.mdns),
+        *(SignalRule.for_ssdp(driver, fp.device_type, txt_match=_filter(fp.fields),
+                              generic=fp.cross_vendor) for fp in hint.ssdp),
+        *(SignalRule.for_amx_ddp(driver, fp.make, fp.model_pattern,
+                                 generic=fp.cross_vendor) for fp in hint.amx_ddp),
+        *(SignalRule.for_ws_discovery(driver, fp.type, txt_match=_filter(fp.fields),
+                                      generic=fp.cross_vendor) for fp in hint.ws_discovery),
+    ]
+
+
+def _probe_rules(hint: DiscoveryHint) -> list[SignalRule]:
+    """The TCP probe, the UDP probe, then the Python companion's two IDs."""
+    driver = hint.driver_id
+    rules: list[SignalRule] = []
     if hint.tcp_probe is not None:
-        spec = hint.tcp_probe
         rules.append(SignalRule.for_active_probe(
-            hint.driver_id, spec.probe_id, generic=spec.cross_vendor,
+            driver, hint.tcp_probe.probe_id, generic=hint.tcp_probe.cross_vendor,
         ))
     if hint.udp_probe is not None:
-        spec = hint.udp_probe
         rules.append(SignalRule.for_broadcast(
-            hint.driver_id, spec.probe_id, generic=spec.cross_vendor,
+            driver, hint.udp_probe.probe_id, generic=hint.udp_probe.cross_vendor,
         ))
-    if hint.python_probe is not None:
-        py = hint.python_probe
+    py = hint.python_probe
+    if py is not None:
         rules.append(SignalRule.for_broadcast(
-            hint.driver_id, py.broadcast_probe_id, generic=py.cross_vendor,
+            driver, py.broadcast_probe_id, generic=py.cross_vendor,
         ))
         rules.append(SignalRule.for_active_probe(
-            hint.driver_id, py.active_probe_id, generic=py.cross_vendor,
+            driver, py.active_probe_id, generic=py.cross_vendor,
         ))
-
-    if hint.snmp_pen is not None:
-        rules.append(SignalRule.for_snmp_pen(hint.driver_id, hint.snmp_pen))
-    for prefix in hint.oui:
-        rules.append(SignalRule.for_oui(hint.driver_id, prefix))
-    for pattern in hint.hostname:
-        rules.append(SignalRule.for_hostname(hint.driver_id, pattern))
-    for port in hint.port_open:
-        rules.append(SignalRule.for_open_port(hint.driver_id, port))
-    for alias in hint.manufacturer_alias:
-        rules.append(SignalRule.for_vendor_string(hint.driver_id, alias))
     return rules
+
+
+def _hint_rules(hint: DiscoveryHint) -> list[SignalRule]:
+    """SNMP PEN, OUI, host name, open port, then manufacturer alias."""
+    driver = hint.driver_id
+    pen = [] if hint.snmp_pen is None else [SignalRule.for_snmp_pen(driver, hint.snmp_pen)]
+    return [
+        *pen,
+        *(SignalRule.for_oui(driver, prefix) for prefix in hint.oui),
+        *(SignalRule.for_hostname(driver, pattern) for pattern in hint.hostname),
+        *(SignalRule.for_open_port(driver, port) for port in hint.port_open),
+        *(SignalRule.for_vendor_string(driver, alias) for alias in hint.manufacturer_alias),
+    ]
 
 
 def build_signal_index(hints: list[DiscoveryHint]) -> SignalIndex:
