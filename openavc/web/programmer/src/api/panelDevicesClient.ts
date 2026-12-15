@@ -25,8 +25,11 @@ export interface PanelDevice {
    *  when the approver gave none). */
   name: string;
   /** What kind of device, read from its user agent: "iPad", "Android tablet",
-   *  "Windows PC", and so on. */
+   *  "Windows PC", and so on; the make and model ("Lenovo TB311FU") when the
+   *  OpenAVC Panel app on Android names it. */
   platform: string;
+  /** The OpenAVC Panel app's version; absent for a browser. */
+  app_version?: string;
   address: string;
   first_seen: string;
   last_seen: string;

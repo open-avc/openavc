@@ -24,6 +24,12 @@ from openavc.core.panel_devices import (
 )
 
 UA_IPAD = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
+# The OpenAVC Panel apps add their own tag to the WebView's user agent. An
+# iPad's WebView asks for desktop pages, so its own words say Mac.
+APP_IPAD = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko) OpenAVCPanel/0.1.2 (iOS; iPad13,16)")
+APP_ANDROID = ("Mozilla/5.0 (Linux; Android 16; TB311FU Build/BP2A; wv) AppleWebKit/537.36 "
+               "Chrome/140.0 Safari/537.36 OpenAVCPanel/0.2.4 (Android; Lenovo TB311FU)")
 
 
 class FakeClock:
@@ -98,9 +104,52 @@ def test_codes_are_unique_among_live_requests(store, monkeypatch):
     ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36", "Linux PC"),
     ("curl/8.4.0", "Browser"),
     ("", "Unknown device"),
+    (APP_IPAD, "iPad"),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) OpenAVCPanel/0.1.2 (iOS; iPhone15,2)",
+     "iPhone"),
+    (APP_ANDROID, "Lenovo TB311FU"),
+    # A model the app could not read: the browser's own words.
+    ("Mozilla/5.0 (Linux; Android 16; TB311FU) Chrome/140 Safari/537.36 "
+     "OpenAVCPanel/0.2.4 (Android; )", "Android tablet"),
 ])
 def test_platform_label_names_the_device_a_person_would_recognise(ua, label):
     assert platform_label(ua) == label
+
+
+def test_the_panel_app_s_model_is_read_as_one_short_printable_line():
+    ua = "x OpenAVCPanel/0.2.4 (Android; Acme\x00  Tab\u200b " + "W" * 80 + ")"
+    label = platform_label(ua)
+    assert label.startswith("Acme Tab") and label.isprintable()
+    assert len(label) <= 40
+
+
+def test_the_panel_app_s_version_is_on_the_record_the_programmer_sees(store):
+    app = _new_device(store, ua=APP_ANDROID).device.public()
+    browser = _new_device(store, address="10.1.1.51").device.public()
+    assert (app["platform"], app["app_version"]) == ("Lenovo TB311FU", "0.2.4")
+    assert "app_version" not in browser
+
+
+def test_the_app_s_tag_is_read_past_the_length_a_user_agent_is_kept_to(store):
+    long_ua = "Mozilla/5.0 (Linux; Android 16; TB311FU) " + "X" * 300 + \
+        " OpenAVCPanel/0.2.4 (Android; Lenovo TB311FU)"
+    device = _new_device(store, ua=long_ua).device
+    assert (device.platform, device.app_version) == ("Lenovo TB311FU", "0.2.4")
+    assert len(device.user_agent) == 256
+
+
+def test_an_approved_panel_s_app_update_reaches_its_record(store, tmp_path):
+    """The app's version and the device it names are read again at each
+    check-in, so an updated app shows its new version in the Programmer."""
+    pending = _new_device(store, ua=UA_IPAD)
+    device, secret = store.approve(pending.device.id, None, "admin")
+    cookie = f"{device.id}.{secret}"
+    store.check_in(cookie, address="10.1.1.50", user_agent=APP_IPAD)
+
+    assert store.get(device.id).public()["app_version"] == "0.1.2"
+    assert device.name == "iPad at 10.1.1.50"  # its name is the one it was approved with
+    on_disk = json.loads((tmp_path / "panel_devices.json").read_text(encoding="utf-8"))
+    assert on_disk["devices"][0]["user_agent"] == APP_IPAD
 
 
 # --- the record on disk ---

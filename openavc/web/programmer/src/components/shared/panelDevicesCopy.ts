@@ -13,6 +13,12 @@ export function defaultPanelName(device: Pick<PanelDevice, "platform" | "address
   return device.address ? `${platform} at ${device.address}` : platform;
 }
 
+/** "OpenAVC Panel 0.2.4": the app a device opens the panel in, with its
+ *  version, so an out-of-date tablet shows; null for a browser. */
+export function panelAppText(device: Pick<PanelDevice, "app_version">): string | null {
+  return device.app_version ? `OpenAVC Panel ${device.app_version}` : null;
+}
+
 /** The notice on every view while panels are waiting. One waiting panel is
  *  named in full so it can be approved from the notice; several are counted,
  *  and the Dashboard's Panels card tells them apart. */

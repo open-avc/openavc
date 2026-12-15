@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import string
 import tempfile
@@ -100,6 +101,10 @@ COOKIE_REISSUE_AFTER_SECONDS = 24 * 60 * 60
 _ID_ALPHABET = string.ascii_lowercase + string.digits
 _USER_AGENT_MAX = 256
 _NAME_MAX = 80
+# The tag the OpenAVC Panel apps add to their WebView's user agent, and the
+# most of the model it names that is kept.
+_PANEL_APP = re.compile(r"OpenAVCPanel/([0-9A-Za-z.+-]{1,32}) \((iOS|Android); ([^()]{0,128})\)")
+_MODEL_MAX = 40
 
 
 def access_mode() -> str:
@@ -186,15 +191,43 @@ def format_code(number: int) -> str:
     return f"{number // 1000:03d}-{number % 1000:03d}"
 
 
+@dataclass(frozen=True)
+class PanelApp:
+    """What an OpenAVC Panel app says of itself in its user agent:
+    ``OpenAVCPanel/<version> (iOS|Android; <model>)``."""
+
+    version: str
+    system: str
+    model: str
+
+
+def panel_app(user_agent: str) -> PanelApp | None:
+    """The OpenAVC Panel app a user agent names, or None for any other
+    browser. The model is kept as one short printable line."""
+    match = _PANEL_APP.search(user_agent or "")
+    if match is None:
+        return None
+    version, system, model = match.groups()
+    printable = "".join(ch for ch in model if ch.isprintable())
+    return PanelApp(version, system, " ".join(printable.split())[:_MODEL_MAX].strip())
+
+
 def platform_label(user_agent: str) -> str:
     """What kind of device this is, from its user agent, for a person to read.
 
     A label, not an identification: it is what the Programmer shows beside the
     code and the address so the installer can tell the tablet on the wall from
     the phone in their pocket. An iPad that asks for desktop pages sends a Mac
-    user agent, which is why that label names both.
+    user agent, which is why that label names both. The OpenAVC Panel apps
+    name themselves (:func:`panel_app`): an iPad is then an iPad, and an
+    Android tablet is its make and model.
     """
     ua = user_agent or ""
+    app = panel_app(ua)
+    if app is not None and app.system == "iOS":
+        return "iPhone" if app.model.startswith("iPhone") else "iPad"
+    if app is not None and app.model:
+        return app.model
     if "iPad" in ua:
         return "iPad"
     if "iPhone" in ua:
@@ -230,6 +263,9 @@ class PanelDevice:
     name: str = ""
     platform: str = ""
     user_agent: str = ""
+    # The OpenAVC Panel app's version, read from the whole user agent before
+    # it is cut to length; blank for a browser.
+    app_version: str = ""
     address: str = ""
     secret_hash: str = ""
     code: str = ""
@@ -251,6 +287,17 @@ class PanelDevice:
     def default_name(self) -> str:
         return f"{self.platform} at {self.address}" if self.address else self.platform
 
+    def describe(self, user_agent: str | None) -> bool:
+        """Take what the device says it is from its user agent; whether that
+        changed anything (an app updated, a browser updated)."""
+        ua = user_agent or ""
+        app = panel_app(ua)
+        said = (ua[:_USER_AGENT_MAX], platform_label(ua), app.version if app else "")
+        if said == (self.user_agent, self.platform, self.app_version):
+            return False
+        self.user_agent, self.platform, self.app_version = said
+        return True
+
     def public(self) -> dict[str, Any]:
         """The record as the Programmer sees it. Never a hash, never a secret."""
         out: dict[str, Any] = {
@@ -262,6 +309,8 @@ class PanelDevice:
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
         }
+        if self.app_version:
+            out["app_version"] = self.app_version
         if self.status == STATUS_PENDING or self.status == STATUS_DENIED:
             out["code"] = self.code
         if self.status == STATUS_APPROVED:
@@ -277,6 +326,7 @@ class PanelDevice:
             "name": self.name,
             "platform": self.platform,
             "user_agent": self.user_agent,
+            "app_version": self.app_version,
             "address": self.address,
             "secret_hash": self.secret_hash,
             "first_seen": self.first_seen,
@@ -309,6 +359,7 @@ class PanelDevice:
             name=clean_name(text("name")),
             platform=text("platform"),
             user_agent=text("user_agent")[:_USER_AGENT_MAX],
+            app_version=text("app_version")[:32],
             address=text("address"),
             secret_hash=secret_hash,
             first_seen=text("first_seen"),
@@ -511,6 +562,7 @@ class PanelDeviceStore:
         device, how = self._match(value, now)
         if device is not None:
             device.last_checkin = now
+            described = device.describe(user_agent)
             if device.status == STATUS_APPROVED:
                 if how == "handoff":
                     # Kept, not cleared: the device may lose this write and
@@ -530,6 +582,10 @@ class PanelDeviceStore:
                 if issued is None or time.time() - issued >= COOKIE_REISSUE_AFTER_SECONDS:
                     set_cookie = value
                     device.cookie_issued_at = stamp
+                    device.last_seen = stamp
+                    device.last_seen_written = now
+                    self.save()
+                elif described:
                     device.last_seen = stamp
                     device.last_seen_written = now
                     self.save()
@@ -555,8 +611,6 @@ class PanelDeviceStore:
         device = PanelDevice(
             id=self._new_id(),
             status=STATUS_PENDING,
-            platform=platform_label(user_agent),
-            user_agent=(user_agent or "")[:_USER_AGENT_MAX],
             address=address or "",
             secret_hash=hash_api_key(secret),
             code=self._new_code(),
@@ -565,6 +619,7 @@ class PanelDeviceStore:
             last_checkin=now,
             status_since=now,
         )
+        device.describe(user_agent)
         self._devices[device.id] = device
         return CheckIn(
             STATUS_PENDING, device,

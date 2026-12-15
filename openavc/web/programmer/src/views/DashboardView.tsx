@@ -9,7 +9,7 @@ import { Dialog } from "../components/shared/Dialog";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { PromptDialog } from "../components/shared/PromptDialog";
 import {
-  defaultPanelName, deniedText, lastSeenText, revokeQuestion, sinceText,
+  defaultPanelName, deniedText, lastSeenText, panelAppText, revokeQuestion, sinceText,
 } from "../components/shared/panelDevicesCopy";
 import { useProjectStore } from "../store/projectStore";
 import { useConnectionStore } from "../store/connectionStore";
@@ -577,7 +577,7 @@ function PanelsCard() {
                   key={d.id}
                   device={d}
                   headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
-                  detail={[defaultPanelName(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
+                  detail={[defaultPanelName(d), panelAppText(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
                 >
                   <button type="button" style={approveButton} onClick={() => setNaming(d)}>Approve</button>
                   <button type="button" style={panelRowButton} onClick={() => { void deny(d.id); }}>Deny</button>
@@ -593,7 +593,7 @@ function PanelsCard() {
                   key={d.id}
                   device={d}
                   headline={d.name || defaultPanelName(d)}
-                  detail={[defaultPanelName(d), lastSeenText(d.last_seen, now)].filter(Boolean).join(" · ")}
+                  detail={[defaultPanelName(d), panelAppText(d), lastSeenText(d.last_seen, now)].filter(Boolean).join(" · ")}
                 >
                   <button type="button" style={panelRowButton} onClick={() => setRenaming(d)}>Rename</button>
                   <button
@@ -615,7 +615,7 @@ function PanelsCard() {
                   key={d.id}
                   device={d}
                   headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
-                  detail={[defaultPanelName(d), deniedText(d.denied_at, now)].filter(Boolean).join(" · ")}
+                  detail={[defaultPanelName(d), panelAppText(d), deniedText(d.denied_at, now)].filter(Boolean).join(" · ")}
                 >
                   <button type="button" style={approveButton} onClick={() => setNaming(d)}>Approve</button>
                 </PanelRow>
