@@ -261,29 +261,41 @@ def test_the_access_log_filter_redacts_a_live_record():
 # --- the codes themselves ---
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    """The codes' clock, set by the test."""
+    now = {"t": 1000.0}
+    monkeypatch.setattr(pt.time, "monotonic", lambda: now["t"])
+    return now
+
+
 def test_a_code_is_never_held_in_the_clear():
     transfers = pt.PanelTransfers()
-    code = transfers.mint("pd_x.secret", "pd_x", "h", "https://h/panel/", now=0.0)
+    code = transfers.mint("pd_x.secret", "pd_x", "h", "https://h/panel/")
     assert code not in repr(transfers._live)
 
 
-def test_one_device_holds_at_most_a_few_live_codes():
+def test_one_device_holds_at_most_a_few_live_codes(clock):
     transfers = pt.PanelTransfers()
-    codes = [transfers.mint("v", "pd_a", "h", "t", now=float(i)) for i in range(pt.MAX_PER_DEVICE + 2)]
+    codes = []
+    for _ in range(pt.MAX_PER_DEVICE + 2):
+        clock["t"] += 1
+        codes.append(transfers.mint("v", "pd_a", "h", "t"))
     assert len(transfers) == pt.MAX_PER_DEVICE
-    assert transfers.redeem(codes[0], "h", now=10.0) is None  # the oldest went
-    assert transfers.redeem(codes[-1], "h", now=10.0) is not None
+    assert transfers.redeem(codes[0], "h") is None  # the oldest went
+    assert transfers.redeem(codes[-1], "h") is not None
 
 
 def test_the_table_is_bounded():
     transfers = pt.PanelTransfers()
     for i in range(pt.MAX_LIVE + 5):
-        transfers.mint("v", f"pd_{i}", "h", "t", now=0.0)
+        transfers.mint("v", f"pd_{i}", "h", "t")
     assert len(transfers) == pt.MAX_LIVE
 
 
-def test_expired_codes_are_dropped_on_the_next_mint():
+def test_expired_codes_are_dropped_on_the_next_mint(clock):
     transfers = pt.PanelTransfers()
-    transfers.mint("v", "pd_a", "h", "t", now=0.0)
-    transfers.mint("v", "pd_b", "h", "t", now=float(pt.TRANSFER_TTL_SECONDS))
+    transfers.mint("v", "pd_a", "h", "t")
+    clock["t"] += pt.TRANSFER_TTL_SECONDS
+    transfers.mint("v", "pd_b", "h", "t")
     assert len(transfers) == 1

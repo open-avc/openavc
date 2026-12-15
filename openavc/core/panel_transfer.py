@@ -64,12 +64,9 @@ class PanelTransfers:
     def __len__(self) -> int:
         return len(self._live)
 
-    def mint(
-        self, cookie: str, device_id: str, host: str, target: str,
-        *, now: float | None = None,
-    ) -> str:
+    def mint(self, cookie: str, device_id: str, host: str, target: str) -> str:
         """A new code for ``cookie``, redeemable once at ``host``."""
-        now = time.monotonic() if now is None else now
+        now = time.monotonic()
         self._drop_expired(now)
         mine = [k for k, t in self._live.items() if t.device_id == device_id]
         for key in mine[: max(0, len(mine) - MAX_PER_DEVICE + 1)]:
@@ -82,19 +79,16 @@ class PanelTransfers:
         )
         return code
 
-    def redeem(self, code: str, host: str, *, now: float | None = None) -> Transfer | None:
+    def redeem(self, code: str, host: str) -> Transfer | None:
         """What ``code`` carries, when it is live and minted for ``host``.
 
         Spent either way: a code presented at the wrong name is gone too, so
         one that leaked cannot be tried again somewhere else.
         """
-        if not code:
+        transfer = self._live.pop(_key(code), None) if code else None
+        if transfer is None or time.monotonic() >= transfer.expires:
             return None
-        now = time.monotonic() if now is None else now
-        transfer = self._live.pop(_key(code), None)
-        if transfer is None or now >= transfer.expires or transfer.host != host:
-            return None
-        return transfer
+        return transfer if transfer.host == host else None
 
     def _drop_expired(self, now: float) -> None:
         for key in [k for k, t in self._live.items() if now >= t.expires]:
