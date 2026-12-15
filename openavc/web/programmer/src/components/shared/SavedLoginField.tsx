@@ -86,6 +86,96 @@ export function SavedOnThisSystem({
   );
 }
 
+/** The box a login is typed in: hidden like a password, except while it holds
+ *  the value Generate made. `onLeave` runs when focus goes anywhere but the
+ *  box's own buttons. */
+function LoginBox({
+  label,
+  value,
+  shown,
+  describedBy,
+  autoFocus,
+  disabled,
+  placeholder,
+  onChange,
+  onLeave,
+}: {
+  label: string;
+  value: string;
+  shown: boolean;
+  describedBy?: string;
+  autoFocus: boolean;
+  disabled: boolean;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onLeave: () => void;
+}) {
+  return (
+    <input
+      type={shown ? "text" : "password"}
+      autoComplete="new-password"
+      {...PASSWORD_MANAGER_IGNORE}
+      aria-label={label}
+      aria-describedby={describedBy}
+      autoFocus={autoFocus}
+      value={value}
+      disabled={disabled}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={(e) => {
+        if (!e.currentTarget.form?.contains(e.relatedTarget)) onLeave();
+      }}
+      style={inputStyle}
+    />
+  );
+}
+
+/** Generate, for a login the system can make itself (the mesh key); nothing
+ *  without a `generate`. */
+function GenerateButton({
+  label,
+  generate,
+  disabled,
+  onMade,
+}: {
+  label: string;
+  generate?: () => string;
+  disabled: boolean;
+  onMade: (value: string) => void;
+}) {
+  if (!generate) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Generate ${label}`}
+      disabled={disabled}
+      onClick={() => onMade(generate())}
+      style={smallButton}
+    >
+      Generate
+    </button>
+  );
+}
+
+/** Under the box: that the login is not saved here (`noteId`, which the box
+ *  points at), and why the last Save failed. */
+function FieldNotes({ noteId, error }: { noteId?: string; error: string | null }) {
+  return (
+    <>
+      {noteId && (
+        <div id={noteId} style={{ fontSize: 11, color: "var(--text-muted)", marginTop: "var(--space-xs)" }}>
+          {NOT_SAVED_HERE}
+        </div>
+      )}
+      {error && (
+        <div role="alert" style={{ fontSize: 11, color: "var(--color-error)", marginTop: "var(--space-xs)" }}>
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function SavedLoginField({
   label,
   state,
@@ -170,8 +260,6 @@ export function SavedLoginField({
     }
   };
 
-  const shown = generated !== null && value === generated;
-
   return (
     <div>
       <form
@@ -181,37 +269,28 @@ export function SavedLoginField({
           void save();
         }}
       >
-        <input
-          type={shown ? "text" : "password"}
-          autoComplete="new-password"
-          {...PASSWORD_MANAGER_IGNORE}
-          aria-label={label}
-          aria-describedby={state === "needs_login" ? noteId : undefined}
-          autoFocus={changing}
+        <LoginBox
+          label={label}
           value={value}
+          shown={generated !== null && value === generated}
+          describedBy={state === "needs_login" ? noteId : undefined}
+          autoFocus={changing}
           disabled={saving}
           placeholder={keeping ? KEEP_SAVED_PLACEHOLDER : placeholder}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={(e) => {
-            if (saveOnLeave && value !== "" && !e.currentTarget.form?.contains(e.relatedTarget)) void save();
+          onChange={setValue}
+          onLeave={() => {
+            if (saveOnLeave && value !== "") void save();
           }}
-          style={inputStyle}
         />
-        {generate && (
-          <button
-            type="button"
-            aria-label={`Generate ${label}`}
-            disabled={saving}
-            onClick={() => {
-              const made = generate();
-              setGenerated(made);
-              setValue(made);
-            }}
-            style={smallButton}
-          >
-            Generate
-          </button>
-        )}
+        <GenerateButton
+          label={label}
+          generate={generate}
+          disabled={saving}
+          onMade={(made) => {
+            setGenerated(made);
+            setValue(made);
+          }}
+        />
         <button
           type="submit"
           aria-label={`Save ${label}`}
@@ -226,16 +305,7 @@ export function SavedLoginField({
           </button>
         )}
       </form>
-      {state === "needs_login" && (
-        <div id={noteId} style={{ fontSize: 11, color: "var(--text-muted)", marginTop: "var(--space-xs)" }}>
-          {NOT_SAVED_HERE}
-        </div>
-      )}
-      {error && (
-        <div role="alert" style={{ fontSize: 11, color: "var(--color-error)", marginTop: "var(--space-xs)" }}>
-          {error}
-        </div>
-      )}
+      <FieldNotes noteId={state === "needs_login" ? noteId : undefined} error={error} />
     </div>
   );
 }

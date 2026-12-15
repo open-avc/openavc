@@ -203,3 +203,29 @@ def test_the_mesh_key_is_shown_only_when_asked_and_changed(server_factory, page:
 
     page.get_by_role("button", name="Show").click()
     expect(page.get_by_text(CHANGED_MESH)).to_be_visible(timeout=EXPECT_TIMEOUT)
+
+
+def test_a_generated_mesh_key_is_saved_as_shown(server_factory, page: Page):
+    handle = _server(server_factory)
+    page.goto(f"{handle.base_url}/programmer/", wait_until="domcontentloaded")
+    page.locator('button[aria-label="Inter-System"]').click(timeout=EXPECT_TIMEOUT)
+    expect(page.get_by_text("Saved on this system")).to_be_visible(timeout=EXPECT_TIMEOUT)
+    # Behind Change: the saved key has no Generate of its own.
+    expect(page.get_by_role("button", name="Generate Shared auth key")).to_have_count(0)
+
+    page.get_by_role("button", name="Change Shared auth key").click()
+    page.get_by_role("button", name="Generate Shared auth key").click()
+    box = page.get_by_label("Shared auth key", exact=True)
+    expect(box).to_have_attribute("type", "text")
+    generated = box.input_value()
+    assert len(generated) == 43
+    assert _saved_mesh(handle.data_dir) == ORIGINAL_MESH
+
+    page.get_by_role("button", name="Save Shared auth key").click()
+    _wait(lambda: _saved_mesh(handle.data_dir), generated)
+    # Shown with Copy once saved, after the project has been read back.
+    expect(page.get_by_text(generated)).to_be_visible(timeout=EXPECT_TIMEOUT)
+    expect(page.get_by_role("button", name="Copy")).to_be_visible()
+    text = handle.project_path.read_text(encoding="utf-8")
+    assert json.loads(text)["isc"]["auth_key"] == MARKER
+    assert generated not in text

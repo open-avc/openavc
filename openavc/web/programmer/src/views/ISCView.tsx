@@ -58,34 +58,36 @@ interface ISCPeer {
   last_seen: number;
 }
 
-export function ISCView() {
-  const isc = useProjectStore((s) => s.project?.isc);
-  const update = useProjectStore((s) => s.update);
-  const liveState = useConnectionStore((s) => s.liveState);
+/** Where the mesh key stands: the system's own answer once it has given one;
+ *  until then what the project says (a marker is "checking" until the system
+ *  has been asked). */
+function meshKeyState(server: IscKeyState | null, storedKey: string, answered: boolean): SavedLoginState {
+  if (server) return server;
+  if (storedKey === "") return "none";
+  return storedKey !== SAVED_LOGIN || answered ? "saved" : "checking";
+}
 
-  const [status, setStatus] = useState<ISCStatus>({ enabled: false });
-  const [peers, setPeers] = useState<ISCPeer[]>([]);
+const KEY_STATES: readonly IscKeyState[] = ["saved", "needs_login", "none"];
 
-  // Config editing
-  const [newPattern, setNewPattern] = useState("");
-  const [newPeer, setNewPeer] = useState("");
-  const [peerError, setPeerError] = useState("");
-  const [newCommand, setNewCommand] = useState("");
-  // The mesh key. The project holds the "saved on this system" marker, never
-  // the key, and the page holds the key only while somebody has pressed Show.
-  const storedKey = isc?.auth_key ?? "";
+/** The key's state in a status answer, or null when it holds none. */
+function keyStateAnswer(statusRes: unknown): IscKeyState | null {
+  const answer = (statusRes as { auth_key?: unknown } | null | undefined)?.auth_key;
+  return KEY_STATES.find((known) => known === answer) ?? null;
+}
+
+/** The mesh key on this system. The project holds the "saved on this system"
+ *  marker, never the key, and the page holds the key only while somebody has
+ *  pressed Show (or has just saved a key Generate made). */
+function useMeshKey(storedKey: string) {
   const [serverKeyState, setServerKeyState] = useState<IscKeyState | null>(null);
   const [keyStateAnswered, setKeyStateAnswered] = useState(false);
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [showing, setShowing] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const keyState: SavedLoginState =
-    serverKeyState ??
-    (storedKey === "" ? "none" : storedKey !== SAVED_LOGIN || keyStateAnswered ? "saved" : "checking");
+  const keyState = meshKeyState(serverKeyState, storedKey, keyStateAnswered);
 
   const applyKeyState = useCallback((statusRes: unknown) => {
-    const answer = (statusRes as { auth_key?: unknown } | null | undefined)?.auth_key;
-    if (answer === "saved" || answer === "needs_login" || answer === "none") setServerKeyState(answer);
+    const answer = keyStateAnswer(statusRes);
+    if (answer !== null) setServerKeyState(answer);
     setKeyStateAnswered(true);
   }, []);
 
@@ -131,6 +133,88 @@ export function ISCView() {
     if (generated) setShownKey(value);
     await useProjectStore.getState().load?.();
   }, [readKeyState]);
+
+  return { keyState, applyKeyState, shownKey, setShownKey, showing, handleShowKey, handleSaveKey };
+}
+
+type MeshKey = ReturnType<typeof useMeshKey>;
+
+function MeshKeyCard({ meshKey }: { meshKey: MeshKey }) {
+  const { keyState, shownKey, setShownKey, showing, handleShowKey, handleSaveKey } = meshKey;
+  const [copied, setCopied] = useState(false);
+  return (
+    <div style={cardStyle}>
+      <h3 style={sectionTitle}>
+        <Shield size={14} style={{ marginRight: 6 }} />
+        Authentication
+      </h3>
+      <div style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)", marginBottom: "var(--space-md)", lineHeight: 1.5 }}>
+        Every system that shares state with this one needs the same key.
+        Generate makes a strong one: save it here, then copy it into this
+        box on each of the others.
+      </div>
+      {keyState === "none" && (
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-warning, #f59e0b)", marginBottom: "var(--space-sm)", lineHeight: 1.5 }}>
+          No auth key set. ISC will reject all incoming connections until a key is configured.
+        </div>
+      )}
+
+      <SavedLoginField
+        label="Shared auth key"
+        state={keyState}
+        onSave={handleSaveKey}
+        generate={generateRandomKey}
+        placeholder="Shared auth key (required)"
+        savedActions={
+          <button type="button" onClick={handleShowKey} disabled={showing} style={textBtn}>
+            {showing ? "Showing..." : "Show"}
+          </button>
+        }
+        savedView={
+          shownKey !== null ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
+              <code aria-label="Shared auth key" style={{ ...codeStyle, wordBreak: "break-all" }}>
+                {shownKey}
+              </code>
+              <button
+                type="button"
+                style={textBtn}
+                onClick={async () => {
+                  if (!(await copyToClipboard(shownKey))) return;
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+              <button type="button" style={textBtn} onClick={() => setShownKey(null)}>
+                Hide
+              </button>
+            </div>
+          ) : undefined
+        }
+      />
+    </div>
+  );
+}
+
+export function ISCView() {
+  const isc = useProjectStore((s) => s.project?.isc);
+  const update = useProjectStore((s) => s.update);
+  const liveState = useConnectionStore((s) => s.liveState);
+
+  const [status, setStatus] = useState<ISCStatus>({ enabled: false });
+  const [peers, setPeers] = useState<ISCPeer[]>([]);
+
+  // Config editing
+  const [newPattern, setNewPattern] = useState("");
+  const [newPeer, setNewPeer] = useState("");
+  const [peerError, setPeerError] = useState("");
+  const [newCommand, setNewCommand] = useState("");
+  // The mesh key. The project holds the "saved on this system" marker, never
+  // the key, and the page holds the key only while somebody has pressed Show.
+  const meshKey = useMeshKey(isc?.auth_key ?? "");
+  const { applyKeyState } = meshKey;
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -567,59 +651,7 @@ export function ISCView() {
             </div>
           </div>
 
-          {/* Auth Key */}
-          <div style={cardStyle}>
-            <h3 style={sectionTitle}>
-              <Shield size={14} style={{ marginRight: 6 }} />
-              Authentication
-            </h3>
-            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)", marginBottom: "var(--space-md)", lineHeight: 1.5 }}>
-              Every system that shares state with this one needs the same key.
-              Generate makes a strong one: save it here, then copy it into this
-              box on each of the others.
-            </div>
-            {keyState === "none" && (
-              <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-warning, #f59e0b)", marginBottom: "var(--space-sm)", lineHeight: 1.5 }}>
-                No auth key set. ISC will reject all incoming connections until a key is configured.
-              </div>
-            )}
-
-            <SavedLoginField
-              label="Shared auth key"
-              state={keyState}
-              onSave={handleSaveKey}
-              generate={generateRandomKey}
-              placeholder="Shared auth key (required)"
-              savedActions={
-                <button type="button" onClick={handleShowKey} disabled={showing} style={textBtn}>
-                  {showing ? "Showing..." : "Show"}
-                </button>
-              }
-              savedView={
-                shownKey !== null ? (
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
-                    <code aria-label="Shared auth key" style={{ ...codeStyle, wordBreak: "break-all" }}>
-                      {shownKey}
-                    </code>
-                    <button
-                      type="button"
-                      style={textBtn}
-                      onClick={async () => {
-                        if (!(await copyToClipboard(shownKey))) return;
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 1500);
-                      }}
-                    >
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                    <button type="button" style={textBtn} onClick={() => setShownKey(null)}>
-                      Hide
-                    </button>
-                  </div>
-                ) : undefined
-              }
-            />
-          </div>
+          <MeshKeyCard meshKey={meshKey} />
         </div>
       </div>
     </ViewContainer>
