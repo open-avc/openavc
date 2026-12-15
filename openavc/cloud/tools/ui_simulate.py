@@ -27,6 +27,7 @@ from typing import Any
 from openavc.api.error_messages import describe_press_failure
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.core.event_bus import emit_page_move
+from openavc.core.panel_reach import Interaction
 from openavc.core.press_rule import panel_sends, press_mode, resolve_press
 from openavc.core.state_store import PLATFORM_SOURCES
 from openavc.core.ui_events import PRESS_HELD_ACTIONS, action_slots, find_element, slot_run_by
@@ -76,7 +77,7 @@ async def simulate_ui_action(engine: Any, state: Any, input: dict) -> dict:
         if event is None:
             return {"error": f"Unknown action: {action}"}
         try:
-            dispatched = await engine.handle_ui_event(*event, dry_run=dry_run)
+            dispatched = await engine.handle_ui_event(*event, run=Interaction(dry_run=dry_run))
         except Exception as e:
             # Catch-all: the same door a panel's touch takes, answered in the
             # words the Programmer gets; the exception stays on this system.

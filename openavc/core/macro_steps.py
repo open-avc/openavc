@@ -14,7 +14,7 @@ otherwise. A step inside a conditional's branch counts toward the run that owns
 it, because every list in one run shares one ``StepRun``.
 
 Everything here reads the engine it is mixed into: ``state``, ``events``,
-``devices``, ``_help``, ``_broadcast_ws``, ``_project_device_ids``, ``_project_provider``,
+``devices``, ``_help``, ``_broadcast_ws``, ``_move_panels``, ``_project_device_ids``, ``_project_provider``,
 ``_plugin_actions``, ``_max_conditional_depth``, ``_wording``, ``_group_command``,
 ``starts`` (where a failed step's frame is kept for its run's caller) and
 ``execute`` (a ``macro`` step runs another macro through the engine's own
@@ -40,6 +40,7 @@ from openavc.core.condition_eval import (
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.group_command import reached_nobody
 from openavc.core.macro_text import StepFailed
+from openavc.core.panel_reach import NAMED, PRESSED, PanelChoice, PanelOrigin
 from openavc.core.project_loader import MacroStep, reads_as
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.state_store import check_authored_write
@@ -61,6 +62,14 @@ if TYPE_CHECKING:
 log = get_logger("openavc.core.macro_engine")
 
 StepPath = list[int | str]
+#: Sends a page move to the panels a step names (``Engine.move_panels``): how
+#: many it reached, or None for every one.
+MovePanels = Callable[..., Awaitable["int | None"]]
+#: Why a page move that names its panels reached none, for the log.
+_NO_PANEL = {
+    PRESSED: "no panel's control started this run, or it is no longer connected",
+    NAMED: "no connected panel has a name the step names",
+}
 # (error, message) for a failure a step handled itself instead of raising.
 Unreported = tuple[str, str]
 
@@ -85,6 +94,9 @@ class StepRun:
     failures: list[str]
     depth: int = 0
     prefix: tuple[int | str, ...] = ()
+    #: The panel whose control started this run (``core/panel_reach``), for a
+    #: step that moves the panel that was pressed; None for any other start.
+    panel: PanelOrigin | None = None
 
     def branch(self, step_path: StepPath, name: str) -> StepRun:
         """The same run, one conditional deeper, inside ``name`` of that step.
@@ -142,6 +154,7 @@ class MacroSteps:
         devices: DeviceManager
         _help: Any
         _broadcast_ws: Callable[[dict[str, Any]], Awaitable[None]] | None
+        _move_panels: MovePanels | None
         _project_device_ids: Callable[[], set[str] | None] | None
         _project_provider: Callable[[], Any] | None
         _plugin_actions: dict[str, tuple[Any, str, str]]
@@ -157,6 +170,7 @@ class MacroSteps:
         async def execute(
             self, macro_id: str, context: dict[str, Any] | None = None,
             _call_chain: frozenset[str] | None = None, *, _subroutine: bool = False,
+            panel: PanelOrigin | None = None,
         ) -> str: ...
 
     async def execute_steps(
@@ -167,6 +181,7 @@ class MacroSteps:
         stop_on_error: bool = False,
         *,
         _call_chain: frozenset[str] | None = None,
+        panel: PanelOrigin | None = None,
     ) -> int:
         """
         Execute a list of steps sequentially. Returns how many steps FAILED.
@@ -182,11 +197,12 @@ class MacroSteps:
 
         ``_call_chain`` is the macros this run is inside, for ``execute``: a
         ``macro`` step carries it into the macro it calls, so the circular and
-        depth guards see the whole chain.
+        depth guards see the whole chain. ``panel`` is the panel whose control
+        started the run, and goes into each macro a ``macro`` step calls.
         """
         run = StepRun(
             macro_id=macro_id, context=context or {}, stop_on_error=stop_on_error,
-            call_chain=_call_chain, failures=[],
+            call_chain=_call_chain, failures=[], panel=panel,
         )
         return await self._run_steps(steps, run)
 
@@ -401,7 +417,7 @@ class MacroSteps:
         sub_macro_id = step.get("macro", "")
         log.debug(f"  Macro step: call macro '{sub_macro_id}'")
         outcome = await self.execute(
-            sub_macro_id, run.context, _call_chain=run.call_chain, _subroutine=True,
+            sub_macro_id, run.context, _call_chain=run.call_chain, _subroutine=True, panel=run.panel,
         )
         if outcome == "failed":
             # The subroutine ran to the end and its own stop_on_error said
@@ -473,20 +489,17 @@ class MacroSteps:
             },
         )
 
-    async def _navigate(self, step: dict[str, Any], _run: StepRun, _path: StepPath) -> None:
+    async def _navigate(self, step: dict[str, Any], run: StepRun, _path: StepPath) -> None:
         page = step.get("page", "")
         if not page:
             raise ValueError(f"ui.navigate step requires a 'page' value (page id, '{BACK}', or '{DISMISS}')")
         log.debug(f"  Macro step: ui.navigate -> {page}")
         await emit_page_move(self.events, page, self._project_provider() if self._project_provider else None)
-        if self._broadcast_ws is not None:
-            await self._broadcast_ws({"type": "ui.navigate", "page_id": page})
-        else:
-            log.warning("ui.navigate step fired but no broadcast_ws is wired — no panels notified")
+        await self._move({"type": "ui.navigate", "page_id": page}, step, run)
 
-    async def _show_subpage(self, step: dict[str, Any], _run: StepRun, _path: StepPath) -> None:
-        # The control action's twin: every panel drawing the container
-        # switches it, since a macro has no panel of its own.
+    async def _show_subpage(self, step: dict[str, Any], run: StepRun, _path: StepPath) -> None:
+        # The control action's twin: the panels the step names switch the
+        # container (core/panel_reach).
         container = step.get("container", "")
         page = step.get("page", "")
         if not container or not page:
@@ -496,10 +509,20 @@ class MacroSteps:
             )
         log.debug(f"  Macro step: ui.subpage -> {page} in {container}")
         await emit_subpage_switch(self.events, container, page)
-        if self._broadcast_ws is not None:
-            await self._broadcast_ws(subpage_frame(container, page))
+        await self._move(subpage_frame(container, page), step, run)
+
+    async def _move(self, message: dict[str, Any], step: dict[str, Any], run: StepRun) -> None:
+        """Send a page move or a sub-page switch to the panels ``step`` names:
+        every one, the panel whose control started ``run``, or the panels
+        named (``core/panel_reach``)."""
+        choice = PanelChoice.of(step)
+        if not choice.everyone and self._move_panels is not None:
+            if await self._move_panels(message, choice, run.panel) == 0:
+                log.info(f"  Macro step: {message['type']} reached no panel ({_NO_PANEL[choice.target]})")
+        elif self._broadcast_ws is not None:
+            await self._broadcast_ws(message)
         else:
-            log.warning("ui.subpage step fired but no broadcast_ws is wired — no panels notified")
+            log.warning(f"{message['type']} step fired but no broadcast_ws is wired — no panels notified")
 
     async def _request_help(self, step: dict[str, Any], run: StepRun, _path: StepPath) -> None:
         # The message resolves $var. and $trigger. -- and unlike every

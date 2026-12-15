@@ -25,8 +25,8 @@ Use the search box at the top of the macro list to filter by name.
 | **Emit Event** | Fire a custom event on the event bus | `room.shutdown_complete` |
 | **Run Macro** | Execute another macro as a sub-routine | Run `select_hdmi1` |
 | **Conditional** | If/else branching based on state | If projector is already on, skip power-on |
-| **Navigate Panel** | Send every panel to a specific page or overlay | Return all panels to `home` at end of meeting |
-| **Show Sub-page** | Show a sub-page in a Sub-page Container, on every panel showing it | Show the `camera` sub-page when a call starts |
+| **Navigate Panel** | Send panels to a specific page or overlay: every panel, the one that was pressed, or panels by name | Return all panels to `home` at end of meeting |
+| **Show Sub-page** | Show a sub-page in a Sub-page Container, on the panels showing it | Show the `camera` sub-page when a call starts |
 | **Ask for Help** | Raise a help request to whoever supports this space | A Help button, or a trigger after three failed power-ons |
 | **Clear Help Request** | Put the help state back to idle | The last step of `system_off` |
 
@@ -129,18 +129,26 @@ Other common uses: wait for a display to confirm an input change before routing 
 
 ## Navigate Panel
 
-A **Navigate Panel** step tells every connected panel to switch to a specific page. The target can be:
+A **Navigate Panel** step tells panels to switch to a specific page. The target can be:
 
 - A regular page ID, like `home` or `meeting_controls`
 - An overlay or sidebar page ID — the panel pushes it onto the overlay stack, unless it is already open
 - `$back` — phone-style back: closes the topmost overlay if one is open, otherwise returns to the previously-visited page. No-op if there's nothing to go back to. Page history resets on idle timeout.
 - `$dismiss` — closes the topmost overlay only. No fallback to page history.
 
-Every panel showing this project follows. Common uses:
+**Panels** sets which panels follow:
+
+- **All panels**, the default: every panel showing this project.
+- **The panel that was pressed**: only the panel whose control started the macro, through any **Run Macro** steps it calls. A macro started by a schedule, a trigger, a script or the Programmer has no panel that was pressed, so the step moves no panel.
+- **Panels by name**: the panels you tick, by the name each was given when it was approved under **Panels** on the Dashboard, and **This system's own screen** for a screen connected to the OpenAVC system itself. Two panels approved under the same name both move. Names need Panel Access set to approved panels only: a panel let in without approval has no name. A name no approved panel has is marked in the step.
+
+Common uses:
 
 - A "End meeting" macro that resets the system and sends panels back to `home`
 - A recovery macro triggered by a fault that opens an `error_overlay`
 - A schedule-driven macro that opens a `welcome` page in the morning
+
+Use **The panel that was pressed** or **Panels by name** when one system serves several spaces, like a divisible ballroom or a floor of huddle rooms, so a button in one space never moves the panels in another. The rest of what a macro does still reaches every space: a variable holds one value for the whole system, and a change made to a control from a macro or a script (hiding it or relabelling it, for instance) shows on every panel that draws that control. Give each space its own variables and its own controls.
 
 For switching **modes** within a single page (lecture vs. presentation, video conferencing vs. local source), keep the panels on the page. There are two ways, and both work:
 
@@ -149,7 +157,7 @@ For switching **modes** within a single page (lecture vs. presentation, video co
 
 ## Show Sub-page
 
-A **Show Sub-page** step shows a sub-page in a **Sub-page Container**, on every panel showing that container. Pick the **Container**, then the **Sub-page**. No panel moves to another page, and a panel on another page shows the sub-page when it next opens the container's page.
+A **Show Sub-page** step shows a sub-page in a **Sub-page Container**, on the panels showing that container. Pick the **Container**, then the **Sub-page**, and under **Panels** which panels switch it, as for [Navigate Panel](#navigate-panel). No panel moves to another page, and a panel on another page shows the sub-page when it next opens the container's page.
 
 Each switch raises the event `ui.subpage.<element_id>`, named for the container, so a trigger on that event runs a macro when the container changes. Which sub-page a container shows is not a state key: use a variable for a mode that a script or another macro has to read.
 

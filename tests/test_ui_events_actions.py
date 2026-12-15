@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.core.ui_events import DISPATCHED_ACTIONS
@@ -255,8 +256,8 @@ async def test_a_dry_run_says_an_action_that_does_not_run_would_not_run(tmp_path
         },
     ])
 
-    unknown = await engine.handle_ui_event("press", "btn_nav", dry_run=True)
-    listed = await engine.handle_ui_event("change", "sel_src", {"value": "a"}, dry_run=True)
+    unknown = await engine.handle_ui_event("press", "btn_nav", run=Interaction(dry_run=True))
+    listed = await engine.handle_ui_event("change", "sel_src", {"value": "a"}, run=Interaction(dry_run=True))
 
     assert unknown == [{"action": "navigate", "ran": False, "would_run": False}]
     assert [(r["ran"], r["would_run"]) for r in listed] == [(False, False)]

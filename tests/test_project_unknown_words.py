@@ -63,6 +63,7 @@ CHOICES = {
     (MacroConfig, "overlap"): "allow",
     (MacroStep, "on_timeout"): "fail",
     (MacroStep, "severity"): "warning",
+    (MacroStep, "panels"): "all",
     (Layout, "orientation"): None,
     (PageBackground, "image_size"): "cover",
     (UIPage, "page_type"): "page",
@@ -92,7 +93,8 @@ def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
             "id": "warmup", "name": "Warm Up", "overlap": word,
             "steps": [{"action": "wait_until", "condition": {"key": "var.ready"},
                        "timeout": 5, "on_timeout": word},
-                      {"action": "help.request", "severity": word}],
+                      {"action": "help.request", "severity": word},
+                      {"action": "ui.navigate", "page": "main", "panels": word}],
             "triggers": [
                 {"id": "t1", "type": word},
                 {"id": "t2", "type": "startup", "overlap": word},

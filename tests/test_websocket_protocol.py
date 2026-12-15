@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.api.ws import (
     _handle_message,
     _send_ws,
@@ -76,6 +77,7 @@ def _make_engine():
     engine.macros = MagicMock()
     engine.macros.execute = AsyncMock()
     engine.handle_ui_event = AsyncMock()
+    engine.pressed_panel = MagicMock(return_value=None)
     engine.broadcast_ws = AsyncMock()
     engine.reload_project = AsyncMock()
     engine.isc = None
@@ -242,7 +244,7 @@ async def test_panel_can_send_ui_press():
     # Named here because every ui.* message now goes through one dispatcher
     # that passes it either way, rather than eight branches each spelling out
     # their own call.
-    engine.handle_ui_event.assert_awaited_once_with("press", "btn1", None)
+    engine.handle_ui_event.assert_awaited_once_with("press", "btn1", None, run=Interaction())
 
 
 @pytest.mark.asyncio
@@ -289,7 +291,7 @@ async def test_programmer_can_execute_macro():
     with patch("openavc.api._engine._engine", engine):
         await _handle_message(ws, {"type": "macro.execute", "macro_id": "system_on"}, "programmer")
         await asyncio.sleep(0)  # the macro runs in a background task
-    engine.macros.execute.assert_awaited_once_with("system_on")
+    engine.macros.execute.assert_awaited_once_with("system_on", panel=None)
 
 
 @pytest.mark.asyncio
@@ -431,7 +433,7 @@ async def test_ui_change_valid_value():
         await _handle_message(
             ws, {"type": "ui.change", "element_id": "slider1", "value": 75}, "panel"
         )
-    engine.handle_ui_event.assert_awaited_once_with("change", "slider1", {"value": 75})
+    engine.handle_ui_event.assert_awaited_once_with("change", "slider1", {"value": 75}, run=Interaction())
 
 
 @pytest.mark.asyncio
@@ -443,7 +445,7 @@ async def test_ui_select_dispatches():
         await _handle_message(
             ws, {"type": "ui.select", "element_id": "src_list", "value": "hdmi_1"}, "panel"
         )
-    engine.handle_ui_event.assert_awaited_once_with("select", "src_list", {"value": "hdmi_1"})
+    engine.handle_ui_event.assert_awaited_once_with("select", "src_list", {"value": "hdmi_1"}, run=Interaction())
 
 
 @pytest.mark.asyncio
@@ -461,7 +463,7 @@ async def test_ui_route_dispatches():
         await _handle_message(
             ws, {"type": "ui.route", "element_id": "matrix1", "input": 1, "output": 3}, "panel"
         )
-    engine.handle_ui_event.assert_awaited_once_with("route", "matrix1", {"input": 1, "output": 3})
+    engine.handle_ui_event.assert_awaited_once_with("route", "matrix1", {"input": 1, "output": 3}, run=Interaction())
 
 
 @pytest.mark.asyncio
@@ -476,7 +478,7 @@ async def test_ui_route_audio_dispatches_to_audio_route():
             "panel",
         )
     engine.handle_ui_event.assert_awaited_once_with(
-        "audio_route", "matrix1", {"input": 2, "output": 4}
+        "audio_route", "matrix1", {"input": 2, "output": 4}, run=Interaction(),
     )
 
 
@@ -490,7 +492,7 @@ async def test_ui_route_mute_dispatches_to_mute_route():
             ws, {"type": "ui.route", "element_id": "matrix1", "output": 2, "mute": True}, "panel"
         )
     engine.handle_ui_event.assert_awaited_once_with(
-        "mute_route", "matrix1", {"output": 2, "mute": True}
+        "mute_route", "matrix1", {"output": 2, "mute": True}, run=Interaction(),
     )
 
 
@@ -504,7 +506,7 @@ async def test_ui_route_unmute_dispatches_to_mute_route():
             ws, {"type": "ui.route", "element_id": "matrix1", "output": 2, "mute": False}, "panel"
         )
     engine.handle_ui_event.assert_awaited_once_with(
-        "mute_route", "matrix1", {"output": 2, "mute": False}
+        "mute_route", "matrix1", {"output": 2, "mute": False}, run=Interaction(),
     )
 
 
@@ -520,7 +522,7 @@ async def test_ui_route_audio_and_mute_dispatches_to_audio_mute_route():
             "panel",
         )
     engine.handle_ui_event.assert_awaited_once_with(
-        "audio_mute_route", "matrix1", {"output": 2, "mute": True}
+        "audio_mute_route", "matrix1", {"output": 2, "mute": True}, run=Interaction(),
     )
 
 
@@ -536,7 +538,7 @@ async def test_ui_route_audio_and_unmute_dispatches_to_audio_mute_route():
             "panel",
         )
     engine.handle_ui_event.assert_awaited_once_with(
-        "audio_mute_route", "matrix1", {"output": 2, "mute": False}
+        "audio_mute_route", "matrix1", {"output": 2, "mute": False}, run=Interaction(),
     )
 
 
@@ -634,7 +636,7 @@ async def test_ui_submit_valid_value_dispatches():
         await _handle_message(
             ws, {"type": "ui.submit", "element_id": "kp1", "value": "123"}, "panel"
         )
-    engine.handle_ui_event.assert_awaited_once_with("submit", "kp1", {"value": "123"})
+    engine.handle_ui_event.assert_awaited_once_with("submit", "kp1", {"value": "123"}, run=Interaction())
 
 
 @pytest.mark.asyncio

@@ -55,6 +55,7 @@ class _ForwardCompatModel(BaseModel):
 from openavc.utils.logger import get_logger
 from openavc.cloud.protocol import vocabulary
 from openavc.core.plugin_config import with_defaults
+from openavc.core.panel_reach import PANEL_TARGETS
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.state_store import GLOB_CHARS
 from openavc.core.value_words import as_number
@@ -402,6 +403,11 @@ class MacroStep(_ForwardCompatModel):
     # ui.subpage: the sub-page to show in ``container``.
     page: str | None = None
     container: str | None = None  # ui.subpage: the Sub-page Container element to switch
+    # ui.navigate / ui.subpage: which panels move (core/panel_reach): every one
+    # (blank, and a word this release does not know), the panel whose control
+    # started the run, or the panels named in panel_names.
+    panels: Annotated[str | None, OneOf(PANEL_TARGETS, otherwise="all")] = None
+    panel_names: list[str] | None = None
     description: str | None = None  # human-readable step description (for progress display)
 
     # Conditional step fields (action == "conditional")

@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core.engine import Engine
 from openavc.core.project_loader import ProjectConfig
@@ -219,7 +220,7 @@ async def test_a_touch_is_sent_as_its_event_with_no_data(action, element_id, dry
         {"action": action, "element_id": element_id, "value": 5, "dry_run": dry_run},
         returns=[{"action": "x"}],
     )
-    assert rec.calls == [("handle_ui_event", (action, element_id), {"dry_run": dry_run})]
+    assert rec.calls == [("handle_ui_event", (action, element_id), {"run": Interaction(dry_run=dry_run)})]
     assert result["dispatched"] == [{"action": "x"}]
 
 
@@ -232,7 +233,7 @@ async def test_a_value_event_carries_its_value(action, value):
         payload["value"] = value
     result, rec, _ = await _simulate(payload, returns=[])
     assert rec.calls == [
-        ("handle_ui_event", (action, "twice", {"value": value}), {"dry_run": True}),
+        ("handle_ui_event", (action, "twice", {"value": value}), {"run": Interaction(dry_run=True)}),
     ]
     assert result["dry_run"] is True
 
@@ -298,7 +299,7 @@ async def test_a_toggle_press_reply_in_full_and_in_order():
         {"action": "press", "element_id": "toggle", "dry_run": True},
         store=store, returns=None,
     )
-    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"dry_run": True})]
+    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"run": Interaction(dry_run=True)})]
     assert list(result) == [
         "success", "action", "dispatched_as", "toggle", "dry_run", "element_id",
         "dispatched", "state_changes", "note",
@@ -322,7 +323,7 @@ async def test_a_toggle_off_its_value_is_a_plain_press_with_a_reason():
     result, rec, _ = await _simulate(
         {"action": "press", "element_id": "toggle"}, returns=[{"action": "y"}],
     )
-    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"run": Interaction(dry_run=False)})]
     assert list(result) == [
         "success", "action", "toggle", "element_id", "dispatched", "state_changes",
     ]
@@ -339,7 +340,7 @@ async def test_a_toggle_whose_device_is_away_is_pressed_as_off():
     result, rec, _ = await _simulate(
         {"action": "press", "element_id": "toggle"}, store=store, returns=[{"action": "y"}],
     )
-    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"run": Interaction(dry_run=False)})]
     assert "dispatched_as" not in result
     assert "device 'amp', which is offline" in result["toggle"], result["toggle"]
 
@@ -356,13 +357,13 @@ async def test_a_toggle_that_wakes_its_sleeping_device_keeps_its_reading():
     engine.devices.command_works_offline = lambda device, command: command == "power"
     engine.panel_ui = lambda: Engine.panel_ui(engine)
     result, _, _ = await _simulate({"action": "press", "element_id": "toggle"}, store=store, engine=engine)
-    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"run": Interaction(dry_run=False)})]
     assert result["dispatched_as"] == "toggle_off"
 
     engine.devices.command_works_offline = lambda device, command: False
     rec.calls.clear()
     await _simulate({"action": "press", "element_id": "toggle"}, store=store, engine=engine)
-    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"dry_run": False})], (
+    assert rec.calls == [("handle_ui_event", ("press", "toggle"), {"run": Interaction(dry_run=False)})], (
         "a press that wakes nothing reads a sleeping device as away"
     )
 
@@ -374,7 +375,7 @@ async def test_a_master_toggle_is_resolved_like_a_page_one():
     result, rec, _ = await _simulate(
         {"action": "press", "element_id": "m_toggle"}, store=store, returns=[],
     )
-    assert rec.calls == [("handle_ui_event", ("toggle_off", "m_toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("toggle_off", "m_toggle"), {"run": Interaction(dry_run=False)})]
     assert result["dispatched_as"] == "toggle_off"
     assert result["note"] == (
         "'m_toggle' is toggled on, so this press dispatched the off_action in its "
@@ -401,7 +402,7 @@ async def test_a_toggle_pressed_while_on_with_no_off_action_says_so(dry_run):
         {"action": "press", "element_id": "toggle", "dry_run": dry_run},
         store=store, engine=_engine(rec, _without_off_action(_project())),
     )
-    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"dry_run": dry_run})]
+    assert rec.calls == [("handle_ui_event", ("toggle_off", "toggle"), {"run": Interaction(dry_run=dry_run)})]
     assert result["dispatched_as"] == "toggle_off"
     assert result["note"] == (
         "'toggle' is toggled on, so this press dispatched off_action, and its press "
@@ -425,7 +426,7 @@ async def test_a_long_press_action_that_ran_nothing_is_named():
     rec = _Recorder(StateStore(), returns=[])
     engine = _engine(rec, _with_long_press(_project(), {"action": "ui.navigate", "page": "other"}))
     result, _, _ = await _simulate({"action": "hold", "element_id": "held"}, engine=engine)
-    assert rec.calls == [("handle_ui_event", ("hold", "held"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("hold", "held"), {"run": Interaction(dry_run=False)})]
     assert result["note"] == (
         "'held' was held, so this dispatched the hold_action in its press action, "
         "but no action in it ran."
@@ -471,7 +472,7 @@ async def test_a_page_element_wins_an_id_a_master_also_has():
     result, rec, _ = await _simulate(
         {"action": "press", "element_id": "shadowed"}, store=store, returns=[],
     )
-    assert rec.calls == [("handle_ui_event", ("press", "shadowed"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("press", "shadowed"), {"run": Interaction(dry_run=False)})]
     assert "dispatched_as" not in result and "toggle" not in result
 
 
@@ -482,7 +483,7 @@ async def test_only_a_press_is_resolved_as_a_toggle():
     result, rec, _ = await _simulate(
         {"action": "release", "element_id": "toggle"}, store=store, returns=[],
     )
-    assert rec.calls == [("handle_ui_event", ("release", "toggle"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("release", "toggle"), {"run": Interaction(dry_run=False)})]
     assert "dispatched_as" not in result
 
 
@@ -512,7 +513,7 @@ async def test_a_press_in_a_mode_no_panel_knows_runs_nothing_and_says_why():
         "'odd' has the press mode 'double', which a panel does not know, so it sends nothing "
         "for it but the release: nothing ran."
     )
-    assert rec.calls == [("handle_ui_event", ("release", "odd"), {"dry_run": False})]
+    assert rec.calls == [("handle_ui_event", ("release", "odd"), {"run": Interaction(dry_run=False)})]
     assert "note" not in released
 
 
@@ -608,7 +609,7 @@ async def _reached(element_id: str, event: str, *, project: bool = True) -> list
     engine.events.emit = AsyncMock()
     # No driver here marks a parameter secret: every value shows as resolved.
     engine.devices.params_shown = lambda _device_id, _command, params: params
-    return await UIEventRuntime(engine).handle(event, element_id, dry_run=True)
+    return await UIEventRuntime(engine).handle(event, element_id, run=Interaction(dry_run=True))
 
 
 @pytest.mark.asyncio

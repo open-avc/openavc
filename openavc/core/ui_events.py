@@ -30,6 +30,7 @@ from openavc.core.condition_eval import match_key
 from openavc.core.device_manager import failed_command
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.macro_text import no_such_macro
+from openavc.core.panel_reach import LIVE, Interaction, PanelChoice, PanelOrigin
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.script_engine import ScriptCallError
 from openavc.core.state_store import check_authored_write, platform_key_sentence
@@ -385,7 +386,7 @@ class UIEventRuntime:
 
     async def handle(
         self, event_type: str, element_id: str, data: dict[str, Any] | None = None,
-        *, dry_run: bool = False,
+        run: Interaction = LIVE,
     ) -> list[dict[str, Any]]:
         """
         Handle a UI event from a connected panel.
@@ -404,15 +405,20 @@ class UIEventRuntime:
         deliberately swallowed to keep the rest of the press running, and the
         panel turns it into a message on the glass.
 
-        ``dry_run`` walks the same resolution and returns the same records
+        A dry run (``run.dry_run``) walks the same resolution and returns the same records
         without any of the effects -- no command on the wire, no state write, no
         macro, no navigation broadcast. It threads through the real path rather
         than re-deriving one, because a preview that resolves differently from
         the thing it previews is worse than no preview. It is off by default:
         the panel is the caller that matters and it always means it.
+
+        ``run.origin`` is the panel the interaction came from, for a Go to
+        Page or a Show Sub-page that moves the panel that was pressed, and
+        for a macro the press starts (``core/panel_reach``).
         """
         engine = self._engine
         data = data or {}
+        dry_run = run.dry_run
         dispatched: list[dict[str, Any]] = []
 
         # Emit the raw UI event. A dry run emits nothing: scripts and triggers
@@ -448,13 +454,13 @@ class UIEventRuntime:
         # The one place this interaction runs actions from, in order.
         slot = slot_run_by(element, event_type, data.get("output"))
         for action_item in slot.actions if slot else ():
-            await self.execute_action(action_item, data, element, dispatched, dry_run=dry_run)
+            await self.execute_action(action_item, data, element, dispatched, run)
         return dispatched
 
     async def execute_action(
         self, action_def: dict[str, Any], data: dict[str, Any],
         element: Any = None, dispatched: list[dict[str, Any]] | None = None,
-        *, dry_run: bool = False,
+        run: Interaction = LIVE,
     ) -> None:
         """Execute a single UI binding action.
 
@@ -464,6 +470,7 @@ class UIEventRuntime:
         """
         engine = self._engine
         action = action_def.get("action", "")
+        dry_run, origin = run.dry_run, run.origin
 
         def record(**fields: Any) -> None:
             if dispatched is not None:
@@ -490,9 +497,7 @@ class UIEventRuntime:
         if action == "value_map":
             mapped_action = self._picked_option(action_def, data.get("value"), element, record)
             if mapped_action:
-                await self.execute_action(
-                    mapped_action, data, element, dispatched, dry_run=dry_run,
-                )
+                await self.execute_action(mapped_action, data, element, dispatched, run)
 
         elif action == "macro":
             macro_id = action_def.get("macro", "")
@@ -523,8 +528,10 @@ class UIEventRuntime:
                 # and an array of buttons that differ only in one value needed
                 # one macro each (or a script), while the sibling
                 # device.command branch below had resolved $value all along.
+                # The panel that was pressed goes with it, for a step that
+                # moves that panel alone (core/panel_reach).
                 task = asyncio.create_task(
-                    engine.macros.execute(macro_id, _press_context(element, event_ctx))
+                    engine.macros.execute(macro_id, _press_context(element, event_ctx), panel=origin)
                 )
                 task.add_done_callback(_log_task_exception)
                 record(macro=macro_id, started=True)
@@ -591,10 +598,10 @@ class UIEventRuntime:
             record(key=key, value=value)
 
         elif action == "ui.navigate":
-            await self._navigate(action_def, record, dry_run=dry_run)
+            await self._navigate(action_def, record, dry_run=dry_run, origin=origin)
 
         elif action == "ui.subpage":
-            await self._show_subpage(action_def, record, dry_run=dry_run)
+            await self._show_subpage(action_def, record, dry_run=dry_run, origin=origin)
 
         elif action == "script.call":
             # Calls the function. It used to emit `script.call.<name>` and
@@ -657,37 +664,49 @@ class UIEventRuntime:
 
     async def _navigate(
         self, action_def: dict[str, Any], record: Callable[..., None], *, dry_run: bool,
+        origin: PanelOrigin | None,
     ) -> None:
-        """A control's ``ui.navigate``: broadcast, so every panel moves to the
-        page. One spelling on purpose: the macro step, the WS frame and this
-        binding action are all ``ui.navigate``, so the same move is written
-        the same way wherever it is authored. A control surface's deck-page
-        action is a different thing living in plugin config -- it moves the
-        deck's own pages by index, never a panel page -- and keeps its own
-        ``navigate`` name."""
+        """A control's ``ui.navigate``: the panels it names move to the page
+        (``panels``, every one by default; ``core/panel_reach``). One spelling
+        on purpose: the macro step, the WS frame and this binding action are
+        all ``ui.navigate``, so the same move is written the same way wherever
+        it is authored. A control surface's deck-page action is a different
+        thing living in plugin config -- it moves the deck's own pages by
+        index, never a panel page -- and keeps its own ``navigate`` name."""
         page_id = action_def.get("page", "")
         if not page_id:
             return
+        choice = PanelChoice.of(action_def)
         if not dry_run:
             await emit_page_move(self._engine.events, page_id, self._engine.project)
-            await self._engine.broadcast_ws({"type": "ui.navigate", "page_id": page_id})
-        record(page=page_id)
+            await self._move({"type": "ui.navigate", "page_id": page_id}, choice, origin)
+        record(page=page_id, **choice.described())
 
     async def _show_subpage(
         self, action_def: dict[str, Any], record: Callable[..., None], *, dry_run: bool,
+        origin: PanelOrigin | None,
     ) -> None:
         """A control's ``ui.subpage``: a Sub-page Container shows another
-        sub-page. Broadcast, as ``ui.navigate`` is: every panel drawing the
-        container switches it. The binding action, the macro step and the WS
-        frame share the one spelling."""
+        sub-page on the panels it names, as ``ui.navigate`` moves them. The
+        binding action, the macro step and the WS frame share the one
+        spelling."""
         container_id = action_def.get("container", "")
         subpage_id = action_def.get("page", "")
         if not (container_id and subpage_id):
             return
+        choice = PanelChoice.of(action_def)
         if not dry_run:
             await emit_subpage_switch(self._engine.events, container_id, subpage_id)
-            await self._engine.broadcast_ws(subpage_frame(container_id, subpage_id))
-        record(container=container_id, page=subpage_id)
+            await self._move(subpage_frame(container_id, subpage_id), choice, origin)
+        record(container=container_id, page=subpage_id, **choice.described())
+
+    async def _move(self, message: dict[str, Any], choice: PanelChoice, origin: PanelOrigin | None) -> None:
+        """The engine's broadcast for every panel, else the ones
+        ``core/panel_reach`` picks."""
+        if choice.everyone:
+            await self._engine.broadcast_ws(message)
+        else:
+            await self._engine.move_panels(message, choice, origin)
 
     async def _emit_action(
         self, action_def: dict[str, Any], event_ctx: dict[str, Any], element: Any,

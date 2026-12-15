@@ -51,7 +51,7 @@ def _engine_recording_macro_runs(tmp_path: Path, elements: list[dict]):
 
     runs: list[tuple[str, dict | None]] = []
 
-    async def execute(macro_id, context=None):
+    async def execute(macro_id, context=None, *, panel=None):
         runs.append((macro_id, context))
 
     engine.macros.execute = execute

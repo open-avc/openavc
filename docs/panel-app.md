@@ -52,7 +52,7 @@ Once you've paired successfully, the app remembers the server and reconnects aut
 
 The first time the app reaches a system, the panel shows **Waiting for approval** with a six-digit code. Approve it once and the tablet stays approved:
 
-- **From the Programmer.** A notice appears with the code, the kind of device and its address. Click **Approve** and give the panel a name. The same list is on the Dashboard under **Panels**, and it works from the office through OpenAVC Cloud.
+- **From the Programmer.** A notice appears with the code, the kind of device and its address. Click **Approve** and give the panel a name. The same list is on the Dashboard under **Panels**, and it works from the office through OpenAVC Cloud. The name is also how a **Navigate Page** action or a **Navigate Panel** step picks this panel out when it is set to **Panels by name**, so name it for where it is, like "Ballroom A Wall". A replacement tablet approved under the same name takes its place.
 - **On the tablet.** Tap **Approve with the admin password** under the message and enter the admin username and password once.
 
 The panel loads within a few seconds. It stays approved until someone revokes it from the Dashboard, and it asks again only if the system moves to a new address. A system set to **Anyone on the network** (Settings > Access > Panel access) skips this step.

@@ -27,6 +27,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.api import ws
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.cloud.command_handler import CommandHandler
@@ -270,18 +271,18 @@ async def test_a_peer_system_s_answer_holds_no_value(engine):
 
 async def test_a_press_s_record_shows_a_secret_parameter_masked(engine):
     for dry_run in (True, False):
-        pressed = await engine.handle_ui_event("press", "key", dry_run=dry_run)
+        pressed = await engine.handle_ui_event("press", "key", run=Interaction(dry_run=dry_run))
         assert pressed[0]["params"] == {"stream_key": REDACTED}
 
 
 async def test_a_press_s_preview_still_shows_a_value_that_resolved_to_nothing(engine):
-    previewed = await engine.handle_ui_event("press", "unset_key", dry_run=True)
+    previewed = await engine.handle_ui_event("press", "unset_key", run=Interaction(dry_run=True))
     assert previewed[0]["params"] == {"stream_key": None}
 
 
 async def test_a_press_on_a_device_with_no_running_driver_shows_no_value(engine):
     # No declaration to read, so no value is shown.
-    previewed = await engine.handle_ui_event("press", "ghost_level", dry_run=True)
+    previewed = await engine.handle_ui_event("press", "ghost_level", run=Interaction(dry_run=True))
     assert previewed[0]["params"] == {"level": REDACTED}
 
 

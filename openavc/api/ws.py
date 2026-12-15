@@ -38,6 +38,7 @@ from openavc.api.ws_send import (
     send_ws as _send_ws,
 )
 from openavc.core.event_bus import check_event_emit, emit_page_move, event_visible
+from openavc.core.panel_reach import Interaction
 from openavc.core.panel_devices import (
     CLOSE_CODE_NOT_APPROVED,
     CLOSE_REASON_NOT_APPROVED,
@@ -599,7 +600,11 @@ async def _ui_event(
     the first; the log keeps every one of them.
     """
     try:
-        dispatched = await engine.handle_ui_event(event_type, element_id, data)
+        # The panel it came from, for an action or a macro that moves the
+        # panel that was pressed (core/panel_reach).
+        dispatched = await engine.handle_ui_event(
+            event_type, element_id, data, run=Interaction(origin=engine.pressed_panel(ws)),
+        )
     except Exception as e:
         # Catch-all: UI events dispatch to scripts/macros/drivers which can raise anything.
         # Both failures are the room's sentence whoever sent the interaction: a

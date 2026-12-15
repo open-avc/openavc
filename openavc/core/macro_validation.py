@@ -118,7 +118,7 @@ OverrideNote = Callable[[str], "str | None"]
 StepKind = Literal[
     "text", "seconds", "word",
     "device", "group", "command", "key", "macro", "event", "page", "container",
-    "params", "value", "payload", "condition", "steps",
+    "params", "value", "payload", "condition", "steps", "panels",
 ]
 
 
@@ -160,6 +160,9 @@ def _word(name: str, **rest: Any) -> StepField:
 
 
 _COMMAND = StepField("command", "command", required=True)
+#: Which panels a page move or a sub-page switch reaches: every one, the panel
+#: whose control started the run, or the ones named (core/panel_reach).
+_PANELS = (_word("panels"), StepField("panel_names", "panels"))
 _PARAMS = StepField("params", "params")
 
 #: THE fields each built-in step takes. The steps the validator accepts and
@@ -189,11 +192,14 @@ STEP_FIELDS: dict[str, tuple[StepField, ...]] = {
         StepField("timeout", "seconds", nullable=True),
         _word("on_timeout"),
     ),
-    # A page id, or the overlay-stack moves '$back' and '$dismiss'.
-    "ui.navigate": (StepField("page", "page", required=True),),
+    # A page id, or the overlay-stack moves '$back' and '$dismiss'; and which
+    # panels move (core/panel_reach).
+    "ui.navigate": (StepField("page", "page", required=True), *_PANELS),
     # Which Sub-page Container to switch, and the sub-page to show in it.
     # Neither alone does anything.
-    "ui.subpage": (StepField("container", "container", required=True), StepField("page", "page", required=True)),
+    "ui.subpage": (
+        StepField("container", "container", required=True), StepField("page", "page", required=True), *_PANELS,
+    ),
     # Every field is optional. A bare step is the common case -- a panel
     # button whose whole meaning is "someone in this room needs a person" --
     # and requiring a message would make the simplest wiring the fussiest one.
@@ -351,6 +357,10 @@ _CHECKED_KINDS: dict[StepKind, _Checked] = {
         lambda field: "a non-negative number" + (" or null" if field.nullable else ""),
     ),
     "word": _Checked(lambda field, value: value in field.choices, lambda field: _either(field.choices)),
+    "panels": _Checked(
+        lambda _field, value: isinstance(value, list) and all(isinstance(name, str) for name in value),
+        lambda _field: "a list of panel names",
+    ),
 }
 
 

@@ -102,6 +102,15 @@ export const PROJECT_VALUES = {
     }
   },
   "MacroStep": {
+    "panels": {
+      "default": null,
+      "words": [
+        "all",
+        "pressed",
+        "named"
+      ],
+      "otherwise": "all"
+    },
     "on_timeout": {
       "default": null,
       "words": [
@@ -521,6 +530,18 @@ export const STEP_FIELDS = {
     "page": {
       "kind": "page",
       "required": true
+    },
+    "panels": {
+      "kind": "word",
+      "default": "all",
+      "words": [
+        "all",
+        "pressed",
+        "named"
+      ]
+    },
+    "panel_names": {
+      "kind": "panels"
     }
   },
   "ui.subpage": {
@@ -531,6 +552,18 @@ export const STEP_FIELDS = {
     "page": {
       "kind": "page",
       "required": true
+    },
+    "panels": {
+      "kind": "word",
+      "default": "all",
+      "words": [
+        "all",
+        "pressed",
+        "named"
+      ]
+    },
+    "panel_names": {
+      "kind": "panels"
     }
   },
   "help.request": {

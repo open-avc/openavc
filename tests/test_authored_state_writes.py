@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.help_requests import KEY_STATE, UNREACHABLE, HelpRequests
@@ -422,7 +423,7 @@ async def _press(controls, *actions: dict, dry_run: bool = False) -> list[dict]:
     dispatched: list[dict] = []
     element = types.SimpleNamespace(id="btn_mode")
     for action in actions:
-        await controls.execute_action(action, {}, element, dispatched, dry_run=dry_run)
+        await controls.execute_action(action, {}, element, dispatched, run=Interaction(dry_run=dry_run))
     return dispatched
 
 

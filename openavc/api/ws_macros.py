@@ -19,6 +19,7 @@ from fastapi import WebSocket
 
 from openavc.api.ws_send import error_frame, log, press_failure, send_ws
 from openavc.core.macro_text import no_such_macro
+from openavc.core.ws_hub import PANEL
 from openavc.core.run_starts import RunReport
 
 # The longest ``request_id`` a ``macro.execute`` may carry.
@@ -128,11 +129,14 @@ async def execute_macro(
         return
     asked = {"request_id": msg["request_id"]} if msg.get("request_id") else {}
     acked = asyncio.Event()
+    # A panel's preset button: the panel that was pressed, for a step that
+    # moves it alone (core/panel_reach). Any other client is no panel.
+    panel = engine.pressed_panel(ws) if client_type == PANEL else None
 
     async def _run_macro() -> None:
         try:
             with engine.macros.starts.reporting() as report:
-                outcome = await engine.macros.execute(macro_id)
+                outcome = await engine.macros.execute(macro_id, panel=panel)
         except Exception as e:
             # Catch-all: whatever raised around the steps reaches nobody else.
             log.exception(f"macro.execute of '{macro_id}' failed")

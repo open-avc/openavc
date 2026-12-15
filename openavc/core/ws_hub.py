@@ -736,6 +736,21 @@ class WSHub:
         not hold."""
         return self._client_types.get(id(ws))
 
+    def holds(self, ws) -> bool:
+        """Whether this client is still connected here."""
+        return ws in self._clients
+
+    def admission_of(self, ws) -> tuple[str, str | None]:
+        """How this client got past the panel gate, and the approved panel it
+        was let in as (None when it was not one): ``("", None)`` for a client
+        the hub does not hold."""
+        return self._admissions.get(id(ws), ("", None))
+
+    def connections(self) -> list[tuple[Any, str, str | None]]:
+        """Each connected client, with ``admission_of`` beside it: what
+        ``core/panel_reach`` picks a page move's panels from."""
+        return [(ws, *self.admission_of(ws)) for ws in list(self._clients)]
+
     def send(self, ws, message: dict[str, Any]) -> None:
         """Queue a JSON message for ONE client, on the same terms as broadcast.
 

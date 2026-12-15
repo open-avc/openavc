@@ -39,6 +39,7 @@ from typing import Any
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.cloud.tools.ui_rewrites import scrub_page_references
 from openavc.cloud.tools.ui_simulate import simulate_ui_action
 from openavc.core.device_references import find_device_references
@@ -212,7 +213,7 @@ async def _dispatched_pairs(engine: Engine, element_id: str) -> set[tuple[str, s
     reached = set()
     for interaction in DISPATCHED_INTERACTIONS:
         for data in sent:
-            records = await engine.handle_ui_event(interaction, element_id, dict(data), dry_run=True)
+            records = await engine.handle_ui_event(interaction, element_id, dict(data), run=Interaction(dry_run=True))
             reached |= {(interaction, r["page"]) for r in records if r["action"] == "ui.navigate"}
     return reached
 
@@ -588,7 +589,7 @@ async def test_the_panel_names_a_macro_the_way_the_server_runs_it(tmp_path) -> N
     engine = Engine(path)
     engine.project = load_project(path)
     engine.macros.load_macros([m.model_dump() for m in engine.project.macros])
-    records = await engine.handle_ui_event("press", "b", {}, dry_run=True)
+    records = await engine.handle_ui_event("press", "b", {}, run=Interaction(dry_run=True))
     assert [(r["macro"], "error" in r) for r in records] == [(5, True), ("6", False)]
 
     served = engine.panel_ui()["pages"][0]["elements"][0]

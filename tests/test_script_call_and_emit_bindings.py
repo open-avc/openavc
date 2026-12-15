@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.core.device_manager import not_connected
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
@@ -526,7 +527,7 @@ async def test_a_dry_run_resolves_the_arguments_and_calls_nothing(tmp_path):
         }]}},
     }], _ROOM)
 
-    dispatched = await engine.handle_ui_event("change", "sld", {"value": 9}, dry_run=True)
+    dispatched = await engine.handle_ui_event("change", "sld", {"value": 9}, run=Interaction(dry_run=True))
 
     assert engine.state.get("var.ran") is None
     assert dispatched == [{
@@ -694,7 +695,7 @@ async def test_a_dry_run_emits_nothing(tmp_path):
     heard: list[dict] = []
     engine.events.on("custom.ping", lambda _n, payload: heard.append(payload))
 
-    dispatched = await engine.handle_ui_event("press", "btn", dry_run=True)
+    dispatched = await engine.handle_ui_event("press", "btn", run=Interaction(dry_run=True))
 
     assert heard == []
     assert dispatched == [{

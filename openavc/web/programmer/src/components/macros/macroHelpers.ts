@@ -8,6 +8,7 @@ import { BACK, DISMISS } from "../shared/pageType";
 import { TAKES_NO_COMMAND } from "../shared/devicePresence";
 import { STEP_FIELDS } from "../../api/projectValues.gen";
 import { stepWord } from "../../api/projectValues";
+import { reachSummary } from "../shared/panelTargets";
 
 /** The sentence an Ask for Help step with no message sends. */
 const HELP_MESSAGE = STEP_FIELDS["help.request"].message.default;
@@ -71,6 +72,18 @@ function groupCommandSummary(step: MacroStep, names: StepNames | undefined): str
   const members = names?.groups?.find((g) => g.id === step.group?.trim())?.device_ids ?? [];
   const label = members.map((d) => names?.commandLabel?.(d, step.command)).find(Boolean);
   return `${namedLabel(step.group, names?.groups)} → ${label ?? step.command ?? "?"}`;
+}
+
+function navigateSummary(page: string): string {
+  if (page === BACK) return "Back";
+  if (page === DISMISS) return "Dismiss overlay";
+  return `Go to ${page}`;
+}
+
+/** A page move's summary, with the panels it moves when not every one. */
+function withReach(summary: string, step: MacroStep): string {
+  const reach = reachSummary(step);
+  return reach ? `${summary} (${reach})` : summary;
 }
 
 export const STEP_TYPES: StepTypeInfo[] = [
@@ -154,22 +167,17 @@ export const STEP_TYPES: StepTypeInfo[] = [
   {
     action: "ui.navigate",
     label: "Navigate Panel",
-    description: "Send every panel to a specific page or overlay",
+    description: "Send panels to a specific page or overlay",
     color: "#0d9488",
-    summary: (step) => {
-      const page = step.page ?? "?";
-      if (page === BACK) return "Back";
-      if (page === DISMISS) return "Dismiss overlay";
-      return `Go to ${page}`;
-    },
+    summary: (step) => withReach(navigateSummary(step.page ?? "?"), step),
     defaults: () => ({ action: "ui.navigate", page: "" }),
   },
   {
     action: "ui.subpage",
     label: "Show Sub-page",
-    description: "Show a sub-page in a Sub-page Container, on every panel showing it",
+    description: "Show a sub-page in a Sub-page Container, on the panels showing it",
     color: "#0891b2",
-    summary: (step) => `Show ${step.page || "?"} in ${step.container || "?"}`,
+    summary: (step) => withReach(`Show ${step.page || "?"} in ${step.container || "?"}`, step),
     defaults: () => ({ action: "ui.subpage", container: "", page: "" }),
   },
   {

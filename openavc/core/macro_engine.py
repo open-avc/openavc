@@ -30,7 +30,8 @@ from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 
 from openavc.core.event_bus import EventBus
 from openavc.core.group_command import DeviceGroups, GroupCommand
-from openavc.core.macro_steps import MacroSteps
+from openavc.core.macro_steps import MacroSteps, MovePanels
+from openavc.core.panel_reach import PanelOrigin
 from openavc.core.macro_text import StepWording, skip_reason, stopped_message
 from openavc.core.project_loader import MacroConfig, reads_as
 from openavc.core.run_cancels import RunCancels
@@ -149,6 +150,7 @@ class MacroEngine(MacroSteps):
         help_requests: Any = None,
         project_device_ids: Callable[[], set[str] | None] | None = None,
         project_provider: Callable[[], Any] | None = None,
+        move_panels: MovePanels | None = None,
     ):
         self.state = state
         self.events = events
@@ -161,6 +163,10 @@ class MacroEngine(MacroSteps):
         # None in test/plugin-harness contexts; the step logs and no-ops
         # rather than failing when not wired.
         self._broadcast_ws = broadcast_ws
+        # Sends a page move or a sub-page switch to the panels a step names
+        # (Engine.move_panels, core/panel_reach). None in the harnesses, where
+        # the step broadcasts as it did before panels could be named.
+        self._move_panels = move_panels
         # Answers "is this id a device in the project", for the group fan-out.
         # A callable rather than a loaded set because the answer changes on
         # every device edit, and it asks the PROJECT rather than the device
@@ -403,6 +409,7 @@ class MacroEngine(MacroSteps):
     async def execute(
         self, macro_id: str, context: dict[str, Any] | None = None,
         _call_chain: frozenset[str] | None = None, *, _subroutine: bool = False,
+        panel: PanelOrigin | None = None,
     ) -> str:
         """
         Execute a macro by ID. Returns how the run ended.
@@ -426,6 +433,8 @@ class MacroEngine(MacroSteps):
                 detect circular/recursive calls without blocking independent
                 concurrent chains.
             _subroutine: Internal — set by a Run Macro step only.
+            panel: The panel whose control started this run, for a step that
+                moves the panel that was pressed (``core/panel_reach``).
         """
         _call_chain = self._chain_into(macro_id, _call_chain)
         macro = self._macros[macro_id]
@@ -457,7 +466,7 @@ class MacroEngine(MacroSteps):
                 {"macro_id": macro_id, "name": name, "total_steps": len(steps)},
             )
             failed_steps = await self.execute_steps(
-                steps, context, macro_id, stop_on_error, _call_chain=_call_chain
+                steps, context, macro_id, stop_on_error, _call_chain=_call_chain, panel=panel,
             )
             return await self._report_completed(macro_id, name, task, failed_steps)
         except asyncio.CancelledError:

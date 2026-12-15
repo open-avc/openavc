@@ -309,7 +309,7 @@ To build one:
 2. On the page that will show it, add a **Sub-page Container** from the palette and set its **Default Sub-page**, the one it shows when a panel first opens. With none set, the container starts empty. On the canvas a dashed outline marks the container's box.
 3. Give each button that changes the area a **Show Sub-page** action: pick the container, then the sub-page.
 
-A Show Sub-page action switches the container on every panel showing it, as Navigate Page moves every panel. A panel keeps the sub-page last shown in a container, on that page and when it comes back to it, until the panel goes idle: then every container goes back to its Default Sub-page. A change to the container in the project does the same on a panel that is open. A macro does the same with a [Show Sub-page step](macros-and-triggers.md#show-sub-page).
+A Show Sub-page action switches the container on the panels showing it, and its **Panels** setting chooses which, as for Navigate Page. A panel keeps the sub-page last shown in a container, on that page and when it comes back to it, until the panel goes idle: then every container goes back to its Default Sub-page. A change to the container in the project does the same on a panel that is open. A macro does the same with a [Show Sub-page step](macros-and-triggers.md#show-sub-page).
 
 **Fit** sets how the sub-page is drawn in the container's box:
 
@@ -548,7 +548,7 @@ The **Does** bucket is one or more **actions**, grouped by the interaction that 
 - **Run Macro**: execute a named macro (best for multi-step sequences).
 - **Device Command**: send a command directly (pick device, command, params).
 - **Set Variable or Control**: set a variable, or change a control on the panel (see [Changing a Control While the Program Runs](#changing-a-control-while-the-program-runs)).
-- **Navigate Page**: switch to another page (or `$back` / `$dismiss` for overlays).
+- **Navigate Page**: switch to another page (or `$back` / `$dismiss` for overlays). **Panels** sets which panels move: **All panels** (the default), **The panel that was pressed** (only the panel the control is pressed on), or **Panels by name** (the panels approved under those names on the Dashboard, and **This system's own screen**). Use the panel that was pressed when one system runs several spaces, so a button in one space never moves another space's panels.
 - **Show Sub-page**: show a sub-page in a Sub-page Container (see [Sub-pages](#sub-pages)).
 - **Script Function**: call a Python function in one of your scripts, and pass it values.
 - **Emit Event**: fire a named event, with an optional payload.

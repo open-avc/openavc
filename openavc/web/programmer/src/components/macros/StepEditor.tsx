@@ -4,6 +4,7 @@ import { ParamInput } from "../shared/ParamInput";
 import { paramLabel } from "../shared/paramLabel";
 import { useStepNames } from "./commandLabels";
 import { sharedGroupCommands } from "./groupCommands";
+import { PanelsPicker } from "../shared/PanelsPicker";
 import { useProjectStore } from "../../store/projectStore";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import {
@@ -1023,9 +1024,9 @@ function UINavigateEditor({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
       <HelpText>
-        Send every connected panel to a specific page or overlay. For switching modes within the
-        same page, prefer <strong>Set Variable</strong> plus <code style={{ background: "var(--bg-hover)", padding: "0 4px", borderRadius: 2 }}>visible_when</code>{" "}
-        element bindings. That pattern survives panel reconnects and doesn't push every panel to a new page.
+        Move panels to a page or an overlay. To change what one page shows, prefer <strong>Set Variable</strong> with{" "}
+        <code style={{ background: "var(--bg-hover)", padding: "0 4px", borderRadius: 2 }}>visible_when</code>{" "}
+        element bindings, which stay right when a panel reconnects.
       </HelpText>
       <div style={rowStyle}>
         <label style={labelStyle}>Page</label>
@@ -1041,6 +1042,7 @@ function UINavigateEditor({
       {pages.length === 0 && (
         <div style={hintStyle}>This project has no pages yet. Add pages in the UI Builder first.</div>
       )}
+      <PanelsPicker value={step} onChange={onChange} startedBy="macro" labelStyle={labelStyle} />
     </div>
   );
 }
@@ -1060,7 +1062,7 @@ function UISubpageEditor({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
       <HelpText>
-        Show a sub-page in a <strong>Sub-page Container</strong>, on every panel showing that container.
+        Show a sub-page in a <strong>Sub-page Container</strong>, on the panels chosen below that show that container.
         The rest of the page stays as it is, and no panel moves to another page.
       </HelpText>
       <div style={rowStyle}>
@@ -1088,6 +1090,7 @@ function UISubpageEditor({
       {subpages.length === 0 && (
         <div style={hintStyle}>This project has no sub-pages yet. In the UI Builder, choose Add, then Sub-page.</div>
       )}
+      <PanelsPicker value={step} onChange={onChange} startedBy="macro" labelStyle={labelStyle} />
     </div>
   );
 }

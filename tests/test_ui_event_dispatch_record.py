@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.drivers.base import CommandRefusedError
@@ -287,7 +288,7 @@ async def test_a_macro_start_is_recorded(tmp_path) -> None:
     )
     started: list[str] = []
 
-    async def execute(macro_id, context=None):
+    async def execute(macro_id, context=None, *, panel=None):
         started.append(macro_id)
 
     engine.macros.execute = execute
@@ -316,7 +317,7 @@ async def test_a_button_whose_macro_is_gone_says_so_instead_of_starting_it(
     )
     started: list[str] = []
 
-    async def execute(macro_id, context=None):
+    async def execute(macro_id, context=None, *, panel=None):
         started.append(macro_id)
 
     engine.macros.execute = execute
@@ -347,7 +348,7 @@ async def test_a_macro_a_dry_run_names_is_still_checked(tmp_path) -> None:
         macros=[],
     )
 
-    dispatched = await engine.handle_ui_event("press", "btn_go", dry_run=True)
+    dispatched = await engine.handle_ui_event("press", "btn_go", run=Interaction(dry_run=True))
 
     assert dispatched == [{
         "action": "macro", "macro": "system_on", "started": False,
@@ -412,7 +413,7 @@ async def test_one_destination_can_do_something_else_entirely(tmp_path) -> None:
     async def send(device_id, command, params):
         sent.append((device_id, command, params))
 
-    async def execute(macro_id, context=None):
+    async def execute(macro_id, context=None, *, panel=None):
         pass
 
     engine.devices.send_command = send
@@ -437,7 +438,7 @@ async def test_a_destination_is_found_by_value_however_it_is_spelled(tmp_path) -
         macros=[{"id": "start_stream", "name": "Stream", "steps": []}],
     )
 
-    async def execute(macro_id, context=None):
+    async def execute(macro_id, context=None, *, panel=None):
         pass
 
     engine.macros.execute = execute

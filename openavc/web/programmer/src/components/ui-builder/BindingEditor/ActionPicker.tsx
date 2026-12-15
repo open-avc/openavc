@@ -22,6 +22,8 @@ import { uiOverrideType } from "../../shared/uiOverrideProperties";
 import { driverLabel } from "../../shared/driverLabel";
 import { DeviceStatusDot } from "../../shared/DeviceStatusDot";
 import { PRESENCE_LABEL, presenceWord } from "../../shared/devicePresence";
+import { PanelsPicker } from "../../shared/PanelsPicker";
+import { panelChoice } from "../../shared/panelTargets";
 
 interface ActionPickerProps {
   value: Record<string, unknown> | null;
@@ -572,16 +574,24 @@ function NavigateConfig({
   }
 
   return (
-    <div>
-      <label style={labelStyle}>Page</label>
-      <SearchableSelect
-        value={String(value?.page || "")}
-        onChange={(page) => onChange({ action: navigateAction, page })}
-        groups={[...pageGroups(project.ui.pages), NAVIGATE_SPECIAL_GROUP]}
-        placeholder="Select page..."
-        searchPlaceholder="Search pages..."
+    <>
+      <div>
+        <label style={labelStyle}>Page</label>
+        <SearchableSelect
+          value={String(value?.page || "")}
+          onChange={(page) => onChange({ ...panelChoice(value), action: navigateAction, page })}
+          groups={[...pageGroups(project.ui.pages), NAVIGATE_SPECIAL_GROUP]}
+          placeholder="Select page..."
+          searchPlaceholder="Search pages..."
+        />
+      </div>
+      <PanelsPicker
+        value={value}
+        onChange={(patch) => onChange({ ...value, action: navigateAction, ...patch })}
+        startedBy="control"
+        labelStyle={labelStyle}
       />
-    </div>
+    </>
   );
 }
 
@@ -596,7 +606,7 @@ function SubpageConfig({
   project: ProjectConfig;
   onChange: (v: Record<string, unknown>) => void;
 }) {
-  const chosen = { container: value?.container, page: value?.page };
+  const chosen = { container: value?.container, page: value?.page, ...panelChoice(value) };
   const pick = (field: "container" | "page") => (id: string) => onChange({ action: "ui.subpage", ...chosen, [field]: id });
   return (
     <>
@@ -620,6 +630,12 @@ function SubpageConfig({
           searchPlaceholder="Search sub-pages..."
         />
       </div>
+      <PanelsPicker
+        value={value}
+        onChange={(patch) => onChange({ action: "ui.subpage", ...chosen, ...patch })}
+        startedBy="control"
+        labelStyle={labelStyle}
+      />
     </>
   );
 }

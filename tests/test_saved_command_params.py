@@ -35,6 +35,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.api import rest
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.core import saved_params
@@ -268,7 +269,7 @@ async def test_a_press_sends_the_saved_key_and_reports_the_marker(engine):
 
 async def test_a_simulated_press_reports_the_marker(engine):
     await _edit(engine, _document())
-    result = await engine.handle_ui_event("press", "go_live", dry_run=True)
+    result = await engine.handle_ui_event("press", "go_live", run=Interaction(dry_run=True))
     assert _AcmeStreamer.sent == []
     _nowhere(result)
 

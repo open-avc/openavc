@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from openavc.core.panel_reach import Interaction
 from openavc.core.device_manager import DeviceManager
 from openavc.core.engine import Engine
 from openavc.core.event_bus import (
@@ -196,7 +197,7 @@ async def test_a_control_s_event_action_is_refused_and_recorded(tmp_path):
 async def test_a_control_s_dry_run_says_it_would_be_refused(tmp_path):
     engine = _engine_with_button(tmp_path, "system.panic")
 
-    dispatched = await engine.handle_ui_event("press", "btn", dry_run=True)
+    dispatched = await engine.handle_ui_event("press", "btn", run=Interaction(dry_run=True))
 
     assert dispatched[0]["refused"] == check_project_emit("system.panic")
     assert dispatched[0]["emitted"] is False

@@ -33,7 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from openavc import listen
-from openavc.core import plugin_devices
+from openavc.core import panel_reach, plugin_devices
+from openavc.core.panel_reach import LIVE, Interaction, PanelChoice, PanelOrigin, PanelReach
 from openavc.core.device_config import resolve_device_config
 from openavc.core.device_logins import (
     fill_saved_logins,
@@ -141,6 +142,7 @@ class Engine(
         self.macros = MacroEngine(
             self.state, self.events, self.devices,
             broadcast_ws=self.broadcast_ws, help_requests=self.help,
+            move_panels=self.move_panels,
             project_provider=lambda: self.project,
             # None before a project is loaded, so the group fan-out's
             # does-this-device-exist check stays quiet rather than calling
@@ -325,17 +327,25 @@ class Engine(
 
     async def handle_ui_event(
         self, event_type: str, element_id: str, data: dict[str, Any] | None = None,
-        *, dry_run: bool = False,
+        run: Interaction = LIVE,
     ) -> list[dict[str, Any]]:
         """Handle a UI event from a connected panel — the door every panel
         interaction comes through (WS handler, cloud UI tools). The binding
         runtime itself lives in ``core.ui_events``.
 
         Returns what the interaction dispatched, which the panel path ignores
-        and ``simulate_ui_action`` reports. ``dry_run`` resolves the same
-        actions and reports them without any of the effects — for a caller
-        checking a control rather than operating one."""
-        return await self.ui_events.handle(event_type, element_id, data, dry_run=dry_run)
+        and ``simulate_ui_action`` reports. ``run`` says whether it is a dry
+        run, which resolves the same actions and reports them without any of
+        the effects — for a caller checking a control rather than operating
+        one — and the panel it came from (``pressed_panel``), for an action
+        or a macro that moves the panel that was pressed."""
+        return await self.ui_events.handle(event_type, element_id, data, run)
+
+    def pressed_panel(self, connection: Any) -> PanelOrigin:
+        """The panel on this WebSocket, as a step that moves the panel that was
+        pressed finds it again (``core/panel_reach``): read when it presses,
+        so a tablet that reconnects before the move is still the one."""
+        return panel_reach.origin_of(self.ws, connection)
 
     def panel_definition_frame(self) -> dict[str, Any]:
         """THE ``ui.definition`` frame, sent to a client as it connects and to
@@ -465,6 +475,16 @@ class Engine(
         who receives each message type (``MESSAGE_AUDIENCE``).
         """
         await self.ws.broadcast(message)
+
+    async def move_panels(
+        self, message: dict[str, Any], choice: PanelChoice, origin: PanelOrigin | None,
+    ) -> int | None:
+        """Send a page move or a sub-page switch to the panels a step or a
+        control's action names (``core/panel_reach``): every one, the panel
+        that was pressed (``origin``), or the panels named. How many it
+        reached, or None for every one."""
+        reach = PanelReach(self.ws, getattr(self, "panel_devices", None))
+        return await reach.move(message, choice, origin)
 
     # --- Panel access ---
 

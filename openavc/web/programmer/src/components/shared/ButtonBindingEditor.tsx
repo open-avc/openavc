@@ -26,6 +26,7 @@ import { pressActionFields, pressAfterActionEdit, pressListWith, pressParts } fr
 import { macroLabel } from "../macros/macroHelpers";
 import { booleanWord, valueText } from "./booleanWords";
 import { pressTiming } from "../../api/projectValues";
+import { reachSummary, type PanelChoice } from "./panelTargets";
 
 export interface ButtonBindings {
   press?: Record<string, unknown>[] | null;
@@ -74,11 +75,17 @@ function summarizeNavigate(action: Action): string {
   if (p === "__next_page__") return "Next page";
   if (p === "__prev_page__") return "Previous page";
   if (/^\d+$/.test(p)) return `Go to page ${Number(p) + 1}`;
-  return p ? `Go to ${p}` : "Incomplete";
+  return p ? withReach(`Go to ${p}`, action) : "Incomplete";
 }
 
 function summarizeSubpage(action: Action): string {
-  return action.container && action.page ? `Show ${action.page} in ${action.container}` : "Incomplete";
+  return action.container && action.page ? withReach(`Show ${action.page} in ${action.container}`, action) : "Incomplete";
+}
+
+/** A page move's summary, with the panels it moves when not every one. */
+function withReach(summary: string, action: Action): string {
+  const reach = reachSummary(action as PanelChoice);
+  return reach ? `${summary} (${reach})` : summary;
 }
 
 function summarizeScriptCall(action: Action): string {

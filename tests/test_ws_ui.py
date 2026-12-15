@@ -635,12 +635,19 @@ async def test_ws_rate_limit_rejects_flood(engine_and_client, monkeypatch):
 # button, wait behind it.
 
 
-class _SlowEngine:
+class _NoPanels:
+    """The engine's own lookups a socket asks before an interaction."""
+
+    def pressed_panel(self, _connection):
+        return None
+
+
+class _SlowEngine(_NoPanels):
     def __init__(self):
         self.finish = asyncio.Event()
         self.handled = []
 
-    async def handle_ui_event(self, event_type, element_id, data=None):
+    async def handle_ui_event(self, event_type, element_id, data=None, run=None):
         if element_id == "slow":
             await self.finish.wait()
             self.handled.append(element_id)
@@ -681,14 +688,14 @@ async def test_a_slow_interaction_does_not_hold_the_next_one(monkeypatch):
 # values queuing behind each other or overlapping on the wire.
 
 
-class _SlowChangeEngine:
+class _SlowChangeEngine(_NoPanels):
     def __init__(self, seconds):
         self.seconds = seconds
         self.ran = []
         self.running = 0
         self.most_at_once = 0
 
-    async def handle_ui_event(self, event_type, element_id, data=None):
+    async def handle_ui_event(self, event_type, element_id, data=None, run=None):
         self.running += 1
         self.most_at_once = max(self.most_at_once, self.running)
         try:

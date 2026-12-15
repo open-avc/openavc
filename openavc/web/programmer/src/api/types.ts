@@ -108,6 +108,10 @@ export interface MacroStep {
   payload?: Record<string, unknown>;
   page?: string; // ui.navigate: target page id, or "$back" / "$dismiss"; ui.subpage: the sub-page to show
   container?: string; // ui.subpage: the Sub-page Container that shows it
+  // ui.navigate / ui.subpage: which panels move ("all" when absent, "pressed",
+  // "named"), and the names for "named" (components/shared/panelTargets.ts)
+  panels?: string;
+  panel_names?: string[];
 
   // help.request ("Ask for help") — every field optional. `message` resolves
   // $var. / $trigger. references INSIDE the sentence, unlike other step

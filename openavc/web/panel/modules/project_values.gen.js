@@ -73,6 +73,15 @@ export const PROJECT_VALUES = {
     }
   },
   "MacroStep": {
+    "panels": {
+      "default": null,
+      "words": [
+        "all",
+        "pressed",
+        "named"
+      ],
+      "otherwise": "all"
+    },
     "on_timeout": {
       "default": null,
       "words": [
