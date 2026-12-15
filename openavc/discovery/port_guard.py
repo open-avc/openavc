@@ -45,6 +45,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Iterable, Mapping
 
+from openavc.discovery.telnet_options import strip_negotiation
+
 # How a check reached its port (``PortCheck.how``).
 HOW_GREETING = "greeting"          # judged on what the port said when connected to; no connection of its own
 HOW_CONNECTED = "connected"        # opened a connection of its own (and sent its bytes, if it has any)
@@ -68,12 +70,6 @@ class PortInUse(ConnectionRefusedError):
         self.holder = holder
 
 
-# Telnet option negotiation (IAC ...), stripped before the prompt is read:
-# subnegotiation (IAC SB ... IAC SE), then three-byte option commands
-# (WILL/WONT/DO/DONT + option), then two-byte commands.
-_IAC_SUB = re.compile(rb"\xff\xfa.*?\xff\xf0", re.DOTALL)
-_IAC_OPTION = re.compile(rb"\xff[\xfb-\xfe].")
-_IAC_COMMAND = re.compile(rb"\xff[\xf0-\xf9]")
 # The last line of the greeting names a user name or password and ends with a
 # colon: "login:", "Username:", "User-name: ", "Enter password:".
 _LOGIN_PROMPT = re.compile(
@@ -116,8 +112,8 @@ def is_login_prompt(greeting: bytes) -> bool:
     """Whether what a port said when connected to ends asking for a login."""
     if not greeting:
         return False
-    data = _IAC_COMMAND.sub(b"", _IAC_OPTION.sub(b"", _IAC_SUB.sub(b"", greeting)))
-    text = data.decode("latin-1").replace("\x00", "")
+    # Read with the Telnet option negotiation left out.
+    text = strip_negotiation(greeting).decode("latin-1").replace("\x00", "")
     lines = [line.strip() for line in re.split(r"[\r\n]+", text) if line.strip()]
     return bool(lines) and bool(_LOGIN_PROMPT.search(lines[-1]))
 
