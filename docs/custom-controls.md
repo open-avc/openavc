@@ -191,6 +191,8 @@ Refused messages are logged to the browser console (`[panel] custom control 'roo
 
 Peer instance state (`isc.*`), system state (`system.*`) and panel state (`ui.*`) cannot be granted to a control.
 
+Everything a control reaches goes through the panel it sits in. A connection a control opens to the system itself, such as a WebSocket to `/ws`, is closed at once, on the system's own screen as on a tablet.
+
 ## Seeing it while you build it
 
 Your control draws for real on the Builder's design canvas, at the size you gave it and in the project's theme, so you can lay a page out around it. What it does not do there is touch the room: the canvas has no connection to it, so commands, variable writes, macros and page changes all stop at the panel. The state it receives on the canvas is a snapshot of what the room was last reporting, which is enough to see your readouts filled in.

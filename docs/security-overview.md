@@ -24,7 +24,7 @@
 | OpenAVC server | The host: a PC, server, VM, Docker container or Raspberry Pi | Not applicable | Holds the project, the saved device logins (encrypted) and the system settings. Connects out to the AV equipment. |
 | Programmer | A browser | The admin password, exchanged for a session token | Everything, including adding drivers, plugins and scripts |
 | Integrations | Any computer that can reach the host | The admin password or the API key | The same as the Programmer |
-| Room panel | A browser, the OpenAVC Panel app, or the host's own screen | Approved once by an administrator. The host's own screen and Remote Panel through OpenAVC Cloud need no approval ([Who can access the web interface](it-network-guide.md#who-can-access-the-web-interface)). | Send any device command the system knows, run any macro, and set variables and plugin values |
+| Room panel | A browser, the OpenAVC Panel app, or the host's own screen | Approved once by an administrator. The host's own screen and Remote Panel through OpenAVC Cloud need no approval. A page from another address gets in only with the admin password or API key, whatever browser shows it ([Who can access the web interface](it-network-guide.md#who-can-access-the-web-interface)). | Send any device command the system knows, run any macro, and set variables and plugin values |
 | Peer OpenAVC systems | Other OpenAVC hosts | The shared inter-system key ([Inter-System Communication](it-network-guide.md#inter-system-communication-isc)) | Share the state the project chooses to share, send events, and run the device commands on this system's allow list (none until you add them) |
 | AV equipment | The AV network | Not let in: OpenAVC connects to it. A device that reports its changes back is accepted only from the addresses its driver registered. | Update its own state |
 | OpenAVC Cloud | `cloud.openavc.com`, only on a paired system | The system's own key, on a connection the system opens | What an administrator can do in the Programmer ([What the cloud can do](it-network-guide.md#what-the-cloud-can-do)) |
@@ -42,7 +42,7 @@ Where each credential and secret is stored, and in what form, is in [What is sto
 | Scripts | Inside the server process, with the server's account | An administrator: in the Programmer, or a project package that includes them |
 | YAML drivers (`.avcdriver`) | Not code: a description of a device's commands and replies | An administrator |
 | Macros and triggers | Not code: a fixed set of steps, such as sending a command or setting a variable | An administrator |
-| Custom controls | In the panel's browser, in a sandboxed frame, reaching only the devices, variables, macros and page changes granted to that element ([What it is allowed to reach](custom-controls.md#what-it-is-allowed-to-reach)) | An administrator |
+| Custom controls | In the panel's browser, in a sandboxed frame, reaching only the devices, variables, macros and page changes granted to that element. A connection it opens to the system itself is refused ([What it is allowed to reach](custom-controls.md#what-it-is-allowed-to-reach)). | An administrator |
 
 On a paired system, the same changes can come through OpenAVC Cloud: the AI assistant writes scripts and drivers and installs drivers and plugins, a configuration push replaces the project file, and remote access opens the Programmer itself.
 
