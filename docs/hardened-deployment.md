@@ -241,8 +241,8 @@ Before OpenAVC 0.37.0, the web ports listen on every adapter whatever Settings s
    machine          and room PC       DSPs, switchers systems (if ISC)
    8080, 8443
        |
-       +--> outbound HTTPS only: updates (api.github.com, github.com),
-            OpenAVC Cloud if paired
+       +--> outbound HTTPS only: updates (api.github.com, github.com,
+            release-assets.githubusercontent.com), OpenAVC Cloud if paired
 ```
 
 ---
