@@ -29,6 +29,11 @@ export const NOT_READY_CLOSE = 4503;
  *  (openavc/web/panel/modules/access.js); both are tested on the same cases,
  *  tests/fixtures/remote_session_ended_cases.json. */
 export const REMOTE_SESSION_ENDED_CLOSE = 4004;
+/** The server's close for a socket opened by a page at an address it does
+ *  not take for its own (api/panel_access.py, another_page_refused). The
+ *  Programmer sees it only behind a proxy that does not pass on the address
+ *  the browser opened, and no retry changes that. */
+export const ANOTHER_PAGE_CLOSE = 4015;
 
 /** True when this tab's socket closed because the Remote Access session it
  *  came through ended: the cloud's own code says so, with no question asked. */
@@ -150,7 +155,8 @@ function handledClose(close: SocketClose): boolean {
     requestLogin(close.code);
     return true;
   }
-  return false;
+  // The disconnect handlers have the close (useWebSocket says why).
+  return close.code === ANOTHER_PAGE_CLOSE;
 }
 
 export function connect(): void {

@@ -16,7 +16,7 @@ import { usePanelDevicesStore } from "../store/panelDevicesStore";
 import { useDriverBuilderStore } from "../store/driverBuilderStore";
 import { invalidatePluginMacroActions } from "../components/macros/pluginMacroActions";
 import { completedRun } from "../components/macros/triggerRuns";
-import { showSuccess, showInfo, showError } from "../store/toastStore";
+import { showSuccess, showInfo, showError, useToastStore } from "../store/toastStore";
 import type { ProjectConfig } from "../api/types";
 import { BASE } from "../api/base";
 import { waitForServerReady } from "../api/serverReady";
@@ -26,6 +26,12 @@ import { startFailureNotice } from "./startFailureNotice";
 // How long the "just fired" highlight stays lit on a trigger card after a
 // trigger.fired message.
 const TRIGGER_FIRED_FLASH_MS = 1500;
+
+/** What the Programmer says when the server closes its socket because the
+ *  page is at an address it does not take for its own (ws.ANOTHER_PAGE_CLOSE). */
+export const ADDRESS_NOT_ACCEPTED =
+  "This system did not accept the Programmer opened at this address. If a proxy is in front of it, " +
+  "the proxy has to pass on the address the Programmer was opened at.";
 
 // Messages that only tell a store something changed on the server, by type.
 const CHANGE_NOTICES = new Map<string, () => void>([
@@ -223,9 +229,12 @@ export function useWebSocket() {
       syncOnConnect();
     });
 
-    const unsubDisconnect = ws.onDisconnect(() => {
+    const unsubDisconnect = ws.onDisconnect((close) => {
       const thisDrop = ++connection;
       setConnected(false);
+      if (close.code === ws.ANOTHER_PAGE_CLOSE) {
+        useToastStore.getState().addToast(ADDRESS_NOT_ACCEPTED, "error", 0);
+      }
       useLogStore.getState().setLogSubscribed(false);
       useLogStore.getState().clearMacroRuns();
       useLogStore.getState().clearSkips();

@@ -186,6 +186,24 @@ describe("wsClient reconnect", () => {
     window.removeEventListener(AUTH_REQUIRED_EVENT, authRequired);
   });
 
+  it("stops on a page the server does not take for its own (4015): retrying changes nothing", () => {
+    vi.useFakeTimers();
+    try {
+      const closes: ws.SocketClose[] = [];
+      const stop = ws.onDisconnect((c) => closes.push(c));
+      ws.connect();
+      const first = FakeSocket.last;
+      handshake();
+      close(ws.ANOTHER_PAGE_CLOSE, "Opened from a page at another address");
+      vi.advanceTimersByTime(60_000);
+      expect(FakeSocket.last).toBe(first);
+      expect(closes.map((c) => c.code)).toEqual([ws.ANOTHER_PAGE_CLOSE]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("still bounces straight to the sign-in screen on an explicit 4001", async () => {
     const authRequired = vi.fn();
     window.addEventListener(AUTH_REQUIRED_EVENT, authRequired);
