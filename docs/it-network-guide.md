@@ -429,7 +429,7 @@ When deploying multiple OpenAVC instances (e.g., one per room), ISC allows them 
 | Discovery protocol | UDP broadcast on port 19872 |
 | Discovery range | Local broadcast domain only (255.255.255.255) |
 | Peer communication | WebSocket on each instance's HTTP port (path: `/isc/ws`) |
-| Authentication | Optional shared key (configurable per project) |
+| Authentication | Shared key, set on the Inter-System page; with none set, every peer is refused |
 | Beacon interval | Every 5 seconds |
 | Auto-discovery scope | Same subnet/VLAN only |
 | Cross-subnet support | Manual peer addressing (no broadcast required) |
