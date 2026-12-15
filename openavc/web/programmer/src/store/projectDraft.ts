@@ -21,8 +21,10 @@
  *   current against the server's revision. A copy is never compared with the
  *   server's by content for this, since the server fills in defaults and the
  *   driver list on every save;
- * - otherwise the revision was moved by another session or a restart, which
- *   starts a new run of revisions: offered as a conflict. A restore shows it
+ * - otherwise the revision was moved by another session's save, or by a
+ *   restart over a project file that changed while the system was stopped
+ *   (a restart that finds the file as the last save left it keeps that
+ *   save's revision): offered as a conflict. A restore shows it
  *   in the conflict state with the revision it was made on, so the server's
  *   revision check refuses a save of it; it is never saved over the newer
  *   project.

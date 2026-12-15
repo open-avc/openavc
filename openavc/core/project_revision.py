@@ -15,6 +15,14 @@ project file and the revision it holds, read together under the lock (the
 cloud reads the project this way, merges a template into it and pushes the
 result back with that revision).
 
+A revision outlasts a restart while the file does not change: each change the
+file holds is recorded with the file's fingerprint (``_record_revision``,
+``core/project_revision_record``), and a start that saved nothing through a
+change door takes the recorded one back when the file still matches it
+(``_settle_revision_at_start``). So an edit the Programmer kept across a
+restart is saved as it was made, and one made on an earlier revision is
+refused as before.
+
 Mixed into Engine through ``ProjectChangesMixin``, which holds the lock.
 """
 
@@ -25,6 +33,11 @@ import json
 import secrets
 from dataclasses import dataclass
 from typing import Any
+
+from openavc.core import project_revision_record
+from openavc.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 
 class ProjectRevisionConflictError(Exception):
@@ -53,8 +66,10 @@ class ProjectRevisionMixin:
         # in the log, because as far as the server could tell it WAS a valid
         # save. The random half makes a token from an earlier run unmatchable;
         # the counter half keeps a log line readable ("the 12th save this run").
-        # Never parse it, order it, or persist it — a token restored from a
-        # backup would be one this run has already handed out.
+        # Never parse it or order it. The one token a start takes back is the
+        # last run's, and only while the file holds the bytes it was recorded
+        # with (_settle_revision_at_start): no save since, so nothing a holder
+        # of it could save over.
         self._boot_id: str = secrets.token_hex(4)
         self._revision_counter: int = 0  # saves committed this run
         self._project_revision: str = f"{self._boot_id}-0"
@@ -96,3 +111,35 @@ class ProjectRevisionMixin:
         """Mint the next revision token: this run's id plus a save count."""
         self._revision_counter += 1
         return f"{self._boot_id}-{self._revision_counter}"
+
+    async def _file_holds_change(self) -> None:
+        """The project file holds what runs now, written by the change or
+        loaded from it: the next timed backup is due, and the revision is
+        recorded with the file. Never raises."""
+        self._dirty_since_backup = True
+        await self._record_revision()
+
+    async def _record_revision(self) -> None:
+        """Record the running revision as the one the project file holds, once
+        the file holds the change (``core/project_revision_record``). Logged,
+        never raised: without a record, the next start mints a new revision."""
+        try:
+            await asyncio.to_thread(project_revision_record.write, self.project_path, self._project_revision)
+        except Exception:
+            log.warning("Could not record the project's revision; the next start begins a new one", exc_info=True)
+
+    async def _settle_revision_at_start(self) -> None:
+        """Once a start has made its own saves: take back the revision the
+        last run recorded when the file still holds the bytes it was recorded
+        with, and nothing has been saved through a change door this run;
+        otherwise record the one the start runs on."""
+        if self._revision_counter == 0:
+            try:
+                kept = await asyncio.to_thread(project_revision_record.read, self.project_path)
+            except Exception:
+                log.warning("Could not read the project's recorded revision", exc_info=True)
+                kept = None
+            if kept is not None:
+                self._project_revision = kept
+                return
+        await self._record_revision()

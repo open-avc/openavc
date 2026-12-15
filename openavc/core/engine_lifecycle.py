@@ -57,7 +57,9 @@ settings change starts some of them again later (core/runtime_services.py),
 and answer False: the start keeps that too, each network service under its
 own stage (``_NETWORK_PARTS``), so the record says which one is missing. A
 backup taken at the start that keeps its logins (``_seal_the_start_backup``)
-raises into its stage.
+raises into its stage. Taking back the project's revision
+(``_settle_revision_at_start``) logs its own failure; a raise past it is kept,
+since the room runs without it.
 
 A stage of the stop that raises or overruns is named in one warning too, and
 the stages after it still run (core/stop_stages.py runs each on its own,
@@ -288,6 +290,11 @@ _START_BACKUP = GoOn(
     "The project backup taken at this start was not finished. "
     "Check the server log for the reason.",
 )
+_PROJECT_REVISION = GoOn(
+    "project_revision", "keeping the project's revision",
+    "An unsaved Programmer change made before this start will not save. "
+    "Check the server log for the reason.",
+)
 _FILLED_IN_SETTINGS = GoOn(
     "filled_in_settings", "starting the settings devices report",
     "Settings that devices fill in, such as a model or a MAC address, are not "
@@ -403,6 +410,8 @@ class EngineLifecycleMixin:
         await run.run("adding the devices", lambda: self._add_devices_at_start(run))
         await run.go_on(_PLUGINS, self._start_plugins_at_start)
         await run.go_on(_START_BACKUP, self._seal_the_start_backup)
+        # After the start's own saves, before anything can read the project.
+        await run.go_on(_PROJECT_REVISION, self._settle_revision_at_start)
         await run.run("starting the script engine", self._make_script_engine)
         await run.go_on(_SCRIPTS, self._load_scripts_at_start)
         await run.run("loading the triggers", self._load_triggers)

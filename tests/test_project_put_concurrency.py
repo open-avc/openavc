@@ -8,6 +8,7 @@ to prevent exactly that.
 """
 
 import asyncio
+import json
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -186,71 +187,82 @@ async def test_put_project_without_a_version_is_refused(engine, monkeypatch):
 # ── a restart must not revalidate a stale tab's ETag ─────────────────
 
 
-def _stale_after_restart_engines(tmp_path, monkeypatch):
-    """Two engines over the same project file, as a restart produces."""
-    path = str(tmp_path / "t.avc")
-    return Engine(path), Engine(path)
+async def _nothing(*_a, **_k):
+    return None
+
+
+async def _started(path: str, monkeypatch) -> Engine:
+    """An engine through a real start (no network services, no update
+    checks): the start is what settles the revision a restart runs on."""
+    from openavc.updater.manager import UpdateManager
+
+    monkeypatch.setattr(UpdateManager, "start_auto_check", _nothing)
+    monkeypatch.setattr(UpdateManager, "stop_auto_check", _nothing)
+    for name in ("_start_isc", "_start_mdns_advertiser", "_start_cloud_agent"):
+        monkeypatch.setattr(Engine, name, _nothing)
+    engine = Engine(path)
+    await engine.start()
+    rest.set_engine(engine)
+    ws.set_engine(engine)
+    return engine
+
+
+async def _stopped(engine: Engine) -> None:
+    rest.set_engine(None)
+    ws.set_engine(None)
+    await engine.stop()
 
 
 @pytest.mark.asyncio
-async def test_two_engines_over_one_project_never_share_a_revision(tmp_path):
-    """The token identifies a run as well as a save. Two engines built over the
-    same file are two runs, so the same value must not appear in both — that
-    equality is the whole bug."""
-    first, second = _stale_after_restart_engines(tmp_path, None)
-    assert first._project_revision != second._project_revision
-
-
-@pytest.mark.asyncio
-async def test_a_restart_never_reissues_an_etag_the_previous_run_handed_out(
-    tmp_path, monkeypatch
-):
+async def test_a_restart_reissues_only_the_etag_the_file_still_holds(tmp_path, monkeypatch):
     """A Builder tab left open overnight holds the ETag it last saw. The box
-    restarts for an update, and that tab's next autosave must be refused — not
-    accepted as a valid save over everything anyone did since.
+    restarts for an update, and that tab's next autosave must be refused
+    when anything was saved after the tab loaded: accepted, it would save
+    over everything anyone did since.
 
-    Measured shape: the stale PUT correctly 409'd before the restart and
-    returned 200 "saved" after it, with the newer edit gone and nothing in the
-    log calling it a conflict.
+    Measured shape (before the revision had a run id): the stale PUT
+    correctly 409'd before the restart and returned 200 "saved" after it,
+    with the newer edit gone and nothing in the log calling it a conflict.
+
+    The ETag of the project as the file still holds it is the one taken back:
+    nothing was saved after it, so a tab holding it overwrites nothing, and
+    an edit the Programmer kept across the restart is saved.
     """
-    path = str(tmp_path / "t.avc")
-    first = Engine(path)
-    rest.set_engine(first)
-    ws.set_engine(first)
+    path = tmp_path / "t.avc"
+    path.write_text(json.dumps(BODY), encoding="utf-8")
+    first = await _started(str(path), monkeypatch)
     try:
-        _stub_persistence(first, monkeypatch)
-        handed_out = {str(first._project_revision)}
+        handed_out = [str(first._project_revision)]
         async with _client() as c:
-            for _ in range(2):
-                resp = await c.put("/api/project", json=BODY)
+            for name in ("Test A", "Test B"):
+                body = {**BODY, "project": {**BODY["project"], "name": name}}
+                resp = await c.put("/api/project", json=body)
                 assert resp.status_code == 200
-                handed_out.add(resp.headers["etag"].strip('"'))
+                handed_out.append(resp.headers["etag"].strip('"'))
         # Guard the guard: three distinct values, so the loop below is not
         # trivially satisfied by an engine that hands out one ETag forever.
-        assert len(handed_out) == 3
+        assert len(set(handed_out)) == 3
     finally:
-        rest.set_engine(None)
-        ws.set_engine(None)
+        await _stopped(first)
 
-    # The box restarts. Every ETag a still-open tab is holding is now stale.
-    second = Engine(path)
-    rest.set_engine(second)
-    ws.set_engine(second)
+    # The box restarts. Every ETag from before the last save is now stale.
+    second = await _started(str(path), monkeypatch)
     try:
-        saves = _stub_persistence(second, monkeypatch)
+        *stale, last = handed_out
         async with _client() as c:
-            for stale in sorted(handed_out):
-                resp = await c.put(
-                    "/api/project", json=BODY, headers={"If-Match": f'"{stale}"'}
-                )
+            for token in stale:
+                resp = await c.put("/api/project", json=BODY, headers={"If-Match": f'"{token}"'})
                 assert resp.status_code == 409, (
-                    f"ETag {stale!r} from the previous run was accepted after a "
+                    f"ETag {token!r} from the previous run was accepted after a "
                     f"restart — a stale tab just overwrote every edit since"
                 )
-        assert saves == []
+                assert "restarted" in resp.json()["detail"]
+            assert second.project.project.name == "Test B"
+            resp = await c.put("/api/project", json=BODY, headers={"If-Match": f'"{last}"'})
+            assert resp.status_code == 200, resp.text
+        assert second.project.project.name == "Test"
     finally:
-        rest.set_engine(None)
-        ws.set_engine(None)
+        await _stopped(second)
 
 
 @pytest.mark.asyncio

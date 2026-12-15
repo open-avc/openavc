@@ -530,7 +530,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             self.project, self._project_revision, self._revision_counter = previous
             self._take_back_logins(taken.logins)
             raise
-        self._dirty_since_backup = True
+        await self._file_holds_change()
         # The file holds the change, so what follows is logged, never raised.
         await _call_logged(
             self._apply_project_settings,
@@ -677,7 +677,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
                 await save_project_async(self.project_path, taken.project)
             # Once the file holds the change: the timed backup does not take
             # the reload lock, and one taken mid-apply copies the file before.
-            self._dirty_since_backup = True
+            await self._file_holds_change()
         except Exception as failure:
             log.error("Project apply failed, rolling back to previous "
                       "project state", exc_info=True)
