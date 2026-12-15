@@ -6,8 +6,10 @@
 #
 # - The "+" prefix runs this script as root, bypassing ProtectSystem=strict
 # - The "-" prefix ensures non-zero exit doesn't block service startup
-# - Environment= variables are NOT available to ExecStartPre (systemd #2545),
-#   so the data directory is passed as a command-line argument
+# - The unit's Environment= lines (a drop-in's included) reach this script as
+#   they reach the server, so OPENAVC_FIRMWARE_HOST set that way is seen
+#   below. The data directory is still passed as an argument, since a
+#   supervisor other than the stock unit may run this with no environment.
 #
 # MUST exit 0 always. Non-zero exit from ExecStartPre permanently stops the
 # service (Restart=always does NOT retry ExecStartPre failures).
