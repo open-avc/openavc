@@ -255,7 +255,10 @@ The data folder holds the project file (with any device passwords it contains), 
   ```bash
   sudo chmod 750 /var/lib/openavc /var/log/openavc
   ```
-- **macOS:** the folder belongs to the system account the service runs as; no change is needed.
+- **macOS:** the folder belongs to the system account the service runs as; no change is needed. The logs, in `/Library/Logs/OpenAVC`, can be read by every local account. To hide them from other local accounts:
+  ```bash
+  sudo chmod 700 /Library/Logs/OpenAVC
+  ```
 - **Windows:** from OpenAVC 0.37.0, the installer restricts `C:\ProgramData\OpenAVC` to the service and administrators at every install and update, so no other local account can read its files or add new ones. The one exception is its `status` folder, which every local account can read but not change: it holds the ports the server listens on and the reason it last failed to start, for the OpenAVC tray app. To check, in a command prompt:
   ```powershell
   icacls "C:\ProgramData\OpenAVC"
