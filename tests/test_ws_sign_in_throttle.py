@@ -140,6 +140,17 @@ def test_a_stale_session_token_never_counts(checks):
     assert _served(client, headers=_basic(PASSWORD))
 
 
+def test_an_api_key_client_pays_no_password_check(checks, monkeypatch):
+    from openavc.utils.password_hash import hash_api_key
+
+    key = "an-integration-key-of-some-length"
+    record = hash_api_key(key)
+    monkeypatch.setattr(auth_mod, "_get_api_key", lambda: record)
+    encoded = base64.urlsafe_b64encode(key.encode()).decode().rstrip("=")
+    assert _served(lan_client(), subprotocols=[f"auth.b64.{encoded}"])
+    assert checks == []
+
+
 def test_the_box_s_own_screen_is_never_throttled(checks):
     client = loopback_client()
     for i in range(LIMIT * 2):

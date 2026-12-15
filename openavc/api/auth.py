@@ -930,12 +930,13 @@ def _presented_guesses(headers: dict, offered: list[str], pw: str, api_key: str)
 
 
 def _offered_authority(value: str, pw: str, api_key: str) -> Callable[[], bool] | None:
-    """A value offered as ``auth.<value>``, which may be the password or the
-    API key."""
-    if pw and _check_password(value):
-        return _password_authority()
+    """A value offered as ``auth.<value>``, which may be the API key or the
+    password. The key first: its check is a cheap digest, so an integration
+    that signs in with its key never pays the password's derivation."""
     if api_key and _check_api_key(value):
         return _key_authority()
+    if pw and _check_password(value):
+        return _password_authority()
     return None
 
 
