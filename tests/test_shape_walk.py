@@ -29,7 +29,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from openavc.drivers import discovery_block, spec
+from openavc.drivers import discovery_probes, spec
 from openavc.drivers.avcdriver_semantic import check_driver_definition, unknown_key_errors
 from openavc.drivers.shape_checks import (
     LEFT_FIELDS,
@@ -415,7 +415,7 @@ def test_a_probe_s_second_step_declares_the_keys_its_reader_reads() -> None:
     schema refuses exactly what the reader refuses."""
     declared = spec.DEFS["tcpProbe"]["fields"]["then"]
     assert declared.get("extra") is False
-    assert set(declared["fields"]) == set(discovery_block._KNOWN_FOLLOW_UP_KEYS)
+    assert set(declared["fields"]) == set(discovery_probes._KNOWN_FOLLOW_UP_KEYS)
 
 
 def test_a_python_driver_s_schema_takes_no_null_the_registry_does_not_declare() -> None:

@@ -3922,7 +3922,7 @@ DEFS = {
                     'timeout_ms': {'type': 'integer', 'min': 1, 'max': MAX_PROBE_TIMEOUT_MS},
                 },
                 # The discovery reader refuses any other key here
-                # (discovery_block._KNOWN_FOLLOW_UP_KEYS), so the schema does too.
+                # (discovery_probes._KNOWN_FOLLOW_UP_KEYS), so the schema does too.
                 'extra': False,
             },
         },
