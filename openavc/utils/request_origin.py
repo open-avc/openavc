@@ -403,20 +403,31 @@ def made_by_another_page(conn: HTTPConnection) -> bool:
     in front added (a page cannot set it on a socket, and setting it on a
     request from another site needs a CORS answer this server never gives).
     ``Origin: null`` (a sandboxed frame, a file) is another page. A request
-    carrying neither header is not a page and is not judged here.
+    carrying neither header is not a page and is not judged here. A page at
+    an address the operator lists in ``OPENAVC_CORS_ORIGINS`` is never
+    another page: they let it use the API.
 
     The scheme is not compared: a page on this system's HTTP port and its
     HTTPS port is the same system's. A cloud tunnel carries the cloud
     session's own ``Origin`` and is another page by this rule; each caller
     lets the tunnel through itself.
     """
+    origin = conn.headers.get("origin")
+    if origin is not None and _listed(origin):
+        return False
     site = conn.headers.get("sec-fetch-site")
     if site is not None and site.strip().lower() not in _OWN_FETCH_SITES:
         return True
-    origin = conn.headers.get("origin")
     if origin is None:
         return False
     return urlsplit(origin.strip()).netloc.lower() not in _addressed(conn)
+
+
+def _listed(origin: str) -> bool:
+    """Whether the operator lists this page's address in
+    ``OPENAVC_CORS_ORIGINS`` (``config.CORS_ORIGINS``)."""
+    wanted = origin.strip().rstrip("/").lower()
+    return any(wanted == listed.rstrip("/").lower() for listed in config.CORS_ORIGINS)
 
 
 def _addressed(conn: HTTPConnection) -> set[str]:

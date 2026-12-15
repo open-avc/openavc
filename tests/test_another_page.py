@@ -51,6 +51,15 @@ class TestMadeByAnotherPage:
     def test_another_address_a_sandboxed_frame_or_the_browser_saying_so(self, headers):
         assert made_by_another_page(_conn(headers))
 
+    def test_a_page_the_operator_listed_is_this_system_s_own(self, monkeypatch):
+        """OPENAVC_CORS_ORIGINS names pages at other addresses an operator
+        lets use the API; they are not another page's."""
+        headers = {"host": "localhost:8080", "origin": "http://Dash.example:3000",
+                   "sec-fetch-site": "cross-site"}
+        assert made_by_another_page(_conn(headers))
+        monkeypatch.setattr("openavc.config.CORS_ORIGINS", ("http://dash.example:3000",))
+        assert not made_by_another_page(_conn(headers))
+
     def test_a_proxy_s_forwarded_host_counts_once_a_proxy_is_trusted(self, monkeypatch):
         headers = {
             "host": "127.0.0.1:8080",

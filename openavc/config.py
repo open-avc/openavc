@@ -88,6 +88,14 @@ TRUST_FORWARDED_FOR: bool = _cfg.get("network", "trust_forwarded_for")
 TRUSTED_PROXIES: list = _cfg.get("network", "trusted_proxies")
 # Port-80 convenience redirect (typed URLs drop the port). Best-effort bind.
 PORT80_REDIRECT: bool = _cfg.get("network", "port80_redirect")
+# Pages at other addresses the operator lets use the API (OPENAVC_CORS_ORIGINS,
+# comma-separated, such as http://dashboard.example:3000): the CORS answer in
+# openavc/main.py, and openavc/utils/request_origin.py, which takes their
+# requests and sockets for this system's own pages'.
+CORS_ORIGINS: tuple[str, ...] = tuple(
+    origin.strip() for origin in os.environ.get("OPENAVC_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+)
 
 def listen_plan():
     """Who can connect, resolved to the addresses the web listeners bind:
