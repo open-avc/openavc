@@ -115,6 +115,13 @@ DigitalOcean hosts the service, Postmark sends its email, Stripe takes payments,
 runs the AI assistant when someone uses it. The full list is in the
 [privacy policy](https://openavc.com/privacy).
 
+## If account data is exposed
+
+If a security problem in OpenAVC Cloud exposed an account's data, the account's owners are
+emailed within 72 hours of it being confirmed: what was exposed, over what period, and what
+has been done. To report a vulnerability, see the
+[security policy](https://github.com/open-avc/openavc/security/policy).
+
 ## Your data
 
 **My Account > Your data** in the portal downloads everything on the account as one JSON file,

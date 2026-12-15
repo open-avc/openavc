@@ -12,7 +12,7 @@
 | [OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md) | Hosting, account separation, encryption, staff access, how long data is kept |
 | [AI Assistant: What Is Sent and Kept](ai-assistant-data.md) | What is sent to the AI provider, and what OpenAVC stores |
 | [System Updates](updates.md#checking-a-download) | How an update is checked before it is installed, and how to check a download yourself |
-| [Security policy](https://github.com/open-avc/openavc/security/policy) | How to report a vulnerability |
+| [Security policy](https://github.com/open-avc/openavc/security/policy) | How to report a vulnerability, response times, supported versions, and how a fix is announced |
 
 ---
 
