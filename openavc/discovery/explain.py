@@ -357,18 +357,26 @@ def _observed_passive(rule: SignalRule, ev: Evidence) -> str:
     """How one passive record reads, with the name and the fields this rule
     is scoped by."""
     source_id = str(ev.data.get("source_id", ""))
-    parts: list[str] = []
-    if rule.instance_pattern:
-        instance = ev.data.get("instance")
-        parts.append(f"named {instance}" if isinstance(instance, str) and instance else "no instance name")
-    if rule.txt_match:
-        txt = ev.data.get("txt") if isinstance(ev.data.get("txt"), dict) else {}
-        observed = {str(k).lower(): str(v) for k, v in txt.items()}
-        parts += [
-            f"{key}={observed[key]}" if key in observed else f"no {key}"
-            for key, _ in rule.txt_match
-        ]
+    parts = [*_observed_instance(rule, ev), *_observed_fields(rule, ev)]
     return f"{source_id} ({', '.join(parts)})" if parts else source_id
+
+
+def _observed_instance(rule: SignalRule, ev: Evidence) -> list[str]:
+    """The record's instance name, when the rule is scoped by one."""
+    if not rule.instance_pattern:
+        return []
+    instance = ev.data.get("instance")
+    return [f"named {instance}" if isinstance(instance, str) and instance else "no instance name"]
+
+
+def _observed_fields(rule: SignalRule, ev: Evidence) -> list[str]:
+    """Each field the rule filters on, as the record carried it or did not."""
+    txt = ev.data.get("txt") if isinstance(ev.data.get("txt"), dict) else {}
+    observed = {str(k).lower(): str(v) for k, v in txt.items()}
+    return [
+        f"{key}={observed[key]}" if key in observed else f"no {key}"
+        for key, _ in rule.txt_match
+    ]
 
 
 def _check_passive(

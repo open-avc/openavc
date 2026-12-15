@@ -20,6 +20,14 @@ import {
   type DriverDiscoveryWsDiscoveryFingerprint,
 } from "../../api/types";
 import { valuesAsText } from "./fieldText";
+import {
+  readMdns,
+  readPython,
+  readSsdp,
+  writeMdns,
+  writePython,
+  writeSsdp,
+} from "./discoveryFingerprintForms";
 import { ADD, CARD, CHECK, FIELD_W, HELP, LABEL, MONO, ROW } from "./discoveryEditorStyles";
 import { ProbeConnectionOptions } from "./ProbeConnectionOptions";
 
@@ -46,42 +54,6 @@ const INTRO: React.CSSProperties = {
   color: "var(--text-muted)",
   marginBottom: "var(--space-md)",
 };
-
-// ---------------------------------------------------------------------------
-// Sugar — collapse fingerprint records to bare strings when only the
-// required field is set, so YAML output stays minimal.
-// ---------------------------------------------------------------------------
-
-const readMdns = (raw: string | DriverDiscoveryMdnsFingerprint) =>
-  typeof raw === "string" ? { service: raw } : raw;
-
-const writeMdns = (
-  fp: DriverDiscoveryMdnsFingerprint,
-): string | DriverDiscoveryMdnsFingerprint => {
-  const txt = fp.txt && Object.keys(fp.txt).length > 0 ? fp.txt : undefined;
-  const pattern = fp.instance_pattern || undefined;
-  if (!txt && !pattern && !fp.cross_vendor) return fp.service;
-  return {
-    service: fp.service,
-    ...(txt && { txt }),
-    ...(pattern && { instance_pattern: pattern }),
-    ...(fp.cross_vendor && { cross_vendor: true as const }),
-  };
-};
-
-const readSsdp = (raw: string | DriverDiscoverySsdpFingerprint) =>
-  typeof raw === "string" ? { device_type: raw } : raw;
-
-const writeSsdp = (fp: DriverDiscoverySsdpFingerprint) =>
-  fp.cross_vendor || fp.model || fp.manufacturer || fp.friendly_name
-    ? fp
-    : fp.device_type;
-
-const readPython = (raw: string | DriverDiscoveryPython) =>
-  typeof raw === "string" ? { file: raw } : raw;
-
-const writePython = (fp: DriverDiscoveryPython) =>
-  fp.cross_vendor ? fp : fp.file;
 
 // ---------------------------------------------------------------------------
 // Top-level
