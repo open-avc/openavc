@@ -27,7 +27,10 @@ handshake on web ports only, plus connect-and-listen reads that send no bytes:
 6. **Announcements.** mDNS, SSDP and AMX DDP listeners start with the session
    and run until it ends, so a beacon sent once a minute is heard. mDNS asks
    for every catalog type, runs the DNS-SD enumeration, then asks for every
-   type the device lists.
+   type the device lists. Beside the port checks, the WS-Discovery question
+   is asked for every type a catalog driver names: of the device directly,
+   and of its network as well when this computer is on it, as a scan of that
+   network asks.
 7. **SNMP** v2c: ``public``, then the communities the person gave.
 8. **Driver probes**: every catalog ``tcp_probe`` whose port is open, every
    ``udp_probe`` sent unicast, and the installed Python companions, every
@@ -81,6 +84,7 @@ from openavc.discovery.explain import (
 )
 from openavc.discovery.http_fetch import HttpExchange, http_get, same_origin_redirect
 from openavc.discovery.mdns_scanner import MDNSScanner
+from openavc.discovery.multicast import ANY_INTERFACE
 from openavc.discovery.network_scanner import (
     get_local_subnets,
     get_network_adapters,
@@ -118,6 +122,7 @@ from openavc.discovery.scan_evidence import (
 )
 from openavc.discovery.snmp_scanner import SNMPScanner
 from openavc.discovery.ssdp_scanner import SSDPScanner
+from openavc.discovery.ws_discovery_scanner import WSD_PORT, ProbeTargets, WSDiscoveryScanner
 from openavc.transport.endpoint import is_link_local
 
 if TYPE_CHECKING:
@@ -150,6 +155,9 @@ WEB_BODY_BYTES = 16384
 # WEB_RETRY_PAUSE seconds later, with twice as long.
 WEB_TIMEOUT = 5.0
 WEB_RETRY_PAUSE = 2.0
+# How long the WS-Discovery question's answers are waited for: a device
+# answers within a few seconds of being asked.
+WS_DISCOVERY_SECONDS = 4.0
 # How long the listeners run at most. The session ends them first.
 _LISTENER_CEILING_SECONDS = 24 * 3600.0
 # Messages from the audited device the listeners keep, with their times.
@@ -247,6 +255,10 @@ class Footprint:
     mdns: dict[str, Any] | None = None
     ssdp: dict[str, Any] | None = None
     amx_ddp: dict[str, Any] | None = None
+    # What the device answered the WS-Discovery question: its types (by local
+    # name), scopes, service addresses and endpoint id; None when it did not
+    # answer or no catalog driver names a type to ask for.
+    ws_discovery: dict[str, Any] | None = None
     snmp: dict[str, Any] = field(default_factory=dict)
     probes: list[ProbeObservation] = field(default_factory=list)
     companion_evidence: list[dict[str, Any]] = field(default_factory=list)
@@ -281,7 +293,7 @@ class Footprint:
         return bool(
             self.ping.get("result") == icmp.RESULT_ALIVE
             or any(state in (PORT_OPEN, PORT_REFUSED) for state in self.port_states.values())
-            or self.mdns or self.ssdp or self.amx_ddp or self.netbios
+            or self.mdns or self.ssdp or self.amx_ddp or self.ws_discovery or self.netbios
             or self.snmp.get("answered")
             or any(p.reply for p in self.probes)
         )
@@ -331,6 +343,7 @@ class Footprint:
             "mdns": self.mdns,
             "ssdp": self.ssdp,
             "amx_ddp": self.amx_ddp,
+            "ws_discovery": self.ws_discovery,
             "snmp": self.snmp,
             "probes": [p.to_dict() for p in self.probes],
             "companions": list(self.companion_evidence),
@@ -466,11 +479,14 @@ class NetworkCheck:
         port_list: list[int] | None = None,
         web_ports: dict[int, str] | None = None,
         listeners: tuple[MDNSScanner, SSDPScanner, AMXDDPScanner] | None = None,
+        ws_discovery_port: int = WSD_PORT,
     ) -> None:
         """``port_list``, ``web_ports`` and ``listeners`` replace the ports
         checked, the web-port map and the passive listeners (tests, which
         cannot bind privileged ports or join multicast groups everywhere).
-        Given listeners are read, never started or stopped here."""
+        Given listeners are read, never started or stopped here.
+        ``ws_discovery_port`` replaces the port the WS-Discovery question is
+        asked on (tests, which answer on a port of their own)."""
         self.discovery = discovery
         self._port_override = port_list
         self._web_ports = dict(web_ports) if web_ports is not None else dict(WEB_PORTS)
@@ -512,6 +528,8 @@ class NetworkCheck:
         self._mdns: MDNSScanner | None = None
         self._ssdp: SSDPScanner | None = None
         self._amx: AMXDDPScanner | None = None
+        self._ws_discovery_port = ws_discovery_port
+        self._wsd: WSDiscoveryScanner | None = None
         self._listener_tasks: list[asyncio.Task] = []
         # Every message the audited device sent the listeners, with when it
         # arrived (``heard_since``): what a device says as it leaves and as
@@ -619,18 +637,24 @@ class NetworkCheck:
         # UDP work runs beside the TCP sequence; nothing it sends opens a
         # connection the TCP activities would collide with.
         snmp_task = asyncio.create_task(self._snmp())
+        ws_discovery_task = asyncio.create_task(self._ws_discovery())
+        udp_tasks = (snmp_task, ws_discovery_task)
         try:
             await self._address()
             await self._ports()
             await self._greetings()
             await self._web()
             await self._probes()
+            # Its answers are read with the announcements.
+            await ws_discovery_task
             await self._announcements()
             await snmp_task
         finally:
-            if not snmp_task.done():
-                snmp_task.cancel()
-                await asyncio.gather(snmp_task, return_exceptions=True)
+            running = [task for task in udp_tasks if not task.done()]
+            for task in running:
+                task.cancel()
+            if running:
+                await asyncio.gather(*running, return_exceptions=True)
         await self._late_mac()
         self._build_evidence()
         self._verdict()
@@ -851,6 +875,25 @@ class NetworkCheck:
         )
         self._set("web", DONE, web_summary(fp))
 
+    async def _ws_discovery(self) -> None:
+        """Ask the WS-Discovery question for every type a catalog driver
+        names: of the device directly, and of its network as well when this
+        computer is on it. What the device answers is read with the
+        announcements; nothing is asked when no driver names a type."""
+        types = self.discovery.ws_discovery_types()
+        fp = self.footprint
+        if not types:
+            return
+        via = (self._source_ip or ANY_INTERFACE,) if fp.same_subnet else ()
+        self._wsd = WSDiscoveryScanner(
+            types,
+            ProbeTargets(multicast_via=via, unicast=(fp.ip,)),
+            control_ip=self._source_ip,
+            port=self._ws_discovery_port,
+            on_message=self._hear("ws_discovery"),
+        )
+        await self._wsd.scan(timeout=WS_DISCOVERY_SECONDS)
+
     async def _announcements(self) -> None:
         """Wait out the listening window, then read what the device said."""
         fp = self.footprint
@@ -873,15 +916,29 @@ class NetworkCheck:
                 log.debug("SSDP description fetch timed out", exc_info=True)
 
         self._read_listeners()
+        self._read_ws_discovery()
         heard = [
             name for name, found in (
                 ("mDNS", fp.mdns), ("SSDP", fp.ssdp), ("AMX DDP", fp.amx_ddp),
+                ("WS-Discovery", fp.ws_discovery),
             ) if found
         ]
         self._set(
             "announcements", DONE,
             f"Heard: {', '.join(heard)}." if heard else "The device announced nothing.",
         )
+
+    def _read_ws_discovery(self) -> None:
+        """What the device answered the WS-Discovery question, if it was asked."""
+        fp = self.footprint
+        result = self._wsd.results.get(fp.ip) if self._wsd is not None else None
+        if result is not None:
+            fp.ws_discovery = {
+                "types": list(result.types),
+                "scopes": list(result.scopes),
+                "xaddrs": list(result.xaddrs),
+                "endpoint_reference": result.endpoint_reference,
+            }
 
     def _read_listeners(self) -> None:
         fp = self.footprint
@@ -1178,6 +1235,10 @@ class NetworkCheck:
             beacon = self._amx.results[fp.ip]
             evidence.append(beacon.to_evidence())
             merge_device_info(device, beacon.to_device_info(), "amx_ddp")
+        if self._wsd is not None and fp.ip in self._wsd.results:
+            answer = self._wsd.results[fp.ip]
+            evidence.extend(answer.to_evidence_records())
+            merge_device_info(device, answer.to_device_info(), "ws_discovery")
         snmp_info = self._snmp_info
         if snmp_info is not None:
             ev = snmp_info.to_evidence()
@@ -1285,6 +1346,26 @@ class NetworkCheck:
             }
         return out
 
+    def _ws_discovery_limits(self) -> None:
+        """What asking the WS-Discovery question could not show."""
+        fp = self.footprint
+        asked = self._wsd
+        if asked is None or fp.ws_discovery:
+            return
+        if asked.env_error:
+            fp.add_limit(
+                "ws_discovery_unavailable",
+                f"The WS-Discovery question could not be sent ({asked.env_error}), so "
+                "whether the device answers it is unknown.",
+            )
+        elif not fp.same_subnet:
+            fp.add_limit(
+                "ws_discovery_direct_only",
+                "The device is not on this computer's network, so the WS-Discovery "
+                "question was asked of it directly. A device that answers only the "
+                "question asked of its whole network would not have answered.",
+            )
+
     def _standing_limits(self) -> None:
         """The limits every check has, and the ones this run's listeners hit."""
         fp = self.footprint
@@ -1309,6 +1390,7 @@ class NetworkCheck:
                     f"This computer heard no {name} from any device, so a firewall may be "
                     f"blocking it. The device may still send it.",
                 )
+        self._ws_discovery_limits()
         catalog = fp.verdict.get("catalog", {})
         if catalog.get("used") == "none":
             fp.add_limit(

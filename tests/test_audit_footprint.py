@@ -1007,3 +1007,113 @@ async def test_a_manufacturer_one_drivers_probe_supplies_is_named_as_its_under_a
     [gadget] = [c for c in fp.verdict["checks"]["acme_gadget"] if c["kind"] == "vendor_string"]
     assert gadget["status"] == "matched"
     assert gadget["detail"].startswith("The Acme Widget driver's probe names the manufacturer")
+
+
+# ---------------------------------------------------------------------------
+# The WS-Discovery question
+# ---------------------------------------------------------------------------
+
+ACME_NS = "http://example.com/acme/discovery"
+
+
+def _probe_match() -> bytes:
+    return (
+        '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" '
+        'xmlns:a="http://schemas.xmlsoap.org/ws/2004/08/addressing" '
+        'xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" '
+        f'xmlns:acme="{ACME_NS}"><s:Body><d:ProbeMatches><d:ProbeMatch>'
+        "<a:EndpointReference><a:Address>urn:uuid:aw3-0042</a:Address></a:EndpointReference>"
+        "<d:Types>acme:AcmeCamera</d:Types>"
+        "<d:Scopes>onvif://www.onvif.org/hardware/Widget3000 "
+        "onvif://www.onvif.org/name/Lobby%20Widget</d:Scopes>"
+        f"<d:XAddrs>http://{HOST}/acme/device_service</d:XAddrs>"
+        "</d:ProbeMatch></d:ProbeMatches></s:Body></s:Envelope>"
+    ).encode()
+
+
+@pytest.fixture
+async def camera():
+    """A stand-in camera on 127.0.0.1 that answers each question it hears;
+    yields its port and what it heard."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((HOST, 0))
+    sock.setblocking(False)
+    heard: list[bytes] = []
+    loop = asyncio.get_running_loop()
+
+    async def answer() -> None:
+        while True:
+            data, addr = await loop.sock_recvfrom(sock, 65535)
+            heard.append(data)
+            await loop.sock_sendto(sock, _probe_match(), addr)
+
+    task = asyncio.create_task(answer())
+    yield sock.getsockname()[1], heard
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    sock.close()
+
+
+def _camera_catalog() -> bytes:
+    return json.dumps({"drivers": [
+        _entry("acme_camera", "Acme Camera", {
+            "ws_discovery": {"type": "AcmeCamera", "namespace": ACME_NS},
+        }),
+    ]}).encode()
+
+
+async def test_the_device_is_asked_the_ws_discovery_question(monkeypatch, bench, camera):
+    port, heard = camera
+    check, progress = _check(
+        _engine_reading(monkeypatch, _camera_catalog()), bench,
+        listeners=_heard_listeners(bench, device_heard=False), ws_discovery_port=port,
+    )
+    fp = await check.run()
+
+    assert len(heard) == 1 and b"t:AcmeCamera" in heard[0]
+    assert fp.ws_discovery == {
+        "types": ["AcmeCamera"],
+        "scopes": [
+            "onvif://www.onvif.org/hardware/Widget3000",
+            "onvif://www.onvif.org/name/Lobby%20Widget",
+        ],
+        "xaddrs": [f"http://{HOST}/acme/device_service"],
+        "endpoint_reference": "urn:uuid:aw3-0042",
+    }
+    assert "ws_discovery:AcmeCamera" in [ev.source for ev in fp.evidence]
+    assert fp.verdict["identification"]["driver_id"] == "acme_camera"
+    assert fp.device.model == "Widget3000"
+    assert fp.to_dict()["ws_discovery"] == fp.ws_discovery
+    assert check.activities["announcements"].message == "Heard: WS-Discovery."
+    assert "ws_discovery_direct_only" not in {limit.id for limit in fp.limits}
+
+
+async def test_a_device_on_another_network_that_does_not_answer_is_a_limit(
+    monkeypatch, bench,
+):
+    silent = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    silent.bind((HOST, 0))
+    try:
+        check, _ = _check(
+            _engine_reading(monkeypatch, _camera_catalog()), bench,
+            listeners=_heard_listeners(bench, device_heard=False),
+            ws_discovery_port=silent.getsockname()[1],
+        )
+        fp = await check.run()
+    finally:
+        silent.close()
+
+    assert fp.ws_discovery is None
+    assert "ws_discovery_direct_only" in {limit.id for limit in fp.limits}
+
+
+async def test_nothing_is_asked_when_no_driver_names_a_type(discovery, bench, camera):
+    port, heard = camera
+    check, _ = _check(discovery, bench, ws_discovery_port=port)
+    fp = await check.run()
+
+    assert heard == []
+    assert fp.ws_discovery is None
+    assert not {"ws_discovery_direct_only", "ws_discovery_unavailable"} & {
+        limit.id for limit in fp.limits
+    }
