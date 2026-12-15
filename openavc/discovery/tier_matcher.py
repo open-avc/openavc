@@ -888,7 +888,7 @@ class TierMatcher:
                 evidence=strong_evidence,
             ).said_by(record).through_a_shared_protocol()
 
-        lead, trail = self._place_peers(peers, evidence_log)
+        lead, trail = self._place_peers(peers, evidence_log, anchors=matched)
         offered = [*lead, *matched, *trail]
         soft_evidence = [
             e for e in evidence_log if e.tier == SignalTier.ENRICHMENT
@@ -969,7 +969,7 @@ class TierMatcher:
         return list(dict.fromkeys(peers)), results[0][0]
 
     def _place_peers(
-        self, peers: list[str], evidence_log: list[Evidence],
+        self, peers: list[str], evidence_log: list[Evidence], *, anchors: list[str],
     ) -> tuple[list[str], list[str]]:
         """Split the peers a hint named into those offered ahead of the
         cross-vendor anchors and those offered behind them.
@@ -977,13 +977,18 @@ class TierMatcher:
         Only a shared protocol answered, so a peer that declares a
         fingerprint of its own was checked and did not answer it: the
         protocol's driver is the better suggestion, and the peer follows it.
-        A peer for another kind of equipment than the device reported
-        (``_another_kind``) follows it too. The rest, with no check of their
-        own, lead. Each side goes by how well the driver fits what the device
-        reported (``_fit``: a listed model, then the category), then in the
-        order the hints named them.
+        A peer for another kind of equipment than the device is
+        (``_another_kind``) follows it too. The kind is the one the device
+        reported, else the kind of each anchor that answered: a protocol only
+        projectors answer says the device is a projector, whether or not its
+        answer says so. The rest, with no check of their own, lead. Each side
+        goes by how well the driver fits what the device reported or the
+        anchors' kind (``_fit``: a listed model, then the category), then in
+        the order the hints named them.
         """
         categories, models = _reported_by_device(evidence_log)
+        if not categories:
+            categories = self._kinds_of(anchors)
         ranked = sorted(peers, key=lambda d: -_fit(self.profiles.get(d), categories, models))
         lead = [
             d for d in ranked
@@ -991,6 +996,13 @@ class TierMatcher:
             and not _another_kind(self.profiles.get(d), categories)
         ]
         return lead, [d for d in ranked if d not in lead]
+
+    def _kinds_of(self, driver_ids: list[str]) -> set[str]:
+        """The categories the drivers' profiles name; empty when none does."""
+        return {
+            profile.category for profile in map(self.profiles.get, driver_ids)
+            if profile is not None and profile.category
+        }
 
     def _gather_soft_candidates(
         self, evidence_log: list[Evidence],

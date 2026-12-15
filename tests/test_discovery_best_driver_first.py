@@ -818,6 +818,75 @@ def test_kind_is_not_judged_when_the_device_reported_none() -> None:
     assert offered == ["acme_camera", "acme_open_protocol"]
 
 
+def _protocol_of_kind(kind: str, **makers: DriverProfile) -> tuple[SignalIndex, dict[str, DriverProfile]]:
+    """``_shared_protocol`` whose own driver is for ``kind`` of equipment."""
+    profiles = {"acme_open_protocol": DriverProfile(category=kind), **makers}
+    return _shared_protocol(**makers), profiles
+
+
+def test_the_protocols_kind_stands_in_when_the_device_reported_none() -> None:
+    """A protocol only projectors answer says the device is a projector even
+    when its answer names no kind: a maker's camera driver follows it."""
+    idx, profiles = _protocol_of_kind("projector", acme_camera=DriverProfile(category="camera"))
+    matcher = TierMatcher(idx, profiles=profiles)
+
+    offered, source = _offered(matcher, _answer(category=None))
+
+    assert offered == ["acme_open_protocol", "acme_camera"]
+    assert source == "probe:custom_acme_open_protocol_tcp"
+
+
+def test_a_makers_driver_of_the_protocols_kind_still_leads() -> None:
+    idx, profiles = _protocol_of_kind(
+        "projector",
+        acme_camera=DriverProfile(category="camera"),
+        acme_projector=DriverProfile(category="projector"),
+    )
+    matcher = TierMatcher(idx, profiles=profiles)
+
+    offered, source = _offered(matcher, _answer(category=None))
+
+    assert offered == ["acme_projector", "acme_open_protocol", "acme_camera"]
+    assert source == "vendor_string:acme"
+
+
+def test_the_kind_the_device_reported_outranks_the_protocols() -> None:
+    idx, profiles = _protocol_of_kind(
+        "projector",
+        acme_display=DriverProfile(category="display"),
+        acme_projector=DriverProfile(category="projector"),
+    )
+    matcher = TierMatcher(idx, profiles=profiles)
+
+    offered, _source = _offered(matcher, _answer(category="display"))
+
+    assert offered == ["acme_display", "acme_open_protocol", "acme_projector"]
+
+
+def test_every_answering_protocols_kind_stands_in() -> None:
+    """Two shared protocols of different kinds both answered: a maker's driver
+    of either kind may lead, one of a third kind follows."""
+    idx, profiles = _protocol_of_kind(
+        "projector",
+        acme_camera=DriverProfile(category="camera"),
+        acme_display=DriverProfile(category="display"),
+    )
+    idx.add_rule(SignalRule.for_active_probe(
+        "acme_camera_protocol", "custom_acme_camera_protocol_tcp", generic=True,
+    ))
+    profiles["acme_camera_protocol"] = DriverProfile(category="camera")
+    matcher = TierMatcher(idx, profiles=profiles)
+    log = [
+        *_answer(category=None),
+        evidence_active_probe("custom_acme_camera_protocol_tcp", {}, port=52381),
+    ]
+
+    offered, _source = _offered(matcher, log)
+
+    assert offered[0] == "acme_camera"
+    assert offered.index("acme_display") > offered.index("acme_open_protocol")
+
+
 def test_a_brand_naming_every_kind_puts_its_projector_driver_first() -> None:
     """A manufacturer string names every driver of that maker. The projector
     driver with no check leads; behind the protocol, the same kind's driver

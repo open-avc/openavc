@@ -2044,7 +2044,7 @@ The matcher is deterministic: there is no scoring. A signal either fires or it d
 
 - **It has no fingerprint of its own:** it leads, and the cross-vendor driver follows it in `alternatives`.
 - **It has a fingerprint of its own that the device did not answer:** the cross-vendor driver leads, and the peer follows it.
-- **Its `category` differs from the one the device reported** (a projector protocol's answer reports `projector`): it never leads, and follows the cross-vendor driver.
+- **Its `category` differs from the kind of equipment the device is:** the category the device reported, or, when it reported none, the cross-vendor driver's own `category` (a protocol only projectors answer says the device is a projector). It never leads, and follows the cross-vendor driver.
 
 Among peers on the same side of the cross-vendor driver, one that lists the model the device reported among its compatible models comes first, then one of the category it reported. When a vendor-specific fingerprint also matches, its driver leads without consulting hints, even when the cross-vendor match came from an announcement or a broadcast search and yours from a `tcp_probe`. The user can pick another driver from the dropdown on the Discovery card.
 

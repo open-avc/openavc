@@ -1081,7 +1081,8 @@ function AdvancedSection() {
         through a manufacturer alias, OUI, or hostname hint is offered
         too. It comes first, with this driver as an <em>alternative</em>,
         when it has no fingerprint of its own and is for the kind of
-        equipment the device reported; otherwise it follows this driver.
+        equipment the device is (the kind it reported, else this
+        driver's category); otherwise it follows this driver.
       </div>
       <label style={LABEL}>Manual-only devices</label>
       <div style={INTRO}>
