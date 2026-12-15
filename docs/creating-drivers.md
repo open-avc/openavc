@@ -4306,6 +4306,18 @@ Where a field takes a number, the number must be finite. YAML reads `.inf` and
 my_driver.avcdriver: error: state_variables.level.max: must be a finite number, not .inf
 ```
 
+From OpenAVC 0.42.1 it also holds each value to the form, range and length the
+community catalog does, so a file that passes here passes the catalog's schema
+too. A text is held to its form (a `version` written as three numbers, a
+`source_url` that starts with `http://` or `https://`, a lowercase `tags`
+entry), a number to its range (a port from 1 to 65535), and a text or list that
+must not be empty to having something in it:
+
+```
+my_driver.avcdriver: error: ports[0]: must be from 1 to 65535, not 70000
+my_driver.avcdriver: error: protocols[0]: must not be empty
+```
+
 A response rule writes, and gates its `only_when:` on, the state variables the
 driver declares, so a misspelled name is caught here rather than on the device:
 

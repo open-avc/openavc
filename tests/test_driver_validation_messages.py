@@ -15,10 +15,12 @@ rules module — the community driver catalog vendors a copy — can replay the
 identical corpus against their copy and prove verdict parity byte-for-byte.
 
 Every case is a definition an *authoring* gate refuses: the Driver Builder,
-the save/import routes, the AI tool, and catalog CI. That is very nearly the
-same set the runtime loader refuses, with one deliberate exception — an
-unrecognized key, which the loader downgrades to a warning so a driver
-written for a newer platform still runs. Replays therefore validate with
+the save/import routes, the AI tool, and catalog CI. The runtime loader
+refuses less: an unrecognized key it only logs, so a driver written for a
+newer platform still runs, and the shape walk's refusals (a value of the
+wrong kind, outside its pattern, range or length) and the other rules only
+the author's doors hold (``check_driver_definition``) it reports as notices
+while the driver still loads. Replays therefore validate with
 ``strict=True``.
 
 To regenerate both fixtures after an intentional rule or message change:
@@ -267,6 +269,23 @@ CASES: dict[str, Any] = {
     "simulator_control_in_a_group": _d(
         simulator={"controls": [{"type": "group", "label": "G", "controls": [{"type": "dial"}]}]}
     ),
+    # The shape walk's own sentences (drivers/shape_checks.py): a value of the
+    # wrong kind, a mapping missing a key it must carry, a number no reader
+    # can use, a text outside its pattern, a number outside its range, an
+    # empty text and an empty list.
+    "shape_text_written_as_a_number": _d(name=5),
+    "shape_one_entry_where_a_list_goes": _d(on_connect="PWR?\r"),
+    "shape_mapping_missing_a_key": _d(simulator={"capacity": {"rx_buffer": 10}}),
+    "shape_number_too_large_for_a_float": _resp(match="P(\\d)", set={"power": "$1"}, throttle=10**400),
+    "shape_version_two_numbers": _d(version="1.0"),
+    "shape_source_url_not_the_web": _d(source_url="ftp://example.com/manual.pdf"),
+    "shape_tag_with_capitals": _d(tags=["Video Wall"]),
+    "shape_platform_version_words": _d(min_platform_version="latest"),
+    "shape_port_past_the_last": _d(ports=[70000]),
+    "shape_simulator_buffer_past_its_max": _d(
+        simulator={"capacity": {"rx_buffer": 99999999, "process_ms": 5}}
+    ),
+    "shape_protocol_empty": _d(protocols=[""]),
     "default_config_parity_no_reading": _d(
         transport="serial", default_config={"port": "", "parity": "X"}
     ),

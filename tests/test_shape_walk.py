@@ -6,9 +6,10 @@ the validation corpora hold, the built-in drivers and the shapes below:
 
 * the walk never refuses a value the schema takes, and every place it names
   is one the schema refuses at or above;
-* every refusal the schema makes of a kind, a value set or a required key
-  that the walk does not make is one of the kinds it leaves
-  (``shape_checks.LEFT_KEYS``) to the definition walk and the catalog;
+* every refusal the schema makes of a kind, a value set, a required key, a
+  pattern, a range, a length or a count that the walk does not make is one
+  of the kinds it leaves (``shape_checks.LEFT_KEYS``) to the definition walk
+  and the catalog, or the driver id's pattern, which ``driver_id`` judges;
 * every key a registry node carries is one the walk reads or one it leaves.
 
 Then what the walk says at an author's door (an error) and at a door that
@@ -34,6 +35,8 @@ from openavc.drivers.avcdriver_semantic import check_driver_definition, unknown_
 from openavc.drivers.shape_checks import (
     LEFT_FIELDS,
     LEFT_KEYS,
+    LEFT_PATTERNS,
+    PATTERN_SENTENCES,
     READ_KEYS,
     UNUSABLE_NUMBER_SENTENCES,
     ShapeWalk,
@@ -102,14 +105,34 @@ SHAPES: dict[str, dict[str, Any]] = {
     "param_min_negative_infinity": {
         "commands": {"noop": {"send": "N{x}\r", "params": {"x": {"type": "number", "min": -math.inf}}}},
     },
+    # A text's pattern, a number's range, a length and a count, each over BASE.
+    "version_two_numbers": {"version": "1.0"},
+    "source_url_not_the_web": {"source_url": "ftp://example.com/manual.pdf"},
+    "port_past_the_last": {"ports": [70000]},
+    "port_zero": {"ports": [0]},
+    "tag_with_capitals": {"tags": ["Video Wall"]},
+    "platform_version_words": {"min_platform_version": "latest"},
+    "child_type_name_a_glob": {
+        "child_entity_types": {"zone*": {"label": "Zone", "state_variables": {}}},
+    },
+    "capture_group_not_a_group": {"responses": [{
+        "match": "Z(\\d)", "child_list": {"child_type": "zone", "group": "$x"},
+    }]},
+    "throttle_zero": {"responses": [{**TEXT_RULE, "throttle": 0}]},
+    "match_empty": {"responses": [{"match": "", "set": {"power": "1"}}]},
+    "when_state_empty": {"polling": {"queries": [{"send": "P?\r", "when_state": {}}]}},
+    "file_ending_without_a_dot": {
+        "commands": {"noop": {"send": "N\r", "params": {"f": {"type": "file", "accept": ["bin"]}}}},
+    },
+    "simulator_buffer_past_its_max": {"simulator": {"capacity": {"rx_buffer": 99999999, "process_ms": 5}}},
+    "id_with_capitals": {"id": "Acme_Widget"},
 }
 
 # What the schema refuses that the walk leaves: these JSON Schema keywords
 # are LEFT_KEYS' (the root's required fields are the definition walk's).
 _LEFT_KEYWORDS = frozenset({
-    "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "minLength",
-    "minItems", "minProperties", "propertyNames", "not", "additionalProperties",
-    "if", "then", "else", "allOf", "dependentRequired",
+    "format", "not", "additionalProperties", "if", "then", "else", "allOf",
+    "dependentRequired",
 })
 _CATALOG_ONLY = frozenset(spec.CATALOG_REQUIRED_FIELDS)
 
@@ -157,6 +180,8 @@ def _left_only(error: Any) -> bool:
     exclusive)."""
     if {"then", "else"} & set(error.absolute_schema_path):
         return True  # a raw rule (cross-field, push's per-type keys)
+    if error.validator == "pattern" and error.validator_value in LEFT_PATTERNS:
+        return True  # the driver id's own rule (driver_id)
     if error.validator not in ("oneOf", "anyOf"):
         return error.validator in _LEFT_KEYWORDS
     if not error.context:
@@ -225,6 +250,32 @@ def test_every_registry_key_is_read_or_left_on_purpose() -> None:
     assert not READ_KEYS & LEFT_KEYS
 
 
+def _patterns(node: Any, seen: frozenset[str] = frozenset()) -> set[str]:
+    """Every text pattern a walk from ``node`` can reach."""
+    if not isinstance(node, dict):
+        return set()
+    if "ref" in node:
+        ref = node["ref"]
+        return set() if ref in seen else _patterns(spec.DEFS.get(ref, {}), seen | {ref})
+    found = {node["pattern"]} if isinstance(node.get("pattern"), str) else set()
+    subs = [*(node.get("fields") or {}).values()] if isinstance(node.get("fields"), dict) else []
+    subs += [node.get(k) for k in ("extra", "items", "prop_names")]
+    subs += [*node.get("one_of", ()), *node.get("any_of", ()), *node.get("all_of", ())]
+    for sub in subs:
+        found |= _patterns(sub, seen)
+    return found
+
+
+def test_every_pattern_the_walk_reaches_is_told_in_words() -> None:
+    """An author is told what to write, never the pattern it is held to."""
+    reached: set[str] = set()
+    for name, node in spec.FIELDS.items():
+        if name not in LEFT_FIELDS:
+            reached |= _patterns(node)
+    assert reached - LEFT_PATTERNS <= set(PATTERN_SENTENCES), sorted(reached - LEFT_PATTERNS - set(PATTERN_SENTENCES))
+    assert not set(PATTERN_SENTENCES) - reached, "words for a pattern nothing declares"
+
+
 def test_the_built_in_drivers_are_the_shape_they_declare() -> None:
     for case, definition in CORPUS.items():
         if case.startswith("builtin:"):
@@ -252,6 +303,16 @@ def test_the_built_in_drivers_are_the_shape_they_declare() -> None:
             "on_connect[0]: a mapping with only 'send' is a plain query written the long way: "
             "write it as a string, or add 'when', 'query_for' or 'when_state'",
         ),
+        ({"version": "1.0"}, "version: must be a version written as three numbers, such as 1.0.0"),
+        ({"ports": [70000]}, "ports[0]: must be from 1 to 65535, not 70000"),
+        (
+            {"tags": ["Video Wall"]},
+            "tags[0]: must be lowercase letters and digits, with a hyphen between words, such as video-wall",
+        ),
+        (
+            {"source_url": "ftp://example.com/manual.pdf"},
+            "source_url: must be a web address that starts with http:// or https://",
+        ),
     ],
 )
 def test_an_author_door_refuses_a_wrong_shape_and_a_load_door_names_it(
@@ -262,6 +323,20 @@ def test_an_author_door_refuses_a_wrong_shape_and_a_load_door_names_it(
     loaded = check_driver_definition(definition, strict=False)
     assert list(loaded.errors) == []
     assert list(loaded.notices) == [said]
+
+
+def test_an_id_the_library_already_serves_keeps_its_name() -> None:
+    """The id's pattern is its own rule's (``driver_id``): refused once at an
+    author's door, never where the save keeps an id the library serves, and
+    no notice at a door that loads the driver."""
+    definition = {**BASE, "id": "Acme_Widget"}
+    assert list(check_driver_definition(definition, strict=True).errors) == [
+        "id: 'Acme_Widget' can use only lowercase letters, digits and underscores"
+    ]
+    kept = check_driver_definition(definition, strict=True, keeps_id=True)
+    assert (list(kept.errors), list(kept.notices)) == ([], [])
+    loaded = check_driver_definition(definition, strict=False)
+    assert (list(loaded.errors), list(loaded.notices)) == ([], [])
 
 
 def test_a_part_that_already_said_it_keeps_its_own_words() -> None:

@@ -1141,6 +1141,39 @@
  "setting_write_placeholder_names_nothing": [
   "device_settings.level.write.send: '{vlaue}' resolves to nothing (did you mean 'value'?). It names no config field and is not {value}, so it would be sent to the device as written"
  ],
+ "shape_mapping_missing_a_key": [
+  "simulator.capacity: missing required 'process_ms'"
+ ],
+ "shape_number_too_large_for_a_float": [
+  "responses[0].throttle: must be a number no larger than about 1.8e308"
+ ],
+ "shape_one_entry_where_a_list_goes": [
+  "on_connect: must be a list; write a single entry as a one-item list"
+ ],
+ "shape_platform_version_words": [
+  "min_platform_version: must be an OpenAVC release written as three numbers, such as 0.40.0"
+ ],
+ "shape_port_past_the_last": [
+  "ports[0]: must be from 1 to 65535, not 70000"
+ ],
+ "shape_protocol_empty": [
+  "protocols[0]: must not be empty"
+ ],
+ "shape_simulator_buffer_past_its_max": [
+  "simulator.capacity.rx_buffer: must be from 1 to 1048576, not 99999999"
+ ],
+ "shape_source_url_not_the_web": [
+  "source_url: must be a web address that starts with http:// or https://"
+ ],
+ "shape_tag_with_capitals": [
+  "tags[0]: must be lowercase letters and digits, with a hyphen between words, such as video-wall"
+ ],
+ "shape_text_written_as_a_number": [
+  "name: must be a string; put it in quotes"
+ ],
+ "shape_version_two_numbers": [
+  "version: must be a version written as three numbers, such as 1.0.0"
+ ],
  "simulator_control_in_a_group": [
   "simulator.controls[0].controls[0].type: must be 'power', 'select', 'slider', 'toggle', 'matrix', 'meters', 'presets', 'group' or 'indicator', not 'dial'"
  ],

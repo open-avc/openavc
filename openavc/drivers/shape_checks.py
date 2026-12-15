@@ -14,6 +14,14 @@ schema is generated from, and at each value it reaches it judges:
   Python driver may use (``python_enum``) is named as needing one;
 * the keys a mapping must carry (``required``); the definition's own
   required fields are the definition walk's to name;
+* a text's pattern (``pattern``), in words of its own
+  (``PATTERN_SENTENCES``), never the pattern itself; the driver's ``id`` is
+  its own rule's (``driver_id``), which lets an id the library already
+  serves keep its name;
+* a number's range (``min``, ``max``, ``emin``), a text's length
+  (``min_len``), a list's and a mapping's count of entries (``min_items``,
+  ``min_props``) and the names a mapping's keys may take (``prop_names``),
+  each only of a value of the kind it bounds, as the schema reads it;
 * the forms a value may take (``one_of`` / ``any_of``): a value one form
   takes passes, a value of a kind no form takes is told the kinds, and a
   value of a kind several forms take that none passes is told so in one
@@ -24,9 +32,9 @@ schema is generated from, and at each value it reaches it judges:
   naming the ones there are.
 
 What it leaves to the definition walk's own checks and to the catalog's
-schema run: text patterns, number ranges, lengths and counts, the names of a
-mapping's keys (``prop_names``), the negative and raw rules (``not_``,
-``raw``), and a key the contract does not declare (``unknown_key_errors``).
+schema run: a text's ``format`` (which the catalog's schema run does not
+judge either), the negative and raw rules (``not_``, ``raw``), and a key the
+contract does not declare (``unknown_key_errors``).
 The ``discovery:`` block is not walked at all (``LEFT_FIELDS``), here or by
 the unknown-key walk (``avcdriver_semantic.unknown_key_errors``): its reader
 (``discovery_block``) judges it at every door, honouring the block's
@@ -49,10 +57,24 @@ it.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from typing import Any
 
-from openavc.drivers.spec import DEFS, FIELDS
+from openavc.drivers.spec import (
+    CAPTURE_GROUP_PATTERN,
+    CHILD_ID_SLOT_PATTERN,
+    CHILD_TYPE_NAME_PATTERN,
+    DEFS,
+    DRIVER_ID_PATTERN,
+    FIELDS,
+    FILE_EXTENSION_PATTERN,
+    OSC_ADDRESS_PATTERN,
+    PLATFORM_VERSION_PATTERN,
+    SEMVER_PATTERN,
+    TAG_PATTERN,
+    URL_PATTERN,
+)
 from openavc.drivers.usable_number import is_number_value
 
 # How each JSON kind is named in a sentence, in the words the definition
@@ -80,14 +102,36 @@ LEFT_FIELDS: tuple[str, ...] = ("discovery",)
 # before it can go unjudged.
 READ_KEYS = frozenset({
     "type", "enum", "python_enum", "const", "required", "fields", "extra",
-    "items", "one_of", "any_of", "all_of", "ref", "any",
+    "items", "one_of", "any_of", "all_of", "ref", "any", "pattern", "min",
+    "max", "emin", "min_len", "min_items", "min_props", "prop_names",
 })
 LEFT_KEYS = frozenset({
-    "pattern", "format", "min", "max", "emin", "min_len", "min_items",
-    "min_props", "prop_names", "not_", "raw", "doc", "req", "since",
+    "format", "not_", "raw", "doc", "req", "since",
     "since_values", "yaml_since_values", "since_with", "enhancement_since",
     "discovery_since", "discovery_since_forms",
 })
+
+# What a text that breaks each pattern the contract declares is told: what
+# to write, never the pattern. ``tests/test_shape_walk.py`` fails a pattern
+# the walk can reach that has no words here.
+PATTERN_SENTENCES: dict[str, str] = {
+    SEMVER_PATTERN: "must be a version written as three numbers, such as 1.0.0",
+    URL_PATTERN: "must be a web address that starts with http:// or https://",
+    PLATFORM_VERSION_PATTERN: "must be an OpenAVC release written as three numbers, such as 0.40.0",
+    TAG_PATTERN: (
+        "must be lowercase letters and digits, with a hyphen between words, such as video-wall"
+    ),
+    CHILD_TYPE_NAME_PATTERN: "this name cannot hold . * ? or [",
+    CAPTURE_GROUP_PATTERN: "must be a capture group written as $1, $2 and so on",
+    CHILD_ID_SLOT_PATTERN: "must contain {child_id}, where each child's id goes",
+    FILE_EXTENSION_PATTERN: "must be a file ending that starts with a dot, such as .bin",
+    OSC_ADDRESS_PATTERN: "must start with /",
+}
+
+# Patterns another rule owns. The driver's id is judged by ``driver_id``,
+# which the author's doors ask unless the save keeps an id the library
+# already serves (``check_driver_definition``'s ``keeps_id``).
+LEFT_PATTERNS = frozenset({DRIVER_ID_PATTERN})
 
 
 def _is_text(value: Any) -> bool:
@@ -257,7 +301,8 @@ class ShapeWalk:
         """The value's kind, then its value set, then its forms: the first
         that refuses says so, and nothing after it is asked."""
         checks = (
-            self._fits_kind, self._is_usable, self._fits_const, self._fits_enum, self._fits_forms,
+            self._fits_kind, self._is_usable, self._fits_const, self._fits_enum,
+            self._fits_bounds, self._fits_forms,
         )
         return all(check(node, value, loc) for check in checks)
 
@@ -302,6 +347,16 @@ class ShapeWalk:
         if _in_set(value, allowed):
             return True
         self._refuse(loc, _enum_sentence(node, allowed, value))
+        return False
+
+    def _fits_bounds(self, node: dict[str, Any], value: Any, loc: str) -> bool:
+        """A text's pattern and length, a number's range, a list's or a
+        mapping's count of entries: each asked only of a value of the kind
+        it bounds."""
+        sentence = _bounds_sentence(node, value)
+        if sentence is None:
+            return True
+        self._refuse(loc, sentence)
         return False
 
     def _fits_forms(self, node: dict[str, Any], value: Any, loc: str) -> bool:
@@ -359,10 +414,19 @@ class ShapeWalk:
         # fields), whose required fields the definition walk names.
         for key in [k for k in node.get("required") or () if k not in value]:
             self._refuse(loc, f"missing required '{key}'")
+        self._key_names(node.get("prop_names"), value, loc)
         fields = node.get("fields") or {}
         for key in [k for k in fields if k in value]:
             self.walk(fields[key], value[key], _inside(loc, key))
         self._extra(node.get("extra"), fields, value, loc)
+
+    def _key_names(self, names: Any, value: dict[Any, Any], loc: str) -> None:
+        """Each key's name against the node its names are declared by, said
+        at the key's own place."""
+        if not isinstance(names, dict):
+            return
+        for key in value:
+            self.walk(names, key, _inside(loc, key))
 
     def _extra(self, extra: Any, fields: dict[str, Any], value: dict[Any, Any], loc: str) -> None:
         """The keys a block of author-chosen names holds, each against the
@@ -380,6 +444,72 @@ def _kind_words(node: dict[str, Any], kinds: tuple[str, ...]) -> str:
     if kinds != ("object",) or not required:
         return _join([_KIND_WORDS.get(k, k) for k in kinds])
     return f"a mapping with {_join(required, 'and')}"
+
+
+def _bounds_sentence(node: dict[str, Any], value: Any) -> str | None:
+    """What a value outside the node's bounds is told, or None when it is
+    inside them (or of a kind they do not bound)."""
+    if isinstance(value, str):
+        return _text_sentence(node, value)
+    if _is_number(value):
+        return _range_sentence(node, value)
+    if isinstance(value, (list, dict)) and len(value) < node.get(_COUNTS[type(value)], 0):
+        return _count_sentence(type(value), node[_COUNTS[type(value)]])
+    return None
+
+
+# The key that bounds each kind's count of entries.
+_COUNTS = {list: "min_items", dict: "min_props"}
+
+
+def _text_sentence(node: dict[str, Any], value: str) -> str | None:
+    if len(value) < node.get("min_len", 0):
+        return "must not be empty" if node["min_len"] == 1 else (
+            f"must be at least {node['min_len']} characters long"
+        )
+    pattern = node.get("pattern")
+    if pattern is None or pattern in LEFT_PATTERNS or re.search(pattern, value):
+        return None
+    return PATTERN_SENTENCES.get(pattern, "is not written the way this field takes")
+
+
+def _range_sentence(node: dict[str, Any], value: float) -> str | None:
+    low, high, above = node.get("min"), node.get("max"), node.get("emin")
+    if not (
+        (low is not None and value < low)
+        or (high is not None and value > high)
+        or (above is not None and value <= above)
+    ):
+        return None
+    return f"must be {_range_words(low, high, above)}, not {_number_words(value)}"
+
+
+def _range_words(low: Any, high: Any, above: Any) -> str:
+    """The range a number must fall in, in words."""
+    lower = (
+        f"more than {_number_words(above)}" if above is not None
+        else f"at least {_number_words(low)}" if low is not None else None
+    )
+    if high is None:
+        return str(lower)
+    if lower is None:
+        return f"no more than {_number_words(high)}"
+    if above is None:
+        return f"from {_number_words(low)} to {_number_words(high)}"
+    return f"{lower} and no more than {_number_words(high)}"
+
+
+def _number_words(value: Any) -> str:
+    """A number as an author wrote it: a whole one without a decimal point."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _count_sentence(kind: type, least: int) -> str:
+    if kind is list:
+        return "must list at least one entry" if least == 1 else f"must list at least {least} entries"
+    return "must not be empty" if least == 1 else f"must hold at least {least} entries"
 
 
 def _enum_sentence(node: dict[str, Any], allowed: Any, value: Any) -> str:

@@ -70,6 +70,17 @@ SEMVER_PATTERN = r"^\d+\.\d+\.\d+(?:[\-+][\w.\-]+)?$"
 PLATFORM_VERSION_PATTERN = r"^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:-(?:alpha|beta|rc|dev)\.?[0-9]{1,9})?$"
 TAG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 URL_PATTERN = r"^[Hh][Tt][Tt][Pp][Ss]?://"
+# A child type's name: a state-key segment (device.<id>.<child_type>...) that
+# fnmatch dispatch also reads, so no dot and no glob character.
+CHILD_TYPE_NAME_PATTERN = r"^[^.*?\[]+$"
+# A reply's capture group named as text ($1, $2 ...).
+CAPTURE_GROUP_PATTERN = "^\\$\\d+$"
+# A per-child query's line: it names where each child's id goes.
+CHILD_ID_SLOT_PATTERN = r"\{child_id(:[^{}]*)?\}"
+# A file parameter's accepted extension (.bin, .tar.gz).
+FILE_EXTENSION_PATTERN = r"^\.[A-Za-z0-9][A-Za-z0-9._-]*$"
+# An OSC address, sent or matched.
+OSC_ADDRESS_PATTERN = r"^/"
 
 # --- transports --------------------------------------------------------------
 
@@ -1541,7 +1552,7 @@ FIELDS = {
             'ref': 'childEntityType',
         },
         'prop_names': {
-            'pattern': '^[^.*?\\[]+$',
+            'pattern': CHILD_TYPE_NAME_PATTERN,
             'doc': 'Child type names become state-key segments (device.<id>.<child_type>...) and feed fnmatch dispatch, so they must not contain dots or glob metacharacters (. * ? [).',
         },
     },
@@ -1984,7 +1995,7 @@ DEFS = {
                                     },
                                     {
                                         'type': 'string',
-                                        'pattern': '^\\$\\d+$',
+                                        'pattern': CAPTURE_GROUP_PATTERN,
                                     },
                                 ),
                             },
@@ -2062,7 +2073,7 @@ DEFS = {
                     },
                     {
                         'type': 'string',
-                        'pattern': '^\\$\\d+$',
+                        'pattern': CAPTURE_GROUP_PATTERN,
                     },
                 ),
             },
@@ -2081,7 +2092,7 @@ DEFS = {
                 'one_of': (
                     {
                         'type': 'string',
-                        'pattern': '^\\$\\d+$',
+                        'pattern': CAPTURE_GROUP_PATTERN,
                     },
                     {
                         'type': 'object',
@@ -2095,7 +2106,7 @@ DEFS = {
                                     },
                                     {
                                         'type': 'string',
-                                        'pattern': '^\\$\\d+$',
+                                        'pattern': CAPTURE_GROUP_PATTERN,
                                     },
                                 ),
                             },
@@ -2128,7 +2139,7 @@ DEFS = {
                     },
                     {
                         'type': 'string',
-                        'pattern': '^\\$\\d+$',
+                        'pattern': CAPTURE_GROUP_PATTERN,
                     },
                 ),
             },
@@ -2188,7 +2199,7 @@ DEFS = {
             },
             'send': {
                 'type': 'string',
-                'pattern': '\\{child_id(:[^{}]*)?\\}',
+                'pattern': CHILD_ID_SLOT_PATTERN,
                 'doc': 'Query template; must contain {child_id} (a format spec like {child_id:02d} zero-pads; requires platform 0.23.0).',
             },
             'when': {
@@ -2387,7 +2398,7 @@ DEFS = {
                 'since': '0.37.2',
                 'items': {
                     'type': 'string',
-                    'pattern': r'^\.[A-Za-z0-9][A-Za-z0-9._-]*$',
+                    'pattern': FILE_EXTENSION_PATTERN,
                 },
             },
             'max_bytes': {
@@ -2751,7 +2762,7 @@ DEFS = {
             },
             'address': {
                 'type': 'string',
-                'pattern': '^/',
+                'pattern': OSC_ADDRESS_PATTERN,
                 'doc': 'OSC address pattern (must start with /). Supports fnmatch wildcards.',
             },
             'set': {
