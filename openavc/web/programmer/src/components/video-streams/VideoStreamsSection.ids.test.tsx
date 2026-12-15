@@ -52,6 +52,9 @@ async function openAdd(name: string) {
   await screen.findByText("front_door");
   await userEvent.click(screen.getByRole("button", { name: /Add Stream/ }));
   const dialog = screen.getByRole("dialog");
+  // The dialog puts focus in its first field a frame after it opens; typing
+  // before then can lose letters to that frame.
+  await new Promise<void>((done) => requestAnimationFrame(() => done()));
   await userEvent.type(within(dialog).getByPlaceholderText("Front Door"), name);
   await userEvent.type(
     within(dialog).getByPlaceholderText(/^rtsp:\/\/192\.168\.1\.50/),

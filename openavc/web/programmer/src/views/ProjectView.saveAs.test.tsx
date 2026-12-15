@@ -75,7 +75,11 @@ async function openSaveAs() {
   render(<ProjectView />);
   await waitFor(() => expect(listLibrary).toHaveBeenCalled());
   await userEvent.click(screen.getByRole("button", { name: "Save As" }));
-  return within(screen.getByRole("dialog", { name: "Save to Library" }));
+  const dialog = screen.getByRole("dialog", { name: "Save to Library" });
+  // The dialog puts focus in its first field a frame after it opens; typing
+  // before then can lose letters to that frame.
+  await new Promise<void>((done) => requestAnimationFrame(() => done()));
+  return within(dialog);
 }
 
 beforeEach(() => {
