@@ -26,6 +26,7 @@ from playwright.sync_api import expect
 from openavc.redirects import MOVED_CLOSE
 from openavc.tls import cloud_cert_paths
 from tests import gates
+from tests.e2e.conftest import _pick_free_port
 from tests.helpers import make_cloud_cert_pem
 
 pytest.importorskip("playwright.sync_api")
@@ -50,12 +51,18 @@ def _lan_address() -> str | None:
     return None if address.startswith("127.") else address
 
 
-def _free_port() -> int:
-    s = socket.socket()
-    s.bind(("0.0.0.0", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+def _tls_port(lan: str) -> int:
+    """A port the HTTPS listener, bound to every address, can take: free on
+    loopback, where the other tests' servers listen, and on the network
+    address the browser reaches it on, and one Chromium will load."""
+    while True:
+        port = _pick_free_port()
+        with socket.socket() as probe:
+            try:
+                probe.bind((lan, port))
+            except OSError:
+                continue
+        return port
 
 
 def _project() -> dict[str, Any]:
@@ -122,7 +129,7 @@ def test_an_approved_tablet_arrives_at_the_certified_name_still_approved(
     lan = _lan_address()
     if lan is None:
         gates.skip_or_fail(gates.E2E, "this host has no network address to reach")
-    tls_port = _free_port()
+    tls_port = _tls_port(lan)
     cert_pem, key_pem = make_cloud_cert_pem(LABEL, ZONE)
     cert_path, key_path = cloud_cert_paths(Path())
     handle = server_factory(
