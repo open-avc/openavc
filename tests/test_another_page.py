@@ -109,3 +109,28 @@ class TestARenamedAddressIsNotTheConsole:
     @pytest.mark.parametrize("host", ["localhost:8080", "127.0.0.1:8080", "[::1]:8080"])
     def test_this_computer_s_own_names_are(self, host):
         assert is_local_console_request(_conn({"host": host, "origin": f"http://{host}"}))
+
+
+class TestAPluginFrameOnThisComputersScreen:
+    """A plugin's panel element gets its token through the panel page and
+    presents it on its own requests, each judged again (``still_admits``)."""
+
+    def _console(self):
+        from openavc.api.panel_access import Admission
+
+        return Admission(True, "console")
+
+    def test_a_frame_that_keeps_this_system_s_origin_still_counts(self):
+        from openavc.api.panel_access import still_admits
+
+        frame = _conn({"host": "localhost:8080", "origin": "http://localhost:8080",
+                       "sec-fetch-site": "same-origin"})
+        assert still_admits(frame, self._console())
+
+    def test_a_sandboxed_frame_does_not(self):
+        """It never could use the token: the browser holds back the answer,
+        and a request with the token's header, from a page with no origin."""
+        from openavc.api.panel_access import still_admits
+
+        frame = _conn({"host": "localhost:8080", "origin": "null", "sec-fetch-site": "cross-site"})
+        assert not still_admits(frame, self._console())

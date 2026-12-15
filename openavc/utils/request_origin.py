@@ -407,10 +407,12 @@ def made_by_another_page(conn: HTTPConnection) -> bool:
     an address the operator lists in ``OPENAVC_CORS_ORIGINS`` is never
     another page: they let it use the API.
 
-    The scheme is not compared: a page on this system's HTTP port and its
-    HTTPS port is the same system's. A cloud tunnel carries the cloud
-    session's own ``Origin`` and is another page by this rule; each caller
-    lets the tunnel through itself.
+    Host and port are compared, the scheme is not: a page and the socket it
+    opens to its own address name the same host and port whichever scheme
+    serves them. A proxy that passes on the host without the port the
+    browser used makes every page another page's. A cloud tunnel carries the
+    cloud session's own ``Origin`` and is another page by this rule; each
+    caller lets the tunnel through itself.
     """
     origin = conn.headers.get("origin")
     if origin is not None and _listed(origin):

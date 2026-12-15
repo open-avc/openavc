@@ -22,10 +22,11 @@ in because the mode was open.
 
 **A page at another address** (``request_origin.made_by_another_page``) is
 asked first. A browser carries the console's loopback address, an approved
-panel's cookie and the open mode for every page it runs, so a page that is not
-this system's own gets in only with a credential it presented itself, on an
-instance that has one, or through a cloud tunnel; anything else is closed with
-4015 (``another_page_refused``).
+panel's cookie, the open mode and a sign-in it remembers for every page it
+runs, so a page that is not this system's own gets in only with a credential
+it put in its socket's ``auth.`` subprotocol itself, on an instance that has
+one, or through a cloud tunnel; anything else is closed with 4015
+(``another_page_refused``).
 
 Otherwise the connection is refused: the socket is accepted and then closed
 with 4010, and the page shows the waiting screen. The check-in route
@@ -68,6 +69,7 @@ from openavc.api.auth import (
     _basic,
     _get_username,
     anonymous_access_allowed,
+    get_ws_auth_subprotocol,
     is_claimed,
     programmer_auth_satisfied,
 )
@@ -136,14 +138,26 @@ ANOTHER_PAGE = Admission(False, "another_page")
 
 def another_page_refused(conn: HTTPConnection, *, authenticated: bool) -> bool:
     """Whether ``conn`` is a page at another address with nothing of its own
-    to show: not a cloud tunnel, and not a credential it presented on an
-    instance that has one (an open instance signs in every connection, so
-    there ``authenticated`` is what the browser carries too). Asked of every
-    panel connection by ``admit``, and of a Programmer socket by the socket
-    endpoint."""
+    to show: not a cloud tunnel, and not a credential the page presented
+    itself (``_presented_by_the_page``). Asked of every panel connection by
+    ``admit``, and of every Programmer socket by the socket endpoint."""
     if not made_by_another_page(conn) or is_tunneled_request(conn):
         return False
-    return not (authenticated and is_claimed())
+    return not _presented_by_the_page(conn, authenticated)
+
+
+def _presented_by_the_page(conn: HTTPConnection, authenticated: bool) -> bool:
+    """Whether the credential that signed ``conn`` in is one a page had to
+    know: an ``auth.`` subprotocol on its socket, on an instance that has a
+    credential. The browser adds what it carries for this system to any
+    page's handshake: a sign-in it remembers (``Authorization``, which a page
+    cannot set on a socket) and, on an open instance, the sign-in every
+    connection gets, so neither counts."""
+    if not (authenticated and is_claimed()):
+        return False
+    if "authorization" in conn.headers:
+        return False
+    return get_ws_auth_subprotocol(dict(conn.headers)) is not None
 
 
 def cookie_name(instance_id: str) -> str:

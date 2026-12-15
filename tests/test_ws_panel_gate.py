@@ -253,12 +253,28 @@ def test_another_page_does_not_get_in_on_the_open_mode(claimed_engine, access_mo
 
 
 def test_another_page_with_its_own_credential_gets_in(claimed_engine, access_mode):
+    """A page puts a credential in its socket's subprotocol itself."""
     access_mode("approved")
     with lan_client().websocket_connect(
-        "/ws?client=panel", headers={**_basic_header(), **ANOTHER_SITE},
+        "/ws?client=panel", headers=ANOTHER_SITE, subprotocols=[f"auth.{PASSWORD}"],
     ) as sock:
         _handshake(sock)
         assert _alive(sock)
+
+
+@pytest.mark.parametrize("client_type", ["panel", "programmer"])
+def test_a_sign_in_the_browser_remembers_is_not_another_page_s(claimed_engine, access_mode, client_type):
+    """A page cannot set Authorization on a socket: the browser adds the
+    sign-in it remembers for this system to any page's handshake."""
+    access_mode("approved")
+    with lan_client().websocket_connect(
+        f"/ws?client={client_type}", headers={**_basic_header(), **ANOTHER_SITE},
+    ) as sock:
+        _refused_as_another_page(sock)
+    with lan_client().websocket_connect(
+        f"/ws?client={client_type}", headers={**_basic_header(), **OWN_PAGE},
+    ) as sock:
+        _handshake(sock)
 
 
 def test_the_cloud_tunnel_carries_the_session_s_origin_and_gets_in(claimed_engine, access_mode):
