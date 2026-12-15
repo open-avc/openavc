@@ -80,10 +80,10 @@ export function ProbeConnectionOptions({
         </label>
       </div>
       <div style={{ ...HELP, marginTop: 0 }}>
-        Turn this on for a Telnet device that waits for its options to be
-        answered before it sends anything else. The probe declines each one,
-        then matches what the device says next, ignoring the option bytes. To
-        ask the device something after its welcome line, use a second question.
+        Turn this on for a Telnet device that sends nothing more until its
+        options are answered. Each option is declined, and what the device
+        sends next is matched, without the option bytes. To ask the device
+        something after its welcome line, use a second question.
       </div>
     </>
   );
