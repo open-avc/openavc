@@ -220,6 +220,37 @@ class TestWhereALineSaysItCameFrom:
         assert "\n" not in line
 
 
+class TestALineNamesTheCredentialInItsOwnWords:
+    """A caller hands in which kind of credential it checked. A value that is
+    not one of the kinds is written as a credential, never as itself, so a
+    mistake in a caller cannot put a typed value in the log."""
+
+    NOT_A_KIND = "typed-secret-4242"
+
+    def test_a_sign_in(self, lines):
+        security_log.signed_in(_request("10.0.0.9"), security_log.REST_API, self.NOT_A_KIND)
+        assert lines() == [
+            "Signed in to the REST API with a credential from 10.0.0.9 (GET /api/devices)"
+        ]
+
+    def test_a_failed_sign_in(self, lines):
+        security_log.sign_in_failed(_request("10.0.0.9"), security_log.REST_API, [self.NOT_A_KIND])
+        assert lines() == [
+            "Sign-in failed at the REST API from 10.0.0.9 (GET /api/devices): wrong credential"
+        ]
+
+    def test_the_line_that_counts_repeats(self, lines):
+        for _ in range(2):
+            security_log.sign_in_failed(
+                _request("10.0.0.9"), security_log.REST_API, [self.NOT_A_KIND]
+            )
+        security_log.flush_failures((security_log.REST_API, "from 10.0.0.9", self.NOT_A_KIND))
+        assert lines()[-1] == (
+            "Sign-in failed 1 more time at the REST API from 10.0.0.9 since the "
+            "line before: wrong credential"
+        )
+
+
 class TestTheWebSocket:
     def _socket(self, protocols: str) -> WebSocket:
         scope = {

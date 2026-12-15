@@ -23,7 +23,9 @@ file whatever the console's log level. What is written:
 Each line says where it came from: the address (a trusted proxy's client, as
 ``request_origin.peer_address`` reads it), or OpenAVC Cloud remote access for
 the cloud tunnel. The Programmer has one account, so no line names a person,
-and none holds a typed username, password or key.
+and none holds a typed username, password or key: a credential is named in
+this module's own words (``_WITH``, ``_WRONG``), so a value a caller hands in
+that is not one of the kinds is written as a credential, never as itself.
 """
 
 from __future__ import annotations
@@ -51,6 +53,11 @@ API_KEY = "API key"
 #: A value offered in a WebSocket's ``auth.`` subprotocol, which may be either.
 PASSWORD_OR_KEY = "password or API key"
 
+_WITH = {
+    PASSWORD: "the password",
+    API_KEY: "the API key",
+    PASSWORD_OR_KEY: "the password or API key",
+}
 _WRONG = {
     PASSWORD: "wrong username or password",
     API_KEY: "wrong API key",
@@ -97,6 +104,14 @@ def _printable(text: str, limit: int = 200) -> str:
     return "".join(ch if ch.isprintable() else "?" for ch in str(text))[:limit]
 
 
+def _with(credential: str) -> str:
+    return _WITH.get(credential, "a credential")
+
+
+def _wrong(credential: str) -> str:
+    return _WRONG.get(credential, "wrong credential")
+
+
 def _who(conn: HTTPConnection) -> str:
     if is_tunneled_request(conn):
         return "through OpenAVC Cloud remote access"
@@ -135,7 +150,7 @@ def signed_in(conn: HTTPConnection, door: str, credential: str) -> None:
         return
     if _starts_use((door, who, credential)):
         log.info(
-            "Signed in to %s with the %s %s (%s)", door, credential, who, _asked(conn)
+            "Signed in to %s with %s %s (%s)", door, _with(credential), who, _asked(conn)
         )
 
 
@@ -174,7 +189,7 @@ def _one_failure(conn: HTTPConnection, key: tuple[str, str, str]) -> None:
         return
     door, who, credential = key
     where = "" if door == PROGRAMMER else f" ({_asked(conn)})"
-    log.info("Sign-in failed at %s %s%s: %s", door, who, where, _WRONG[credential])
+    log.info("Sign-in failed at %s %s%s: %s", door, who, where, _wrong(credential))
 
 
 def _count_failure(key: tuple[str, str, str]) -> tuple[int, bool]:
@@ -245,7 +260,7 @@ def _write_more(key: tuple[str, str, str], more: int) -> None:
     times = "time" if more == 1 else "times"
     log.info(
         "Sign-in failed %d more %s at %s %s since the line before: %s",
-        more, times, door, who, _WRONG[credential],
+        more, times, door, who, _wrong(credential),
     )
 
 
