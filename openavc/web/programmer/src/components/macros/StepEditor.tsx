@@ -3,6 +3,7 @@ import type { MacroStep, MacroConfig, DeviceConfig, DeviceInfo, DriverParamDef }
 import { ParamInput } from "../shared/ParamInput";
 import { paramLabel } from "../shared/paramLabel";
 import { useStepNames } from "./commandLabels";
+import { sharedGroupCommands } from "./groupCommands";
 import { useProjectStore } from "../../store/projectStore";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import {
@@ -420,21 +421,8 @@ function GroupCommandEditor({
         api.getDevice(id).catch(() => null)
       )
     ).then((infos) => {
-      const validInfos = infos.filter(Boolean);
-      if (validInfos.length === 0) {
-        setSharedCommands({});
-        return;
-      }
-      // Intersection of command sets
-      const commandSets = validInfos.map((info) => info!.commands ?? {});
-      const firstCommands = commandSets[0] as Record<string, any>;
-      const shared: Record<string, any> = {};
-      for (const [cmd, def] of Object.entries(firstCommands)) {
-        if (commandSets.every((cs) => cmd in (cs as Record<string, any>))) {
-          shared[cmd] = def;
-        }
-      }
-      setSharedCommands(shared);
+      const commandSets = infos.flatMap((info) => (info ? [info.commands ?? {}] : []));
+      setSharedCommands(sharedGroupCommands(commandSets));
     }).finally(() => setLoadingCommands(false));
   }, [selectedGroup]);
 

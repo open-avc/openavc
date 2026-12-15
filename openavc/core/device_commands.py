@@ -52,6 +52,7 @@ from openavc.core.command_gates import (
     check_file_door,
     coerce_child_id_params,
     fill_saved_params,
+    refuse_saved_where_not_secret,
     register_secret_values,
     send_file_command,
     shown_params,
@@ -120,7 +121,8 @@ class DeviceCommandsMixin:
     """The command door and the rule for whether a command goes out.
 
     Holds no state of its own. From its host (DeviceManager) it reads
-    ``state``, ``events``, ``_devices`` and ``_sleep`` (core/device_away.py),
+    ``state``, ``events``, ``_devices``, ``_device_configs`` and ``_sleep``
+    (core/device_away.py),
     and asks ``_live_driver``, ``_require_control_target``,
     ``restart_seconds_left``, ``presence_of`` and ``_note_command_sent``
     (core/device_away.py), ``is_paused`` and ``pause_holder``
@@ -130,6 +132,7 @@ class DeviceCommandsMixin:
     state: StateStore
     events: EventBus
     _devices: dict[str, BaseDriver]
+    _device_configs: dict[str, dict[str, Any]]
     _sleep: SleepBook
 
     async def send_command(
@@ -177,6 +180,7 @@ class DeviceCommandsMixin:
         # offline.
         file_command = check_file_door(driver, command, params, files_allowed)
         # And for a saved value: what helps is where to enter it.
+        refuse_saved_where_not_secret(driver, command, params, self._device_name(device_id))
         params = fill_saved_params(driver, command, params, saved_params.filler(saved, _saved_value))
         self._require_control_target(device_id)
         # The connected-gate is skipped for commands the driver declares
@@ -219,6 +223,10 @@ class DeviceCommandsMixin:
         parameter's value as ``***``, by the device's live declaration; every
         value, for a device with no live driver (``command_gates.shown_params``)."""
         return shown_params(self._devices.get(device_id), command, params)
+
+    def _device_name(self, device_id: str) -> str:
+        """The device's name in the project, else its id."""
+        return (self._device_configs.get(device_id) or {}).get("name") or device_id
 
     def _offline_refusal(self, device_id: str) -> ConnectionError:
         """Why a command to this device cannot go out now.

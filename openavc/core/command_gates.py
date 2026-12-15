@@ -138,6 +138,20 @@ def _hidden(driver: Any, command: str, key: str, value: Any) -> bool:
     return is_secret_param(driver, command, key)
 
 
+def refuse_saved_where_not_secret(
+    driver: Any, command: str, params: dict[str, Any] | None, device_name: str,
+) -> None:
+    """Refuse a value saved on this system in a parameter this device does
+    not mark secret, naming the device: one that does not treat a value as a
+    secret may echo it into state or its replies, so it is never handed one,
+    even where the sender saved it (a group step whose other member marks it,
+    the device's own command replacing its driver's, a marker copied into a
+    plain parameter). Asked before ``fill_saved_params``."""
+    for key, value in (params or {}).items():
+        if saved_markers.is_marker(value, saved_markers.ANY) and not _secret_for_driver(driver, command, key):
+            raise _not_secret_here(driver, command, key, device_name)
+
+
 def fill_saved_params(
     driver: Any,
     command: str,
@@ -169,11 +183,20 @@ def fill_saved_params(
     return filled
 
 
+def _labels(driver: Any, command: str, key: str) -> tuple[str, str]:
+    """The parameter's label and the command's, as the step's form shows them."""
+    label = param_label(key, (_param_defs(driver, command) or {}).get(key))
+    return label, command_label(command_definition(driver, command), command)
+
+
 def _not_saved_here(driver: Any, command: str, key: str) -> CommandParamError:
     """Where to enter a saved value the send could not fill in."""
-    label = param_label(key, (_param_defs(driver, command) or {}).get(key))
-    sends = command_label(command_definition(driver, command), command)
-    return CommandParamError(saved_params.not_saved_sentence(label, sends))
+    return CommandParamError(saved_params.not_saved_sentence(*_labels(driver, command, key)))
+
+
+def _not_secret_here(driver: Any, command: str, key: str, device_name: str) -> CommandParamError:
+    """Why this device is not handed a saved value: the parameter is not secret on it."""
+    return CommandParamError(saved_params.not_secret_sentence(*_labels(driver, command, key), [device_name]))
 
 
 def check_command_declared(driver: Any, device_id: str, command: str) -> None:

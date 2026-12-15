@@ -64,7 +64,7 @@ from __future__ import annotations
 
 import copy
 import secrets as _secrets
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from typing import Any
 
 from openavc.core.device_config import layered_config
@@ -118,6 +118,33 @@ def not_saved_sentence(label: str, command_label: str) -> str:
         f"{label} is not saved on this system. Enter it in the macro step or control "
         f"that sends {command_label}."
     )
+
+
+def not_secret_sentence(label: str, command_label: str, devices: Sequence[str]) -> str:
+    """Why ``devices`` (their names) are not sent a value saved on this system:
+    what they declare for the command does not mark the parameter secret (a
+    group whose other member's driver marks it, the device's own command
+    replacing its driver's, a marker copied into a plain parameter). The
+    refusal at the send and the Programmer's lint say it alike."""
+    who = _names(devices)
+    if len(devices) == 1:
+        return (
+            f"{label} is not marked secret for {who}, so the value saved on this system "
+            f"is not sent to it. Enter {label} in a step or control that sends "
+            f"{command_label} to {who} alone."
+        )
+    return (
+        f"{label} is not marked secret for {who}, so the value saved on this system "
+        f"is not sent to them. Enter {label} in a step or control that sends "
+        f"{command_label} to each of them alone."
+    )
+
+
+def _names(names: Sequence[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    if len(names) <= 1:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def saved_kwargs(params: Any) -> dict[str, Any]:

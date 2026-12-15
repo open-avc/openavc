@@ -173,12 +173,15 @@ def test_what_the_save_moved_the_send_fills_in_and_nothing_else(_driver, case):
 
 def test_a_marker_in_a_parameter_the_device_does_not_mark_is_refused(_driver):
     """The device's own command replaced the driver's and marks nothing: a
-    marker put there by the driver's declaration is not filled in."""
+    marker put there by the driver's declaration is not filled in, and the
+    refusal names the device that does not mark it."""
     config = {"commands": {"set_stream_key": "KEY {stream_key}"}}
     live = _running(_driver, config, {})
     name = saved_params.new_name()
     stored = {"stream_key": saved_params.marker(name)}
     fill = saved_params.filler(saved_params.saved_names(stored), {name: KEY}.get)
+    with pytest.raises(CommandParamError, match="Stream Key is not marked secret for Lobby Encoder, so"):
+        command_gates.refuse_saved_where_not_secret(live, "set_stream_key", stored, "Lobby Encoder")
     with pytest.raises(CommandParamError, match="not saved on this system"):
         command_gates.fill_saved_params(live, "set_stream_key", stored, fill)
 

@@ -330,6 +330,12 @@ async def test_a_marker_copied_into_a_parameter_that_is_not_secret_is_refused(en
     assert await engine.macros.execute("start") != "completed"
     assert _AcmeStreamer.sent == []
     assert engine.state.get("device.enc1.label") is None
+    with pytest.raises(CommandParamError) as refused:
+        await engine.devices.send_command("enc1", "set_label", {"text": saved}, saved={"text"})
+    assert str(refused.value) == (
+        "Text is not marked secret for Encoder 1, so the value saved on this system is not sent "
+        "to it. Enter Text in a step or control that sends Set Label to Encoder 1 alone."
+    )
 
 
 async def test_a_marker_reached_through_a_variable_is_refused(engine):
@@ -516,8 +522,41 @@ async def test_a_group_member_whose_driver_does_not_mark_it_secret_is_refused(en
     info = {**driver.DRIVER_INFO, "commands": {**driver.DRIVER_INFO["commands"], "set_stream_key": {
         "label": "Set Stream Key", "params": {"channel": {"type": "integer"}, "key": plain}}}}
     monkeypatch.setattr(driver, "DRIVER_INFO", info)
+    results: dict[str, dict[str, Any]] = {}
+
+    async def capture(_event, payload):
+        results.update({row["device_id"]: row for row in payload.get("device_results") or []})
+
+    engine.events.on("macro.progress.start", capture)
     await engine.macros.execute("start")
     assert _AcmeStreamer.sent == [("enc1", "set_stream_key", {"channel": 3, "key": KEY})]
+    # The refused member's row says why, about that device, and what to do.
+    assert results["enc1"]["success"] is True
+    assert results["enc2"]["error"] == NOT_SECRET_FOR_ENCODER_2
+
+
+NOT_SECRET_FOR_ENCODER_2 = (
+    "Stream Key is not marked secret for Encoder 2, so the value saved on this system is not "
+    "sent to it. Enter Stream Key in a step or control that sends Set Stream Key to Encoder 2 alone."
+)
+
+
+async def test_the_programmers_lint_names_a_group_member_that_is_not_sent_the_saved_key(engine, monkeypatch):
+    """The lint says before the step runs what the send says when it does: the
+    member whose driver does not mark the parameter secret, whichever member the
+    group lists first."""
+    plain = {**_AcmeStreamer.DRIVER_INFO["commands"]["set_stream_key"]["params"]["key"], "secret": False}
+    driver = engine.devices._devices["enc1"]
+    info = {**driver.DRIVER_INFO, "commands": {**driver.DRIVER_INFO["commands"], "set_stream_key": {
+        "label": "Set Stream Key", "params": {"channel": {"type": "integer"}, "key": plain}}}}
+    monkeypatch.setattr(driver, "DRIVER_INFO", info)
+    group = {"action": "group.command", "group": "encoders", "command": "set_stream_key",
+             "params": {"channel": 3, "key": engine.save_param_value(KEY)}}
+    async with _client() as http:
+        lint = await http.post("/api/macros/validate", json={"macros": [{"id": "start", "steps": [group]}]})
+    assert lint.status_code == 200, lint.text
+    messages = [i["message"] for i in lint.json()["macros"]["start"]["issues"]]
+    assert messages == [NOT_SECRET_FOR_ENCODER_2.replace("Encoder 2", "Encoder 1")]
 
 
 async def test_testing_an_unsaved_action_fills_in_its_saved_key(engine):

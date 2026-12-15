@@ -40,6 +40,7 @@ from openavc.drivers.base import missing_required_params
 from openavc.drivers.command_files import returns_file_sentence, takes_file_sentence
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
+from openavc.drivers.secret_params import secret_params_of
 from openavc.drivers.spec import file_param_names
 from openavc.utils.logger import get_logger
 
@@ -199,15 +200,7 @@ def param_label_of(
     command = action.get("command")
     if not isinstance(command, str) or not command:
         return None
-    if action.get("action") == "device.command":
-        candidates: Iterable[Any] = [action.get("device")]
-    elif action.get("action") == "group.command" and groups:
-        candidates = groups.get(str(action.get("group") or ""), ())
-    else:
-        return None
-    for device_id in candidates:
-        if not isinstance(device_id, str):
-            continue
+    for device_id in _targets(action, groups):
         defs = _declared_params(devices, device_id, command)
         if defs and name in defs:
             return param_label(name, defs[name])
@@ -237,22 +230,65 @@ def unsaved_value_reason(
     *,
     devices: Any,
     groups: Mapping[str, Sequence[str]] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> str | None:
-    """Why this action is refused when it runs because a value it saved on a
-    system is not saved on this one (a template, a copy without its logins),
-    in the send's own sentence; None when every one it holds is here
+    """Why this action is refused when it runs because of a value it saved
+    on a system, in the send's own sentence; None when nothing it saved is.
+
+    Either the value is not saved on this one (a template, a copy without its
+    logins), or a device it reaches does not mark the parameter secret (a
+    group whose members' drivers disagree, a marker copied into a plain
+    parameter): that device is never handed a saved value
+    (``core/command_gates.refuse_saved_where_not_secret``), named here by
+    ``names`` (device id to name), whichever member the group lists first
     (``core/saved_params.py``). For the Programmer's lint doors only: the AI's
     writers keep such a step, since its value is entered on the Programmer."""
     if not isinstance(action, Mapping) or action.get("action") not in COMMAND_ACTIONS:
         return None
+    saved = sorted(saved_params.saved_names(action.get("params")))
+    words = _Words(action, devices, groups)
+    return _not_saved_reason(action, saved, words) or _not_secret_reason(saved, words, names or {})
+
+
+class _Words:
+    """An action's command and parameter labels, and the devices it reaches,
+    as its drivers declare them."""
+
+    def __init__(self, action: Mapping[str, Any], devices: Any, groups: Mapping[str, Sequence[str]] | None) -> None:
+        self.action, self.devices, self.groups = action, devices, groups
+        self.command = str(action.get("command") or "")
+
+    def label(self, key: str) -> str:
+        return param_label_of(self.action, key, devices=self.devices, groups=self.groups) or param_label(key)
+
+    def sends(self) -> str:
+        return _command_label_of(self.action, self.command, self.devices, self.groups)
+
+    def not_secret_at(self, key: str) -> list[str]:
+        """The devices the action reaches whose driver declares the command
+        and does not mark ``key`` secret, in the group's order. A device with
+        no driver running, or whose driver does not declare the command, has
+        no opinion here (another check names that)."""
+        return [
+            device_id for device_id in _targets(self.action, self.groups)
+            if (definition := _declared_command(self.devices, device_id, self.command)) is not None
+            and key not in secret_params_of(definition, [key])
+        ]
+
+
+def _not_saved_reason(action: Mapping[str, Any], saved: list[str], words: _Words) -> str | None:
     params = action.get("params")
-    missing = [key for key in sorted(saved_params.saved_names(params)) if not _saved_here(params[key])]
-    if not missing:
-        return None
-    command = str(action.get("command") or "")
-    label = param_label_of(action, missing[0], devices=devices, groups=groups) or param_label(missing[0])
-    sends = _command_label_of(action, command, devices, groups)
-    return saved_params.not_saved_sentence(label, sends)
+    missing = [key for key in saved if not _saved_here(params[key])]
+    return saved_params.not_saved_sentence(words.label(missing[0]), words.sends()) if missing else None
+
+
+def _not_secret_reason(saved: list[str], words: _Words, names: Mapping[str, str]) -> str | None:
+    for key in saved:
+        refused = words.not_secret_at(key)
+        if refused:
+            who = [names.get(device_id) or device_id for device_id in refused]
+            return saved_params.not_secret_sentence(words.label(key), words.sends(), who)
+    return None
 
 
 def _saved_here(marker: Any) -> bool:
@@ -266,15 +302,23 @@ def _command_label_of(
     action: Mapping[str, Any], command: str, devices: Any, groups: Mapping[str, Sequence[str]] | None,
 ) -> str:
     """The command's label as its device's driver declares it, else its id."""
-    if action.get("action") == "device.command":
-        candidates: Iterable[Any] = [action.get("device")]
-    else:
-        candidates = (groups or {}).get(str(action.get("group") or ""), ())
-    for device_id in candidates:
-        definition = _declared_command(devices, str(device_id or ""), command)
+    for device_id in _targets(action, groups):
+        definition = _declared_command(devices, device_id, command)
         if definition is not None and definition.get("label"):
             return str(definition["label"])
     return command
+
+
+def _targets(action: Mapping[str, Any], groups: Mapping[str, Sequence[str]] | None) -> list[str]:
+    """The device ids a command action reaches: its device, or its group's
+    members in the group's order (none for a group ``groups`` lacks)."""
+    if action.get("action") == "device.command":
+        candidates: Iterable[Any] = [action.get("device")]
+    elif action.get("action") == "group.command":
+        candidates = (groups or {}).get(str(action.get("group") or ""), ())
+    else:
+        candidates = ()
+    return [device_id for device_id in candidates if isinstance(device_id, str) and device_id]
 
 
 def unsaved_value_check(
@@ -283,7 +327,28 @@ def unsaved_value_check(
     """:func:`unsaved_value_reason` as one callable, injected the way
     :func:`missing_params_check` is."""
     groups = device_groups(project) if project is not None else None
-    return lambda action: unsaved_value_reason(action, devices=devices, groups=groups)
+    names = device_names(project) if project is not None else None
+    return lambda action: unsaved_value_reason(action, devices=devices, groups=groups, names=names)
+
+
+def device_names(project: Any) -> dict[str, str]:
+    """``{device id: name}`` off a loaded project, held in any of the shapes
+    :func:`device_groups` reads; a device with no name is left out."""
+    devices = getattr(project, "devices", None)
+    if devices is None and isinstance(project, Mapping):
+        devices = project.get("devices")
+    pairs = (_id_and_name(device) for device in (devices if isinstance(devices, Iterable) else ()))
+    return {did: name for did, name in pairs if _is_text(did) and _is_text(name)}
+
+
+def _id_and_name(device: Any) -> tuple[Any, Any]:
+    if isinstance(device, Mapping):
+        return device.get("id"), device.get("name")
+    return getattr(device, "id", None), getattr(device, "name", None)
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value)
 
 
 def device_groups(project: Any) -> dict[str, list[str]]:
