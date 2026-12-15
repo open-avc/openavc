@@ -80,6 +80,7 @@ asks it something.
 
 ## Related
 
+- [Security Overview](security-overview.md): what each part of OpenAVC is trusted with
 - [How AI Usage Works](how-ai-usage-works.md)
 - [OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md)
 - [Network & Security Cut Sheet](it-network-guide.md): what the cloud can do on a paired system

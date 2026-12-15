@@ -727,4 +727,5 @@ A running server answers:
 - [System Updates](updates.md). Update management and rollback
 - [Network & Security Cut Sheet](it-network-guide.md). IT network requirements and firewall rules
 - [Hardened Deployment Profile](hardened-deployment.md). The settings, firewall commands and checklist for a locked-down system
+- [Security Overview](security-overview.md). What each part of OpenAVC is trusted with, and what runs code on the server
 - [Device Simulator](simulator.md). Test without real hardware

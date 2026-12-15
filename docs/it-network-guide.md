@@ -2,7 +2,7 @@
 
 **Audience:** IT administrators, network engineers, and security teams.
 
-**Scope:** Network requirements, traffic profiles, security posture, and firewall rules for OpenAVC deployments. This is not an installation guide. It is a technical reference for evaluating and approving OpenAVC on a managed network. The settings, firewall commands and checklist for a locked-down system are in the [Hardened Deployment Profile](hardened-deployment.md).
+**Scope:** Network requirements, traffic profiles, security posture, and firewall rules for OpenAVC deployments. This is not an installation guide. It is a technical reference for evaluating and approving OpenAVC on a managed network. The settings, firewall commands and checklist for a locked-down system are in the [Hardened Deployment Profile](hardened-deployment.md), and what each part of OpenAVC is trusted with is in the [Security Overview](security-overview.md).
 
 ---
 

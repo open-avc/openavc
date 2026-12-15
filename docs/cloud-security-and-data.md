@@ -123,6 +123,7 @@ closes or deletes the account from **My Account**.
 
 ## Related
 
+- [Security Overview](security-overview.md): what each part of OpenAVC is trusted with
 - [Network & Security Cut Sheet](it-network-guide.md): the connection, what a system sends, what
   the cloud can do on it
 - [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)
