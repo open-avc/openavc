@@ -193,12 +193,12 @@ itself.
 | 7142 | TCP | AMX-compatible devices | AMX ICSP |
 | 8080 | TCP | Devices with web APIs | Alternate HTTP management |
 | 9090 | TCP | Devices with web APIs | Alternate HTTP management |
-| 10500 | TCP | PTZ cameras | Sony VISCA over IP |
 | 41794 | TCP | Crestron-compatible devices | Crestron CTP |
 | 49280 | TCP | Audio mixers | Yamaha RCP (CL/QL/TF/Rivage/DM3) |
 | 52000 | TCP | Audio DSPs | QSC Q-SYS |
 | 61000 | TCP | Wireless microphones | Shure DCS |
 | 161 | UDP | SNMP-managed devices | SNMP v2c status queries, and control writes on a device set up for them |
+| 52381 | UDP | PTZ cameras | VISCA over IP (Sony, AVer, Marshall and others) |
 | 9 | UDP broadcast | Displays, projectors and PCs powered on over the network | Wake-on-LAN (some drivers use port 7) |
 | 5568 | UDP multicast | Lighting nodes, gateways and fixtures | sACN (E1.31) lighting levels, to one group per universe (239.255.0.1 for universe 1) |
 | 5343 | TCP | Network-attached control surfaces | Elgato Network Dock, Stream Deck Studio (Stream Deck plugin) |
