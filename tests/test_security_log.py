@@ -305,6 +305,16 @@ class TestTheSettingsSave:
         self._save(client, {"logging": {"level": level}})
         assert self._changes(lines) == []
 
+    def test_the_whole_config_sent_back_as_read_writes_nothing(self, client, lines):
+        """An API client may read the settings and send them all back."""
+        _claim()
+        token = client.post("/api/auth/session", headers=_basic(PASSWORD)).json()["token"]
+        bearer = {"Authorization": f"Bearer {token}"}
+        body = client.get("/api/system/config", headers=bearer).json()
+        resp = client.patch("/api/system/config", json=body, headers=bearer)
+        assert resp.status_code == 200, resp.text
+        assert self._changes(lines) == []
+
 
 def test_a_line_reaches_the_log_file_with_the_console_at_warning(tmp_path, monkeypatch):
     """The file keeps Info whatever the console's level is."""
