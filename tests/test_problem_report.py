@@ -20,7 +20,7 @@ from fastapi import HTTPException
 
 from openavc.api.models import ProblemReportContext, ProblemReportRequest
 from openavc.api.routes import problem_reports as routes
-from openavc.audit.report import ReportStore
+from openavc.audit.report_store import ReportStore
 from openavc.core.device_traffic import get_traffic_recorder, record_traffic
 from openavc.core.project_loader import DeviceConfig
 from openavc.core.state_store import StateStore

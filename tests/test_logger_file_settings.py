@@ -9,7 +9,10 @@ the settings drive the actual rotating file handler.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
+
+import pytest
 
 from openavc.utils import logger as lg
 
@@ -31,41 +34,27 @@ def test_build_file_handler_disabled_returns_none(monkeypatch, tmp_path):
     assert lg._build_file_handler(_FMT) is None
 
 
+@contextmanager
+def _built(monkeypatch, tmp_path, settings: dict):
+    """The file handler built from ``settings``, closed afterwards."""
+    _patch_cfg(monkeypatch, tmp_path, {"file_enabled": True, **settings})
+    h = lg._build_file_handler(_FMT)
+    try:
+        yield h
+    finally:
+        h.close()
+
+
 def test_build_file_handler_honors_size_and_count(monkeypatch, tmp_path):
-    _patch_cfg(monkeypatch, tmp_path, {
-        "file_enabled": True, "max_size_mb": 25, "max_files": 7,
-    })
-    h = lg._build_file_handler(_FMT)
-    try:
+    with _built(monkeypatch, tmp_path, {"max_size_mb": 25, "max_files": 7}) as h:
         assert isinstance(h, RotatingFileHandler)
-        assert h.maxBytes == 25 * 1024 * 1024
-        assert h.backupCount == 7
-    finally:
-        h.close()
+        assert (h.maxBytes, h.backupCount) == (25 * 1024 * 1024, 7)
 
 
-def test_build_file_handler_bad_values_fall_back_to_defaults(monkeypatch, tmp_path):
-    _patch_cfg(monkeypatch, tmp_path, {
-        "file_enabled": True, "max_size_mb": "oops", "max_files": None,
-    })
-    h = lg._build_file_handler(_FMT)
-    try:
-        assert h.maxBytes == 50 * 1024 * 1024  # default
-        assert h.backupCount == 5               # default
-    finally:
-        h.close()
-
-
-def test_build_file_handler_non_positive_size_uses_default(monkeypatch, tmp_path):
-    _patch_cfg(monkeypatch, tmp_path, {
-        "file_enabled": True, "max_size_mb": 0, "max_files": -2,
-    })
-    h = lg._build_file_handler(_FMT)
-    try:
-        assert h.maxBytes == 50 * 1024 * 1024
-        assert h.backupCount == 5
-    finally:
-        h.close()
+@pytest.mark.parametrize("size, count", [("oops", None), (0, -2)])
+def test_build_file_handler_bad_or_non_positive_values_fall_back_to_defaults(monkeypatch, tmp_path, size, count):
+    with _built(monkeypatch, tmp_path, {"max_size_mb": size, "max_files": count}) as h:
+        assert (h.maxBytes, h.backupCount) == (50 * 1024 * 1024, 5)
 
 
 def test_set_file_logging_hot_applies_and_disables(monkeypatch, tmp_path):
@@ -102,15 +91,9 @@ def test_set_file_logging_hot_applies_and_disables(monkeypatch, tmp_path):
 def test_a_zero_file_count_still_bounds_the_log_file(monkeypatch, tmp_path):
     """Python's rotating handler never rotates with no old files allowed, so a
     count of 0 would grow the file without limit: the fewest kept is one."""
-    _patch_cfg(monkeypatch, tmp_path, {
-        "file_enabled": True, "max_size_mb": 0.001, "max_files": 0,
-    })
-    h = lg._build_file_handler(_FMT)
-    try:
-        for i in range(60):
+    with _built(monkeypatch, tmp_path, {"max_size_mb": 0.001, "max_files": 0}) as h:
+        for _ in range(60):
             h.emit(logging.LogRecord("acme", logging.INFO, __file__, 1, "x" * 100, None, None))
-    finally:
-        h.close()
 
     assert (tmp_path / "openavc.log").stat().st_size <= 0.001 * 1024 * 1024 + 200
     assert (tmp_path / "openavc.log.1").exists()

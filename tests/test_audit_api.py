@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from openavc.api.models import AuditStartRequest, AuditTesterRequest
 from openavc.api.routes import audit as routes
 from openavc.audit import footprint as fpmod
-from openavc.audit.report import ReportStore
+from openavc.audit.report_store import ReportStore
 from openavc.audit.session import AuditManager
 from openavc.core.event_bus import EventBus
 from openavc.core.project_loader import DeviceConfig

@@ -169,7 +169,7 @@ async def test_starting_an_audit_refuses_before_opening_its_listeners(chosen, mo
     from openavc.api.host_policy import HostPolicyMiddleware
     from openavc.api.routes import audit
     from openavc.audit import footprint
-    from openavc.audit.report import ReportStore
+    from openavc.audit.report_store import ReportStore
     from openavc.audit.session import AuditManager
     from openavc.core.project_loader import ProjectConfig
     from openavc.discovery.engine import DiscoveryEngine

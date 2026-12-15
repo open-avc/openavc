@@ -13,7 +13,7 @@ import inspect
 from pathlib import Path
 
 from openavc import system_config
-from openavc.audit import report as audit_report
+from openavc.audit import report_store
 from openavc.core import backup_manager, device_traffic
 from openavc.core.engine import Engine
 from openavc.support import problem_report
@@ -59,8 +59,8 @@ def test_the_traffic_held_in_memory_is_what_the_recorder_and_buffer_keep():
 
 
 def test_the_reports_kept_are_the_stores_count():
-    assert problem_report.default_store().keep == audit_report.REPORTS_KEPT
-    _on_page(f"the newest {_count(audit_report.REPORTS_KEPT)} of each")
+    assert problem_report.default_store().keep == report_store.REPORTS_KEPT
+    _on_page(f"the newest {_count(report_store.REPORTS_KEPT)} of each")
     config = (REPO / "openavc" / "config.py").read_text(encoding="utf-8")
     assert 'REPORT_URL = os.environ.get("OPENAVC_REPORT_URL"' in config
     _on_page("`OPENAVC_REPORT_URL`")

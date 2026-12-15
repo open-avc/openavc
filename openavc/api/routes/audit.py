@@ -92,11 +92,11 @@ from openavc.audit.passes import (
 )
 from openavc.audit.sandbox import refuse_while_shared, target_names
 from openavc.audit.report import (
-    ReportStore,
     build_report,
     default_store,
     save_session_report,
 )
+from openavc.audit.report_store import ReportStore
 from openavc.audit.session import (
     CANCELLED,
     FINISHED,

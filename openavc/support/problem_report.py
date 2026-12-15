@@ -80,7 +80,8 @@ from openavc.audit.redaction import (
     driver_public_strings,
     serials_in as _serials_in,
 )
-from openavc.audit.report import ReportStore, generator_info, place_files, write_zip
+from openavc.audit.report import generator_info, place_files, write_zip
+from openavc.audit.report_store import ReportStore
 from openavc.audit.report_text import (
     REPORT_CSS as _CSS,
     clock as _clock,

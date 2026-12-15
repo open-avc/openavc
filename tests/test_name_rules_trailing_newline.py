@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from openavc.api.assets import _sanitize_filename
 from openavc.api.models import ScriptCreateRequest
-from openavc.audit.report import ReportStore
+from openavc.audit.report_store import ReportStore
 from openavc.cloud.cert_manager import _valid_dns_name
 from openavc.core.client_origin import parse_client_id
 from openavc.core.custom_ui import CustomUIPathError, normalize_relpath

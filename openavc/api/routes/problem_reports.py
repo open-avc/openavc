@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse
 from openavc.api._engine import _get_engine
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import ProblemReportRequest
-from openavc.audit.report import ReportStore
+from openavc.audit.report_store import ReportStore
 from openavc.support import problem_report, report_upload
 from openavc.utils.logger import get_logger
 

@@ -253,11 +253,9 @@ reads the server's own configuration. A driver file whose bytes match the
 catalog's is copied unredacted; one that does not (imported, or changed
 here) is redacted, and its entry says whether that changed it.
 
-**Recent reports** are kept in ``{data_dir}/audit_reports/``, the newest
-``REPORTS_KEPT``, so closing a browser tab does not lose one. ``ReportStore``
-keeps that folder and each report readable by the server's account only, and
-a start makes the ones an earlier version left the same
-(``core/engine_lifecycle``); the problem reports use the same store.
+**Recent reports** are kept in ``{data_dir}/audit_reports/`` by
+``audit/report_store.ReportStore`` (``default_store``), readable by the
+server's account only.
 """
 
 from __future__ import annotations
@@ -271,7 +269,6 @@ import uuid
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from openavc.audit.confidence import (
@@ -283,6 +280,7 @@ from openavc.audit.confidence import (
 from openavc.audit.identity_sources import identity_sources
 from openavc.audit.limits import report_limits
 from openavc.audit.redaction import Redactor, session_redactor
+from openavc.audit.report_store import ReportStore
 from openavc.audit.report_text import (
     REPORT_CSS as _CSS,
     clock as _clock,
@@ -295,10 +293,8 @@ from openavc.audit.report_text import (
 )
 from openavc.audit.session import footprint_of
 from openavc.audit.signal_text import signal_text
-from openavc.core.checked_names import checked_file_name
 from openavc.support.report_contract import report_version
 from openavc.utils.boolean_words import value_text
-from openavc.utils.fileio import make_private, private_dir
 
 if TYPE_CHECKING:
     from openavc.audit.session import AuditSession
@@ -308,8 +304,6 @@ log = logging.getLogger("audit.report")
 
 REPORT_KIND = "device_audit"
 REPORT_VERSION = report_version(REPORT_KIND)
-REPORTS_KEPT = 10
-_NAME_RE = re.compile(r"^openavc-device-audit-[a-z0-9-]+\.zip$")
 
 
 # ---------------------------------------------------------------------------
@@ -1802,109 +1796,6 @@ def report_zip(session: "AuditSession") -> tuple[str, bytes]:
         report, redactor, place_driver_files(session, redactor),
         log_text=log_lines.text() if log_lines is not None else "",
     )
-
-
-# ---------------------------------------------------------------------------
-# Recent reports on disk
-# ---------------------------------------------------------------------------
-
-
-def _write_private(path: Path, data: bytes) -> None:
-    """``data`` in place as ``path``, readable by the server's account only."""
-    tmp = path.with_name(path.name + ".part")
-    tmp.write_bytes(data)
-    make_private(tmp)
-    tmp.replace(path)
-
-
-class ReportStore:
-    """The newest ``keep`` report files, in one directory.
-
-    Only a name ``name_pattern`` matches is saved, listed or found (the
-    audit's own, ``openavc-device-audit-*.zip``, unless another is given), so
-    nothing else in the directory is ever served or pruned. The directory and
-    each report are readable by the server's account only
-    (``utils/fileio.private_dir``): a report holds a device's address, its
-    settings and its recent traffic, and the folder is made private on every
-    save so a report kept before this rule is hidden with it.
-    """
-
-    def __init__(
-        self, directory: Path, keep: int = REPORTS_KEPT, name_pattern: re.Pattern[str] = _NAME_RE,
-    ) -> None:
-        self.directory = Path(directory)
-        self.keep = keep
-        self.name_pattern = name_pattern
-
-    def save(self, name: str, data: bytes) -> str:
-        """Write ``data`` as ``name`` (made unique), prune, return the name used."""
-        checked = checked_file_name(name) if self.name_pattern.fullmatch(name) else None
-        if checked is None:
-            raise ValueError(f"Not a report file name: {name}")
-        name = checked
-        private_dir(self.directory)
-        final = name
-        counter = 2
-        while (self.directory / final).exists():
-            final = name[: -len(".zip")] + f"-{counter}.zip"
-            counter += 1
-        _write_private(self.directory / final, data)
-        self._prune()
-        return final
-
-    def replace(self, name: str, data: bytes) -> str:
-        """Overwrite an existing report (a session saving itself again)."""
-        path = self.path(name)
-        if path is None:
-            return self.save(name, data)
-        private_dir(self.directory)
-        _write_private(path, data)
-        return name
-
-    def make_owner_only(self) -> None:
-        """The folder and each report in it readable by the server's account
-        only: what an earlier version wrote there under the umask. Run at
-        every start; nothing when the folder does not exist yet. A link is
-        never followed."""
-        if not self.directory.is_dir():
-            return
-        make_private(self.directory)
-        for path in self.directory.iterdir():
-            if path.is_file() and not path.is_symlink() and self.name_pattern.fullmatch(path.name):
-                make_private(path)
-
-    def list(self) -> list[dict[str, Any]]:
-        if not self.directory.is_dir():
-            return []
-        out = []
-        for path in self.directory.iterdir():
-            if path.is_file() and self.name_pattern.fullmatch(path.name):
-                stat = path.stat()
-                out.append({"name": path.name, "size": stat.st_size, "modified": stat.st_mtime})
-        out.sort(key=lambda r: r["modified"], reverse=True)
-        return out
-
-    def path(self, name: str) -> Path | None:
-        """The report's path, or None when there is no such report."""
-        checked = checked_file_name(name) if self.name_pattern.fullmatch(name) else None
-        if checked is None:
-            return None
-        path = self.directory / checked
-        return path if path.is_file() else None
-
-    def delete(self, name: str) -> bool:
-        path = self.path(name)
-        if path is None:
-            return False
-        path.unlink()
-        return True
-
-    def _prune(self) -> None:
-        for stale in self.list()[self.keep:]:
-            try:
-                (self.directory / stale["name"]).unlink()
-            except OSError:
-                log.debug("Could not remove old report %s", stale["name"], exc_info=True)
 
 
 def default_store() -> ReportStore:
