@@ -786,7 +786,7 @@ install_python() {
                 local ppa_out
                 if ! ppa_out=$(add-apt-repository -y ppa:deadsnakes/ppa 2>&1); then
                     printf '%s\n' "$ppa_out" >&2
-                    fatal "Could not add the deadsnakes PPA, which provides Python 3.12 on this Ubuntu release."
+                    fatal "Could not add the deadsnakes PPA for Python 3.12 (its error is above). Check this computer's internet access, or install Python 3.11 or later yourself, then run this script again."
                 fi
                 apt-get update -qq
                 apt-get install -y -qq python3.12 python3.12-venv
