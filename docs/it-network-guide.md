@@ -369,8 +369,8 @@ The following features require outbound internet access if enabled:
 
 | Destination | Port | Protocol | Purpose | Can be disabled? |
 |-------------|------|----------|---------|-----------------|
-| `api.github.com` | 443 | HTTPS | Check for software updates | Yes (`updates.check_enabled: false`) |
-| `github.com`, `raw.githubusercontent.com` | 443 | HTTPS | Download updates, community drivers, plugins, and the driver catalog a discovery scan refreshes | Yes (manual install alternative; a scan falls back to its cached catalog) |
+| `api.github.com` | 443 | HTTPS | Check for software updates, and list a plugin's files when one is installed | Yes (`updates.check_enabled: false` stops the update checks; a plugin is fetched only when someone installs it) |
+| `github.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` | 443 | HTTPS | Download updates, community drivers, plugins, and the driver catalog a discovery scan refreshes. An update's download starts at `github.com` and is served from `release-assets.githubusercontent.com` | Yes (manual install alternative; a scan falls back to its cached catalog) |
 | `cdn.jsdelivr.net` | 443 | HTTPS | IR code database search (only while searching in the IR Codes editor) | Yes (feature is only used on demand) |
 | `pypi.org`, `files.pythonhosted.org` | 443 | HTTPS | Python packages a plugin needs, when that plugin is installed. A plugin that needs a system library downloads it from the address the plugin gives, or installs it with the host's package manager. | Yes (the plugin is still installed, and marked Needs Attention until its packages can be installed) |
 | `cloud.openavc.com` | 443 | WSS | Cloud management platform (see below) | Yes (disabled by default) |
@@ -618,7 +618,7 @@ This telemetry is runtime state and metrics only. It never contains the project 
 
 **Project copies.** The cloud also asks a paired system for its project file: once a day for Project Backups, before each change pushed from the portal, when someone presses **Back up now**, captures a template or uses the AI assistant, and during a support session the customer grants. The AI assistant can also read the device and command list and recent log lines. The project file holds device names, IP addresses and connection settings. On OpenAVC 0.40.0 and later it holds no device logins: they stay in an encrypted file on the system, and the copy holds a placeholder in place of each one. A system on an earlier version includes them. One exception on 0.40.0: a stream key, password or PIN typed into a macro step or a control's action is saved in the project, so the copy includes it. From 0.41.0 it stays on the system too. From OpenAVC 0.42.0, a system whose Cloud Connection page has a backup passphrase set also sends its logins with each Project Backup, sealed with a key made from that passphrase; the system never sends the passphrase, and the cloud cannot open them. The cloud stores every copy encrypted and deletes older ones on a schedule ([OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md)). If your policy is that device configuration must never leave the site, do not pair the instance with the cloud.
 
-**Never sent, under any circumstance:** the system's cloud key or derived signing keys, the web-interface admin password or API key, device logins saved on the system in a form anyone can read (OpenAVC 0.40.0 and later; a backup passphrase seals them as above), a backup passphrase, and data from other systems on the network.
+**Never sent by the system, under any circumstance:** the system's cloud key or derived signing keys, the web-interface admin password or API key, device logins saved on the system in a form anyone can read (OpenAVC 0.40.0 and later; a backup passphrase seals them as above), a backup passphrase, and data from other systems on the network. A password someone types into the Programmer in a Remote Programming session passes through the cloud's encrypted connection to the system and is not kept.
 
 ### What the cloud can do
 
@@ -708,6 +708,8 @@ Add to the minimum rules:
 | Device push notifications (event stream) | Outbound | OpenAVC host | Device | Device's API port | Drivers that declare an SSE push channel hold the device's existing HTTP(S) control connection open — no new port, no inbound listener |
 | Device push notifications (HTTP callback) | Inbound | AV device IPs | OpenAVC host | 8080/tcp (the web port) | Drivers that declare an HTTP-listener push channel register a callback URL on the device; the device posts to `/api/push/` on the existing web port — no new port, accepted only from the device's own address |
 | Update checks | Outbound | OpenAVC host | api.github.com | 443/tcp | HTTPS |
+| Update downloads | Outbound | OpenAVC host | github.com, release-assets.githubusercontent.com | 443/tcp | HTTPS, when an update is installed |
+| Drivers and plugins | Outbound | OpenAVC host | raw.githubusercontent.com, github.com, api.github.com | 443/tcp | HTTPS, when someone browses or installs them |
 | Plugin packages | Outbound | OpenAVC host | pypi.org, files.pythonhosted.org | 443/tcp | HTTPS, only when a plugin that needs Python packages is installed |
 | Driver catalog refresh (discovery) | Outbound | OpenAVC host | raw.githubusercontent.com | 443/tcp | HTTPS, once per scan; falls back to the cached catalog when blocked |
 | Problem and audit reports | Outbound | OpenAVC host, or the browser of the person sending | cloud.openavc.com | 443/tcp | HTTPS, only when someone presses Send to OpenAVC |
