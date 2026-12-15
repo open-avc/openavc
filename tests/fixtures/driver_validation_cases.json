@@ -10849,6 +10849,23 @@
   },
   "transport": "tcp"
  },
+ "shape_value_outside_its_set": {
+  "category": "nope",
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "shape_version_two_numbers": {
   "commands": {
    "noop": {

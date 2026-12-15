@@ -270,10 +270,11 @@ CASES: dict[str, Any] = {
         simulator={"controls": [{"type": "group", "label": "G", "controls": [{"type": "dial"}]}]}
     ),
     # The shape walk's own sentences (drivers/shape_checks.py): a value of the
-    # wrong kind, a mapping missing a key it must carry, a number no reader
+    # wrong kind or outside its set, a mapping missing a key it must carry, a number no reader
     # can use, a text outside its pattern, a number outside its range, an
     # empty text and an empty list.
     "shape_text_written_as_a_number": _d(name=5),
+    "shape_value_outside_its_set": _d(category="nope"),
     "shape_one_entry_where_a_list_goes": _d(on_connect="PWR?\r"),
     "shape_mapping_missing_a_key": _d(simulator={"capacity": {"rx_buffer": 10}}),
     "shape_number_too_large_for_a_float": _resp(match="P(\\d)", set={"power": "$1"}, throttle=10**400),

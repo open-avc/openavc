@@ -1180,6 +1180,9 @@
  "shape_text_written_as_a_number": [
   "name: must be a string; put it in quotes"
  ],
+ "shape_value_outside_its_set": [
+  "category: must be 'projector', 'display', 'switcher', 'audio', 'camera', 'video', 'streaming', 'lighting', 'power' or 'utility', not 'nope'"
+ ],
  "shape_version_two_numbers": [
   "version: must be a version written as three numbers, such as 1.0.0"
  ],
