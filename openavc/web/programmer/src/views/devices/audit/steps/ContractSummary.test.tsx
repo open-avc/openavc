@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import type * as audit from "../../../../api/auditClient";
-import { ContractSummary } from "./ListenStep";
+import { ContractSummary } from "./ContractSummary";
 
 // A channel or zone the device named that is not set up on this device is the
 // device answering for more than was configured, not something the driver got

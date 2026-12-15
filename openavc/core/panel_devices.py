@@ -223,28 +223,40 @@ def platform_label(user_agent: str) -> str:
     Android tablet is its make and model.
     """
     ua = user_agent or ""
-    app = panel_app(ua)
-    if app is not None and app.system == "iOS":
-        return "iPhone" if app.model.startswith("iPhone") else "iPad"
-    if app is not None and app.model:
-        return app.model
-    if "iPad" in ua:
-        return "iPad"
-    if "iPhone" in ua:
-        return "iPhone"
-    if "Silk" in ua:
-        return "Fire tablet"
-    if "Android" in ua:
+    named = _app_label(panel_app(ua))
+    if named:
+        return named
+    word = next((word for word in _UA_LABELS if word in ua), None)
+    if word == "Android":
         return "Android phone" if "Mobile" in ua else "Android tablet"
-    if "Windows" in ua:
-        return "Windows PC"
-    if "CrOS" in ua:
-        return "Chromebook"
-    if "Macintosh" in ua:
-        return "Mac or iPad"
-    if "Linux" in ua:
-        return "Linux PC"
+    if word is not None:
+        return _UA_LABELS[word]
     return "Browser" if ua else "Unknown device"
+
+
+# What a browser's user agent says, in the order it is read, and the label
+# each word gives (an Android one is a phone or a tablet).
+_UA_LABELS = {
+    "iPad": "iPad",
+    "iPhone": "iPhone",
+    "Silk": "Fire tablet",
+    "Android": "",
+    "Windows": "Windows PC",
+    "CrOS": "Chromebook",
+    "Macintosh": "Mac or iPad",
+    "Linux": "Linux PC",
+}
+
+
+def _app_label(app: PanelApp | None) -> str:
+    """The device an OpenAVC Panel app names: an iPhone or an iPad on iOS,
+    the make and model on Android; blank for a browser, or a model the app
+    could not read."""
+    if app is None:
+        return ""
+    if app.system == "iOS":
+        return "iPhone" if app.model.startswith("iPhone") else "iPad"
+    return app.model
 
 
 def clean_name(name: Any) -> str:
@@ -561,8 +573,7 @@ class PanelDeviceStore:
         stamp = _now_iso()
         device, how = self._match(value, now)
         if device is not None:
-            device.last_checkin = now
-            described = device.describe(user_agent)
+            described = self._checked_in(device, now, user_agent)
             if device.status == STATUS_APPROVED:
                 if how == "handoff":
                     # Kept, not cleared: the device may lose this write and
@@ -585,12 +596,8 @@ class PanelDeviceStore:
                     device.last_seen = stamp
                     device.last_seen_written = now
                     self.save()
-                elif described:
-                    device.last_seen = stamp
-                    device.last_seen_written = now
-                    self.save()
                 else:
-                    self._touch(device, now, stamp)
+                    self._touch(device, now, stamp, write=described)
                 return CheckIn(
                     STATUS_APPROVED, device,
                     set_cookie=set_cookie,
@@ -636,11 +643,20 @@ class PanelDeviceStore:
             return
         self._touch(device, time.monotonic(), _now_iso())
 
-    def _touch(self, device: PanelDevice, now: float, stamp: str) -> None:
+    def _touch(self, device: PanelDevice, now: float, stamp: str, *, write: bool = False) -> None:
+        """Seen now; written to disk when ``write`` says the record changed,
+        else at most once per five minutes."""
         device.last_seen = stamp
-        if now - device.last_seen_written >= LAST_SEEN_WRITE_INTERVAL_SECONDS:
+        if write or now - device.last_seen_written >= LAST_SEEN_WRITE_INTERVAL_SECONDS:
             device.last_seen_written = now
             self.save()
+
+    @staticmethod
+    def _checked_in(device: PanelDevice, now: float, user_agent: str | None) -> bool:
+        """A known device checked in: note when, and take what it says it is
+        now (``PanelDevice.describe``); whether that changed the record."""
+        device.last_checkin = now
+        return device.describe(user_agent)
 
     # --- the programmer's actions ---
 

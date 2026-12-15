@@ -27,7 +27,7 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from openavc.audit.observe import BEYOND_SETUP
+from openavc.audit.observe import driver_faults
 from openavc.drivers.spec import CONFIDENCE_LEVELS, TEST_REPORT_FIELDS
 
 # The catalog's confidence levels, strongest first. An audit suggests one of
@@ -189,14 +189,9 @@ def _error_aside(every: list[dict[str, Any]]) -> str:
 
 def _handled_reason(attempts: list[dict[str, Any]]) -> dict[str, Any]:
     """Whether anything came up the driver could not handle, on any attempt.
-    A channel or zone the device named beyond the ones set up here
-    (``observe.BEYOND_SETUP``) is the device's, not the driver's."""
-    problems = sum(
-        count
-        for a in attempts
-        for kind, count in ((a.get("contract") or {}).get("counts") or {}).items()
-        if kind not in BEYOND_SETUP
-    )
+    A channel or zone the device named beyond the ones set up here is the
+    device's, not the driver's (``observe.driver_faults``)."""
+    problems = sum(driver_faults((a.get("contract") or {}).get("counts", {})) for a in attempts)
     return _reason(
         problems == 0,
         "Nothing came up that the driver could not handle." if problems == 0

@@ -102,12 +102,18 @@ def shown_status_records(secret: frozenset[str], value: Any) -> Any:
     if not isinstance(value, dict):
         return value
     out = {key: shown_status_records(secret, item) for key, item in value.items()}
-    for name in (out.get(field) for field in NAMING_FIELDS):
-        if isinstance(name, str) and name:
-            for field in VALUE_FIELDS:
-                if field in out:
-                    out[field] = shown_status_value(secret, name, out[field])
+    names = [out[field] for field in NAMING_FIELDS if isinstance(out.get(field), str)]
+    for name in filter(None, names):
+        out.update(_values_shown(secret, name, out))
     return out
+
+
+def _values_shown(secret: frozenset[str], name: str, record: dict[str, Any]) -> dict[str, Any]:
+    """``record``'s value fields as the status value ``name`` shows them."""
+    return {
+        field: shown_status_value(secret, name, record[field])
+        for field in VALUE_FIELDS if field in record
+    }
 
 
 def _written(setting: Setting, value: Any) -> tuple[bool, Any]:

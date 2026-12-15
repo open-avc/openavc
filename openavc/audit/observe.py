@@ -116,6 +116,12 @@ def beyond_setup(counts: dict[str, int]) -> list[str]:
     return [kind for kind in counts if kind in BEYOND_SETUP]
 
 
+def driver_faults(counts: dict[str, int]) -> int:
+    """How many times the driver could not handle something: every kind
+    counted but what the device reported beyond this device's setup."""
+    return sum(count for kind, count in counts.items() if kind not in BEYOND_SETUP)
+
+
 def contract_example(detail: Any) -> str:
     """What one contract event is about, in a line: the rule that failed and
     its error, the channel or zone a reply named or why it could not be

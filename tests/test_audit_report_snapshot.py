@@ -170,21 +170,27 @@ def _attempt_full() -> dict[str, Any]:
                 {"key": "gateway", "label": "Gateway", "populated": False},
             ],
         },
-        "contract": {
-            "counts": {"unmatched_response": 3, "undeclared_state": 1, "made_up_kind": 2,
-                       "unknown_command": 1, "type_mismatch": 4, "coercion_failure": 1,
-                       "child_unregistered": 9},
-            "events": [
-                {"kind": "child_unregistered",
-                 "detail": {"child_type": "output", "local_id": "9"}},
-                {"kind": "unmatched_response", "detail": {"text": "ERR 12"}},
-                {"kind": "undeclared_state", "detail": {"state": "temperature"}},
-                {"kind": "made_up_kind", "detail": "a plain string"},
-                {"kind": "unknown_command", "detail": {"command": "fly"}},
-                {"kind": "type_mismatch", "detail": {"address": "zone 3"}},
-                {"kind": "coercion_failure", "detail": {"other": "x"}},
-            ],
-        },
+        "contract": _contract(),
+    }
+
+
+def _contract() -> dict[str, Any]:
+    """What the driver could not handle, one of each kind, and a channel the
+    device named beyond this device's setup."""
+    return {
+        "counts": {"unmatched_response": 3, "undeclared_state": 1, "made_up_kind": 2,
+                   "unknown_command": 1, "type_mismatch": 4, "coercion_failure": 1,
+                   "child_unregistered": 9},
+        "events": [
+            {"kind": "child_unregistered",
+             "detail": {"child_type": "output", "local_id": "9"}},
+            {"kind": "unmatched_response", "detail": {"text": "ERR 12"}},
+            {"kind": "undeclared_state", "detail": {"state": "temperature"}},
+            {"kind": "made_up_kind", "detail": "a plain string"},
+            {"kind": "unknown_command", "detail": {"command": "fly"}},
+            {"kind": "type_mismatch", "detail": {"address": "zone 3"}},
+            {"kind": "coercion_failure", "detail": {"other": "x"}},
+        ],
     }
 
 

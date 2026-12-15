@@ -149,34 +149,48 @@ async def test_the_token_is_masked_where_the_audit_writes_it_as_a_status_value(d
         table = run.listen.to_dict()["status_table"]
         values = {v["name"]: v["value"] for v in table["variables"]}
         assert values == {"session_token": REDACTED, "mode": "auto"}
-
-        commands = commands_for(session, run, **WINDOW)
-        await commands.send("renew", {})
-        await _until(lambda: commands.trials and commands.trials[-1].status == "done")
-        trial = commands.to_dict()["trials"][-1]
-        assert {m["key"]: (m["first"], m["last"]) for m in trial["moved"]}["session_token"] == (
-            REDACTED, REDACTED,
-        )
+        trial = await _renewed(session, run)
+        moved = {m["key"]: (m["first"], m["last"]) for m in trial["moved"]}
+        assert moved["session_token"] == (REDACTED, REDACTED)
         await asyncio.sleep(0.2)
         answered = json.loads(json.dumps(session.to_dict()))
     finally:
         await run.stop()
         server.close()
 
-    # The traffic keeps it, as the device sent it; nothing else does.
-    for value in (TOKEN, NEW_TOKEN):
-        outside = _outside_the_traffic(answered, value)
-        assert not outside, f"{value!r} is in the session's answer at {outside}"
-        for message in heard:
-            outside = _outside_the_traffic(message, value)
-            assert not outside, f"{value!r} reached the wizard in {message['type']} at {outside}"
-    rx = [
+    _only_in_the_traffic(answered, heard)
+    assert f"TOKEN={TOKEN}" in " ".join(_received(heard))
+    _the_report_keeps_it_only_in_the_traffic(_zip_texts(session))
+
+
+async def _renewed(session, run) -> dict:
+    """Send the widget's renew command and wait for its window to close; the
+    trial as the wizard shows it."""
+    commands = commands_for(session, run, **WINDOW)
+    await commands.send("renew", {})
+    await _until(lambda: commands.trials and commands.trials[-1].status == "done")
+    return commands.to_dict()["trials"][-1]
+
+
+def _received(heard: list[dict]) -> list[str]:
+    """What the wizard was shown the device sending."""
+    return [
         entry["text"] for message in heard if message["type"] == "audit.traffic"
         for entry in message["entries"] if entry["direction"] == "rx"
     ]
-    assert any(f"TOKEN={TOKEN}" in text for text in rx), rx
 
-    texts = _zip_texts(session)
+
+def _only_in_the_traffic(answered: dict, heard: list[dict]) -> None:
+    """The traffic keeps the token, as the device sent it; nothing else the
+    session answers or the wizard hears does."""
+    for value in (TOKEN, NEW_TOKEN):
+        outside = _outside_the_traffic(answered, value)
+        assert not outside, f"{value!r} is in the session's answer at {outside}"
+        reached = [(m["type"], _outside_the_traffic(m, value)) for m in heard]
+        assert not [r for r in reached if r[1]], f"{value!r} reached the wizard at {reached}"
+
+
+def _the_report_keeps_it_only_in_the_traffic(texts: dict[str, str]) -> None:
     report = json.loads(texts["report.json"])
     for value in (TOKEN, NEW_TOKEN):
         assert value not in texts["summary.html"]

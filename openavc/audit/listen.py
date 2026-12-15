@@ -632,9 +632,17 @@ class ListenPass:
         ):
             self.first_reported[prop] = now
             if prop in self._declared():
-                masked = secret or shown_status_value(frozenset(), prop, new) == REDACTED
-                self._note_reported(prop, REDACTED if masked else value_text(new)[:80], now)
+                self._note_reported(prop, self._reported_text(prop, new, secret), now)
         self._dirty = True
+
+    @staticmethod
+    def _reported_text(prop: str, new: Any, secret: bool) -> str:
+        """A first report's value as the timeline says it: ``***`` for a
+        secret setting's value or text under a credential's name
+        (``setting_reading.shown_status_value``)."""
+        if secret or shown_status_value(frozenset(), prop, new) == REDACTED:
+            return REDACTED
+        return value_text(new)[:80]
 
     def _learn_secret(self, prop: str, new: Any) -> bool:
         """Whether ``prop`` holds a setting the driver marks secret; if so,
