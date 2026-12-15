@@ -410,7 +410,7 @@ With host networking, also open the port in the host's firewall, as for any othe
 With bridge networking (the multi-room compose file), and on Docker Desktop, the container sits behind NAT on a private address. It still opens connections to your equipment, so control works. It cannot hear the LAN or send to all of it:
 
 - Device discovery finds nothing, and panel apps cannot find the server on their own: enter its address in the app.
-- Wake-on-LAN's broadcast, Art-Net broadcast and sACN multicast reach no device. A device driver's Wake-on-LAN command also sends a copy straight to the device's address, and that copy does get out: it wakes a device that still answers on the network while it is off, but not one that has dropped off the network.
+- Wake-on-LAN's broadcast, Art-Net broadcast and sACN multicast reach no device. A driver that wakes its own equipment (a display, a projector) also sends a copy straight to the device's address, and that copy does get out: it reaches a device that still answers on the network while it is off, but not one that has dropped off the network. The Wake-on-LAN driver sends only to its Broadcast Address.
 - A device that sends its changes to OpenAVC (a callback to OpenAVC's web port, a connection back to OpenAVC, a multicast group) never reaches it. The exception is a device that sends to one fixed port, once that port is published ([A device that sends to a UDP port](#a-device-that-sends-to-a-udp-port)). A device OpenAVC also polls still updates, at poll speed.
 
 To have all of these, give each container its own address on the LAN with macvlan networking, or run one OpenAVC per computer with the single-room compose file.
