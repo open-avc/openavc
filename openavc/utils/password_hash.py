@@ -23,8 +23,8 @@ the whole defence and it is paid rarely — a sign-in, and the Programmer SPA
 trades it for a session token immediately. scrypt, deliberately slow.
 
 An API key is a bearer token a machine presents on **every request**. The same
-slow hash there would be paid by the legitimate caller on each poll (22 ms and
-16 MiB per request on a dev Mac, several times that on a Pi) and by anyone who
+slow hash there would be paid by the legitimate caller on each poll (47 ms and
+32 MiB per request on a dev Mac, 189 ms on a Raspberry Pi 4) and by anyone who
 sends a wrong key, up to the brute-force limit, on every path including the
 WebSocket handshake. So the cost has to stay near zero, which means the key's
 own entropy has to carry the offline case — which is why Settings grew a
@@ -69,19 +69,25 @@ import hashlib
 import os
 import secrets
 
-# scrypt cost: the parameters the scrypt paper gives for an interactive login.
-# 16 MiB and 22 ms measured on the dev Mac; the smallest box OpenAVC ships on is
-# a Raspberry Pi, where it is several times that and still fine for a sign-in.
+# scrypt cost: twice the parameters the scrypt paper gives for an interactive
+# login. 32 MiB per check, measured at 47 ms on a dev Mac and 189 ms on a
+# Raspberry Pi 4, the slowest box OpenAVC ships on.
 #
 # Raising n buys resistance to cracking a stolen `system.json`, which is the
-# threat this module exists for. What bounds it is the other side: a password
-# check runs on requests nobody has authenticated yet, so n is also what an
-# unauthenticated caller can make the box spend per attempt, in memory as much
-# as in time. Every such attempt, over HTTP or at a WebSocket handshake, spends
-# from one per-client brute-force counter at the strict rate
-# (`middleware/rate_limit`), and a client that has spent it gets no password
-# checked at all.
-_N = 1 << 14
+# threat this module exists for. Two things bound it. A password check runs on
+# requests nobody has authenticated yet, so n is also what an unauthenticated
+# caller can make the box spend per attempt; every such attempt, over HTTP or at
+# a WebSocket handshake, spends from one per-client brute-force counter at the
+# strict rate (`middleware/rate_limit`), and a client that has spent it gets no
+# password checked at all. And the check runs on the event loop, so for its
+# whole length nothing else does: a panel press or a device's reply waits. On
+# the Pi 4 each doubling past this one doubles that wait, to 381 ms and then
+# 766 ms, for every sign-in and for every guess the counter still allows.
+#
+# A stored record carries its own cost and is verified with it, so a password
+# set before a change of n keeps working at the cost it was stored with until
+# it is next set.
+_N = 1 << 15
 _R = 8
 _P = 1
 _DKLEN = 32

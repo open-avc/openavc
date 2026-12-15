@@ -51,7 +51,14 @@ class TestStoredForm:
         stored = hash_password("hunter2hunter2")
         algo, n, r, p, _salt, _digest = stored.split("$")
         assert algo == "scrypt"
-        assert (int(n), int(r), int(p)) == (16384, 8, 1)
+        assert (int(n), int(r), int(p)) == (32768, 8, 1)
+
+    def test_a_password_stored_at_the_earlier_cost_still_signs_in(self):
+        """Raising the cost reaches a password the next time it is set; one
+        stored before keeps its own cost and keeps working."""
+        earlier = _record_at_cost("hunter2hunter2", n=16384)
+        assert verify_password("hunter2hunter2", earlier) is True
+        assert verify_password("wrong", earlier) is False
 
     def test_a_record_is_verified_with_its_own_parameters(self):
         """Cost can be re-tuned later without stranding stored passwords: the
