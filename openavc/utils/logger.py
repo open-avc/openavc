@@ -39,7 +39,7 @@ def _build_file_handler(formatter: logging.Formatter) -> logging.Handler | None:
     """Build the rotating file handler from the current logging config.
 
     Honors ``logging.file_enabled`` / ``max_size_mb`` / ``max_files`` (defaults
-    50 MB per file, 5 rotated files). Returns ``None`` when file logging is
+    50 MB per file, 5 rotated files, never fewer than 1). Returns ``None`` when file logging is
     disabled or the log directory can't be prepared, so callers just skip the
     handler. Bad/non-numeric sizes fall back to the defaults rather than
     producing an unbounded or broken handler.
@@ -60,6 +60,9 @@ def _build_file_handler(formatter: logging.Formatter) -> logging.Handler | None:
         max_files = int(cfg.get("logging", "max_files", 5))
         if max_files < 0:
             max_files = 5
+        # The handler never rotates with no old file allowed, so 0 would grow
+        # the file without limit: one old file is the fewest kept.
+        max_files = max(max_files, 1)
     except (TypeError, ValueError):
         max_files = 5
 

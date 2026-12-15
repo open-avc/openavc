@@ -97,3 +97,20 @@ def test_set_file_logging_hot_applies_and_disables(monkeypatch, tmp_path):
             if h not in root.handlers:
                 root.addHandler(h)
         lg._file_handler = saved_fh
+
+
+def test_a_zero_file_count_still_bounds_the_log_file(monkeypatch, tmp_path):
+    """Python's rotating handler never rotates with no old files allowed, so a
+    count of 0 would grow the file without limit: the fewest kept is one."""
+    _patch_cfg(monkeypatch, tmp_path, {
+        "file_enabled": True, "max_size_mb": 0.001, "max_files": 0,
+    })
+    h = lg._build_file_handler(_FMT)
+    try:
+        for i in range(60):
+            h.emit(logging.LogRecord("acme", logging.INFO, __file__, 1, "x" * 100, None, None))
+    finally:
+        h.close()
+
+    assert (tmp_path / "openavc.log").stat().st_size <= 0.001 * 1024 * 1024 + 200
+    assert (tmp_path / "openavc.log.1").exists()
