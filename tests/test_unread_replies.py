@@ -248,8 +248,9 @@ async def test_some_replies_read_is_not_a_finding(talking_server, caplog) -> Non
     drv = _build(_acme(), port)
     await drv.connect()
     try:
-        await asyncio.sleep(_INTERVAL * 8)
-        assert state["queries"] >= 5
+        # Judged in polls, not seconds: a loaded runner has polled four
+        # times in the eight intervals a fixed sleep gave it.
+        assert await _until(lambda: state["queries"] >= 5)
         assert drv.get_state("power") == "ON"
         assert not drv.get_state("last_error")
         assert _warnings(caplog) == []
