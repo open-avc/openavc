@@ -400,7 +400,7 @@ What goes through the proxy: OpenAVC's own internet connections in the table abo
 | Windows | In an administrator PowerShell, add the variable to the ones the service already has, then restart it (an update keeps a variable you add): `$key = 'HKLM:\SYSTEM\CurrentControlSet\Services\OpenAVC\Parameters'`, then `Set-ItemProperty $key AppEnvironmentExtra ((Get-ItemProperty $key).AppEnvironmentExtra + 'HTTPS_PROXY=http://proxy.example.edu:8080') -Type MultiString`, then `Restart-Service OpenAVC`. Do not use `nssm set OpenAVC AppEnvironmentExtra` with a single value: it replaces every variable the installer set. |
 | Linux, Raspberry Pi | `sudo systemctl edit openavc`, add `[Service]` with `Environment=HTTPS_PROXY=http://proxy.example.edu:8080` and `Environment=HTTP_PROXY=http://proxy.example.edu:8080`, save, then `sudo systemctl restart openavc`. Updates keep the file, and an update's own downloads use the same settings. Run the installer itself with the variables exported in your shell. |
 | Docker | Under the service's `environment:` in `docker-compose.yml`: `HTTPS_PROXY`, `HTTP_PROXY` and, for named equipment, `NO_PROXY`. |
-| macOS | The proxy in System Settings > Network applies, because the app runs as the signed-in user. |
+| macOS | The proxy set in System Settings > Network applies. |
 | Run by hand (`python -m openavc.main`) | The shell's variables apply, and on Windows and macOS the signed-in user's system proxy setting too. |
 
 ### Integrity of downloaded code
@@ -414,7 +414,7 @@ What OpenAVC checks when you install one:
 
 What that does **not** cover, stated plainly so you can weigh it: the hashes are published by the same repositories the files come from, so they are a check on the download, not proof of who wrote it. They would not detect a change made in the catalog repository itself, and no automated check can tell you that reviewed code is safe code. Drivers and plugins are reviewed by maintainers before they are published; treat that review, and your own reading of a driver or plugin, as the real control. Platform *updates* are a separate chain with a stronger guarantee (see the release-signing section of the update documentation).
 
-Installing from a file rather than the catalog (Upload Driver, or dropping a file into the driver folder) bypasses both checks by design, because you chose the file.
+Installing from a file rather than the catalog (Upload Driver, dropping a file into the driver folder, or importing a project package that includes drivers or plugins) bypasses both checks, because you chose the file.
 
 ---
 
