@@ -364,6 +364,29 @@ async def test_with_no_type_named_nothing_is_sent(responder) -> None:
     assert scanner.env_error is None
 
 
+async def test_the_probes_leave_from_the_chosen_adapter(responder, monkeypatch) -> None:
+    from openavc.discovery import ws_discovery_scanner
+
+    bound: list[str] = []
+    real = ws_discovery_scanner._create_probe_socket
+
+    def recording(bind_ip: str) -> socket.socket:
+        sock = real(bind_ip)
+        bound.append(sock.getsockname()[0])
+        return sock
+
+    monkeypatch.setattr(ws_discovery_scanner, "_create_probe_socket", recording)
+    sock, heard = responder
+    scanner = WSDiscoveryScanner(
+        [TRANSMITTER], ProbeTargets(unicast=("127.0.0.1",), port=sock.getsockname()[1]),
+        control_ip="127.0.0.1",
+    )
+    answering = asyncio.create_task(_answer(sock, heard, 1))
+    await scanner.scan(timeout=0.5)
+    await asyncio.wait_for(answering, 1.0)
+    assert bound == ["127.0.0.1"]
+
+
 async def test_a_stop_ends_the_listen(responder) -> None:
     sock, _ = responder
     scanner = WSDiscoveryScanner(

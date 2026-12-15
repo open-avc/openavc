@@ -13,6 +13,7 @@ from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery.engine import DiscoveryEngine, ScanStatus
 from openavc.discovery.result import DiscoveredDevice
 from openavc.discovery.scan_scope import ScanScope
+from openavc.discovery.ws_discovery_scanner import WSDiscoveryScanner
 
 
 def _rematched(engine: DiscoveryEngine, ip: str) -> dict | None:
@@ -640,8 +641,8 @@ class TestScanPipeline:
                 await self.engine._scan_pipeline()
 
     async def test_passive_scanners_bound_to_control_interface(self):
-        """All three passive scanners (mDNS, SSDP, AMX DDP) must be bound to
-        control_ip on multi-homed hosts.
+        """The passive scanners (mDNS, SSDP, AMX DDP) and the WS-Discovery
+        scanner must be bound to control_ip on multi-homed hosts.
 
         Regression for A8: previously MDNSScanner and SSDPScanner were
         constructed without control_ip while only AMXDDPScanner had it,
@@ -649,6 +650,7 @@ class TestScanPipeline:
         interfaces (corporate + AV NICs, VPN, Docker bridges).
         """
         mock_mdns_cls, mock_ssdp_cls, mock_amx_cls, mock_snmp_cls = self._mock_passive_scanners()
+        ws_discovery_cls = MagicMock(wraps=WSDiscoveryScanner)
 
         with patch.object(self.engine, "_get_control_interface", return_value="10.20.30.40"), \
              patch("openavc.discovery.sweep_phase.ping_sweep", new_callable=AsyncMock, return_value=[]), \
@@ -656,10 +658,12 @@ class TestScanPipeline:
              patch("openavc.discovery.passive_phase.SSDPScanner", mock_ssdp_cls), \
              patch("openavc.discovery.passive_phase.AMXDDPScanner", mock_amx_cls), \
              patch("openavc.discovery.passive_phase.SNMPScanner", mock_snmp_cls), \
+             patch("openavc.discovery.passive_phase.WSDiscoveryScanner", ws_discovery_cls), \
              patch("openavc.discovery.arp_phase._resolve_hostnames", new_callable=AsyncMock, return_value={}):
             self.engine._scope = ScanScope(("192.168.1.0/30",))
             await self.engine._scan_pipeline()
 
+        assert ws_discovery_cls.call_args.kwargs.get("control_ip") == "10.20.30.40"
         # All three constructors should have received the control_ip.
         mdns_kwargs = mock_mdns_cls.call_args.kwargs
         ssdp_kwargs = mock_ssdp_cls.call_args.kwargs
