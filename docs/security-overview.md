@@ -6,6 +6,7 @@
 
 | Document | What it covers |
 |---|---|
+| [Data Flows and Trust Boundaries](security-diagrams.md) | Diagrams of a system with no cloud connection, a system paired with OpenAVC Cloud, and remote access |
 | [Network & Security Cut Sheet](it-network-guide.md) | Ports and traffic, sign-in, what is stored on the host, the cloud connection |
 | [Hardened Deployment Profile](hardened-deployment.md) | The settings, firewall rules and checklist for a managed network |
 | [OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md) | Hosting, account separation, encryption, staff access, how long data is kept |

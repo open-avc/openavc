@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" role="img" aria-labelledby="title desc" style="font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">Remote Access and support sessions</title>
+  <desc id="desc">Account owners and admins open Remote Panel and Remote Programming sessions from a browser. A client organization's people open Remote Panel when their integrator allows it, and their admins open Remote Programming when that is also allowed. Account viewers have no remote access. OpenAVC support staff open Remote Programming, run the network diagnostic and read the project file only under a support session that an account owner or admin grants. Each session opens at its own address under t.openavc.net. The OpenAVC system opens the session's connection out to cloud.openavc.com on port 443, and the session reaches the system's own web port on the system itself. Remote Panel needs no panel approval. Remote Programming needs the system's password, except in a support session or with password-free programming turned on. Network settings need the system's own password in every remote session.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2937"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="959" height="639" rx="8" fill="#ffffff" stroke="#d0d5dd"/>
+
+  <text x="30" y="36" font-size="13" font-weight="700" letter-spacing="1" fill="#475569">PEOPLE, FROM A BROWSER</text>
+  <text x="380" y="36" font-size="13" font-weight="700" letter-spacing="1" fill="#475569">INTERNET</text>
+  <text x="680" y="36" font-size="13" font-weight="700" letter-spacing="1" fill="#3d654b">YOUR NETWORK</text>
+  <line x1="630" y1="20" x2="630" y2="624" stroke="#374151" stroke-width="2" stroke-dasharray="8 5"/>
+
+  <!-- People -->
+  <rect x="30" y="56" width="270" height="80" rx="6" fill="#f8fafc" stroke="#64748b"/>
+  <text x="165" y="83" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Account owners and admins</text>
+  <text x="165" y="104" font-size="14" fill="#4b5563" text-anchor="middle">Remote Panel and</text>
+  <text x="165" y="122" font-size="14" fill="#4b5563" text-anchor="middle">Remote Programming</text>
+
+  <line x1="165" y1="136" x2="165" y2="193" stroke="#1f2937" stroke-width="1.5" stroke-dasharray="2 3" marker-end="url(#arrow)"/>
+  <circle cx="165" cy="165" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="165" y="170" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">5</text>
+  <text x="184" y="170" font-size="14" fill="#1f2937">Grant a support session</text>
+
+  <rect x="30" y="196" width="270" height="118" rx="6" fill="#f8fafc" stroke="#64748b"/>
+  <text x="165" y="223" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">OpenAVC support staff</text>
+  <text x="165" y="244" font-size="14" fill="#4b5563" text-anchor="middle">Two-step sign-in. Under a live</text>
+  <text x="165" y="262" font-size="14" fill="#4b5563" text-anchor="middle">grant only: Remote Programming,</text>
+  <text x="165" y="280" font-size="14" fill="#4b5563" text-anchor="middle">the network diagnostic and</text>
+  <text x="165" y="298" font-size="14" fill="#4b5563" text-anchor="middle">the project file</text>
+
+  <rect x="30" y="344" width="270" height="118" rx="6" fill="#f8fafc" stroke="#64748b"/>
+  <text x="165" y="371" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">A client organization's people</text>
+  <text x="165" y="392" font-size="14" fill="#4b5563" text-anchor="middle">Remote Panel, if their</text>
+  <text x="165" y="410" font-size="14" fill="#4b5563" text-anchor="middle">integrator allows it.</text>
+  <text x="165" y="428" font-size="14" fill="#4b5563" text-anchor="middle">Remote Programming: their</text>
+  <text x="165" y="446" font-size="14" fill="#4b5563" text-anchor="middle">admins, if that is also allowed</text>
+
+  <rect x="30" y="492" width="270" height="62" rx="6" fill="#ffffff" stroke="#64748b" stroke-dasharray="4 3"/>
+  <text x="165" y="518" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Account viewers</text>
+  <text x="165" y="539" font-size="14" fill="#4b5563" text-anchor="middle">No remote access</text>
+
+  <text x="30" y="590" font-size="14" fill="#4b5563">Arrows point the way data travels.</text>
+  <text x="30" y="610" font-size="14" fill="#4b5563">Numbers match the list below.</text>
+
+  <!-- The cloud -->
+  <rect x="380" y="56" width="210" height="498" rx="6" fill="#eef2f7" stroke="#475569" stroke-width="2"/>
+  <text x="485" y="84" font-size="17" font-weight="700" fill="#1f2937" text-anchor="middle">OpenAVC Cloud</text>
+  <text x="485" y="106" font-size="14" fill="#1f2937" text-anchor="middle">cloud.openavc.com</text>
+  <text x="485" y="146" font-size="14" fill="#4b5563" text-anchor="middle">Each session opens at</text>
+  <text x="485" y="164" font-size="14" fill="#4b5563" text-anchor="middle">its own address under</text>
+  <text x="485" y="182" font-size="14" fill="#1f2937" text-anchor="middle">t.openavc.net</text>
+  <text x="485" y="440" font-size="14" fill="#4b5563" text-anchor="middle">Who may use a session</text>
+  <text x="485" y="458" font-size="14" fill="#4b5563" text-anchor="middle">is checked again while</text>
+  <text x="485" y="476" font-size="14" fill="#4b5563" text-anchor="middle">it runs. What staff do</text>
+  <text x="485" y="494" font-size="14" fill="#4b5563" text-anchor="middle">is recorded and shown</text>
+  <text x="485" y="512" font-size="14" fill="#4b5563" text-anchor="middle">in your portal</text>
+
+  <!-- 1: a person's session; 4: staff, under a grant -->
+  <line x1="300" y1="96" x2="377" y2="96" stroke="#1f2937" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle cx="340" cy="96" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="340" y="101" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">1</text>
+  <line x1="300" y1="255" x2="377" y2="255" stroke="#1f2937" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle cx="340" cy="255" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="340" y="260" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">4</text>
+  <line x1="300" y1="403" x2="377" y2="403" stroke="#1f2937" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle cx="340" cy="403" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="340" y="408" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">1</text>
+
+  <!-- 2: the session's connection; 3: the cloud connection -->
+  <line x1="593" y1="270" x2="677" y2="270" stroke="#1f2937" stroke-width="1.5" stroke-dasharray="7 4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle cx="651" cy="270" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="651" y="275" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">2</text>
+  <line x1="593" y1="320" x2="677" y2="320" stroke="#1f2937" stroke-width="2.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <circle cx="651" cy="320" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+  <text x="651" y="325" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">3</text>
+
+  <!-- The system -->
+  <rect x="680" y="56" width="250" height="498" rx="6" fill="#dfede3" stroke="#4a7d5c" stroke-width="2"/>
+  <text x="805" y="84" font-size="17" font-weight="700" fill="#1f2937" text-anchor="middle">OpenAVC system</text>
+  <text x="805" y="108" font-size="14" fill="#1f2937" text-anchor="middle">Both connections are opened</text>
+  <text x="805" y="126" font-size="14" fill="#1f2937" text-anchor="middle">by the system, out to port 443.</text>
+  <text x="805" y="144" font-size="14" fill="#1f2937" text-anchor="middle">A session reaches the system's</text>
+  <text x="805" y="162" font-size="14" fill="#1f2937" text-anchor="middle">own web port, from inside it</text>
+
+  <rect x="698" y="186" width="214" height="70" rx="6" fill="#ffffff" stroke="#4a7d5c"/>
+  <text x="805" y="212" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Remote Panel</text>
+  <text x="805" y="234" font-size="14" fill="#4b5563" text-anchor="middle">No panel approval needed</text>
+
+  <rect x="698" y="276" width="214" height="128" rx="6" fill="#ffffff" stroke="#4a7d5c"/>
+  <text x="805" y="302" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Remote Programming</text>
+  <text x="805" y="324" font-size="14" fill="#4b5563" text-anchor="middle">The system's password,</text>
+  <text x="805" y="342" font-size="14" fill="#4b5563" text-anchor="middle">except in a support session</text>
+  <text x="805" y="360" font-size="14" fill="#4b5563" text-anchor="middle">or with password-free</text>
+  <text x="805" y="378" font-size="14" fill="#4b5563" text-anchor="middle">programming turned on</text>
+
+  <rect x="698" y="424" width="214" height="90" rx="6" fill="#ffffff" stroke="#4a7d5c"/>
+  <text x="805" y="450" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Network settings</text>
+  <text x="805" y="472" font-size="14" fill="#4b5563" text-anchor="middle">The system's own password</text>
+  <text x="805" y="490" font-size="14" fill="#4b5563" text-anchor="middle">in every remote session</text>
+</svg>
