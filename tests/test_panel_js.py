@@ -309,7 +309,7 @@ SCENARIOS = [
     "reconnect_a_moved_address_loads_the_page_again",
     "panel_code_another_loads_the_page_again",
     "access_requests_ask_the_server_not_a_cache",
-    "access_a_4013_or_4014_close_says_why_and_offers_try_again",
+    "access_a_refusing_close_says_why_and_offers_try_again",
     "access_a_check_in_with_no_usable_answer_is_null",
     "access_after_a_refusal_it_keeps_asking_at_its_own_pace",
     "access_a_refusals_try_again_goes_with_its_screen",

@@ -20,6 +20,13 @@ The reason recorded on the socket is the most specific one (``admit`` says
 why), so a later switch to approved-only closes exactly the sockets that were
 in because the mode was open.
 
+**A page at another address** (``request_origin.made_by_another_page``) is
+asked first. A browser carries the console's loopback address, an approved
+panel's cookie and the open mode for every page it runs, so a page that is not
+this system's own gets in only with a credential it presented itself, on an
+instance that has one, or through a cloud tunnel; anything else is closed with
+4015 (``another_page_refused``).
+
 Otherwise the connection is refused: the socket is accepted and then closed
 with 4010, and the page shows the waiting screen. The check-in route
 (``GET /api/panel/access``) is what a panel page calls first; it answers with
@@ -86,6 +93,7 @@ from openavc.utils.request_origin import (
     client_used_https,
     is_local_console_request,
     is_tunneled_request,
+    made_by_another_page,
     peer_address,
 )
 
@@ -116,11 +124,26 @@ class Admission:
     """How a panel connection got in, or that it did not."""
 
     admitted: bool
-    kind: str = ""  # open | credential | console | tunnel | device
+    # Admitted: open | credential | console | tunnel | device.
+    # Refused: "" (not approved) | another_page.
+    kind: str = ""
     device_id: str | None = None
 
 
 REFUSED = Admission(False)
+ANOTHER_PAGE = Admission(False, "another_page")
+
+
+def another_page_refused(conn: HTTPConnection, *, authenticated: bool) -> bool:
+    """Whether ``conn`` is a page at another address with nothing of its own
+    to show: not a cloud tunnel, and not a credential it presented on an
+    instance that has one (an open instance signs in every connection, so
+    there ``authenticated`` is what the browser carries too). Asked of every
+    panel connection by ``admit``, and of a Programmer socket by the socket
+    endpoint."""
+    if not made_by_another_page(conn) or is_tunneled_request(conn):
+        return False
+    return not (authenticated and is_claimed())
 
 
 def cookie_name(instance_id: str) -> str:
@@ -199,6 +222,8 @@ def admit(conn: HTTPConnection, *, authenticated: bool, engine: Any = None) -> A
     two doors read a credential differently and this module does not repeat
     either.
     """
+    if another_page_refused(conn, authenticated=authenticated):
+        return ANOTHER_PAGE
     early = _admitted_without_a_record(conn, authenticated)
     if early is not None:
         return early

@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from openavc.core.panel_devices import CLOSE_CODE_NOT_APPROVED
+from openavc.core.panel_devices import CLOSE_CODE_ANOTHER_PAGE, CLOSE_CODE_NOT_APPROVED
 from tests.panel_access_helpers import (
     PASSWORD,
     TUNNEL_HEADERS,
@@ -192,3 +192,98 @@ def test_a_programmer_socket_is_not_a_panel(claimed_engine, access_mode):
         with lan_client().websocket_connect("/ws?client=programmer"):
             pass
     assert exc.value.code == 4001
+
+
+# --- A page at another address -----------------------------------------------
+#
+# A browser opens a socket for every page it runs, and says which page in the
+# handshake's Origin. A page that is not this system's own gets in only with a
+# credential it presented itself, or through the cloud tunnel (the cloud
+# decided who may open the session), never on what the browser carries for it:
+# this computer's own screen, an approved panel's cookie, or the open mode.
+
+OWN_PAGE = {"origin": "http://testserver"}
+ANOTHER_SITE = {"origin": "http://example.com"}
+SANDBOXED_FRAME = {"origin": "null"}
+
+
+def _refused_as_another_page(sock) -> None:
+    with pytest.raises(WebSocketDisconnect) as exc:
+        sock.receive_json()
+    assert exc.value.code == CLOSE_CODE_ANOTHER_PAGE
+
+
+@pytest.mark.parametrize("page", [ANOTHER_SITE, SANDBOXED_FRAME])
+def test_another_page_on_this_computer_is_not_its_screen(claimed_engine, access_mode, page):
+    access_mode("approved")
+    with loopback_client().websocket_connect("/ws?client=panel", headers=page) as sock:
+        _refused_as_another_page(sock)
+
+
+def test_this_system_s_own_page_on_this_computer_is(claimed_engine, access_mode):
+    access_mode("approved")
+    with loopback_client().websocket_connect("/ws?client=panel", headers=OWN_PAGE) as sock:
+        _handshake(sock)
+        assert _alive(sock)
+
+
+def test_another_page_does_not_get_in_on_an_approved_cookie(claimed_engine, access_mode):
+    """A page on another port of the same computer is the same site to the
+    browser, so its socket carries the approved panel's cookie."""
+    access_mode("approved")
+    client = lan_client()
+    value = approve_a_device(client, claimed_engine)
+    headers = {**cookie_header(claimed_engine, value), "origin": "http://testserver:3000"}
+    with lan_client().websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _refused_as_another_page(sock)
+    headers = {**cookie_header(claimed_engine, value), **OWN_PAGE}
+    with lan_client().websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _handshake(sock)
+
+
+def test_another_page_does_not_get_in_on_the_open_mode(claimed_engine, access_mode):
+    access_mode("open")
+    with lan_client().websocket_connect("/ws?client=panel", headers=ANOTHER_SITE) as sock:
+        _refused_as_another_page(sock)
+    with lan_client().websocket_connect("/ws?client=panel", headers=OWN_PAGE) as sock:
+        _handshake(sock)
+
+
+def test_another_page_with_its_own_credential_gets_in(claimed_engine, access_mode):
+    access_mode("approved")
+    with lan_client().websocket_connect(
+        "/ws?client=panel", headers={**_basic_header(), **ANOTHER_SITE},
+    ) as sock:
+        _handshake(sock)
+        assert _alive(sock)
+
+
+def test_the_cloud_tunnel_carries_the_session_s_origin_and_gets_in(claimed_engine, access_mode):
+    access_mode("approved")
+    headers = {**TUNNEL_HEADERS, "origin": "https://t-1234.remote.example"}
+    with loopback_client().websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _handshake(sock)
+        assert _alive(sock)
+
+
+def test_a_proxy_s_forwarded_host_is_this_system_s_address(claimed_engine, access_mode, monkeypatch):
+    access_mode("open")
+    monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", True)
+    headers = {"origin": "https://av.example.edu", "x-forwarded-host": "av.example.edu"}
+    with lan_client().websocket_connect("/ws?client=panel", headers=headers) as sock:
+        _handshake(sock)
+
+
+def test_an_open_instance_s_programmer_is_not_another_page_s(claimed_engine, monkeypatch):
+    """With no credential set and anonymous access allowed, every socket is
+    signed in. A page at another address still is not."""
+    import openavc.api.auth as auth_mod
+
+    monkeypatch.setattr(auth_mod, "_get_password", lambda: "")
+    monkeypatch.setattr(auth_mod, "anonymous_access_allowed", lambda: True)
+    with lan_client().websocket_connect("/ws?client=programmer", headers=ANOTHER_SITE) as sock:
+        _refused_as_another_page(sock)
+    with lan_client().websocket_connect("/ws?client=panel", headers=ANOTHER_SITE) as sock:
+        _refused_as_another_page(sock)
+    with lan_client().websocket_connect("/ws?client=programmer", headers=OWN_PAGE) as sock:
+        _handshake(sock)

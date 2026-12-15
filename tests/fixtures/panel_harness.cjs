@@ -5827,17 +5827,19 @@ const tests = {
         }
     },
 
-    // A socket the server closes with 4013 (this interface is turned off) or
-    // 4014 (Preview without a Programmer session) puts the reason in place of
-    // the panel with a way to try again, and does not reconnect or ask
+    // A socket the server closes with 4013 (this interface is turned off),
+    // 4014 (Preview without a Programmer session) or 4015 (a page at an
+    // address the server does not take for its own) puts the reason in place
+    // of the panel with a way to try again, and does not reconnect or ask
     // anything, even under Remote Access. The panel goes offline first, so
     // the screen is what shows, not the offline overlay.
-    async access_a_4013_or_4014_close_says_why_and_offers_try_again() {
+    async access_a_refusing_close_says_why_and_offers_try_again() {
         const sentences = {
             4013: ['OpenAVC interface disabled', 'This interface is disabled in product management.'],
             4014: ['Preview sign-in required', 'Sign in to the Programmer to use Preview.'],
+            4015: ['Address not accepted', 'This system did not accept a panel opened at this address. If a proxy is in front of it, the proxy has to pass on the address the panel was opened at.'],
         };
-        for (const code of [4013, 4014]) {
+        for (const code of [4013, 4014, 4015]) {
             clearAccessOverlay();
             const rig = remoteRig(reply(404, REMOTE_ACCESS_ENDED));
             const app = mkApp();

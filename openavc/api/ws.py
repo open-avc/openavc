@@ -27,7 +27,7 @@ from openavc.api.error_messages import (
     describe_change_failure, describe_command_failure, describe_press_failure,
     friendly_error,
 )
-from openavc.api.panel_access import Admission, admit as admit_panel
+from openavc.api.panel_access import Admission, admit as admit_panel, another_page_refused
 from openavc.api.ws_macros import cancel_macro, execute_macro
 from openavc.cloud.protocol import PERSON_HERE
 from openavc.api.ws_send import (
@@ -40,7 +40,9 @@ from openavc.api.ws_send import (
 from openavc.core.event_bus import check_event_emit, emit_page_move, event_visible
 from openavc.core.panel_reach import Interaction
 from openavc.core.panel_devices import (
+    CLOSE_CODE_ANOTHER_PAGE,
     CLOSE_CODE_NOT_APPROVED,
+    CLOSE_REASON_ANOTHER_PAGE,
     CLOSE_REASON_NOT_APPROVED,
 )
 from openavc.core.state_store import check_state_write, is_flat_primitive
@@ -186,22 +188,34 @@ async def _let_in(
     start, stopping) the client is told the phase and tries again
     (middleware/startup_splash.py). Then the panel gate
     (openavc/api/panel_access.py): a credential, the box's own screen, a cloud
-    tunnel, an approved panel cookie, or the open mode. Each refusal is
-    accepted THEN closed (4503, 4010): a close before accept reaches a browser
-    as 1006, which the page cannot tell from a dropped network. The client's
-    subprotocol is echoed on that accept for the same reason the admitted path
-    echoes it: a browser that offered one and got none back fails the
-    handshake before any close code arrives."""
+    tunnel, an approved panel cookie, or the open mode, none of them for a page
+    at another address with no credential of its own, which a Programmer
+    socket is held to as well (4015). Each refusal is accepted THEN closed
+    (4503, 4010, 4015): a close before accept reaches a browser as 1006, which
+    the page cannot tell from a dropped network. The client's subprotocol is
+    echoed on that accept for the same reason the admitted path echoes it: a
+    browser that offered one and got none back fails the handshake before any
+    close code arrives."""
     if await turn_away_until_ready(ws, subprotocol):
         return None
     if client_type != "panel":
+        if another_page_refused(ws, authenticated=is_authenticated):
+            await _refuse(ws, subprotocol, CLOSE_CODE_ANOTHER_PAGE, CLOSE_REASON_ANOTHER_PAGE)
+            return None
         return Admission(True, "programmer")
     admission = admit_panel(ws, authenticated=is_authenticated)
+    if admission.kind == "another_page":
+        await _refuse(ws, subprotocol, CLOSE_CODE_ANOTHER_PAGE, CLOSE_REASON_ANOTHER_PAGE)
+        return None
     if not admission.admitted:
-        await ws.accept(subprotocol=subprotocol)
-        await ws.close(code=CLOSE_CODE_NOT_APPROVED, reason=CLOSE_REASON_NOT_APPROVED)
+        await _refuse(ws, subprotocol, CLOSE_CODE_NOT_APPROVED, CLOSE_REASON_NOT_APPROVED)
         return None
     return admission
+
+
+async def _refuse(ws: WebSocket, subprotocol: str | None, code: int, reason: str) -> None:
+    await ws.accept(subprotocol=subprotocol)
+    await ws.close(code=code, reason=reason)
 
 
 async def _run_ws_connection(

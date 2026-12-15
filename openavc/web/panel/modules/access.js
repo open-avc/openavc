@@ -46,6 +46,10 @@ const RETRY_MS = 60000;
 const REFUSALS = new Map([
     [4013, ['OpenAVC interface disabled', 'This interface is disabled in product management.']],
     [4014, ['Preview sign-in required', 'Sign in to the Programmer to use Preview.']],
+    // A page at an address the server does not take for its own; the panel
+    // sees it only behind a proxy that rewrites the address it was opened at.
+    [4015, ['Address not accepted',
+        'This system did not accept a panel opened at this address. If a proxy is in front of it, the proxy has to pass on the address the panel was opened at.']],
 ]);
 
 // The check-in's answers that need no more than a title and a sentence. Any

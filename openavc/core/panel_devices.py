@@ -84,6 +84,11 @@ STATUS_DENIED = "denied"
 # which a page cannot tell from a dropped network).
 CLOSE_CODE_NOT_APPROVED = 4010
 CLOSE_REASON_NOT_APPROVED = "Panel not approved"
+# The close code for a socket a page at another address opened with nothing
+# of its own to show (api/panel_access.another_page_refused). Accepted first
+# for the same reason.
+CLOSE_CODE_ANOTHER_PAGE = 4015
+CLOSE_REASON_ANOTHER_PAGE = "Opened from a page at another address"
 
 PENDING_TTL_SECONDS = 15 * 60
 DENIED_TTL_SECONDS = 24 * 60 * 60

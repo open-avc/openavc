@@ -1,0 +1,86 @@
+"""A page at another address is not this system's own screen.
+
+The console rule (``is_local_console_request``) hands a request from this
+computer the panel without approval, the host's network settings without a
+password, and the server's clock. A browser on this computer also runs every
+other page it opens, and its requests arrive from loopback too. The browser
+says which page made a request in two headers no page can change, ``Origin``
+and ``Sec-Fetch-Site``, and ``made_by_another_page`` reads them.
+"""
+
+from __future__ import annotations
+
+import pytest
+from starlette.requests import Request
+
+from openavc.utils.request_origin import is_local_console_request, made_by_another_page
+
+
+def _conn(headers: dict[str, str], peer: str = "127.0.0.1") -> Request:
+    raw = [(k.lower().encode(), v.encode()) for k, v in headers.items()]
+    return Request({
+        "type": "http", "method": "GET", "path": "/api/panel/access", "headers": raw,
+        "client": (peer, 50000), "query_string": b"",
+    })
+
+
+class TestMadeByAnotherPage:
+    @pytest.mark.parametrize("headers", [
+        {"host": "localhost:8080"},
+        {"host": "localhost:8080", "origin": "http://localhost:8080"},
+        {"host": "localhost:8080", "origin": "HTTP://LOCALHOST:8080"},
+        {"host": "192.168.1.50:8080", "origin": "http://192.168.1.50:8080"},
+        {"host": "box.local:8443", "origin": "https://box.local:8443"},
+        {"host": "av.example.edu", "origin": "https://av.example.edu"},
+        {"host": "localhost:8080", "sec-fetch-site": "same-origin"},
+        {"host": "localhost:8080", "sec-fetch-site": "none"},
+    ])
+    def test_this_system_s_own_page_or_no_page(self, headers):
+        assert not made_by_another_page(_conn(headers))
+
+    @pytest.mark.parametrize("headers", [
+        {"host": "localhost:8080", "origin": "http://example.com"},
+        {"host": "localhost:8080", "origin": "https://example.com"},
+        {"host": "localhost:8080", "origin": "http://localhost:3000"},
+        {"host": "localhost:8080", "origin": "http://127.0.0.1:8080"},
+        {"host": "localhost:8080", "origin": "null"},
+        {"host": "localhost:8080", "sec-fetch-site": "cross-site"},
+        {"host": "localhost:8080", "sec-fetch-site": "same-site"},
+        {"host": "localhost:8080", "origin": "http://localhost:8080", "sec-fetch-site": "cross-site"},
+    ])
+    def test_another_address_a_sandboxed_frame_or_the_browser_saying_so(self, headers):
+        assert made_by_another_page(_conn(headers))
+
+    def test_a_proxy_s_forwarded_host_counts_once_a_proxy_is_trusted(self, monkeypatch):
+        headers = {
+            "host": "127.0.0.1:8080",
+            "origin": "https://av.example.edu",
+            "x-forwarded-host": "av.example.edu",
+        }
+        monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", False)
+        assert made_by_another_page(_conn(headers))
+        monkeypatch.setattr("openavc.config.TRUST_FORWARDED_FOR", True)
+        assert not made_by_another_page(_conn(headers))
+
+
+class TestTheConsoleIsThisSystemsOwnPage:
+    def test_this_system_s_own_page_on_this_computer_is_the_console(self):
+        assert is_local_console_request(
+            _conn({"host": "localhost:8080", "origin": "http://localhost:8080"})
+        )
+
+    def test_another_page_on_this_computer_is_not(self):
+        assert not is_local_console_request(
+            _conn({"host": "localhost:8080", "origin": "http://example.com"})
+        )
+
+    def test_a_plain_get_another_page_made_is_not(self):
+        """A GET from another page carries no Origin, and the browser says
+        where it came from in Sec-Fetch-Site: the check-in's time zone is
+        one such request."""
+        assert not is_local_console_request(
+            _conn({"host": "localhost:8080", "sec-fetch-site": "cross-site"})
+        )
+
+    def test_a_program_on_this_computer_still_is(self):
+        assert is_local_console_request(_conn({"host": "localhost:8080"}))

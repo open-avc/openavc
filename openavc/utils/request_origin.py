@@ -75,6 +75,14 @@ A forwarded answer is a label and a rate-limit key, never a grant. A request a
 proxy delivered is not the console (``is_local_console_request``), and it does
 not get loopback's rate-limit exemption even when the proxy says its client was
 ``127.0.0.1``: that is the proxy's own machine, which need not be this one.
+
+The loopback peer says which computer a request came from, not which page. A
+browser on this computer runs every page it opens, and each one's requests and
+sockets arrive from loopback. ``made_by_another_page`` reads the two headers
+the browser sets itself and no page can change, ``Origin`` and
+``Sec-Fetch-Site``: a page at another address, a sandboxed frame, or a site on
+the internet is not this computer's own screen. A request with neither header
+is not a page (a program, a script, a device) and is judged by its peer alone.
 """
 
 from __future__ import annotations
@@ -82,6 +90,7 @@ from __future__ import annotations
 import ipaddress
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 
@@ -357,6 +366,9 @@ def is_local_console_request(request: HTTPConnection) -> bool:
     isn't console access. The cost is that a console user behind their own
     proxy signs in like anyone else; the alternative is a password-free route
     to the host's network settings gated on a spoofable string.
+
+    Nor can a page at another address that this computer's browser is showing
+    (``made_by_another_page``): the screen is this system's own page on it.
     """
     if not socket_peer_is_loopback(request):
         return False
@@ -364,4 +376,47 @@ def is_local_console_request(request: HTTPConnection) -> bool:
         return False
     if config.TRUST_FORWARDED_FOR and request.headers.get("x-forwarded-for"):
         return False
-    return True
+    return not made_by_another_page(request)
+
+
+# What Sec-Fetch-Site says of a request this system's own page made, or of an
+# address a person typed or opened from a bookmark.
+_OWN_FETCH_SITES = frozenset({"same-origin", "none"})
+
+
+def made_by_another_page(conn: HTTPConnection) -> bool:
+    """Whether a browser page at another address than this system's made this
+    request or opened this socket.
+
+    ``Sec-Fetch-Site`` other than ``same-origin`` or ``none`` says so (the
+    browser sends it to HTTPS addresses and to localhost; Chrome leaves it off
+    a socket's handshake). So does an ``Origin`` that is not the address the
+    browser connected to, compared as host and port: the ``Host`` header, or,
+    with ``network.trust_forwarded_for`` on, an ``X-Forwarded-Host`` a proxy
+    in front added (a page cannot set it on a socket, and setting it on a
+    request from another site needs a CORS answer this server never gives).
+    ``Origin: null`` (a sandboxed frame, a file) is another page. A request
+    carrying neither header is not a page and is not judged here.
+
+    The scheme is not compared: a page on this system's HTTP port and its
+    HTTPS port is the same system's. A cloud tunnel carries the cloud
+    session's own ``Origin`` and is another page by this rule; each caller
+    lets the tunnel through itself.
+    """
+    site = conn.headers.get("sec-fetch-site")
+    if site is not None and site.strip().lower() not in _OWN_FETCH_SITES:
+        return True
+    origin = conn.headers.get("origin")
+    if origin is None:
+        return False
+    return urlsplit(origin.strip()).netloc.lower() not in _addressed(conn)
+
+
+def _addressed(conn: HTTPConnection) -> set[str]:
+    """The host and port the browser connected to (``box:8080``), lower-cased:
+    the ``Host`` header, and each ``X-Forwarded-Host`` entry while a proxy is
+    trusted."""
+    hosts = [conn.headers.get("host", "")]
+    if config.TRUST_FORWARDED_FOR:
+        hosts += ",".join(conn.headers.getlist("x-forwarded-host")).split(",")
+    return {host.strip().lower() for host in hosts if host.strip()}
