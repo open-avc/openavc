@@ -58,6 +58,11 @@ from openavc.main import app
 # device it is typed on. What either hands out is decided by
 # openavc/api/panel_access.py; the claim sits on the strict rate tier.
 #
+# The transfer is open for the same reason: a tablet arriving at the cloud
+# certificate's name holds no cookie there yet. It sets one only for a
+# one-time code minted from a cookie that was already approved, at that name,
+# over HTTPS; anything else is a redirect to the panel.
+#
 # The simulator SHELL is open for the same reason `/programmer` is: it is
 # static markup, and requiring a credential for the document itself means the
 # browser meets a 401 on a top-level navigation and answers with its own
@@ -79,6 +84,7 @@ EXPECTED_OPEN = {
     ("GET", "/api/cloud/status"),
     ("GET", "/api/health"),
     ("GET", "/api/panel/access"),
+    ("GET", "/api/panel/access/transfer"),
     ("GET", "/api/plugins/extensions"),
     ("GET", "/api/plugins/{plugin_id}/ext-token"),
     ("GET", "/api/plugins/{plugin_id}/files/{file_path:path}"),

@@ -7,7 +7,9 @@ one), except device push, which it serves (``http_listener.push_routes``).
 When a cloud-issued trusted certificate covers the address the client used,
 the target is that certified name instead (``certified_host_for``), and a
 browser navigation gets a probe page that tries the name before falling back
-to the bare address. ``build_http_listener_app`` puts the real app in front of
+to the bare address; a panel approved on the bare address goes to the name
+through a one-time transfer that carries its approval there
+(``api/panel_access.py``). ``build_http_listener_app`` puts the real app in front of
 the redirect for a client on this machine. The uvicorn listeners that serve
 these apps are started in ``openavc.main``.
 """
@@ -18,6 +20,10 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
+
+from openavc.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 # A Host header holding one of these is not a host, and is never put in a URL.
 _BAD_HOST_CHARS = (" ", "/", "\\", "@", "<", ">", "\"", "'")
@@ -66,7 +72,10 @@ _PROBE_TIMEOUT_MS = 2500
 # rate limiter's open tier. mode "no-cors" makes any completed response —
 # opaque, any status — count as reachable; only network-level failure
 # (resolution, TCP, TLS) or the timeout rejects. location.replace() keeps
-# this page out of browser history so Back never lands on it.
+# this page out of browser history so Back never lands on it. certTarget is
+# null, or the transfer address that carries a panel's approval to the
+# certified name: only that target gets it, since the bare-address fallback
+# is the same host, where the cookie already goes.
 _PROBE_PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -98,17 +107,19 @@ about the certificate)</p>
   "use strict";
   var certOrigin = __CERT_ORIGIN_JS__;
   var bareOrigin = __BARE_ORIGIN_JS__;
+  var certTarget = __CERT_TARGET_JS__;
   var suffix = location.pathname + location.search;
+  var certUrl = certTarget || certOrigin + suffix;
   function go(url) { location.replace(url); }
   if (!window.fetch || !window.AbortController) {
-    go(certOrigin + suffix);
+    go(certUrl);
     return;
   }
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, __TIMEOUT_MS__);
   fetch(certOrigin + "/api/health",
         { mode: "no-cors", cache: "no-store", signal: ctrl.signal })
-    .then(function () { clearTimeout(timer); go(certOrigin + suffix); })
+    .then(function () { clearTimeout(timer); go(certUrl); })
     .catch(function () { clearTimeout(timer); go(bareOrigin + suffix); });
 })();
 </script>
@@ -148,15 +159,32 @@ def _probe_page_response(
     suffix = _path_and_query(request)
     cert_origin = f"https://{certified_host}:{target_port}"
     bare_origin = f"https://{bare_host}:{target_port}"
+    transfer = _approval_transfer(request, certified_host, cert_origin, cert_origin + suffix)
     page = (
         _PROBE_PAGE
-        .replace("__CERT_URL__", _html.escape(cert_origin + suffix, quote=True))
+        .replace("__CERT_URL__", _html.escape(transfer or cert_origin + suffix, quote=True))
         .replace("__BARE_URL__", _html.escape(bare_origin + suffix, quote=True))
         .replace("__CERT_ORIGIN_JS__", _json.dumps(cert_origin))
         .replace("__BARE_ORIGIN_JS__", _json.dumps(bare_origin))
+        .replace("__CERT_TARGET_JS__", _json.dumps(transfer))
         .replace("__TIMEOUT_MS__", str(_PROBE_TIMEOUT_MS))
     )
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+def _approval_transfer(
+    request: Request, certified_host: str, cert_origin: str, target: str
+) -> str | None:
+    """The transfer address that carries this request's panel approval to the
+    certified name, or None. Never in the way of the redirect: with no engine,
+    no approved cookie, or any failure to mint, the page is what it was."""
+    try:
+        from openavc.api.panel_access import transfer_url
+
+        return transfer_url(request, certified_host, cert_origin, target)
+    except Exception:  # Catch-all: a redirect that failed here would lock the panel out
+        log.exception("Could not carry a panel's approval to %s", certified_host)
+        return None
 
 
 def _host_from_header(request: Request) -> str:

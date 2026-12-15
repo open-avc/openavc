@@ -298,6 +298,12 @@ def openavc_server(tmp_path: Path, _install_test_driver):
     yield from _start_server(tmp_path, initial_children=0)
 
 
+def _system_json_file(system_json: dict[str, Any] | None) -> dict[str, bytes]:
+    if system_json is None:
+        return {}
+    return {"system.json": json.dumps(system_json).encode("utf-8")}
+
+
 @pytest.fixture
 def server_factory(tmp_path: Path, _install_test_driver):
     """Factory variant — call ``server_factory(initial_children=N)`` to spawn
@@ -319,7 +325,10 @@ def server_factory(tmp_path: Path, _install_test_driver):
         hold_bind: bool = True,
         system_json: dict[str, Any] | None = None,
         plugins: dict[str, dict[str, str]] | None = None,
+        data_files: dict[str, bytes] | None = None,
     ) -> _ServerHandle:
+        files = dict(data_files or {})
+        files.update(_system_json_file(system_json))
         gen = _start_server(
             tmp_path / f"srv-{uuid.uuid4().hex[:8]}",
             initial_children=initial_children,
@@ -329,8 +338,8 @@ def server_factory(tmp_path: Path, _install_test_driver):
             existing_system=existing_system,
             drivers=drivers,
             hold_bind=hold_bind,
-            system_json=system_json,
             plugins=plugins,
+            data_files=files,
         )
         handle = next(gen)
         handles.append(handle)
@@ -358,8 +367,8 @@ def _start_server(
     existing_system: bool = False,
     drivers: dict[str, str] | None = None,
     hold_bind: bool = True,
-    system_json: dict[str, Any] | None = None,
     plugins: dict[str, dict[str, str]] | None = None,
+    data_files: dict[str, bytes] | None = None,
 ):
     """Boot one server. ``bind`` is loopback unless a test needs the instance
     to see the browser as a device on the network (a loopback peer is the
@@ -373,10 +382,13 @@ def _start_server(
     device can use one from the start. ``bind`` is also held through
     ``OPENAVC_BIND``, which locks Settings > Network > Accept connections
     from; ``hold_bind=False`` leaves the variable out so the choice comes from
-    ``system.json``, which ``system_json`` writes before the server boots.
-    ``bind`` is then only where the harness reaches the server. ``plugins``
-    maps a plugin folder name to its files (name, or path inside the folder,
-    to source), written into the server's ``plugin_repo/`` before it boots."""
+    ``system.json``, which the factory's ``system_json`` writes before the
+    server boots. ``bind`` is then only where the harness reaches the server.
+    ``plugins`` maps a plugin folder name to its files (name, or path inside
+    the folder, to source), written into the server's ``plugin_repo/`` before
+    it boots; ``data_files`` maps a path inside the server's data folder to
+    the bytes written there before it boots (``system.json``, a
+    certificate)."""
     lost = ""
     for attempt in range(_PORT_ATTEMPTS):
         # A start that lost its port may have run its engine first, and the
@@ -394,8 +406,8 @@ def _start_server(
                 existing_system=existing_system,
                 drivers=drivers,
                 hold_bind=hold_bind,
-                system_json=system_json,
                 plugins=plugins,
+                data_files=data_files,
             )
             break
         except _PortLost as exc:
@@ -419,6 +431,12 @@ def _start_server(
         log.close()
 
 
+def _write_data_files(data_dir: Path, files: dict[str, bytes]) -> None:
+    for name, data in files.items():
+        (data_dir / name).parent.mkdir(parents=True, exist_ok=True)
+        (data_dir / name).write_bytes(data)
+
+
 def _launch(
     root: Path,
     *,
@@ -429,8 +447,8 @@ def _launch(
     existing_system: bool,
     drivers: dict[str, str] | None,
     hold_bind: bool = True,
-    system_json: dict[str, Any] | None = None,
     plugins: dict[str, dict[str, str]] | None = None,
+    data_files: dict[str, bytes] | None = None,
 ):
     """One start of one server in ``root``. Returns its handle and open log;
     raises ``_PortLost`` or ``RuntimeError`` with the log tail, having stopped
@@ -465,8 +483,7 @@ def _launch(
         encoding="utf-8",
     )
 
-    if system_json is not None:
-        (data_dir / "system.json").write_text(json.dumps(system_json), encoding="utf-8")
+    _write_data_files(data_dir, data_files or {})
     for folder, files in (plugins or {}).items():
         plugin_dir = data_dir / "plugin_repo" / folder
         plugin_dir.mkdir(parents=True, exist_ok=True)

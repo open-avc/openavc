@@ -63,6 +63,7 @@ from openavc.api.host_policy import (
     reachable_routes,
 )
 from openavc.core.host_policy import HostCategory, HostPolicyDenied
+from openavc.core.panel_transfer import TRANSFER_QUERY
 from openavc.core.plugin_config import plugin_name
 from openavc.middleware import rate_limit as _rate_limit
 from openavc.utils.logger import get_logger
@@ -100,7 +101,9 @@ _basic = _auth._basic
 # persists to the service stdout log + journald — so the token would land on
 # disk verbatim. Redact its value in the access-log record while leaving the
 # query-param delivery path itself working.
-_REDACTED_QUERY_PARAMS = (PLUGIN_TOKEN_QUERY,)
+# A panel transfer code (core/panel_transfer.py) is one-time and short-lived,
+# and stays out of the log all the same.
+_REDACTED_QUERY_PARAMS = (PLUGIN_TOKEN_QUERY, TRANSFER_QUERY)
 _REDACT_RE = re.compile(
     r"([?&](?:" + "|".join(re.escape(p) for p in _REDACTED_QUERY_PARAMS) + r")=)[^&\s]*"
 )

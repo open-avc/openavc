@@ -26,8 +26,18 @@ with 4010, and the page shows the waiting screen. The check-in route
 the mode, the device's status and, for a new device, the code the Programmer
 will show. It is a GET because a panel-scoped cloud tunnel refuses every other
 method, and through a tunnel the answer is always approved and nothing is
-created. Cookies are set only here and on the claim route, and never for a
-tunnelled request, so nothing is ever set on the cloud's origin.
+created. Cookies are set only here, on the claim route and on the transfer
+route, and never for a tunnelled request, so nothing is ever set on the
+cloud's origin.
+
+**Transfer.** With HTTPS on and a cloud certificate active, the plain HTTP
+port sends a browser to the certificate's name (``openavc/redirects.py``),
+another site to the browser, so a tablet approved on the plain address would
+arrive there without its cookie and wait to be approved again. The redirect
+page asks ``transfer_url`` for a one-time code minted from the approved cookie
+its request carried (``core/panel_transfer.py``) and sends the tablet to
+``GET /api/panel/access/transfer`` at the certified name, which sets the same
+cookie there and moves on to the page the tablet asked for.
 
 The Programmer's side is the protected ``/api/panel/devices`` family (list,
 approve, deny, revoke, rename) and one push, ``panel.devices.changed``, which
@@ -42,6 +52,7 @@ from typing import Any
 
 from openavc.api.host_policy import PanelRoute, ProgrammerRoute, require_current_request
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
@@ -60,6 +71,7 @@ from openavc.api.models import (
 )
 from openavc.core.panel_devices import (
     ACCESS_OPEN,
+    COOKIE_MAX_AGE_SECONDS,
     STATUS_APPROVED,
     STATUS_PENDING,
     CheckIn,
@@ -68,6 +80,7 @@ from openavc.core.panel_devices import (
     access_mode,
     cookie_value,
 )
+from openavc.core.panel_transfer import TRANSFER_QUERY, Transfer
 from openavc.utils.logger import get_logger
 from openavc.utils.request_origin import (
     client_used_https,
@@ -91,6 +104,11 @@ CLAIM_UNCLAIMED = (
 )
 CLAIM_WRONG_PASSWORD = "That password is not correct."
 NO_SUCH_PANEL = "No panel with that id."
+
+TRANSFER_PATH = "/api/panel/access/transfer"
+# Where a transfer that carries nothing sends the tablet: the panel, which
+# checks in the usual way.
+PANEL_PAGE = "/panel/"
 
 
 @dataclass(frozen=True)
@@ -362,13 +380,82 @@ async def panel_access_claim(
     else:
         value = presented or ""
     if value:
-        from openavc.core.panel_devices import COOKIE_MAX_AGE_SECONDS
-
         _set_cookie(
             response, engine, value, COOKIE_MAX_AGE_SECONDS,
             secure=client_used_https(request),
         )
     return {"access": "approved", "status": STATUS_APPROVED, "name": device.name}
+
+
+def _engine_and_store() -> tuple[Any, PanelDeviceStore | None]:
+    engine = get_engine_optional()
+    return engine, (_store(engine) if engine is not None else None)
+
+
+def transfer_url(
+    request: Request, certified_host: str, certified_origin: str, target: str
+) -> str | None:
+    """The address at the certified name that carries this request's panel
+    approval there, or None when the request carries no approved cookie.
+
+    Asked by the plain HTTP port's redirect page (``openavc/redirects.py``),
+    which sends the tablet to ``target`` at ``certified_origin`` either way.
+    """
+    engine, store = _engine_and_store()
+    if store is None:
+        return None
+    value = request.cookies.get(cookie_name(engine.instance_id))
+    device = store.verify(value)
+    if device is None or value is None:
+        return None
+    code = store.transfers.mint(value, device.id, certified_host, target)
+    return f"{certified_origin}{TRANSFER_PATH}?{TRANSFER_QUERY}={code}"
+
+
+def _may_set_a_cookie_here(request: Request) -> bool:
+    """A transfer sets its cookie over HTTPS only, and never through a
+    tunnel, so nothing is ever set on the cloud's origin."""
+    return client_used_https(request) and not is_tunneled_request(request)
+
+
+def _redeemed(request: Request, store: PanelDeviceStore) -> Transfer | None:
+    """The transfer this request's code carries, when the code is live, was
+    minted for the name the request came to, and its device is still the
+    approved device it was."""
+    transfer = store.transfers.redeem(
+        request.query_params.get(TRANSFER_QUERY, ""), request.url.hostname or ""
+    )
+    if transfer is None:
+        return None
+    device = store.verify(transfer.cookie)
+    if device is None:
+        return None
+    return transfer if device.id == transfer.device_id else None
+
+
+def _no_store_redirect(location: str) -> RedirectResponse:
+    return RedirectResponse(location, status_code=302, headers={"Cache-Control": "no-store"})
+
+
+@open_router.get("/panel/access/transfer")
+async def panel_access_transfer(request: Request) -> Response:
+    """Redeem a transfer code at the certified name (module docstring).
+
+    A live code minted for this name, over HTTPS and not through a tunnel,
+    for a device that is still approved, sets that device's approved cookie
+    here and sends the tablet on to the page it asked for. Anything else sets
+    nothing and sends it to the panel, which checks in the usual way: a
+    reload of a spent code lands there, already holding its cookie.
+    """
+    engine, store = _engine_and_store()
+    may = store is not None and _may_set_a_cookie_here(request)
+    transfer = _redeemed(request, store) if may else None
+    if transfer is None:
+        return _no_store_redirect(PANEL_PAGE)
+    response = _no_store_redirect(transfer.target)
+    _set_cookie(response, engine, transfer.cookie, COOKIE_MAX_AGE_SECONDS, secure=True)
+    log.info("Panel approval carried to %s: %s", transfer.host, transfer.device_id)
+    return response
 
 
 # --- The Programmer's doors (protected router) ---

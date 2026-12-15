@@ -62,6 +62,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from openavc.core.panel_transfer import PanelTransfers
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import hash_api_key, verify_api_key
 
@@ -414,6 +415,9 @@ class PanelDeviceStore:
         self._path = Path(path)
         self._devices: dict[str, PanelDevice] = {}
         self._unreadable = False
+        # The one-time codes that carry an approval to the certified name
+        # (core/panel_transfer.py), in memory only like the handoff.
+        self.transfers = PanelTransfers()
 
     @property
     def path(self) -> Path:
