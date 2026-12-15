@@ -288,6 +288,36 @@ class TestPassiveFingerprints:
         assert hit[0].status == MATCHED
         assert miss[0].status == NOT_MATCHED and miss[0].observed == ["Acme/Panel10"]
 
+    def test_ws_discovery_type(self):
+        from openavc.discovery.ws_discovery_scanner import ProbeMatch, WSDiscoveryResult
+
+        def answered(*types: str, hardware: str) -> list:
+            result = WSDiscoveryResult(ip="10.77.0.20")
+            result.add(ProbeMatch(
+                types=list(types), scopes=[f"onvif://www.onvif.org/hardware/{hardware}"],
+            ))
+            return result.to_evidence_records()
+
+        hint = _hint("acme_widget", ws_discovery=[{
+            "type": "AcmeTransmitter", "namespace": "http://example.com/acme",
+            "hardware": "W-100",
+        }])
+        hit = evaluate_driver_signals(
+            hint, DeviceObservations(evidence=answered("AcmeTransmitter", hardware="W-100")),
+        )
+        miss = evaluate_driver_signals(
+            hint, DeviceObservations(evidence=answered("AcmeTransmitter", "Device", hardware="W-200")),
+        )
+        silent = evaluate_driver_signals(hint, DeviceObservations(evidence=[]))
+        assert hit[0].status == MATCHED and hit[0].strong
+        assert hit[0].declared == "AcmeTransmitter with hardware=W-100"
+        assert miss[0].status == NOT_MATCHED
+        assert miss[0].observed == [
+            "AcmeTransmitter (hardware=W-200)", "Device (hardware=W-200)",
+        ]
+        assert silent[0].status == NOT_OBSERVED
+        assert silent[0].detail == "No WS-Discovery answer was heard from the device."
+
 
 class TestProbes:
     async def test_a_miss_says_what_was_sent_expected_and_replied(self):

@@ -141,8 +141,9 @@ class TestBackgroundTaskCleanup:
                 engine._scope = ScanScope(("10.77.0.0/24",))
                 await engine._scan_pipeline_inner()
 
-        mdns_t, ssdp_t, amx_t, snmp_t = captured["tasks"]
+        mdns_t, ssdp_t, amx_t, ws_discovery_t, snmp_t = captured["tasks"]
         assert snmp_t is None  # never launched
+        assert ws_discovery_t is None  # no driver names a type to ask for
         assert all(t is not None and t.done() for t in (mdns_t, ssdp_t, amx_t))
 
     async def test_cancel_background_tasks_is_noop_when_done(self):

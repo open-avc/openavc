@@ -28,6 +28,7 @@ DRIVER_NAMED = "by the driver when its probe matched"
 _SIGNAL_PREFIXES = {
     "mdns": "mDNS announcement on {}",
     "ssdp": "SSDP announcement for {}",
+    "ws_discovery": "WS-Discovery answer for {}",
     "oui": "MAC address prefix {} seen",
     "snmp_pen": "SNMP enterprise number {}",
     "hostname": "Hostname {} observed",
@@ -49,6 +50,7 @@ _KIND_WHERE = {
     "ssdp": "in the SSDP description",
     "mdns": "in an mDNS announcement",
     "amx_ddp": "in the AMX DDP beacon",
+    "ws_discovery": "in the WS-Discovery answer",
 }
 
 
@@ -92,6 +94,10 @@ def _mdns(data: dict[str, Any]) -> str:
 
 def _ssdp(data: dict[str, Any]) -> str:
     return f"SSDP announcement for {data.get('source_id') or 'an unknown device type'}"
+
+
+def _ws_discovery(data: dict[str, Any]) -> str:
+    return f"WS-Discovery answer for {data.get('source_id') or 'an unknown type'}"
 
 
 def _amx_ddp(data: dict[str, Any]) -> str:
@@ -156,6 +162,7 @@ _BY_KIND: dict[Any, Callable[[dict[str, Any]], str]] = {
     "mdns": _mdns,
     "ssdp": _ssdp,
     "amx_ddp": _amx_ddp,
+    "ws_discovery": _ws_discovery,
     "broadcast": _broadcast,
     "probe": _probe,
     "oui": _oui,

@@ -51,6 +51,20 @@
     },
     {
       "data": {
+        "kind": "ws_discovery",
+        "source_id": "AcmeTransmitter",
+        "model": "W-100"
+      },
+      "line": "WS-Discovery answer for AcmeTransmitter"
+    },
+    {
+      "data": {
+        "kind": "ws_discovery"
+      },
+      "line": "WS-Discovery answer for an unknown type"
+    },
+    {
+      "data": {
         "kind": "broadcast",
         "port": 9131,
         "matched_pattern": "ACME.*"
@@ -262,6 +276,14 @@
         "from_kind": "amx_ddp"
       },
       "line": "Manufacturer \"Acme\" named in the AMX DDP beacon"
+    },
+    {
+      "data": {
+        "kind": "vendor_string",
+        "value": "Acme",
+        "from_kind": "ws_discovery"
+      },
+      "line": "Manufacturer \"Acme\" named in the WS-Discovery answer"
     },
     {
       "data": {

@@ -145,9 +145,9 @@ class TestListeners:
         engine.discovery_hints = [
             SimpleNamespace(mdns=[SimpleNamespace(service="_acme._tcp.local."),
                                   SimpleNamespace(service="")],
-                            tcp_probe=None, port_open=[]),
+                            ws_discovery=[], tcp_probe=None, port_open=[]),
             SimpleNamespace(mdns=[SimpleNamespace(service="_widget._udp.local.")],
-                            tcp_probe=None, port_open=[]),
+                            ws_discovery=[], tcp_probe=None, port_open=[]),
         ]
         run = _Run(engine)
         with patch.object(engine, "_get_control_interface", return_value="10.77.0.9"), \

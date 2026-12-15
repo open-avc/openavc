@@ -90,7 +90,8 @@ function budgetLabel(seconds: number | undefined): string {
  * Whether a device's evidence_log carries any AV-specific signal. Used by the
  * "AV only" toggle to discriminate between unknown devices that look AV-like
  * (an open AV port, a curated OUI hit, an SNMP PEN match, an mDNS/SSDP
- * announcement, etc.) and unknown devices that are just LAN noise.
+ * announcement, an answer to a WS-Discovery question a driver asked, etc.)
+ * and unknown devices that are just LAN noise.
  *
  * The discovery engine only emits open-port evidence when the port matches
  * at least one driver's `open_ports:` hint, so any `open_port:*` record
@@ -109,6 +110,7 @@ function hasAvSignal(device: api.DiscoveredDevice): boolean {
       case "mdns":
       case "ssdp":
       case "amx_ddp":
+      case "ws_discovery":
       case "broadcast":
       case "probe":
         return true;

@@ -1,7 +1,8 @@
 """A device heard outside a scan's subnets is listed, and no phase contacts it.
 
 The mDNS, SSDP and AMX DDP listeners hear devices anywhere on the attached
-networks. A scan lists those from what they announced, but sends nothing to
+networks, and a device anywhere on them may answer the WS-Discovery question
+a scan asks of its own. A scan lists those from what they announced, but sends nothing to
 one outside the subnets it covers: no ping, no NetBIOS query, no port scan or
 banner read, no SNMP query, no UPnP description fetch, no driver probe, and
 no companion is told to connect to it. Without that, a scan aimed at one
@@ -32,6 +33,7 @@ from openavc.discovery.amx_ddp_scanner import AMXDDPScanner
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.mdns_scanner import MDNSResult, MDNSScanner
 from openavc.discovery.ssdp_scanner import SSDPScanner
+from openavc.discovery.ws_discovery_scanner import WSDiscoveryScanner
 
 TOO_LARGE = (
     "10.1.0.0/16 is larger than the limit (/20) and was not scanned. "
@@ -47,6 +49,10 @@ HEARD = (HEARD_INSIDE, ON_SKIPPED, ELSEWHERE)
 OUTSIDE = (ON_SKIPPED, ELSEWHERE)
 PROBE_PORT = 4321
 
+# This computer's own addresses: one on each subnet it is on.
+INTERFACES = ["10.1.0.9", "10.77.0.9"]
+ACME_NS = "http://example.com/acme/discovery"
+
 ACME_WIDGET = {
     "id": "acme_widget",
     "name": "Acme Widget",
@@ -56,6 +62,7 @@ ACME_WIDGET = {
     "discovery": {
         "tcp_probe": {"port": PROBE_PORT, "send_ascii": "id\r\n", "expect": "Acme"},
         "udp_probe": {"port": 6000, "send_ascii": "who?", "expect": "Acme"},
+        "ws_discovery": {"type": "AcmeTransmitter", "namespace": ACME_NS},
     },
 }
 
@@ -76,6 +83,18 @@ def _amx_beacon() -> bytes:
     return b"AMXB<-UUID=000001><-SDKClass=Widget><-Make=Acme><-Model=Widget 10>"
 
 
+def _probe_match(ip: str) -> bytes:
+    return (
+        '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" '
+        'xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" '
+        f'xmlns:acme="{ACME_NS}"><s:Body><d:ProbeMatches><d:ProbeMatch>'
+        "<d:Types>acme:AcmeTransmitter</d:Types>"
+        "<d:Scopes>onvif://www.onvif.org/hardware/Widget%2010</d:Scopes>"
+        f"<d:XAddrs>http://{ip}/acme/device_service</d:XAddrs>"
+        "</d:ProbeMatch></d:ProbeMatches></s:Body></s:Envelope>"
+    ).encode()
+
+
 class _Wire:
     """Every address a scan sent to, by what sent it."""
 
@@ -84,6 +103,9 @@ class _Wire:
         self.swept: list[list[str]] = []
         self.udp_targets: list[list[str]] = []
         self.udp_keeps: dict[str, bool] = {}
+        # Each WS-Discovery question: the interfaces it asked the group
+        # through and the addresses it asked directly.
+        self.ws_discovery: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
 
     def contacted(self) -> dict[str, set[str]]:
         return {what: ips for what, ips in self.sent.items() if ips}
@@ -142,6 +164,17 @@ class _Wire:
         for hosts in ctx.hosts_by_open_port.values():
             self.sent["companion"].update(hosts)
 
+    def ws_discovery_sends(self):
+        wire = self
+
+        async def send_probes(scanner: WSDiscoveryScanner) -> bool:
+            targets = scanner._targets
+            wire.ws_discovery.append((targets.multicast_via, targets.unicast))
+            wire.sent["ws_discovery"].update(targets.unicast)
+            return True
+
+        return send_probes
+
 
 def _hearing(listener: str):
     """The fake receive loop for each listener: the one named hears every
@@ -165,7 +198,12 @@ def _hearing(listener: str):
             for ip in HEARD:
                 scanner._handle_datagram(_amx_beacon(), ip)
 
-    return mdns, ssdp, amx
+    async def ws_discovery(scanner: WSDiscoveryScanner, timeout: float) -> None:
+        if listener == "ws_discovery":
+            for ip in HEARD:
+                scanner.process_reply(_probe_match(ip), ip)
+
+    return mdns, ssdp, amx, ws_discovery
 
 
 @pytest.fixture
@@ -186,7 +224,7 @@ def scan(monkeypatch):
             lambda interface_ip=None: list(detected),
         )
         _fake_the_wire(monkeypatch, wire)
-        _fake_the_listeners(monkeypatch, listener)
+        _fake_the_listeners(monkeypatch, listener, wire)
 
         await engine.start_scan()
         await engine._scan_task
@@ -214,10 +252,11 @@ def _fake_the_wire(monkeypatch, wire: _Wire) -> None:
         monkeypatch.setattr(target, fake)
 
 
-def _fake_the_listeners(monkeypatch, listener: str) -> None:
+def _fake_the_listeners(monkeypatch, listener: str, wire: _Wire) -> None:
     """Each listener runs as it does in a scan, its sockets faked, its
-    multicast queries unsent, and its receive loop given what it hears."""
-    mdns, ssdp, amx = _hearing(listener)
+    multicast queries unsent, and its receive loop given what it hears. The
+    WS-Discovery question is recorded where it would have gone."""
+    mdns, ssdp, amx, ws_discovery = _hearing(listener)
     monkeypatch.setattr(
         "openavc.discovery.mdns_scanner._create_mdns_socket",
         lambda control_ip="": (MagicMock(), []),
@@ -237,9 +276,15 @@ def _fake_the_listeners(monkeypatch, listener: str) -> None:
         "openavc.discovery.amx_ddp_scanner._create_ddp_socket", lambda control_ip="": MagicMock(),
     )
     monkeypatch.setattr(AMXDDPScanner, "_listen", amx)
+    monkeypatch.setattr(
+        "openavc.discovery.ws_discovery_scanner._create_probe_socket", lambda bind_ip: MagicMock(),
+    )
+    monkeypatch.setattr("openavc.discovery.passive_phase.get_interface_ips", lambda: INTERFACES)
+    monkeypatch.setattr(WSDiscoveryScanner, "_send_probes", wire.ws_discovery_sends())
+    monkeypatch.setattr(WSDiscoveryScanner, "_listen", ws_discovery)
 
 
-LISTENERS = ["mdns", "ssdp", "amx"]
+LISTENERS = ["mdns", "ssdp", "amx", "ws_discovery"]
 
 
 @pytest.mark.parametrize("listener", LISTENERS)
@@ -263,6 +308,9 @@ async def test_a_device_heard_outside_the_scan_is_listed_and_contacted_by_no_pha
     }
     assert wire.swept == [["10.77.0.0/24"]]
     assert wire.udp_targets == [["10.77.0.255"]]
+    # Asked through the interface on the scanned subnet only: the one on the
+    # subnet too large to scan is not asked through.
+    assert wire.ws_discovery == [(("10.77.0.9",), ())]
     assert wire.udp_keeps == {HEARD_INSIDE: True, ON_SKIPPED: False, ELSEWHERE: False}
 
     listed = {device.ip for device in engine.outcome().devices}
@@ -277,7 +325,22 @@ async def test_a_scan_whose_only_subnet_is_too_large_lists_what_it_hears_and_con
     engine, wire = await scan(listener, ["10.1.0.0/16"])
 
     assert wire.addresses() == set()
+    assert wire.ws_discovery == []
     assert wire.swept in ([], [[]])
-    assert {device.ip for device in engine.outcome().devices} == set(HEARD)
+    # A listener overhears what is announced anyway; a WS-Discovery answer
+    # comes only to a question, and none was asked.
+    heard = set() if listener == "ws_discovery" else set(HEARD)
+    assert {device.ip for device in engine.outcome().devices} == heard
     assert engine.outcome().status == "complete"
     assert engine.scan_status.warnings == [TOO_LARGE]
+
+
+async def test_a_camera_answering_the_question_is_identified_by_the_type_it_names(scan):
+    engine, _ = await scan("ws_discovery", ["10.1.0.0/16", "10.77.0.0/24"])
+
+    devices = {device.ip: device for device in engine.outcome().devices}
+    match = devices[HEARD_INSIDE].identification
+    assert (match.state, match.driver_id) == ("identified", "acme_widget")
+    assert devices[HEARD_INSIDE].model == "Widget 10"
+    # Listed from its answer, and identified the same way, outside the scan.
+    assert devices[ELSEWHERE].identification.driver_id == "acme_widget"

@@ -256,6 +256,9 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         # merged after a truncation as well as in phase 7 (see
         # merge_passive_results), plus the (source, ip) pairs already merged.
         self._passive_scanners: tuple[Any, Any, Any] | None = None
+        # The scan's WS-Discovery scanner, beside the listeners and merged with
+        # them (see passive_phase).
+        self._ws_discovery: Any = None
         self._passive_merged: set[tuple[str, str]] = set()
         # Driver probes that have matched in the current scan, keyed by the
         # position each was started in, so their evidence survives a probe
@@ -662,6 +665,7 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         self._passive_sources_created = 0
         self._passive_cap_warned = False
         self._passive_scanners = None
+        self._ws_discovery = None
         self._passive_merged.clear()
         self._probe_finished.clear()
         self._probe_merged.clear()

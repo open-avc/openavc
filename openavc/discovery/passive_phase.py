@@ -1,9 +1,15 @@
 """What a discovery scan hears without asking: the mDNS, SSDP and AMX DDP
-listeners, collected together with the SNMP scan that runs beside them, from
-the moment each starts to the merge of what it heard.
+listeners, and the WS-Discovery question asked beside them, collected together
+with the SNMP scan that runs beside them, from the moment each starts to the
+merge of what it heard.
 
 Phase 2 builds the listeners and starts them (``_open_listeners``,
-``_start_listeners``); they listen through every active phase. Phase 6
+``_start_listeners``); they listen through every active phase. The
+WS-Discovery scanner (``_ws_discovery``) asks for the types the loaded
+drivers name (``ws_discovery_types``), where the scan's scope says
+(``ScanScope.ws_discovery_targets``), as phase 2 starts, and keeps the answers
+until phase 7 stops it with the listeners; with no type named it asks
+nothing. Phase 6
 launches the SNMP scan of the live hosts in the background
 (``_launch_snmp``), with the settings read as the scan starts
 (``_snmp_launch_settings``). Phase 7, under its own budget
@@ -34,7 +40,7 @@ The rules worth knowing before changing anything here:
 ``PassiveCollection`` is a mixin that ``DiscoveryEngine`` inherits, so every
 name stays on the engine. From its host it needs ``config``, ``results``,
 ``scan_status``, ``signal_index``, ``discovery_hints``, ``_scope``, ``_budget``,
-``_passive_scanners``, ``_passive_merged``, ``_passive_sources_created``,
+``_passive_scanners``, ``_ws_discovery``, ``_passive_merged``, ``_passive_sources_created``,
 ``_passive_cap_warned``, ``_get_or_create()``, ``_set_phase()``,
 ``_apply_plan()``, ``_run_budgeted()``, ``_cancel_background_tasks()``,
 ``_update_intra_progress()``, ``_emit_progress()`` and
@@ -52,11 +58,13 @@ from typing import Any, Callable, Iterable
 from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.amx_ddp_scanner import AMXDDPScanner
 from openavc.discovery.mdns_scanner import BASELINE_SERVICE_TYPES, MDNSScanner
+from openavc.discovery.network_scanner import get_interface_ips
 from openavc.discovery.port_phase import PortScanSettings
 from openavc.discovery.result import DiscoveredDevice, merge_device_info
 from openavc.discovery.scan_evidence import mdns_hostname_evidence
 from openavc.discovery.snmp_scanner import SNMPScanner
 from openavc.discovery.ssdp_scanner import SSDPScanner
+from openavc.discovery.ws_discovery_scanner import ProbeTargets, ProbeType, WSDiscoveryScanner
 
 # The discovery engine's own log, which the IDE's log view files these lines under.
 log = logging.getLogger("discovery")
@@ -87,19 +95,21 @@ _LISTENER_DRAIN_SECONDS: float = 6.0
 @dataclass
 class BackgroundScans:
     """The tasks a scan runs behind its active phases: the three listeners
-    started in phase 2 and the SNMP scan launched in phase 6, with the SNMP
-    scanner, whose results outlive a cancelled task. Each stays None until it
-    starts, and SNMP may never start."""
+    and the WS-Discovery question started in phase 2, and the SNMP scan
+    launched in phase 6, with the SNMP scanner, whose results outlive a
+    cancelled task. Each stays None until it starts; WS-Discovery starts only
+    when there is a type to ask for, and SNMP may never start."""
 
     mdns: asyncio.Task | None = None
     ssdp: asyncio.Task | None = None
     amx_ddp: asyncio.Task | None = None
+    ws_discovery: asyncio.Task | None = None
     snmp: asyncio.Task | None = None
     snmp_scanner: SNMPScanner | None = None
 
     def tasks(self) -> tuple[asyncio.Task | None, ...]:
         """Every task, started or not, in the order they start."""
-        return (self.mdns, self.ssdp, self.amx_ddp, self.snmp)
+        return (self.mdns, self.ssdp, self.amx_ddp, self.ws_discovery, self.snmp)
 
 
 @dataclass(frozen=True)
@@ -122,6 +132,11 @@ def _add_ssdp_evidence(device: DiscoveredDevice, result: Any) -> None:
 
 def _add_amx_ddp_evidence(device: DiscoveredDevice, beacon: Any) -> None:
     device.evidence_log.append(beacon.to_evidence())
+
+
+def _add_ws_discovery_evidence(device: DiscoveredDevice, result: Any) -> None:
+    """One record per type the device answered for."""
+    device.evidence_log.extend(result.to_evidence_records())
 
 
 def _log_listener_failures(listeners: Iterable[tuple[asyncio.Task, str]]) -> None:
@@ -172,6 +187,28 @@ class PassiveCollection:
         ]
         return list(BASELINE_SERVICE_TYPES) + driver_service_types
 
+    def ws_discovery_types(self) -> list[ProbeType]:
+        """What the WS-Discovery scanner asks for: each type a loaded driver
+        names, once, in the order the drivers name them. A device audit asks
+        for the same."""
+        found = (
+            ProbeType(fp.namespace, fp.type)
+            for hint in self.discovery_hints for fp in hint.ws_discovery
+        )
+        return list(dict.fromkeys(found))
+
+    def _ws_discovery_scanner(self, control_ip: str) -> WSDiscoveryScanner:
+        """The scan's WS-Discovery scanner: the types to ask for, asked
+        through the control interface when one is chosen, else through each
+        of this computer's interfaces the scope says."""
+        interfaces = [control_ip] if control_ip else get_interface_ips()
+        multicast_via, unicast = self._scope.ws_discovery_targets(interfaces)
+        return WSDiscoveryScanner(
+            self.ws_discovery_types(),
+            ProbeTargets(multicast_via=multicast_via, unicast=unicast),
+            control_ip=control_ip,
+        )
+
     async def _open_listeners(
         self, control_ip: str,
     ) -> tuple[MDNSScanner, SSDPScanner, AMXDDPScanner]:
@@ -190,21 +227,27 @@ class PassiveCollection:
         )
         amx_ddp_scanner = AMXDDPScanner(control_ip=control_ip)
         self._passive_scanners = (mdns_scanner, ssdp_scanner, amx_ddp_scanner)
+        self._ws_discovery = self._ws_discovery_scanner(control_ip)
         return self._passive_scanners
 
-    @staticmethod
     def _start_listeners(
-        listeners: tuple[MDNSScanner, SSDPScanner, AMXDDPScanner], background: BackgroundScans,
+        self,
+        listeners: tuple[MDNSScanner, SSDPScanner, AMXDDPScanner],
+        background: BackgroundScans,
     ) -> None:
         """Start each listener's task on ``background``, one by one, so a task
-        already started is there for the pipeline's finally to cancel. The
-        600s cap is a safety net; phase 7 stops them much sooner."""
+        already started is there for the pipeline's finally to cancel, then
+        the WS-Discovery question when there is one to ask. The 600s cap is a
+        safety net; phase 7 stops them much sooner."""
         mdns_scanner, ssdp_scanner, amx_ddp_scanner = listeners
         background.mdns = asyncio.create_task(mdns_scanner.start(duration=600.0))
         background.ssdp = asyncio.create_task(ssdp_scanner.scan(
             timeout=600.0, fetch_descriptions=True,
         ))
         background.amx_ddp = asyncio.create_task(amx_ddp_scanner.start(duration=600.0))
+        asking = getattr(self, "_ws_discovery", None)
+        if asking is not None and asking.asks:
+            background.ws_discovery = asyncio.create_task(asking.scan(timeout=600.0))
 
     def _snmp_launch_settings(self, control_ip: str, gentle: bool) -> _SnmpLaunch:
         """What phase 6 asks SNMP with, read from the settings as the scan starts."""
@@ -275,7 +318,7 @@ class PassiveCollection:
         """
         await self._collect_passive_results(
             background.mdns, background.ssdp, background.amx_ddp,
-            wait_seconds=passive_wait,
+            wait_seconds=passive_wait, ws_discovery_task=background.ws_discovery,
         )
         await self._collect_snmp_results(background.snmp, background.snmp_scanner)
         await self._port_scan_passive_only(alive_ips, followup)
@@ -288,13 +331,17 @@ class PassiveCollection:
         self, listeners: Iterable[Any], background: BackgroundScans,
     ) -> None:
         """Stop every background task the scan started, then name each
-        listener that could not work, on every way a scan ends: one cut short
-        by its time limit, an error or a Stop says so as a finished one does.
-        A second cancel landing on the stop still leaves the warnings."""
+        listener that could not work, the WS-Discovery scanner with them, on
+        every way a scan ends: one cut short by its time limit, an error or a
+        Stop says so as a finished one does. A second cancel landing on the
+        stop still leaves the warnings."""
         try:
             await self._cancel_background_tasks(*background.tasks())
         finally:
-            self._report_listener_failures(listeners)
+            asking = getattr(self, "_ws_discovery", None)
+            self._report_listener_failures(
+                (*listeners, asking) if asking is not None else listeners,
+            )
 
     def _report_listener_failures(self, listeners: Iterable[Any]) -> None:
         """A listener that could not work (multicast join failed on every
@@ -311,6 +358,7 @@ class PassiveCollection:
         ssdp_task: asyncio.Task,
         amx_ddp_task: asyncio.Task,
         wait_seconds: float | None = None,
+        ws_discovery_task: asyncio.Task | None = None,
     ) -> None:
         """Listen through the collect window, stop the listeners, then merge.
 
@@ -327,24 +375,28 @@ class PassiveCollection:
 
         ``wait_seconds`` is the window the scan budget granted (the depth
         policy's value, possibly shortened to leave room for driver probes).
-        None falls back to the module default.
+        None falls back to the module default. ``ws_discovery_task``, when
+        the scan asked a WS-Discovery question, keeps hearing answers through
+        the same window and is stopped with the listeners.
         """
         total_wait = (
             wait_seconds if wait_seconds is not None
             else _PASSIVE_COLLECT_DEFAULT_WAIT_SECONDS
         )
-        remaining = await self._listen_out_window(
-            {mdns_task, ssdp_task, amx_ddp_task}, total_wait,
-        )
+        listening = {mdns_task, ssdp_task, amx_ddp_task}
+        if ws_discovery_task is not None:
+            listening.add(ws_discovery_task)
+        remaining = await self._listen_out_window(listening, total_wait)
         await self._stop_passive_listeners()
         if remaining:
             _, remaining = await asyncio.wait(
                 remaining, timeout=_LISTENER_DRAIN_SECONDS,
             )
         await self._cancel_background_tasks(*remaining)
-        _log_listener_failures(
-            ((mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP")),
-        )
+        labelled = [(mdns_task, "mDNS"), (ssdp_task, "SSDP"), (amx_ddp_task, "AMX DDP")]
+        if ws_discovery_task is not None:
+            labelled.append((ws_discovery_task, "WS-Discovery"))
+        _log_listener_failures(labelled)
         await self.merge_passive_results()
 
     async def _listen_out_window(
@@ -378,7 +430,11 @@ class PassiveCollection:
         return tasks
 
     async def _stop_passive_listeners(self) -> None:
-        """Tell this scan's passive listeners to leave their receive loops."""
+        """Tell this scan's passive listeners, and its WS-Discovery scanner,
+        to leave their receive loops."""
+        asking = getattr(self, "_ws_discovery", None)
+        if asking is not None:
+            await asking.stop()
         scanners = self._passive_scanners
         if scanners is None:
             return
@@ -425,6 +481,11 @@ class PassiveCollection:
         merged += await self._merge_passive_source(
             "amx_ddp", amx_ddp_scanner.results, _add_amx_ddp_evidence,
         )
+        asking = getattr(self, "_ws_discovery", None)
+        if asking is not None:
+            merged += await self._merge_passive_source(
+                "ws_discovery", asking.results, _add_ws_discovery_evidence,
+            )
         return merged
 
     async def _merge_passive_source(

@@ -57,6 +57,7 @@ from openavc.discovery.tier_matcher import (
     KIND_OUI,
     KIND_SNMP_PEN,
     KIND_SSDP,
+    KIND_WS_DISCOVERY,
     KIND_VENDOR_STRING,
     STRONG_TIERS,
     SignalIndex,
@@ -272,7 +273,7 @@ def evaluate_driver_signals(
     for rule in signal_rules(hint):
         single = SignalIndex()
         single.add_rule(rule)
-        if rule.kind in (KIND_MDNS, KIND_SSDP, KIND_AMX_DDP):
+        if rule.kind in _PASSIVE_NOUN:
             checks.append(_check_passive(rule, single, evidence))
         elif hint.python_probe is not None and rule.source_id in (
             hint.python_probe.broadcast_probe_id, hint.python_probe.active_probe_id,
@@ -333,12 +334,13 @@ def _check(
     )
 
 
-# -- passive fingerprints (mDNS, SSDP, AMX DDP) ------------------------------
+# -- passive fingerprints (mDNS, SSDP, AMX DDP, WS-Discovery) ----------------
 
 _PASSIVE_NOUN = {
     KIND_MDNS: "mDNS service",
     KIND_SSDP: "SSDP device type",
     KIND_AMX_DDP: "AMX DDP beacon",
+    KIND_WS_DISCOVERY: "WS-Discovery answer",
 }
 
 
