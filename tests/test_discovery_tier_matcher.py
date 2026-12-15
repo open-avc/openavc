@@ -184,6 +184,67 @@ class TestSignalIndexCollisions:
         assert r is not None and r.driver_id == "shure_p300"
 
 
+class TestMdnsInstancePattern:
+    """One service type a maker announces for a whole line, the model in the
+    service instance's name: each driver claims it for the names it controls."""
+
+    SERVICE = "_acme-ctl._tcp.local."
+
+    def _shared(self) -> SignalIndex:
+        idx = SignalIndex()
+        idx.add_rule(SignalRule.for_mdns("acme_hub", self.SERVICE, instance_pattern="^AcmeHub"))
+        idx.add_rule(SignalRule.for_mdns("acme_relay", self.SERVICE, instance_pattern="^AcmeRelay"))
+        return idx
+
+    def test_each_driver_takes_the_names_its_pattern_matches(self):
+        idx = self._shared()
+        hub = idx.find_strong(KIND_MDNS, self.SERVICE, instance="AcmeHub03117051")
+        relay = idx.find_strong(KIND_MDNS, self.SERVICE, instance="AcmeRelay12")
+        assert hub is not None and hub.driver_id == "acme_hub"
+        assert relay is not None and relay.driver_id == "acme_relay"
+
+    def test_a_name_no_pattern_matches_identifies_nothing(self):
+        idx = self._shared()
+        assert idx.find_strong(KIND_MDNS, self.SERVICE, instance="AcmeMic7") is None
+        assert idx.find_strong(KIND_MDNS, self.SERVICE) is None
+
+    def test_the_name_is_matched_without_regard_to_case(self):
+        idx = self._shared()
+        rule = idx.find_strong(KIND_MDNS, self.SERVICE, instance="ACMEHUB-2")
+        assert rule is not None and rule.driver_id == "acme_hub"
+
+    def test_an_unfiltered_claim_cannot_share_the_service(self):
+        idx = self._shared()
+        with pytest.raises(ValueError, match="Signal collision"):
+            idx.add_rule(SignalRule.for_mdns("acme_any", self.SERVICE))
+
+    def test_the_same_pattern_from_two_drivers_collides(self):
+        idx = self._shared()
+        with pytest.raises(ValueError, match="Signal collision"):
+            idx.add_rule(SignalRule.for_mdns("acme_hub_pro", self.SERVICE, instance_pattern="^AcmeHub"))
+
+    def test_a_pattern_and_a_txt_filter_together_are_more_specific(self):
+        idx = self._shared()
+        idx.add_rule(SignalRule.for_mdns(
+            "acme_hub_pro", self.SERVICE, txt_match={"tier": "pro"}, instance_pattern="^AcmeHub",
+        ))
+        rule = idx.find_strong(KIND_MDNS, self.SERVICE, {"tier": "pro"}, instance="AcmeHub9")
+        assert rule is not None and rule.driver_id == "acme_hub_pro"
+
+    def test_the_matcher_reads_the_announced_instance(self):
+        matcher = TierMatcher(self._shared())
+        result = matcher.match([
+            evidence_mdns(self.SERVICE, instance_name="AcmeRelay12", port=61451),
+        ])
+        assert result.state == DeviceState.IDENTIFIED
+        assert result.driver_id == "acme_relay"
+
+    def test_an_unmatched_instance_leaves_the_device_unidentified(self):
+        matcher = TierMatcher(self._shared())
+        result = matcher.match([evidence_mdns(self.SERVICE, instance_name="AcmeMic7")])
+        assert result.state != DeviceState.IDENTIFIED
+
+
 class TestSoftSignals:
     def test_oui_lookup_returns_all(self):
         idx = SignalIndex()

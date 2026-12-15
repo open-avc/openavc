@@ -346,23 +346,29 @@ _PASSIVE_NOUN = {
 
 def _declared_passive(rule: SignalRule) -> str:
     text = rule.source_id
+    if rule.instance_pattern:
+        text += f" named like {rule.instance_pattern}"
     if rule.txt_match:
         text += " with " + ", ".join(f"{k}={v}" for k, v in rule.txt_match)
     return text
 
 
 def _observed_passive(rule: SignalRule, ev: Evidence) -> str:
-    """How one passive record reads, with the fields this rule filters on."""
+    """How one passive record reads, with the name and the fields this rule
+    is scoped by."""
     source_id = str(ev.data.get("source_id", ""))
-    if not rule.txt_match:
-        return source_id
-    txt = ev.data.get("txt") if isinstance(ev.data.get("txt"), dict) else {}
-    observed = {str(k).lower(): str(v) for k, v in txt.items()}
-    parts = [
-        f"{key}={observed[key]}" if key in observed else f"no {key}"
-        for key, _ in rule.txt_match
-    ]
-    return f"{source_id} ({', '.join(parts)})"
+    parts: list[str] = []
+    if rule.instance_pattern:
+        instance = ev.data.get("instance")
+        parts.append(f"named {instance}" if isinstance(instance, str) and instance else "no instance name")
+    if rule.txt_match:
+        txt = ev.data.get("txt") if isinstance(ev.data.get("txt"), dict) else {}
+        observed = {str(k).lower(): str(v) for k, v in txt.items()}
+        parts += [
+            f"{key}={observed[key]}" if key in observed else f"no {key}"
+            for key, _ in rule.txt_match
+        ]
+    return f"{source_id} ({', '.join(parts)})" if parts else source_id
 
 
 def _check_passive(

@@ -1164,6 +1164,15 @@ export interface DriverActionDef {
 export interface DriverDiscoveryMdnsFingerprint {
   service: string;
   txt?: Record<string, unknown>;
+  /**
+   * A regex the service instance's name must hold a match for, searched
+   * without regard to case. For a maker that announces one service type for a
+   * whole line and puts the model in the instance name (TesiraForte03117051):
+   * each driver claims the type for the names it controls, and a name no
+   * driver's pattern matches identifies nothing. Discovery reads it from
+   * platform 0.42.1; it does not raise min_platform_version.
+   */
+  instance_pattern?: string;
   cross_vendor?: boolean;
 }
 

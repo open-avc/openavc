@@ -276,6 +276,17 @@ class TestPassiveFingerprints:
         assert check.observed == ["_http._tcp. (model=W2000)", "_printer._tcp. (no model)"]
         assert "model=W3000" in check.detail
 
+    def test_an_instance_pattern_is_judged_on_the_announced_name(self):
+        hint = _hint("acme_hub", mdns=[{"service": "_acme-ctl._tcp", "instance_pattern": "^AcmeHub"}])
+        hit = _by_kind(evaluate_driver_signals(hint, DeviceObservations(
+            evidence=[evidence_mdns("_acme-ctl._tcp", instance_name="AcmeHub0311")])), "mdns")
+        miss = _by_kind(evaluate_driver_signals(hint, DeviceObservations(
+            evidence=[evidence_mdns("_acme-ctl._tcp", instance_name="AcmeMic7")])), "mdns")
+        assert hit.status == MATCHED
+        assert hit.declared == "_acme-ctl._tcp. named like ^AcmeHub"
+        assert miss.status == NOT_MATCHED
+        assert miss.observed == ["_acme-ctl._tcp. (named AcmeMic7)"]
+
     def test_no_mdns_at_all_is_not_observed(self):
         seen = DeviceObservations(evidence=[evidence_oui("00:11:22:33:44:55")])
         check = _by_kind(evaluate_driver_signals(self.HINT, seen), "mdns")

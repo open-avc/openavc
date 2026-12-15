@@ -21,11 +21,18 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class MdnsFingerprint:
-    """One mDNS service-type declaration."""
+    """One mDNS service-type declaration.
+
+    ``instance_pattern`` optionally scopes it by the service instance's name
+    (a regex searched case-insensitively), so several drivers can share one
+    service type when a maker announces it for a whole line and names the
+    model in the instance.
+    """
 
     service: str  # normalized lowercase, trailing dot
     txt: tuple[tuple[str, str], ...] = ()  # required TXT k/v pairs (lowercased keys)
     cross_vendor: bool = False
+    instance_pattern: str | None = None
 
 
 @dataclass(frozen=True)

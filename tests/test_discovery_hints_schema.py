@@ -88,6 +88,25 @@ class TestMdnsFingerprint:
                 "service": "_x._tcp.local.", "txt": "manufacturer=AcmeCorp",
             }))
 
+    def test_instance_pattern(self):
+        h = parse_driver_discovery(_drv("widget", mdns={
+            "service": "_acme-ctl._tcp.local.", "instance_pattern": "^AcmeHub",
+        }))
+        assert h is not None
+        assert h.mdns[0].instance_pattern == "^AcmeHub"
+
+    def test_no_instance_pattern_by_default(self):
+        h = parse_driver_discovery(_drv("widget", mdns="_widget._tcp.local."))
+        assert h is not None
+        assert h.mdns[0].instance_pattern is None
+
+    @pytest.mark.parametrize("pattern", ["", "^Acme(Hub", 7])
+    def test_instance_pattern_must_be_a_regex(self, pattern):
+        with pytest.raises(DiscoveryHintError, match="mdns.instance_pattern"):
+            parse_driver_discovery(_drv("bad", mdns={
+                "service": "_acme-ctl._tcp.local.", "instance_pattern": pattern,
+            }))
+
 
 class TestSsdpFingerprint:
     def test_string_form(self):
@@ -814,6 +833,18 @@ class TestSignalIndexBuilder:
             KIND_MDNS, "_http._tcp.local.", txt={"manufacturer": "OtherCorp"},
         )
         assert rule is not None and rule.driver_id == "b"
+
+    def test_mdns_instance_patterns_share_a_service(self, caplog):
+        import logging
+        registry = [
+            _drv("acme_hub", mdns={"service": "_acme-ctl._tcp.local.", "instance_pattern": "^AcmeHub"}),
+            _drv("acme_relay", mdns={"service": "_acme-ctl._tcp.local.", "instance_pattern": "^AcmeRelay"}),
+        ]
+        with caplog.at_level(logging.ERROR, logger="discovery.hints"):
+            idx = build_signal_index(load_discovery_hints(registry))
+        assert "Dropping colliding discovery rule" not in caplog.text
+        rule = idx.find_strong(KIND_MDNS, "_acme-ctl._tcp.local.", instance="AcmeRelay12")
+        assert rule is not None and rule.driver_id == "acme_relay"
 
     def test_ssdp_collision_drops_later_rule(self, caplog):
         import logging

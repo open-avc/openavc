@@ -178,7 +178,8 @@ def _announcement_rules(hint: DiscoveryHint) -> list[SignalRule]:
     driver = hint.driver_id
     return [
         *(SignalRule.for_mdns(driver, fp.service, txt_match=_filter(fp.txt),
-                              generic=fp.cross_vendor) for fp in hint.mdns),
+                              generic=fp.cross_vendor, instance_pattern=fp.instance_pattern)
+          for fp in hint.mdns),
         *(SignalRule.for_ssdp(driver, fp.device_type, txt_match=_filter(fp.fields),
                               generic=fp.cross_vendor) for fp in hint.ssdp),
         *(SignalRule.for_amx_ddp(driver, fp.make, fp.model_pattern,

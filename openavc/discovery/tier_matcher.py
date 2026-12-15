@@ -141,6 +141,12 @@ class SignalRule:
             answered with (manufacturer / hardware / name). Used to disambiguate shared source IDs
             (``_http._tcp``, a family-wide UPnP device-type URN) by
             requiring a manufacturer or model field.
+        instance_pattern: Optional regex, mDNS only: the signal matches only
+            when the service instance's name holds a match for it (searched
+            without regard to case). Like ``txt_match`` it lets several
+            drivers claim one service type, for a maker that announces one
+            type across a line and names the model in the instance
+            (``TesiraForte03117051``).
         evidence_data: Optional static data merged into the evidence
             record when this rule matches. Used to pre-fill manufacturer
             / model when the signal alone implies them.
@@ -158,6 +164,20 @@ class SignalRule:
     txt_match: tuple[tuple[str, str], ...] = ()
     evidence_data: tuple[tuple[str, str], ...] = ()
     generic: bool = False
+    instance_pattern: str = ""
+
+    @property
+    def scope(self) -> tuple[tuple[tuple[str, str], ...], str]:
+        """What narrows the rule within its source: the fields it filters on
+        and the instance name's pattern. Empty when it claims every observation."""
+        return self.txt_match, self.instance_pattern
+
+    def instance_matches(self, instance: str | None) -> bool:
+        """Whether an observation's instance name satisfies the rule's pattern;
+        always, for a rule with none."""
+        if not self.instance_pattern:
+            return True
+        return bool(instance) and re.search(self.instance_pattern, instance, re.IGNORECASE) is not None
 
     @classmethod
     def for_mdns(
@@ -167,6 +187,7 @@ class SignalRule:
         txt_match: dict[str, str] | None = None,
         *,
         generic: bool = False,
+        instance_pattern: str | None = None,
     ) -> "SignalRule":
         return cls(
             driver_id=driver_id,
@@ -175,6 +196,7 @@ class SignalRule:
             source_id=_normalize_service_type(service_type),
             txt_match=_freeze_dict(txt_match),
             generic=generic,
+            instance_pattern=instance_pattern or "",
         )
 
     @classmethod
@@ -330,6 +352,14 @@ class SignalRule:
         )
 
 
+def _scope_text(rule: SignalRule) -> str:
+    """A rule's scope as a collision message names it."""
+    text = f"txt_match={dict(rule.txt_match)}"
+    if rule.instance_pattern:
+        text += f", instance_pattern={rule.instance_pattern!r}"
+    return text
+
+
 def _normalize_service_type(service: str) -> str:
     """Return service type with a trailing dot, lowercase up to the dot."""
     s = service.strip()
@@ -374,10 +404,11 @@ class SignalIndex:
         """Register a rule. Raises ValueError on disallowed collisions.
 
         Same (kind, source_id) is allowed only if both sides carry distinct
-        ``txt_match`` filters — generic service types like ``_http._tcp``
-        can be claimed by multiple drivers as long as they each constrain
-        on different TXT fields. Identical (kind, source_id, txt_match)
-        is a duplicate and raises.
+        scopes (``SignalRule.scope``: a ``txt_match`` filter, an mDNS
+        instance pattern, or both) — generic service types like
+        ``_http._tcp`` can be claimed by multiple drivers as long as they
+        each constrain on different TXT fields or instance names. Identical
+        (kind, source_id, scope) is a duplicate and raises.
         """
         if rule.kind not in _STRONG_KINDS and rule.kind not in _SOFT_KINDS:
             raise ValueError(f"Unknown rule kind: {rule.kind!r}")
@@ -395,13 +426,10 @@ class SignalIndex:
         key = (rule.kind, rule.source_id)
         bucket = self._rules.setdefault(key, [])
 
-        # Idempotent re-add of the same (driver_id, kind, source_id, txt_match)
+        # Idempotent re-add of the same (driver_id, kind, source_id, scope)
         # is always allowed.
         for existing in bucket:
-            if (
-                existing.driver_id == rule.driver_id
-                and existing.txt_match == rule.txt_match
-            ):
+            if existing.driver_id == rule.driver_id and existing.scope == rule.scope:
                 return
 
         # Soft signals (enrichment) deliberately allow multiple drivers
@@ -413,29 +441,28 @@ class SignalIndex:
 
         # Strong signals (passive_listener / broadcast_probe / active_probe)
         # must be unambiguous. Two drivers cannot both claim the same
-        # (kind, source_id) with the same txt_match filter, and a generic
-        # (no-filter) rule cannot coexist with a filtered rule for the
-        # same source_id.
+        # (kind, source_id) with the same scope, and a generic (no-filter)
+        # rule cannot coexist with a scoped rule for the same source_id.
         for existing in bucket:
-            if existing.txt_match == rule.txt_match:
+            if existing.scope == rule.scope:
                 raise ValueError(
                     f"Signal collision: {rule.kind}:{rule.source_id} "
-                    f"(txt_match={dict(rule.txt_match)}) claimed by both "
+                    f"({_scope_text(rule)}) claimed by both "
                     f"{existing.driver_id!r} and {rule.driver_id!r}. "
-                    "Add a TXT filter or pick a more specific signal."
+                    "Add a TXT filter or an instance pattern, or pick a more specific signal."
                 )
             # On strong signals, generic (no-filter) rules cannot coexist
-            # with filtered rules — the generic one would shadow the filtered.
-            if not existing.txt_match and rule.txt_match:
+            # with scoped rules — the generic one would shadow the scoped.
+            if not any(existing.scope) and any(rule.scope):
                 raise ValueError(
                     f"Signal collision: {rule.kind}:{rule.source_id} — "
-                    f"{existing.driver_id!r} claims it without a TXT filter, "
+                    f"{existing.driver_id!r} claims it without a TXT filter or instance pattern, "
                     f"so {rule.driver_id!r}'s filtered claim cannot win."
                 )
-            if existing.txt_match and not rule.txt_match:
+            if any(existing.scope) and not any(rule.scope):
                 raise ValueError(
                     f"Signal collision: {rule.kind}:{rule.source_id} — "
-                    f"{rule.driver_id!r} claims it without a TXT filter, "
+                    f"{rule.driver_id!r} claims it without a TXT filter or instance pattern, "
                     f"which would shadow {existing.driver_id!r}'s filtered claim."
                 )
 
@@ -456,12 +483,14 @@ class SignalIndex:
         kind: str,
         source_id: str,
         txt: dict[str, str] | None = None,
+        *,
+        instance: str | None = None,
     ) -> SignalRule | None:
         """Look up a strong-signal rule. Returns None if no match.
 
         The most specific of ``find_strong_all``'s rules.
         """
-        matching = self.find_strong_all(kind, source_id, txt)
+        matching = self.find_strong_all(kind, source_id, txt, instance=instance)
         return matching[0] if matching else None
 
     def find_strong_all(
@@ -469,12 +498,16 @@ class SignalIndex:
         kind: str,
         source_id: str,
         txt: dict[str, str] | None = None,
+        *,
+        instance: str | None = None,
     ) -> list[SignalRule]:
         """Every strong-signal rule the observation satisfies, most specific first.
 
         Two rules can both be satisfied when they share a source and filter
         on different fields (one on ``model``, one on ``manufacturer``), or,
-        for AMX DDP, when two model globs both match the beacon.
+        for AMX DDP, when two model globs both match the beacon. ``instance``
+        is an mDNS observation's service instance name, which a rule's
+        instance pattern is matched against.
         """
         if kind not in _STRONG_KINDS:
             return []
@@ -486,11 +519,15 @@ class SignalIndex:
             return self._find_amx_ddp_globs(source_id, observed)
         normalized_source = self._normalize_source_for_kind(kind, source_id)
         bucket = self._rules.get((kind, normalized_source), [])
-        # Filter rules: keep the ones whose txt_match (if any) is satisfied,
-        # the most-specific filter (longest dict) first. Equally specific
-        # rules go by driver id, not by the order the catalog registered them.
-        matching = [r for r in bucket if _txt_match_satisfied(r.txt_match, observed)]
-        matching.sort(key=lambda r: (-len(r.txt_match), r.driver_id))
+        # Filter rules: keep the ones whose txt_match and instance pattern (if
+        # any) are satisfied, the most specific first (the most fields, an
+        # instance pattern counting as one). Equally specific rules go by
+        # driver id, not by the order the catalog registered them.
+        matching = [
+            r for r in bucket
+            if _txt_match_satisfied(r.txt_match, observed) and r.instance_matches(instance)
+        ]
+        matching.sort(key=lambda r: (-(len(r.txt_match) + bool(r.instance_pattern)), r.driver_id))
         return matching
 
     def _find_amx_ddp_globs(
@@ -1084,7 +1121,8 @@ def strong_rules(ev: Evidence, index: SignalIndex) -> list[SignalRule]:
     if not isinstance(kind, str) or not isinstance(source_id, str):
         return []
     txt = ev.data.get("txt") if isinstance(ev.data.get("txt"), dict) else None
-    return index.find_strong_all(kind, source_id, txt)
+    instance = ev.data.get("instance") if isinstance(ev.data.get("instance"), str) else None
+    return index.find_strong_all(kind, source_id, txt, instance=instance)
 
 
 def soft_signal_hits(

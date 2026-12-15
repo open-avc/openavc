@@ -59,10 +59,12 @@ const writeMdns = (
   fp: DriverDiscoveryMdnsFingerprint,
 ): string | DriverDiscoveryMdnsFingerprint => {
   const txt = fp.txt && Object.keys(fp.txt).length > 0 ? fp.txt : undefined;
-  if (!txt && !fp.cross_vendor) return fp.service;
+  const pattern = fp.instance_pattern || undefined;
+  if (!txt && !pattern && !fp.cross_vendor) return fp.service;
   return {
     service: fp.service,
     ...(txt && { txt }),
+    ...(pattern && { instance_pattern: pattern }),
     ...(fp.cross_vendor && { cross_vendor: true as const }),
   };
 };
@@ -255,6 +257,18 @@ function MdnsList({
             txt={item.txt === undefined ? undefined : valuesAsText(item.txt)}
             onChange={(txt) => setAt(i, { txt })}
           />
+          <div style={ROW}>
+            <input
+              type="text"
+              aria-label="Instance name pattern"
+              value={item.instance_pattern ?? ""}
+              placeholder="Instance name pattern (regex, e.g. ^TesiraForte)"
+              onChange={(e) =>
+                setAt(i, { instance_pattern: e.target.value || undefined })
+              }
+              style={MONO}
+            />
+          </div>
         </div>
       ))}
       <button
@@ -266,7 +280,10 @@ function MdnsList({
       </button>
       <div style={HELP}>
         Add a TXT-record filter when the service type is generic (
-        <code>_http._tcp.local.</code>) so two drivers don't collide.
+        <code>_http._tcp.local.</code>) so two drivers don't collide. When a
+        maker announces one service type for a whole line and puts the model
+        in the instance name, add an instance name pattern instead: the
+        service then identifies this driver only for names that match.
       </div>
     </div>
   );

@@ -2137,7 +2137,7 @@ discovery:
 
 | Field | Kind | Description |
 |-------|------|-------------|
-| `mdns` | Fingerprint | mDNS service type the device announces. Bare string or list; list entries can be `{service, txt}` for TXT-record disambiguation when the service type is generic. |
+| `mdns` | Fingerprint | mDNS service type the device announces. Bare string or list; list entries can be `{service, txt, instance_pattern, cross_vendor}`. `txt` requires TXT-record values, for a service type many devices announce (`_http._tcp`). `instance_pattern` is a regex the service instance's name must hold a match for, searched without regard to case, for a maker that announces one service type for a whole line and puts the model in the instance name (`TesiraForte03117051`): each driver claims the type for the names it controls, and a name no driver's pattern matches identifies nothing. Two drivers may share a service type only when each entry has a filter of its own. |
 | `ssdp` | Fingerprint | UPnP device-type URN announced in SSDP `ST` / `NT` headers. Bare string or list; list entries can be `{device_type, model, manufacturer, friendly_name}` — the optional fields match the device's UPnP description exactly (case-insensitive), so several drivers can share a family-wide URN. |
 | `amx_ddp` | Fingerprint | AMX Device Discovery Protocol beacon match. Provide `make` (required) and optional `model_pattern` glob. |
 | `ws_discovery` | Fingerprint | A WS-Discovery type the device answers for. A mapping or a list of them, each `{type, namespace, hardware, manufacturer, name, cross_vendor}`: `type` is the type's name without a prefix and `namespace` its namespace, both required. A scan asks for every type a driver names, on multicast `239.255.255.250:3702`, or each scanned address directly when the scan does not cover this computer's own network, and matches the answer on the type's name whatever prefix the device writes. The optional filters match the device's `onvif://www.onvif.org/<category>/<value>` scopes exactly (case-insensitive). |
@@ -2154,7 +2154,7 @@ discovery:
 OpenAVC release: an `ssdp` entry's `model`, `manufacturer` and `friendly_name`
 from 0.23.0, `cert_subject` from 0.24.0, a probe's `then:` step from 0.32.0, an
 `oui` entry written as a 7- or 9-digit block from 0.36.0, `reply_port` from
-0.37.2, and `ws_discovery` and a `tcp_probe`'s `telnet` from 0.42.1. The published schema's description of each key names its release.
+0.37.2, and `ws_discovery`, a `tcp_probe`'s `telnet` and an `mdns` entry's `instance_pattern` from 0.42.1. The published schema's description of each key names its release.
 None of them raises the driver's `min_platform_version`. When the block uses
 one newer than the driver's `min_platform_version`, write `requires:` in the
 block, set to the newest such release:

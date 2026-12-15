@@ -93,7 +93,7 @@ DISALLOWED_OPEN_PORTS: frozenset[int] = frozenset(_DISALLOWED_OPEN_PORTS)
 # the same keys. A probe's are ``discovery_probes``'.
 KNOWN_DISCOVERY_KEYS: frozenset[str] = frozenset(DEFS["discoveryBlock"]["fields"])
 _SSDP_FILTER_KEYS = ("model", "manufacturer", "friendly_name")
-_KNOWN_MDNS_KEYS = frozenset({"service", "txt", "cross_vendor"})
+_KNOWN_MDNS_KEYS = frozenset({"service", "txt", "cross_vendor", "instance_pattern"})
 _KNOWN_SSDP_KEYS = frozenset({"device_type", "cross_vendor", *_SSDP_FILTER_KEYS})
 _KNOWN_AMX_DDP_KEYS = frozenset({"make", "model_pattern", "cross_vendor"})
 # The scope categories a WS-Discovery entry may filter on.
@@ -111,7 +111,7 @@ NO_SIGNAL_WARNING = (
 # A ``requires:`` that names no version: reported, and the block not read.
 _NO_VERSION = object()
 
-_MDNS_FORMS = "a service-type string or a {service, txt, cross_vendor} mapping"
+_MDNS_FORMS = "a service-type string or a {service, txt, instance_pattern, cross_vendor} mapping"
 _SSDP_FORMS = (
     "a device-type string or a {device_type, model, manufacturer, friendly_name, "
     "cross_vendor} mapping"
@@ -129,7 +129,8 @@ def _service(service: str) -> str:
 
 
 def _mdns_entry(r: _Reader, raw: Any) -> MdnsFingerprint:
-    """A bare service-type string or a ``{service, txt, cross_vendor}`` mapping."""
+    """A bare service-type string or a ``{service, txt, instance_pattern,
+    cross_vendor}`` mapping."""
     if isinstance(raw, str):
         if not raw:
             r.authored("discovery.mdns service must be a non-empty string")
@@ -139,9 +140,30 @@ def _mdns_entry(r: _Reader, raw: Any) -> MdnsFingerprint:
     service = r.part(r.text, "mdns.service", mapping.get("service"))
     txt = r.part(_txt, r, mapping.get("txt"))
     cross_vendor = r.part(r.flag, "mdns.cross_vendor", mapping.get("cross_vendor"))
-    if not _all_read(service, txt, cross_vendor):
+    instance_pattern = r.part(_instance_pattern, r, mapping, default=_NOT_READ)
+    if not _all_read(service, txt, cross_vendor) or instance_pattern is _NOT_READ:
         raise _Failed()
-    return MdnsFingerprint(service=_service(service), txt=txt, cross_vendor=cross_vendor)
+    return MdnsFingerprint(
+        service=_service(service), txt=txt, cross_vendor=cross_vendor,
+        instance_pattern=instance_pattern,
+    )
+
+
+# An optional value that failed to read, where None means "not written".
+_NOT_READ = object()
+
+
+def _instance_pattern(r: _Reader, mapping: dict[str, Any]) -> str | None:
+    """The regex an entry scopes its service by, searched in the instance's
+    name without regard to case; None when the entry names none."""
+    if "instance_pattern" not in mapping:
+        return None
+    source = r.text("mdns.instance_pattern", mapping["instance_pattern"])
+    try:
+        re.compile(source, re.IGNORECASE)
+    except re.error as exc:
+        raise r.fail(f"discovery.mdns.instance_pattern failed to compile: {exc}") from exc
+    return source
 
 
 def _txt(r: _Reader, raw: Any) -> tuple[tuple[str, str], ...]:
