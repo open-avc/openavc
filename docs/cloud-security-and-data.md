@@ -55,7 +55,9 @@ is restored from the hosting provider's database backups, normally within one bu
   passphrase or the key, and the cloud keeps neither, so nothing OpenAVC keeps can open
   them. The passphrase is entered on the system a backup is restored to; typed in a Remote
   Programming session, it passes through the cloud's encrypted connection to the system and is
-  not kept.
+  not kept. A login typed into a template's deploy dialog goes the same way: it is sent with the
+  deploy to each system, which saves it, and the cloud keeps it nowhere, not in the deploy's
+  record or its log.
 
 ## Who at OpenAVC can reach your data
 

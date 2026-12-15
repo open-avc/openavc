@@ -188,7 +188,8 @@
                 "alert_comparison",
                 "alert_redelivery",
                 "alert_forget",
-                "sealed_backup_logins"
+                "sealed_backup_logins",
+                "deploy_logins"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -517,7 +518,8 @@
                 "alert_comparison",
                 "alert_redelivery",
                 "alert_forget",
-                "sealed_backup_logins"
+                "sealed_backup_logins",
+                "deploy_logins"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -566,7 +568,8 @@
                     "alert_comparison",
                     "alert_redelivery",
                     "alert_forget",
-                    "sealed_backup_logins"
+                    "sealed_backup_logins",
+                    "deploy_logins"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -2163,7 +2166,8 @@
                 "alert_comparison",
                 "alert_redelivery",
                 "alert_forget",
-                "sealed_backup_logins"
+                "sealed_backup_logins",
+                "deploy_logins"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -2500,6 +2504,15 @@
             "x-why": "An older agent leaves them out, and the cloud names nothing.",
             "x-announced-by": "sealed_backup_logins"
           },
+          "logins": {
+            "type": "object",
+            "description": "Logins typed in the cloud for this push (a template deploy's), listed as the login file lists them: devices (device, driver), plugins (plugin, item), project (section isc: the Inter-System key) and parameters (name: a saved command value), each with its fields. Once the project is applied, each one it marks and this system has nothing saved for is saved here, as a copy's login is: one saved here already stays. Never kept anywhere else, and never answered back.",
+            "default": null,
+            "x-since": "0.42.1",
+            "x-ignorable": true,
+            "x-why": "An older agent applies the project without them, and its devices wait for their logins to be entered on it, as every deploy did before.",
+            "x-announced-by": "deploy_logins"
+          },
           "user_id": {
             "type": "string",
             "description": "The cloud user who asked, for this instance's own log.",
@@ -2537,10 +2550,21 @@
           "sealed_logins": "{\"format\": \"openavc-sealed-logins\", ...}",
           "include_sealed_logins": true,
           "report_logins_needed": true,
+          "logins": {
+            "devices": [
+              {
+                "device": "projector1",
+                "driver": "acme_widget",
+                "fields": {
+                  "password": "example-only"
+                }
+              }
+            ]
+          },
           "user_id": "5b1d0c7e-2a44-4f1e-8d0a-6c9e1b2a3f40",
           "user_name": "Pat Example"
         },
-        "sig": "0760f932ebced86ef8bfedd0316664817c606fb5e08b79e14938456066c56f71"
+        "sig": "ca5fb6d3d6508e2e4bb48dd762eb615ac2a0411293e7c5eb68096d25a9ce0546"
       }
     },
     "restart": {
@@ -3941,6 +3965,11 @@
         "value": "sealed_backup_logins",
         "since": "0.42.0",
         "description": "This release can seal its logins into a cloud backup with a passphrase set on it (get_project's include_sealed_logins), keeps a restored backup's sealed logins until that passphrase is entered here (config_push's sealed_logins), says what a restore left waiting for a login (report_logins_needed) and says when the setting changes (backup_logins_changed)."
+      },
+      {
+        "value": "deploy_logins",
+        "since": "0.42.1",
+        "description": "This release saves the logins a pushed project comes with (config_push's logins, typed once in a template deploy), where the project marks one and nothing is saved here yet."
       }
     ],
     "deployment_modes": [

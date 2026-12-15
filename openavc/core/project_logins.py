@@ -270,6 +270,23 @@ class ProjectLoginsMixin:
         log.info("Restored the sealed logins of %d owner(s) from a cloud backup", len(wanted))
         return self.logins_waiting()
 
+    async def take_pushed_logins(self, found: list[FoundLogin]) -> int:
+        """File the logins a pushed project came with (a template deploy's,
+        typed once in the cloud for every room): each one the running project
+        marks and this system has nothing saved for. A login saved here wins,
+        as for any copy, and one the project does not mark is not kept. Brings
+        up what waited for them. How many owners it filed for."""
+        from openavc.core.device_logins import FoundView
+
+        wanted = saved_logins_of(self.project, FoundView(found)) if self.project is not None else []
+        if not wanted:
+            return 0
+        self.device_logins.store(wanted, typed=False)
+        self.device_logins.verify()
+        await self.follow_saved_logins()
+        log.info("Saved the logins of %d owner(s) that came with a pushed project", len(wanted))
+        return len(wanted)
+
     async def follow_saved_logins(self) -> None:
         """Bring up what waited for a login that is now saved here: each
         device is added again with it (``_sync_devices`` compares the configs

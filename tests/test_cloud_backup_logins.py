@@ -20,6 +20,11 @@ cannot open it. What is pinned here:
 - Another project arriving forgets a bundle waiting for its passphrase.
 - The push answers what it left waiting, and the replaced project's sealed
   logins for the cloud's copy, when asked.
+- A push that comes with logins (a template deploy's, typed once in the
+  cloud): each one the project marks with nothing saved here is saved and
+  its device comes up; a login saved here stays; one the project does not
+  mark is not kept; every kind (device, plugin, the mesh key, a saved command
+  value) is taken; none is answered back; a failure leaves the push applied.
 
 An invented device throughout.
 """
@@ -383,6 +388,90 @@ async def test_the_push_answers_the_replaced_projects_sealed_logins_when_asked(e
     assert "previous_sealed_logins" not in plain["result"]
     found = login_bundle.open_bundle(asked["result"]["previous_sealed_logins"].encode(), PASSPHRASE)
     assert [f.fields for f in found] == [{"password": PASSWORD}]
+
+
+# --- logins that come with a push -----------------------------------------------------------
+
+
+def _device_logins(*rows: tuple[str, str, dict[str, str]]) -> dict[str, Any]:
+    return {"devices": [{"device": d, "driver": driver, "fields": f} for d, driver, f in rows]}
+
+
+async def test_a_pushs_login_is_saved_and_its_device_comes_up(engine):
+    agent = _Agent()
+
+    answer = await _push(engine, agent, _document("proj1"), report_logins_needed=True,
+                         logins=_device_logins(("proj1", DRIVER, {"password": PASSWORD})))
+
+    assert answer["success"] is True
+    assert answer["result"]["needs_login"]["needs_login"] == []
+    assert engine.device_logins.login("proj1", DRIVER, "password") == PASSWORD
+    assert engine.devices.get_device_info("proj1")["needs_login"] == []
+    assert PASSWORD not in json.dumps(agent.sent)
+    assert PASSWORD not in engine.project_path.read_text(encoding="utf-8")
+
+
+async def test_a_login_saved_here_stays_over_a_pushs(engine):
+    engine.device_logins.save("proj2", DRIVER, {"password": "Changed-Here"})
+
+    await _push(engine, _Agent(), _document("proj1", "proj2"), logins=_device_logins(
+        ("proj1", DRIVER, {"password": PASSWORD}), ("proj2", DRIVER, {"password": PASSWORD})))
+
+    assert engine.device_logins.login("proj1", DRIVER, "password") == PASSWORD
+    assert engine.device_logins.login("proj2", DRIVER, "password") == "Changed-Here"
+
+
+async def test_a_login_the_project_does_not_mark_is_not_kept(engine):
+    await _push(engine, _Agent(), _document("proj1"), logins=_device_logins(
+        ("proj1", DRIVER, {"password": PASSWORD, "host": "192.0.2.99"}),
+        ("ghost", DRIVER, {"password": PASSWORD}),
+        ("proj1", "acme_other_driver", {"password": PASSWORD})))
+
+    assert engine.device_logins.login("proj1", DRIVER, "host") is None
+    assert engine.device_logins.login("ghost", DRIVER, "password") is None
+    assert engine.device_logins.login("proj1", "acme_other_driver", "password") is None
+    assert engine.device_logins.login("proj1", DRIVER, "password") == PASSWORD
+
+
+async def test_a_push_takes_every_kind_of_login(engine):
+    from openavc.core import saved_params
+    from openavc.core.device_logins import ISC_FIELD, ISC_OWNER, param_owner
+
+    saved = saved_params.new_name()
+    document = _document("proj1")
+    document["plugins"] = {"acme_absent_bridge": {"enabled": True, "config": {"api_key": SAVED_LOGIN}}}
+    document["isc"] = {"enabled": False, "auth_key": SAVED_LOGIN}
+    document["macros"] = [{"id": "start", "name": "Start", "steps": [{
+        "action": "device.command", "device": "proj1", "command": "go",
+        "params": {"key": saved_params.marker(saved)}}]}]
+
+    await _push(engine, _Agent(), document, logins={
+        **_device_logins(("proj1", DRIVER, {"password": PASSWORD})),
+        "plugins": [{"plugin": "acme_absent_bridge", "item": "", "fields": {"api_key": "acme-key-1"}}],
+        "project": [{"section": "isc", "fields": {"auth_key": "acme-mesh-key"}}],
+        "parameters": [{"name": saved, "fields": {"value": "acme-stream-key"}}],
+    })
+
+    assert engine.device_logins.secret((PLUGIN, "acme_absent_bridge", ""), "api_key") == "acme-key-1"
+    assert engine.device_logins.secret(ISC_OWNER, ISC_FIELD) == "acme-mesh-key"
+    assert engine.device_logins.secret(param_owner(saved), saved_params.FIELD) == "acme-stream-key"
+
+
+async def test_logins_that_cannot_be_saved_leave_the_push_applied(engine, caplog):
+    with patch.object(type(engine), "take_pushed_logins", AsyncMock(side_effect=OSError("disk full"))):
+        answer = await _push(engine, _Agent(), _document("proj1"), report_logins_needed=True,
+                             logins=_device_logins(("proj1", DRIVER, {"password": PASSWORD})))
+
+    assert answer["success"] is True
+    assert answer["result"]["needs_login"]["needs_login"] == [{"id": "proj1", "name": "Proj1"}]
+    assert "could not be saved on this system" in caplog.text
+    assert PASSWORD not in caplog.text
+
+
+def test_this_release_announces_it_takes_a_pushs_logins():
+    from openavc.cloud.agent import DEFAULT_CAPABILITIES
+
+    assert "deploy_logins" in DEFAULT_CAPABILITIES
 
 
 # --- the routes -------------------------------------------------------------------------------

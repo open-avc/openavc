@@ -711,6 +711,7 @@ def owner_from(item: dict[str, Any], kind: str) -> Owner | None:
     return (kind, name, qualifier)
 
 
+
 def _entry_from(item: Any, kind: str = DEVICE) -> tuple[_Key, _Entry] | None:
     if not isinstance(item, dict):
         return None

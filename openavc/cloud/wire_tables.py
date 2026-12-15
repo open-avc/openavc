@@ -652,6 +652,19 @@ MESSAGES: tuple[Message, ...] = (
               required=False, default=False, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent leaves them out, and the cloud names nothing."),
+        Field("logins", "object",
+              {"devices": [{"device": "projector1", "driver": "acme_widget",
+                            "fields": {"password": "example-only"}}]},
+              "Logins typed in the cloud for this push (a template deploy's), listed as the "
+              "login file lists them: devices (device, driver), plugins (plugin, item), project "
+              "(section isc: the Inter-System key) and parameters (name: a saved command value), "
+              "each with its fields. Once the project is applied, each one it marks and this "
+              "system has nothing saved for is saved here, as a copy's login is: one saved here "
+              "already stays. Never kept anywhere else, and never answered back.",
+              required=False, default=None, since="0.42.1", ignorable=True,
+              announced_by="deploy_logins",
+              why="An older agent applies the project without them, and its devices wait for "
+                  "their logins to be entered on it, as every deploy did before."),
         _USER_ID, _USER_NAME,
     ), priority=7, requires="remote_access", answer="command_result"),
     Message("restart", "down", "session", "Restarts OpenAVC.", (
@@ -909,6 +922,10 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "that passphrase is entered here (config_push's sealed_logins), says what a restore "
               "left waiting for a login (report_logins_needed) and says when the setting changes "
               "(backup_logins_changed).", since="0.42.0"),
+        Entry("deploy_logins",
+              "This release saves the logins a pushed project comes with (config_push's logins, "
+              "typed once in a template deploy), where the project marks one and nothing is "
+              "saved here yet.", since="0.42.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

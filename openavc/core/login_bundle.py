@@ -240,19 +240,32 @@ def open_bundle(raw: bytes, passphrase: str) -> list[FoundLogin]:
         payload = json.loads(Fernet(derive_key(passphrase, params)).decrypt(bundle["sealed"].encode("ascii")))
     except (InvalidToken, ValueError, UnicodeEncodeError) as exc:
         raise WrongPassphrase("That passphrase does not open these logins.") from exc
+    return found_in(payload)
+
+
+def found_in(payload: Any) -> list[FoundLogin]:
+    """The logins a payload lists, in the shape a bundle seals them (an
+    opened bundle's, a template deploy's config_push ``logins``): each kind's
+    list (``PAYLOAD_LISTS``) of items naming their owner (``owner_fields``) and
+    their ``fields``. An item that names no owner, and a field that is not a
+    non-empty string, is left out."""
+    lists = payload if isinstance(payload, dict) else {}
     found: list[FoundLogin] = []
     for kind, listed in PAYLOAD_LISTS.items():
-        items = payload.get(listed) if isinstance(payload, dict) else None
-        for item in items if isinstance(items, list) else []:
-            if not isinstance(item, dict):
-                continue
-            owner, fields = owner_from(item, kind), item.get("fields")
-            if owner is None or not isinstance(fields, dict):
-                continue
-            kept = {str(k): v for k, v in fields.items() if isinstance(v, str) and v}
-            if kept:
-                found.append(FoundLogin(owner[1], owner[2], kept, kind))
+        items = lists.get(listed)
+        read = (_found(item, kind) for item in (items if isinstance(items, list) else []))
+        found.extend(login for login in read if login is not None)
     return found
+
+
+def _found(item: Any, kind: str) -> FoundLogin | None:
+    """One payload item's logins, or None when it names no owner or holds none."""
+    owner = owner_from(item, kind) if isinstance(item, dict) else None
+    fields = item.get("fields") if owner else None
+    if not isinstance(fields, dict):
+        return None
+    kept = {str(k): v for k, v in fields.items() if isinstance(v, str) and v}
+    return FoundLogin(owner[1], owner[2], kept, kind) if kept else None
 
 
 # --- a bundle waiting for its passphrase ------------------------------------------

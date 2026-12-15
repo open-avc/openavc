@@ -16,7 +16,7 @@ from typing import Any, TYPE_CHECKING
 from pydantic import ValidationError
 
 from openavc import restart
-from openavc.cloud.backup_logins_answer import backup_logins_of, push_logins
+from openavc.cloud.backup_logins_answer import backup_logins_of, push_logins, take_deploy_logins
 from openavc.cloud.answer import (
     NOT_FINISHED, PUSH_ANSWER_ROOM, UPDATES_NOT_RUNNING, Answer, answer_value,
     applied_push_answer, build_answer_payload, check_failed_answer, updater_answer,
@@ -392,6 +392,7 @@ class CommandHandler:
             # was not taken in: the project before it still runs.
             await self._send_answer(request_id, Answer(False, _not_applied_answer(e)))
             return
+        await take_deploy_logins(self.logins, payload)
         logins = push_logins(self.logins, payload, kept.previous)
         await self._send_answer(
             request_id, applied_push_answer(request_id, kept.previous, outcome.failed, logins),
