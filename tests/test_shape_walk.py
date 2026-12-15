@@ -177,16 +177,22 @@ def _schema_refusals(definition: dict[str, Any]) -> list[Any]:
     ]
 
 
+def _owned_elsewhere(error: Any) -> bool:
+    """A raw rule (cross-field, push's per-type keys), or the driver id's
+    pattern, which its own rule (``driver_id``) judges."""
+    if {"then", "else"} & set(error.absolute_schema_path):
+        return True
+    return error.validator == "pattern" and error.validator_value in LEFT_PATTERNS
+
+
 def _left_only(error: Any) -> bool:
     """Whether the schema refused only by keywords the walk leaves. Under a
     choice of forms: whether some form of the value's kind refused it only
     so (the walk takes the value as that form); a value more than one form
     takes is no refusal the walk makes (it never judges that a choice is
     exclusive)."""
-    if {"then", "else"} & set(error.absolute_schema_path):
-        return True  # a raw rule (cross-field, push's per-type keys)
-    if error.validator == "pattern" and error.validator_value in LEFT_PATTERNS:
-        return True  # the driver id's own rule (driver_id)
+    if _owned_elsewhere(error):
+        return True
     if error.validator not in ("oneOf", "anyOf"):
         return error.validator in _LEFT_KEYWORDS
     if not error.context:

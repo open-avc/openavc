@@ -468,25 +468,36 @@ _COUNTS = {list: "min_items", dict: "min_props"}
 
 
 def _text_sentence(node: dict[str, Any], value: str) -> str | None:
-    if len(value) < node.get("min_len", 0):
-        return "must not be empty" if node["min_len"] == 1 else (
-            f"must be at least {node['min_len']} characters long"
-        )
+    least = node.get("min_len", 0)
+    if len(value) < least:
+        return "must not be empty" if least == 1 else f"must be at least {least} characters long"
     pattern = node.get("pattern")
-    if pattern is None or pattern in LEFT_PATTERNS or re.search(pattern, value):
+    if _pattern_holds(pattern, value):
         return None
     return PATTERN_SENTENCES.get(pattern, "is not written the way this field takes")
 
 
+def _pattern_holds(pattern: str | None, value: str) -> bool:
+    """Whether ``value`` matches ``pattern`` as the schema reads it (found
+    anywhere in the text); a field with no pattern, or one another rule
+    owns, holds."""
+    if pattern is None or pattern in LEFT_PATTERNS:
+        return True
+    return re.search(pattern, value) is not None
+
+
 def _range_sentence(node: dict[str, Any], value: float) -> str | None:
     low, high, above = node.get("min"), node.get("max"), node.get("emin")
-    if not (
-        (low is not None and value < low)
-        or (high is not None and value > high)
-        or (above is not None and value <= above)
-    ):
+    if _in_range(value, low, high, above):
         return None
     return f"must be {_range_words(low, high, above)}, not {_number_words(value)}"
+
+
+def _in_range(value: float, low: Any, high: Any, above: Any) -> bool:
+    """Whether ``value`` is at least ``low``, at most ``high`` and more
+    than ``above``, each bound that is declared."""
+    bounds = ((low, lambda b: value >= b), (high, lambda b: value <= b), (above, lambda b: value > b))
+    return all(bound is None or holds(bound) for bound, holds in bounds)
 
 
 def _range_words(low: Any, high: Any, above: Any) -> str:
