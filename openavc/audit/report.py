@@ -277,6 +277,7 @@ from openavc.audit.confidence import (
     driver_test_report,
     suggested_confidence,
 )
+from openavc.audit.identity_sources import identity_sources
 from openavc.audit.limits import report_limits
 from openavc.audit.redaction import Redactor, session_redactor
 from openavc.audit.report_text import (
@@ -418,58 +419,6 @@ def _reported(device: DiscoveredDevice | None, ssdp: dict[str, Any]) -> dict[str
     number = ssdp.get("model_number")
     model = str(out.get("model") or "")
     out["model_number"] = number if number and number not in model else None
-    return out
-
-
-# Where a reported identity field can have come from, in the order looked
-# for: the raw observation that holds that same value, said in words.
-_MAC_SOURCES = {"arp": "this computer's ARP table", "netbios": "NetBIOS", "snmp": "SNMP"}
-
-
-def identity_sources(fp: dict[str, Any], reported: dict[str, Any]) -> dict[str, str]:
-    """For each identity field the network check reported, where it came
-    from: the raw observation in ``footprint`` that holds the same value."""
-    ssdp = fp.get("ssdp") or {}
-    amx = fp.get("amx_ddp") or {}
-    wsd_heard = fp.get("ws_discovery") or {}
-    wsd = wsd_heard.get("fields") or {}
-    wsd_answer = "the WS-Discovery answer"
-    names = fp.get("names") or {}
-    netbios = names.get("netbios") or {}
-    snmp = (fp.get("snmp") or {}).get("values") or {}
-    mdns = fp.get("mdns") or {}
-    mdns_names = [(svc.get("instance_name"), "mDNS") for svc in mdns.get("services") or []]
-    upnp = "the UPnP description"
-    places: dict[str, list[tuple[Any, str]]] = {
-        "manufacturer": [(ssdp.get("manufacturer"), upnp), (amx.get("make"), "the AMX DDP beacon"),
-                         (wsd.get("manufacturer"), wsd_answer),
-                         (snmp.get("entPhysicalMfgName"), "SNMP")],
-        "model": [(ssdp.get("model_name"), upnp), (amx.get("model"), "the AMX DDP beacon"),
-                  (wsd.get("hardware"), wsd_answer),
-                  (snmp.get("entPhysicalModelName"), "SNMP")],
-        "model_number": [(ssdp.get("model_number"), upnp)],
-        "serial_number": [(ssdp.get("serial_number"), upnp), (snmp.get("entPhysicalSerialNum"), "SNMP"),
-                          (wsd_heard.get("serial_number"), wsd_answer)],
-        "firmware": [(snmp.get("entPhysicalFirmwareRev"), "SNMP")],
-        "device_name": [(ssdp.get("friendly_name"), upnp), (snmp.get("sysName"), "SNMP"),
-                        (netbios.get("hostname"), "NetBIOS"), *mdns_names,
-                        (mdns.get("address_name"), "mDNS"), (wsd.get("name"), wsd_answer)],
-        "hostname": [(names.get("reverse_dns"), "reverse DNS"), (netbios.get("hostname"), "NetBIOS")],
-    }
-    out: dict[str, str] = {}
-    for key, value in reported.items():
-        if not value:
-            continue
-        if key == "mac":
-            source = _MAC_SOURCES.get(str((fp.get("mac") or {}).get("source") or ""))
-        else:
-            source = next(
-                (where for raw, where in places.get(key, [])
-                 if raw and str(raw).strip().lower() == str(value).strip().lower()),
-                None,
-            )
-        if source:
-            out[key] = source
     return out
 
 

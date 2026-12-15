@@ -276,22 +276,14 @@ class WSDiscoveryResult:
         hardware (as the model), the serial number and MAC address the
         device names, and its scopes, service addresses and endpoint
         reference as heard."""
-        data: dict[str, Any] = {}
-        fields = self.scope_fields()
-        if fields:
-            data["txt"] = dict(fields)
-        for key, category in _EVIDENCE_SCOPES:
-            value = self.scope_value(category)
-            if value:
-                data[key] = value
-        for key, heard in (
-            ("scopes", list(self.scopes)),
-            ("xaddrs", list(self.xaddrs)),
-            ("endpoint_reference", self.endpoint_reference),
-        ):
-            if heard:
-                data[key] = heard
-        return data
+        heard: dict[str, Any] = {
+            "txt": self.scope_fields(),
+            **{key: self.scope_value(category) for key, category in _EVIDENCE_SCOPES},
+            "scopes": list(self.scopes),
+            "xaddrs": list(self.xaddrs),
+            "endpoint_reference": self.endpoint_reference,
+        }
+        return {key: value for key, value in heard.items() if value}
 
 
 @dataclass(frozen=True)

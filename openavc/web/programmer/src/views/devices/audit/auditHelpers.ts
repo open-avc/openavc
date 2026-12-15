@@ -766,6 +766,19 @@ function driverReadName(drivers: AuditReportDriver[]): string | null {
   return null;
 }
 
+/** What the device announced, and answered the WS-Discovery question with,
+ *  in the order the summary names them. */
+function announcementsHeard(fp: AuditReport["footprint"]): string {
+  const services = fp.mdns?.services.length ?? 0;
+  const heard = [
+    services > 0 ? `mDNS (${services} service${services === 1 ? "" : "s"})` : "",
+    fp.ssdp ? "SSDP" : "",
+    fp.amx_ddp ? "AMX DDP" : "",
+    fp.ws_discovery ? "WS-Discovery" : "",
+  ].filter(Boolean);
+  return heard.length > 0 ? heard.join(", ") : "None heard";
+}
+
 /**
  * The on-screen summary of a report, in the order the report reads: what the
  * device is, how it answered, what it announced. Lines with nothing to say
@@ -832,14 +845,7 @@ export function summaryLines(report: AuditReport): SummaryLine[] {
   });
   if (pages.length > 0) lines.push({ label: "Web pages", value: pages.join("; ") });
 
-  const heard: string[] = [];
-  if (fp.mdns && fp.mdns.services.length > 0) {
-    heard.push(`mDNS (${fp.mdns.services.length} service${fp.mdns.services.length === 1 ? "" : "s"})`);
-  }
-  if (fp.ssdp) heard.push("SSDP");
-  if (fp.amx_ddp) heard.push("AMX DDP");
-  if (fp.ws_discovery) heard.push("WS-Discovery");
-  lines.push({ label: "Announcements", value: heard.length > 0 ? heard.join(", ") : "None heard" });
+  lines.push({ label: "Announcements", value: announcementsHeard(fp) });
 
   if (fp.snmp) {
     const descr = fp.snmp.values?.sysDescr;
