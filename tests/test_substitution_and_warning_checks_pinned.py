@@ -507,8 +507,9 @@ CASES: dict[str, dict[str, Any]] = {
         "responses": [RULE],
         "bogus_key": 1,
     },
-    # Shapes a warning rule cannot read: each is a warning that the part could
-    # not be checked, and the error walk accepts or refuses it as before.
+    # Shapes of the wrong kind where a warning rule reads a name: the rule reads
+    # past them (a list where a child type or a transport goes counts as none),
+    # and the error walk and the shape walk name them as before.
     "silence_transport_unhashable": {"transport": ["tcp"], "responses": [RULE]},
     "silence_extra_unhashable": {"responses": [RULE], "transports": [["tcp"]]},
     "poll_each_child_unhashable": poll(
@@ -603,22 +604,21 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
  ('error',
   'polling.queries[0]',
   "polling.queries[0]: 'send' must contain {child_id} (a format spec like {child_id:02d} works "
-  'too)'),
- ('warning',
-  'polling.queries',
-  "polling.queries: could not be checked for warnings (unhashable type: 'list'). One of its values "
-  'is not the kind it should be, such as a number or true/false where a name goes; correct it and '
-  'check again')],
+  'too)')],
  'poll_interval_too_large': [],
  'poll_interval_too_large_at_no_gap': [],
  'poll_tcp_delay_infinite': [],
  'poll_udp_delay_infinite': [],
  'poll_udp_delay_nan': [],
+ # A transport that is not text is the shape walk's to name
+ # ("transports[0]: must be a string", at the author's doors), so the
+ # silence check reads only the transports that are names.
  'silence_extra_unhashable': [('warning',
   'liveness',
-  "liveness: could not be checked for warnings (unhashable type: 'list'). One of its values is not "
-  'the kind it should be, such as a number or true/false where a name goes; correct it and check '
-  'again')],
+  'Nothing notices if the device stops answering over tcp: it sends no poll at '
+  'its default config, and there is no liveness block, so the device reads '
+  'connected for as long as the connection stays open. Add a liveness block that '
+  'asks something the device answers in every state.')],
  'silence_interval_too_large': [('warning',
   'liveness',
   'Nothing notices if the device stops answering over osc: it '

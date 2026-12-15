@@ -108,7 +108,7 @@ def port_open_warnings(driver_def: dict[str, Any]) -> list[str]:
         return []
     # One that is no transport is the transport refusal's to name.
     declared = _with_extras(declared_transport(driver_def), driver_def)
-    transports = {t for t in declared if isinstance(t, str) and transport_traits(t) is not None}
+    transports = {t for t in declared if transport_traits(t) is not None}
     if not transports or transports & set(PORT_OPEN_TRANSPORTS):
         return []
     return [
@@ -139,13 +139,15 @@ def ir_code_set_warnings(driver_def: dict[str, Any]) -> list[str]:
     ]
 
 
-def _with_extras(first: Any, driver_def: dict[str, Any]) -> list[Any]:
-    """``first`` and the driver's ``transports:`` list, as declared."""
+def _with_extras(first: Any, driver_def: dict[str, Any]) -> list[str]:
+    """``first`` and the driver's ``transports:`` list, as declared, less any
+    entry that is not text: a transport is a name, and one written as another
+    kind is the shape walk's to name (``transports[0]: must be a string``)."""
     declared = [first]
     extra = driver_def.get("transports")
     if isinstance(extra, list):
         declared.extend(extra)
-    return declared
+    return [t for t in declared if isinstance(t, str)]
 
 
 def unlabeled_param_warnings(driver_def: dict[str, Any]) -> Iterator[tuple[Any, Any, list[str]]]:
@@ -396,6 +398,8 @@ def _entry_lines(
     child_type = entry.get("each_child")
     if child_type is None:
         return 1 if isinstance(entry.get("send"), str) else 0
+    if not isinstance(child_type, str):
+        return 0  # no child type it can name; the errors walk says so
     ids = config_child_ids(child_types.get(child_type), config)
     return len(page_starts(ids, entry.get("page_size"))) if ids else 0
 
