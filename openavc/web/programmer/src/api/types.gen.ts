@@ -1241,6 +1241,16 @@ export interface DriverDiscoveryProbe {
    * min_platform_version.
    */
   cert_subject?: string;
+  /**
+   * Answer the device's Telnet option negotiation by refusing every option it
+   * offers (DONT to a WILL, WONT to a DO), the way a raw control client does,
+   * for a device that holds back its banner until each offer is answered. The
+   * match reads what the device said with the negotiation left out. To ask
+   * something after the banner, use then:. Default false. tcp_probe only.
+   * Discovery reads it from platform 0.42.1; it does not raise
+   * min_platform_version.
+   */
+  telnet?: boolean;
   timeout_ms?: number;
   extract?: Record<string, DriverDiscoveryExtractRule>;
   extract_manufacturer?: string;

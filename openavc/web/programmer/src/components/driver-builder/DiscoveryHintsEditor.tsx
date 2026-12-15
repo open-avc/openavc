@@ -8,7 +8,6 @@ import {
   FOLLOW_UP_STEP_TEMPLATE,
   MAX_PROBE_TIMEOUT_MS,
   TCP_PROBE_TIMEOUT_MS,
-  TLS_ONLY_PROBE_KEYS,
   UDP_PROBE_TIMEOUT_MS,
   type DriverDefinition,
   type DriverDiscoveryAmxDdpFingerprint,
@@ -21,6 +20,8 @@ import {
   type DriverDiscoveryWsDiscoveryFingerprint,
 } from "../../api/types";
 import { valuesAsText } from "./fieldText";
+import { ADD, CARD, CHECK, FIELD_W, HELP, LABEL, MONO, ROW } from "./discoveryEditorStyles";
+import { ProbeConnectionOptions } from "./ProbeConnectionOptions";
 
 /** A fingerprint field as the platform reads it: one entry written on its
  *  own is a list of one. */
@@ -45,48 +46,6 @@ const INTRO: React.CSSProperties = {
   color: "var(--text-muted)",
   marginBottom: "var(--space-md)",
 };
-const LABEL: React.CSSProperties = {
-  display: "block",
-  fontSize: "var(--font-size-sm)",
-  fontWeight: 600,
-  color: "var(--text-secondary)",
-  marginTop: "var(--space-md)",
-  marginBottom: "var(--space-xs)",
-};
-const HELP: React.CSSProperties = {
-  fontSize: 11,
-  color: "var(--text-muted)",
-  marginTop: "var(--space-xs)",
-};
-const ROW: React.CSSProperties = {
-  display: "flex",
-  gap: "var(--space-xs)",
-  alignItems: "center",
-  marginBottom: "var(--space-xs)",
-};
-const CARD: React.CSSProperties = {
-  padding: "var(--space-sm)",
-  border: "1px solid var(--border-color)",
-  borderRadius: "var(--radius)",
-  marginBottom: "var(--space-sm)",
-  display: "flex",
-  flexDirection: "column",
-  gap: "var(--space-xs)",
-};
-const ADD: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "var(--space-xs)",
-  fontSize: "var(--font-size-sm)",
-  color: "var(--accent)",
-  padding: "var(--space-xs) 0",
-};
-const MONO: React.CSSProperties = {
-  flex: 1,
-  fontFamily: "var(--font-mono)",
-  fontSize: "var(--font-size-sm)",
-};
-const FIELD_W: React.CSSProperties = { width: 110 };
 
 // ---------------------------------------------------------------------------
 // Sugar — collapse fingerprint records to bare strings when only the
@@ -651,19 +610,6 @@ function ProbeBlock({
     onChange({ ...rest, [expectMode]: val });
   };
 
-  // A key only TLS reads (the contract's TLS_ONLY_PROBE_KEYS, cert_subject)
-  // is refused on a probe without tls: true, so turning TLS off drops each.
-  const setTls = (next: boolean) => {
-    if (next) {
-      onChange({ ...probe, tls: true });
-      return;
-    }
-    const rest: DriverDiscoveryProbe = { ...probe };
-    delete rest.tls;
-    for (const key of TLS_ONLY_PROBE_KEYS) delete rest[key];
-    onChange(rest);
-  };
-
   // The follow-up step. It exists for a device whose parameter set is a strict
   // subset of a bigger sibling's: nothing it answers is unique to it, so the
   // only discriminator is a question the BIG one answers and this one ignores.
@@ -850,62 +796,11 @@ function ProbeBlock({
 
         {kind === "tcp" && (
           <>
-            <div style={ROW}>
-              <span style={FIELD_W}>TLS</span>
-              <label
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  fontSize: 11,
-                  color: "var(--text-muted)",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!probe.tls}
-                  onChange={(e) => setTls(e.target.checked)}
-                />
-                wrap the connection in TLS
-              </label>
-            </div>
-            {probe.tls && (
-              <div style={ROW}>
-                <span style={FIELD_W}>Cert subject</span>
-                <input
-                  type="text"
-                  placeholder="CN=ACME-"
-                  value={probe.cert_subject ?? ""}
-                  onChange={(e) =>
-                    onChange({
-                      ...probe,
-                      cert_subject: e.target.value || undefined,
-                    })
-                  }
-                  style={MONO}
-                />
-              </div>
-            )}
-            <div style={{ ...HELP, marginTop: 0 }}>
-              Turn TLS on for a device that only answers over HTTPS. With it
-              on you can also match the name on the device's own certificate,
-              a regex against the certificate subject, which identifies gear
-              that says nothing useful on the wire. A probe with only a
-              certificate subject and no send/expect matches on the
-              certificate alone.
-            </div>
+            <ProbeConnectionOptions probe={probe} onChange={onChange} />
 
             <div style={ROW}>
               <span style={FIELD_W}>Second question</span>
-              <label
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  fontSize: 11,
-                  color: "var(--text-muted)",
-                }}
-              >
+              <label style={CHECK}>
                 <input
                   type="checkbox"
                   checked={!!follow}
@@ -1254,13 +1149,7 @@ function CrossVendorToggle({
   return (
     <label
       title="Cross-vendor: signal shared by multiple manufacturers; a peer driver that a vendor-specific hint names is offered too, and may come first."
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 4,
-        fontSize: 11,
-        color: "var(--text-muted)",
-      }}
+      style={CHECK}
     >
       <input
         type="checkbox"

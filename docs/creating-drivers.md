@@ -209,7 +209,7 @@ Declarations the discovery engine uses to match found devices to this driver. Th
 - **SSDP device-type** — the UPnP device-type URN (e.g. `urn:acme-com:device:Switcher:1`). A generic type such as `urn:schemas-upnp-org:device:MediaRenderer:1` is announced by many makers' devices, so give it a `manufacturer` or `model` filter.
 - **AMX DDP beacon** — `make` (required) and optional `model_pattern` glob.
 - **WS-Discovery type** — a type the device answers a WS-Discovery question for, written as its name without a prefix (`NetworkVideoTransmitter`) and its namespace (`http://www.onvif.org/ver10/network/wsdl`). A new row starts with that pair, the type nearly every IP camera and video encoder answers for. Optional `hardware`, `manufacturer` and `name` filters match the device's own scopes.
-- **TCP probe** — connect to a port, optionally send bytes, match the response. Set the port, choose `send_ascii` or `send_hex` (or omit for connect-only banner reads), and pick exactly one of `expect` (substring), `expect_regex`, or `expect_hex` (the reply starts with these bytes). Set `tls: true` for an HTTPS-only device — the probe wraps the connection in TLS (without cert verification) before sending, so you can fingerprint the device's own landing page (e.g. send an HTTP `GET /` and `expect` a string from the returned HTML). Optional `extract_manufacturer` lifts a manufacturer string into the matcher's enrichment path so peer drivers can claim the device via `manufacturer_alias`. Free-form `extract` rules pull other metadata (model, version) out of the response. A scan connects to the port once and reads what it says before any probe runs: a probe that sends nothing is matched against that, and when the port asks for a user name or password, a probe that sends bytes runs only if its `expect` matches the prompt. A probe for a device that asks for a login therefore looks for something the prompt shows, such as a banner line above it.
+- **TCP probe** — connect to a port, optionally send bytes, match the response. Set the port, choose `send_ascii` or `send_hex` (or omit for connect-only banner reads), and pick exactly one of `expect` (substring), `expect_regex`, or `expect_hex` (the reply starts with these bytes). Set `tls: true` for an HTTPS-only device — the probe wraps the connection in TLS (without cert verification) before sending, so you can fingerprint the device's own landing page (e.g. send an HTTP `GET /` and `expect` a string from the returned HTML). Set `telnet: true` (the **Telnet** box) for a Telnet device that sends nothing more until the options it offers are answered: the probe declines each one, then matches what the device says next. Optional `extract_manufacturer` lifts a manufacturer string into the matcher's enrichment path so peer drivers can claim the device via `manufacturer_alias`. Free-form `extract` rules pull other metadata (model, version) out of the response. A scan connects to the port once and reads what it says before any probe runs: a probe that sends nothing is matched against that, and when the port asks for a user name or password, a probe that sends bytes runs only if its `expect` matches the prompt. A probe for a device that asks for a login therefore looks for something the prompt shows, such as a banner line above it.
 - **UDP probe** — same shape as TCP probe, but broadcasts on the chosen port.
 - **Python file** — sibling `<driver_id>_discovery.py` that implements multi-step handshakes, binary parsers, broadcast-then-per-host TCP follow-ups, or any wire format too dynamic for the declarative blocks. The escape-hatch when the other fingerprint types don't fit. The companion exposes `async def probe(ctx)` and emits evidence via `ctx.emit_broadcast(host, *, response, txt, port, matched_pattern)`, `ctx.emit_active(host, response, *, port, matched_pattern)`, or `ctx.emit_oui(mac, host, *, vendor)`. Pass `port=` and `matched_pattern=` so the scan-results "Why?" reveal can render the full `"UDP probe on port <p> matched <kind:value>"` / `"TCP probe on port <p> returned <excerpt>"` phrasing (binary TCP probes whose response excerpt would be gibberish fall back to `"TCP probe on port <p> matched <kind:value>"`). Bind every socket to `ctx.source_ip`; consult the engine's existing port-scan results via `ctx.hosts_by_open_port` instead of re-iterating subnets (it never lists a port a device in the project is connected to). Open each TCP connection inside `async with ctx.hold_port(host, port):`, so no other identification check opens that port meanwhile. Every `host` you emit for must be an IP within `ctx.target_subnets` — the engine ignores emits for hosts outside the scanned ranges. The platform runs the probe on its own worker thread and enforces a hard timeout (default 10 s, capped at 30 s); use async I/O throughout — a probe that blocks in synchronous calls stalls only itself, but gets cut off at the timeout instead of cancelled cleanly. The file must be in the driver folder before the driver is saved: the Builder names a missing one on the Discovery tab and does not save until it is there. To add it, import the driver as a `.zip` holding the `.avcdriver` and its `_discovery.py`.
 
@@ -2093,6 +2093,9 @@ discovery:
                                         # device's own TLS certificate subject.
                                         # Requires tls: true. A probe with only
                                         # cert_subject matches on the cert alone.
+    telnet: false                       # optional — refuse every Telnet option
+                                        # the device offers, for one that waits
+                                        # for its options to be answered.
     send_ascii: "%1POWR ?\r"           # exactly one of: send_ascii, send_hex,
                                         # (omit for connect-only banner read)
     expect: "%1POWR=[01]"               # exactly one of: expect (substring),
@@ -2138,8 +2141,8 @@ discovery:
 | `ssdp` | Fingerprint | UPnP device-type URN announced in SSDP `ST` / `NT` headers. Bare string or list; list entries can be `{device_type, model, manufacturer, friendly_name}` — the optional fields match the device's UPnP description exactly (case-insensitive), so several drivers can share a family-wide URN. |
 | `amx_ddp` | Fingerprint | AMX Device Discovery Protocol beacon match. Provide `make` (required) and optional `model_pattern` glob. |
 | `ws_discovery` | Fingerprint | A WS-Discovery type the device answers for. A mapping or a list of them, each `{type, namespace, hardware, manufacturer, name, cross_vendor}`: `type` is the type's name without a prefix and `namespace` its namespace, both required. A scan asks for every type a driver names, on multicast `239.255.255.250:3702`, or each scanned address directly when the scan does not cover this computer's own network, and matches the answer on the type's name whatever prefix the device writes. The optional filters match the device's `onvif://www.onvif.org/<category>/<value>` scopes exactly (case-insensitive). |
-| `tcp_probe` | Fingerprint | Connect to `port`, optionally send `send_ascii` / `send_hex`, match exactly one of `expect` (a substring) / `expect_regex` / `expect_hex` (the reply's first bytes). Optional `tls` (TLS-wrap the connection, no cert verification, for an HTTPS-only device), `cert_subject` (regex matched against the device's own TLS certificate subject — requires `tls: true`, and a probe carrying only `cert_subject` identifies the device by its certificate with nothing sent), `cross_vendor`, `extract_manufacturer`, `extract` rules, `timeout_ms` (≤ 10000), `then` (a second exchange on the same connection — see "Identifying a device by what it does NOT answer" below). |
-| `udp_probe` | Fingerprint | Broadcast on `port`, match the response. Same sub-fields as `tcp_probe` except `tls`, `cert_subject` and `then`, which need a connection; `timeout_ms` defaults to 2000 (vs 3000 for `tcp_probe`). Optional `reply_port`, for a device that answers on a fixed port (see "A device that answers on a fixed port" below). |
+| `tcp_probe` | Fingerprint | Connect to `port`, optionally send `send_ascii` / `send_hex`, match exactly one of `expect` (a substring) / `expect_regex` / `expect_hex` (the reply's first bytes). Optional `tls` (TLS-wrap the connection, no cert verification, for an HTTPS-only device), `telnet` (refuse every Telnet option the device offers, for one that waits for its options to be answered; see "A Telnet device that waits for an answer" below), `cert_subject` (regex matched against the device's own TLS certificate subject — requires `tls: true`, and a probe carrying only `cert_subject` identifies the device by its certificate with nothing sent), `cross_vendor`, `extract_manufacturer`, `extract` rules, `timeout_ms` (≤ 10000), `then` (a second exchange on the same connection — see "Identifying a device by what it does NOT answer" below). |
+| `udp_probe` | Fingerprint | Broadcast on `port`, match the response. Same sub-fields as `tcp_probe` except `tls`, `cert_subject`, `telnet` and `then`, which need a connection; `timeout_ms` defaults to 2000 (vs 3000 for `tcp_probe`). Optional `reply_port`, for a device that answers on a fixed port (see "A device that answers on a fixed port" below). |
 | `python` | Fingerprint | Sibling `<driver_id>_discovery.py` with `async def probe(ctx) -> None`. Use when the wire format needs Python (multi-step handshakes, binary parsers, broadcast-then-per-host TCP follow-ups). Sub-fields: `file` (the file beside the driver, as `./<name>` or its name alone; a path into another folder is refused) and optional `cross_vendor`. May also be written as a bare string — `python: ./my_driver_discovery.py` — when there is nothing to say but the path. **Works the same from a Python driver's `DRIVER_INFO`**, with the path relative to the `.py` file; see the note below. |
 | `oui` | Hint | MAC OUI prefixes (e.g. `["00:05:a6"]`). Drives the *possible* state and the "Unknown device, vendor: …" display. The IEEE registry says who holds a prefix: a maker whose only block is a medium (MA-M, 28-bit) or small (MA-S, 36-bit) one writes its 7 or 9 hex digits (`18:66:96:1`), since the three octets around it are split among many companies. A MAC falls in the longest prefix any driver declares. Check the holder before declaring a prefix read off a device: a network module's maker holds some device MACs, and its prefix appears on other brands' products. |
 | `hostname` | Hint | Regex patterns matched against the device's reverse-DNS, NetBIOS or mDNS host name (case-insensitive; an mDNS name without `.local`). |
@@ -2151,7 +2154,7 @@ discovery:
 OpenAVC release: an `ssdp` entry's `model`, `manufacturer` and `friendly_name`
 from 0.23.0, `cert_subject` from 0.24.0, a probe's `then:` step from 0.32.0, an
 `oui` entry written as a 7- or 9-digit block from 0.36.0, `reply_port` from
-0.37.2, and `ws_discovery` from 0.42.1. The published schema's description of each key names its release.
+0.37.2, and `ws_discovery` and a `tcp_probe`'s `telnet` from 0.42.1. The published schema's description of each key names its release.
 None of them raises the driver's `min_platform_version`. When the block uses
 one newer than the driver's `min_platform_version`, write `requires:` in the
 block, set to the newest such release:
@@ -2228,6 +2231,36 @@ a short `timeout_ms` rather than inheriting the probe's. And silence on the
 second step never rescues a failed first step: the device still has to identify
 itself positively before the absence means anything.
 
+**A Telnet device that waits for an answer.** A Telnet server opens a session
+by offering options (`ff fd 18`: "do terminal type"; `ff fb 01`: "will echo").
+Most AV devices send their banner straight after, whether or not the client
+answers. Some send nothing more until each offer is answered, so a probe that
+only listens hears the offers and never the banner. Set `telnet: true` and the
+probe answers the way a raw control client does, declining every option
+(`ff fc 18`, `ff fe 01`), and keeps reading until the device says something
+else:
+
+```yaml
+tcp_probe:
+  port: 23
+  telnet: true
+  expect: "Welcome to the Acme Widget Control Server"
+  timeout_ms: 5000
+```
+
+The match, and every `extract` rule, read what the device said with the option
+bytes left out, so `expect_regex: "^\\s*Welcome"` works. A probe that only listens is
+normally judged on the scan's first read of the port; a `telnet` probe opens a
+connection of its own, since that read answers nothing. To ask the device
+something once it has greeted you, use `then:`: a `send_ascii` on the probe
+itself goes out the moment the connection opens, before the options are
+settled. A device that holds its banner may also hold it for a few seconds after
+the last option, so give the probe a `timeout_ms` that covers it; the read does
+not stop early while the device has said nothing but options.
+
+`telnet` is new in OpenAVC 0.42.1, and the catalog marks a driver that declares
+it, as for `reply_port` below.
+
 **A device that answers on a fixed port.** Most devices reply to a UDP query
 by sending the answer back to the port the query came from, which is where the
 scan listens. Some answer by broadcasting to a fixed port of their own instead,
@@ -2264,13 +2297,13 @@ driver installs and runs, and its devices are added by their address there.
 Enforced at driver-load time and mirrored at catalog-build time by `openavc-drivers/scripts/build_index.py`:
 
 1. **`port_open` rejects generic web/SSH ports `{22, 80, 443, 8000, 8080, 8443, 8888}`** — they would match every web/SSH device. Other ports are accepted.
-2. **`tcp_probe` and `udp_probe` accept exactly one of `send_ascii` / `send_hex`.** Both is an error; omitting both is allowed for TCP connect-only banner reads. A device audit has already listened to every open port by the time it runs the identification checks, so a plain-TCP probe that sends nothing and has no `then:` step is matched against what the port said then, with no connection of its own; it connects only when the port said nothing.
+2. **`tcp_probe` and `udp_probe` accept exactly one of `send_ascii` / `send_hex`.** Both is an error; omitting both is allowed for TCP connect-only banner reads. A device audit has already listened to every open port by the time it runs the identification checks, so a plain-TCP probe that sends nothing, does not answer Telnet and has no `then:` step is matched against what the port said then, with no connection of its own; it connects only when the port said nothing.
 3. **Probes declare exactly one of `expect` / `expect_regex` / `expect_hex`.** Required for both `tcp_probe` and `udp_probe`. Regex patterns are compiled at load time — invalid patterns fail validation.
 4. **`timeout_ms` ≤ 10 000.** Hard cap.
 5. **`extract_manufacturer:` is sugar for the manufacturer-alias enrichment path.** The probe runner lifts the value into the evidence response so the matcher can pick a vendor-specific peer when this driver carries `cross_vendor: true`. The value is the driver's, not the device's: a Discovery card's **Why this match?** list and a device audit say which driver named that manufacturer when its probe matched. Every driver that declares the same `manufacturer_alias` still counts it.
 6. **`manufacturer_alias` is case-insensitive and de-duplicated** at parse time. Multiple drivers may declare the same alias.
 7. **Fingerprint collisions raise.** Two drivers cannot claim the same fingerprint (same kind, same source ID, same TXT filter) without explicit cross-vendor framing. The signal index raises at build time.
-8. **`reply_port` is `udp_probe` only.** A TCP probe's answer comes back on its own connection.
+8. **`reply_port` is `udp_probe` only.** A TCP probe's answer comes back on its own connection. **`telnet` is `tcp_probe` only**: a UDP probe has no session to negotiate.
 9. **Template drivers exempt.** Drivers whose ID starts with `generic_` skip discovery validation entirely — they are project starting points, not discoverable devices.
 
 #### A `discovery:` block in a Python driver

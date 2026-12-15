@@ -71,6 +71,7 @@ from openavc.discovery.hints import (
 )
 from openavc.drivers.discovery_hint import (
     RESERVED_EXTRACT_KEYS,
+    ResponseMatch,
     extract_values,
     reply_matches,
 )
@@ -86,6 +87,7 @@ from openavc.discovery.port_guard import (
 )
 from openavc.discovery.port_scanner import PortGreeting, read_greeting
 from openavc.discovery.result import Evidence
+from openavc.discovery.telnet_options import OptionRefusal, strip_negotiation
 from openavc.discovery.tier_matcher import (
     evidence_active_probe,
     evidence_broadcast,
@@ -667,10 +669,89 @@ async def observe_udp_probe(
 # ---------------------------------------------------------------------------
 
 
+@dataclass
+class _Stream:
+    """A TCP check's connection: its two ends, the bytes written on it and
+    read from it (``sent`` and ``received``, which the caller points at the
+    record of the exchange under way), when the first byte arrived, and the
+    Telnet refusals it owes on a probe that declares ``telnet``."""
+
+    reader: asyncio.StreamReader
+    writer: asyncio.StreamWriter
+    refusal: OptionRefusal | None = None
+    sent: bytearray = field(default_factory=bytearray)
+    received: bytearray = field(default_factory=bytearray)
+    first_at: float | None = None
+
+    def said(self, received: bytes | bytearray) -> bytes:
+        """What the device said: every byte read, less the Telnet
+        negotiation on a probe that answers it."""
+        data = bytes(received)
+        return strip_negotiation(data) if self.refusal is not None else data
+
+    async def send(self, data: bytes, timeout: float) -> None:
+        self.writer.write(data)
+        self.sent += data
+        try:
+            await asyncio.wait_for(self.writer.drain(), timeout=timeout)
+        except (TimeoutError, asyncio.TimeoutError):
+            pass
+
+    async def read(self, limit: int, timeout: float) -> bytes:
+        chunk = await asyncio.wait_for(self.reader.read(limit), timeout=timeout)
+        if chunk and self.first_at is None:
+            self.first_at = asyncio.get_running_loop().time()
+        return chunk
+
+    async def answer(self, chunk: bytes, timeout: float) -> None:
+        """Send the refusals owed for a chunk just read, on a telnet probe."""
+        if self.refusal is None:
+            return
+        owed = self.refusal.owed(chunk)
+        if owed:
+            await self.send(owed, timeout)
+
+
+async def _read_until(
+    stream: _Stream,
+    deadline: float,
+    enough: Callable[[bytes], bool],
+    *,
+    whole_window: bool = False,
+) -> None:
+    """Read into ``stream.received`` until ``enough`` holds for what the
+    device said, the peer closes, the byte cap is reached, or the deadline
+    passes.
+
+    Reads accumulate rather than stop at the first: a device may send what
+    identifies it in a later segment than the first. Until the device has
+    said something the read waits out the deadline (a device can be slow to
+    start, and Telnet negotiation alone is not the device saying anything);
+    once it has, a quiet gap of ``_PROBE_READ_QUIET_SECONDS`` ends the read,
+    so a host that sent one chunk and went silent is released promptly.
+    ``whole_window`` waits out the deadline regardless (a silence step).
+    """
+    loop = asyncio.get_running_loop()
+    acc = stream.received
+    while loop.time() < deadline and len(acc) < _MAX_RESPONSE_BYTES:
+        remaining = deadline - loop.time()
+        if not whole_window and stream.said(acc):
+            remaining = min(_PROBE_READ_QUIET_SECONDS, remaining)
+        try:
+            chunk = await stream.read(_MAX_RESPONSE_BYTES - len(acc), remaining)
+        except (TimeoutError, asyncio.TimeoutError):
+            return
+        if not chunk:
+            return  # the peer closed the connection
+        acc += chunk
+        await stream.answer(chunk, max(0.0, deadline - loop.time()))
+        if enough(stream.said(acc)):
+            return
+
+
 async def _run_follow_up(
     step: "ProbeFollowUp",
-    reader: asyncio.StreamReader,
-    writer: asyncio.StreamWriter,
+    stream: _Stream,
     probe_id: str,
     target: str,
     port: int,
@@ -681,52 +762,28 @@ async def _run_follow_up(
 
     For ``expect_silence`` the whole timeout is spent proving a negative, so it
     cannot short-circuit the way a matcher can: the device gets the full window
-    to answer, and only an empty read counts as a pass. That is the price of
+    to answer, and only saying nothing counts as a pass. That is the price of
     identifying by absence, and it is why the step carries its own (usually
     shorter) ``timeout_ms``.
     """
     timeout = step.timeout_ms / 1000.0
-    writer.write(step.send)
-    try:
-        await asyncio.wait_for(writer.drain(), timeout=timeout)
-    except (TimeoutError, asyncio.TimeoutError):
-        pass
-
-    loop = asyncio.get_event_loop()
-    deadline = loop.time() + timeout
-    acc = bytearray()
-    while loop.time() < deadline and len(acc) < _MAX_RESPONSE_BYTES:
-        remaining = deadline - loop.time()
-        # A silence step waits out the full window; a matching step may stop
-        # early once its pattern lands.
-        read_timeout = (
-            remaining if step.expect_silence or not acc
-            else min(_PROBE_READ_QUIET_SECONDS, remaining)
-        )
-        try:
-            chunk = await asyncio.wait_for(
-                reader.read(_MAX_RESPONSE_BYTES - len(acc)),
-                timeout=read_timeout,
-            )
-        except (TimeoutError, asyncio.TimeoutError):
-            break
-        if not chunk:
-            break  # peer closed
-        acc += chunk
-        if step.expect_silence:
-            break  # it spoke; that is the answer, no need to read more
-        if reply_matches(bytes(acc), step.response_match):
-            break
-
-    reply = bytes(acc)
+    await stream.send(step.send, timeout)
+    deadline = asyncio.get_running_loop().time() + timeout
     if step.expect_silence:
-        ok = not acc
+        # It spoke; that is the answer, no need to read more.
+        await _read_until(stream, deadline, bool, whole_window=True)
+        ok = not stream.said(stream.received)
         log.debug(
             "probe_runner: %s follow-up silence check on %s:%d -> %s (%d bytes)",
-            probe_id, target, port, "silent" if ok else "answered", len(acc),
+            probe_id, target, port, "silent" if ok else "answered", len(stream.received),
         )
-        return ok, reply
-    return reply_matches(reply, step.response_match), reply
+        return ok, bytes(stream.received)
+
+    def matched(said: bytes) -> bool:
+        return reply_matches(said, step.response_match)
+
+    await _read_until(stream, deadline, matched)
+    return matched(stream.said(stream.received)), bytes(stream.received)
 
 
 async def run_tcp_active_probe(
@@ -811,6 +868,85 @@ async def observe_tcp_active_probe(
         return await _exchange(spec, target, source_ip, rate_limiter)
 
 
+@dataclass
+class _Heard:
+    """What a TCP check heard, as its matcher reads it: the reply and the
+    ``then:`` step's reply (the Telnet negotiation left out on a probe that
+    answers it), the certificate subject when the check reads it, and the
+    step's verdict (None when no step ran)."""
+
+    reply: bytes = b""
+    follow_up: bytes = b""
+    cert_subject: str = ""
+    follow_up_ok: bool | None = None
+
+
+def _declares_matcher(match: ResponseMatch) -> bool:
+    return (
+        match.starts_with is not None
+        or match.contains is not None
+        or match.regex is not None
+    )
+
+
+async def _connect(
+    spec: CustomProbeSpec, target: str, source_ip: str, timeout: float,
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Open the check's connection, bound to ``source_ip``. For a tls probe,
+    hand asyncio a permissive context so the handshake runs before send/read.
+    A plain-TCP host on this port fails the handshake with ssl.SSLError (an
+    OSError subclass) and is dropped like any other miss."""
+    tls_ctx = _PROBE_TLS_CONTEXT if spec.tls else None
+    return await asyncio.wait_for(
+        asyncio.open_connection(
+            target, spec.port, local_addr=(source_ip, 0) if source_ip else None,
+            ssl=tls_ctx, server_hostname=target if tls_ctx else None,
+        ),
+        timeout=timeout,
+    )
+
+
+def _read_certificate(spec: CustomProbeSpec, obs: ProbeObservation, writer: asyncio.StreamWriter) -> str:
+    """Self-signed identity certs carry the model (NVX: CN=DM-NVX-E20-<mac>).
+    The observation reads it on every TLS probe; the evidence uses it only
+    when the probe matches on the cert or extracts from it."""
+    if not spec.tls:
+        return ""
+    obs.certificate = read_peer_certificate(writer)
+    obs.cert_subject = certificate_match_text(obs.certificate)
+    if spec.cert_subject is not None or spec.extract:
+        return obs.cert_subject
+    return ""
+
+
+async def _first_exchange(spec: CustomProbeSpec, stream: _Stream, deadline: float) -> None:
+    """Send the probe's bytes and read until its matcher finds the reply.
+
+    A cert-only probe (identified by the cert subject, with no send and no
+    payload matcher) reads nothing: HTTPS gear like NVX only speaks after a
+    request, so reading would just burn the whole timeout. A connect-only
+    probe (no matcher) returns as soon as the device says anything.
+    """
+    has_matcher = _declares_matcher(spec.response_match)
+    if _identified_by_certificate_alone(spec, has_matcher):
+        return
+    if spec.send:
+        await stream.send(spec.send, spec.timeout_ms / 1000.0)
+
+    def enough(said: bytes) -> bool:
+        return reply_matches(said, spec.response_match) if has_matcher else bool(said)
+
+    await _read_until(stream, deadline, enough)
+
+
+def _identified_by_certificate_alone(spec: CustomProbeSpec, has_matcher: bool) -> bool:
+    """A probe that matches the certificate subject and nothing else: it
+    sends nothing and declares no reply matcher."""
+    if spec.cert_subject is None or spec.send:
+        return False
+    return not has_matcher
+
+
 async def _exchange(
     spec: CustomProbeSpec,
     target: str,
@@ -827,27 +963,15 @@ async def _exchange(
         probe_id=spec.probe_id, kind="tcp", port=spec.port, target=target,
         tls=bool(spec.tls),
     )
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     began = loop.time()
 
-    def _ms_since_start() -> float:
-        return round((loop.time() - began) * 1000.0, 1)
+    def _ms_since(moment: float) -> float:
+        return round((moment - began) * 1000.0, 1)
 
     timeout = spec.timeout_ms / 1000.0
-    local_addr = (source_ip, 0) if source_ip else None
-    # For a tls probe, hand asyncio a permissive context so the handshake runs
-    # before send/read. A plain-TCP host on this port fails the handshake with
-    # ssl.SSLError (an OSError subclass) and is dropped like any other miss.
-    tls_ctx = _PROBE_TLS_CONTEXT if spec.tls else None
-
     try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(
-                target, spec.port, local_addr=local_addr,
-                ssl=tls_ctx, server_hostname=target if tls_ctx else None,
-            ),
-            timeout=timeout,
-        )
+        reader, writer = await _connect(spec, target, source_ip, timeout)
     except (TimeoutError, asyncio.TimeoutError, ConnectionRefusedError, OSError) as exc:
         log.debug(
             "probe_runner: %s connect to %s:%d failed: %s",
@@ -855,106 +979,57 @@ async def _exchange(
         )
         obs.error = _connect_error(exc)
         obs.miss = MISS_CONNECT
-        obs.elapsed_ms = _ms_since_start()
+        obs.elapsed_ms = _ms_since(loop.time())
         return obs
-    obs.connect_ms = _ms_since_start()
+    obs.connect_ms = _ms_since(loop.time())
 
-    match = spec.response_match
-    has_matcher = (
-        match.starts_with is not None
-        or match.contains is not None
-        or match.regex is not None
-    )
-    # A cert-only probe (identify by the cert subject, no send + no payload
-    # matcher) must not wait for a banner: HTTPS gear like NVX only speaks after
-    # a request, so reading would just burn the whole timeout for nothing.
-    cert_only = spec.cert_subject is not None and not spec.send and not has_matcher
+    stream = _Stream(reader, writer, OptionRefusal() if spec.telnet else None)
+    heard = await _converse(spec, stream, obs, loop.time() + timeout)
 
-    cert_subject_str = ""
-    payload = b""
-    # None = no follow-up declared; True/False = it ran and passed/failed. A
-    # declared follow-up that never ran (connection died first) stays None and
-    # is treated as a miss below -- an unanswered question is not a pass.
-    follow_up_ok: bool | None = None
-    acc = bytearray()
+    if stream.first_at is not None:
+        obs.first_reply_ms = _ms_since(stream.first_at)
+    obs.elapsed_ms = _ms_since(loop.time())
+    return _judge(spec, obs, heard, target)
+
+
+async def _converse(
+    spec: CustomProbeSpec, stream: _Stream, obs: ProbeObservation, deadline: float,
+) -> _Heard:
+    """Everything said on one open connection, then close it. ``obs`` keeps
+    every byte written and read, the bytes read before a break included."""
+    heard = _Heard()
+    first_sent, then_sent = stream.sent, bytearray()
+    acc = stream.received
     try:
-        # Self-signed identity certs carry the model (NVX: CN=DM-NVX-E20-<mac>).
-        # The observation reads it on every TLS probe; the evidence uses it
-        # only when the probe matches on the cert or extracts from it.
-        if spec.tls:
-            obs.certificate = read_peer_certificate(writer)
-            obs.cert_subject = certificate_match_text(obs.certificate)
-            if spec.cert_subject is not None or spec.extract:
-                cert_subject_str = obs.cert_subject
-
-        if not cert_only:
-            if spec.send:
-                writer.write(spec.send)
-                obs.sent = spec.send
-                try:
-                    await asyncio.wait_for(writer.drain(), timeout=timeout)
-                except (TimeoutError, asyncio.TimeoutError):
-                    pass
-            # Accumulate short reads rather than a single read. A single read
-            # can return just the first TCP segment; for telnet/SSH-style
-            # devices that send IAC negotiation (or a partial greeting) in its
-            # own segment ahead of the identifying banner, that first segment
-            # never carries the fingerprint. Read until the matcher hits, the
-            # peer closes, the byte cap is reached, or the peer goes quiet for
-            # _PROBE_READ_QUIET_SECONDS (whichever comes first). A connect-only
-            # probe (no matcher) returns as soon as any reply arrives.
-            deadline = loop.time() + timeout
-            while loop.time() < deadline and len(acc) < _MAX_RESPONSE_BYTES:
-                remaining = deadline - loop.time()
-                # Wait the full remaining budget for the first byte (a device
-                # can be slow to start), but once data is flowing only wait a
-                # short quiet-gap for further segments — so a multi-segment
-                # banner lands while a non-matching host that sent one chunk and
-                # went silent is released promptly.
-                read_timeout = remaining if not acc else min(_PROBE_READ_QUIET_SECONDS, remaining)
-                try:
-                    chunk = await asyncio.wait_for(
-                        reader.read(_MAX_RESPONSE_BYTES - len(acc)),
-                        timeout=read_timeout,
-                    )
-                except (TimeoutError, asyncio.TimeoutError):
-                    break  # first-byte budget elapsed, or peer went quiet mid-banner
-                if not chunk:
-                    break  # peer closed the connection
-                if not acc:
-                    obs.first_reply_ms = _ms_since_start()
-                acc += chunk
-                if not has_matcher:
-                    break  # connect-only probe: any reply is enough
-                if reply_matches(bytes(acc), match):
-                    break  # fingerprint satisfied — return immediately
-            payload = bytes(acc)
-
+        heard.cert_subject = _read_certificate(spec, obs, stream.writer)
+        await _first_exchange(spec, stream, deadline)
+        heard.reply = stream.said(acc)
         # Follow-up step, on the SAME connection. Only worth running when the
-        # first exchange already matched — otherwise this is not the device.
-        if spec.follow_up is not None and reply_matches(payload, spec.response_match):
-            obs.follow_up_sent = spec.follow_up.send
-            follow_up_ok, obs.follow_up_reply = await _run_follow_up(
-                spec.follow_up, reader, writer, spec.probe_id, target, spec.port,
+        # first exchange already matched -- otherwise this is not the device.
+        if spec.follow_up is not None and reply_matches(heard.reply, spec.response_match):
+            stream.sent, stream.received = then_sent, bytearray()
+            heard.follow_up_ok, obs.follow_up_reply = await _run_follow_up(
+                spec.follow_up, stream, spec.probe_id, obs.target, spec.port,
             )
+            heard.follow_up = stream.said(obs.follow_up_reply)
     except (ConnectionResetError, BrokenPipeError, OSError) as exc:
         log.debug(
             "probe_runner: %s read from %s:%d failed: %s",
-            spec.probe_id, target, spec.port, exc,
+            spec.probe_id, obs.target, spec.port, exc,
         )
         obs.error = _connect_error(exc)
-        payload = payload or bytes(acc)
+        heard.reply = heard.reply or stream.said(acc)
     finally:
-        writer.close()
+        stream.writer.close()
         try:
-            await writer.wait_closed()
+            await stream.writer.wait_closed()
         except (OSError, ConnectionResetError):
             pass
-
-    obs.reply = payload
-    obs.follow_up_ok = follow_up_ok
-    obs.elapsed_ms = _ms_since_start()
-    return _judge(spec, obs, payload, cert_subject_str, follow_up_ok, target)
+    obs.sent = bytes(first_sent)
+    obs.follow_up_sent = bytes(then_sent)
+    obs.reply = bytes(acc)
+    obs.follow_up_ok = heard.follow_up_ok
+    return heard
 
 
 def expects_greeting(spec: CustomProbeSpec, greeting: bytes) -> bool:
@@ -966,12 +1041,7 @@ def expects_greeting(spec: CustomProbeSpec, greeting: bytes) -> bool:
     identified by its certificate alone) expects nothing in particular.
     """
     match = spec.response_match
-    declared = (
-        match.starts_with is not None
-        or match.contains is not None
-        or match.regex is not None
-    )
-    return declared and bool(greeting) and reply_matches(greeting, match)
+    return _declares_matcher(match) and bool(greeting) and reply_matches(greeting, match)
 
 
 def answered_by_greeting(spec: CustomProbeSpec) -> bool:
@@ -979,11 +1049,13 @@ def answered_by_greeting(spec: CustomProbeSpec) -> bool:
 
     A plain-TCP probe that sends nothing and has no second exchange reads
     exactly what a connect-and-listen read of the port reads: what the device
-    says when it is connected to. A TLS probe, one that sends, and one with a
-    ``then:`` step all need a connection of their own.
+    says when it is connected to. A TLS probe, one that sends, one that answers
+    Telnet negotiation (the read answers nothing) and one with a ``then:``
+    step all need a connection of their own.
     """
     return (
-        spec.kind == "tcp" and not spec.send and not spec.tls and spec.follow_up is None
+        spec.kind == "tcp" and not spec.send and not spec.tls and not spec.telnet
+        and spec.follow_up is None
     )
 
 
@@ -1014,18 +1086,17 @@ def observe_tcp_probe_on_greeting(
     payload = bytes(greeting[:_MAX_RESPONSE_BYTES])
     obs.reply = payload
     obs.first_reply_ms = first_byte_ms
-    return _judge(spec, obs, payload, "", None, target)
+    return _judge(spec, obs, _Heard(reply=payload), target)
 
 
 def _judge(
     spec: CustomProbeSpec,
     obs: ProbeObservation,
-    payload: bytes,
-    cert_subject_str: str,
-    follow_up_ok: bool | None,
+    heard: _Heard,
     target: str,
 ) -> ProbeObservation:
     """Match a TCP probe's reply and, on a match, build its evidence."""
+    payload, cert_subject_str = heard.reply, heard.cert_subject
     # Cert gate: a declared cert_subject must match, and stands in for the
     # payload requirement (a matched cert is signal enough on its own).
     if spec.cert_subject is not None:
@@ -1039,7 +1110,7 @@ def _judge(
     if not reply_matches(payload, spec.response_match):
         obs.miss = MISS_REPLY if payload else MISS_NO_REPLY
         return obs
-    if spec.follow_up is not None and follow_up_ok is not True:
+    if spec.follow_up is not None and heard.follow_up_ok is not True:
         log.debug(
             "probe_runner: %s follow-up not satisfied for %s:%d",
             spec.probe_id, target, spec.port,
@@ -1056,11 +1127,11 @@ def _judge(
             reserved.setdefault(k, v)
         for k, v in c_extracted.items():
             extracted.setdefault(k, v)
-    if spec.follow_up is not None and obs.follow_up_reply:
+    if spec.follow_up is not None and heard.follow_up:
         # The second exchange's reply, when the first only opens the protocol
         # (an upgrade answered, a session started) and the second is the one
         # that names the device. It fills in what neither of the above did.
-        f_reserved, f_extracted = extract_values(obs.follow_up_reply, spec.extract)
+        f_reserved, f_extracted = extract_values(heard.follow_up, spec.extract)
         for k, v in f_reserved.items():
             reserved.setdefault(k, v)
         for k, v in f_extracted.items():

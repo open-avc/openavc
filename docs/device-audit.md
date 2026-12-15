@@ -184,7 +184,8 @@ the multicast queries, and the driver catalog.
   probes sent to the device's address. Each sends that driver's own query, one at a time on a
   port. A plain TCP check that sends nothing and only reads what the port says is matched against
   what the port said on the listening connection above; a port that said nothing is listened to
-  once more. A port that asks for a user name or password gets only the checks that look for
+  once more. A check for a Telnet device that waits for its options to be answered opens its own
+  connection and sends only Telnet's refusal of each option the device offers. A port that asks for a user name or password gets only the checks that look for
   that prompt, and the report lists the others as not sent.
 - The identification checks of installed drivers that come with their own discovery code. One
   of those can send its own multicast query, which reaches every device of that kind on the

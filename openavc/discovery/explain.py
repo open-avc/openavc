@@ -423,9 +423,17 @@ def _expectation(spec: CustomProbeSpec) -> str:
     return describe_response_match(spec.response_match) or "any reply"
 
 
-def _declared_probe(spec: CustomProbeSpec) -> str:
+def _how_it_connects(spec: CustomProbeSpec) -> list[str]:
+    """The port a probe goes to and how its connection is opened."""
     proto = "TCP" if spec.kind == "tcp" else "UDP"
     parts = [f"{proto} port {spec.port}" + (" over TLS" if spec.tls else "")]
+    if spec.telnet:
+        parts.append("answering Telnet negotiation by refusing every option")
+    return parts
+
+
+def _declared_probe(spec: CustomProbeSpec) -> str:
+    parts = _how_it_connects(spec)
     if spec.send:
         parts.append(f"send {_quote(spec.send)}")
     if spec.cert_subject is not None:

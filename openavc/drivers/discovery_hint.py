@@ -156,6 +156,9 @@ class CustomProbeSpec:
     # by broadcast to a fixed port instead of to the port the probe came from.
     # None = the reply comes back to the sending socket, as before.
     reply_port: int | None = None
+    # tcp only: answer the device's Telnet option negotiation, refusing every
+    # offer, and match on what it said with the negotiation left out.
+    telnet: bool = False
 
     @property
     def probe_id(self) -> str:

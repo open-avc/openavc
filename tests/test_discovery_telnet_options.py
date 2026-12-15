@@ -47,18 +47,17 @@ class TestTheRefusalsOwed:
     def test_a_refusal_from_the_device_is_not_answered(self):
         assert OptionRefusal().owed(b"\xff\xfe\x01\xff\xfc\x03Acme\r\n") == b""
 
-    def test_only_what_arrived_since_the_last_read_is_answered(self):
+    def test_each_read_is_answered_for_its_own_offers(self):
         refusal = OptionRefusal()
-        first = b"\xff\xfd\x18"
-        assert refusal.owed(first) == b"\xff\xfc\x18"
-        assert refusal.owed(first + b"\xff\xfb\x01") == b"\xff\xfe\x01"
-        assert refusal.owed(first + b"\xff\xfb\x01") == b""
+        assert refusal.owed(b"\xff\xfd\x18") == b"\xff\xfc\x18"
+        assert refusal.owed(b"Acme\r\n\xff\xfb\x01") == b"\xff\xfe\x01"
+        assert refusal.owed(b"ready\r\n") == b""
 
     def test_a_command_split_across_reads_is_answered_once_whole(self):
         refusal = OptionRefusal()
         assert refusal.owed(b"Acme\xff") == b""
-        assert refusal.owed(b"Acme\xff\xfd") == b""
-        assert refusal.owed(b"Acme\xff\xfd\x20") == b"\xff\xfc\x20"
+        assert refusal.owed(b"\xfd") == b""
+        assert refusal.owed(b"\x20ready") == b"\xff\xfc\x20"
 
     def test_subnegotiation_and_an_escaped_data_byte_are_passed_over(self):
         refusal = OptionRefusal()
@@ -68,7 +67,7 @@ class TestTheRefusalsOwed:
     def test_an_unfinished_subnegotiation_waits_for_its_end(self):
         refusal = OptionRefusal()
         assert refusal.owed(b"\xff\xfa\x18\x01") == b""
-        assert refusal.owed(b"\xff\xfa\x18\x01\xff\xf0\xff\xfd\x05") == b"\xff\xfc\x05"
+        assert refusal.owed(b"\xff\xf0\xff\xfd\x05") == b"\xff\xfc\x05"
 
     def test_a_peer_that_keeps_offering_is_answered_only_so_often(self):
         refusal = OptionRefusal()

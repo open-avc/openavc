@@ -3877,6 +3877,19 @@ DEFS = {
                 'doc': "Regex matched against the peer TLS certificate's subject (RFC4514 string + SAN DNS names) to identify a device by its self-signed cert's own name, e.g. 'CN=DM-NVX-'. Requires tls: true. A probe with only cert_subject (no send/expect) matches on the cert alone; `extract` rules also run against the subject.",
                 'discovery_since': '0.24.0',
             },
+            'telnet': {
+                'type': 'boolean',
+                'discovery_since': '0.42.1',
+                'doc': (
+                    'Answer the device\'s Telnet option negotiation by '
+                    'refusing every option it offers (DONT to a WILL, WONT to '
+                    'a DO), the way a raw control client does, for a device '
+                    'that holds back its banner until each offer is answered. '
+                    'The match reads what the device said with the '
+                    'negotiation left out. To ask something after the banner, '
+                    'use then:. Default false. tcp_probe only.'
+                ),
+            },
             'timeout_ms': {
                 'type': 'integer',
                 'min': 1,

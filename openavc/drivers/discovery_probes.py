@@ -252,6 +252,10 @@ def read_probe(r: _Reader, kind: str, raw: Any) -> CustomProbeSpec:
                                             # HTTPS-only device. Default false.
           send_ascii: "QUERY\\r"            # exactly one of send_ascii, send_hex
           expect: "RESPONSE_PREFIX"         # one of expect, expect_regex, expect_hex
+          telnet: false                     # optional (tcp only): refuse every
+                                            # Telnet option the device offers,
+                                            # for one that holds its banner
+                                            # until each is answered.
           cross_vendor: false               # optional, default false
           timeout_ms: 3000                  # optional
           extract_manufacturer: "AcmeCorp"  # optional sugar for extract.manufacturer
@@ -282,9 +286,10 @@ def read_probe(r: _Reader, kind: str, raw: Any) -> CustomProbeSpec:
     extract = r.part(_probe_extract, r, probe)
     follow_up = r.part(_follow_up, r, probe, default=_NOT_READ)
     reply_port = r.part(_reply_port, r, probe, default=_NOT_READ)
+    telnet = r.part(_telnet, r, probe)
     # Keys the reader does not know, so typos surface.
     r.unknown_keys(where, block, _KNOWN_PROBE_KEYS)
-    read_whole = _all_read(port, send, match, probe.timeout_ms, cross_vendor, tls, extract)
+    read_whole = _all_read(port, send, match, probe.timeout_ms, cross_vendor, tls, extract, telnet)
     if not read_whole or _NOT_READ in (cert_subject, follow_up, reply_port):
         raise _Failed()
     pattern, source = cert_subject
@@ -292,7 +297,7 @@ def read_probe(r: _Reader, kind: str, raw: Any) -> CustomProbeSpec:
         driver_id=r.driver_id, kind=kind, port=port, send=send, response_match=match,
         timeout_ms=probe.timeout_ms, follow_up=follow_up, cross_vendor=cross_vendor,
         extract=tuple(extract), tls=tls, cert_subject=pattern,
-        cert_subject_source=source, reply_port=reply_port,
+        cert_subject_source=source, reply_port=reply_port, telnet=telnet,
     )
 
 
@@ -331,6 +336,14 @@ def _tls(r: _Reader, probe: _Probe) -> bool:
         # TLS over UDP would be DTLS, which the probe runner doesn't speak.
         raise r.fail(f"discovery.{probe.where}.tls is only valid on a tcp_probe")
     return tls
+
+
+def _telnet(r: _Reader, probe: _Probe) -> bool:
+    telnet = r.flag(f"{probe.where}.telnet", probe.block.get("telnet"))
+    if telnet and probe.kind != "tcp":
+        # A UDP probe has no session for a Telnet server to negotiate.
+        raise r.fail(f"discovery.{probe.where}.telnet is only valid on a tcp_probe")
+    return telnet
 
 
 def _needs_tls(r: _Reader, probe: _Probe, tls: bool | None) -> None:

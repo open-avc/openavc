@@ -12,9 +12,8 @@ keeps two refusing ends from answering each other forever.
 THE reading of a Telnet stream for discovery. ``strip_negotiation`` is what
 the device said with the negotiation left out: the port guard reads a login
 prompt through it, and a probe that answers the negotiation is matched on it.
-``OptionRefusal`` is the answers such a probe owes, worked out from
-everything read so far, so a command split across two reads is answered once
-both halves have arrived.
+``OptionRefusal`` is the answers such a probe owes, worked out read by read;
+a command split across two reads is answered once both halves have arrived.
 """
 
 from __future__ import annotations
@@ -55,23 +54,24 @@ def strip_negotiation(data: bytes) -> bytes:
 
 
 class OptionRefusal:
-    """The refusals one connection owes, as its bytes arrive.
+    """The refusals one connection owes, read by read.
 
-    ``owed(received)`` takes everything read on the connection so far and
-    returns the refusals for the offers that arrived since the last call.
-    A command not yet complete is left for the next call.
+    ``owed(chunk)`` takes the bytes a read just returned and gives back the
+    refusals for the offers in them. A command cut off at the end of a chunk
+    is kept and read with the next one.
     """
 
     def __init__(self, limit: int = MAX_REFUSALS) -> None:
         self._limit = limit
-        self._read_to = 0
+        self._pending = b""
         self.count = 0
 
-    def owed(self, received: bytes) -> bytes:
+    def owed(self, chunk: bytes) -> bytes:
+        data = self._pending + chunk
         out = bytearray()
-        i = self._read_to
-        while i < len(received):
-            step = _command_at(received, i)
+        i = 0
+        while i < len(data):
+            step = _command_at(data, i)
             if step is None:
                 break  # cut off: the rest arrives in a later read
             length, offer = step
@@ -79,7 +79,7 @@ class OptionRefusal:
                 out += offer
                 self.count += 1
             i += length
-        self._read_to = i
+        self._pending = data[i:]
         return bytes(out)
 
 
