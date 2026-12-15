@@ -209,6 +209,10 @@ class WSDiscoveryResult:
     scopes: list[str] = field(default_factory=list)
     xaddrs: list[str] = field(default_factory=list)
     endpoint_reference: str = ""
+    # The namespace of each type the scan asked for, by local name: a type
+    # the device answered for that was asked carries it in its evidence, so
+    # a hint can be written from the record alone.
+    asked: dict[str, str] = field(default_factory=dict)
 
     def add(self, match: ProbeMatch) -> None:
         """Fold one ProbeMatch in, within the per-device bounds."""
@@ -265,10 +269,15 @@ class WSDiscoveryResult:
             Evidence(
                 tier=SignalTier.PASSIVE_LISTENER,
                 source=f"{KIND_WS_DISCOVERY}:{type_name}",
-                data={"kind": KIND_WS_DISCOVERY, "source_id": type_name, **heard},
+                data={"kind": KIND_WS_DISCOVERY, "source_id": type_name,
+                      **self._namespace_of(type_name), **heard},
             )
             for type_name in self.types
         ]
+
+    def _namespace_of(self, type_name: str) -> dict[str, str]:
+        namespace = self.asked.get(type_name)
+        return {"namespace": namespace} if namespace else {}
 
     def _evidence_data(self) -> dict[str, Any]:
         """What every record of this answer carries: the filter scopes as
@@ -347,6 +356,7 @@ class WSDiscoveryScanner:
         a device answered. A failing callback is logged and ignored.
         """
         self._probe_types = tuple(dict.fromkeys(probe_types))
+        self._asked = {probe_type.name: probe_type.namespace for probe_type in self._probe_types}
         self._targets = targets
         self._control_ip = control_ip
         self._on_message = on_message
@@ -464,7 +474,7 @@ class WSDiscoveryScanner:
                     MAX_WSD_SOURCES,
                 )
             return None
-        result = self._results[sender_ip] = WSDiscoveryResult(ip=sender_ip)
+        result = self._results[sender_ip] = WSDiscoveryResult(ip=sender_ip, asked=self._asked)
         return result
 
     def _tell(self, sender_ip: str, match: ProbeMatch) -> None:

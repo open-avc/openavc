@@ -215,7 +215,11 @@ def test_one_record_per_type_answered_for() -> None:
     assert records[0].data["model"] == "W-100"
     assert "manufacturer" not in records[0].data
     assert "onvif://www.onvif.org/hardware/W-100" in records[0].data["scopes"]
-    assert records[1].data == {**records[0].data, "source_id": "Device"}
+    # The type asked for carries the namespace it was asked in; one the
+    # device also answered for, never asked, carries none.
+    assert records[0].data["namespace"] == ACME_NS
+    shared = {k: v for k, v in records[0].data.items() if k != "namespace"}
+    assert records[1].data == {**shared, "source_id": "Device"}
 
 
 def test_the_serial_and_mac_the_device_names_are_kept_as_heard() -> None:
