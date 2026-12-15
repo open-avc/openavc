@@ -101,6 +101,21 @@ def contract_labels(counts: dict[str, int]) -> dict[str, str]:
     return {kind: CONTRACT_TEXT.get(kind, kind) for kind in counts}
 
 
+# What the device did that the driver is right to skip: a channel or zone it
+# named that is not set up on this device (``drivers/child_placement.py``). It
+# is told so the audit can show it, and is no fault of the driver's; every
+# other kind is.
+BEYOND_SETUP: frozenset[str] = frozenset({CHILD_UNREGISTERED})
+
+
+def beyond_setup(counts: dict[str, int]) -> list[str]:
+    """The kinds counted that are the device's, not the driver's: what it
+    reported beyond this device's setup (:data:`BEYOND_SETUP`). The wizard
+    and the report list them apart from what the driver could not handle,
+    and the suggested confidence leaves them out."""
+    return [kind for kind in counts if kind in BEYOND_SETUP]
+
+
 def contract_example(detail: Any) -> str:
     """What one contract event is about, in a line: the rule that failed and
     its error, the channel or zone a reply named or why it could not be

@@ -172,8 +172,11 @@ def _attempt_full() -> dict[str, Any]:
         },
         "contract": {
             "counts": {"unmatched_response": 3, "undeclared_state": 1, "made_up_kind": 2,
-                       "unknown_command": 1, "type_mismatch": 4, "coercion_failure": 1},
+                       "unknown_command": 1, "type_mismatch": 4, "coercion_failure": 1,
+                       "child_unregistered": 9},
             "events": [
+                {"kind": "child_unregistered",
+                 "detail": {"child_type": "output", "local_id": "9"}},
                 {"kind": "unmatched_response", "detail": {"text": "ERR 12"}},
                 {"kind": "undeclared_state", "detail": {"state": "temperature"}},
                 {"kind": "made_up_kind", "detail": "a plain string"},

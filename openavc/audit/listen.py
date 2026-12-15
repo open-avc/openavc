@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any
 from openavc.audit.observe import (
     REPLY_WINDOW_SECONDS,
     ContractEvent,
+    beyond_setup,
     contract_labels,
     contract_sentence,
     is_platform_key,
@@ -847,6 +848,7 @@ class ListenPass:
             "contract": {
                 "counts": dict(observer.event_counts),
                 "labels": contract_labels(observer.event_counts),
+                "beyond_setup": beyond_setup(observer.event_counts),
                 "recent": [e.to_dict() for e in observer.events[-10:]],
             },
             "status_table": self.shown_status_table(),
@@ -871,6 +873,7 @@ class ListenPass:
             **{k: v for k, v in live.items() if k not in ("contract", "traffic", "push")},
             "contract": {
                 "counts": dict(observer.event_counts),
+                "beyond_setup": beyond_setup(observer.event_counts),
                 "events": [
                     {**e.to_dict(), "detail": redactor.value(dict(e.detail))}
                     for e in observer.events

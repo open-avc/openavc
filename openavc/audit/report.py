@@ -104,7 +104,9 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     that would set it; ``children``; ``child_labels``, each child type's ``one``
     and ``many`` label; ``settings``, each with ``populated``),
     ``contract`` (``counts``
-    by kind and the ``events`` kept, the first 50 of each kind),
+    by kind, ``beyond_setup``, the kinds counted that are the device's and not
+    the driver's: a channel or zone it named that is not set up on this
+    device, and the ``events`` kept, the first 50 of each kind),
     ``unprompted_replies`` (a hint: the ``seq`` of each reply with no request
     in the ``window_seconds`` before it), ``state_changes`` (``t``, ``key``,
     ``old``, ``new``), ``front_panel`` (``answer``, ``note``, ``changes``),
@@ -1493,22 +1495,39 @@ def _device_settings_read(table: dict[str, Any]) -> list[str]:
 
 
 def _contract_problems(contract: dict[str, Any]) -> list[str]:
-    """Each kind of thing the driver could not handle, how often, and the first."""
-    from openavc.audit.observe import CONTRACT_TEXT, contract_example
+    """Each kind of thing the driver could not handle, how often, and the
+    first; then, apart, what the device reported beyond this device's setup
+    (``observe.beyond_setup``), which is not the driver's to handle."""
+    from openavc.audit.observe import beyond_setup
 
     counts = contract.get("counts") or {}
-    if not counts:
-        return []
     events = contract.get("events") or []
+    devices = beyond_setup(counts)
+    drivers = [kind for kind in counts if kind not in devices]
+    out = []
+    if drivers:
+        out.append("<h3>What the driver could not handle</h3>"
+                   + _contract_list(drivers, counts, events))
+    if devices:
+        out.append("<h3>What the device reported beyond this setup</h3>"
+                   + _contract_list(devices, counts, events)
+                   + "<p class=\"meta\">Not counted against the driver.</p>")
+    return out
+
+
+def _contract_list(kinds: list[str], counts: dict[str, Any], events: list[Any]) -> str:
+    """Each kind, how often, and the first of it."""
+    from openavc.audit.observe import CONTRACT_TEXT, contract_example
+
     items = []
-    for kind, count in counts.items():
+    for kind in kinds:
         first = next((e.get("detail") for e in events if e.get("kind") == kind), None)
         shown = contract_example(first)
         items.append(
-            f"<li>{_e(CONTRACT_TEXT.get(kind, kind))}: {count}"
+            f"<li>{_e(CONTRACT_TEXT.get(kind, kind))}: {counts[kind]}"
             f"{' (first: <code>' + _e(shown[:200]) + '</code>)' if shown else ''}</li>"
         )
-    return ["<h3>What the driver could not handle</h3><ul>" + "".join(items) + "</ul>"]
+    return "<ul>" + "".join(items) + "</ul>"
 
 
 _MAC_SOURCE_TEXT = {

@@ -64,7 +64,10 @@ the one before.
    whichever is longer (**Keep listening** adds a minute at a time, up to five minutes).
    You see each status value as the device reports it, a timeline, and the traffic both ways.
    When the driver asked the device to send its events to OpenAVC and none arrive, the step
-   says so, and what to change.
+   says so, and what to change. Anything the driver could not handle (a reply none of its
+   rules matched, a status value it does not list) is listed and counts against the suggested
+   confidence. A channel or zone the device reported that is not set up on this device is
+   listed apart and does not count against it.
    The optional front-panel check asks you to change something on the device itself and say
    whether OpenAVC showed it, or that nothing on the device could be changed to try it.
 6. **Commands.** Open a command, press **Send**, then watch or listen to the device and say

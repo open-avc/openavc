@@ -281,6 +281,9 @@ export interface AuditListen {
     counts: Record<string, number>;
     /** Each counted kind in words: the report's own, so the two read alike. */
     labels?: Record<string, string>;
+    /** The kinds counted that are the device's, not the driver's: a channel or
+     *  zone it named that is not set up on this device. Shown apart. */
+    beyond_setup?: string[];
     recent: { t: number; kind: string; detail: Record<string, unknown> }[];
   };
   status_table: {

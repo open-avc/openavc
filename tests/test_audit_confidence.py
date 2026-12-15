@@ -162,6 +162,19 @@ CONFIDENCE_CASES = {
                  "of its rules, a status value it does not list)."),
          *BOTH_COMMANDS, SETTING_BACK],
     ),
+    "a channel the device named beyond the roster is not the driver's to handle": (
+        _attempts(_attempt(contract={"counts": {"child_unregistered": 12}})),
+        "full", [*GOOD_START, *BOTH_COMMANDS, SETTING_BACK],
+    ),
+    "beside a reply no rule matched, only the driver's own count": (
+        _attempts(_attempt(contract={"counts": {"child_unregistered": 12,
+                                                "unmatched_response": 2}})),
+        "partial",
+        [CONNECTED, ANSWERED, EVERY_VALUE,
+         (False, "The driver could not handle something 2 times (a reply that matched none "
+                 "of its rules, a status value it does not list)."),
+         *BOTH_COMMANDS, SETTING_BACK],
+    ),
     "an error then a Yes for one command; the name falls back to the command": (
         _section(commands=_trials(
             {"label": "Mute", "command": "mute", "error": "refused"},
