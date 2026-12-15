@@ -328,6 +328,35 @@ async def test_accept_inbound_auth_success(isc_with_auth):
     assert peer_id == "peer-ok"
 
 
+class _AnswersWith(FakeWebSocket):
+    """A peer that answers the challenge with the text it was given."""
+
+    def __init__(self, response):
+        super().__init__()
+        self._response = response
+
+    async def receive_text(self) -> str:
+        return json.dumps({"type": "isc.auth", "response": self._response})
+
+
+@pytest.mark.parametrize(
+    "response", ["\u00e9" * 64, "\ud800"], ids=["accented", "lone_surrogate"]
+)
+async def test_inbound_response_outside_ascii_is_refused(isc_with_auth, response):
+    """A challenge answer outside ASCII (or a lone surrogate, which JSON
+    carries) is a wrong answer: the peer gets the auth_failed reject and the
+    failure is counted, instead of the handshake raising out of the endpoint."""
+    ws = _AnswersWith(response)
+    hello = {"type": "isc.hello", "instance_id": "peer-odd", "name": "Odd"}
+    peer_id = await isc_with_auth.accept_inbound(ws, hello)
+    assert peer_id is None
+    assert any(
+        m["type"] == "isc.reject" and "auth_failed" in m.get("reason", "")
+        for m in ws.get_sent_msgs()
+    )
+    assert isc_with_auth._inbound_auth_fails == {"peer-odd": 1}
+
+
 async def test_inbound_auth_fail_dedup_counter_tracks_repeats(isc_with_auth):
     """A57 — repeated auth failures from the same peer increment the
     dedupe counter; the first failure logs at WARNING, the rest at DEBUG."""
@@ -1035,8 +1064,9 @@ class FakeClientWS:
     """
 
     def __init__(self, auth_key, server_id="srv-0000", server_name="Server",
-                 good_server_proof=True, loop_raises=None):
+                 good_server_proof=True, loop_raises=None, bad_proof=None):
         self.sent: list[dict] = []
+        self._bad_proof = bad_proof
         self._auth_key = auth_key
         self._server_id = server_id
         self._server_name = server_name
@@ -1062,6 +1092,8 @@ class FakeClientWS:
             proof = _server_proof(self._auth_key, client_nonce)
             if not self._good_proof:
                 proof = "deadbeef"  # a keyless/rogue server can't produce this
+            if self._bad_proof is not None:
+                proof = self._bad_proof
             return json.dumps({
                 "type": "isc.challenge",
                 "nonce": "server-nonce-fixed",
@@ -1134,6 +1166,23 @@ async def test_outbound_aborts_on_bad_server_proof(isc, monkeypatch):
     assert any(m["type"] == "isc.hello" for m in fake.sent)
     assert not any(m["type"] == "isc.auth" for m in fake.sent)  # never disclosed
     assert "srv-2" not in isc._connections
+
+
+@pytest.mark.parametrize(
+    "proof", ["\u00e9" * 64, "\ud800"], ids=["accented", "lone_surrogate"]
+)
+async def test_outbound_server_proof_outside_ascii_is_a_refused_key(isc, monkeypatch, proof):
+    """A server proof outside ASCII is a server that does not hold the key:
+    refused as one (the long back-off), not raised as a transient error, and
+    our own proof is never sent."""
+    fake = FakeClientWS(auth_key="testkey", bad_proof=proof)
+    _patch_websockets(monkeypatch, fake)
+
+    with pytest.raises(_ISCAuthRejected, match="server_auth_failed"):
+        await isc._outbound_connect("srv-odd", "10.0.0.7", 8080, "http")
+
+    assert not any(m["type"] == "isc.auth" for m in fake.sent)
+    assert "srv-odd" not in isc._connections
 
 
 async def test_outbound_no_leak_on_abnormal_disconnect(isc, monkeypatch):

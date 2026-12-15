@@ -179,6 +179,19 @@ def _client_proof(auth_key: str, server_nonce: str) -> str:
     return _compute_isc_hmac(auth_key, _CLIENT_PROOF_PREFIX + server_nonce)
 
 
+def _proof_matches(expected: str, supplied: Any) -> bool:
+    """Whether a proof a peer sent equals the one we computed.
+
+    Compared as UTF-8 bytes: ``compare_digest`` raises on a ``str`` that is
+    not ASCII, and the peer's text is whatever it chose to send (a lone
+    surrogate included, which JSON carries). A wrong proof of any spelling is
+    a wrong proof, refused like any other.
+    """
+    return hmac_mod.compare_digest(
+        expected.encode("utf-8"), str(supplied).encode("utf-8", "surrogatepass")
+    )
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -824,7 +837,7 @@ class ISCManager:
             return None
 
         expected_response = _client_proof(self._auth_key, nonce)
-        if not hmac_mod.compare_digest(expected_response, str(auth_msg.get("response", ""))):
+        if not _proof_matches(expected_response, auth_msg.get("response", "")):
             await _ws_reject(ws, "auth_failed")
             self._log_inbound_auth_fail(peer_id, "HMAC verification failed")
             return None
@@ -1443,9 +1456,7 @@ class ISCManager:
             # A keyless rogue server can't produce it, so we never hand it an
             # HMAC it could relay into a forged auth elsewhere. (Mutual auth.)
             expected_server_proof = _server_proof(self._auth_key, client_nonce)
-            if not hmac_mod.compare_digest(
-                expected_server_proof, str(resp.get("server_proof", ""))
-            ):
+            if not _proof_matches(expected_server_proof, resp.get("server_proof", "")):
                 raise _ISCAuthRejected("server_auth_failed")
 
             # Respond to the peer's challenge with our domain-separated proof.

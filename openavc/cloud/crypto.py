@@ -150,8 +150,15 @@ def verify_hmac(key: bytes, message: bytes, expected_hex: str) -> bool:
     Returns:
         True if the signature is valid.
     """
+    # The expected value came off the network: anything but text is a wrong
+    # signature, and text is compared as UTF-8 bytes because compare_digest
+    # raises on a str that is not ASCII.
+    if not isinstance(expected_hex, str):
+        return False
     computed = hmac.new(key, message, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(computed, expected_hex)
+    return hmac.compare_digest(
+        computed.encode("ascii"), expected_hex.encode("utf-8", "surrogatepass")
+    )
 
 
 # --- Challenge-Response ---

@@ -194,6 +194,17 @@ class TestCrypto:
         msg["sig"] = sig
         assert verify_message_signature(key, msg, sig)
 
+    @pytest.mark.parametrize(
+        "sig", ["\u00e9" * 64, "\ud800", 12345, None],
+        ids=["accented", "lone_surrogate", "number", "null"],
+    )
+    def test_signature_of_any_other_shape_is_refused(self, sig):
+        """A signature the network sent that is not ASCII text is a wrong
+        signature: refused, not a TypeError out of the message loop."""
+        key = hkdf_sha256(b"test-key", b"salt", b"info", 32)
+        msg = {"type": "heartbeat", "ts": "2026-01-01T00:00:00Z", "seq": 1, "session": "tok", "payload": {}}
+        assert verify_message_signature(key, msg, sig) is False
+
     def test_generate_system_key(self):
         """System key is 64 bytes."""
         key = generate_system_key()
