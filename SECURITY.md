@@ -77,7 +77,8 @@ How a release reaches a system: [System Updates](https://docs.openavc.com/update
 
 ## How a fix is announced
 
-For a vulnerability rated high or critical:
+For a vulnerability rated high or critical in software we release (OpenAVC, the panel
+apps, a driver or a plugin):
 
 - A GitHub security advisory is published on the affected repository when the fix is
   released, with a CVE requested through GitHub.
@@ -87,9 +88,9 @@ A medium or low fix is listed in the release notes. By default every OpenAVC sys
 for new releases once a day and shows an available update in the Programmer, and a system
 paired with OpenAVC Cloud can be updated from the portal.
 
-If a vulnerability in OpenAVC Cloud exposed an account's data, we email the account's
-owners within 72 hours of confirming it: what was exposed, over what period, and what
-we have done about it.
+A vulnerability in OpenAVC Cloud is fixed on the service, with nothing to install. If it
+exposed an account's data, we email the account's owners within 72 hours of confirming
+it: what was exposed, over what period, and what we have done about it.
 
 Published advisories: [Security advisories](https://github.com/open-avc/openavc/security/advisories).
 
