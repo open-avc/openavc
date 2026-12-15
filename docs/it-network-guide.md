@@ -287,9 +287,10 @@ During a discovery scan, OpenAVC will:
 4. **mDNS / DNS-SD query** on multicast group 224.0.0.251:5353. Alongside the service types that installed drivers declare, the scan sends the standard DNS-SD meta-query (`_services._dns-sd._udp.local.`), which asks the segment to name every service type advertised on it rather than only the AV ones.
 5. **SSDP M-SEARCH** on multicast group 239.255.255.250:1900
 6. **AMX DDP listen** on multicast group 239.255.250.250:9131 (passive — receive only)
-7. **NetBIOS name query** on UDP 137 to live hosts (Standard / Thorough scan only)
-8. **Driver-declared TCP probes** on open AV ports. Each installed driver may declare its own probe; common probes for AV equipment include identification queries against switchers, DSPs, displays, mixers, and cameras (Extron, Biamp Tesira, QSC Q-SYS, Samsung MDC, Yamaha RCP, Sony VISCA, etc.). The exact wire format and port depend on which drivers are installed; the Programmer IDE's Driver Builder shows them per driver. A port gets one probe at a time, after one connection that sends nothing and reads what the port says. A port that answers with a login prompt is sent only the probes that look for that prompt, never another manufacturer's query.
-9. **Driver-declared UDP probes** if any installed driver declares one. These are sent to each scanned subnet's directed-broadcast address, or straight to the device when a single address is scanned. Examples include PJLink Class 2 SRCH (UDP 4352) when the `pjlink_class1` driver is installed and Crestron CIP discovery (UDP 41794) when the `utility/crestron_cip` driver is installed, along with other vendor-specific broadcasts shipped by individual drivers.
+7. **WS-Discovery Probe** on multicast group 239.255.255.250:3702, one for each WS-Discovery type a driver in the community catalog or installed on this instance names (IP cameras and video encoders answer for ONVIF's `NetworkVideoTransmitter`). A scanned subnet this computer is not on is asked address by address instead, up to 256 addresses, and a wider one is not asked. Devices answer to the port that asked; nothing is fetched from the addresses a device lists in its answer. No Probe is sent when no driver names a type.
+8. **NetBIOS name query** on UDP 137 to live hosts (Standard / Thorough scan only)
+9. **Driver-declared TCP probes** on open AV ports. Each installed driver may declare its own probe; common probes for AV equipment include identification queries against switchers, DSPs, displays, mixers, and cameras (Extron, Biamp Tesira, QSC Q-SYS, Samsung MDC, Yamaha RCP, Sony VISCA, etc.). The exact wire format and port depend on which drivers are installed; the Programmer IDE's Driver Builder shows them per driver. A port gets one probe at a time, after one connection that sends nothing and reads what the port says. A port that answers with a login prompt is sent only the probes that look for that prompt, never another manufacturer's query.
+10. **Driver-declared UDP probes** if any installed driver declares one. These are sent to each scanned subnet's directed-broadcast address, or straight to the device when a single address is scanned. Examples include PJLink Class 2 SRCH (UDP 4352) when the `pjlink_class1` driver is installed and Crestron CIP discovery (UDP 41794) when the `utility/crestron_cip` driver is installed, along with other vendor-specific broadcasts shipped by individual drivers.
 
 All discovery traffic is confined to the local subnet(s) of the host's connected network interfaces (an interface with no link is skipped), or of the one adapter chosen under **Reach devices through** in Settings > Network. It does not scan remote subnets, public IP ranges, or addresses outside the host's directly-connected networks. Virtual and VPN adapters are left out, except a Windows virtual machine's own network adapter (on Hyper-V or Azure) and a Hyper-V External switch, which are scanned.
 
@@ -297,7 +298,7 @@ Driver-declared probes, UDP sends and TCP connections alike, are rate-limited to
 
 **Devices already in the project are left alone.** A scan reads where each connected device in the project is connected when it starts, and neither the port scan nor any probe opens those ports.
 
-The three multicast groups above are joined per interface. With an adapter chosen under Reach devices through, they are joined and queried on that adapter only. With **Every connected adapter**, the default, they are joined on every non-loopback IPv4 interface the host has, so a machine with a foot on two segments (an AV VLAN and the campus LAN, say) queries both. Choosing the AV adapter is what confines them.
+The mDNS, SSDP and AMX DDP groups above are joined per interface. With an adapter chosen under Reach devices through, they are joined and queried on that adapter only. With **Every connected adapter**, the default, they are joined on every non-loopback IPv4 interface the host has, so a machine with a foot on two segments (an AV VLAN and the campus LAN, say) queries both. Choosing the AV adapter is what confines them. The WS-Discovery Probe goes out only through an interface on a subnet the scan covers, and with an adapter chosen, through that adapter only.
 
 A scan also makes one outbound HTTPS request to `raw.githubusercontent.com` to refresh the community driver catalog, which is what supplies most of the port numbers in step 2. If outbound HTTPS is blocked the scan still runs, using the cached catalog, or the baseline and installed-driver ports if nothing is cached.
 
@@ -329,7 +330,7 @@ The steps most likely to raise an alert, in order:
 - **The SNMP query.** Sending the default community string `public` to every live host reads as credential testing at scale. Some sites also prohibit SNMP v2c outright, because it is unauthenticated and sent in the clear.
 - **The ping sweep.** Host enumeration, and the mildest of the four, but a full /20 is still several thousand echo requests.
 
-The multicast and broadcast steps rarely trigger security alerts. mDNS and SSDP are what printers, phones and laptops on the same segment already do continuously. Where those steps cause trouble it is usually plumbing or policy rather than security: many sites suppress multicast between segments, and directed broadcast, which the driver-declared UDP probes depend on, is commonly disabled on campus and enterprise routers.
+The multicast and broadcast steps rarely trigger security alerts. mDNS and SSDP are what printers, phones and laptops on the same segment already do continuously, and WS-Discovery is what Windows computers and network printers send to find each other. Where those steps cause trouble it is usually plumbing or policy rather than security: many sites suppress multicast between segments, and directed broadcast, which the driver-declared UDP probes depend on, is commonly disabled on campus and enterprise routers.
 
 If a scan needs approval, the practical request is a scoped exception for one host on the AV VLAN during commissioning. To make that request smaller:
 
@@ -343,7 +344,7 @@ There is no setting that disables the ping sweep or the port scan on their own; 
 
 ### Device audit (on-demand only)
 
-A [device audit](device-audit.md) tests one device and its driver, and runs only when someone starts it in the Programmer. It is aimed at one address, and everything it sends goes to that address, except a reverse DNS lookup to your DNS server, its mDNS and SSDP queries, any multicast query an installed driver's own discovery code sends, and one HTTPS request to `raw.githubusercontent.com` for the driver catalog. With an adapter chosen under Reach devices through in Settings > Network, it all leaves through that adapter.
+A [device audit](device-audit.md) tests one device and its driver, and runs only when someone starts it in the Programmer. It is aimed at one address, and everything it sends goes to that address, except a reverse DNS lookup to your DNS server, its mDNS and SSDP queries, its WS-Discovery Probe to the device's network when this computer is on it, any multicast query an installed driver's own discovery code sends, and one HTTPS request to `raw.githubusercontent.com` for the driver catalog. With an adapter chosen under Reach devices through in Settings > Network, it all leaves through that adapter.
 
 Its network check sends, to the one device:
 
@@ -352,8 +353,9 @@ Its network check sends, to the one device:
 3. On each open port, a connection that sends nothing and listens for a few seconds; on web ports, and on a port the device names in an SSDP or mDNS announcement, `GET /` (and a `GET` of the page it redirects to, only when that page is on the same address and port) and a TLS handshake for the certificate.
 4. SNMP v2c reads (UDP 161), community `public` and any the integrator enters. The Extended option reads every value the device offers, up to a limit.
 5. mDNS and SSDP queries on their multicast groups, and listening for mDNS, SSDP and AMX DDP announcements until the audit ends. Only the audited device's announcements are kept.
-6. The driver-declared TCP and UDP identification probes of the community catalog, sent to the device's address only. Each sends its driver's own query, one at a time on a port. A port that answers with a login prompt is sent only the probes that look for that prompt.
-7. The identification checks of installed drivers that come with their own discovery code. One of those can send its own multicast query (a camera driver's WS-Discovery), which reaches every device of that kind on the segment.
+6. A WS-Discovery Probe (UDP 3702) for each type a catalog driver names, to the device's address, and to the multicast group 239.255.255.250 as well when the device is on this computer's network. Only the audited device's answer is kept.
+7. The driver-declared TCP and UDP identification probes of the community catalog, sent to the device's address only. Each sends its driver's own query, one at a time on a port. A port that answers with a login prompt is sent only the probes that look for that prompt.
+8. The identification checks of installed drivers that come with their own discovery code. One of those can send its own multicast query (a camera driver's WS-Discovery), which reaches every device of that kind on the segment.
 
 The driver test that follows connects to the device the way a configured device does, including a TCP connection to ports 443, 80 and 8080 to find its web page. During its power and cable tests, the device is pinged once a second.
 
@@ -694,7 +696,7 @@ Add to the minimum rules:
 | mDNS (discovery) | Outbound + Inbound | OpenAVC host | 224.0.0.251 | 5353/udp | mDNS |
 | SSDP (discovery) | Outbound + Inbound | OpenAVC host | 239.255.255.250 | 1900/udp | SSDP |
 | AMX DDP (discovery) | Inbound | 239.255.250.250 | OpenAVC host | 9131/udp | Passive listen |
-| Camera WS-Discovery | Outbound + Inbound | OpenAVC host | Subnet broadcast | 3702/udp | Opens when an installed camera driver declares a `udp_probe:` on this port |
+| WS-Discovery (discovery) | Outbound + Inbound | OpenAVC host | 239.255.255.250, or each scanned address on a subnet the host is not on | 3702/udp | One Probe for each WS-Discovery type a catalog or installed driver names; devices answer from 3702 to the port that asked. Not sent when no driver names a type |
 | PJLink Class 2 SRCH | Outbound + Inbound | OpenAVC host | Subnet broadcast | 4352/udp | Opens when the `pjlink_class1` driver is installed |
 | PJLink Class 1 INFO | Outbound | OpenAVC host | Class 2 responders | 4352/tcp | Per-responder follow-up from the PJLink driver |
 | Crestron CIP probe | Outbound + Inbound | OpenAVC host | Subnet broadcast | 41794/udp | Opens when the `utility/crestron_cip` driver is installed |

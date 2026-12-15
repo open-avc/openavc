@@ -428,7 +428,7 @@ The Discovery panel is inside the **Devices** view. Click **Devices** in the sid
 2. Select the subnet(s) to scan (auto-detected from every network adapter that has a link; an unplugged adapter is left out even if it keeps a fixed address. With an adapter chosen under **Reach devices through** in **Settings > Network**, only that adapter's subnet)
 3. Click **Scan**
 
-The scan runs through several phases: ping sweep, port scanning, device probes (TCP/UDP), passive discovery (mDNS/SSDP), SNMP queries, and hostname resolution. Progress is shown in real time.
+The scan runs through several phases: ping sweep, port scanning, device probes (TCP/UDP), passive discovery (mDNS/SSDP), a WS-Discovery question when a driver names a camera or encoder type to ask for, SNMP queries, and hostname resolution. Progress is shown in real time.
 
 A scan never connects to a port that a device in your project is connected to, so scanning a space in use does not take a display or projector away from its driver. When nothing else identifies that device, the scan identifies it by the driver your project connects to it with. Each port gets one probe at a time. A port that asks for a user name or password gets only the probes written for that prompt; no other driver's query is typed into it.
 
