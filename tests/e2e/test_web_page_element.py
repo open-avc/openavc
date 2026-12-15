@@ -282,6 +282,17 @@ def test_a_page_at_another_address_is_shown_and_reaches_nothing(server_factory, 
     frame = page.locator('[data-element-id="cam"] iframe')
     assert frame.get_attribute("sandbox") == "allow-scripts"
     assert frame.get_attribute("allowfullscreen") is None
+    # Nor can it open a panel connection of its own to this system, though
+    # the browser showing it is on this computer.
+    closed_with = shown.evaluate(
+        """(url) => new Promise((resolve) => {
+            const socket = new WebSocket(url);
+            socket.onclose = (event) => resolve(event.code);
+            setTimeout(() => resolve('still open'), 5000);
+        })""",
+        handle.base_url.replace("http", "ws", 1) + "/ws?client=panel",
+    )
+    assert closed_with == 4015
 
 
 # ---------------------------------------------------------------------------
