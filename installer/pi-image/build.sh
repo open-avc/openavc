@@ -115,7 +115,8 @@ tar czf "$OPENAVC_ARCHIVE" \
     pyproject.toml \
     installer/apply-lib.sh \
     installer/host-files/ \
-    installer/trusted-keys/
+    installer/trusted-keys/ \
+    LICENSE
 
 ARCHIVE_SIZE=$(du -h "$OPENAVC_ARCHIVE" | cut -f1)
 echo "Archive created: $ARCHIVE_SIZE"

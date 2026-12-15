@@ -95,6 +95,37 @@ def test_every_install_tree_archive_packs_the_host_files(label: str) -> None:
     assert not missing, f"{missing} of the {label} built by {path.name} do not pack {HOST_FILES}"
 
 
+LEGACY_REPO_DIRS = ("driver_repo/", "plugin_repo/")
+
+
+@pytest.mark.parametrize("label", sorted(PACKERS))
+def test_no_install_tree_archive_packs_the_legacy_repo_folders(label: str) -> None:
+    """Drivers and plugins install into the data folder. An archive that packs
+    an empty driver_repo/ or plugin_repo/ puts them in the code tree, where the
+    service unit bind-mounts them and the update helper has to detach and
+    remove them before its first swap (prepare_legacy_repos)."""
+    path, _ = PACKERS[label]
+    for targets in _install_tree_archives(path.read_text(encoding="utf-8")):
+        packed = sorted(set(LEGACY_REPO_DIRS) & set(targets))
+        assert not packed, f"{path.name} packs {', '.join(packed)} into the {label}"
+
+
+def _packed_paths(targets: list[str]) -> set[str]:
+    """The repository paths an archive packs: its own file name and the
+    directory `-C` moves into are shell words, not paths."""
+    return {t for t in targets if not t.startswith('"') and not t.endswith(".tar.gz")}
+
+
+def test_both_pi_image_builds_pack_the_same_tree() -> None:
+    """The published image is built by CI and a local image by build.sh. Each
+    is a hand-kept tar list, and one has drifted from the other before."""
+    ci, _ = PACKERS["pi image (CI, the published one)"]
+    local, _ = PACKERS["pi image (local build script)"]
+    (ci_targets,) = _install_tree_archives(ci.read_text(encoding="utf-8"))
+    (local_targets,) = _install_tree_archives(local.read_text(encoding="utf-8"))
+    assert _packed_paths(ci_targets) == _packed_paths(local_targets)
+
+
 def test_the_mac_bundle_carries_the_library_beside_its_wrapper() -> None:
     """The fourth road: on a Mac the LaunchDaemon runs the wrapper inside the
     installed OpenAVC.app, which reads the library from its own folder, so
