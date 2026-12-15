@@ -233,19 +233,19 @@ def _mock_three(main_src: str, disc_src: str, sim_src: str) -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_install_python_driver_pulls_both_companions(driver_repo, monkeypatch):
-    _load_python_as(monkeypatch, lambda p: _fake_driver_class("chazy_control_pro"))
+    _load_python_as(monkeypatch, lambda p: _fake_driver_class("acme_switcher"))
     body = CommunityDriverInstallRequest(
-        driver_id="chazy_control_pro",
-        file_url="https://raw.githubusercontent.com/open-avc/openavc-drivers/main/switchers/chazy_control_pro.py",
+        driver_id="acme_switcher",
+        file_url="https://raw.githubusercontent.com/open-avc/openavc-drivers/main/switchers/acme_switcher.py",
     )
     client = _mock_three("# main\n", "# discovery\n", "# sim\n")
     with patch("httpx.AsyncClient", return_value=client):
         result = await install_community_driver(body)
 
     assert result["status"] == "installed"
-    assert (driver_repo / "chazy_control_pro.py").exists()
-    assert (driver_repo / "chazy_control_pro_discovery.py").read_text(encoding="utf-8") == "# discovery\n"
-    assert (driver_repo / "chazy_control_pro_sim.py").read_text(encoding="utf-8") == "# sim\n"
+    assert (driver_repo / "acme_switcher.py").exists()
+    assert (driver_repo / "acme_switcher_discovery.py").read_text(encoding="utf-8") == "# discovery\n"
+    assert (driver_repo / "acme_switcher_sim.py").read_text(encoding="utf-8") == "# sim\n"
 
 
 @pytest.mark.asyncio
@@ -278,21 +278,21 @@ async def test_install_python_driver_tolerates_missing_companions(driver_repo, m
 
 @pytest.mark.asyncio
 async def test_bundle_round_trip_lands_all_files(driver_repo, monkeypatch):
-    _load_python_as(monkeypatch, lambda p: _fake_driver_class("chazy_control_pro"))
+    _load_python_as(monkeypatch, lambda p: _fake_driver_class("acme_switcher"))
     zip_bytes = _make_zip({
-        "chazy_control_pro.py": b"# main\n",
-        "chazy_control_pro_discovery.py": b"# discovery\n",
-        "chazy_control_pro_sim.py": b"# sim\n",
+        "acme_switcher.py": b"# main\n",
+        "acme_switcher_discovery.py": b"# discovery\n",
+        "acme_switcher_sim.py": b"# sim\n",
     })
-    req = _request_with_file("chazy_control_pro.zip", zip_bytes)
+    req = _request_with_file("acme_switcher.zip", zip_bytes)
     result = await upload_driver_bundle(req)
 
     assert result["status"] == "uploaded"
-    assert result["driver_id"] == "chazy_control_pro"
+    assert result["driver_id"] == "acme_switcher"
     assert set(result["files"]) == {
-        "chazy_control_pro.py",
-        "chazy_control_pro_discovery.py",
-        "chazy_control_pro_sim.py",
+        "acme_switcher.py",
+        "acme_switcher_discovery.py",
+        "acme_switcher_sim.py",
     }
     for name in result["files"]:
         assert (driver_repo / name).exists()
@@ -364,19 +364,19 @@ async def test_bundle_strips_directory_paths(driver_repo, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_export_zips_driver_and_companions(driver_repo):
-    (driver_repo / "chazy_control_pro.py").write_text("# main\n", encoding="utf-8")
-    (driver_repo / "chazy_control_pro_discovery.py").write_text("# disc\n", encoding="utf-8")
-    (driver_repo / "chazy_control_pro_sim.py").write_text("# sim\n", encoding="utf-8")
+    (driver_repo / "acme_switcher.py").write_text("# main\n", encoding="utf-8")
+    (driver_repo / "acme_switcher_discovery.py").write_text("# disc\n", encoding="utf-8")
+    (driver_repo / "acme_switcher_sim.py").write_text("# sim\n", encoding="utf-8")
 
-    resp = await export_python_driver_bundle("chazy_control_pro")
+    resp = await export_python_driver_bundle("acme_switcher")
     assert resp.media_type == "application/zip"
-    assert "chazy_control_pro.zip" in resp.headers["Content-Disposition"]
+    assert "acme_switcher.zip" in resp.headers["Content-Disposition"]
 
     names = zipfile.ZipFile(io.BytesIO(resp.body)).namelist()
     assert set(names) == {
-        "chazy_control_pro.py",
-        "chazy_control_pro_discovery.py",
-        "chazy_control_pro_sim.py",
+        "acme_switcher.py",
+        "acme_switcher_discovery.py",
+        "acme_switcher_sim.py",
     }
 
 
