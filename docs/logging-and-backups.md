@@ -18,9 +18,9 @@ An OpenAVC system writes two logs: its log file, and its console output, which t
 | Docker | `/data/logs/openavc.log`, in the data volume | The container's log: `docker logs <container>` |
 | Appliance hardware | Kept on the device | Kept on the device |
 
-**The log file** records every message at the Info level and above: devices connecting, going offline and why, errors, panel approvals, denials and removals (with who approved), sign-ins throttled after repeated failures (with the address they came from), project saves, updates, and driver and plugin installs. It starts a new file at 50 MB and keeps the five before it, then deletes the oldest. Change the size and the count under **Settings > Logging**, where **File logging** also turns the file off.
+**The log file** records every message at the Info level and above: devices connecting and disconnecting, connection errors and other errors, panel approvals, denials and removals (with who approved), sign-ins throttled after repeated failures (with the address they came from), project saves, updates, and driver and plugin installs. It starts a new file at 50 MB and keeps the five before it, then deletes the oldest. Change the size and the count under **Settings > Logging**, where **File logging** also turns the file off.
 
-**The console output** holds the same messages at the level set in **Settings > Logging > Log level** (Info by default), and the web server's request log: for each request, the address it came from, the page or API address asked for, and the result code. A failed sign-in to the Programmer or the API appears there as a `401` result. A value in a web address that unlocks something, a plugin page's token or a panel approval's one-time code, is replaced with `REDACTED`. How long the console output is kept depends on the install:
+**The console output** holds the same messages at the level set in **Settings > Logging > Log level** (Info by default), and the web server's request log: for each request, the address it came from, the page or API address asked for, and the result code. A failed sign-in to the Programmer or the REST API appears there as a `401` result. A value in a web address that unlocks something, a plugin page's token or a panel approval's one-time code, is replaced with `REDACTED`. How long the console output is kept depends on the install:
 
 - **Windows:** when the service starts, a file over 50 MB is renamed with its date and a new one begins. The renamed copies are kept until they are deleted, and while the service runs the file grows.
 - **Linux and the Raspberry Pi:** the journal's own size and age limits apply.
@@ -28,9 +28,9 @@ An OpenAVC system writes two logs: its log file, and its console output, which t
 - **Appliance hardware:** both logs are kept to a fixed size.
 - **Docker:** Docker's logging settings for the container apply. The whole log is kept unless a size limit is set, such as `--log-opt max-size=50m --log-opt max-file=5`.
 
-**Logins in logs.** Each login the system holds, four characters or longer, is replaced with `***` wherever it appears in a log line: device and plugin logins, the inter-system key, the API key and the cloud key. A device's username is hidden in that device's own traffic only.
+**Logins in logs.** Each login the system holds, four characters or longer, is replaced with `***` wherever it appears in a line OpenAVC writes: device and plugin logins, the inter-system key and the cloud key. A device's username is hidden in that device's own traffic only. The Programmer password and the API key are saved as hashes; one set in the service's environment is replaced with `***` too. No login travels in a web address apart from the two values replaced with `REDACTED` above, so the request log holds none.
 
-**Not recorded as events of their own:** a successful sign-in, and a change saved in Settings or the project. Both appear in the request log above. The Programmer has one account, so the logs do not record which person made a change.
+**Not in the log file:** a successful sign-in, a change of the Programmer password or the API key, and what a change saved in Settings or the project was (a project save is logged, not its content). The request behind each is in the request log. The Programmer has one account, so the logs do not record which person made a change.
 
 OpenAVC has no syslog output of its own. To collect its logs centrally, point your log agent at the log file, or on Linux forward the systemd journal.
 
@@ -61,7 +61,7 @@ Each holds one device's settings with its logins hidden, its address, its recent
 
 ## What OpenAVC sends on its own
 
-OpenAVC sends no usage analytics, crash reports or telemetry. The Programmer and the panel load nothing from other servers; a custom control or a plugin's page loads what its author wrote into it.
+The OpenAVC server sends no usage analytics, crash reports or telemetry. The Programmer and the panel it serves load nothing from other servers; a custom control or a plugin's page loads what its author wrote into it.
 
 On a system that is not paired with OpenAVC Cloud, the one connection OpenAVC makes to the internet without someone asking for it is the update check: 30 seconds after the server starts, then once a day, a request to `api.github.com` for the list of OpenAVC releases. GitHub sees the system's public address and, in the request's `User-Agent`, its OpenAVC version. Turn it off with **Settings > Updates > Check for updates**.
 
