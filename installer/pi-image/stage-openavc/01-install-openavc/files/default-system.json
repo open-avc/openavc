@@ -30,7 +30,6 @@
     },
     "kiosk": {
         "enabled": false,
-        "target_url": "http://localhost:8080/panel",
         "cursor_visible": false
     }
 }

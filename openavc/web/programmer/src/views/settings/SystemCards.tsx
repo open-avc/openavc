@@ -138,9 +138,13 @@ export function KioskCard({ draft }: { draft: SettingsDraft }) {
         checked={kiosk.enabled}
         onChange={(v) => update("kiosk", "enabled", v)}
       />
-      <FieldRow label="Target URL" help="The URL loaded in the kiosk browser. Defaults to the local Panel UI.">
+      <FieldRow
+        label="Target URL"
+        help="The page the attached display opens. Leave it empty to open this system's Panel UI on whatever port and HTTPS setting the server uses."
+      >
         <input
           style={inputStyle}
+          placeholder="This system's Panel UI"
           value={kiosk.target_url}
           onChange={(e) => update("kiosk", "target_url", e.target.value)}
         />

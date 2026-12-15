@@ -144,6 +144,16 @@ describe("Kiosk", () => {
       kiosk: { cursor_visible: false, target_url: "http://localhost:8080/panel?p=2", enabled: false },
     });
   });
+
+  it("says what an empty Target URL opens, and clearing it sends it empty", async () => {
+    served.version = { ...served.version, kiosk_available: true };
+    served.config.kiosk = { enabled: true, target_url: "http://localhost:8085/panel?p=2", cursor_visible: false };
+    await renderLoaded(<SystemSettingsView />);
+    await screen.findByText("Kiosk mode");
+    expect(fieldBeside("Target URL").placeholder).toBe("This system's Panel UI");
+    fireEvent.change(fieldBeside("Target URL"), { target: { value: "" } });
+    expect(await saved()).toEqual({ kiosk: { target_url: "" } });
+  });
 });
 
 describe("API key", () => {

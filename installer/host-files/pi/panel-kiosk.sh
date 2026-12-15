@@ -35,8 +35,12 @@ try:
         kiosk = json.load(f).get('kiosk') or {}
 except Exception:
     kiosk = {}
+# A Target URL every save wrote without anyone choosing it, read as empty:
+# this system's panel wherever it is served (settings_across_releases.py).
+FORMER = ('http://localhost:8080/panel',)
+target = kiosk.get('target_url') or ''
 print(kiosk.get('enabled', False))
-print(kiosk.get('target_url') or '')
+print('' if target in FORMER else target)
 print(kiosk.get('cursor_visible', False))
 PYEOF
 }

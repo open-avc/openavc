@@ -91,6 +91,9 @@ ALLOWED = {
     # __init__ is a docstring.
     "openavc.cloud",
     "openavc.cloud.address",
+    # How system_config reads and writes a field whose saved form changed
+    # between releases. Standard library only (copy, typing).
+    "openavc.settings_across_releases",
 }
 
 

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.cloud.address import DEFAULT_ENDPOINT
+from openavc.settings_across_releases import read_former_defaults, written_form
 
 log = logging.getLogger(__name__)
 
@@ -320,7 +321,13 @@ DEFAULTS: dict[str, Any] = {
     },
     "kiosk": {
         "enabled": False,
-        "target_url": "http://localhost:8080/panel",
+        # The page the Pi's screen opens with kiosk mode on. Empty is this
+        # system's own panel wherever the server serves it: the launcher
+        # (installer/host-files/pi/panel-kiosk.sh) opens it at the address
+        # the server recorded, so a changed port or HTTPS still reaches it.
+        # An earlier release's default reads as empty, and an empty one is not
+        # written (openavc/settings_across_releases.py).
+        "target_url": "",
         "cursor_visible": False,
     },
     "discovery": {
@@ -859,6 +866,8 @@ class SystemConfig:
                     section, key,
                 )
 
+        read_former_defaults(self._data, DEFAULTS)
+
         # Snapshot the persisted layer (defaults + file) BEFORE env overrides
         # are applied. save() serializes this, so env-injected values — secrets
         # included — stay out of system.json. set() keeps it in sync with
@@ -1015,7 +1024,7 @@ class SystemConfig:
         tmp_path = None
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
-            content = json.dumps(self._file_data, indent=4) + "\n"
+            content = json.dumps(written_form(self._file_data, DEFAULTS), indent=4) + "\n"
             fd, tmp_path = tempfile.mkstemp(
                 dir=str(self._data_dir),
                 suffix=".tmp",

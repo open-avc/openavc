@@ -148,7 +148,6 @@ System-level configuration controls the server itself: networking, authenticatio
     },
     "kiosk": {
         "enabled": false,
-        "target_url": "http://localhost:8080/panel",
         "cursor_visible": false
     },
     "discovery": {
@@ -456,17 +455,18 @@ To set the IP, hostname, or WiFi without attaching a keyboard, see [Changing the
 
 ## Touchscreen Kiosk Setup
 
-For dedicated touchscreen displays, enable kiosk mode in system.json:
+For dedicated touchscreen displays, turn on kiosk mode in Programmer > Settings > **Kiosk**, or in system.json:
 
 ```json
 {
     "kiosk": {
         "enabled": true,
-        "target_url": "http://localhost:8080/panel",
         "cursor_visible": false
     }
 }
 ```
+
+With no `target_url` (the **Target URL** field left empty), the display opens this system's Panel UI on whatever port and HTTPS setting the server uses. Set `target_url` only to open a different page, for example `"http://localhost:8080/panel?page=lobby"`.
 
 On Linux with a desktop environment, the `openavc-panel.service` auto-launches Chromium in kiosk mode. The Raspberry Pi image includes this pre-configured. On other Linux installs, create the service manually:
 

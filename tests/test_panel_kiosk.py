@@ -8,6 +8,7 @@ asks and what it opens are the script's own.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -18,9 +19,11 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = (
-    Path(__file__).resolve().parents[1]
-    / "installer" / "host-files" / "pi" / "panel-kiosk.sh"
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "installer" / "host-files" / "pi" / "panel-kiosk.sh"
+PI_SYSTEM_JSON = (
+    REPO / "installer" / "pi-image" / "stage-openavc" / "01-install-openavc" / "files"
+    / "default-system.json"
 )
 
 pytestmark = pytest.mark.skipif(
@@ -98,6 +101,33 @@ def test_a_page_set_in_kiosk_settings_is_opened_as_set(tmp_path):
     _, opened = _launch(tmp_path, system, curl_answers=True, recorded=("http", 8091))
 
     assert opened == "http://localhost:8091/panel?page=lobby"
+
+
+def test_the_address_settings_saved_unchosen_opens_the_panel_where_it_is_served(tmp_path):
+    """Saving Settings wrote this Target URL into system.json on every
+    system, whoever chose it or not; with HTTPS served on its own port it
+    answers nothing, so it reads as the field left empty."""
+    system = {"kiosk": {"enabled": True, "target_url": "http://localhost:8080/panel"}}
+
+    _, opened = _launch(tmp_path, system, curl_answers=True, recorded=("https", 8444))
+
+    assert opened == "https://localhost:8444/panel"
+
+
+def test_it_reads_the_same_unchosen_address_as_the_server():
+    from openavc.settings_across_releases import FORMER_DEFAULTS
+
+    match = re.search(r"^FORMER = (\(.*\))$", SCRIPT.read_text(encoding="utf-8"), re.M)
+
+    assert match, "the launcher no longer names the addresses it reads as empty"
+    assert ast.literal_eval(match.group(1)) == FORMER_DEFAULTS[("kiosk", "target_url")]
+
+
+def test_the_pi_image_saves_no_target_url():
+    """Left empty, the screen opens the panel wherever the server serves it."""
+    seeded = json.loads(PI_SYSTEM_JSON.read_text(encoding="utf-8"))
+
+    assert "target_url" not in seeded["kiosk"]
 
 
 def test_a_record_the_last_start_left_is_read_again_once_this_start_replaces_it(tmp_path):
