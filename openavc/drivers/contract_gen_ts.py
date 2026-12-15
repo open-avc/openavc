@@ -74,6 +74,7 @@ DEF_TS_NAMES: dict[str, str] = {
     "routingPlane": "DriverRoutingPlane",
     "discoveryBlock": "DriverDiscoveryConfig",
     "amxDdpItem": "DriverDiscoveryAmxDdpFingerprint",
+    "wsDiscoveryItem": "DriverDiscoveryWsDiscoveryFingerprint",
     "extractField": "DriverDiscoveryExtractRule",
     "tcpProbe": "DriverDiscoveryProbe",
     "udpProbe": "DriverDiscoveryProbe",
@@ -333,6 +334,12 @@ INTERFACES: tuple[tuple[str, Callable[[], dict], dict[str, dict], dict], ...] = 
     (
         "DriverDiscoveryAmxDdpFingerprint",
         lambda: spec.DEFS["amxDdpItem"],
+        {},
+        _D(),
+    ),
+    (
+        "DriverDiscoveryWsDiscoveryFingerprint",
+        lambda: spec.DEFS["wsDiscoveryItem"],
         {},
         _D(),
     ),

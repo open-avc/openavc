@@ -3101,6 +3101,10 @@
         "amx_ddp": {
           "$ref": "#/$defs/amxDdpField"
         },
+        "ws_discovery": {
+          "$ref": "#/$defs/wsDiscoveryField",
+          "description": "Discovery reads it from platform 0.42.1; it does not raise min_platform_version."
+        },
         "tcp_probe": {
           "$ref": "#/$defs/tcpProbe"
         },
@@ -3283,6 +3287,56 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/amxDdpItem"
+          }
+        }
+      ]
+    },
+    "wsDiscoveryItem": {
+      "type": "object",
+      "description": "A WS-Discovery type the device answers a Probe for, which a scan asks for on UDP 3702 (ONVIF cameras and encoders: NetworkVideoTransmitter in http://www.onvif.org/ver10/network/wsdl). The device's answer is matched on the type's local name, whatever prefix it writes. The manufacturer, hardware and name filters are matched case-insensitively against the device's onvif://www.onvif.org/<category>/<value> scopes.",
+      "required": [
+        "type",
+        "namespace"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[^:]+$",
+          "minLength": 1,
+          "description": "The type's local name, without a prefix (NetworkVideoTransmitter)."
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The type's namespace (http://www.onvif.org/ver10/network/wsdl)."
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hardware": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cross_vendor": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "wsDiscoveryField": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/wsDiscoveryItem"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wsDiscoveryItem"
           }
         }
       ]

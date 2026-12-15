@@ -16,8 +16,10 @@ What it finds comes in three kinds:
   these, so a YAML driver carrying one is refused wherever it is loaded.
 * ``authored``: what the author's doors refuse and a loading door reports
   (a ``requires`` that is no version, an empty mDNS or SSDP string, a key an
-  mDNS, SSDP or AMX entry does not read, a hostname pattern that does not
-  compile). The runtime reads past each of these as it always has.
+  mDNS, SSDP, AMX or WS-Discovery entry does not read, a WS-Discovery type
+  written with a prefix, a hostname pattern that does not compile). The
+  runtime reads past each of these as it always has, leaving a prefixed
+  WS-Discovery type's entry out.
 * ``warnings``: an OUI entry that names no prefix (left out), and a declared
   block with nothing in it to match on. Never a refusal.
 
@@ -60,6 +62,7 @@ from openavc.drivers.discovery_hint import (
     PythonProbe,
     ResponseMatch,
     SsdpFingerprint,
+    WsDiscoveryFingerprint,
     normalize_oui_prefix,
 )
 from openavc.drivers.spec import (
@@ -92,6 +95,11 @@ _SSDP_FILTER_KEYS = ("model", "manufacturer", "friendly_name")
 _KNOWN_MDNS_KEYS = frozenset({"service", "txt", "cross_vendor"})
 _KNOWN_SSDP_KEYS = frozenset({"device_type", "cross_vendor", *_SSDP_FILTER_KEYS})
 _KNOWN_AMX_DDP_KEYS = frozenset({"make", "model_pattern", "cross_vendor"})
+# The scope categories a WS-Discovery entry may filter on.
+WS_DISCOVERY_FILTER_KEYS = ("manufacturer", "hardware", "name")
+_KNOWN_WS_DISCOVERY_KEYS = frozenset(
+    {"type", "namespace", "cross_vendor", *WS_DISCOVERY_FILTER_KEYS}
+)
 _KNOWN_PYTHON_KEYS = frozenset({"file", "cross_vendor"})
 _MATCHER_KEYS = ("expect", "expect_regex", "expect_hex")
 
@@ -347,6 +355,47 @@ def _amx_ddp_entry(r: _Reader, raw: Any) -> AmxDdpFingerprint:
     if not _all_read(make, model_pattern, cross_vendor):
         raise _Failed()
     return AmxDdpFingerprint(make=make, model_pattern=model_pattern, cross_vendor=cross_vendor)
+
+
+def _ws_discovery_entry(r: _Reader, raw: Any) -> WsDiscoveryFingerprint:
+    """A ``{type, namespace, manufacturer, hardware, name, cross_vendor}``
+    mapping. ``type`` is a local name: a prefixed one (``dn:Camera``) is
+    refused where it is written and left out where it is loaded, since a
+    device's answer is matched on the local name and could never match it."""
+    mapping = r.mapping("ws_discovery entry", raw)
+    r.entry_keys("ws_discovery", mapping, _KNOWN_WS_DISCOVERY_KEYS)
+    type_name = r.part(_ws_type, r, mapping.get("type"))
+    namespace = r.part(r.text, "ws_discovery.namespace", mapping.get("namespace"))
+    filters = r.part(_scope_filters, r, mapping)
+    cross_vendor = r.part(r.flag, "ws_discovery.cross_vendor", mapping.get("cross_vendor"))
+    if not _all_read(type_name, namespace, filters, cross_vendor):
+        raise _Failed()
+    return WsDiscoveryFingerprint(
+        type=type_name, namespace=namespace, fields=filters, cross_vendor=cross_vendor,
+    )
+
+
+def _ws_type(r: _Reader, raw: Any) -> str:
+    type_name = r.text("ws_discovery.type", raw)
+    if ":" in type_name:
+        local = type_name.rsplit(":", 1)[1]
+        r.authored(
+            "discovery.ws_discovery.type must be the type's local name, without a "
+            f"prefix: write {local} (got {type_name!r})"
+        )
+        raise _Failed()
+    return type_name
+
+
+def _scope_filters(r: _Reader, mapping: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    filters = [
+        (key, r.part(r.text, f"ws_discovery.{key}", mapping[key]))
+        for key in WS_DISCOVERY_FILTER_KEYS
+        if mapping.get(key) is not None
+    ]
+    if not _all_read(*(value for _, value in filters)):
+        raise _Failed()
+    return tuple(sorted(filters))
 
 
 def _model_pattern(r: _Reader, mapping: dict[str, Any]) -> str:
@@ -899,6 +948,7 @@ def _read_fingerprints(r: _Reader, discovery: dict[str, Any], hint: DiscoveryHin
         ("mdns", _mdns_entry, hint.mdns),
         ("ssdp", _ssdp_entry, hint.ssdp),
         ("amx_ddp", _amx_ddp_entry, hint.amx_ddp),
+        ("ws_discovery", _ws_discovery_entry, hint.ws_discovery),
     ):
         for entry in _as_list(discovery.get(key)):
             fingerprint = r.part(entry_reader, r, entry)

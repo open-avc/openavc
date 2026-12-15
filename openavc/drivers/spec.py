@@ -3609,6 +3609,10 @@ DEFS = {
             'amx_ddp': {
                 'ref': 'amxDdpField',
             },
+            'ws_discovery': {
+                'ref': 'wsDiscoveryField',
+                'discovery_since': '0.42.1',
+            },
             'tcp_probe': {
                 'ref': 'tcpProbe',
             },
@@ -3769,6 +3773,44 @@ DEFS = {
                 'type': 'array',
                 'items': {
                     'ref': 'amxDdpItem',
+                },
+            },
+        ),
+    },
+    'wsDiscoveryItem': {
+        'type': 'object',
+        'doc': "A WS-Discovery type the device answers a Probe for, which a scan asks for on UDP 3702 (ONVIF cameras and encoders: NetworkVideoTransmitter in http://www.onvif.org/ver10/network/wsdl). The device's answer is matched on the type's local name, whatever prefix it writes. The manufacturer, hardware and name filters are matched case-insensitively against the device's onvif://www.onvif.org/<category>/<value> scopes.",
+        'fields': {
+            'type': {
+                'type': 'string',
+                'min_len': 1,
+                'pattern': '^[^:]+$',
+                'doc': "The type's local name, without a prefix (NetworkVideoTransmitter).",
+            },
+            'namespace': {
+                'type': 'string',
+                'min_len': 1,
+                'doc': "The type's namespace (http://www.onvif.org/ver10/network/wsdl).",
+            },
+            'manufacturer': {'type': 'string', 'min_len': 1},
+            'hardware': {'type': 'string', 'min_len': 1},
+            'name': {'type': 'string', 'min_len': 1},
+            'cross_vendor': {
+                'type': 'boolean',
+            },
+        },
+        'required': ('type', 'namespace'),
+        'extra': False,
+    },
+    'wsDiscoveryField': {
+        'any_of': (
+            {
+                'ref': 'wsDiscoveryItem',
+            },
+            {
+                'type': 'array',
+                'items': {
+                    'ref': 'wsDiscoveryItem',
                 },
             },
         ),

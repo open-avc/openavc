@@ -10,6 +10,7 @@ rest of the index).
 
 import pytest
 
+from openavc.drivers.discovery_block import read_discovery_block
 from openavc.discovery.hints import (
     DiscoveryHintError,
     build_signal_index,
@@ -22,6 +23,7 @@ from openavc.discovery.tier_matcher import (
     KIND_BROADCAST,
     KIND_MDNS,
     KIND_SSDP,
+    KIND_WS_DISCOVERY,
 )
 
 
@@ -164,6 +166,91 @@ class TestAmxDdpFingerprint:
         ]))
         assert h is not None
         assert len(h.amx_ddp) == 2
+
+
+ACME_NS = "http://example.com/acme/discovery"
+
+
+class TestWsDiscoveryFingerprint:
+    def test_basic_mapping(self):
+        h = parse_driver_discovery(_drv("widget", ws_discovery={
+            "type": "AcmeTransmitter", "namespace": ACME_NS,
+        }))
+        assert h is not None
+        assert len(h.ws_discovery) == 1
+        fp = h.ws_discovery[0]
+        assert (fp.type, fp.namespace, fp.fields, fp.cross_vendor) == (
+            "AcmeTransmitter", ACME_NS, (), False,
+        )
+
+    def test_scope_filters_and_cross_vendor(self):
+        h = parse_driver_discovery(_drv("widget", ws_discovery={
+            "type": "AcmeTransmitter", "namespace": ACME_NS,
+            "hardware": "W-100", "manufacturer": "AcmeCorp", "name": "Lobby",
+            "cross_vendor": True,
+        }))
+        assert h is not None
+        fp = h.ws_discovery[0]
+        assert fp.fields == (
+            ("hardware", "W-100"), ("manufacturer", "AcmeCorp"), ("name", "Lobby"),
+        )
+        assert fp.cross_vendor is True
+
+    def test_list_form(self):
+        h = parse_driver_discovery(_drv("widget", ws_discovery=[
+            {"type": "AcmeTransmitter", "namespace": ACME_NS},
+            {"type": "AcmeReceiver", "namespace": ACME_NS},
+        ]))
+        assert h is not None
+        assert [fp.type for fp in h.ws_discovery] == ["AcmeTransmitter", "AcmeReceiver"]
+
+    @pytest.mark.parametrize("missing", ["type", "namespace"])
+    def test_type_and_namespace_required(self, missing):
+        entry = {"type": "AcmeTransmitter", "namespace": ACME_NS}
+        del entry[missing]
+        with pytest.raises(DiscoveryHintError, match=f"ws_discovery.{missing}"):
+            parse_driver_discovery(_drv("bad", ws_discovery=entry))
+
+    def test_type_is_a_local_name_not_a_prefixed_name(self):
+        # The prefix in front of a type is the device's own choice, so a
+        # driver names the type by its local name and its namespace. The
+        # author's doors refuse a prefixed name; a loading door leaves that
+        # entry out, since it could never match.
+        drv = _drv("bad", ws_discovery=[
+            {"type": "acme:AcmeTransmitter", "namespace": ACME_NS},
+            {"type": "AcmeReceiver", "namespace": ACME_NS},
+        ])
+        read = read_discovery_block(drv)
+        assert read.errors == []
+        assert read.authored == [
+            "discovery.ws_discovery.type must be the type's local name, without a "
+            "prefix: write AcmeTransmitter (got 'acme:AcmeTransmitter')"
+        ]
+        h = parse_driver_discovery(drv)
+        assert h is not None
+        assert [fp.type for fp in h.ws_discovery] == ["AcmeReceiver"]
+
+    def test_bare_string_rejected(self):
+        with pytest.raises(DiscoveryHintError, match="ws_discovery"):
+            parse_driver_discovery(_drv("bad", ws_discovery="AcmeTransmitter"))
+
+    def test_unknown_key_refused_where_written(self):
+        read = read_discovery_block(_drv("bad", ws_discovery={
+            "type": "AcmeTransmitter", "namespace": ACME_NS, "model": "W-100",
+        }))
+        assert read.authored == ["discovery.ws_discovery entry has unknown keys: ['model']"]
+
+    def test_filter_value_must_be_string(self):
+        with pytest.raises(DiscoveryHintError, match="ws_discovery.hardware"):
+            parse_driver_discovery(_drv("bad", ws_discovery={
+                "type": "AcmeTransmitter", "namespace": ACME_NS, "hardware": 100,
+            }))
+
+    def test_a_fingerprint_alone_is_a_signal(self):
+        h = parse_driver_discovery(_drv("widget", ws_discovery={
+            "type": "AcmeTransmitter", "namespace": ACME_NS,
+        }))
+        assert h is not None and h.has_any_signal()
 
 
 class TestTcpProbe:
@@ -819,6 +906,41 @@ class TestSignalIndexBuilder:
             idx = build_signal_index(load_discovery_hints(registry))
         probe = idx.find_strong(KIND_ACTIVE_PROBE, "custom_b_tcp")
         assert probe is not None and probe.driver_id == "b"
+
+    def test_ws_discovery_indexed_by_local_name(self):
+        registry = [_drv("widget", ws_discovery={
+            "type": "AcmeTransmitter", "namespace": ACME_NS, "cross_vendor": True,
+        })]
+        idx = build_signal_index(load_discovery_hints(registry))
+        rule = idx.find_strong(KIND_WS_DISCOVERY, "AcmeTransmitter")
+        assert rule is not None and rule.driver_id == "widget"
+        assert rule.generic is True
+
+    def test_ws_discovery_shared_type_split_by_scope_filter(self):
+        registry = [
+            _drv("widget_a", ws_discovery={
+                "type": "AcmeTransmitter", "namespace": ACME_NS, "hardware": "W-100",
+            }),
+            _drv("widget_b", ws_discovery={
+                "type": "AcmeTransmitter", "namespace": ACME_NS, "hardware": "W-200",
+            }),
+        ]
+        idx = build_signal_index(load_discovery_hints(registry))
+        rule = idx.find_strong(KIND_WS_DISCOVERY, "AcmeTransmitter", txt={"hardware": "w-200"})
+        assert rule is not None and rule.driver_id == "widget_b"
+        assert idx.find_strong(KIND_WS_DISCOVERY, "AcmeTransmitter") is None
+
+    def test_ws_discovery_collision_drops_later_rule(self, caplog):
+        import logging
+        registry = [
+            _drv("a", ws_discovery={"type": "AcmeTransmitter", "namespace": ACME_NS}),
+            _drv("b", ws_discovery={"type": "AcmeTransmitter", "namespace": ACME_NS}),
+        ]
+        with caplog.at_level(logging.ERROR, logger="discovery.hints"):
+            idx = build_signal_index(load_discovery_hints(registry))
+        rule = idx.find_strong(KIND_WS_DISCOVERY, "AcmeTransmitter")
+        assert rule is not None and rule.driver_id == "a"
+        assert "Dropping colliding discovery rule" in caplog.text
 
     def test_amx_ddp_indexed(self):
         registry = [_drv("widget", amx_ddp={"make": "AcmeCorp"})]

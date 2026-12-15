@@ -109,6 +109,11 @@ _BLOCK = [("discovery", "0.11.0")]
      [("discovery.tcp_probe.then", "0.32.0"), *_BLOCK]),
     ({"udp_probe": {"port": 40001, "send_hex": "AC", "expect_hex": "AD", "reply_port": 40002}},
      [("discovery.udp_probe.reply_port", "0.37.2"), *_BLOCK]),
+    ({"ws_discovery": {"type": "AcmeTransmitter", "namespace": "http://example.com/acme"}},
+     [("discovery.ws_discovery", "0.42.1"), *_BLOCK]),
+    ({"ws_discovery": [{"type": "AcmeTransmitter", "namespace": "http://example.com/acme",
+                        "hardware": "W-100"}]},
+     [("discovery.ws_discovery", "0.42.1"), *_BLOCK]),
     ({"requires": "0.30.0", "mdns": "_acme._tcp"},
      [("discovery.requires", "0.23.0"), *_BLOCK]),
 ])
@@ -148,6 +153,9 @@ def test_a_key_its_place_does_not_take_needs_no_release(block: dict) -> None:
     ({"ssdp": [{"device_type": "urn:b", "model": "Widget"}]}, "0.23.0"),
     ({"tcp_probe": {"port": 443, "tls": True, "cert_subject": "CN=ACME-"}}, "0.24.0"),
     ({"tcp_probe": {"port": 23, "then": {}}, "udp_probe": {"port": 1, "reply_port": 2}}, "0.37.2"),
+    ({"mdns": "_acme._tcp",
+      "ws_discovery": {"type": "AcmeTransmitter", "namespace": "http://example.com/acme"}},
+     "0.42.1"),
     # A written `requires:` is the stamp, not a field it is stamped for.
     ({"requires": "0.1.0", "mdns": "_acme._tcp"}, None),
     ({"requires": "0.1.0", "tcp_probe": {"port": 23, "then": {}}}, "0.32.0"),

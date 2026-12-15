@@ -4616,6 +4616,54 @@
   },
   "transport": "tcp"
  },
+ "discovery_ws_discovery_entry_problems": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "discovery": {
+   "ws_discovery": [
+    {
+     "hardware": 100,
+     "sku": "1",
+     "type": "AcmeTransmitter"
+    },
+    "AcmeReceiver"
+   ]
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "discovery_ws_discovery_prefixed_type": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "discovery": {
+   "ws_discovery": {
+    "namespace": "http://example.com/acme",
+    "type": "acme:AcmeTransmitter"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "each_child_missing_send": {
   "child_entity_types": {
    "zone": {

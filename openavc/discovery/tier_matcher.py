@@ -71,6 +71,7 @@ log = logging.getLogger("discovery.tier_matcher")
 KIND_MDNS = "mdns"
 KIND_SSDP = "ssdp"
 KIND_AMX_DDP = "amx_ddp"
+KIND_WS_DISCOVERY = "ws_discovery"
 KIND_BROADCAST = "broadcast"     # driver-declared udp_probe / companion broadcast IDs
 KIND_ACTIVE_PROBE = "probe"      # driver-declared tcp_probe / companion active IDs
 
@@ -83,7 +84,8 @@ KIND_CONNECTED = "connected"           # a project device's driver is connected 
 
 
 _STRONG_KINDS = {
-    KIND_MDNS, KIND_SSDP, KIND_AMX_DDP, KIND_BROADCAST, KIND_ACTIVE_PROBE,
+    KIND_MDNS, KIND_SSDP, KIND_AMX_DDP, KIND_WS_DISCOVERY, KIND_BROADCAST,
+    KIND_ACTIVE_PROBE,
 }
 _SOFT_KINDS = {
     KIND_OUI, KIND_SNMP_PEN, KIND_HOSTNAME, KIND_OPEN_PORT, KIND_VENDOR_STRING,
@@ -114,6 +116,8 @@ class SignalRule:
             - ``KIND_MDNS``: service type, e.g. ``"_example._tcp.local."``
             - ``KIND_SSDP``: UPnP device type URN
             - ``KIND_AMX_DDP``: ``"<Make>/<ModelGlob>"``
+            - ``KIND_WS_DISCOVERY``: a WS-Discovery type's local name,
+              e.g. ``"NetworkVideoTransmitter"``
             - ``KIND_BROADCAST``: ``custom_<driver_id>_udp`` for a
               declarative ``udp_probe:`` or
               ``custom_<driver_id>_companion_udp`` for a Python
@@ -133,7 +137,8 @@ class SignalRule:
             field map and matches the value (case-insensitive). For mDNS
             the fields are the TXT record; for SSDP they are the UPnP
             device-description fields (model / manufacturer /
-            friendly_name). Used to disambiguate shared source IDs
+            friendly_name); for WS-Discovery, the scopes the device
+            answered with (manufacturer / hardware / name). Used to disambiguate shared source IDs
             (``_http._tcp``, a family-wide UPnP device-type URN) by
             requiring a manufacturer or model field.
         evidence_data: Optional static data merged into the evidence
@@ -186,6 +191,24 @@ class SignalRule:
             tier=SignalTier.PASSIVE_LISTENER,
             kind=KIND_SSDP,
             source_id=device_type,
+            txt_match=_freeze_dict(txt_match),
+            generic=generic,
+        )
+
+    @classmethod
+    def for_ws_discovery(
+        cls,
+        driver_id: str,
+        type_name: str,
+        txt_match: dict[str, str] | None = None,
+        *,
+        generic: bool = False,
+    ) -> "SignalRule":
+        return cls(
+            driver_id=driver_id,
+            tier=SignalTier.PASSIVE_LISTENER,
+            kind=KIND_WS_DISCOVERY,
+            source_id=type_name,
             txt_match=_freeze_dict(txt_match),
             generic=generic,
         )

@@ -18,6 +18,7 @@ import {
   type DriverDiscoveryProbe,
   type DriverDiscoveryPython,
   type DriverDiscoverySsdpFingerprint,
+  type DriverDiscoveryWsDiscoveryFingerprint,
 } from "../../api/types";
 import { valuesAsText } from "./fieldText";
 
@@ -127,7 +128,12 @@ const writePython = (fp: DriverDiscoveryPython) =>
 
 // The fingerprints an edit writes as a list (one written on its own is a list
 // of one to the platform).
-const LISTED_FINGERPRINTS: ReadonlySet<string> = new Set(["mdns", "ssdp", "amx_ddp"]);
+const LISTED_FINGERPRINTS: ReadonlySet<string> = new Set([
+  "mdns",
+  "ssdp",
+  "amx_ddp",
+  "ws_discovery",
+]);
 
 /** What an edit keeps of one key's value: a key left empty (unset, an empty
  *  string or list) is left out, so the written YAML stays clean. */
@@ -226,6 +232,10 @@ function FingerprintsSection({
       <AmxDdpList
         items={asList(cfg.amx_ddp)}
         onChange={(next) => update({ ...cfg, amx_ddp: next })}
+      />
+      <WsDiscoveryList
+        items={asList(cfg.ws_discovery)}
+        onChange={(next) => update({ ...cfg, ws_discovery: next })}
       />
       <ProbeBlock
         kind="tcp"
@@ -440,6 +450,104 @@ function AmxDdpList({
       <div style={HELP}>
         AMX devices broadcast a UDP beacon on port 9131. Match on
         manufacturer name and (optionally) a model glob.
+      </div>
+    </div>
+  );
+}
+
+// What a new WS-Discovery row starts as: the type nearly every IP camera and
+// encoder answers for, which the author can change.
+const NEW_WS_DISCOVERY_TYPE: DriverDiscoveryWsDiscoveryFingerprint = {
+  type: "NetworkVideoTransmitter",
+  namespace: "http://www.onvif.org/ver10/network/wsdl",
+};
+
+function WsDiscoveryList({
+  items,
+  onChange,
+}: {
+  items: DriverDiscoveryWsDiscoveryFingerprint[];
+  onChange: (next: DriverDiscoveryWsDiscoveryFingerprint[]) => void;
+}) {
+  const setAt = (
+    i: number,
+    patch: Partial<DriverDiscoveryWsDiscoveryFingerprint>,
+  ) => {
+    const next = [...items];
+    next[i] = { ...next[i], ...patch };
+    onChange(next);
+  };
+  return (
+    <div>
+      <label style={LABEL}>WS-Discovery type</label>
+      {items.map((item, i) => (
+        <div key={i} style={CARD}>
+          <div style={ROW}>
+            <input
+              type="text"
+              aria-label="WS-Discovery type"
+              value={item.type}
+              placeholder="Type (e.g. NetworkVideoTransmitter)"
+              onChange={(e) => setAt(i, { type: e.target.value })}
+              style={MONO}
+            />
+            <input
+              type="text"
+              aria-label="WS-Discovery namespace"
+              value={item.namespace}
+              placeholder="Namespace (e.g. http://www.onvif.org/ver10/network/wsdl)"
+              onChange={(e) => setAt(i, { namespace: e.target.value })}
+              style={MONO}
+            />
+            <CrossVendorToggle
+              checked={!!item.cross_vendor}
+              onChange={(v) => setAt(i, { cross_vendor: v || undefined })}
+            />
+            <RemoveButton
+              onClick={() => onChange(items.filter((_, j) => j !== i))}
+            />
+          </div>
+          <div style={ROW}>
+            <input
+              type="text"
+              value={item.hardware ?? ""}
+              placeholder="Hardware filter (exact, e.g. P3265-V)"
+              onChange={(e) =>
+                setAt(i, { hardware: e.target.value || undefined })
+              }
+              style={MONO}
+            />
+            <input
+              type="text"
+              value={item.manufacturer ?? ""}
+              placeholder="Manufacturer filter"
+              onChange={(e) =>
+                setAt(i, { manufacturer: e.target.value || undefined })
+              }
+              style={MONO}
+            />
+            <input
+              type="text"
+              value={item.name ?? ""}
+              placeholder="Name filter"
+              onChange={(e) => setAt(i, { name: e.target.value || undefined })}
+              style={MONO}
+            />
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...items, { ...NEW_WS_DISCOVERY_TYPE }])}
+        style={ADD}
+      >
+        <Plus size={12} /> Add WS-Discovery type
+      </button>
+      <div style={HELP}>
+        IP cameras and video encoders answer a WS-Discovery question on UDP
+        port 3702 with the types they offer. Write the type&apos;s name without
+        a prefix, and its namespace. The filters match the device&apos;s
+        hardware, manufacturer and name exactly, case-insensitive.
       </div>
     </div>
   );

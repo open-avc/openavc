@@ -54,6 +54,24 @@ class AmxDdpFingerprint:
 
 
 @dataclass(frozen=True)
+class WsDiscoveryFingerprint:
+    """One WS-Discovery type declaration.
+
+    ``type`` is the type's local name and ``namespace`` its namespace: the
+    scan asks for the type by both, and a device's answer is matched on the
+    local name alone, since the prefix in front of it is the device's own
+    choice. ``fields`` optionally filters on the device's scopes written
+    ``onvif://www.onvif.org/<category>/<value>`` (manufacturer / hardware /
+    name, matched case-insensitively).
+    """
+
+    type: str
+    namespace: str
+    fields: tuple[tuple[str, str], ...] = ()
+    cross_vendor: bool = False
+
+
+@dataclass(frozen=True)
 class ResponseMatch:
     """Compiled matchers for a probe response.
 
@@ -194,6 +212,7 @@ class DiscoveryHint:
     mdns: list[MdnsFingerprint] = field(default_factory=list)
     ssdp: list[SsdpFingerprint] = field(default_factory=list)
     amx_ddp: list[AmxDdpFingerprint] = field(default_factory=list)
+    ws_discovery: list[WsDiscoveryFingerprint] = field(default_factory=list)
     tcp_probe: CustomProbeSpec | None = None
     udp_probe: CustomProbeSpec | None = None
     python_probe: PythonProbe | None = None
@@ -207,8 +226,8 @@ class DiscoveryHint:
 
     def has_any_signal(self) -> bool:
         """Whether anything here can take part in matching."""
-        listed = (self.mdns, self.ssdp, self.amx_ddp, self.oui, self.hostname,
-                  self.port_open, self.manufacturer_alias)
+        listed = (self.mdns, self.ssdp, self.amx_ddp, self.ws_discovery, self.oui,
+                  self.hostname, self.port_open, self.manufacturer_alias)
         single = (self.tcp_probe, self.udp_probe, self.python_probe, self.snmp_pen)
         return any(listed) or any(part is not None for part in single)
 

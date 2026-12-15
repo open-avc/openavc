@@ -733,6 +733,13 @@ CASES: dict[str, Any] = {
         "amx_ddp": {"make": "Acme", "sku": "1"},
     }),
     "discovery_empty_fingerprint_strings": _d(discovery={"mdns": "", "ssdp": ""}),
+    "discovery_ws_discovery_prefixed_type": _d(discovery={"ws_discovery": {
+        "type": "acme:AcmeTransmitter", "namespace": "http://example.com/acme",
+    }}),
+    "discovery_ws_discovery_entry_problems": _d(discovery={"ws_discovery": [
+        {"type": "AcmeTransmitter", "hardware": 100, "sku": "1"},
+        "AcmeReceiver",
+    ]}),
     "discovery_hostname_does_not_compile": _d(discovery={"hostname": ["("]}),
     # --- json contains ---
     "json_set_contains_not_scalar": _d(

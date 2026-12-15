@@ -497,6 +497,15 @@
  "discovery_requires_not_a_version": [
   "discovery.requires must be a version string like \"0.23.0\", got 'banana'"
  ],
+ "discovery_ws_discovery_entry_problems": [
+  "discovery.ws_discovery.namespace must be a non-empty string",
+  "discovery.ws_discovery.hardware must be a non-empty string",
+  "discovery.ws_discovery entry must be a mapping, got str",
+  "discovery.ws_discovery entry has unknown keys: ['sku']"
+ ],
+ "discovery_ws_discovery_prefixed_type": [
+  "discovery.ws_discovery.type must be the type's local name, without a prefix: write AcmeTransmitter (got 'acme:AcmeTransmitter')"
+ ],
  "each_child_missing_send": [
   "polling.queries[0]: missing 'send' template"
  ],

@@ -11,7 +11,8 @@ against, the log lines, and the signal index built from the hints.
 Two kinds of declarations:
 
 - **Fingerprints** identify the driver alone. mDNS service, SSDP
-  device type, AMX DDP beacon, TCP/UDP probe response, or a Python
+  device type, AMX DDP beacon, WS-Discovery type, TCP/UDP probe
+  response, or a Python
   escape-hatch (``python: ./foo_discovery.py``). One fingerprint match
   is enough to identify the device.
 - **Hints** narrow candidates. OUI, hostname pattern, observed open
@@ -161,7 +162,7 @@ def load_discovery_hints(registry: list[dict[str, Any]]) -> list[DiscoveryHint]:
 def signal_rules(hint: DiscoveryHint) -> list[SignalRule]:
     """Every ``SignalRule`` one driver's ``discovery:`` block declares.
 
-    Fingerprints first (mDNS, SSDP, AMX DDP, the TCP probe, the UDP probe,
+    Fingerprints first (mDNS, SSDP, AMX DDP, WS-Discovery, the TCP probe, the UDP probe,
     the Python companion's two IDs), then the hints (SNMP PEN, OUI, host
     name, open port, manufacturer alias), in declaration order within each.
     """
@@ -182,6 +183,12 @@ def signal_rules(hint: DiscoveryHint) -> list[SignalRule]:
     for fp in hint.amx_ddp:
         rules.append(SignalRule.for_amx_ddp(
             hint.driver_id, fp.make, fp.model_pattern,
+            generic=fp.cross_vendor,
+        ))
+    for fp in hint.ws_discovery:
+        rules.append(SignalRule.for_ws_discovery(
+            hint.driver_id, fp.type,
+            txt_match={k: v for k, v in fp.fields} or None,
             generic=fp.cross_vendor,
         ))
 

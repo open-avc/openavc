@@ -133,7 +133,7 @@ export const DISALLOWED_OPEN_PORTS: ReadonlySet<number> = new Set([22, 80, 443, 
  * reader refuses any other; the Builder's Discovery tab writes them in this
  * order).
  */
-export const DISCOVERY_BLOCK_KEYS = ["requires", "mdns", "ssdp", "amx_ddp", "tcp_probe", "udp_probe", "python", "oui", "hostname", "port_open", "manufacturer_alias", "snmp_pen"] as const;
+export const DISCOVERY_BLOCK_KEYS = ["requires", "mdns", "ssdp", "amx_ddp", "ws_discovery", "tcp_probe", "udp_probe", "python", "oui", "hostname", "port_open", "manufacturer_alias", "snmp_pen"] as const;
 
 /** How long a tcp_probe waits for its answer when it does not say. */
 export const TCP_PROBE_TIMEOUT_MS = 3000;
@@ -1194,6 +1194,25 @@ export interface DriverDiscoveryAmxDdpFingerprint {
 }
 
 /**
+ * A WS-Discovery type the device answers a Probe for, which a scan asks for on
+ * UDP 3702 (ONVIF cameras and encoders: NetworkVideoTransmitter in
+ * http://www.onvif.org/ver10/network/wsdl). The device's answer is matched on
+ * the type's local name, whatever prefix it writes. The manufacturer, hardware
+ * and name filters are matched case-insensitively against the device's
+ * onvif://www.onvif.org/<category>/<value> scopes.
+ */
+export interface DriverDiscoveryWsDiscoveryFingerprint {
+  /** The type's local name, without a prefix (NetworkVideoTransmitter). */
+  type: string;
+  /** The type's namespace (http://www.onvif.org/ver10/network/wsdl). */
+  namespace: string;
+  manufacturer?: string;
+  hardware?: string;
+  name?: string;
+  cross_vendor?: boolean;
+}
+
+/**
  * A tcp_probe / udp_probe declaration. tls, cert_subject and then apply to TCP
  * probes only, reply_port to UDP probes only; UDP probes must declare a send
  * payload and exactly one matcher.
@@ -1275,6 +1294,11 @@ export interface DriverDiscoveryConfig {
   mdns?: string | DriverDiscoveryMdnsFingerprint | (string | DriverDiscoveryMdnsFingerprint)[];
   ssdp?: string | DriverDiscoverySsdpFingerprint | (string | DriverDiscoverySsdpFingerprint)[];
   amx_ddp?: DriverDiscoveryAmxDdpFingerprint | DriverDiscoveryAmxDdpFingerprint[];
+  /**
+   * Discovery reads it from platform 0.42.1; it does not raise
+   * min_platform_version.
+   */
+  ws_discovery?: DriverDiscoveryWsDiscoveryFingerprint | DriverDiscoveryWsDiscoveryFingerprint[];
   tcp_probe?: DriverDiscoveryProbe;
   udp_probe?: DriverDiscoveryProbe;
   python?: string | DriverDiscoveryPython;
