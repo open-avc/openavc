@@ -18,8 +18,8 @@ describe("panelAppText", () => {
 
 describe("defaultPanelName", () => {
   it("is the make and model the app names, and the address", () => {
-    expect(defaultPanelName({ platform: "Lenovo TB311FU", address: "10.1.1.50" })).toBe(
-      "Lenovo TB311FU at 10.1.1.50",
+    expect(defaultPanelName({ platform: "Acme SL10", address: "10.1.1.50" })).toBe(
+      "Acme SL10 at 10.1.1.50",
     );
   });
 });

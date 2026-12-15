@@ -28,8 +28,8 @@ UA_IPAD = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
 # iPad's WebView asks for desktop pages, so its own words say Mac.
 APP_IPAD = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
             "(KHTML, like Gecko) OpenAVCPanel/0.1.2 (iOS; iPad13,16)")
-APP_ANDROID = ("Mozilla/5.0 (Linux; Android 16; TB311FU Build/BP2A; wv) AppleWebKit/537.36 "
-               "Chrome/140.0 Safari/537.36 OpenAVCPanel/0.2.4 (Android; Lenovo TB311FU)")
+APP_ANDROID = ("Mozilla/5.0 (Linux; Android 16; SL10 Build/BP2A; wv) AppleWebKit/537.36 "
+               "Chrome/140.0 Safari/537.36 OpenAVCPanel/0.2.4 (Android; Acme SL10)")
 
 
 class FakeClock:
@@ -107,34 +107,34 @@ def test_codes_are_unique_among_live_requests(store, monkeypatch):
     (APP_IPAD, "iPad"),
     ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) OpenAVCPanel/0.1.2 (iOS; iPhone15,2)",
      "iPhone"),
-    (APP_ANDROID, "Lenovo TB311FU"),
+    (APP_ANDROID, "Acme SL10"),
     # A model the app could not read: the browser's own words.
-    ("Mozilla/5.0 (Linux; Android 16; TB311FU) Chrome/140 Safari/537.36 "
+    ("Mozilla/5.0 (Linux; Android 16; SL10) Chrome/140 Safari/537.36 "
      "OpenAVCPanel/0.2.4 (Android; )", "Android tablet"),
 ])
 def test_platform_label_names_the_device_a_person_would_recognise(ua, label):
     assert platform_label(ua) == label
 
 
-def test_the_panel_app_s_model_is_read_as_one_short_printable_line():
-    ua = "x OpenAVCPanel/0.2.4 (Android; Acme\x00  Tab\u200b " + "W" * 80 + ")"
+def test_the_panel_app_s_model_is_read_as_one_short_line_of_plain_text():
+    ua = "x OpenAVCPanel/0.2.4 (Android; Acme\x00  Tab\u200b \u00e9\u202e " + "W" * 80 + ")"
     label = platform_label(ua)
-    assert label.startswith("Acme Tab") and label.isprintable()
+    assert label.startswith("Acme Tab W") and label.isascii() and label.isprintable()
     assert len(label) <= 40
 
 
 def test_the_panel_app_s_version_is_on_the_record_the_programmer_sees(store):
     app = _new_device(store, ua=APP_ANDROID).device.public()
     browser = _new_device(store, address="10.1.1.51").device.public()
-    assert (app["platform"], app["app_version"]) == ("Lenovo TB311FU", "0.2.4")
+    assert (app["platform"], app["app_version"]) == ("Acme SL10", "0.2.4")
     assert "app_version" not in browser
 
 
 def test_the_app_s_tag_is_read_past_the_length_a_user_agent_is_kept_to(store):
-    long_ua = "Mozilla/5.0 (Linux; Android 16; TB311FU) " + "X" * 300 + \
-        " OpenAVCPanel/0.2.4 (Android; Lenovo TB311FU)"
+    long_ua = "Mozilla/5.0 (Linux; Android 16; SL10) " + "X" * 300 + \
+        " OpenAVCPanel/0.2.4 (Android; Acme SL10)"
     device = _new_device(store, ua=long_ua).device
-    assert (device.platform, device.app_version) == ("Lenovo TB311FU", "0.2.4")
+    assert (device.platform, device.app_version) == ("Acme SL10", "0.2.4")
     assert len(device.user_agent) == 256
 
 

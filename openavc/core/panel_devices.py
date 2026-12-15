@@ -203,13 +203,14 @@ class PanelApp:
 
 def panel_app(user_agent: str) -> PanelApp | None:
     """The OpenAVC Panel app a user agent names, or None for any other
-    browser. The model is kept as one short printable line."""
+    browser. The model is kept as one short line of plain ASCII, as the apps
+    write it: it is shown to the person approving the panel."""
     match = _PANEL_APP.search(user_agent or "")
     if match is None:
         return None
     version, system, model = match.groups()
-    printable = "".join(ch for ch in model if ch.isprintable())
-    return PanelApp(version, system, " ".join(printable.split())[:_MODEL_MAX].strip())
+    plain = "".join(ch for ch in model if " " <= ch <= "~")
+    return PanelApp(version, system, " ".join(plain.split())[:_MODEL_MAX].strip())
 
 
 def platform_label(user_agent: str) -> str:
