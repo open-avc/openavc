@@ -10,8 +10,9 @@
 # containers sit behind NAT on a private network. They still connect to and
 # control your devices, added by IP address. They cannot hear the LAN or send
 # to all of it: device discovery finds nothing, panel apps cannot find them on
-# their own, Wake-on-LAN, Art-Net and sACN reach no device, and a device that
-# sends its changes to OpenAVC reaches it only on a fixed port published below.
+# their own, Art-Net and sACN reach no device, Wake-on-LAN wakes only a device
+# still on the network, and a device that sends its changes to OpenAVC reaches
+# it only on a fixed port published below.
 # To have those, run one space per computer with docker-compose.yml (host
 # networking), or set up macvlan networking so each container gets its own
 # LAN address.
