@@ -362,18 +362,21 @@ def test_the_audit_words_each_placement_event_with_its_child():
 
 def test_the_audit_wizard_reads_its_labels_from_the_server():
     """One wording table: the live view sends each kind's words beside its
-    count, and the wizard keeps no list of its own."""
+    count, and which kinds are the device's rather than the driver's, and the
+    wizard keeps no list of either."""
     from pathlib import Path
 
-    from openavc.audit.observe import CONTRACT_TEXT, contract_labels
+    from openavc.audit.observe import CONTRACT_TEXT, beyond_setup, contract_labels
 
     assert contract_labels({"child_unplaced": 2}) == {"child_unplaced": CONTRACT_TEXT["child_unplaced"]}
-    step = Path(__file__).parents[1] / (
-        "openavc/web/programmer/src/views/devices/audit/steps/ListenStep.tsx"
+    assert beyond_setup({"child_unregistered": 3, "child_unplaced": 2}) == ["child_unregistered"]
+    steps = Path(__file__).parents[1] / "openavc/web/programmer/src/views/devices/audit/steps"
+    text = "\n".join(
+        (steps / name).read_text(encoding="utf-8") for name in ("ListenStep.tsx", "ContractSummary.tsx")
     )
-    text = step.read_text(encoding="utf-8")
     assert "CONTRACT_LABELS" not in text
-    assert "contract.labels" in text
+    assert "contract.labels" in text and "contract.beyond_setup" in text
+    assert "child_unregistered" not in text
 
 
 async def _fake_device(reply: bytes) -> tuple[Any, int]:
