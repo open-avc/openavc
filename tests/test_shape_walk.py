@@ -112,6 +112,11 @@ SHAPES: dict[str, dict[str, Any]] = {
     "port_zero": {"ports": [0]},
     "tag_with_capitals": {"tags": ["Video Wall"]},
     "platform_version_words": {"min_platform_version": "latest"},
+    "osc_address_without_a_slash": {"transport": "osc", "commands": {"noop": {"address": "volume"}}},
+    "enum_with_no_values": {"state_variables": {"power": {"type": "enum", "label": "Power", "values": []}}},
+    "enum_value_with_only_a_label": {
+        "state_variables": {"power": {"type": "enum", "label": "Power", "values": [{"label": "On"}]}},
+    },
     "child_type_name_a_glob": {
         "child_entity_types": {"zone*": {"label": "Zone", "state_variables": {}}},
     },
@@ -312,6 +317,18 @@ def test_the_built_in_drivers_are_the_shape_they_declare() -> None:
         (
             {"source_url": "ftp://example.com/manual.pdf"},
             "source_url: must be a web address that starts with http:// or https://",
+        ),
+        (
+            {"transport": "osc", "commands": {"noop": {"address": "volume"}}},
+            "commands.noop.address: must start with /",
+        ),
+        (
+            {"state_variables": {"power": {"type": "enum", "label": "Power", "values": []}}},
+            "state_variables.power.values: must list at least one entry",
+        ),
+        (
+            {"state_variables": {"power": {"type": "enum", "label": "Power", "values": [{"label": "On"}]}}},
+            "state_variables.power.values[0]: missing required 'value'",
         ),
     ],
 )

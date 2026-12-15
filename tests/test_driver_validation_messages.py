@@ -281,11 +281,18 @@ CASES: dict[str, Any] = {
     "shape_source_url_not_the_web": _d(source_url="ftp://example.com/manual.pdf"),
     "shape_tag_with_capitals": _d(tags=["Video Wall"]),
     "shape_platform_version_words": _d(min_platform_version="latest"),
+    "shape_osc_address_without_a_slash": _d(transport="osc", commands={"noop": {"address": "volume"}}),
     "shape_port_past_the_last": _d(ports=[70000]),
     "shape_simulator_buffer_past_its_max": _d(
         simulator={"capacity": {"rx_buffer": 99999999, "process_ms": 5}}
     ),
     "shape_protocol_empty": _d(protocols=[""]),
+    "shape_enum_with_no_values": _d(
+        state_variables={"power": {"type": "enum", "label": "Power", "values": []}}
+    ),
+    "shape_enum_value_with_only_a_label": _d(
+        state_variables={"power": {"type": "enum", "label": "Power", "values": [{"label": "On"}]}}
+    ),
     "default_config_parity_no_reading": _d(
         transport="serial", default_config={"port": "", "parity": "X"}
     ),

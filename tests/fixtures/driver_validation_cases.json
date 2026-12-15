@@ -10603,6 +10603,44 @@
   },
   "transport": "tcp"
  },
+ "shape_enum_value_with_only_a_label": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "enum",
+    "values": [
+     {
+      "label": "On"
+     }
+    ]
+   }
+  },
+  "transport": "tcp"
+ },
+ "shape_enum_with_no_values": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "enum",
+    "values": []
+   }
+  },
+  "transport": "tcp"
+ },
  "shape_mapping_missing_a_key": {
   "commands": {
    "noop": {
@@ -10665,6 +10703,22 @@
    }
   },
   "transport": "tcp"
+ },
+ "shape_osc_address_without_a_slash": {
+  "commands": {
+   "noop": {
+    "address": "volume"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "osc"
  },
  "shape_platform_version_words": {
   "commands": {

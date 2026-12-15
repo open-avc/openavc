@@ -377,8 +377,13 @@ class ShapeWalk:
         return False
 
     def _no_form_takes(self, forms: list[dict[str, Any]], value: Any, loc: str) -> None:
-        """Said through the one form of the value's kind when there is one."""
+        """Said through the one form of the value's kind when there is one,
+        or the one form whose required keys a mapping carries (an
+        ``on_connect`` entry holding ``address`` is its OSC message)."""
         by_kind = [form for form in forms if _form_takes_kind(form, value)]
+        carried = [form for form in by_kind if _carries_required(form, value)]
+        if len(by_kind) > 1 and len(carried) == 1:
+            by_kind = carried
         if len(by_kind) == 1:
             self.walk(by_kind[0], value, loc)
             return
@@ -564,6 +569,12 @@ def _kinds_of_form(form: dict[str, Any]) -> tuple[str, ...]:
 def _form_kinds(forms: list[dict[str, Any]]) -> list[str]:
     """Every kind the forms take, each once, in order."""
     return list(dict.fromkeys(kind for form in forms for kind in _kinds_of_form(form)))
+
+
+def _carries_required(form: dict[str, Any], value: Any) -> bool:
+    """A mapping holding every key the form requires (one requiring none
+    is carried by any mapping)."""
+    return isinstance(value, dict) and all(key in value for key in form.get("required") or ())
 
 
 def _form_takes_kind(form: dict[str, Any], value: Any) -> bool:

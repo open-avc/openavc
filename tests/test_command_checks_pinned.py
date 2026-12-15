@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 
 from openavc.drivers.avcdriver_semantic import (
+    check_driver_definition,
     validate_driver_definition,
     validate_driver_issues,
 )
@@ -1004,6 +1005,33 @@ def test_errors_their_order_and_their_tags(case: str) -> None:
 
 def test_every_case_has_an_expectation() -> None:
     assert set(CASES) == set(EXPECTED)
+
+
+@pytest.mark.parametrize(
+    "over, path",
+    [
+        ({"commands": {"vol": {"address": "volume"}}}, "commands.vol.address"),
+        ({"commands": {"vol": {"address": "{base}/volume"}}, "default_config": {"base": "/a"}}, "commands.vol.address"),
+        ({"on_connect": [{"address": "hello"}]}, "on_connect[0].address"),
+        (
+            {"device_settings": {"lvl": {
+                "label": "Level", "type": "number", "state_key": "volume",
+                "write": {"address": "level", "args": [{"type": "f", "value": "{value}"}]},
+            }}},
+            "device_settings.lvl.write.address",
+        ),
+    ],
+)
+def test_an_osc_address_that_does_not_start_with_a_slash_is_refused(over: dict[str, Any], path: str) -> None:
+    """A device takes an OSC address only from its leading /, as a response
+    rule's already must. Validate refuses one a command, a start-up message
+    or a setting's write sends; a driver already installed with one loads,
+    the address named on its Installed entry."""
+    definition = {**BASE, "transport": "osc", "commands": {"noop": {"address": "/noop"}}, **over}
+    said = f"{path}: must start with /"
+    assert {"severity": "error", "message": said, "path": path} in validate_driver_issues(definition, strict=True)
+    assert said not in validate_driver_definition(definition)
+    assert said in check_driver_definition(definition).notices
 
 
 # --- the Python surface: the four checks python_info shares ---------------

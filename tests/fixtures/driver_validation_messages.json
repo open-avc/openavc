@@ -1141,6 +1141,12 @@
  "setting_write_placeholder_names_nothing": [
   "device_settings.level.write.send: '{vlaue}' resolves to nothing (did you mean 'value'?). It names no config field and is not {value}, so it would be sent to the device as written"
  ],
+ "shape_enum_value_with_only_a_label": [
+  "state_variables.power.values[0]: missing required 'value'"
+ ],
+ "shape_enum_with_no_values": [
+  "state_variables.power.values: must list at least one entry"
+ ],
  "shape_mapping_missing_a_key": [
   "simulator.capacity: missing required 'process_ms'"
  ],
@@ -1149,6 +1155,9 @@
  ],
  "shape_one_entry_where_a_list_goes": [
   "on_connect: must be a list; write a single entry as a one-item list"
+ ],
+ "shape_osc_address_without_a_slash": [
+  "commands.noop.address: must start with /"
  ],
  "shape_platform_version_words": [
   "min_platform_version: must be an OpenAVC release written as three numbers, such as 0.40.0"

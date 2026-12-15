@@ -410,7 +410,8 @@
             ],
             "properties": {
               "address": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^/"
               },
               "args": {
                 "type": "array",
@@ -744,7 +745,11 @@
         },
         "values": {
           "type": "array",
-          "description": "Allowed values for enum type. List each value once: two entries are one value when they are the same JSON value (1 and 1.0 are one number, true is never 1, text is compared exactly)."
+          "minItems": 1,
+          "description": "Allowed values for enum type, at least one. Each is a bare value or a {value, label} pair. List each value once: two entries are one value when they are the same JSON value (1 and 1.0 are one number, true is never 1, text is compared exactly).",
+          "items": {
+            "$ref": "#/$defs/enumValue"
+          }
         },
         "min": {
           "type": "number"
@@ -1631,6 +1636,7 @@
         },
         "address": {
           "type": "string",
+          "pattern": "^/",
           "description": "OSC address pattern."
         },
         "args": {
@@ -2719,6 +2725,7 @@
         },
         "address": {
           "type": "string",
+          "pattern": "^/",
           "description": "OSC address."
         },
         "args": {

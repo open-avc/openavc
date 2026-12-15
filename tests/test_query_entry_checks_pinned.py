@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 
 from openavc.drivers.avcdriver_semantic import (
+    check_driver_definition,
     validate_driver_definition,
     validate_driver_issues,
 )
@@ -1038,10 +1039,35 @@ def test_every_case_has_an_expectation() -> None:
 
 
 def test_an_each_child_that_is_a_list_is_named_as_written() -> None:
-    # Errors only: the poll-length warning raises on this entry before any
-    # message comes back, so validate_driver_issues cannot be asked.
+    # The poll-length warning counts the entry as no lines (the error names
+    # it), so Validate answers with the error and no "could not be checked".
     definition = {**BASE, **poll({"each_child": ["zone"], "send": "X{child_id}"})}
-    assert list(validate_driver_definition(definition)) == [
-        "child_entity_types.bare: must be a mapping",
-        "polling.queries[0]: each_child type ['zone'] is not a declared child_entity_type",
+    assert [(i["severity"], i["message"]) for i in validate_driver_issues(definition)] == [
+        ("error", "child_entity_types.bare: must be a mapping"),
+        ("error", "polling.queries[0]: each_child type ['zone'] is not a declared child_entity_type"),
     ]
+
+
+@pytest.mark.parametrize(
+    "values, path, said",
+    [
+        ([], "state_variables.scene.values", "state_variables.scene.values: must list at least one entry"),
+        (
+            [{"label": "unnamed"}],
+            "state_variables.scene.values[0]",
+            "state_variables.scene.values[0]: missing required 'value'",
+        ),
+    ],
+)
+def test_an_enum_with_no_value_is_refused_at_its_own_line(values: list[Any], path: str, said: str) -> None:
+    """The declaration is the fault, so Validate names it there; a gate on
+    the enum still says its value is none of the enum's. A driver already
+    installed with one loads, the declaration named on its Installed entry."""
+    definition = {
+        **BASE,
+        "state_variables": {**STATE_VARIABLES, "scene": {"type": "enum", "label": "Scene", "values": values}},
+    }
+    issues = validate_driver_issues(definition, strict=True)
+    assert {"severity": "error", "message": said, "path": path} in issues
+    assert said not in validate_driver_definition(definition)
+    assert said in check_driver_definition(definition).notices

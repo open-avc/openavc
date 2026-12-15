@@ -868,7 +868,7 @@ SEND_FIELDS: dict[str, tuple[dict, str]] = {
     "body": ({"type": "string"}, SEND_TEXT),
     "query_params": ({"type": "object"}, SEND_TEXT_VALUES),
     "headers": ({"type": "object"}, SEND_TEXT_VALUES),
-    "address": ({"type": "string"}, SEND_TEXT),
+    "address": ({"type": "string", "pattern": OSC_ADDRESS_PATTERN}, SEND_TEXT),
     "args": ({"type": "array", "items": {"ref": "oscArg"}}, SEND_OSC_ARGS),
 }
 
@@ -1774,7 +1774,11 @@ DEFS = {
             },
             'values': {
                 'type': 'array',
-                'doc': f'Allowed values for enum type. {_VALUES_ONCE}',
+                'doc': f'Allowed values for enum type, at least one. Each is a bare value or a {{value, label}} pair. {_VALUES_ONCE}',
+                'min_items': 1,
+                'items': {
+                    'ref': 'enumValue',
+                },
             },
             'min': {
                 'type': 'number',

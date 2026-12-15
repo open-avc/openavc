@@ -4309,13 +4309,16 @@ my_driver.avcdriver: error: state_variables.level.max: must be a finite number, 
 From OpenAVC 0.42.1 it also holds each value to the form, range and length the
 community catalog does, so a file that passes here passes the catalog's schema
 too. A text is held to its form (a `version` written as three numbers, a
-`source_url` that starts with `http://` or `https://`, a lowercase `tags`
-entry), a number to its range (a port from 1 to 65535), and a text or list that
-must not be empty to having something in it:
+`source_url` that starts with `http://` or `https://`, a lowercase `tags` entry,
+an OSC `address` that starts with `/`), a number to its range (a port from 1 to
+65535), and a text or list that must not be empty to having something in it (an
+`enum` state variable lists at least one value, each a bare value or a
+`{value, label}` pair):
 
 ```
 my_driver.avcdriver: error: ports[0]: must be from 1 to 65535, not 70000
-my_driver.avcdriver: error: protocols[0]: must not be empty
+my_driver.avcdriver: error: commands.volume.address: must start with /
+my_driver.avcdriver: error: state_variables.scene.values: must list at least one entry
 ```
 
 A response rule writes, and gates its `only_when:` on, the state variables the
