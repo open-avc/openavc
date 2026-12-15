@@ -781,7 +781,13 @@ install_python() {
             else
                 info "System Python is too old. Adding deadsnakes PPA..."
                 apt-get install -y -qq software-properties-common ca-certificates tar
-                add-apt-repository -y ppa:deadsnakes/ppa
+                # Adding it prints the repository's whole description; shown
+                # only when it fails, beside the reason.
+                local ppa_out
+                if ! ppa_out=$(add-apt-repository -y ppa:deadsnakes/ppa 2>&1); then
+                    printf '%s\n' "$ppa_out" >&2
+                    fatal "Could not add the deadsnakes PPA, which provides Python 3.12 on this Ubuntu release."
+                fi
                 apt-get update -qq
                 apt-get install -y -qq python3.12 python3.12-venv
             fi
