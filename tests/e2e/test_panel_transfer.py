@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 import pytest
 from playwright.sync_api import expect
 
+from openavc.redirects import MOVED_CLOSE
 from openavc.tls import cloud_cert_paths
 from tests import gates
 from tests.helpers import make_cloud_cert_pem
@@ -163,3 +164,19 @@ def test_an_approved_tablet_arrives_at_the_certified_name_still_approved(
         assert carried[0]["secure"]
     finally:
         browser.close()
+
+    # A panel page left open on the plain address reconnects its socket
+    # there: the real listener accepts it and closes it with the moved code.
+    assert _closed_with(f"ws://{lan}:{port}/ws?client=panel") == MOVED_CLOSE
+
+
+def _closed_with(url: str) -> int | None:
+    from websockets.exceptions import ConnectionClosed
+    from websockets.sync.client import connect
+
+    with connect(url, open_timeout=5) as ws:
+        try:
+            ws.recv(timeout=5)
+        except ConnectionClosed as closed:
+            return closed.rcvd.code if closed.rcvd else None
+    return None
