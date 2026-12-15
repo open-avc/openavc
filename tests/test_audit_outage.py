@@ -79,10 +79,12 @@ QUICK = {"ping_seconds": 0.05, "flush_seconds": 0.05, "repopulate_seconds": 0.6}
 # A liveness probe that notices only after the device is back has to beat the
 # "back, never noticed" end: notice_within from when the device went, plus a
 # third of this. A shared Windows runner has stalled the loop past half a
-# second between a probe's last miss and its drop, so this leaves a whole one.
-# The end's rule itself is held without a clock by
+# second between a probe's last miss and its drop, and a Mac running three
+# full suites at once past a whole one, so this leaves two. A test that passes
+# ends when the driver reconnects, never waiting this out. The end's rule
+# itself is held without a clock by
 # test_the_back_unnoticed_end_waits_out_a_late_probe.
-BACK_UNNOTICED_FOR_A_LATE_PROBE = 3.0
+BACK_UNNOTICED_FOR_A_LATE_PROBE = 6.0
 
 
 @pytest.fixture
