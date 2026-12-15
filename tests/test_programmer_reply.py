@@ -177,6 +177,38 @@ class _CommandRuns:
                       "error": SAID, "result": STREAM})]
 
 
+class _Driver:
+    """A live driver whose answers quote its own login."""
+
+    is_bridge = True
+    _connected = True
+    DRIVER_INFO = {"commands": {"read_status": {"label": "Read status"}},
+                   "quick_actions": ["read_status"]}
+
+    async def bridge_emit(self, port: str, kind: str, payload: dict[str, Any]) -> Any:
+        return {"answer": SAID}
+
+
+class _Devices:
+    async def send_command(self, device_id: str, command: str, params: Any = None,
+                           **_: Any) -> Any:
+        return {"status": SAID, "config": {"url": STREAM}}
+
+    def get_driver(self, device_id: str) -> _Driver:
+        return _Driver()
+
+
+class _SetupActions:
+    def outcome(self, device_id: str, run_id: str) -> dict[str, Any]:
+        return {"run_id": run_id, "status": "error", "message": SAID}
+
+
+class _Isc:
+    async def send_command(self, instance_id: str, device_id: str, command: str,
+                           params: Any = None) -> Any:
+        return SAID
+
+
 @pytest.fixture
 def client(registry):
     engine = SimpleNamespace(
@@ -186,6 +218,9 @@ def client(registry):
         macros=_Macros(),
         scripts=_Scripts(),
         command_runs=_CommandRuns(),
+        devices=_Devices(),
+        setup_actions=_SetupActions(),
+        isc=_Isc(),
     )
     engine_slot.set_engine(engine)
     plugins_api.set_engine(engine)
@@ -215,6 +250,25 @@ def test_a_screen_opened_again_reads_the_failure_masked(client, method, path):
     assert REDACTED in answered.text
 
 
+@pytest.mark.parametrize("method,path,body", [
+    ("POST", "/api/devices/acme_widget/command", {"command": "read_status"}),
+    ("POST", "/api/devices/acme_widget/actions/read_status", {}),
+    ("POST", "/api/devices/acme_bridge/ir-emit", {"port": "ir:1", "pronto": "0000 0067"}),
+    ("GET", "/api/devices/acme_widget/setup-runs/acme_run", None),
+    ("POST", "/api/isc/command",
+     {"instance_id": "acme_peer", "device_id": "acme_widget", "command": "read_status"}),
+])
+def test_a_driver_s_answer_reads_masked(client, method, path, body):
+    """Send Command, a device action, an IR test and a remote system's
+    command hand back what the driver answered; a setup run reads back the
+    wizard's last message. The Programmer may not carry a login quoted in it."""
+    answered = client.request(method, path, json=body)
+
+    assert answered.status_code == 200, answered.text
+    assert _clear(answered.text), answered.text
+    assert REDACTED in answered.text
+
+
 def test_the_ids_a_screen_matches_its_rows_by_are_kept(client):
     triggers = client.get("/api/triggers").json()["triggers"]
     runs = client.get("/api/devices/acme_widget/command-runs").json()["runs"]
@@ -236,6 +290,16 @@ _FAILURE_READS = frozenset({
     "get_load_errors", "get_abandoned_loads", "get_runtime_errors",
 })
 _RUN_STORE = "command_runs"
+# What hands back a driver's own answer: a command sent through the device
+# manager or to a remote system, an IR emit, a child refresh, and a setup
+# run's last message. The Driver Builder's test of a driver it has not saved
+# (``driver.send_command`` on its own instance) is not here: what it shows is
+# the author's own traffic, as typed.
+_ANSWER_READS = {
+    "send_command": {"devices", "isc"},
+    "outcome": {"setup_actions"},
+}
+_ANSWERS_FROM_ANY = frozenset({"bridge_emit", "refresh_children"})
 _VERBS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -245,16 +309,22 @@ def _is_route(decorator: ast.expr) -> bool:
 
 
 def _reads(call: ast.Call) -> bool:
-    """Whether ``call`` hands out a kept failure: a read named above, called
-    on its store or imported by name, or anything asked of the run store."""
+    """Whether ``call`` hands out a kept failure or a driver's answer: a read
+    named above, called on its store or imported by name, or anything asked of
+    the run store."""
     func = call.func
     if isinstance(func, ast.Name):
         return func.id in _FAILURE_READS
     if not isinstance(func, ast.Attribute):
         return False
     store = func.value
-    return func.attr in _FAILURE_READS or (
-        isinstance(store, ast.Attribute) and store.attr == _RUN_STORE)
+    store_name = store.attr if isinstance(store, ast.Attribute) else None
+    return (
+        func.attr in _FAILURE_READS
+        or func.attr in _ANSWERS_FROM_ANY
+        or store_name == _RUN_STORE
+        or store_name in _ANSWER_READS.get(func.attr, ())
+    )
 
 
 def _reads_a_failure(node: ast.AST) -> bool:
@@ -274,14 +344,15 @@ def _unguarded(source: str) -> list[str]:
     ]
 
 
-def test_every_route_that_reads_a_kept_failure_goes_through_the_door():
+def test_every_route_that_reads_a_kept_failure_or_a_driver_s_answer_goes_through_the_door():
     found = [
         f"{path.relative_to(API.parent)}:{route}"
         for path in sorted(API.rglob("*.py"))
         for route in _unguarded(path.read_text(encoding="utf-8"))
     ]
     assert not found, (
-        "these routes read a kept failure without api/programmer_reply's door; "
+        "these routes read a kept failure or a driver's answer without "
+        "api/programmer_reply's door; "
         f"wrap each in @programmer_reply: {found}"
     )
 
@@ -297,3 +368,28 @@ def test_the_sweep_sees_a_route_without_the_door():
         "    return await engine.plugin_loader.get_health('x')\n"
     )
     assert _unguarded(stray) == ["2 acme"]
+
+
+def test_the_sweep_sees_a_route_handing_back_a_driver_s_answer():
+    stray = (
+        "@router.post('/acme')\n"
+        "async def acme():\n"
+        "    return {'result': await engine.devices.send_command('x', 'y', {})}\n"
+        "@router.post('/acme/test')\n"
+        "async def acme_test():\n"
+        "    return {'result': await driver.send_command('y', {})}\n"
+    )
+    assert _unguarded(stray) == ["2 acme"]
+
+
+def test_inside_a_driver_s_answer_no_name_is_kept(registry):
+    """A driver's answer is the driver's own fields: one it calls ``status``
+    or ``id`` is masked like any other, while the reply's own names stay."""
+    shown = reply_as_programmer({
+        "status": "refreshed", "device_id": "acme_widget",
+        "result": {"status": SAID, "id": PASSWORD, "rows": [{"command": SAID}]},
+    })
+
+    assert (shown["status"], shown["device_id"]) == ("refreshed", "acme_widget")
+    assert _clear(str(shown["result"])), shown
+    assert REDACTED in shown["result"]["status"]

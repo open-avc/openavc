@@ -6,6 +6,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, HTTPException, Request
 
 from openavc.api._engine import _get_engine, _rate_limit_test
+from openavc.api.programmer_reply import programmer_reply
 from openavc.api.errors import StructuredApiError, api_error as _api_error, change_failure_error
 from openavc.api.error_messages import describe_command_failure, describe_setting_failure
 from openavc.drivers.command_files import FileCommandError
@@ -716,6 +717,7 @@ def command_failure(device_id: str, command: str, exc: Exception) -> HTTPExcepti
 
 
 @router.post("/devices/{device_id}/command")
+@programmer_reply
 async def send_command(device_id: str, body: CommandRequest) -> dict[str, Any]:
     """Send a command to a device."""
     engine = _get_engine()
@@ -762,6 +764,7 @@ async def send_raw(device_id: str, body: RawSendRequest) -> dict[str, Any]:
 
 
 @router.post("/devices/{bridge_id}/ir-emit")
+@programmer_reply
 async def ir_emit(bridge_id: str, body: IREmitRequest) -> dict[str, Any]:
     """Emit an arbitrary Pronto code out one of a bridge's IR ports (diagnostic).
 
@@ -825,6 +828,7 @@ async def ir_import(bridge_id: str, body: IRImportRequest) -> dict[str, Any]:
 
 
 @router.post("/devices/{device_id}/actions/{action_id}")
+@programmer_reply
 async def invoke_device_action(
     device_id: str, action_id: str, body: ActionInvokeRequest
 ) -> dict[str, Any]:
@@ -907,6 +911,7 @@ async def invoke_device_action(
 
 
 @router.get("/devices/{device_id}/setup-runs/{run_id}")
+@programmer_reply
 async def get_setup_run(device_id: str, run_id: str) -> dict[str, Any]:
     """How a setup run stands, for a wizard whose connection dropped: the
     run's last ``action.progress`` message (running, done or error). Needs
@@ -1329,6 +1334,7 @@ async def update_child_entity(
 
 
 @router.post("/devices/{device_id}/children/refresh")
+@programmer_reply
 async def refresh_child_entities(device_id: str) -> dict[str, Any]:
     """Ask the driver to re-discover its child entities from the device.
 

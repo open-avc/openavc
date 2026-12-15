@@ -15,6 +15,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, HTTPException
 
 from openavc.api._engine import _get_engine
+from openavc.api.programmer_reply import programmer_reply
 from openavc.api.errors import api_error as _api_error
 from openavc.api.models import (
     ISCAuthKeyRequest, ISCBroadcastRequest, ISCCommandRequest, ISCSendRequest,
@@ -157,6 +158,7 @@ async def isc_broadcast(data: ISCBroadcastRequest) -> dict[str, Any]:
 
 
 @router.post("/isc/command")
+@programmer_reply
 async def isc_command(data: ISCCommandRequest) -> dict[str, Any]:
     """Send a device command to a remote ISC peer.
 

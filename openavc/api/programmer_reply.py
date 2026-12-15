@@ -25,6 +25,11 @@ A name the Programmer finds a thing by stays as it is at any depth
 (:data:`REPLY_NAMES`: the WebSocket's routing names, and a listed entry's
 ``id`` and ``trigger_id``): a reply lists its plugins, triggers and runs, and
 an id masked because a password is spelled inside it would lose its row.
+Except inside a ``result`` (:data:`ANSWER_FIELD`), where a reply carries what
+a driver answered (Send Command, a device action, an IR test, a remote
+system's command, a file command's run, a setup run's end): the names in
+there are the driver's, so every text in it is masked, whatever its field is
+called, as a WebSocket frame masks a field below its own top level.
 """
 
 from __future__ import annotations
@@ -43,6 +48,9 @@ from openavc.utils.secret_exits import message_as
 # The names a reply's entries are found by, kept at any depth.
 REPLY_NAMES = ROUTING_NAMES | {"id", "trigger_id"}
 
+# The field a reply carries a driver's answer in; no name inside it is kept.
+ANSWER_FIELD = "result"
+
 Endpoint = TypeVar("Endpoint", bound=Callable[..., Awaitable[Any]])
 
 
@@ -54,19 +62,22 @@ def _named(key: Any, value: Any) -> bool:
         isinstance(value, list) and all(isinstance(item, str) for item in value))
 
 
-def _shown(value: Any) -> Any:
+def _shown(value: Any, names_kept: bool = True) -> Any:
     if isinstance(value, dict):
-        return {key: item if _named(key, item) else _shown(item)
-                for key, item in value.items()}
+        return {
+            key: item if names_kept and _named(key, item)
+            else _shown(item, names_kept and key != ANSWER_FIELD)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
-        return [_shown(item) for item in value]
+        return [_shown(item, names_kept) for item in value]
     return message_as(Exit.PROGRAMMER, value)
 
 
 def reply_as_programmer(reply: Any) -> Any:
     """``reply`` as the Programmer may carry it: encoded as FastAPI would
     send it, then a copy with each text masked at any depth but the names in
-    :data:`REPLY_NAMES`. Never changes ``reply``."""
+    :data:`REPLY_NAMES` outside a driver's answer. Never changes ``reply``."""
     return _shown(jsonable_encoder(reply))
 
 
