@@ -41,6 +41,7 @@ from openavc.system_config import (  # noqa: E402 — imported here to prove the
     THEMES_DIR,
     WEB_PANEL_DIR,
     WEB_PROGRAMMER_DIR,
+    WEB_SIMULATOR_DIR,
     get_seed_project_path,
 )
 
@@ -58,10 +59,17 @@ seed = get_seed_project_path()
 if seed is None:
     fail("no starter project in the wheel: a first run would start an empty Recovery Project")
 seed_name = json.loads(seed.read_text(encoding="utf-8"))["project"]["name"]
+# The two Vite apps ship their built dist/ and nothing of the build itself
+# (package.json, lockfiles, configs, the Vite input index.html):
+# pyproject.toml's source-exclude keeps them out.
+for app_dist in (WEB_PROGRAMMER_DIR, WEB_SIMULATOR_DIR):
+    extra = sorted(p.name for p in app_dist.parent.iterdir() if p != app_dist)
+    if extra:
+        fail(f"build files bundled beside {app_dist}: {', '.join(extra)}")
 
 import openavc.main  # noqa: E402,F401 — proves the package imports from the wheel
 
-print(f"static OK: programmer UI + panel + themes + starter project ({seed}) bundled; openavc.main imports")
+print(f"static OK: programmer UI + panel + themes + starter project ({seed}) bundled, no build files; openavc.main imports")
 
 
 # --- 2. Live: start the server from the wheel and confirm it SERVES the UI ---

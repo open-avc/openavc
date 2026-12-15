@@ -90,6 +90,23 @@ source-exclude = [
     "openavc/web/**/src/**",
     "openavc/web/**/public/**",
     "openavc/web/**/.gitignore",
+    # The two Vite apps' build scaffolding. Named per app, never `web/**`: the
+    # served index.html is the one in dist/, and the panel's is its page.
+    "openavc/web/programmer/index.html",
+    "openavc/web/programmer/package.json",
+    "openavc/web/programmer/package-lock.json",
+    "openavc/web/programmer/tsconfig*.json",
+    "openavc/web/programmer/vite.config.ts",
+    "openavc/web/programmer/vitest.config.ts",
+    "openavc/web/programmer/scripts",
+    "openavc/web/simulator/index.html",
+    "openavc/web/simulator/package.json",
+    "openavc/web/simulator/package-lock.json",
+    "openavc/web/simulator/tsconfig*.json",
+    "openavc/web/simulator/vite.config.ts",
+    "openavc/web/simulator/vitest.config.ts",
+    # What TypeScript's incremental build leaves beside its config.
+    "openavc/web/**/*.tsbuildinfo",
 ]
 
 
