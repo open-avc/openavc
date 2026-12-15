@@ -77,6 +77,8 @@ DOC_PATH = Path(__file__).resolve().parents[1] / "docs" / "creating-drivers.md"
 # rather than inherited — an entry here is a claim that the platform does NOT
 # own the name, and a wrong claim hides a rename.
 EXAMPLE_HELPERS = {
+    "_send_request": "The switch example driver's own one-line CLI request "
+                     "helper, which the uplink guard reads the MAC table with.",
     "_api_post": "The HTTP example driver's own request helper.",
     "_ws": "The websocket the example driver owns, which is why it reports its "
            "own traffic.",

@@ -3782,6 +3782,36 @@ except ImportError:  # OpenAVC before 0.37.1
     CommandRefusedError = RuntimeError
 ```
 
+### A command that can cut its own connection
+
+Some commands change the network the driver is talking over: a switch's PoE off or port shutdown, a power-cycle of a port or an outlet, a change to the device's own address. Sent to the port or outlet that carries the server's own path to the device, the command cuts the connection it was sent over, and whatever the driver sends after it never arrives: a port the driver meant to switch back on stays off until somebody reaches the device another way. Handle each kind this way:
+
+- **A cycle the device runs itself** (a power strip's outlet reboot, a switch's own timed PoE reset): send that, and the device restores the power on its own, whatever happens to the connection. Check on the equipment that the device really cycles: some firmware accepts a PoE reset and does nothing.
+- **A cut the driver restores itself** (off, wait, on): refuse it before the cut when the port carries the server's path, and give the command a boolean `force` parameter that overrides the refusal. A switch can tell from its MAC address table: a port with more than one device behind it is an uplink. Send the restore from the cut's `finally` block, so it goes out whatever happened to the cut or the wait, and when it cannot be delivered raise `CommandPartialError` from `openavc.drivers.base` with a sentence saying what was left off and how to turn it back on. That sentence is shown as written, on the device page and on a panel.
+- **A cut nothing restores** (PoE off, a port shutdown): the same refusal and `force` parameter.
+- **A command meant to drop the connection** (a reboot, a reload, a change to the device's own address, a firmware update): no refusal. Declare `restarts_device_for` on it, so the drop reads as the device restarting rather than as a fault.
+
+Refuse with `CommandRefusedError`, above, so whoever pressed the command reads why. If the driver cannot read the table, let the command run and log a warning: a driver that refuses whenever a reply looks unfamiliar is worse than the hazard.
+
+```python
+async def _refuse_if_uplink(self, port: str, params: dict, what: str) -> None:
+    if params.get("force"):
+        return
+    try:
+        macs = parse_mac_table(await self._send_request(f"show mac-addr-table interface {port}"))
+    except Exception as exc:
+        log.warning("[%s] Could not read the MAC table before %s on %s: %s", self.device_id, what, port, exc)
+        return
+    if len(macs) > 1:
+        raise CommandRefusedError(
+            f"Port {port} has {len(macs)} devices behind it, so it is an uplink. {what} there "
+            f"can cut this switch's own path back to OpenAVC. Pick the port the device is on, "
+            f"or set Force to do it anyway."
+        )
+```
+
+`CommandPartialError` is new in OpenAVC 0.32.0. The NETGEAR M4250/M4350 and AVPro Edge MXnet switch drivers in the community library are complete examples.
+
 ### A command that takes a file, or hands one back
 
 A Python driver's command can take a file the person picks, such as a firmware image or a certificate, and can hand a file back, such as a configuration backup. Declare a parameter of type `file`, and `returns_file: true` on a command that hands one back:
