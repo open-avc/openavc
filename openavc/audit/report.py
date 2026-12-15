@@ -254,7 +254,10 @@ catalog's is copied unredacted; one that does not (imported, or changed
 here) is redacted, and its entry says whether that changed it.
 
 **Recent reports** are kept in ``{data_dir}/audit_reports/``, the newest
-``REPORTS_KEPT``, so closing a browser tab does not lose one.
+``REPORTS_KEPT``, so closing a browser tab does not lose one. ``ReportStore``
+keeps that folder and each report readable by the server's account only, and
+a start makes the ones an earlier version left the same
+(``core/engine_lifecycle``); the problem reports use the same store.
 """
 
 from __future__ import annotations
@@ -1857,6 +1860,18 @@ class ReportStore:
         private_dir(self.directory)
         _write_private(path, data)
         return name
+
+    def make_owner_only(self) -> None:
+        """The folder and each report in it readable by the server's account
+        only: what an earlier version wrote there under the umask. Run at
+        every start; nothing when the folder does not exist yet. A link is
+        never followed."""
+        if not self.directory.is_dir():
+            return
+        make_private(self.directory)
+        for path in self.directory.iterdir():
+            if path.is_file() and not path.is_symlink() and self.name_pattern.fullmatch(path.name):
+                make_private(path)
 
     def list(self) -> list[dict[str, Any]]:
         if not self.directory.is_dir():

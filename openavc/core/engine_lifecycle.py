@@ -228,6 +228,17 @@ def _make_backups_owner_only(sys_config, project_dir: Path) -> None:
     make_backups_private(Path(sys_config.data_dir))
 
 
+def _make_reports_owner_only(sys_config, project_dir: Path) -> None:
+    # A saved problem report or device audit holds a device's address, its
+    # settings and its recent traffic; an earlier version wrote them under the
+    # umask, readable by every account on the computer. Every start.
+    from openavc.audit.report import default_store as audit_reports
+    from openavc.support.problem_report import default_store as problem_reports
+
+    for store in (audit_reports(), problem_reports()):
+        store.make_owner_only()
+
+
 # Each with the line the log gets when it fails, in the order they run.
 # system.json is made sure of between the two lists.
 _BEFORE_SYSTEM_JSON = (
@@ -243,6 +254,7 @@ _AFTER_SYSTEM_JSON = (
     (_move_legacy_repos, "migrate_legacy_repos failed"),
     (_move_legacy_project_dir, "migrate_legacy_project_dir failed"),
     (_make_backups_owner_only, "Could not make the data folder's backups readable by this account only"),
+    (_make_reports_owner_only, "Could not make the saved reports readable by this account only"),
 )
 
 

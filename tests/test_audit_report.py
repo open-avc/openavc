@@ -642,6 +642,36 @@ def test_a_saved_report_and_its_folder_are_owner_only_whatever_the_umask(tmp_pat
     assert stat.S_IMODE(store.path(replaced).stat().st_mode) == 0o600
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_a_start_makes_the_reports_an_earlier_version_left_owner_only():
+    from openavc.core import engine_lifecycle
+    from openavc.support import problem_report
+    from openavc.system_config import get_data_dir
+
+    left = [
+        get_data_dir() / "audit_reports" / "openavc-device-audit-acme-widget-20261101-1200.zip",
+        get_data_dir() / "problem_reports" / "openavc-problem-report-acme-widget-20261101-1200.zip",
+    ]
+    for path in left:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.chmod(0o755)
+        path.write_bytes(b"zip")
+        path.chmod(0o644)
+    try:
+        steps = [fn for fn, _ in engine_lifecycle._AFTER_SYSTEM_JSON]
+        assert engine_lifecycle._make_reports_owner_only in steps
+        engine_lifecycle._make_reports_owner_only(None, None)
+
+        for path in left:
+            assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        # Nothing was saved or removed: the reports are as they were.
+        assert [r["name"] for r in problem_report.default_store().list()] == [left[1].name]
+    finally:
+        for path in left:
+            path.unlink()
+
+
 async def test_a_session_saves_its_report_when_it_ends(tmp_path):
     store = ReportStore(tmp_path)
     manager = AuditManager(None)
