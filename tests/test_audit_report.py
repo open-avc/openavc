@@ -11,6 +11,9 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
+import stat
+import sys
 import zipfile
 
 import pytest
@@ -617,6 +620,26 @@ def test_a_store_given_its_own_name_pattern_keeps_only_those_files(tmp_path):
     assert store.path("openavc-device-audit-acme-widget-20260925-1200.zip") is None
     with pytest.raises(ValueError):
         store.save("openavc-device-audit-acme-widget-20260925-1200.zip", b"")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_a_saved_report_and_its_folder_are_owner_only_whatever_the_umask(tmp_path):
+    folder = tmp_path / "audit_reports"
+    folder.mkdir(mode=0o755)
+    (folder / "openavc-device-audit-acme-widget-20260925-1100.zip").write_bytes(b"older")
+    store = ReportStore(folder)
+    previous = os.umask(0o022)
+    try:
+        saved = store.save("openavc-device-audit-acme-widget-20260925-1200.zip", b"zip")
+        replaced = store.replace(saved, b"zip again")
+    finally:
+        os.umask(previous)
+
+    # The folder too, so a report saved before this held is hidden with it.
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert stat.S_IMODE(store.path(saved).stat().st_mode) == 0o600
+    assert replaced == saved
+    assert stat.S_IMODE(store.path(replaced).stat().st_mode) == 0o600
 
 
 async def test_a_session_saves_its_report_when_it_ends(tmp_path):

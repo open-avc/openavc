@@ -136,7 +136,9 @@ this browser and filled in next time.
 An audit started from a problem report's **Run a Device Audit** names that report in its own, so
 the two are read together.
 
-OpenAVC keeps the ten newest reports, listed under **Recent reports** on the first step.
+OpenAVC keeps the ten newest reports, listed under **Recent reports** on the first step. On a
+version later than v0.42.0, only the account the OpenAVC service runs as, and an administrator,
+can open the saved reports on the host.
 
 ## Privacy
 

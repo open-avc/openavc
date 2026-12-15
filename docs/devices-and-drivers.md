@@ -267,7 +267,7 @@ Nothing about your other devices or the rest of the project is in it. **What's i
 
 **Send to OpenAVC** sends the report over the internet and shows its reference, such as `R-7K3QXM`. Quote it if you write to support@openavc.com about the same problem. No cloud account or pairing is needed, and nothing is sent until you press it. The OpenAVC server sends the report; when it cannot reach the internet, your browser sends the same file instead (not through Remote Access). When neither can, or the report is refused, the dialog says why: download it and email it to support@openavc.com.
 
-**Download** saves the report as a zip file (`openavc-problem-report-<driver>-<date>.zip`). OpenAVC keeps the ten newest.
+**Download** saves the report as a zip file (`openavc-problem-report-<driver>-<date>.zip`). OpenAVC keeps the ten newest. On a version later than v0.42.0, only the account the OpenAVC service runs as, and an administrator, can open the saved reports on the host.
 
 Once a report is sent, **Run a Device Audit** opens a [Device Audit](device-audit.md) of the same device, which tests it for a few minutes and gives the OpenAVC team much more to go on. The device is paused while it runs. It is not offered for a device running on the simulator.
 

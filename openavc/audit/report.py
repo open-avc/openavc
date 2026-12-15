@@ -295,6 +295,7 @@ from openavc.audit.signal_text import signal_text
 from openavc.core.checked_names import checked_file_name
 from openavc.support.report_contract import report_version
 from openavc.utils.boolean_words import value_text
+from openavc.utils.fileio import make_private, private_dir
 
 if TYPE_CHECKING:
     from openavc.audit.session import AuditSession
@@ -1805,12 +1806,24 @@ def report_zip(session: "AuditSession") -> tuple[str, bytes]:
 # ---------------------------------------------------------------------------
 
 
+def _write_private(path: Path, data: bytes) -> None:
+    """``data`` in place as ``path``, readable by the server's account only."""
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(data)
+    make_private(tmp)
+    tmp.replace(path)
+
+
 class ReportStore:
     """The newest ``keep`` report files, in one directory.
 
     Only a name ``name_pattern`` matches is saved, listed or found (the
     audit's own, ``openavc-device-audit-*.zip``, unless another is given), so
-    nothing else in the directory is ever served or pruned.
+    nothing else in the directory is ever served or pruned. The directory and
+    each report are readable by the server's account only
+    (``utils/fileio.private_dir``): a report holds a device's address, its
+    settings and its recent traffic, and the folder is made private on every
+    save so a report kept before this rule is hidden with it.
     """
 
     def __init__(
@@ -1826,15 +1839,13 @@ class ReportStore:
         if checked is None:
             raise ValueError(f"Not a report file name: {name}")
         name = checked
-        self.directory.mkdir(parents=True, exist_ok=True)
+        private_dir(self.directory)
         final = name
         counter = 2
         while (self.directory / final).exists():
             final = name[: -len(".zip")] + f"-{counter}.zip"
             counter += 1
-        tmp = self.directory / (final + ".part")
-        tmp.write_bytes(data)
-        tmp.replace(self.directory / final)
+        _write_private(self.directory / final, data)
         self._prune()
         return final
 
@@ -1843,9 +1854,8 @@ class ReportStore:
         path = self.path(name)
         if path is None:
             return self.save(name, data)
-        tmp = path.with_name(path.name + ".part")
-        tmp.write_bytes(data)
-        tmp.replace(path)
+        private_dir(self.directory)
+        _write_private(path, data)
         return name
 
     def list(self) -> list[dict[str, Any]]:
