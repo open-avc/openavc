@@ -348,6 +348,19 @@ def test_an_author_door_refuses_a_wrong_shape_and_a_load_door_names_it(
     assert list(loaded.notices) == [said]
 
 
+@pytest.mark.parametrize(
+    ("over", "place"),
+    [({"version": "1.0.0\n"}, "version"), ({"tags": ["video\n"]}, "tags[0]")],
+)
+def test_a_pattern_s_end_is_the_end_of_the_text(over: dict[str, Any], place: str) -> None:
+    """The catalog reads a pattern by JSON Schema's rules, where ``$`` is the
+    end of the text; Python's ``$`` also matches before a final newline, so
+    the walk reads it as the catalog does. (The schema test above reads the
+    schema with Python's ``re`` too, which is why this one is its own.)"""
+    refusals = shape_refusals({**BASE, **over})
+    assert [loc for loc, _ in refusals] == [place]
+
+
 def test_an_id_the_library_already_serves_keeps_its_name() -> None:
     """The id's pattern is its own rule's (``driver_id``): refused once at an
     author's door, never where the save keeps an id the library serves, and

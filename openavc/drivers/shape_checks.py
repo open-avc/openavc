@@ -121,7 +121,7 @@ PATTERN_SENTENCES: dict[str, str] = {
     TAG_PATTERN: (
         "must be lowercase letters and digits, with a hyphen between words, such as video-wall"
     ),
-    CHILD_TYPE_NAME_PATTERN: "this name cannot hold . * ? or [",
+    CHILD_TYPE_NAME_PATTERN: "this name cannot contain . * ? or [",
     CAPTURE_GROUP_PATTERN: "must be a capture group written as $1, $2 and so on",
     CHILD_ID_SLOT_PATTERN: "must contain {child_id}, where each child's id goes",
     FILE_EXTENSION_PATTERN: "must be a file ending that starts with a dot, such as .bin",
@@ -483,7 +483,17 @@ def _pattern_holds(pattern: str | None, value: str) -> bool:
     owns, holds."""
     if pattern is None or pattern in LEFT_PATTERNS:
         return True
-    return re.search(pattern, value) is not None
+    return re.search(_schema_regex(pattern), value) is not None
+
+
+def _schema_regex(pattern: str) -> str:
+    """``pattern`` as JSON Schema reads it: a closing ``$`` is the end of the
+    text, where Python's also matches before a final newline."""
+    body = pattern[:-1]
+    escapes = len(body) - len(body.rstrip("\\"))
+    if pattern.endswith("$") and escapes % 2 == 0:
+        return body + r"\Z"
+    return pattern
 
 
 def _range_sentence(node: dict[str, Any], value: float) -> str | None:
