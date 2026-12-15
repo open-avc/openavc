@@ -23,7 +23,8 @@ Four tiers based on request path:
 Auth failures (401 responses) feed a dedicated brute-force counter that is
 checked on every request at the strict rate, regardless of the endpoint's tier
 — so credential probing is throttled even against a standard-tier protected
-endpoint, and even when auth is opt-in. A wrong password or API key at a
+endpoint, and even when auth is opt-in. A wrong password or API key on a page
+that answers anyone feeds it too (`count_wrong_credential`), once per request. A wrong password or API key at a
 WebSocket handshake feeds the same counter and is refused by it (`GuessMeter`),
 though no WebSocket passes through this middleware.
 
@@ -468,6 +469,24 @@ class GuessMeter:
 # For a check with no connection to meter.
 UNMETERED = GuessMeter(None)
 
+#: Set on a request whose password or API key was checked and was wrong, once
+#: it has spent from the brute-force counter, so its 401 is not counted again.
+GUESS_COUNTED = "openavc.rate_limit.guess_counted"
+
+
+def count_wrong_credential(request: HTTPConnection) -> None:
+    """A password or API key on an HTTP request was checked and was wrong.
+
+    Spends from the brute-force counter once for the request, whatever the
+    route answers: a page anyone may read (``/api/status``, a panel's check-in)
+    checks a credential sent with it and still answers 200, which the
+    middleware's 401 count never sees.
+    """
+    if request.scope.get(GUESS_COUNTED):
+        return
+    request.scope[GUESS_COUNTED] = True
+    GuessMeter(request).missed()
+
 
 def _make_429(retry_after: float) -> Response:
     seconds = max(1, int(math.ceil(retry_after)))
@@ -526,11 +545,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         # Record in the appropriate bucket
         now_after = time.monotonic()
-        if response.status_code == 401:
+        if response.status_code != 401:
+            window.record(now_after)
+        elif not request.scope.get(GUESS_COUNTED):
             # Auth failure feeds the brute-force counter, not the tier window.
             buckets.auth_fail.record(now_after)
-        else:
-            window.record(now_after)
 
         return response
 

@@ -53,7 +53,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
 from openavc.api import security_log
-from openavc.middleware.rate_limit import UNMETERED, GuessMeter
+from openavc.middleware.rate_limit import UNMETERED, GuessMeter, count_wrong_credential
 from openavc.system_config import get_system_config
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import (
@@ -613,10 +613,10 @@ def programmer_authority(
     if password_presented and _check_credentials(credentials.username, credentials.password):
         security_log.signed_in(request, security_log.REST_API, security_log.PASSWORD)
         return _password_authority()
-    security_log.sign_in_failed(
-        request, security_log.REST_API,
-        _wrong_credentials(key=key_presented, password=password_presented),
-    )
+    wrong = _wrong_credentials(key=key_presented, password=password_presented)
+    if wrong:
+        count_wrong_credential(request)
+    security_log.sign_in_failed(request, security_log.REST_API, wrong)
     return None
 
 

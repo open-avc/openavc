@@ -325,3 +325,25 @@ def test_a_line_reaches_the_log_file_with_the_console_at_warning(tmp_path, monke
         lg.set_log_level("info")
     text = (tmp_path / "openavc.log").read_text(encoding="utf-8")
     assert "Signed in to the REST API with the API key from 10.0.0.9" in text
+
+
+class TestAWrongPasswordOnAnOpenPageSpendsTheGuessBudget:
+    """A page anyone may read still checks a password or key sent with it, so
+    a wrong one is a guess like any other and counts toward the limit that
+    stops repeated guessing, though the page answers 200."""
+
+    def test_guessing_through_the_status_page_is_stopped_at_the_strict_rate(self, client):
+        from openavc import config
+
+        _claim()
+        for _ in range(config.RATE_LIMIT_STRICT_PER_MINUTE):
+            assert client.get("/api/status", headers=_basic("guess1234")).status_code == 200
+        assert client.get("/api/status", headers=_basic("guess1234")).status_code == 429
+
+    def test_a_refused_request_is_counted_once(self, client):
+        from openavc.middleware.rate_limit import _ip_buckets
+
+        _claim(api_key=API_KEY)
+        headers = {"X-API-Key": "wrong-key-9999", **_basic("guess1234")}
+        assert client.get("/api/system/config", headers=headers).status_code == 401
+        assert len(_ip_buckets["testclient"].auth_fail._timestamps) == 1
