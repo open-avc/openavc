@@ -80,6 +80,20 @@ def lines(caplog):
     return lambda: _lines(caplog)
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    """The log's clock, moved only by the test. A real clock can read the same
+    value twice (Windows' ticks are about 15 ms), and a reading plus a window
+    then lands a hair either side of the window's end."""
+    now = [5000.0]
+    monkeypatch.setattr(security_log, "_now", lambda: now[0])
+
+    def advance(seconds: float) -> None:
+        now[0] += seconds
+
+    return advance
+
+
 class TestTheProgrammer:
     def test_a_sign_in_is_written_each_time(self, client, lines):
         _claim()
@@ -112,7 +126,7 @@ class TestTheProgrammer:
 
 class TestTheRestApi:
     def test_the_api_key_is_written_when_an_address_starts_using_it(
-        self, client, lines, monkeypatch
+        self, client, lines, clock
     ):
         _claim(api_key=API_KEY)
         for _ in range(3):
@@ -120,10 +134,12 @@ class TestTheRestApi:
         assert lines() == [
             "Signed in to the REST API with the API key from testclient (GET /api/system/config)"
         ]
-        later = security_log._now() + security_log.QUIET_SECONDS
-        monkeypatch.setattr(security_log, "_now", lambda: later)
+        clock(security_log.QUIET_SECONDS - 1)
         client.get("/api/system/config", headers={"X-API-Key": API_KEY})
-        assert len(lines()) == 2
+        assert len(lines()) == 1, "a use inside the quiet period is not a new start"
+        clock(security_log.QUIET_SECONDS)
+        client.get("/api/system/config", headers={"X-API-Key": API_KEY})
+        assert len(lines()) == 2, "the quiet period runs from the last use"
 
     def test_a_password_sign_in_names_the_credential(self, client, lines):
         _claim()
@@ -162,13 +178,12 @@ class TestTheRestApi:
             "wrong username or password"
         ]
 
-    def test_repeated_failures_are_counted_into_one_line(self, client, lines, monkeypatch):
+    def test_repeated_failures_are_counted_into_one_line(self, client, lines, clock):
         _claim(api_key=API_KEY)
         for _ in range(4):
             client.get("/api/system/config", headers={"X-API-Key": "wrong-key-9999"})
         assert len(lines()) == 1
-        later = security_log._now() + security_log.FAILURE_WINDOW_SECONDS
-        monkeypatch.setattr(security_log, "_now", lambda: later)
+        clock(security_log.FAILURE_WINDOW_SECONDS)
         client.get("/api/system/config", headers={"X-API-Key": "wrong-key-9999"})
         assert lines()[1:] == [
             "Sign-in failed 3 more times at the REST API from testclient since the "
