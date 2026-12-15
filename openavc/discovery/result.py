@@ -556,12 +556,13 @@ class DiscoveredDevice:
 # instance name, whose meaning each service type sets for itself; the
 # network's names for the address (reverse DNS, NetBIOS) and the ARP table's
 # MAC; its SNMP agent (sysName, the Entity MIB); its AMX beacon (Make,
-# Model), written for control systems; and its UPnP description
-# (manufacturer, modelName, friendlyName), written for a control point to
-# show.
+# Model), written for control systems; its WS-Discovery answer (the name,
+# hardware, maker and serial-number scopes), written for a video system to
+# list; and its UPnP description (manufacturer, modelName, friendlyName),
+# written for a control point to show.
 SOURCE_TRUST: tuple[str, ...] = (
     "oui", "probe", "driver_category",
-    "mdns", "arp", "snmp", "amx_ddp", "ssdp",
+    "mdns", "arp", "snmp", "amx_ddp", "ws_discovery", "ssdp",
 )
 _FILLS_ONLY = 3  # the first three
 # A value set with no source recorded (built directly): any of the sources

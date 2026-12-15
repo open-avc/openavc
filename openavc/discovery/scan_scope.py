@@ -40,6 +40,15 @@ from typing import Any
 
 # The most subnets one scan may be asked for.
 MAX_SUBNETS = 10
+# The most addresses a scan asks a WS-Discovery question one by one, where
+# it covers no network this computer is on. A wider range is left to the
+# scan's other signals.
+MAX_WS_DISCOVERY_UNICAST = 256
+# What a send through no particular interface is written as: the copy of
+# ``discovery.multicast.ANY_INTERFACE`` this module keeps, since the network
+# code imports this module (tests/test_discovery_ws_discovery.py holds the two
+# equal).
+_ANY_INTERFACE = "0.0.0.0"
 # Max subnet size is a prefix length: the largest subnet a scan sweeps. It is
 # held between /8 and /24, and is /20 (about 4,000 addresses) by default.
 DEFAULT_LIMIT = 20
@@ -106,8 +115,9 @@ class ScanScope:
     Every phase asks it before contacting an address: ``covers`` (a host to
     ping again, port-scan or probe, a UDP reply's sender, an address a
     companion names, an SSDP description to fetch), ``udp_probe_targets``
-    (where a driver's UDP probe goes) and ``network_edges`` (the addresses
-    that are not hosts). A skipped subnet is in none of them.
+    (where a driver's UDP probe goes), ``ws_discovery_targets`` (where a
+    WS-Discovery question goes) and ``network_edges`` (the addresses that
+    are not hosts). A skipped subnet is in none of them.
     """
 
     subnets: tuple[str, ...]
@@ -144,6 +154,37 @@ class ScanScope:
     def network_edges(self) -> set[str]:
         """The addresses that are not hosts (``network_edges_for``)."""
         return network_edges_for(self.subnets)
+
+    def ws_discovery_targets(
+        self, interface_ips: Sequence[str],
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Where a WS-Discovery question goes: the interfaces to ask the
+        multicast group through, and the addresses to ask one by one.
+
+        The group reaches every device on an interface's network, so it is
+        asked through an interface only when a scanned subnet holds that
+        interface's address. A scanned subnet holding none of them is asked
+        address by address, up to ``MAX_WS_DISCOVERY_UNICAST`` addresses in
+        all; past that it is not asked. With no interface address to judge
+        by (``interface_ips`` is the system's choice alone), the group is
+        asked through it.
+        """
+        known = [ip for ip in interface_ips if ip and ip != _ANY_INTERFACE]
+        if not known:
+            return ((_ANY_INTERFACE,), ()) if self.subnets else ((), ())
+        via = tuple(ip for ip in known if self.covers(ip))
+        elsewhere = [
+            net for net in (_ipv4_network(cidr) for cidr in self.subnets)
+            if net is not None and not any(_holds(net, ip) for ip in known)
+        ]
+        if sum(net.num_addresses for net in elsewhere) > MAX_WS_DISCOVERY_UNICAST:
+            return via, ()
+        hosts = [
+            str(addr)
+            for net in elsewhere
+            for addr in (net if net.prefixlen >= 31 else net.hosts())
+        ]
+        return via, tuple(dict.fromkeys(hosts))
 
 
 def scope_for(
@@ -188,6 +229,13 @@ def _ipv4_network(cidr: str) -> ipaddress.IPv4Network | None:
         return ipaddress.IPv4Network(cidr, strict=False)
     except ValueError:
         return None
+
+
+def _holds(net: ipaddress.IPv4Network, ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip) in net
+    except ValueError:
+        return False
 
 
 def _refuse_unless_within(cidr: str, limit: int) -> None:

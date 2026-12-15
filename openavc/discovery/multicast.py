@@ -8,7 +8,7 @@ interface works regardless of the routing table, and is also more correct
 on multi-NIC AV hosts (corporate / AV / control VLANs on one box): every
 interface hears its own VLAN's announcements.
 
-Used by the mDNS, SSDP, and AMX DDP scanners and the mDNS advertiser:
+Used by the mDNS, SSDP, AMX DDP and WS-Discovery scanners and the mDNS advertiser:
 
 - an adapter chosen in Reach devices through → join/send via that interface only
   (unchanged multi-NIC pinning behavior).
@@ -23,6 +23,7 @@ Used by the mDNS, SSDP, and AMX DDP scanners and the mDNS advertiser:
 from __future__ import annotations
 
 import logging
+import selectors
 import socket
 import struct
 
@@ -115,6 +116,21 @@ def join_group_on_interfaces(
             group, exc,
         )
         return []
+
+
+def readable(socks: list[socket.socket], timeout: float) -> list[socket.socket]:
+    """The sockets with a datagram waiting, within ``timeout`` seconds.
+
+    Through ``selectors`` rather than the ``select()`` call: the server raises
+    its open-files limit at startup (openavc/open_files.py), so a socket here
+    can be numbered past 1023, which ``select()`` refuses to watch.
+
+    Blocking — run in an executor from async code.
+    """
+    with selectors.DefaultSelector() as selector:
+        for sock in socks:
+            selector.register(sock, selectors.EVENT_READ)
+        return [key.fileobj for key, _events in selector.select(timeout)]
 
 
 def send_per_interface(

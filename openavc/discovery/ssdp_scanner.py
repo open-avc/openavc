@@ -15,7 +15,6 @@ import asyncio
 import ipaddress
 import logging
 import re
-import selectors
 import socket
 import struct
 from dataclasses import dataclass, field as dataclass_field
@@ -26,6 +25,7 @@ from xml.etree import ElementTree
 from openavc.discovery.multicast import (
     ANY_INTERFACE,
     join_group_on_interfaces,
+    readable,
     send_per_interface,
     set_shared_port_reuse,
 )
@@ -232,19 +232,6 @@ class SSDPResult:
         return records
 
 
-def _readable(socks: list[socket.socket], timeout: float) -> list[socket.socket]:
-    """The sockets with a datagram waiting, within ``timeout`` seconds.
-
-    Through ``selectors`` rather than the ``select()`` call: the server raises
-    its open-files limit at startup (openavc/open_files.py), so a socket here
-    can be numbered past 1023, which ``select()`` refuses to watch.
-    """
-    with selectors.DefaultSelector() as selector:
-        for sock in socks:
-            selector.register(sock, selectors.EVENT_READ)
-        return [key.fileobj for key, _events in selector.select(timeout)]
-
-
 class SSDPScanner:
     """SSDP/UPnP device scanner.
 
@@ -436,7 +423,7 @@ class SSDPScanner:
 
         The ephemeral search socket carries the unicast M-SEARCH replies; the
         1900-bound socket (when available) carries passive NOTIFY beacons.
-        Both are polled together (``_readable``) so one blocking recv never
+        Both are polled together (``readable``) so one blocking recv never
         starves the other.
         """
         socks = [s for s in (self._search_sock, self._sock) if s is not None]
@@ -453,7 +440,7 @@ class SSDPScanner:
 
             try:
                 ready = await loop.run_in_executor(
-                    None, _readable, socks, min(remaining, 0.5)
+                    None, readable, socks, min(remaining, 0.5)
                 )
                 for sock in ready:
                     try:
@@ -606,7 +593,7 @@ class SSDPScanner:
     def _close_socket(self) -> None:
         """Safely close both sockets.
 
-        ``shutdown`` before ``close``: the listen loop waits (``_readable``) and
+        ``shutdown`` before ``close``: the listen loop waits (``readable``) and
         calls ``recvfrom`` in the default executor, and closing the socket from
         another thread does not wake a thread blocked on it on Linux/Windows
         — only ``shutdown`` does. Without it, a cancel/stop leaves that pool
