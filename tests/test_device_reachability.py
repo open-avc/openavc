@@ -595,3 +595,45 @@ def test_a_driver_not_carrying_the_redirect_yet_has_none():
     devices._devices["tv1"] = SimpleNamespace(config={"host": "10.0.0.5", "port": 23})
 
     assert manager.redirect_of("tv1") is None
+
+
+# --- a GPIO device -------------------------------------------------------------
+
+
+async def test_a_gpio_device_opens_its_chip(drivers, tmp_path, monkeypatch):
+    from openavc.transport import gpio_chips
+
+    monkeypatch.setattr(gpio_chips, "gpio_support_refusal", lambda: None)
+    chip = tmp_path / "gpiochip0"
+    chip.write_bytes(b"")
+    drivers("acme_reach_gpio", "gpio", {"chip": str(chip)})
+    device = DeviceConfig(id="io1", driver="acme_reach_gpio", name="IO", config={})
+
+    result = await _test(device, _project(device))
+    assert result["success"] is True, result
+    assert result["connection"]["port"] == str(chip)
+
+
+async def test_a_gpio_chip_that_is_not_there_is_named(drivers, tmp_path, monkeypatch):
+    from openavc.transport import gpio_chips
+
+    monkeypatch.setattr(gpio_chips, "gpio_support_refusal", lambda: None)
+    missing = str(tmp_path / "gpiochip9")
+    drivers("acme_reach_gpio_missing", "gpio", {"chip": missing})
+    device = DeviceConfig(id="io2", driver="acme_reach_gpio_missing", name="IO", config={})
+
+    result = await _test(device, _project(device))
+    assert result["success"] is False
+    assert f"There's no GPIO chip at {missing}" in result["error"]
+
+
+async def test_a_gpio_device_on_a_computer_without_gpio_says_so(drivers, monkeypatch):
+    from openavc.transport import gpio_chips
+
+    monkeypatch.setattr(gpio_chips, "_on_linux", lambda: False)
+    drivers("acme_reach_gpio_mac", "gpio", {})
+    device = DeviceConfig(id="io3", driver="acme_reach_gpio_mac", name="IO", config={})
+
+    result = await _test(device, _project(device))
+    assert result["success"] is False
+    assert "GPIO devices work only when OpenAVC runs on Linux" in result["error"]

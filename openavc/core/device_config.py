@@ -60,7 +60,7 @@ from openavc.drivers.registry import (
     get_driver_transport,
 )
 from openavc.drivers.transport_choice import effective_transport
-from openavc.transport.endpoint import UnusablePort, implied_port, url_address
+from openavc.transport.endpoint import UnusablePort, gpio_chip, implied_port, url_address
 from openavc.transport.serial_transport import resolve_usb_binding
 from openavc.utils.logger import get_logger
 
@@ -246,9 +246,13 @@ def _port_of(transport: str, cfg: dict[str, Any]) -> int | str | None:
 def _address_of(transport: str, cfg: dict[str, Any]) -> tuple[str, int | str | None]:
     """The host and port ``cfg`` dials over ``transport``. A host written as
     a URL dials the name and port it names; the device's port setting is read
-    only when the URL's scheme has no port of its own."""
+    only when the URL's scheme has no port of its own. A device with no
+    network address has its local path in the port's place: a serial port's,
+    or the GPIO chip it opens."""
     if transport == "serial":
         return "", _port_of(transport, cfg)
+    if transport == "gpio":
+        return "", gpio_chip(cfg)
     host = str(cfg.get("host") or "")
     url = url_address(host)
     if url is None:

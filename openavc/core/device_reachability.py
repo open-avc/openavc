@@ -29,6 +29,9 @@ speaking the protocol:
   port on a system without the serial package, is refused in the card's words
   (``transport/serial_transport.serial_port_refusal``, which the transport
   asks too).
+- gpio: the chip opened and closed (``transport/gpio_chips.PeripheryChip``,
+  which the connect opens), no line claimed; a computer that cannot use GPIO
+  is refused in the card's words. Simulated, the simulator's GPIO server.
 - udp, snmp, OSC over UDP: there is nothing to connect to. The socket is
   pointed at the address, which proves the name resolves and a route exists,
   and the result says that is all it proves.
@@ -98,9 +101,11 @@ from openavc.drivers.transport_ladder import serial_line_settings
 from openavc.transport.endpoint import (
     checks_certificate,
     control_bind_address,
+    gpio_chip,
     http_endpoint,
     url_address,
 )
+from openavc.transport.gpio_chips import PeripheryChip
 from openavc.transport.serial_transport import require_usb_adapter, serial_port_refusal
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport
@@ -314,6 +319,9 @@ async def check_reachability(
     try:
         if conn.transport == "serial":
             error = await _open_serial(cfg)
+            note = None
+        elif conn.transport == "gpio":
+            error = await _open_gpio_chip(cfg)
             note = None
         elif _sends_datagrams(conn.transport, cfg):
             error = await _point_datagram_socket(conn.host, conn.port, cfg)
@@ -537,6 +545,27 @@ async def _head(host: str, port: Any, cfg: dict[str, Any]) -> str | None:
     except (httpx.HTTPError, OSError, ValueError) as exc:
         return _in_words(exc, host, port, "http")
     return None
+
+
+async def _open_gpio_chip(cfg: dict[str, Any]) -> str | None:
+    """Open the GPIO chip and close it, as the connect opens it
+    (``transport/gpio_chips.PeripheryChip``): on a computer that cannot use
+    GPIO, or a chip that is not there or not allowed, the card's sentence.
+    While the device is simulated its record names the simulator's GPIO
+    server, and that is dialed instead."""
+    host, port = cfg.get("host"), cfg.get("port")
+    if host and port:
+        return await _open_tcp(str(host), port, cfg)
+    chip = PeripheryChip(gpio_chip(cfg), label="openavc", on_edge=_ignored, on_lost=_ignored)
+    try:
+        await chip.open()
+    except ConnectionFaultError as refused:
+        return str(refused)
+    return None
+
+
+def _ignored(*_args: Any) -> None:
+    """A probe claims no line, so nothing reports to it."""
 
 
 async def _open_serial(cfg: dict[str, Any]) -> str | None:

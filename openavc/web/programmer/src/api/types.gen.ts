@@ -284,6 +284,7 @@ export const TRANSPORT_TRAITS: Readonly<Record<string, TransportTraits>> = {
   ssh: { yaml: false, interchangeable: false, addressed: true, simulator: "tcp", byte_stream: true, line_form: "raw", request_reply: false, datagram: false, holds_session: true, sign_in: false, liveness: false, silence_check: false, line_gap: false, delay_only: false, port_open: false, probe_first: true, control_link_push: false },
   mqtt: { yaml: false, interchangeable: false, addressed: true, simulator: "mqtt", byte_stream: false, line_form: null, request_reply: false, datagram: false, holds_session: false, sign_in: false, liveness: false, silence_check: false, line_gap: false, delay_only: false, port_open: false, probe_first: true, control_link_push: false },
   snmp: { yaml: false, interchangeable: false, addressed: true, simulator: "snmp", byte_stream: false, line_form: null, request_reply: true, datagram: true, holds_session: false, sign_in: false, liveness: false, silence_check: false, line_gap: false, delay_only: false, port_open: false, probe_first: false, control_link_push: false },
+  gpio: { yaml: false, interchangeable: false, addressed: false, simulator: "gpio", byte_stream: false, line_form: null, request_reply: false, datagram: false, holds_session: false, sign_in: false, liveness: false, silence_check: false, line_gap: false, delay_only: false, port_open: false, probe_first: false, control_link_push: false },
 };
 
 /**
@@ -2097,7 +2098,8 @@ export interface DriverDefinition {
    * Transport the driver uses to reach the device. Use "bridge" for a device
    * that has no address of its own and emits through a live bridge instance
    * (an IR device on an emitter port); it opens no socket and routes commands
-   * via the bridge.
+   * via the bridge. A Python driver uses "gpio" for the digital inputs and
+   * outputs of the computer OpenAVC runs on (Linux only).
    */
   transport: string;
   /**

@@ -1,8 +1,12 @@
 import type { DeviceAddress, DeviceConnectionTest } from "../../api/types";
+import { transportTraits } from "../../components/shared/transportTraits";
 
-// A device's address as a person reads it: "10.0.0.5:4000", "COM3", or
-// "10.0.0.7:4999 through Rack iTach" for a device reached through a bridge.
-// Empty when the device has no address yet.
+// A device's address as a person reads it: "10.0.0.5:4000", "COM3",
+// "/dev/gpiochip0" for a GPIO device, or "10.0.0.7:4999 through Rack iTach"
+// for a device reached through a bridge. A device with no network address
+// has its local path where a port would be (the server's
+// core/device_config.connection_of). Empty when the device has no address
+// yet.
 export function formatDeviceAddress(
   address: DeviceAddress | undefined,
   bridgeName: (bridgeId: string) => string = (id) => id,
@@ -10,7 +14,7 @@ export function formatDeviceAddress(
   if (!address) return "";
   const { transport, host, port, bridge } = address;
   let text: string;
-  if (transport === "serial") {
+  if (transportTraits(transport)?.addressed === false) {
     text = port == null ? "" : String(port);
   } else if (host) {
     text = port == null ? host : `${host}:${port}`;

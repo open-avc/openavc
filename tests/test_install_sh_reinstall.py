@@ -445,3 +445,46 @@ def test_a_new_install_names_where_a_new_server_listens(tmp_path, record):
     assert proc.returncode == 0, _output(proc)
     assert not DEFAULTS["tls"]["enabled"]
     assert proc.stdout.strip() == f"http://192.168.1.50:{DEFAULTS['network']['http_port']}"
+
+
+# --- The service account and the computer's GPIO pins --------------------------
+
+
+def _accounts(box: Box, *, gpio_group: bool, member: bool) -> Path:
+    """Stand-ins for the account tools: whether a gpio group exists, whether
+    the service account is in it, and a log of every usermod."""
+    stubs = box.tmp / "bin"
+    log = box.tmp / "usermod.log"
+    log.touch()
+    _write(stubs / "getent", f'#!/bin/sh\n[ "$2" = gpio ] && {"echo gpio:x:997: && exit 0" if gpio_group else "exit 2"}\nexit 2\n', 0o755)
+    groups = "openavc gpio" if member else "openavc"
+    _write(stubs / "id", f'#!/bin/sh\n[ "$1" = -nG ] && echo "{groups}" && exit 0\nexit 0\n', 0o755)
+    _write(stubs / "usermod", f'#!/bin/sh\necho "$*" >> "{log}"\nexit 0\n', 0o755)
+    return log
+
+
+def test_the_service_account_joins_the_gpio_group_when_there_is_one(tmp_path):
+    box = Box(tmp_path)
+    log = _accounts(box, gpio_group=True, member=False)
+
+    proc = box.run("SERVICE_USER=openavc; join_gpio_group")
+    assert proc.returncode == 0, _output(proc)
+    assert log.read_text().splitlines() == ["-aG gpio openavc"]
+
+
+def test_an_account_in_the_gpio_group_already_is_left_alone(tmp_path):
+    box = Box(tmp_path)
+    log = _accounts(box, gpio_group=True, member=True)
+
+    proc = box.run("SERVICE_USER=openavc; join_gpio_group")
+    assert proc.returncode == 0, _output(proc)
+    assert log.read_text() == ""
+
+
+def test_a_system_with_no_gpio_group_is_left_as_it_is(tmp_path):
+    box = Box(tmp_path)
+    log = _accounts(box, gpio_group=False, member=False)
+
+    proc = box.run("SERVICE_USER=openavc; join_gpio_group")
+    assert proc.returncode == 0, _output(proc)
+    assert log.read_text() == ""

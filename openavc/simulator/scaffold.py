@@ -252,7 +252,7 @@ def _server_template(transport: str) -> tuple[str, str, Callable[[dict, dict, st
     """The import, base class and handler a simulator for ``transport`` is
     written on: the server the simulator serves it on (the transport table's
     ``simulator`` column), so a byte pipe with no server of its own (serial,
-    ssh) is written on TCP and a UDP, MQTT or SNMP driver on its own.
+    ssh) is written on TCP and a UDP, MQTT, SNMP or GPIO driver on its own.
 
     Raises ValueError for a device that opens no connection itself.
     """
@@ -419,6 +419,21 @@ def _snmp_handler_template(commands: dict, state_vars: dict, cmd_docs: str, stat
         return status'''
 
 
+def _gpio_handler_template(commands: dict, state_vars: dict, cmd_docs: str, state_docs: str) -> str:
+    return f'''    # A simulated GPIO chip: the base serves every line the driver claims and
+    # shows it on the device's card as it is claimed (an input as a switch, an
+    # output as a light), so nothing more is needed. Name lines on the card:
+    #
+    # Driver commands to handle:
+{_commented(cmd_docs)}
+    #
+    # State variables to maintain:
+{_commented(state_docs)}
+    LINE_LABELS = {{
+        # 17: "Door contact",
+    }}'''
+
+
 def _commented(block: str) -> str:
     """A documentation block's lines as comments in a class body."""
     return "\n".join(f"    # {line.strip()}" for line in block.splitlines())
@@ -453,6 +468,10 @@ _SERVER_TEMPLATES: dict[str, tuple[str, str, Callable[[dict, dict, str, str], st
     "snmp": (
         "from openavc.simulator.snmp_simulator import SNMPSimulator",
         "SNMPSimulator", _snmp_handler_template,
+    ),
+    "gpio": (
+        "from openavc.simulator.gpio_simulator import GPIOSimulator",
+        "GPIOSimulator", _gpio_handler_template,
     ),
 }
 

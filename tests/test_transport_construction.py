@@ -671,6 +671,40 @@ async def test_snmp_timeout_of_zero_is_the_default(monkeypatch, control_ip):
     assert built.kwargs["timeout"] == 2.0
 
 
+# --- gpio --------------------------------------------------------------------
+
+
+async def test_gpio_defaults_to_the_first_chip(monkeypatch, control_ip):
+    driver, kwargs = await _build_created(
+        monkeypatch, "openavc.transport.gpio.GPIOTransport.create", "gpio", {},
+    )
+    assert kwargs == {
+        "chip": "/dev/gpiochip0",
+        "host": None,
+        "port": None,
+        "on_disconnect": driver._handle_transport_disconnect,
+        "name": "acme1",
+    }
+
+
+async def test_gpio_opens_the_chip_a_device_names(monkeypatch, control_ip):
+    _, kwargs = await _build_created(
+        monkeypatch, "openavc.transport.gpio.GPIOTransport.create", "gpio",
+        {"chip": " /dev/gpiochip4 ", "host": "", "port": 0},
+    )
+    assert (kwargs["chip"], kwargs["host"], kwargs["port"]) == ("/dev/gpiochip4", None, None)
+
+
+async def test_gpio_reaches_the_simulator_while_simulated(monkeypatch, control_ip):
+    """Simulation points a device at the simulator by host and port; a GPIO
+    device then claims the simulator's lines instead of the computer's."""
+    _, kwargs = await _build_created(
+        monkeypatch, "openavc.transport.gpio.GPIOTransport.create", "gpio",
+        {"chip": "/dev/gpiochip0", "host": "127.0.0.1", "port": "19042"},
+    )
+    assert (kwargs["host"], kwargs["port"]) == ("127.0.0.1", 19042)
+
+
 # --- what every transport shares -------------------------------------------
 
 

@@ -15,6 +15,7 @@ dependencies = [
     "websockets==17.4",          # BSD-3 - WebSocket library
     "pyserial==3.5",             # BSD-3 - RS-232 serial communication
     "pyserial-asyncio==0.6",     # BSD-3 - Async serial support
+    "python-periphery==2.5.0; sys_platform == 'linux'",  # MIT - pure Python; the GPIO transport (the server's own pins), Linux only
     "pydantic==2.14.4",          # MIT - Data validation
     "pyyaml==6.0.4",             # MIT - YAML parsing
     "packaging==26.4",           # Apache-2.0/BSD-2 - version parsing (plugin/driver min-version gates)

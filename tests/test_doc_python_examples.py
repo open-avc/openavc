@@ -60,6 +60,7 @@ import pytest
 
 from openavc.drivers import base as driver_base
 from openavc.transport import (
+    gpio,
     http_client,
     mqtt,
     osc,
@@ -82,6 +83,8 @@ EXAMPLE_HELPERS = {
     "_api_post": "The HTTP example driver's own request helper.",
     "_ws": "The websocket the example driver owns, which is why it reports its "
            "own traffic.",
+    "_door_changed": "The GPIO example driver's own input handler, which "
+                      "watch_input is handed.",
     "_detail_due": "The controller example's slower-cadence gate — its own "
                    "bookkeeping, not a platform hook.",
     "_identify": "The example driver's identity read, called from _initial_sync.",
@@ -114,6 +117,7 @@ _TRANSPORTS = (
     mqtt.MQTTTransport,
     ssh.SSHTransport,
     snmp.SNMPTransport,
+    gpio.GPIOTransport,
 )
 
 # Calls that consume a coroutine without awaiting it here. Handing a coroutine

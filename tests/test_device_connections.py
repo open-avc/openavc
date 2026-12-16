@@ -43,6 +43,11 @@ class _AcmeHttp(_AcmeBase):
                    "default_config": {"port": 80}}
 
 
+class _AcmeGpio(_AcmeBase):
+    DRIVER_INFO = {**_AcmeBase.DRIVER_INFO, "id": "acme_conn_gpio", "transport": "gpio",
+                   "default_config": {}}
+
+
 class _AcmeBridge(_AcmeBase):
     DRIVER_INFO = {
         **_AcmeBase.DRIVER_INFO,
@@ -55,7 +60,7 @@ class _AcmeBridge(_AcmeBase):
     }
 
 
-for _cls in (_AcmeBase, _AcmeSerial, _AcmeHttp, _AcmeBridge):
+for _cls in (_AcmeBase, _AcmeSerial, _AcmeHttp, _AcmeGpio, _AcmeBridge):
     _DRIVER_REGISTRY[_cls.DRIVER_INFO["id"]] = _cls
 
 
@@ -76,6 +81,16 @@ def test_every_enabled_device_is_read_where_it_connects():
     assert (conns["a"].transport, conns["a"].host, conns["a"].port) == ("tcp", "10.0.0.5", 7000)
     assert (conns["b"].transport, conns["b"].port) == ("http", 80)
     assert (conns["c"].transport, conns["c"].port) == ("serial", "/dev/ttyUSB3")
+
+
+def test_a_gpio_device_is_read_at_the_chip_it_opens():
+    project = _project(
+        DeviceConfig(id="io", driver="acme_conn_gpio", name="IO", config={}),
+        DeviceConfig(id="io4", driver="acme_conn_gpio", name="IO 4", config={"chip": "/dev/gpiochip4"}),
+    )
+    conns = {c.device_id: c for c in device_connections(project)}
+    assert (conns["io"].transport, conns["io"].host, conns["io"].port) == ("gpio", "", "/dev/gpiochip0")
+    assert conns["io4"].port == "/dev/gpiochip4"
 
 
 def test_devices_at_host_takes_every_name_for_the_host():

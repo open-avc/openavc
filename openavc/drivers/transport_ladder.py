@@ -1,7 +1,7 @@
 """Building a device's platform transport from its config.
 
 ``connect()`` resolves the transport a device talks over ("tcp", "serial",
-"udp", "osc", "http", "ssh", "mqtt" or "snmp") and ``_create_transport``
+"udp", "osc", "http", "ssh", "mqtt", "snmp" or "gpio") and ``_create_transport``
 builds ``self.transport`` for it, reading the settings that transport takes
 from the device's config. One builder per transport, below.
 
@@ -544,6 +544,25 @@ async def _snmp(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
     return kwargs
 
 
+async def _gpio(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
+    from openavc.transport.endpoint import gpio_chip
+
+    config = driver.config
+    # The transport needs only the chip: the lines are the driver's to claim
+    # from its own settings once the chip is open. A host and port are set
+    # only while the device is simulated (simulation points every device at
+    # the simulator that way), and the device then claims the simulator's
+    # lines instead of the computer's.
+    simulated = bool(config.get("host")) and bool(config.get("port"))
+    return dict(
+        chip=gpio_chip(config),
+        host=config.get("host") if simulated else None,
+        port=_port_number(config.get("port")) if simulated else None,
+        on_disconnect=driver._handle_transport_disconnect,
+        name=driver.device_id,
+    )
+
+
 # --- The dials ----------------------------------------------------------------
 # Where the first socket (or port, or process) opens. The transport class is
 # looked up here, at connect, so a test that replaces it reaches the connect.
@@ -589,6 +608,7 @@ _BUILDERS: dict[str, tuple[_Settings, _Dial]] = {
     "ssh": (_ssh, _created("openavc.transport.ssh.SSHTransport")),
     "mqtt": (_mqtt, _created("openavc.transport.mqtt.MQTTTransport")),
     "snmp": (_snmp, _opened("openavc.transport.snmp.SNMPTransport", local_addr=True)),
+    "gpio": (_gpio, _created("openavc.transport.gpio.GPIOTransport")),
 }
 
 

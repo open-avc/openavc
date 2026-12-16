@@ -15,6 +15,12 @@ describe("formatDeviceAddress", () => {
     ).toBe("COM3");
   });
 
+  it("names a GPIO device by its chip", () => {
+    expect(
+      formatDeviceAddress({ transport: "gpio", host: "", port: "/dev/gpiochip0", bridge: "" }),
+    ).toBe("/dev/gpiochip0");
+  });
+
   it("names the bridge a device is reached through", () => {
     expect(
       formatDeviceAddress(

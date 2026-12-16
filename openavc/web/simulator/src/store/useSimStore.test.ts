@@ -128,3 +128,18 @@ describe("Protocol Log", () => {
     unmount();
   });
 });
+
+describe("A device's controls", () => {
+  it("follows the controls the simulator sends while the device runs", async () => {
+    const { result, unmount } = renderHook(() => useSimStore());
+    act(() => FakeSocket.latest().open());
+    await flush();
+    expect(result.current.devices[0].controls).toBeUndefined();
+
+    const controls = [{ type: "toggle", key: "line_17", label: "Line 17 (input)" }];
+    act(() => FakeSocket.latest().send({ type: "controls", timestamp: 1, device_id: "dsp_1", controls }));
+
+    expect(result.current.devices[0].controls).toEqual(controls);
+    unmount();
+  });
+});

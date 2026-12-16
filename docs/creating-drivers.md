@@ -3095,6 +3095,82 @@ Two failures are worth handling differently:
 
 To test an SNMP driver without hardware, pair it with a `_sim.py` that subclasses `SNMPSimulator` and declares a MIB — see the simulator guide.
 
+### GPIO Drivers (Python)
+
+The computer OpenAVC runs on can have digital inputs and outputs of its own: a Raspberry Pi's 40-pin header, or an industrial computer's contact-closure inputs and relay outputs. A Python driver reaches them with `"transport": "gpio"`, and the device works like any other: each input is a state value a trigger can watch, and each output is a command a macro can call.
+
+GPIO is a **Python-only transport**, and it works only when OpenAVC runs on Linux. The connection opens one GPIO chip, `/dev/gpiochip0` unless the device's `chip` setting names another. The driver then claims the lines it uses, usually in `_post_connect()`, which runs again after a reconnect:
+
+```python
+from openavc.drivers.base import BaseDriver
+
+
+class MyIODriver(BaseDriver):
+    DRIVER_INFO = {
+        "id": "my_io",
+        "name": "My IO",
+        "manufacturer": "Custom",
+        "category": "utility",
+        "version": "1.0.0",
+        "description": "A door contact and a relay on the server's own GPIO pins.",
+        "transport": "gpio",
+        "default_config": {"chip": "/dev/gpiochip0", "door_line": 17, "relay_line": 27},
+        "config_schema": {
+            "chip": {"type": "string", "label": "GPIO chip"},
+            "door_line": {"type": "integer", "label": "Door contact line"},
+            "relay_line": {"type": "integer", "label": "Relay line"},
+        },
+        "state_variables": {"door": {"type": "boolean", "label": "Door closed"}},
+        "commands": {
+            "relay_on": {"label": "Relay On", "params": {}},
+            "relay_off": {"label": "Relay Off", "params": {}},
+            "relay_pulse": {"label": "Pulse Relay", "params": {"seconds": {"type": "number", "default": 0.5}}},
+        },
+    }
+
+    async def _post_connect(self) -> None:
+        # A contact that closes to ground: pulled up, and closed reads True.
+        closed = await self.transport.watch_input(
+            self.config["door_line"], self._door_changed,
+            bias="pull_up", active_low=True, debounce=0.02,
+        )
+        self.set_state("door", closed)
+        await self.transport.claim_output(self.config["relay_line"], initial=False)
+
+    def _door_changed(self, line: int, closed: bool) -> None:
+        self.set_state("door", closed)
+
+    async def send_command(self, command, params=None):
+        line = self.config["relay_line"]
+        if command == "relay_on":
+            await self.transport.set(line, True)
+        elif command == "relay_off":
+            await self.transport.set(line, False)
+        elif command == "relay_pulse":
+            await self.transport.pulse(line, (params or {}).get("seconds", 0.5))
+```
+
+A line is the chip's own line number. On the server, `gpioinfo` (from the `gpiod` tools) lists each chip with its lines and their names.
+
+| Method | What it does |
+|--------|--------------|
+| `await self.transport.watch_input(line, on_change, bias=, active_low=, debounce=)` | Claim an input and return its value now. `on_change(line, value)` is called each time the line settles on a new value. |
+| `await self.transport.claim_output(line, initial=False, active_low=False)` | Claim an output, set to `initial` from the moment it is claimed. |
+| `await self.transport.set(line, value)` | Set an output on or off. |
+| `await self.transport.pulse(line, seconds, value=True)` | Set an output to `value` for `seconds`, then back. It returns once the output has changed. A `set` or `pulse` of the same line during a pulse replaces it. |
+| `self.transport.read(line)` | The value a claimed line reads now. |
+| `await self.transport.release(line)` | Give up a line. |
+
+- `bias` is an input's pull setting: `default`, `pull_up`, `pull_down` or `disable`.
+- `active_low` reads a low level as on. On an output it drives the line low for on, for a relay board whose inputs switch at ground.
+- `debounce` is how many seconds a change must hold before it is reported. Each further change restarts the wait, so a bouncing contact is reported once.
+- An input is reported only when its value changes, never twice in a row with the same value. Handlers run one at a time, in order, and may be coroutines.
+- Every line is released when the device disconnects.
+
+A line setting the chip cannot use takes the device offline with the reason on its card: a line the chip does not have, a line another program or device holds, a chip that is not there, or a computer that is not running Linux. When OpenAVC's account may not use the chip, the card says so. The Linux installer and the Raspberry Pi image add the account to the `gpio` group on systems that have one. On a system without one, give the account access to `/dev/gpiochip*` (a udev rule), then restart OpenAVC. In Docker, pass the chip into the container with its group: `--device /dev/gpiochip0 --group-add $(stat -c %g /dev/gpiochip0)`.
+
+To test a GPIO driver without hardware, pair it with a `_sim.py` that subclasses `GPIOSimulator`. Each line appears on the simulated device's card as the driver claims it: an input as a switch you turn on and off, an output as a light. See the simulator guide.
+
 ### Creating Python Drivers in the Code View
 
 The easiest way to create a Python driver is in the Programmer IDE:

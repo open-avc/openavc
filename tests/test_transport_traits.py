@@ -21,7 +21,7 @@ from openavc.drivers.spec import TRANSPORT_TRAITS, TransportTraits
 # schema's enums, the checks' messages and the IDE's pickers print these.
 _VIEWS_AS_THEY_WERE = {
     "YAML_TRANSPORTS": ("tcp", "serial", "udp", "http", "osc", "bridge"),
-    "PYTHON_ONLY_TRANSPORTS": ("ssh", "mqtt", "snmp"),
+    "PYTHON_ONLY_TRANSPORTS": ("ssh", "mqtt", "snmp", "gpio"),
     "INTERCHANGEABLE_TRANSPORTS": ("tcp", "serial", "udp", "http", "osc"),
     "AUTH_TRANSPORTS": ("tcp", "serial"),
     "LIVENESS_TRANSPORTS": ("tcp", "serial", "udp", "osc"),
@@ -38,6 +38,7 @@ _SIMULATOR_CLASSES = {
     "osc": ("openavc.simulator.osc_simulator", "OSCSimulator"),
     "mqtt": ("openavc.simulator.mqtt_simulator", "MQTTSimulator"),
     "snmp": ("openavc.simulator.snmp_simulator", "SNMPSimulator"),
+    "gpio": ("openavc.simulator.gpio_simulator", "GPIOSimulator"),
 }
 
 _LINE_FORMS = {"raw", "osc", "http", None}

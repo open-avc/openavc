@@ -27,6 +27,10 @@ device connects, which the reconnect check dials) both ask it.
 
 tcp, udp and osc have no fallback port: the driver must declare one
 (``BaseDriver._required_port``), and a device without one is a config error.
+
+THE chip a GPIO device opens is :func:`gpio_chip`: its ``chip`` setting, else
+``DEFAULT_GPIO_CHIP``. The transport's builder and
+``core/device_config.connection_of`` (the address a device list shows) ask it.
 """
 
 from __future__ import annotations
@@ -47,6 +51,18 @@ _IMPLIED_PORTS: dict[str, int] = {
     "mqtt": 1883,
     "snmp": SNMP_PORT,
 }
+
+
+#: The chip a GPIO device opens when its settings name none: the first one,
+#: which carries the 40-pin header on a Raspberry Pi and the SoC's own lines
+#: on most other boards.
+DEFAULT_GPIO_CHIP = "/dev/gpiochip0"
+
+
+def gpio_chip(config: Mapping[str, Any]) -> str:
+    """The GPIO chip ``config`` opens: its ``chip`` setting, trimmed, else
+    ``DEFAULT_GPIO_CHIP``."""
+    return str(config.get("chip") or "").strip() or DEFAULT_GPIO_CHIP
 
 
 def implied_port(transport: str, config: Mapping[str, Any]) -> int | None:

@@ -18,7 +18,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let consumerCount = 0;
 
 interface WsMessage {
-  type: "state" | "error" | "protocol" | "capacity" | "single_client";
+  type: "state" | "error" | "protocol" | "capacity" | "single_client" | "controls";
   timestamp: number;
   device_id?: string;
   [key: string]: unknown;
@@ -221,6 +221,13 @@ export function useSimStore() {
               state: { ...d.state, [msg.key as string]: msg.value },
             };
           })
+        );
+      } else if (msg.type === "controls" && msg.device_id && Array.isArray(msg.controls)) {
+        // The whole list, sent when a device's controls change while it runs
+        // (a GPIO device's lines appear as its driver claims them).
+        const controls = msg.controls as DeviceInfo["controls"];
+        setDevices((prev) =>
+          prev.map((d) => (d.device_id === msg.device_id ? { ...d, controls } : d))
         );
       } else if (msg.type === "error" && msg.device_id) {
         setDevices((prev) =>

@@ -248,6 +248,15 @@ TRANSPORT_TRAITS: dict[str, TransportTraits] = {
         line_gap=False, delay_only=False, port_open=False, probe_first=False,
         control_link_push=False,
     ),
+    # The computer's own digital inputs and outputs (transport/gpio.py): no
+    # address, Linux only, simulated by the simulator's GPIO server.
+    "gpio": TransportTraits(
+        yaml=False, interchangeable=False, addressed=False, simulator="gpio",
+        byte_stream=False, line_form=None, request_reply=False, datagram=False,
+        holds_session=False, sign_in=False, liveness=False, silence_check=False,
+        line_gap=False, delay_only=False, port_open=False, probe_first=False,
+        control_link_push=False,
+    ),
 }
 
 
@@ -1361,8 +1370,8 @@ FIELDS = {
         'type': 'string',
         'enum': YAML_TRANSPORTS,
         'python_enum': YAML_TRANSPORTS + PYTHON_ONLY_TRANSPORTS,
-        'since_values': {'snmp': '0.34.0'},
-        'doc': 'Transport the driver uses to reach the device. Use "bridge" for a device that has no address of its own and emits through a live bridge instance (an IR device on an emitter port); it opens no socket and routes commands via the bridge.',
+        'since_values': {'snmp': '0.34.0', 'gpio': '0.42.1'},
+        'doc': 'Transport the driver uses to reach the device. Use "bridge" for a device that has no address of its own and emits through a live bridge instance (an IR device on an emitter port); it opens no socket and routes commands via the bridge. A Python driver uses "gpio" for the digital inputs and outputs of the computer OpenAVC runs on (Linux only).',
     },
     'transports': {
         'type': 'array',

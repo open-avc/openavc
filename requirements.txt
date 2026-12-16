@@ -10,6 +10,7 @@ websockets==17.4             # BSD-3-Clause
 # Device communication
 pyserial==3.5                # BSD-3-Clause
 pyserial-asyncio==0.6        # BSD-3-Clause
+python-periphery==2.5.0; sys_platform == "linux"  # MIT - pure Python; the GPIO transport (the server's own pins)
 
 # Data
 pydantic==2.14.4             # MIT

@@ -66,9 +66,10 @@
         "bridge",
         "ssh",
         "mqtt",
-        "snmp"
+        "snmp",
+        "gpio"
       ],
-      "description": "Transport the driver uses to reach the device. Use \"bridge\" for a device that has no address of its own and emits through a live bridge instance (an IR device on an emitter port); it opens no socket and routes commands via the bridge. Value \"snmp\" requires platform 0.34.0."
+      "description": "Transport the driver uses to reach the device. Use \"bridge\" for a device that has no address of its own and emits through a live bridge instance (an IR device on an emitter port); it opens no socket and routes commands via the bridge. A Python driver uses \"gpio\" for the digital inputs and outputs of the computer OpenAVC runs on (Linux only). Value \"gpio\" requires platform 0.42.1. Value \"snmp\" requires platform 0.34.0."
     },
     "transports": {
       "type": "array",

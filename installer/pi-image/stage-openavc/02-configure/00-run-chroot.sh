@@ -19,6 +19,12 @@ chown -R "$OPENAVC_USER:$OPENAVC_USER" /var/log/openavc
 # and plugdev so the Stream Deck udev rule (GROUP=plugdev, 0660) grants the
 # service user raw HID access without a world-writable device node.
 usermod -aG video,input,dialout,plugdev "$OPENAVC_USER"
+# And gpio, so a GPIO device can open the board's GPIO chips (Raspberry Pi
+# OS grants /dev/gpiochip* to that group). Asked first, so an image without
+# the group still builds.
+if getent group gpio >/dev/null; then
+    usermod -aG gpio "$OPENAVC_USER"
+fi
 
 # --- Privileged action helper (C10) ---
 #
