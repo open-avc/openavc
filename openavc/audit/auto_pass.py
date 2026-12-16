@@ -9,7 +9,9 @@ from the device as it reports itself then.
 
 **Putting back.** After each command's window closes, the pass sends its way back unless nothing
 reached the device and every variable still reads as before (a refusal before a byte went out).
-That send is watched too, and the variables must read what they read before. One that does not
+It waits up to ``BACK_RETRY_SECONDS`` for the driver to be connected first: some devices close
+their control port for a moment on a change (an input switch). The put-back counts only once it
+reached the device, and the variables must read what they read before. One that does not
 gets one more try after ``BACK_RETRY_SECONDS`` (a projector that refuses a command just after
 another); if it still does not, the pass stops at once and says what was left changed, so the
 person can put it back at the device. Stop, Test another driver, Connect again, Finish, Cancel, a
@@ -49,6 +51,8 @@ BACK_RETRY_SECONDS = 15.0
 # How long a put-back is watched when the audit is stopping: one short window, no second try, so
 # a Stop answers within a request's time.
 STOP_BACK_SECONDS = 5.0
+# How often a put-back waiting for the link looks again.
+LINK_POLL_SECONDS = 0.1
 LABEL = "the automatic commands"
 NOTHING_TO_TRY = (
     "No command can be tried automatically: each one needs a confirmation, a restart or a file "
@@ -172,12 +176,14 @@ class AutoPass:
     async def _put_back(self, step: Step, tried: "CommandTrial", row: dict[str, Any],
                         stopping: bool = False) -> bool:
         """Send the way back and check it read back; once more after ``back_retry_seconds``, unless
-        the audit is stopping (one short window then)."""
+        the audit is stopping (one short window then). Each attempt first waits up to
+        ``back_retry_seconds`` for the link: a device that closes its port for a moment on a change
+        (an input switch) is put back once the driver reconnects."""
         window = self.stop_back_seconds if stopping else None
         for attempt in range(1 if stopping else 2):
             if attempt:
                 await asyncio.sleep(self.back_retry_seconds)
-            if not self._link_up():
+            if not await self._link_back(0.0 if stopping else self.back_retry_seconds):
                 break
             back = self.commands.open_audit_trial(step.back, role="put_back", of=tried.number)
             row["back"] = back.number
@@ -192,6 +198,16 @@ class AutoPass:
         reconnects in the background, and nothing sent then reaches the device."""
         listen = self.commands.run.listen
         return self.commands._connected() and listen.sandbox.connected()
+
+    async def _link_back(self, seconds: float) -> bool:
+        """Is the link up, or up again within ``seconds``?"""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + seconds
+        while not self._link_up():
+            if loop.time() >= end:
+                return False
+            await asyncio.sleep(LINK_POLL_SECONDS)
+        return True
 
     def _back_sent(self, row: dict[str, Any]) -> bool:
         """Did the row's put-back reach the device? A reading of the old value does not prove it."""

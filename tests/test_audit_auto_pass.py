@@ -88,20 +88,54 @@ def _answer(state: dict, line: str, stuck_on: bool) -> bytes:
     return f"PWR={state['power']}\rVOL={state['volume']}\rINP={state['input']}\r".encode()
 
 
-async def _fake_device(*, stuck_on: bool = False, drop_on: str = ""):
+# The servers a blipping fake device opened again, closed by the test that used it.
+_REOPENED: list = []
+
+
+class _Cut:
+    """When the fake device goes off the network, after applying a line without answering it: for
+    good on a line starting with ``drop_on``; for two seconds on the first starting with ``blip_on``
+    (a port closed for a moment by an input change)."""
+
+    def __init__(self, drop_on: str, blip_on: str) -> None:
+        self.drop_on, self.blip_on = drop_on, blip_on
+        self.server = None
+        self.reopen = None
+        self.blipped: list = []
+
+    def after(self, line: str) -> bool:
+        """Is the device gone after ``line``?"""
+        if self._starts(line, self.drop_on):
+            self.server.close()
+            return True
+        if not self._starts(line, self.blip_on) or self.blipped:
+            return False
+        self.blipped.append(asyncio.create_task(self._back_soon()))
+        self.server.close()
+        return True
+
+    @staticmethod
+    def _starts(line: str, prefix: str) -> bool:
+        return bool(prefix) and line.startswith(prefix)
+
+    async def _back_soon(self) -> None:
+        await asyncio.sleep(2.0)
+        _REOPENED.append(await self.reopen())
+
+
+async def _fake_device(*, stuck_on: bool = False, drop_on: str = "", blip_on: str = ""):
     """A device with a power flag, a volume and two inputs. ``stuck_on``: once on, it refuses to
-    turn off (a projector still warming up). ``drop_on``: a line starting with it is applied, then
-    the device goes off the network without answering."""
+    turn off (a projector still warming up). ``drop_on`` and ``blip_on``: when it goes off the
+    network (``_Cut``)."""
     state = {"power": "off", "volume": "20", "input": "hdmi1"}
-    servers = []
+    cut = _Cut(drop_on, blip_on)
 
     async def handle(reader, writer):
         try:
             while True:
                 line = (await reader.readuntil(b"\r")).decode().strip()
                 reply = _answer(state, line, stuck_on)
-                if drop_on and line.startswith(drop_on):
-                    servers[0].close()
+                if cut.after(line):
                     return
                 if reply:
                     writer.write(reply)
@@ -111,9 +145,10 @@ async def _fake_device(*, stuck_on: bool = False, drop_on: str = ""):
         finally:
             writer.close()
 
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
-    servers.append(server)
-    return server, server.sockets[0].getsockname()[1], state
+    server = cut.server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    cut.reopen = lambda: asyncio.start_server(handle, "127.0.0.1", port)
+    return server, port, state
 
 
 async def _until(predicate, timeout: float = 20.0) -> None:
@@ -230,6 +265,25 @@ async def test_a_command_the_device_dropped_on_is_reported_as_not_put_back(drive
         assert "0 put back" in auto["summary"] and "nothing to put back" not in auto["summary"]
     finally:
         server.close()
+
+
+async def test_a_device_that_drops_for_a_moment_is_put_back_once_it_is_reachable_again(driver):
+    server, port, device = await _fake_device(blip_on="INP ")
+    session, run, commands = await _connected(port)
+    try:
+        commands.auto.back_retry_seconds = 10.0
+        await commands.auto.start()
+        await _until(lambda: commands.auto.status == DONE, 40.0)
+        auto = commands.auto.to_dict()
+        assert auto["steps"][0]["command"] == "set_input" and auto["steps"][0]["put_back"] is True
+        assert device["input"] == "hdmi1"
+        assert "not put back" not in auto["summary"]
+    finally:
+        await run.stop()
+        server.close()
+        for again in _REOPENED:
+            again.close()
+        _REOPENED.clear()
 
 
 async def test_a_person_cannot_send_while_the_pass_runs(driver):

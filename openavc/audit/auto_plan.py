@@ -8,8 +8,9 @@ device as it reports itself then. It sends nothing.
 **Which commands.** One that declares what it sets (``sets``), or the route command of a routing plane
 the driver declares in its ``routing:`` block (never a guessed plane: a command shaped like a route can
 copy settings between channels). Never a status query (Run all status queries sends those), one that
-asks first (a confirmation, a restart, a file), one that takes a secret value, or one that needs a
-value the audit does not choose. The suggested commands go first, then the rest in the driver's order.
+asks first (a confirmation, a restart, a file), one that puts the device to sleep (``sleeps_device``:
+its control port closes, so nothing could put it back), one that takes a secret value, or one that
+needs a value the audit does not choose. The suggested commands go first, then the rest in the driver's order.
 
 **Its values.** A value the device does not have now: another option of an enum or of a picker
 (``options_state``), the other state of a flag, or one step from a number's current value (never a
@@ -39,6 +40,7 @@ from typing import Any
 
 from openavc.audit.changes import state_label
 from openavc.audit.command_catalog import secret_params
+from openavc.core.device_sleep import wake_command_of
 from openavc.audit.driver_reading import AuditedDriver
 from openavc.audit.effects import declared_effects, effect_holds
 from openavc.audit.setting_reading import settings_by_variable
@@ -46,6 +48,7 @@ from openavc.drivers.spec import NUMERIC_TYPES, bare_placeholder
 
 ASKS_FIRST = "Needs a confirmation, a restart or a file first."
 SECRET = "Needs a secret value."
+SLEEPS = "Puts the device to sleep, off the network."
 SAYS_NOTHING = "Nothing is declared about what it changes, so it cannot be checked."
 NEEDS_VALUE = "Needs a value for {param}, which is not chosen automatically."
 NO_CHILD = "No {child} is registered yet."
@@ -115,6 +118,11 @@ class Device:
     def holds(self, key: str, expected: Any, actual: Any) -> bool:
         return effect_holds(expected, actual, self._settings.get(key))
 
+    def sleeps(self, command: str) -> bool:
+        """Does ``command`` put the device to sleep (``sleeps_device``), closing its control port?"""
+        commands = self.driver.info.get("commands")
+        return wake_command_of(commands if isinstance(commands, dict) else {}, command) is not None
+
 
 def plan(device: Device, done: set[str]) -> tuple[Step | None, list[NotTried]]:
     """The next command to try (None when none is left) and every command not tried, with why.
@@ -156,7 +164,7 @@ def _in_order(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _plan_one(entry: dict[str, Any], route: dict[str, Any] | None, device: Device) -> Step | NotTried:
-    why = _refusal(entry)
+    why = _refusal(entry, device)
     if why is None and route is not None:
         return _route_step(entry, route, device)
     if why is None and not entry.get("sets"):
@@ -170,17 +178,19 @@ def _not_tried(entry: dict[str, Any], why: str) -> NotTried:
     return NotTried(entry["name"], str(entry.get("label") or entry["name"]), why)
 
 
-def _refusal(entry: dict[str, Any]) -> str | None:
+def _refusal(entry: dict[str, Any], device: Device) -> str | None:
     if any((entry.get("asks_first"), entry.get("takes_file"), entry.get("returns_file"))):
         return ASKS_FIRST
+    if device.sleeps(entry["name"]):
+        return SLEEPS
     if secret_params(entry):
         return SECRET
     return None
 
 
-def _plannable(entry: dict[str, Any]) -> bool:
+def _plannable(entry: dict[str, Any], device: Device) -> bool:
     """A command the pass may send: not a status query, nothing asked first, and a declared ``sets``."""
-    return not entry.get("query") and _refusal(entry) is None and bool(entry.get("sets"))
+    return not entry.get("query") and _refusal(entry, device) is None and bool(entry.get("sets"))
 
 
 # -- a command that declares what it sets ----------------------------------------------------------
@@ -239,7 +249,7 @@ def _way_back(entry: dict[str, Any], before: dict[str, Any], device: Device) -> 
     own = _sends_reading(entry, before, device)
     if own is not None:
         return own
-    others = (o for o in device.catalog if o["name"] != entry["name"] and _plannable(o))
+    others = (o for o in device.catalog if o["name"] != entry["name"] and _plannable(o, device))
     return next((b for b in (_sends_reading(o, before, device) for o in others) if b is not None), None)
 
 

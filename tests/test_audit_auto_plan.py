@@ -8,7 +8,7 @@ a label the device reports that matches two choices, a key already moving, and a
 from __future__ import annotations
 
 from openavc.audit.auto_plan import (
-    ALREADY, ASKS_FIRST, MOVING, NO_WAY_BACK, NOT_REPORTED, SAYS_NOTHING, SECRET, Device, count, plan,
+    ALREADY, ASKS_FIRST, MOVING, NO_WAY_BACK, NOT_REPORTED, SAYS_NOTHING, SECRET, SLEEPS, Device, count, plan,
 )
 from openavc.audit.command_catalog import command_catalog
 from openavc.audit.driver_reading import reading_of
@@ -62,6 +62,13 @@ STATE = {"power": False, "volume": 40, "input": "hdmi1", "mute": False}
 def _device(info=DRIVER, state=STATE, **more) -> Device:
     reading = reading_of(create_configurable_driver_class(info))
     return Device(catalog=command_catalog(reading), state=dict(state), driver=reading, **more)
+
+
+def _sleeping_off():
+    """The driver, with Power Off closing the device's control port until Power On wakes it."""
+    commands = dict(DRIVER["commands"])
+    commands["power_off"] = {**commands["power_off"], "sleeps_device": "power_on"}
+    return {**DRIVER, "commands": commands}
 
 
 def _why(skipped, command):
@@ -198,3 +205,13 @@ def test_only_a_declared_routing_plane_is_offered_to_the_audit():
     assert propose_matrices("audit", ROUTED, rows, declared_only=True) == []
     (plane,) = propose_matrices("audit", declared, rows, declared_only=True)
     assert plane["command"] == "route"
+
+
+def test_a_command_that_puts_the_device_to_sleep_is_never_tried_nor_used_to_put_back():
+    device = _device(_sleeping_off())
+    step, skipped = plan(device, {"set_input", "set_volume", "set_mute"})
+    # Power On would be put back with Power Off, which would take the device off the network.
+    assert step is None
+    assert _why(skipped, "power_off") == SLEEPS
+    assert _why(skipped, "power_on") == NO_WAY_BACK.format(label="Power")
+
