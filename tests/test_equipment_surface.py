@@ -76,9 +76,10 @@ def _newer_than_the_floor():
 # product's, and equipment_floor_problems names one a model carries.
 _YAML_WRITE_ONLY = {"device_settings.*.write.query_params"}
 
-# The build writes one transport, http. A transport a later release adds (gpio,
-# the server's own pins) is never a product's, and a model that names one is
-# refused at connect (equipment_floor_problems).
+# The transport is the SDK's build's to write (EQUIPMENT_BUILD_FIELDS), and it
+# writes http, so a transport a later release adds (gpio, the server's own
+# pins) never reaches a model; equipment_floor_problems names one a model
+# carries.
 _NOT_A_BUILDS_TRANSPORT = {f"transport={name}" for name in TRANSPORT_TRAITS if name != "http"}
 
 
@@ -106,4 +107,12 @@ def test_a_model_using_a_field_past_the_floor_is_named():
     ]
     del model["commands"]["load"]["params"]
     assert equipment_floor_problems(model) == []
+
+
+def test_a_model_naming_a_later_transport_is_named():
+    model = {"id": "acme_widget", "name": "Widget", "transport": "gpio"}
+    assert equipment_floor_problems(model) == [
+        "transport: gpio needs OpenAVC 0.42.1; a product works with every "
+        "release from 0.37.0, so describe it without this",
+    ]
 
