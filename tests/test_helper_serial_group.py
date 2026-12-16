@@ -1,5 +1,6 @@
-"""The update helper puts the service account in the serial port group at
-every start (installer/update-helper.sh, join_serial_group).
+"""The update helper puts the service account in the serial port group, and
+the gpio group where the host has one, at every start
+(installer/update-helper.sh, join_serial_group and join_gpio_group).
 
 A USB-to-serial adapter's device node belongs to dialout (uucp on Arch), mode
 0660, and an install made the service account with no other group, so the
@@ -114,5 +115,30 @@ def test_on_a_host_whose_serial_group_is_uucp_it_joins_that(tmp_path):
 @pytest.mark.parametrize("groups, account", [((), True), (("dialout",), False)])
 def test_with_no_serial_group_or_no_account_nothing_is_changed(tmp_path, groups, account):
     host = Host(tmp_path, groups=groups, account=account)
+    host.start()
+    assert host.calls() == []
+
+
+def test_on_a_host_with_a_gpio_group_the_account_joins_it_too(tmp_path):
+    host = Host(tmp_path, groups=("dialout", "gpio"))
+    out = host.start()
+    assert host.calls() == ["usermod -aG dialout openavc", "usermod -aG gpio openavc"]
+    assert "added openavc to the gpio group, for GPIO pins" in out
+
+
+def test_an_account_already_in_the_gpio_group_is_left_as_it_is(tmp_path):
+    host = Host(tmp_path, groups=("dialout", "gpio"), member_of="openavc dialout gpio")
+    host.start()
+    assert host.calls() == []
+
+
+def test_a_gpio_group_is_joined_on_a_host_with_no_serial_group(tmp_path):
+    host = Host(tmp_path, groups=("gpio",))
+    host.start()
+    assert host.calls() == ["usermod -aG gpio openavc"]
+
+
+def test_with_a_gpio_group_but_no_account_nothing_is_changed(tmp_path):
+    host = Host(tmp_path, groups=("gpio",), account=False)
     host.start()
     assert host.calls() == []

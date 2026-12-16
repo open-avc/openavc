@@ -570,26 +570,44 @@ sync_host_files() {
     refresh_host_files "$(host_file_set)" "$lists" "$lists" update
 }
 
-# The serial port group: dialout, or uucp on Arch. A USB-to-serial adapter's
-# device node is that group's (0660), so the service account joins it, or
-# the server cannot open a device on a serial port. Every start, so an
-# install made before this, a re-run of install.sh and an update all get it;
+# The groups whose device nodes the server opens. Every start, so an install
+# made before this, a re-run of install.sh and an update all get them;
 # systemd reads the account's groups again when it starts the server, after
-# this. A host with neither group is left as it is.
+# this. A host without a group is left as it is.
 SERVICE_USER="openavc"
+
+# The service account joins group $1, used for $2, unless it is in it
+# already. Fails only when this host has no such group.
+join_group() {
+    local group="$1" what="$2"
+    getent group "$group" >/dev/null 2>&1 || return 1
+    id -nG "$SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF "$group" && return 0
+    if usermod -aG "$group" "$SERVICE_USER" >/dev/null 2>&1; then
+        echo "$LOG_TAG: added $SERVICE_USER to the $group group, for $what"
+    else
+        echo "$LOG_TAG: could not add $SERVICE_USER to the $group group; $what stay refused"
+    fi
+    return 0
+}
+
+# The serial port group: dialout, or uucp on Arch. A USB-to-serial adapter's
+# device node is that group's (0660), so without it the server cannot open a
+# device on a serial port.
 join_serial_group() {
     local group
     id "$SERVICE_USER" >/dev/null 2>&1 || return 0
     for group in dialout uucp; do
-        getent group "$group" >/dev/null 2>&1 || continue
-        id -nG "$SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF "$group" && return 0
-        if usermod -aG "$group" "$SERVICE_USER" >/dev/null 2>&1; then
-            echo "$LOG_TAG: added $SERVICE_USER to the $group group, for serial ports"
-        else
-            echo "$LOG_TAG: could not add $SERVICE_USER to the $group group; serial ports stay refused"
-        fi
-        return 0
+        join_group "$group" "serial ports" && return 0
     done
+    return 0
+}
+
+# The gpio group, on a host that has one (Raspberry Pi OS and other boards
+# with GPIO pins): /dev/gpiochip* is that group's, so without it a GPIO device
+# is refused.
+join_gpio_group() {
+    id "$SERVICE_USER" >/dev/null 2>&1 || return 0
+    join_group gpio "GPIO pins" || return 0
 }
 
 # Main — act on the instructions, sync the unit, then always exit 0.
@@ -610,4 +628,5 @@ sync_unit
 sync_privileged_helper
 sync_host_files
 join_serial_group
+join_gpio_group
 exit 0
