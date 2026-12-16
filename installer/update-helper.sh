@@ -570,6 +570,28 @@ sync_host_files() {
     refresh_host_files "$(host_file_set)" "$lists" "$lists" update
 }
 
+# The serial port group: dialout, or uucp on Arch. A USB-to-serial adapter's
+# device node is that group's (0660), so the service account joins it, or
+# the server cannot open a device on a serial port. Every start, so an
+# install made before this, a re-run of install.sh and an update all get it;
+# systemd reads the account's groups again when it starts the server, after
+# this. A host with neither group is left as it is.
+SERVICE_USER="openavc"
+join_serial_group() {
+    local group
+    id "$SERVICE_USER" >/dev/null 2>&1 || return 0
+    for group in dialout uucp; do
+        getent group "$group" >/dev/null 2>&1 || continue
+        id -nG "$SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF "$group" && return 0
+        if usermod -aG "$group" "$SERVICE_USER" >/dev/null 2>&1; then
+            echo "$LOG_TAG: added $SERVICE_USER to the $group group, for serial ports"
+        else
+            echo "$LOG_TAG: could not add $SERVICE_USER to the $group group; serial ports stay refused"
+        fi
+        return 0
+    done
+}
+
 # Main — act on the instructions, sync the unit, then always exit 0.
 # handle_update may exec the freshly-installed helper; in that case sync_unit,
 # sync_privileged_helper and sync_host_files run from the re-exec'd process instead
@@ -587,4 +609,5 @@ fi
 sync_unit
 sync_privileged_helper
 sync_host_files
+join_serial_group
 exit 0
