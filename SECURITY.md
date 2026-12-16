@@ -89,10 +89,33 @@ for new releases once a day and shows an available update in the Programmer, and
 paired with OpenAVC Cloud can be updated from the portal.
 
 A vulnerability in OpenAVC Cloud is fixed on the service, with nothing to install. If it
-exposed an account's data, we email the account's owners within 72 hours of confirming
-it: what was exposed, over what period, and what we have done about it.
+exposed an account's data, that is a security incident (below).
 
 Published advisories: [Security advisories](https://github.com/open-avc/openavc/security/advisories).
+
+## Security incidents
+
+Any of these is a security incident, whether it came from a vulnerability, a stolen
+password or key, a mistake by OpenAVC staff, or a breach at one of OpenAVC Cloud's
+[service providers](https://docs.openavc.com/cloud-security-and-data/#service-providers):
+
+- Someone without the account's permission reads, changes or deletes an account's data in
+  OpenAVC Cloud, or uses OpenAVC Cloud to reach one of the account's systems.
+- A secret OpenAVC Cloud keeps for an account is exposed, such as a paired system's key or
+  a webhook signing secret.
+- A key that signs OpenAVC software, or the account that publishes it, is in someone else's
+  hands, so a file OpenAVC LLC did not publish could be offered to systems as an update.
+
+We act on an incident we have confirmed, and on one our records cannot rule out. The 72
+hours below start when we confirm it or find that our records cannot rule it out.
+
+| Incident | Who is told, and when |
+|---|---|
+| An account's data or systems | The account's owners, by email within 72 hours: what was exposed, over what period, what we have done, and what they should do |
+| A signing key or the publishing account | A security advisory on this repository within 72 hours, listing the releases and files not to trust and what to do, and an email to the owners of every OpenAVC Cloud account |
+
+Not covered here: an outage in which no data was exposed, and a problem on a system you run
+yourself. If OpenAVC software caused that problem, report it as a vulnerability.
 
 ## Safe harbor
 

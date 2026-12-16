@@ -13,7 +13,7 @@
 | [AI Assistant: What Is Sent and Kept](ai-assistant-data.md) | What is sent to the AI provider, and what OpenAVC stores |
 | [Logging, Telemetry and Backups](logging-and-backups.md) | What is logged and where, that no telemetry is sent, and how backups are made, kept and restored |
 | [System Updates](updates.md#checking-a-download) | How an update is checked before it is installed, and how to check a download yourself |
-| [Security policy](https://github.com/open-avc/openavc/security/policy) | How to report a vulnerability, response times, supported versions, and how a fix is announced |
+| [Security policy](https://github.com/open-avc/openavc/security/policy) | How to report a vulnerability, response times, supported versions, how a fix is announced, and what counts as a security incident and who is told |
 
 ---
 
