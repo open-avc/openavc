@@ -590,7 +590,7 @@ class ProjectReconcileMixin:
         if new_device_ids:
             await add_devices(
                 self.devices, {did: project_devices[did] for did in new_device_ids},
-                defer_connect=defer_connect, on_failure=log_failed_sync_add,
+                undialed=set(new_device_ids) if defer_connect else (), on_failure=log_failed_sync_add,
             )
 
         await update_changed_devices(

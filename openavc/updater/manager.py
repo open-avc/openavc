@@ -60,13 +60,6 @@ from openavc.utils.outbound import internet_client, internet_failure
 
 log = logging.getLogger(__name__)
 
-#: How long the backup an update or a rollback takes first waits for a
-#: project change still running (a restore, an open from the library, an
-#: import) to finish before it is taken anyway: well above how long one
-#: takes, so a change that never finishes never stops an update.
-PROJECT_CHANGE_WAIT_SECONDS = 60.0
-
-
 class UpdateManager:
     """Orchestrates the update lifecycle for an OpenAVC instance.
 
@@ -106,10 +99,8 @@ class UpdateManager:
         project_path: Path | None = None,
         *,
         tell: Listener | None = None,
-        read_project_files: Callable[..., Awaitable[Any]] | None = None,
     ):
         self._state = state_store
-        self._read_project_files = read_project_files
         # Who hears how the automatic checks are (their service record,
         # core/runtime_services.py): running, retrying after a failed check
         # with its error, off when they do not run.
@@ -763,9 +754,12 @@ class UpdateManager:
         cannot be read, keeps the running project under its Backups too
         (``backup.keep_the_project``). In a thread: it zips the whole data
         folder, and the room is still live, so it starts between project
-        changes (``_between_project_changes``)."""
+        changes (``backup.between_project_changes``)."""
         self._step("backing_up")
-        made = await self._between_project_changes(lambda: self._take_backup(to_version, rollback))
+        from openavc.updater.backup import between_project_changes
+        made = await between_project_changes(
+            self._read_project_files, lambda: self._take_backup(to_version, rollback),
+        )
         log.info("Backup created before the %s: %s", "rollback" if rollback else "update", made)
         return made
 
@@ -779,25 +773,11 @@ class UpdateManager:
             await asyncio.to_thread(keep_the_project, self._project_path, to_version)
         return made
 
-    async def _between_project_changes(self, read: Callable[[], Awaitable[Path]]) -> Path:
-        """``read()`` through the engine's ``read_project_files``, so the files
-        it reads are one project's, never part of a project being replaced.
-        A project change still running after ``PROJECT_CHANGE_WAIT_SECONDS``
-        is logged and ``read()`` runs anyway. With no engine's reader it
-        runs at once."""
-        if self._read_project_files is None:
-            return await read()
-        from openavc.core.project_replace import ProjectChangeStillRunning
-
-        try:
-            return await self._read_project_files(read, wait_at_most=PROJECT_CHANGE_WAIT_SECONDS)
-        except ProjectChangeStillRunning:
-            log.warning(
-                "A project change was still running after %g seconds, so the backup before the "
-                "update or rollback is taken without waiting for it to finish.",
-                PROJECT_CHANGE_WAIT_SECONDS,
-            )
-            return await read()
+    def back_up_between_project_changes(self, read_project_files: Callable[..., Awaitable[Any]]) -> None:
+        """Take the backup before an update or a rollback through
+        ``read_project_files``, the engine's read of the project's files
+        between project changes (core/runtime_services.py hands it over)."""
+        self._read_project_files = read_project_files
 
     async def _apply_artifact(self, artifact_path: Path, to_version: str, source: str) -> None:
         """An update's last steps, its file downloaded and verified: apply it

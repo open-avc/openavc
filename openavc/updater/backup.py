@@ -76,6 +76,7 @@ import os
 import shutil
 import zipfile
 import zlib
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -101,6 +102,12 @@ UPDATE = "pre-update"
 ROLLBACK = "pre-rollback"
 #: How many of each kind are kept.
 KEEP = 5
+
+#: How long the backup an update or a rollback takes first waits for a
+#: project change still running (a restore, an open from the library, an
+#: import) to finish before it is taken anyway: well above how long one
+#: takes, so a change that never finishes never stops an update.
+PROJECT_CHANGE_WAIT_SECONDS = 60.0
 
 #: What a run says when its backup could not be made, before the reason.
 NOT_BACKED_UP = "the projects and settings could not be backed up first."
@@ -128,6 +135,30 @@ class RestoreFailed(RuntimeError):
     def __init__(self, cause: OSError) -> None:
         super().__init__(f"The pre-update backup could not all be written back: {cause}")
         self.cause = cause
+
+
+async def between_project_changes(
+    read_project_files: Callable[..., Awaitable[Path]] | None, read: Callable[[], Awaitable[Path]],
+) -> Path:
+    """``read()`` (the backup before an update or a rollback) through the
+    engine's ``read_project_files`` (core/project_replace.py), so the files it
+    reads are one project's, never part of a project being replaced. A
+    project change still running after ``PROJECT_CHANGE_WAIT_SECONDS`` is
+    logged and ``read()`` runs anyway. With no reader (an update manager made
+    without an engine) it runs at once."""
+    if read_project_files is None:
+        return await read()
+    from openavc.core.project_replace import ProjectChangeStillRunning
+
+    try:
+        return await read_project_files(read, wait_at_most=PROJECT_CHANGE_WAIT_SECONDS)
+    except ProjectChangeStillRunning:
+        log.warning(
+            "A project change was still running after %g seconds, so the backup before the "
+            "update or rollback is taken without waiting for it to finish.",
+            PROJECT_CHANGE_WAIT_SECONDS,
+        )
+        return await read()
 
 
 def back_up_first(

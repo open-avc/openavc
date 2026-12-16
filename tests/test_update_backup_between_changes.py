@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from openavc.core.project_replace import ProjectChangeStillRunning, ProjectReplaceMixin
-from openavc.updater import manager as manager_module
+from openavc.updater import backup as backup_module
 from openavc.updater.manager import UpdateManager
 
 
@@ -47,10 +47,9 @@ def made(tmp_path):
 
 
 def _manager(tmp_path, room: _Room) -> UpdateManager:
-    return UpdateManager(
-        state_store=MagicMock(), data_dir=tmp_path, project_path=tmp_path / "project.avc",
-        read_project_files=room.read_project_files,
-    )
+    mgr = UpdateManager(state_store=MagicMock(), data_dir=tmp_path, project_path=tmp_path / "project.avc")
+    mgr.back_up_between_project_changes(room.read_project_files)
+    return mgr
 
 
 async def test_the_backup_waits_for_a_project_change_to_finish(tmp_path, made):
@@ -67,11 +66,11 @@ async def test_the_backup_waits_for_a_project_change_to_finish(tmp_path, made):
 
 
 async def test_a_change_running_past_the_bound_does_not_stop_the_update(tmp_path, made, monkeypatch, caplog):
-    monkeypatch.setattr(manager_module, "PROJECT_CHANGE_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(backup_module, "PROJECT_CHANGE_WAIT_SECONDS", 0.05)
     room = _Room()
     mgr = _manager(tmp_path, room)
 
-    with caplog.at_level(logging.WARNING, logger=manager_module.log.name):
+    with caplog.at_level(logging.WARNING, logger=backup_module.log.name):
         async with room._reload_lock:  # a change that never finishes
             backup = await asyncio.wait_for(mgr._back_up("9.9.9"), 5)
 

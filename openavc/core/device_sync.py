@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Container, Iterable
 
 from openavc.core import device_config
 from openavc.utils.logger import get_logger
@@ -183,14 +183,12 @@ async def keep_unresolved_at_sync(devices, failed: dict[str, UnresolvedDevice]) 
             log.error(f"Device '{did}' keeps running with the settings it had: {error}")
 
 
-async def add_devices(
-    devices, resolved: dict[str, dict], *, defer_connect, on_failure, held: frozenset[str] = frozenset(),
-) -> None:
+async def add_devices(devices, resolved: dict[str, dict], *, undialed: Container[str], on_failure) -> None:
     """Add the devices in ``resolved`` (id -> resolved config, in the order
     given) to the device manager: bridges first, then the devices that route
     through them (``bridges_first``), so a bridge-bound device finds its live
-    bridge to prep the port. With ``defer_connect``, or for a device in
-    ``held``, the device is added undialed, for ``DeviceManager.bring_up``.
+    bridge to prep the port. Each one in ``undialed`` is added without being
+    dialed, for ``DeviceManager.bring_up``.
 
     Each batch is added in parallel. One at a time would serialize connect
     timeouts (5 s each), so N offline devices would hold a start for N x 5 s;
@@ -206,7 +204,7 @@ async def add_devices(
     for batch in batches:
         results = await asyncio.gather(
             *(devices.add_device(
-                resolved[did], defer_connect=defer_connect or did in held,
+                resolved[did], defer_connect=did in undialed,
             ) for did in batch),
             return_exceptions=True,
         )
@@ -232,6 +230,16 @@ def take_queues_in_place(devices, device_ids, project_devices) -> None:
         devices.take_project_queue(did, project_devices[did].get("pending_settings") or {})
 
 
+def take_new_names_in_place(devices, device_ids, project_devices) -> None:
+    """Hand each running one of ``device_ids`` whose name alone changed
+    (``renamed_only``) its new name in place (``DeviceManager.take_new_name``)."""
+    for did in device_ids:
+        if not devices.runs(did):
+            continue
+        if renamed_only(devices.get_device_config(did) or {}, project_devices[did]):
+            devices.take_new_name(did, project_devices[did]["name"])
+
+
 async def update_changed_devices(devices, device_ids, project_devices, *, defer_connect) -> None:
     """Re-add, in parallel, each of ``device_ids`` whose running config
     differs from its project one in a field add_device acts on
@@ -241,12 +249,7 @@ async def update_changed_devices(devices, device_ids, project_devices, *, defer_
     re-added whenever they can be now. A running device whose name alone
     changed takes it in place (``renamed_only``). Every other one takes its
     project queue of pending settings in place."""
-    renamed_ids = [
-        did for did in device_ids
-        if devices.runs(did) and renamed_only(devices.get_device_config(did) or {}, project_devices[did])
-    ]
-    for did in renamed_ids:
-        devices.take_new_name(did, project_devices[did]["name"])
+    take_new_names_in_place(devices, device_ids, project_devices)
     changed_ids = [
         did for did in device_ids
         if devices.build_failed(did)

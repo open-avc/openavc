@@ -803,20 +803,18 @@ def duplicate_project(source_id: str, new_id: str, new_name: str) -> None:
     data["project"]["modified"] = now
     data["project"]["uuid"] = project_identity.new_stamp()
 
-    project_dir = _lib_dir() / new_sid
-    with _new_copy(project_dir):
-        _write_duplicate(project_dir, sanitize_id(source_id), new_sid, data, scripts)
+    with _new_copy(_lib_dir() / new_sid):
+        _write_duplicate(sanitize_id(source_id), new_sid, data, scripts)
 
     log.info(f"Duplicated project '{source_id}' -> '{new_sid}'")
 
 
-def _write_duplicate(
-    project_dir: Path, source_sid: str, new_sid: str, data: dict[str, Any], scripts: dict[str, str],
-) -> None:
-    """Write library copy ``source_sid``'s duplicate into ``project_dir``:
+def _write_duplicate(source_sid: str, new_sid: str, data: dict[str, Any], scripts: dict[str, str]) -> None:
+    """Write library copy ``source_sid``'s duplicate as ``new_sid``:
     ``data`` and ``scripts`` (``get_project``'s), its saved logins, and its
     uploaded assets, custom UI files and themes, so the duplicate's
     references resolve."""
+    project_dir = _lib_dir() / new_sid
     project_dir.mkdir(parents=True, exist_ok=True)
 
     # The copy's saved logins go with it.

@@ -1,8 +1,6 @@
 """Project, library, backup, and log REST API endpoints."""
 
 import json
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -13,7 +11,9 @@ from pydantic import ValidationError
 
 from openavc.api._engine import _get_engine
 from openavc.api.error_messages import INVALID_PROJECT, describe_not_running
-from openavc.api.errors import api_error as _api_error, change_failure_error, validation_failed
+from openavc.api.errors import (
+    api_error as _api_error, change_failure_error, failed_write_answered, validation_failed,
+)
 from openavc.api.models import (
     LibraryDuplicateRequest,
     LibraryOpenRequest,
@@ -639,7 +639,7 @@ async def save_to_library(data: LibrarySaveRequest) -> dict[str, Any]:
         if not engine.project:
             raise HTTPException(status_code=503, detail="No project loaded")
         try:
-            with _library_write("The project was not saved to the library."):
+            with failed_write_answered("The project was not saved to the library."):
                 _save(data.id, engine.project, name=data.name, description=data.description,
                       **_running_project_trees(engine))
         except ValueError as e:
@@ -658,7 +658,7 @@ async def replace_library_project(project_id: str, data: LibraryReplaceRequest) 
         if not engine.project:
             raise HTTPException(status_code=503, detail="No project loaded")
         try:
-            with _library_write("The library copy was not replaced."):
+            with failed_write_answered("The library copy was not replaced."):
                 replace_in_library(project_id, engine.project, name=data.name, description=data.description,
                                    **_running_project_trees(engine))
         except FileNotFoundError:
@@ -687,7 +687,7 @@ async def update_library_project(
     from openavc.core.project_library import update_project_meta
 
     try:
-        with _library_write("The name and description were not saved."):
+        with failed_write_answered("The name and description were not saved."):
             update_project_meta(project_id, data.name, data.description)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
@@ -703,7 +703,7 @@ async def duplicate_library_project(
     from openavc.core.project_library import duplicate_project
 
     try:
-        with _library_write("The project was not duplicated."):
+        with failed_write_answered("The project was not duplicated."):
             duplicate_project(project_id, data.new_id, data.new_name)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
@@ -840,33 +840,19 @@ def _import_into_library(content: bytes, filename: str, override_id: Any) -> dic
     from openavc.core.project_library import import_project
 
     try:
-        with _library_write("The project was not imported."):
+        with failed_write_answered("The project was not imported."):
             return import_project(content, filename, override_id)
     except ValueError as e:
         raise _import_refusal(filename, e)
 
 
-@contextmanager
-def _library_write(not_done: str) -> Iterator[None]:
-    """A Project Library door's write. Files it could not write are answered
-    with ``not_done`` and then why, as a failed save is (a full disk, a
-    read-only file system), with no path. A copy that is not there stays the
-    door's own answer."""
-    try:
-        yield
-    except FileNotFoundError:
-        raise
-    except OSError as e:
-        from openavc.api.error_messages import write_failure_why
-
-        raise _api_error(500, f"{not_done} {write_failure_why(e)}", e) from e
-
 
 def _import_refusal(filename: str, e: ValueError) -> Exception:
     """An import's refusal as this API answers it. Each kind here is a
     ``ValueError``, so the order is the rule: a protected driver as it was
-    raised, a project the library has already as a 409, a file that does not
-    validate with the fields at fault, and any other as a bad file."""
+    raised, a file with no openavc_version saying so, a project the library
+    has already as a 409, a file that does not validate with the fields at
+    fault, and any other as a bad file."""
     from openavc.core.installed_equipment import InstalledEquipmentError
     from openavc.core.project_library import ProjectExistsError
     from openavc.core.sent_project import ProjectVersionMissingError

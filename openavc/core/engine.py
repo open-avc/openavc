@@ -507,7 +507,6 @@ class Engine(
         """
         from openavc.api.panel_access import open_to
         from openavc.system_config import get_system_config
-        from openavc.utils.system_names import is_own_name
 
         config = get_system_config()
         mode = access_mode()
@@ -520,10 +519,7 @@ class Engine(
         if closed:
             log.info(f"{closed} panel socket(s) the open mode no longer covers sent to the waiting screen")
         if mode == ACCESS_OPEN:
-            for device in self.panel_devices.drop_opened_at(is_own_name):
-                await self.ws.broadcast(
-                    {"type": "panel.devices.changed", "reason": "expired", "device": device.public()},
-                )
+            await self._end_requests_at_own_names()
         if mode == ACCESS_APPROVED:
             # The one-time notice that a system updated with its panels
             # connected is still open has nothing left to say.
@@ -536,6 +532,18 @@ class Engine(
             "access": mode,
             "upgrade_notice": bool(config.get("panels", "upgrade_notice", False)),
         })
+
+    async def _end_requests_at_own_names(self) -> None:
+        """End each waiting panel request opened at a name that is now one of
+        the system's own (``PanelDeviceStore.drop_opened_at``): with the mode
+        open that panel is let in at its next check-in. Programmer clients are
+        told each one expired, so the notice and the Panels card drop it."""
+        from openavc.utils.system_names import is_own_name
+
+        for device in self.panel_devices.drop_opened_at(is_own_name):
+            await self.ws.broadcast(
+                {"type": "panel.devices.changed", "reason": "expired", "device": device.public()},
+            )
 
     async def _retry_client_missing_devices(self) -> None:
         """Reconnect every device that stopped retrying because a program it

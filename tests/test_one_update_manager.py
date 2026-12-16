@@ -51,6 +51,9 @@ class _Manager:
     async def apply_update_policy(self, policy: dict) -> None:
         self.policies.append(policy)
 
+    def back_up_between_project_changes(self, read_project_files) -> None:
+        self.read_project_files = read_project_files
+
 
 class _PanelSoftware:
     def __init__(self, state, update_manager, **_kwargs):

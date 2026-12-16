@@ -780,11 +780,11 @@ class PanelDeviceStore:
         next check-in, so nothing is left to approve. A record opened at an
         address (no ``opened_at``) is kept. Returns what was dropped so the
         caller can tell the Programmer."""
-        dropped: list[PanelDevice] = []
-        for device in list(self._devices.values()):
-            if device.status == STATUS_PENDING and device.opened_at and own_name(device.opened_at):
-                dropped.append(self._devices.pop(device.id))
-        return dropped
+        named = [d for d in self._devices.values() if d.status == STATUS_PENDING and d.opened_at]
+        let_in = [d for d in named if own_name(d.opened_at)]
+        for device in let_in:
+            del self._devices[device.id]
+        return let_in
 
     def _require(self, device_id: str) -> PanelDevice:
         device = self._devices.get(device_id)

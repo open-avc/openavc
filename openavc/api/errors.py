@@ -14,6 +14,8 @@ The error contract, in one place so it stays one contract:
   with that message written for the user.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -31,6 +33,23 @@ def api_error(status_code: int, message: str, exc: Exception | None = None) -> H
     if exc is not None:
         log.error(f"API error ({status_code}): {message} — {type(exc).__name__}: {exc}")
     return HTTPException(status_code=status_code, detail=message)
+
+
+@contextmanager
+def failed_write_answered(not_done: str) -> Iterator[None]:
+    """A door's write of project files, a write that fails answered with a
+    500 saying ``not_done`` and then why, as a failed save is (a full disk, a
+    read-only file system, no permission: error_messages.write_failure_why),
+    with no path. A file that is not there stays the door's own answer."""
+    try:
+        yield
+    except FileNotFoundError:
+        raise
+    except OSError as e:
+        from openavc.api.error_messages import write_failure_why
+
+        why = write_failure_why(e)
+        raise api_error(500, f"{not_done} {why}", e) from e
 
 
 class StructuredApiError(HTTPException):

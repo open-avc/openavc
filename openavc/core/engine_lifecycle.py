@@ -374,6 +374,11 @@ class EngineLifecycleMixin:
     and the background loops.
     """
 
+    #: The devices the start added undialed for the plugins' start
+    #: (``_answered_by_a_plugin``), which ``_connect_plugin_devices_at_start``
+    #: dials; none under a returning simulation.
+    _held_for_plugins: frozenset[str] = frozenset()
+
     _stopping = False  # stop() has begun; read through ``stopping``
     # The server's pieces a shutdown also ends (attach_server).
     server_start: asyncio.Task | None = None
@@ -569,10 +574,12 @@ class EngineLifecycleMixin:
         for device_id, error in resolved.failed.items():
             await self.devices.keep_unresolved(error)
             failed(device_id, error)
-        await add_devices(
-            self.devices, resolved.configs, defer_connect=resume_simulation, on_failure=failed,
-            held=_answered_by_a_plugin(resolved.configs),
-        )
+        # Under a returning simulation every device waits for the bring-up
+        # round below, which dials none of them if the simulator fails to
+        # start; otherwise only a plugin's waits, for the plugins' start.
+        self._held_for_plugins = frozenset() if resume_simulation else _answered_by_a_plugin(resolved.configs)
+        undialed = set(resolved.configs) if resume_simulation else self._held_for_plugins
+        await add_devices(self.devices, resolved.configs, undialed=undialed, on_failure=failed)
         if resume_simulation:
             self._schedule_device_bringup()
             await self.wait_for_device_bringup()
@@ -582,8 +589,10 @@ class EngineLifecycleMixin:
         """Dial the devices whose driver came with a plugin, added undialed
         (``_answered_by_a_plugin``) so that a plugin answering one on this
         computer is listening by its first connect. Each one that does not
-        connect says why on its card, as at any connect."""
-        await self.devices.bring_up()
+        connect says why on its card, as at any connect. Under a returning
+        simulation none was held: the simulation's own round dials them."""
+        if self._held_for_plugins:
+            await self.devices.bring_up()
 
     async def _start_plugins_at_start(self) -> None:
         """Scan the plugins, move their logins, start the project's. A stage
