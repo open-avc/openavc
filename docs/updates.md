@@ -41,6 +41,8 @@ Do not close the browser or power off the system during this process. After the 
 
 Panels reconnect by themselves after the restart. A panel that stayed open through the update loads its page again when it reconnects, so it runs the new version's panel. A panel that was opened on v0.41.0 or earlier does not do this: open it again after its first update.
 
+The setup screen on a device's own display does the same: once the device is back on the new version, the screen loads the new version's page. A setup screen that was opened on v0.42.0 or earlier keeps its earlier page until the device restarts.
+
 If the new version cannot start, the progress dialog says why and what happens next: either OpenAVC tries again by itself, or it waits on its own page for you to fix the problem and press **Start again**. The dialog keeps waiting, so it still closes when a later start succeeds. This holds for an update from a version later than v0.40.0.
 
 On Windows, the OpenAVC icon by the clock closes while the installer runs and comes back when the update is done. If the icon had been quit before the update, it stays closed. This holds for an update onto v0.40.0 or later. After a rollback to an earlier version, the icon comes back at the next sign-in, or from Start menu > **OpenAVC Tray**.

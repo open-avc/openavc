@@ -416,6 +416,23 @@ _PAGE = """<!DOCTYPE html>
   // while a project is running).
   var stayHere = /[?&]stay=1/.test(window.location.search);
 
+  // The release this page came from. The screen stays up for months and its
+  // polling outlives a restart, so after an update it would go on running
+  // the page it loaded before against the updated server. The first version
+  // a page hears is its own (it was loaded from that server a moment
+  // before); a later one that differs loads the page again. A page loaded
+  // again starts with none, so it loads once for each update, never in a
+  // loop.
+  var ownVersion = null;
+  function servesAnotherRelease(version) {
+    if (typeof version !== 'string' || !version) return false;
+    if (ownVersion === null) {
+      ownVersion = version;
+      return false;
+    }
+    return version !== ownVersion;
+  }
+
   function text(id, value) { document.getElementById(id).textContent = value; }
   function show(id, visible) { document.getElementById(id).hidden = !visible; }
 
@@ -855,7 +872,14 @@ _PAGE = """<!DOCTYPE html>
   function tick() {
     fetch('/api/setup/status', { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (s) { failures = 0; render(s); })
+      .then(function (s) {
+        failures = 0;
+        if (servesAnotherRelease(s.version)) {
+          window.location.reload();
+          return;
+        }
+        render(s);
+      })
       .catch(function () {
         failures += 1;
         if (failures >= 3) document.body.classList.add('server-offline');
