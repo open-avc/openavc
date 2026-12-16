@@ -104,18 +104,18 @@ def labels_for(
     its OS name. ``services`` is macOS's list when the caller has read it
     already (``macos_services``), so it is read once per listing."""
     names = list(dict.fromkeys(names))
-    if system is None:
-        system = _system()
+    found = _read_labels(names, _system() if system is None else system, services)
+    return _told_apart({name: found.get(name) or name for name in names})
+
+
+def _read_labels(names: list[str], system: str, services: dict[str, str] | None) -> dict[str, str]:
+    """What the system says each adapter is; "" where it says nothing."""
     if system == "Darwin":
-        if services is None:
-            services = macos_services() or {}
-        found = {name: services.get(name, "") for name in names}
-    elif system == "Linux":
-        found = {name: linux_kind(name) for name in names}
-    else:
-        found = {}
-    labels = {name: found.get(name) or name for name in names}
-    return _told_apart(labels)
+        known = services if services is not None else (macos_services() or {})
+        return {name: known.get(name, "") for name in names}
+    if system == "Linux":
+        return {name: linux_kind(name) for name in names}
+    return {}
 
 
 def _told_apart(labels: dict[str, str]) -> dict[str, str]:

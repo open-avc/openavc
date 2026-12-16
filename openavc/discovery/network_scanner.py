@@ -303,8 +303,13 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
     except (ImportError, OSError, RuntimeError) as exc:
         log.debug("Adapters without an address unavailable: %s", exc)
 
+    return _completed(list(inventory.values()), services)
+
+
+def _completed(result: list[dict[str, Any]], services: dict[str, str] | None) -> list[dict[str, Any]]:
+    """The inventory's entries with what is read for each adapter as a whole:
+    whether it holds an address, its 169.254 addresses and its label."""
     link_local = _link_local_by_adapter()
-    result = list(inventory.values())
     labels = adapter_names.labels_for(
         [item["name"] for item in result], system=_label_system(), services=services or {},
     )
