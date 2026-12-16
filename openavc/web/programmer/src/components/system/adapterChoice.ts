@@ -131,9 +131,21 @@ export function valueForIdentity(
   return identityKey(match ? identityOf(match) : identity);
 }
 
+/** What the server calls the adapter it resolved (`adapter_name` beside the
+ *  `adapter` identity it resolved), for the chosen adapter only: a choice
+ *  saved for a restart, or one changed in the form, is never named by the
+ *  name of the adapter running before it. */
+export function serverNameFor(
+  chosen: AdapterIdentity | null | undefined,
+  server: { adapter?: AdapterIdentity | null; adapter_name?: string } | null | undefined,
+): string {
+  if (!chosen || !server?.adapter || !server.adapter_name) return "";
+  return identityKey(server.adapter) === identityKey(chosen) ? server.adapter_name : "";
+}
+
 /** The adapter's name for a sentence: the listed one's, else what the server
- *  last called it (its label, read even for an adapter that is unplugged),
- *  else the stored name. */
+ *  calls it (its label, read even for an adapter that is unplugged:
+ *  `serverNameFor`), else the stored name. */
 export function adapterName(
   identity: AdapterIdentity | null | undefined,
   interfaces: NetworkInterface[],

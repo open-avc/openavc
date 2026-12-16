@@ -25,6 +25,7 @@ import {
   matchInterface,
   ownScreenOpensProgrammer,
   selfAssignedAddress,
+  serverNameFor,
   valueForIdentity,
 } from "./adapterChoice";
 
@@ -194,10 +195,11 @@ export function ReachDevicesField({
 }) {
   const heldBy = hold.by("network", "reach_devices_through");
   const every = Object.keys(chosen).length === 0;
-  const options = adapterOptions(interfaces, every ? null : chosen, resolved?.adapter_name ?? "");
+  const serverName = serverNameFor(chosen, resolved);
+  const options = adapterOptions(interfaces, every ? null : chosen, serverName);
   const value = every ? "" : valueForIdentity(chosen, interfaces);
   const match = every ? undefined : matchInterface(chosen, interfaces);
-  const name = adapterName(chosen, interfaces, resolved?.adapter_name ?? "");
+  const name = adapterName(chosen, interfaces, serverName);
   const notConnected = !every && (!match || match.link === false || match.addresses.length === 0);
 
   return (

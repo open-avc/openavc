@@ -506,6 +506,19 @@ describe("An adapter the server runs or resolves but no longer lists", () => {
     expect(screen.getByTestId("advertise-help").textContent).toContain("on the Ethernet 3 network");
   });
 
+  it("is not named by the adapter still running when another waits for the restart", async () => {
+    const running = { name: "Ethernet", mac: ETHERNET.mac };
+    const saved = { name: "Ethernet 3", mac: "AA-BB-CC-DD-EE-FF" };
+    served.config = {
+      ...baseConfig(),
+      network: { ...(baseConfig().network as object), accept_connections_from: "adapter", accept_connections_adapter: saved },
+      _listen: { ...RUNNING_ANY, mode: "adapter", adapter: running, adapter_name: "Ethernet", restart_needed: true },
+    };
+    await renderSettings();
+    expect(listenField().options[listenField().selectedIndex].textContent).toBe("Ethernet 3 · not connected");
+    expect(screen.getByTestId("accept-connections-help").textContent).toContain("Ethernet 3");
+  });
+
   it("is named by what the server resolved, for reaching devices", async () => {
     served.config = {
       ...baseConfig(),

@@ -11,6 +11,7 @@ import {
   ownScreenOpensProgrammer,
   restartPlan,
   sameListenChoice,
+  serverNameFor,
   valueForIdentity,
 } from "./adapterChoice";
 
@@ -129,6 +130,16 @@ describe("the name a person sees", () => {
     expect(adapterName(chosen, [MAC_WIFI], "Acme USB LAN")).toBe("Acme USB LAN");
     const options = adapterOptions([MAC_WIFI], chosen, "Acme USB LAN");
     expect(options[1].label).toBe("Acme USB LAN · not connected");
+  });
+
+  it("takes the server's name only for the adapter the server resolved", () => {
+    // A choice saved for a restart is not named by the one still running.
+    const running = { adapter: { name: "en0", mac: MAC_WIFI.mac }, adapter_name: "Wi-Fi" };
+    const saved = { name: "en9", mac: "aa-00-00-00-00-09" };
+    expect(serverNameFor(saved, running)).toBe("");
+    expect(adapterOptions([], saved, serverNameFor(saved, running))[0].label).toBe("en9 · not connected");
+    expect(serverNameFor({ name: "en0", mac: "AA:00:00:00:00:00" }, running)).toBe("Wi-Fi");
+    expect(serverNameFor(saved, null)).toBe("");
   });
 
   it("falls back to the system's name where the server sends no label", () => {

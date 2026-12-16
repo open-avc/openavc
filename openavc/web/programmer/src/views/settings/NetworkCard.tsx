@@ -6,7 +6,7 @@ import type { ListenMode } from "../../api/restClient";
 import { DEFAULT_HTTP_PORT, redirectsHttp, tlsPortOf } from "../../api/listenDefaults";
 import { heldSetting, type EnvHold } from "../../components/system/EnvHeldNote";
 import { AcceptConnectionsField, ReachDevicesField } from "../../components/system/NetworkChoiceFields";
-import { adapterName } from "../../components/system/adapterChoice";
+import { adapterName, serverNameFor } from "../../components/system/adapterChoice";
 import { cardStyle, fieldRow } from "../../components/system/settingsStyles";
 import { FieldRow, NumberBox, SwitchRow } from "./settingsControls";
 import type { ListenChoice } from "./listenChoice";
@@ -85,7 +85,7 @@ function AcceptField({ draft, listen, adapters, hold }: {
       interfaces={adapters.interfaces}
       mode={listen.mode}
       adapter={listen.adapter}
-      runningName={listen.running?.adapter_name ?? ""}
+      runningName={serverNameFor(listen.adapter, listen.running)}
       // The running choice's problem, unless the saved choice waits to replace it.
       problem={listen.running?.restart_needed ? null : (listen.running?.problem ?? null)}
       preview={listen.preview}
@@ -119,7 +119,7 @@ function AdvertiseRow({ draft, listen, interfaces, hold }: {
 }) {
   const thisComputer = listen.mode === "this_computer";
   const held = heldSetting(hold, "discovery", "advertise");
-  const name = adapterName(listen.adapter, interfaces, listen.running?.adapter_name ?? "");
+  const name = adapterName(listen.adapter, interfaces, serverNameFor(listen.adapter, listen.running));
   return (
     <SwitchRow
       title="Advertise on the network"
