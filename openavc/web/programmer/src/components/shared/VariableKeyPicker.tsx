@@ -8,7 +8,8 @@ import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
-import { groupLabel, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { groupLabel, offeredLiveKeys, peerKeyEntry, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { usePeerNames } from "./peerNames";
 import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
 import { getDevice, listChildEntities } from "../../api/restClient";
@@ -195,6 +196,8 @@ export function VariableKeyPicker({
   const projectMasters = useProjectStore((s) => s.project?.ui?.master_elements);
   const storeUpdate = useProjectStore((s) => s.update);
   const liveState = useConnectionStore((s) => s.liveState);
+  const hasPeerKeys = useMemo(() => Object.keys(liveState).some((key) => key.startsWith("isc.")), [liveState]);
+  const peerNames = usePeerNames(hasPeerKeys);
 
   const variables = projectVariables ?? [];
   const devices = projectDevices ?? [];
@@ -343,6 +346,8 @@ export function VariableKeyPicker({
             groupDesc: "State from a running plugin",
             deviceName: pluginId,
           });
+        } else if (k.startsWith("isc.")) {
+          entries.push(peerKeyEntry(k, peerNames));
         } else if (k.startsWith("ui.")) {
           if (offeredUiKeys.has(k)) continue;  // already offered from the project
           const parts = k.split(".");
@@ -375,7 +380,7 @@ export function VariableKeyPicker({
     return entries;
     // labelsVersion re-runs this once lazily-fetched device labels land.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion]);
+  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion]);
 
   // Display text for collapsed state
   const selectedEntry = allEntries.find((e) => e.key === value);

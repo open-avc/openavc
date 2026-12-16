@@ -7,7 +7,7 @@ import { FIRING_CONTEXTS, type FiringContext } from "../../api/firingContext.gen
  * Human-readable header for a state-key picker group id.
  *
  * The group ids come from VariableKeyPicker's allEntries: "control",
- * "variables", "device:<id>", "system", "plugin:<id>", "ui:<elId>", a bare
+ * "variables", "device:<id>", "system", "plugin:<id>", "isc:<peer>", "ui:<elId>", a bare
  * "ui" for ui.* keys whose element isn't in the project, "trigger", and
  * "fired" for the fields a trigger's guard reads.
  * `name` is the group's display name (device / plugin id / page) where one
@@ -37,8 +37,26 @@ const GROUP_LABELS: ReadonlyMap<string, string> = new Map([
 const NAMED_GROUPS: readonly (readonly [string, string])[] = [
   ["device:", "Device"],
   ["plugin:", "Plugin"],
+  ["isc:", "Peer"],
   ["ui:", "UI"],
 ];
+
+/**
+ * The row for a peer's key, `isc.<peer>.<key>`: listed by the key it shares,
+ * under a group headed by the peer's name (`peerNames`, by instance id; its id
+ * until the name is known). A panel draws one as any other key.
+ */
+export function peerKeyEntry(key: string, peerNames: Readonly<Record<string, string>>) {
+  const parts = key.split(".");
+  const peer = parts[1] ?? "";
+  return {
+    key,
+    label: parts.slice(2).join("."),
+    group: `isc:${peer}`,
+    groupDesc: "State this peer shares through Inter-System",
+    deviceName: peerNames[peer] || peer,
+  };
+}
 
 /** One `trigger.<field>` row of the picker's "What ran this macro" group. */
 export interface TriggerFieldRow {

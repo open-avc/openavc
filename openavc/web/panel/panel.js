@@ -537,7 +537,10 @@ class PanelApp {
         // the reconnect scheduled before the probe answered stops here.
         if (this.access.ended) return;
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const url = `${protocol}//${location.host}${basePath()}/ws?client=${this.embedded ? "preview" : "panel"}&namespaces=device,var,ui,system,plugin`;
+        // `isc`: a linked system's state. A room panel asks for only the keys
+        // its pages name (`peers=named`); the Builder's own panel draws
+        // unsaved pages, so it takes every one.
+        const url = `${protocol}//${location.host}${basePath()}/ws?client=${this.embedded ? "preview" : "panel&peers=named"}&namespaces=device,var,ui,system,plugin,isc`;
 
         // When embedded in the Programmer IDE, the Programmer's session rides
         // as the socket's subprotocol (modules/session.js offers it) so the

@@ -76,6 +76,7 @@ from openavc.core.ui_events import UIEventRuntime
 from openavc.core.ws_hub import BUS_PUSHES, WSHub
 from openavc.discovery import network_scanner
 from openavc.ui.action_devices import annotate_action_devices
+from openavc.ui.peer_keys import named_peer_keys
 from openavc.ui.matrix_model import resolve_ui
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
@@ -97,6 +98,10 @@ class Engine(
         self.host_policy = HostPolicy()
         self.project_path = Path(project_path)
         self.project: ProjectConfig | None = None
+        # The peer keys the UI a panel receives names, and the project they
+        # were worked out for (panel_peer_keys).
+        self._peer_keys: frozenset[str] = frozenset()
+        self._peer_keys_of: ProjectConfig | None = None
         # Resolved lazily and then held: get_or_create_instance_id() falls back
         # to a fresh ephemeral UUID when it cannot write .instance_id (a
         # read-only data dir), so calling it per request would hand out a
@@ -409,6 +414,22 @@ class Engine(
                 if getattr(self, "devices", None) is not None else None
             ),
         )
+
+    def panel_peer_keys(self) -> frozenset[str]:
+        """The linked systems' keys (``isc.``) the UI a panel receives names
+        (``ui/peer_keys.py``): all of a peer's state a room panel is sent.
+        Worked out once for each project the engine runs, so the hub can ask
+        it for every change it sends."""
+        if self._peer_keys_of is not self.project:
+            self._peer_keys = named_peer_keys(self.panel_ui()) if self.project else frozenset()
+            self._peer_keys_of = self.project
+        return self._peer_keys
+
+    def forget_panel_peer_keys(self) -> None:
+        """Work ``panel_peer_keys`` out again at its next ask: the UI a panel
+        receives changed."""
+        self._peer_keys = frozenset()
+        self._peer_keys_of = None
 
     def panel_lock_accepts(self, code: str) -> bool:
         """Whether ``code`` is this project's panel lock PIN.

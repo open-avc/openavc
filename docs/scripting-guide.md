@@ -435,7 +435,7 @@ except (ConnectionError, TimeoutError):
     log.warning("The lobby is not reachable right now")
 ```
 
-Remote state from peers is available in the state store under `isc.<peer_id>.<key>`:
+Remote state from peers is available in the state store under `isc.<peer_id>.<key>`, and a panel control can bind to it like any other key:
 
 ```python
 # Read state from a remote instance

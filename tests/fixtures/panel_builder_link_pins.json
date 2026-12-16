@@ -3367,7 +3367,7 @@
     "n": "||",
     "ws": [
      [
-      "ws://localhost:8080/ws?client=preview&namespaces=device,var,ui,system,plugin"
+      "ws://localhost:8080/ws?client=preview&namespaces=device,var,ui,system,plugin,isc"
      ]
     ]
    },

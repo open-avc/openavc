@@ -6369,7 +6369,7 @@ const tests = {
             `${base}/api/plugins/extensions`,
             `${base}/api/plugins/p%201/ext-token`,
             `${base}/api/ui/resolved`,
-            `ws://localhost:8080${base}/ws?client=panel&namespaces=device,var,ui,system,plugin`,
+            `ws://localhost:8080${base}/ws?client=panel&peers=named&namespaces=device,var,ui,system,plugin,isc`,
             `${base}/api/panel/unlock`,
             `${base}/api/panel/access?time_zone=${encodeURIComponent(zone)}`,
             `${base}/api/panel/access/claim`,
@@ -16674,5 +16674,25 @@ Object.assign(tests, {
         now.dispatchEvent(new window.Event('error'));
         old.dispatchEvent(new window.Event('load'));
         assert(notes() === 1, `a late load of the old picture took away the note the new one needs (${notes()} notes)`);
+    },
+});
+
+// --- A linked system's state ---------------------------------------------------
+//
+// A peer's key (`isc.<peer>.<key>`) is drawn as any other: a control bound to
+// one shows its value and follows it, and shows nothing once the peer is gone
+// (the server deletes a disconnected peer's keys).
+
+Object.assign(tests, {
+    a_control_bound_to_a_linked_systems_key_draws_and_follows_it() {
+        const KEY = 'isc.core.var.room_mode';
+        const m = levelMount({ id: 'peer', type: 'label', text: '', bindings: { show: { value: { key: KEY } } } },
+            { state: { [KEY]: 'divided' } });
+        const shown = () => m.node().textContent.trim();
+        assert(shown() === 'divided', `the peer's value drew, got ${JSON.stringify(shown())}`);
+        m.set(KEY, 'combined');
+        assert(shown() === 'combined', `the peer's change drew, got ${JSON.stringify(shown())}`);
+        m.set(KEY, undefined);
+        assert(shown() !== 'combined', `a peer gone leaves no stale value, got ${JSON.stringify(shown())}`);
     },
 });

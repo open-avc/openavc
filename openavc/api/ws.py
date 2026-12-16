@@ -262,10 +262,14 @@ async def _run_ws_connection(
         # Buffered updates may partially predate the snapshot; replaying
         # them after it is safe because state messages carry full per-key
         # values — the client converges on the latest.
+        # `peers=named`: of a linked system's state, only the keys the
+        # project's pages name (ui/peer_keys.py), which a room panel asks for;
+        # without it a client that asks for `isc` is sent every peer key.
         engine.ws.add_client(
             ws, ns_prefixes=ns_prefixes, defer_delivery=True,
             client_type=client_type, admitted_by=admission.kind,
             panel_device=admission.device_id,
+            named_peers=engine.panel_peer_keys if query_params.get("peers") == "named" else None,
         )
         if admission.device_id:
             engine.panel_devices.touch(admission.device_id)
@@ -283,14 +287,9 @@ async def _run_ws_connection(
                 ws, engine, _parse_event_patterns(events_param) or (), client_type
             )
 
-        full_state = engine.state.snapshot()
-        if ns_prefixes:
-            state_snapshot = {k: v for k, v in full_state.items() if k.startswith(ns_prefixes)}
-        else:
-            state_snapshot = full_state
         await ws.send_json({
             "type": "state.snapshot",
-            "state": state_snapshot,
+            "state": engine.ws.state_for(ws, engine.state.snapshot()),
         })
 
         # Send UI definition

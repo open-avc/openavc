@@ -346,6 +346,8 @@ Devices whose controls live on sub-units -- a mixer's channels, a matrix's outpu
 
 Not binding to a device? Click **Pick any state key instead** to open the full state-key picker -- every variable, system value, plugin key, and raw device key, searchable, grouped by **Variables / Devices / System**, with live values beside each key. Everything stays reachable from there, including device metadata like `offline_reason`. For lists, this card is titled **Selected item** (the highlighted row); for labels it is titled **Text**.
 
+A value another OpenAVC system shares with this one through **Inter-System** is in the same picker, under **Peer: <its name>**, by the key it shares (`isc.<peer>.device.matrix.output_3`). Bind it like any other key: the panel shows the peer's value and follows it, and stops showing it while the peer is disconnected. A panel is sent only the shared values its pages use. A shared value is read-only here: it changes on the peer that shares it.
+
 A Value binding is **read-only by default**: the control mirrors the state, but touching it does not change anything. How you make it write back depends on *what kind of key* you picked, and this is the most important rule in the binding model.
 
 #### Two-way controls and the device rule

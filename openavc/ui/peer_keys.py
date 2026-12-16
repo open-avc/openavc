@@ -1,0 +1,40 @@
+"""THE peer keys a panel definition names.
+
+A linked system's state reaches this one as ``isc.<peer>.<key>``. A panel
+that asks for peer state (``isc`` in the namespaces it connects with) is sent
+only the peer keys the UI it is given names (``Engine.panel_ui``): a peer may
+share its whole device state, meters included, and a wall tablet that draws
+three of those values is sent three (``core/ws_hub.py`` ``KeyFilter``,
+``Engine.panel_peer_keys``). A key is named when it is a whole string anywhere
+in that UI (a binding's key, a look's, a matrix row's, a visibility
+condition's), or a whole value that names it (``$isc...``, a condition's value
+the panel reads from its own state: ``core/value_resolver.referenced_key``);
+the UI a panel receives has every matrix generator already expanded, so each
+key it can draw is written out there. Reads any JSON without raising.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openavc.core.value_resolver import referenced_key
+
+#: What every peer key starts with (``core/state_store.py`` ``VALID_KEY_PREFIXES``).
+PEER_PREFIX = "isc."
+
+
+def named_peer_keys(ui: Any) -> frozenset[str]:
+    """Every ``isc.`` key written whole, or named by a whole value, somewhere in ``ui``."""
+    found: set[str] = set()
+    pending = [ui]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            key = referenced_key(value) or value
+            if key.startswith(PEER_PREFIX) and len(key) > len(PEER_PREFIX):
+                found.add(key)
+        elif isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return frozenset(found)

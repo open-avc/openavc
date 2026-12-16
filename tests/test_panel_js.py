@@ -634,6 +634,8 @@ SCENARIOS = [
     "a_state_naming_no_words_shows_the_controls_own",
     "an_away_button_draws_its_own_picture_only_where_its_mode_does",
     "a_frameless_buttons_picture_draws_no_gradient",
+    # A linked system's key draws and follows like any other.
+    "a_control_bound_to_a_linked_systems_key_draws_and_follows_it",
 ]
 
 

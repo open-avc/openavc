@@ -207,7 +207,7 @@ Communicate with other OpenAVC instances on the network. ISC must be enabled in 
 | `isc.get_instances()` | `list[dict]` | List all discovered/connected peer instances. |
 | `isc.RemoteError` | exception | What `send_command` raises when the peer answered and refused — see below. |
 
-Remote state from peers is available in the state store under `isc.<peer_id>.<key>`.
+Remote state from peers is available in the state store under `isc.<peer_id>.<key>`, and a panel control can bind to it like any other key.
 
 `isc.send_command` fails in three ways worth telling apart, because each is fixed somewhere different:
 

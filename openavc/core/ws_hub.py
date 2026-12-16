@@ -51,6 +51,7 @@ from typing import Any, Callable
 
 from openavc.core.macro_text import MACRO_STOPPED
 from openavc.core.state_store import StateStore
+from openavc.ui.peer_keys import PEER_PREFIX
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.utils.secret_audience import Exit, may_carry_secret
@@ -389,15 +390,37 @@ def _panel_copy_of(name: str) -> Callable[[str, Any, WSHub], dict[str, Any]] | N
     return _exact_or_namespace(PANEL_COPIES, bus_push_type(name) or name)
 
 
-def _filtered_state_text(message: dict[str, Any], ns: tuple[str, ...],
+class KeyFilter:
+    """The state a client asked for: the keys under the namespaces it connected
+    with, and of a peer's state (``isc.``), when ``named_peers`` is given, only
+    the keys it names (``ui/peer_keys.py``: a room panel is sent the peer keys
+    its pages draw, never a peer's whole state)."""
+
+    def __init__(self, prefixes: tuple[str, ...],
+                 named_peers: Callable[[], frozenset[str]] | None = None) -> None:
+        self.prefixes = prefixes
+        self._named_peers = named_peers
+
+    @property
+    def names_peers(self) -> bool:
+        """Whether this client is sent only the peer keys a UI names."""
+        return self._named_peers is not None and PEER_PREFIX in self.prefixes
+
+    def takes(self, key: str) -> bool:
+        if self._named_peers is not None and key.startswith(PEER_PREFIX):
+            return PEER_PREFIX in self.prefixes and key in self._named_peers()
+        return key.startswith(self.prefixes)
+
+
+def _filtered_state_text(message: dict[str, Any], ns: KeyFilter,
                          client_type: str | None) -> str | None:
-    """A ``state.update`` or ``state.delete`` cut to the keys under ``ns`` (a
-    client's namespace filter), or None when none of its keys are."""
+    """A ``state.update`` or ``state.delete`` cut to the keys ``ns`` (a client's
+    filter) takes, or None when it takes none of them."""
     if message.get("type") == "state.update":
-        changes = {k: v for k, v in message.get("changes", {}).items() if k.startswith(ns)}
+        changes = {k: v for k, v in message.get("changes", {}).items() if ns.takes(k)}
         cut: dict[str, Any] = {"type": "state.update", "changes": changes}
         return frame_text(cut, client_type) if changes else None
-    keys = [k for k in message.get("keys", []) if k.startswith(ns)]
+    keys = [k for k in message.get("keys", []) if ns.takes(k)]
     return frame_text({"type": "state.delete", "keys": keys}, client_type) if keys else None
 
 
@@ -433,7 +456,7 @@ class _Outgoing:
             self._texts[(copied, where)] = text
         return text
 
-    def text_for(self, client_type: str | None, ns: tuple[str, ...] | None) -> str | None:
+    def text_for(self, client_type: str | None, ns: KeyFilter | None) -> str | None:
         """What this client is sent, or None when nothing of it is its."""
         if self._room_copy is not None and client_type == PANEL:
             return self._text(True, client_type)
@@ -455,8 +478,8 @@ class WSHub:
 
         # WebSocket clients (set of WebSocket connections)
         self._clients: set = set()
-        # Per-client namespace filters: id(ws) -> tuple of prefix strings
-        self._ns_filters: dict[int, tuple[str, ...]] = {}
+        # Per-client state filters (the namespaces it asked for): id(ws) -> KeyFilter
+        self._ns_filters: dict[int, KeyFilter] = {}
         # What each client is and how it got in: id(ws) -> "panel" |
         # "programmer", and id(ws) -> (admission kind, panel device id or
         # None). A broadcast reaches the client types its message type's row
@@ -501,7 +524,8 @@ class WSHub:
 
     def add_client(self, ws, ns_prefixes: tuple[str, ...] | None = None,
                    *, defer_delivery: bool = False, client_type: str = PANEL,
-                   admitted_by: str = "", panel_device: str | None = None) -> None:
+                   admitted_by: str = "", panel_device: str | None = None,
+                   named_peers: Callable[[], frozenset[str]] | None = None) -> None:
         """Register a WebSocket client with optional namespace filter.
 
         Each client gets a bounded send queue drained by its own writer
@@ -516,11 +540,12 @@ class WSHub:
         ``client_type`` is what the handler decided the client is (never what
         it asked to be); ``admitted_by`` and ``panel_device`` record how a
         panel got past the panel gate, so a revoke or a mode change can find
-        exactly the sockets it should close.
+        exactly the sockets it should close. ``named_peers`` narrows a peer's
+        state to the keys it names (``KeyFilter``).
         """
         self._clients.add(ws)
         if ns_prefixes:
-            self._ns_filters[id(ws)] = ns_prefixes
+            self._ns_filters[id(ws)] = KeyFilter(ns_prefixes, named_peers)
         self._client_types[id(ws)] = client_type
         self._admissions[id(ws)] = (admitted_by, panel_device)
         queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_SEND_QUEUE_MAX)
@@ -542,6 +567,25 @@ class WSHub:
         ready = self._ready_events.get(id(ws))
         if ready is not None:
             ready.set()
+
+    def send_named_peers(self, state: dict[str, Any]) -> None:
+        """Send each client that is sent only the peer keys its UI names their
+        values in ``state`` now: after the UI changes, a key it names that it
+        was not sent before would otherwise wait for the peer to change it."""
+        for ws in list(self._clients):
+            ns = self._ns_filters.get(id(ws))
+            if ns is None or not ns.names_peers:
+                continue
+            changes = {k: v for k, v in state.items() if k.startswith(PEER_PREFIX) and ns.takes(k)}
+            if changes:
+                message = {"type": "state.update", "changes": changes}
+                self._enqueue(ws, frame_text(message, self._client_types.get(id(ws))))
+
+    def state_for(self, ws, state: dict[str, Any]) -> dict[str, Any]:
+        """``state`` cut to what client ``ws`` asked for: its snapshot is cut
+        by the same filter as every change it is sent afterwards."""
+        ns = self._ns_filters.get(id(ws))
+        return {k: v for k, v in state.items() if ns.takes(k)} if ns else state
 
     def remove_client(self, ws) -> None:
         """Unregister a WebSocket client."""
