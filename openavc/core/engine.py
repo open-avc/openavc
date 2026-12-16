@@ -49,6 +49,7 @@ from openavc.core.panel_code import panel_code
 from openavc.core.pending_queue import ProjectQueue
 from openavc.core.panel_devices import (
     ACCESS_APPROVED,
+    ACCESS_OPEN,
     CLOSE_CODE_NOT_APPROVED,
     CLOSE_REASON_NOT_APPROVED,
     PanelDeviceStore,
@@ -499,10 +500,14 @@ class Engine(
         mode stays open (``api/panel_access.open_to``). A socket admitted by a
         credential, the box's own screen, a tunnel or an approved cookie
         stays up. Switching to open changes nothing for connected clients.
-        Programmer clients are told either way, so the Panels card can redraw.
+        With the mode open, a waiting request opened at a name that is now one
+        of the system's own is ended, since that panel is let in at its next
+        check-in. Programmer clients are told either way, so the Panels card
+        and the request notice can redraw.
         """
         from openavc.api.panel_access import open_to
         from openavc.system_config import get_system_config
+        from openavc.utils.system_names import is_own_name
 
         config = get_system_config()
         mode = access_mode()
@@ -514,6 +519,11 @@ class Engine(
         )
         if closed:
             log.info(f"{closed} panel socket(s) the open mode no longer covers sent to the waiting screen")
+        if mode == ACCESS_OPEN:
+            for device in self.panel_devices.drop_opened_at(is_own_name):
+                await self.ws.broadcast(
+                    {"type": "panel.devices.changed", "reason": "expired", "device": device.public()},
+                )
         if mode == ACCESS_APPROVED:
             # The one-time notice that a system updated with its panels
             # connected is still open has nothing left to say.

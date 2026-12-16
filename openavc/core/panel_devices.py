@@ -59,6 +59,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -771,6 +772,18 @@ class PanelDeviceStore:
                     dropped.append(self._devices.pop(device.id))
             elif device.handoff_hash and now >= device.handoff_until:
                 self._clear_handoff(device)
+        return dropped
+
+    def drop_opened_at(self, own_name: Callable[[str], bool]) -> list[PanelDevice]:
+        """Drop each pending record opened at a name ``own_name`` now
+        answers yes to: with the open mode, that panel is let in at its
+        next check-in, so nothing is left to approve. A record opened at an
+        address (no ``opened_at``) is kept. Returns what was dropped so the
+        caller can tell the Programmer."""
+        dropped: list[PanelDevice] = []
+        for device in list(self._devices.values()):
+            if device.status == STATUS_PENDING and device.opened_at and own_name(device.opened_at):
+                dropped.append(self._devices.pop(device.id))
         return dropped
 
     def _require(self, device_id: str) -> PanelDevice:

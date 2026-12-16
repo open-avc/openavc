@@ -396,6 +396,61 @@ def test_a_waiting_panel_notes_no_name_for_an_address_or_a_host_that_is_not_one(
     assert pending["opened_at"] == ""
 
 
+def _pushes(engine, monkeypatch) -> list[dict]:
+    """Every message the engine broadcasts from here on."""
+    sent: list[dict] = []
+    broadcast = engine.ws.broadcast
+
+    async def _kept(message, *args, **kwargs):
+        sent.append(message)
+        return await broadcast(message, *args, **kwargs)
+
+    monkeypatch.setattr(engine.ws, "broadcast", _kept)
+    return sent
+
+
+def test_adding_the_name_a_panel_waits_at_ends_its_request(claimed_engine, access_mode, host_names, monkeypatch):
+    """With the mode open the panel is in at its next check-in, so a request
+    left on the Programmer's notice would ask about a panel already running.
+    A request opened at a name still not added stays."""
+    access_mode("open")
+    host_names([])
+    tablet_client("av-room1.example.edu:8080").get("/api/panel/access")
+    tablet_client("av-room2.example.edu:8080").get("/api/panel/access")
+    pending = claimed_engine.panel_devices.list_devices()["pending"]
+    [room1] = [p for p in pending if p["opened_at"] == "av-room1.example.edu"]
+    pushed = _pushes(claimed_engine, monkeypatch)
+
+    resp = lan_client().patch(
+        "/api/system/config", json={"network": {"host_names": ["av-room1.example.edu"]}}, auth=AUTH,
+    )
+
+    assert resp.status_code == 200, resp.text
+    left = claimed_engine.panel_devices.list_devices()["pending"]
+    assert [p["opened_at"] for p in left] == ["av-room2.example.edu"]
+    expired = [m for m in pushed if m.get("reason") == "expired"]
+    assert [m["device"]["id"] for m in expired] == [room1["id"]]
+    assert all(m["type"] == "panel.devices.changed" for m in expired)
+
+
+def test_with_approved_panels_only_a_request_stays_when_its_name_is_added(
+    claimed_engine, access_mode, host_names,
+):
+    """Approved panels only: the panel still waits for approval at that name,
+    so its request is still the one to approve."""
+    access_mode("approved")
+    host_names([])
+    tablet_client("av-room1.example.edu:8080").get("/api/panel/access")
+
+    resp = lan_client().patch(
+        "/api/system/config", json={"network": {"host_names": ["av-room1.example.edu"]}}, auth=AUTH,
+    )
+
+    assert resp.status_code == 200, resp.text
+    [pending] = claimed_engine.panel_devices.list_devices()["pending"]
+    assert pending["opened_at"] == "av-room1.example.edu"
+
+
 def test_the_tiers_the_two_doors_sit_on():
     assert _classify("GET", "/api/panel/access") == "open"
     assert _classify("POST", "/api/panel/access/claim") == "strict"
