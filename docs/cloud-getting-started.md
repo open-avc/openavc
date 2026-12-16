@@ -1,0 +1,102 @@
+# Getting Started with OpenAVC Cloud
+
+OpenAVC Cloud connects to OpenAVC systems running on your own hardware, for remote monitoring,
+alerts, remote access, project backups and the AI Assistant. A system does everything in its
+space without it. This page goes from a new account to a system connected to it.
+
+Before you start, you need an OpenAVC system that is installed and running, and the username and
+password for its Programmer. [Getting Started](getting-started.md) covers installing one.
+
+## 1. Create your account
+
+Go to [cloud.openavc.com](https://cloud.openavc.com) and click **Register**.
+
+![The Create Account form with Organization chosen as the account type](images/cloud-create-account.png)
+
+1. Choose the **Account Type**:
+   - **Organization (manage own systems)**, for a school, business, house of worship or anyone
+     managing their own spaces. The **Organization Name** you enter becomes your organization.
+   - **AV Integrator (manage client systems)**, for a company managing systems for its clients.
+     Enter your **Company Name**. Each client gets an organization of its own, and you manage
+     its Cloud billing.
+2. Enter your email and a password of at least 12 characters, and click **Create Account**.
+
+Your first Cloud space is free. The cost of each one after it is shown before it connects
+([pricing](https://openavc.com/pricing)).
+
+## 2. Verify your email
+
+An email with the subject **[OpenAVC Cloud] Verify your email address** is sent to you. Click
+the link in it. In the browser you signed up in, the link opens your dashboard; in any other,
+click **Sign In** and sign in with your new email and password. The portal cannot be used until
+the email is verified. If the email does not arrive, check your spam folder,
+or click **Resend Verification Email** on the **Check your email** page.
+
+## 3. Generate a pairing token
+
+A pairing token connects one OpenAVC system to your account. Generating one takes an account
+owner or admin.
+
+1. Open **Systems**. On a new account, the **Add System** card is on that page.
+2. Choose the organization:
+   - **Organization account:** your organization is already filled in.
+   - **Integrator account:** with no organizations yet, type the name of the client or site this
+     system is for. For another client later, create its organization under **Organizations** >
+     **New Organization** first, then choose it under **Organization**.
+3. Click **Add System**, or **Create and add system** when it creates a new organization.
+4. Click **Copy** beside the token.
+
+![The Add System card with No Cloud charge and the new pairing token](images/cloud-add-system-token.png)
+
+The token for your first space expires 24 hours after it is made. Each token pairs one system,
+once.
+
+For each space after the first, click **Add System** at the top of **Systems**. The added
+monthly cost is shown under **Review Cloud cost before pairing**, and **Confirm cost and create
+pairing code** makes the token. If the account has no payment method yet, you are asked to add
+one first. A token that is never used is not charged. A token for a paid space expires sooner, at
+the time shown above it, so create it when you are ready to paste it in.
+
+## 4. Pair the system in the Programmer
+
+1. Open the system's Programmer, such as `http://192.168.1.100:8080/programmer`, and sign in with
+   the Programmer's own username and password. Your cloud account does not sign in here.
+2. Click the cloud icon in the left menu to open **Cloud Connection**.
+3. Paste the token into **Pairing Token**. Leave **Cloud API URL** as `https://cloud.openavc.com`.
+4. Click **Pair**.
+
+![The Programmer's Cloud Connection page with a pairing token pasted in](images/cloud-programmer-pair.png)
+
+**Status** is **Disconnected** at first and changes to **Connected** within ten seconds. Under **Next step: get a trusted
+certificate**, **Open Security settings** goes to the optional
+[trusted HTTPS certificate](it-network-guide.md#trusted-certificates-cloud-issued-optional).
+
+## 5. Check the system in the portal
+
+The system is listed on **Systems** with a green dot, **online**, and the OpenAVC version it
+runs. It is named after the project open in the Programmer when it paired. To give it another
+name, open it and click **Rename**. Renaming the project afterwards does not change the name in
+the portal.
+
+![The Systems page listing Main Hall, online, on OpenAVC 0.42.0](images/cloud-system-online.png)
+
+## If it does not connect
+
+- **cloud.openavc.com refused the pairing: Token expired**: generate a new token in step 3.
+- **cloud.openavc.com refused the pairing: Invalid or already used pairing token**: check that
+  the whole token was pasted. A token that already paired a system cannot pair another; generate
+  a new one.
+- **Status stays Disconnected**: the system needs to reach `cloud.openavc.com` on port 443. The
+  [Network & Security Cut Sheet](it-network-guide.md#cloud-platform-optional) lists what to
+  allow through a firewall or proxy.
+
+To disconnect a system, click **Unpair** on its **Cloud Connection** page. It leaves the list on
+**Systems** and is counted under **unpaired**. To connect it again, generate a new token and
+choose it under **Space** in the **Add System** card. Its uptime, alerts and reports are kept.
+
+## More about the cloud
+
+- [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
+  system or chat channel
+- [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
+- [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)

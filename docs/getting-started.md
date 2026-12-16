@@ -259,12 +259,10 @@ Navigate to http://localhost:8080/panel in another tab. This is what end users s
 OpenAVC runs on your own hardware and does everything on this page without the cloud. OpenAVC Cloud connects to it for remote monitoring, remote access and the AI Assistant. To connect a system:
 
 1. Sign in at [cloud.openavc.com](https://cloud.openavc.com), or create a free account there.
-2. Go to **Systems** and click **Generate Token** under **Add System**. An integrator account with no organization yet types the organization's name first: the client or site this system is for.
+2. Go to **Systems** and generate a pairing token in the **Add System** card.
 3. In the Programmer, click the cloud icon in the left menu, paste the token and click **Pair**.
 
-The token expires after 24 hours. The system shows up on the cloud's **Systems** page once it connects.
-
-Your cloud account and the Programmer's login are separate. The cloud account signs in at cloud.openavc.com; the Programmer's sign-in screen takes the username and password set up on this system.
+Your cloud account and the Programmer's login are separate. [Getting Started with OpenAVC Cloud](cloud-getting-started.md) covers each step for both account types, and what to do when a system does not connect.
 
 ## Forgot the Programmer Password
 
