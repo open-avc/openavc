@@ -51,6 +51,42 @@ def _sign_request(system_id: str, system_key: bytes, body: bytes) -> dict[str, s
     }
 
 
+class SystemSignature(httpx.Auth):
+    """Signs a request to the cloud as this system, as httpx sends it.
+
+    Pass it as ``auth=`` on every request a system signs. It adds the three
+    headers ``_sign_request`` makes, which every cloud checks, and
+    ``X-Request-Signature`` (``crypto.sign_system_request_target``), which also
+    covers the method, path and query. Both are made from the request about
+    to go out, so the method and address signed are the ones sent. A cloud
+    that checks the second refuses a request without it from a system whose
+    hello announced ``signed_request_path``; an older cloud ignores it.
+    """
+
+    requires_request_body = True
+
+    def __init__(self, system_id: str, system_key: bytes) -> None:
+        self._system_id = system_id
+        self._system_key = system_key
+
+    def auth_flow(self, request: httpx.Request):
+        from openavc.cloud.crypto import sign_system_request_target
+
+        body = request.content
+        headers = _sign_request(self._system_id, self._system_key, body)
+        headers["X-Request-Signature"] = sign_system_request_target(
+            self._system_key,
+            self._system_id,
+            headers["X-Timestamp"],
+            request.method,
+            request.url.path,
+            request.url.query.decode("ascii"),
+            body,
+        )
+        request.headers.update(headers)
+        yield request
+
+
 def _check_cloud_ready() -> tuple[str, str, bytes]:
     """The pairing this system holds (``cloud/config.held_pairing``), as
     (the cloud's HTTP address, system id, key bytes). Raises HTTPException
@@ -70,13 +106,15 @@ async def _cloud_request(
     method: str,
     url: str,
     *,
-    headers: dict[str, str],
+    auth: SystemSignature,
+    headers: dict[str, str] | None = None,
     content: bytes | None = None,
     timeout: Any = 30.0,
     ok_statuses: tuple[int, ...] = (200,),
 ) -> httpx.Response:
-    """Proxy a non-streaming request to the cloud, translating transport
-    failures and non-OK responses into graceful HTTPExceptions.
+    """Proxy a non-streaming request to the cloud, signed by ``auth``,
+    translating transport failures and non-OK responses into graceful
+    HTTPExceptions.
 
     Mirrors the streaming path's error handling so a cloud outage yields a clear
     message instead of a raw 500, and a non-OK cloud response yields a sanitized
@@ -85,11 +123,11 @@ async def _cloud_request(
     try:
         async with internet_client(timeout=timeout) as client:
             if method == "POST":
-                resp = await client.post(url, content=content, headers=headers)
+                resp = await client.post(url, content=content, headers=headers, auth=auth)
             elif method == "GET":
-                resp = await client.get(url, headers=headers)
+                resp = await client.get(url, headers=headers, auth=auth)
             elif method == "DELETE":
-                resp = await client.delete(url, headers=headers)
+                resp = await client.delete(url, headers=headers, auth=auth)
             else:  # pragma: no cover - internal misuse
                 raise HTTPException(status_code=500, detail="Unsupported cloud request method")
     except HTTPException:
@@ -153,10 +191,10 @@ async def _cloud_ai_refusal() -> dict[str, Any] | None:
     """
     try:
         api_url, system_id, system_key = _check_cloud_ready()
-        headers = _sign_request(system_id, system_key, b"")
         async with internet_client(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
             resp = await client.get(
-                f"{api_url}/api/v1/ai/system/status", headers=headers
+                f"{api_url}/api/v1/ai/system/status",
+                auth=SystemSignature(system_id, system_key),
             )
         if resp.status_code != 200:
             log.debug("Cloud AI status answered %d", resp.status_code)
@@ -227,7 +265,7 @@ async def ai_chat(request: Request, stream: bool = Query(False)):
     api_url, system_id, system_key = _check_cloud_ready()
 
     body = await request.body()
-    auth_headers = _sign_request(system_id, system_key, body)
+    auth = SystemSignature(system_id, system_key)
 
     cloud_url = f"{api_url}/api/v1/ai/system/chat"
     if stream:
@@ -244,8 +282,8 @@ async def ai_chat(request: Request, stream: bool = Query(False)):
                         headers={
                             "Content-Type": "application/json",
                             "Accept": "text/event-stream",
-                            **auth_headers,
                         },
+                        auth=auth,
                     ) as resp:
                         if resp.status_code != 200:
                             error_body = await resp.aread()
@@ -276,7 +314,8 @@ async def ai_chat(request: Request, stream: bool = Query(False)):
         "POST",
         cloud_url,
         content=body,
-        headers={"Content-Type": "application/json", **auth_headers},
+        headers={"Content-Type": "application/json"},
+        auth=auth,
         timeout=httpx.Timeout(300.0, connect=10.0),
     )
     return resp.json()
@@ -290,11 +329,9 @@ async def ai_list_conversations():
     """List AI conversations for this system."""
     api_url, system_id, system_key = _check_cloud_ready()
 
-    body = b""
-    auth_headers = _sign_request(system_id, system_key, body)
-
     resp = await _cloud_request(
-        "GET", f"{api_url}/api/v1/ai/system/conversations", headers=auth_headers,
+        "GET", f"{api_url}/api/v1/ai/system/conversations",
+        auth=SystemSignature(system_id, system_key),
     )
     return resp.json()
 
@@ -304,13 +341,10 @@ async def ai_get_conversation(conversation_id: str):
     """Get a specific conversation with messages."""
     api_url, system_id, system_key = _check_cloud_ready()
 
-    body = b""
-    auth_headers = _sign_request(system_id, system_key, body)
-
     resp = await _cloud_request(
         "GET",
         f"{api_url}/api/v1/ai/system/conversations/{conversation_id}",
-        headers=auth_headers,
+        auth=SystemSignature(system_id, system_key),
     )
     return resp.json()
 
@@ -320,13 +354,10 @@ async def ai_delete_conversation(conversation_id: str):
     """Delete a conversation."""
     api_url, system_id, system_key = _check_cloud_ready()
 
-    body = b""
-    auth_headers = _sign_request(system_id, system_key, body)
-
     await _cloud_request(
         "DELETE",
         f"{api_url}/api/v1/ai/system/conversations/{conversation_id}",
-        headers=auth_headers,
+        auth=SystemSignature(system_id, system_key),
         ok_statuses=(200, 204),
     )
 
@@ -339,11 +370,9 @@ async def ai_get_usage():
     """Get AI usage for this system's account."""
     api_url, system_id, system_key = _check_cloud_ready()
 
-    body = b""
-    auth_headers = _sign_request(system_id, system_key, body)
-
     resp = await _cloud_request(
-        "GET", f"{api_url}/api/v1/ai/system/usage", headers=auth_headers,
+        "GET", f"{api_url}/api/v1/ai/system/usage",
+        auth=SystemSignature(system_id, system_key),
     )
     return resp.json()
 

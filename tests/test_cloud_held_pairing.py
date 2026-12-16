@@ -18,6 +18,7 @@ import logging
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -104,7 +105,9 @@ def test_a_report_is_signed_with_the_pairing_saved(system):
 
     _save_pairing()
 
-    assert report_upload._signing_headers(b"report")["X-System-ID"] == SYSTEM_ID
+    request = httpx.Request("POST", "https://cloud.example.test/api/v1/reports", content=b"report")
+    next(report_upload._signature().auth_flow(request))
+    assert request.headers["X-System-ID"] == SYSTEM_ID
 
 
 def test_the_log_masking_learns_the_key_saved(system):

@@ -396,7 +396,7 @@ async def _remove_from_the_portal(api_url: str, system_id: str, key: bytes) -> b
     """
     import httpx
 
-    from openavc.api.ai_proxy import _sign_request
+    from openavc.api.ai_proxy import SystemSignature
 
     if not all((system_id, key, api_url)):
         return False
@@ -404,8 +404,8 @@ async def _remove_from_the_portal(api_url: str, system_id: str, key: bytes) -> b
         async with internet_client(timeout=UNPAIR_CLOUD_TIMEOUT_SEC) as client:
             resp = await client.post(
                 f"{api_url}/api/v1/systems/unpair",
-                headers=_sign_request(system_id, key, b""),
                 content=b"",
+                auth=SystemSignature(system_id, key),
             )
     except httpx.HTTPError as e:
         log.warning(f"Unpair: {api_url} could not be reached ({e!r}), so it was not told")

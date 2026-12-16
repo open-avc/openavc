@@ -1,8 +1,8 @@
 """The crypto vectors of the wire contract: inputs and the exact outputs both sides must produce.
 
 The agent (``openavc/cloud/crypto.py``) and the cloud each implement key
-derivation, canonical JSON, message signing, the handshake proof and the
-signature on a system's HTTP requests. They stay byte-compatible only if both
+derivation, canonical JSON, message signing, the handshake proof and the two
+signatures on a system's HTTP requests. They stay byte-compatible only if both
 produce these outputs. ``contract_gen`` copies this table into
 ``wire_contract.json`` under ``vectors``; openavc's vector test and the cloud's
 (through its vendored copy) run every entry against their own code.
@@ -151,6 +151,57 @@ VECTORS: dict[str, Any] = {
                 '"conversation_id":null}'
             ),
             "signature": "9a501816a197bba51bfcdeb48ad884855829ec0263b61f66fc8664b440ffc402",
+        },
+    ],
+    # The same system, time and empty body on two doors: one signature in
+    # http_system_signature, two here.
+    "http_request_signature": [
+        {
+            "name": "a GET with no body",
+            "system_key_hex": _SYSTEM_KEY_HEX,
+            "system_id": _SYSTEM_ID,
+            "timestamp": "2026-01-02T03:04:05.678901+00:00",
+            "method": "GET",
+            "path": "/api/v1/ai/system/status",
+            "query": "",
+            "body": "",
+            "signature": "7f77656152e23710bc7b92b0d6a40ece4fef0c7ee5b0ef78c57f7cd983a6db23",
+        },
+        {
+            "name": "a POST with no body, at the same time",
+            "system_key_hex": _SYSTEM_KEY_HEX,
+            "system_id": _SYSTEM_ID,
+            "timestamp": "2026-01-02T03:04:05.678901+00:00",
+            "method": "POST",
+            "path": "/api/v1/systems/unpair",
+            "query": "",
+            "body": "",
+            "signature": "396a8538dc15c8e5ee1dcc68f08a945ee19c50b49a751b92bb7d90583719de0b",
+        },
+        {
+            "name": "a DELETE whose path names a conversation",
+            "system_key_hex": _SYSTEM_KEY_HEX,
+            "system_id": _SYSTEM_ID,
+            "timestamp": "2026-01-02T03:04:05.678901+00:00",
+            "method": "DELETE",
+            "path": "/api/v1/ai/system/conversations/5d0c2b7e-9f14-4a63-8e21-b3c7d9a40f58",
+            "query": "",
+            "body": "",
+            "signature": "1537e32e2f95a9888f297fe0a2658065cdd60b57813f84c1e28103d75ecd0487",
+        },
+        {
+            "name": "a POST with a query and a JSON body with non-ASCII text",
+            "system_key_hex": _SYSTEM_KEY_HEX,
+            "system_id": _SYSTEM_ID,
+            "timestamp": "2026-01-02T03:04:05.678901+00:00",
+            "method": "POST",
+            "path": "/api/v1/ai/system/chat",
+            "query": "stream=true",
+            "body": (
+                '{"message":"Allume le projecteur de la salle bleue — merci",'
+                '"conversation_id":null}'
+            ),
+            "signature": "7be7cdf07ac0b24ae046d29af5fea71a05ba33404e69a4db19a525819a7c80be",
         },
     ],
 }

@@ -224,6 +224,46 @@ def sign_system_request(system_key: bytes, system_id: str, timestamp: str, body:
     return compute_hmac(derive_auth_key(system_key, system_id), message)
 
 
+# Opens the request signature's message, so it can never be read as the body
+# signature's message, nor as anything else signed with the auth key.
+REQUEST_SIGNATURE_LABEL = "openavc-system-request-2"
+
+
+def sign_system_request_target(
+    system_key: bytes,
+    system_id: str,
+    timestamp: str,
+    method: str,
+    path: str,
+    query: str,
+    body: bytes,
+) -> str:
+    """
+    The ``X-Request-Signature`` on an HTTP request a system sends the cloud.
+
+    ``sign_system_request`` covers the system, the time and the body, so two
+    requests with the same body (every GET, every empty POST) share it. This
+    one also covers the method, the path and the query, so a signature made
+    for one request is refused for any other.
+
+    signature = HMAC-SHA256(auth_key, label \\n method \\n path \\n query \\n
+                            system_id \\n timestamp \\n hex(SHA-256(body)))
+
+    ``method`` is as sent (upper case). ``path`` is the URL's path,
+    percent-decoded, which is how the cloud's server hands it to its routes.
+    ``query`` is the query string as sent, without its ``?``; "" for none.
+    Only ``path`` can hold a newline, so the fields cannot run together.
+
+    Returns:
+        Hex-encoded signature.
+    """
+    body_hash = hashlib.sha256(body).hexdigest()
+    message = "\n".join(
+        (REQUEST_SIGNATURE_LABEL, method, path, query, system_id, timestamp, body_hash)
+    ).encode("utf-8")
+    return compute_hmac(derive_auth_key(system_key, system_id), message)
+
+
 # --- Canonical JSON ---
 
 def _normalize_keys(obj: Any) -> Any:

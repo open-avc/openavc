@@ -12,7 +12,7 @@ import pytest
 
 import openavc.config as cfg
 from openavc.api.routes import cloud as cloud_routes
-from openavc.cloud.crypto import sign_system_request
+from openavc.cloud.crypto import sign_system_request, sign_system_request_target
 
 SYSTEM_ID = "11111111-2222-3333-4444-555555555555"
 SYSTEM_KEY = "ab" * 32
@@ -93,6 +93,10 @@ async def test_the_cloud_is_told_with_the_systems_signature_before_the_key_is_go
     assert headers["X-System-ID"] == SYSTEM_ID
     assert headers["X-Signature"] == sign_system_request(
         bytes.fromhex(SYSTEM_KEY), SYSTEM_ID, headers["X-Timestamp"], b""
+    )
+    assert headers["X-Request-Signature"] == sign_system_request_target(
+        bytes.fromhex(SYSTEM_KEY), SYSTEM_ID, headers["X-Timestamp"],
+        "POST", "/api/v1/systems/unpair", "", b""
     )
     _cleared_locally(saved, engine)
 

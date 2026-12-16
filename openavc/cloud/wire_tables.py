@@ -926,6 +926,10 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "This release saves the logins a pushed project comes with (config_push's logins, "
               "typed once in a template deploy), where the project marks one and nothing is "
               "saved here yet.", since="0.42.1"),
+        Entry("signed_request_path",
+              "This release signs the method, path and query of every HTTP request it sends "
+              "the cloud (X-Request-Signature) beside the body signature (X-Signature), so "
+              "the cloud can refuse one of its requests that comes without it.", since="0.42.1"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

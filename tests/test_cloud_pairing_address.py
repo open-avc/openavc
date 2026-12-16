@@ -189,8 +189,12 @@ class _Cloud:
             async def __aexit__(self, *a):
                 return False
 
-            async def post(self, url, json=None, headers=None, content=None):
-                cloud.posts.append((url, headers or {}))
+            async def post(self, url, json=None, headers=None, content=None, auth=None):
+                # The headers as sent: a signed request's come from its auth.
+                request = httpx.Request("POST", url, headers=headers, content=content or b"")
+                if auth is not None:
+                    next(auth.auth_flow(request))
+                cloud.posts.append((url, request.headers))
                 if url.endswith("/systems/unpair"):
                     return httpx.Response(cloud.unpair_status)
                 return httpx.Response(200, json=cloud.paired)

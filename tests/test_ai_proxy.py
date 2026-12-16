@@ -604,3 +604,70 @@ class TestUsageEndpoint:
         assert resp.status_code == 200
         data = resp.json()
         assert data["tokens_used"] == 1000
+
+
+# --- Each request is signed for its own method and path ---
+
+CONVERSATION = "5d0c2b7e-9f14-4a63-8e21-b3c7d9a40f58"
+
+# (the IDE's request, the request it makes of the cloud: method, path, query)
+_DOORS = [
+    (("GET", "/api/ai/status", b""), ("GET", "/api/v1/ai/system/status", "")),
+    (("POST", "/api/ai/chat", b'{"message":"hi"}'), ("POST", "/api/v1/ai/system/chat", "")),
+    (("POST", "/api/ai/chat?stream=true", b'{"message":"hi"}'),
+     ("POST", "/api/v1/ai/system/chat", "stream=true")),
+    (("GET", "/api/ai/conversations", b""), ("GET", "/api/v1/ai/system/conversations", "")),
+    (("GET", f"/api/ai/conversations/{CONVERSATION}", b""),
+     ("GET", f"/api/v1/ai/system/conversations/{CONVERSATION}", "")),
+    (("DELETE", f"/api/ai/conversations/{CONVERSATION}", b""),
+     ("DELETE", f"/api/v1/ai/system/conversations/{CONVERSATION}", "")),
+    (("GET", "/api/ai/usage", b""), ("GET", "/api/v1/ai/system/usage", "")),
+]
+
+
+@contextmanager
+def _cloud_records():
+    """The cloud as a mock transport behind a real client: the requests the
+    proxy sends, as httpx sent them, auth applied."""
+    seen: list[httpx.Request] = []
+    real = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    def client(**kwargs):
+        kwargs.pop("verify", None)
+        kwargs.pop("trust_env", None)
+        return real(transport=httpx.MockTransport(handler), **kwargs)
+
+    with patch("httpx.AsyncClient", side_effect=client):
+        yield seen
+
+
+@pytest.mark.parametrize("ide, cloud", _DOORS, ids=[f"{d[0][0]} {d[0][1]}" for d in _DOORS])
+async def test_each_request_is_signed_for_its_own_method_and_path(client, ide, cloud):
+    from openavc.cloud.crypto import sign_system_request, sign_system_request_target
+
+    set_engine(_connected_engine())
+    method, path, body = ide
+    with _paired(), _cloud_records() as seen:
+        await client.request(method, path, content=body)
+
+    (request,) = seen
+    want_method, want_path, want_query = cloud
+    assert (request.method, request.url.path, request.url.query.decode()) == cloud
+    headers = request.headers
+    key = bytes.fromhex("aa" * 32)
+    assert headers["X-System-ID"] == "sys-123"
+    assert headers["X-Signature"] == sign_system_request(
+        key, "sys-123", headers["X-Timestamp"], request.content)
+    assert headers["X-Request-Signature"] == sign_system_request_target(
+        key, "sys-123", headers["X-Timestamp"], want_method, want_path, want_query,
+        request.content)
+
+
+def test_every_hello_announces_that_requests_carry_the_request_signature():
+    from openavc.cloud.agent import DEFAULT_CAPABILITIES
+
+    assert "signed_request_path" in DEFAULT_CAPABILITIES

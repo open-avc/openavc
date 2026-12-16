@@ -9,8 +9,8 @@ The request is ``multipart/form-data`` with four fields: ``file`` (the zip),
 ``report_id`` (the UUID in its ``report.json``), ``kind`` (``problem_report``
 or ``device_audit``) and ``openavc_version``. The body is built here, byte for
 byte, because a paired system signs it: the signature covers the exact bytes
-sent (``X-System-ID``, ``X-Timestamp``, ``X-Signature``, the headers the AI
-proxy sends), so the cloud can tell staff which system sent the report. A
+sent (``api/ai_proxy.SystemSignature``, the signature every AI proxy request
+carries), so the cloud can tell staff which system sent the report. A
 signed attempt the cloud refuses with 401 is sent once more, unsigned: a
 system whose clock is off by more than a minute fails every signature check,
 and its report should still arrive (unlinked).
@@ -35,7 +35,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -45,6 +45,9 @@ from openavc.support.report_contract import KINDS as _CONTRACT_KINDS
 from openavc.support.report_contract import MAX_REPORT_BYTES, MAX_REPORT_JSON_BYTES
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_client
+
+if TYPE_CHECKING:
+    from openavc.api.ai_proxy import SystemSignature
 
 log = get_logger(__name__)
 
@@ -145,16 +148,16 @@ def multipart_body(
     return out.getvalue(), f"multipart/form-data; boundary={boundary}"
 
 
-def _signing_headers(body: bytes) -> dict[str, str]:
-    """The paired system's signature over ``body``, or nothing when this
+def _signature() -> SystemSignature | None:
+    """The paired system's signature for the upload, or None when this
     system holds no pairing (``cloud/config.held_pairing``)."""
-    from openavc.api.ai_proxy import _sign_request
+    from openavc.api.ai_proxy import SystemSignature
     from openavc.cloud.config import held_pairing
 
     held = held_pairing()
     if held is None:
-        return {}
-    return _sign_request(held.system_id, held.key_bytes, body)
+        return None
+    return SystemSignature(held.system_id, held.key_bytes)
 
 
 def _reference(resp: httpx.Response) -> str | None:
@@ -213,7 +216,7 @@ async def upload_report(
         path.name,
         {"report_id": report_id, "kind": kind, "openavc_version": __version__},
     )
-    signed = _signing_headers(body)
+    signature = _signature()
     timeout = httpx.Timeout(TOTAL_TIMEOUT, connect=CONNECT_TIMEOUT)
     try:
         # A test hands in a mock transport; every real send is an internet
@@ -224,9 +227,9 @@ async def upload_report(
         )
         async with client_cm as client:
             resp = await client.post(
-                url, content=body, headers={"Content-Type": content_type, **signed},
+                url, content=body, headers={"Content-Type": content_type}, auth=signature,
             )
-            if resp.status_code == 401 and signed:
+            if resp.status_code == 401 and signature is not None:
                 log.warning(
                     "The report service refused this system's signature (is this "
                     "computer's clock right?); sending report %s unsigned", report_id,

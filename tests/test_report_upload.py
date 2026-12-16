@@ -147,6 +147,24 @@ def test_a_paired_system_signs_the_exact_bytes_it_sends(tmp_path, monkeypatch):
     assert request.headers["x-signature"] == expected
 
 
+def test_a_paired_system_signs_the_reports_method_and_path_too(tmp_path, monkeypatch):
+    from openavc.cloud.crypto import sign_system_request_target
+
+    _pair(monkeypatch, tmp_path)
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"reference": "R-AAAAAA"})
+
+    assert _send(_zip(tmp_path), handler).sent
+    request = seen[0]
+    assert request.headers["x-request-signature"] == sign_system_request_target(
+        bytes(32), "sys-123", request.headers["x-timestamp"],
+        "POST", "/api/v1/reports", "", request.content,
+    )
+
+
 def test_a_refused_signature_is_sent_once_more_unsigned(tmp_path, monkeypatch):
     _pair(monkeypatch, tmp_path)
     seen = []
@@ -160,6 +178,8 @@ def test_a_refused_signature_is_sent_once_more_unsigned(tmp_path, monkeypatch):
     result = _send(_zip(tmp_path), handler)
     assert result == ru.UploadResult(True, reference="R-BBBBBB", status=200)
     assert len(seen) == 2 and "x-signature" not in seen[1].headers
+    assert "x-request-signature" in seen[0].headers
+    assert "x-request-signature" not in seen[1].headers
     assert seen[1].content == seen[0].content
 
 
