@@ -18,6 +18,8 @@ import pytest
 from openavc import listen, system_config
 from tests.listen_helpers import ETHERNET, WIFI, use_plan
 
+from tests.helpers import SYSTEM_URL
+
 
 @pytest.fixture
 def api(tmp_path, monkeypatch, isolated_auth_config):
@@ -58,7 +60,7 @@ def api(tmp_path, monkeypatch, isolated_auth_config):
         cfg.load()
         listen.settle_choice(cfg, [ETHERNET, WIFI], deployment_type="linux_package")
         use_plan("any")
-        return TestClient(app), cfg
+        return TestClient(app, base_url=SYSTEM_URL), cfg
 
     yield start
     rest.set_engine(None)

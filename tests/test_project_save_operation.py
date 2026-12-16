@@ -20,6 +20,8 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import ProjectConfig
 from openavc.main import app
 
+from tests.helpers import SYSTEM_URL
+
 BODY = {"openavc_version": "0.8.0", "project": {"id": "t", "name": "Test"}}
 OTHER = {"openavc_version": "0.8.0", "project": {"id": "t", "name": "Other"}}
 
@@ -36,7 +38,7 @@ def engine(tmp_path):
 
 def _client() -> AsyncClient:
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    return AsyncClient(transport=transport, base_url="http://testserver")
+    return AsyncClient(transport=transport, base_url=SYSTEM_URL)
 
 
 class _Runs:

@@ -37,6 +37,8 @@ from openavc.core.state_store import StateStore
 from openavc.main import app
 from openavc.system_config import get_system_config, reset_system_config
 
+from tests.helpers import SYSTEM_URL
+
 
 # ── Mock engine + clients ──────────────────────────────────────────────────
 
@@ -67,7 +69,7 @@ def client(tmp_path, monkeypatch):
     engine = _mock_engine()
     rest.set_engine(engine)
     ws.set_engine(engine)
-    yield TestClient(app), engine
+    yield TestClient(app, base_url=SYSTEM_URL), engine
     rest.set_engine(None)
     ws.set_engine(None)
 

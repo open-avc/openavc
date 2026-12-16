@@ -231,6 +231,14 @@ describe("Panel access", () => {
     expect(screen.getByLabelText("Names for this system")).toBeInTheDocument();
   });
 
+  it("offers Names for this system with no Programmer login saved, where the Programmer opens", async () => {
+    served.config.auth = { programmer_username: "", programmer_password: "", api_key: "" };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByLabelText("Names for this system")).toBeInTheDocument();
+    expect(screen.getByText(/the Programmer opens only at this system/)).toBeInTheDocument();
+    expect(screen.queryByText(/waits for approval/)).toBeNull();
+  });
+
   it("sends the names typed, separated by commas, as a list", async () => {
     served.config.panels.access = "open";
     await renderLoaded(<SystemSettingsView />);

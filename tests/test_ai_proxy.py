@@ -19,6 +19,8 @@ from openavc.api.ai_proxy import (
     _error_message,
 )
 
+from tests.helpers import SYSTEM_URL
+
 
 # --- Fixtures ---
 
@@ -35,7 +37,7 @@ def app():
 async def client(app):
     """Async test client."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, base_url=SYSTEM_URL) as c:
         yield c
 
 

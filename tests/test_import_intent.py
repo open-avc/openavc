@@ -14,6 +14,8 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import ProjectConfig, save_project
 from openavc.drivers import registry
 
+from tests.helpers import SYSTEM_URL
+
 
 DRIVER = 'openavc_builtin_3ccbe3eec92b9c851f9e57dff5ed9d4341894e5c3f04d86298e76db04f296232'
 
@@ -38,7 +40,7 @@ async def rig(tmp_path, monkeypatch):
     async def equipment_error(request, error):
         return JSONResponse(status_code=409, content={"detail": str(error)})
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL) as client:
         yield engine, client
     await engine.stop()
 

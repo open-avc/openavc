@@ -25,6 +25,8 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import ProjectConfig, save_project
 from openavc.core.project_migration import CURRENT_VERSION
 
+from tests.helpers import SYSTEM_URL
+
 #: What every door that replaces the project answers when its backup could
 #: not be saved because the disk is full.
 NOT_APPLIED = (
@@ -77,7 +79,7 @@ def _client(engine: Engine, monkeypatch) -> httpx.AsyncClient:
     app.include_router(project_routes.router, prefix="/api")
     add_project_change_handler(app)
     app.add_exception_handler(StructuredApiError, structured_api_error_handler)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL)
 
 
 def _left_as_it_was(engine: Engine, before: bytes) -> None:

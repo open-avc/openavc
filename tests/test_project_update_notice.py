@@ -15,6 +15,8 @@ from openavc.core.project_loader import load_project
 from openavc.core.project_migration import CURRENT_VERSION, migrate_project
 from openavc.core.project_update import CHANGED, FOUND, MigrationNotes
 
+from tests.helpers import SYSTEM_URL
+
 
 def _v016(**ui_settings) -> dict:
     """A 0.16.0 project holding one of each value the 0.17.0 step repairs."""
@@ -298,7 +300,7 @@ async def test_an_import_or_a_blank_project_replaces_the_notice(tmp_path, monkey
     old = json.loads(json.dumps(_v016(page_transition_duration=99999)).replace("NaN", "0").replace("Infinity", "5"))
     current = {"openavc_version": CURRENT_VERSION, "project": {"id": "next", "name": "Next"}}
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL) as client:
         assert (await client.put("/api/project?mode=import", json=old)).status_code == 200
         notes = (await client.get("/api/project/update-notice")).json()["notes"]
         assert any(n["message"].startswith("Transition Duration changed from 99999 to 1000 ms") for n in notes)

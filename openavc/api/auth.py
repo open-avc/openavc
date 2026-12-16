@@ -9,7 +9,10 @@ require a credential. A fresh shipped
 deployment ships with no credential and is *unclaimed*: the first visit to the
 Programmer shows a "create admin password" screen (POST /api/auth/setup), after
 which login is required. A git development checkout stays open on localhost for
-frictionless dev (see `anonymous_access_allowed`). Code-writing endpoints
+frictionless dev (see `anonymous_access_allowed`). The open instance's sign-in
+admits a caller only at one of this system's own names
+(`utils/system_names.py`), so a site that rebinds its name to this system's
+address is not signed in. Code-writing endpoints
 (python drivers, scripts) ALWAYS require a claimed credential — see
 `require_claimed_auth`.
 
@@ -66,6 +69,7 @@ from openavc.utils.request_origin import (
     cloud_session_secret,
     is_local_console_request,
 )
+from openavc.utils.system_names import first_name_not_its_own, reached_at_its_own_name
 
 log = get_logger(__name__)
 
@@ -261,6 +265,28 @@ def anonymous_access_allowed() -> bool:
     return _deployment_is_dev()
 
 
+NOT_ITS_NAME = "not_its_name"
+
+
+def not_its_name(conn: HTTPConnection) -> bool:
+    """Whether ``conn`` is turned away because of the name it used: the
+    instance has no credential, so every way in that needs none is held to
+    this system's own names (``system_names.reached_at_its_own_name``), and
+    ``conn`` used another. A cloud-authorized session is not judged here."""
+    return not is_claimed() and anonymous_access_allowed() and not reached_at_its_own_name(conn)
+
+
+def not_its_name_message(conn: HTTPConnection) -> str:
+    """The refusal for ``not_its_name``: what was refused and where to go."""
+    name = first_name_not_its_own(conn)
+    at = f"at {name}" if name else "at this name"
+    return (
+        f"This system has no password, so it opens only at its address, its computer "
+        f"name or a name under Settings > Access > Names for this system, not {at}. "
+        f"Open it at one of those, or set a password there to open it at any name."
+    )
+
+
 def request_is_cloud_session(request: Request) -> bool:
     """Whether this request arrived on a live cloud-authorized session."""
     return _is_cloud_session(cloud_session_secret(request))
@@ -277,6 +303,15 @@ def auth_state() -> str:
     if is_claimed():
         return "required"
     return "ok" if anonymous_access_allowed() else "setup"
+
+
+def auth_state_at(conn: HTTPConnection) -> str:
+    """``auth_state`` for a caller at ``conn``, plus one more:
+
+    - "not_its_name" — no credential, and ``conn`` used a name this system
+      does not answer to (``not_its_name``); show where to open it instead.
+    """
+    return NOT_ITS_NAME if not_its_name(conn) else auth_state()
 
 
 PASSWORD_ONLY_WHITESPACE = (
@@ -540,7 +575,9 @@ def programmer_auth_satisfied(
        turned on. First because it is the only credential such a session has:
        neither caller holds the instance password.
     2. No password / API key configured — defer to `anonymous_access_allowed()`
-       (open on a dev checkout, requires setup on a shipped deployment).
+       (open on a dev checkout, requires setup on a shipped deployment), for a
+       caller that reached this system at one of its own names
+       (`_anonymous_grant`).
     3. X-API-Key header.
     4. `Authorization: Bearer <session token>` (the Programmer SPA's channel;
        tokens are minted by POST /api/auth/session).
@@ -575,6 +612,18 @@ def _anonymous_authority() -> bool:
     return not is_claimed() and anonymous_access_allowed()
 
 
+def _anonymous_grant(conn: HTTPConnection) -> Callable[[], bool] | None:
+    """The sign-in every caller gets on an instance with no credential that
+    allows anonymous access, for ``conn`` only when it reached this system
+    at one of its own names (``system_names.reached_at_its_own_name``): a
+    site that makes its own name resolve to this system's address is not
+    signed in. Held while both still hold, so a name taken off Settings ends
+    it."""
+    if not anonymous_access_allowed() or not reached_at_its_own_name(conn):
+        return None
+    return lambda: _anonymous_authority() and reached_at_its_own_name(conn)
+
+
 def _password_authority() -> Callable[[], bool]:
     fingerprint = credential_fingerprint()
     return lambda: secrets.compare_digest(credential_fingerprint(), fingerprint)
@@ -600,7 +649,7 @@ def programmer_authority(
         return lambda: _is_cloud_session(secret)
     pw, api_key = _get_password(), _get_api_key()
     if not pw and not api_key:
-        return _anonymous_authority if anonymous_access_allowed() else None
+        return _anonymous_grant(request)
     provided_key = request.headers.get("x-api-key", "")
     key_presented = bool(provided_key and api_key)
     if key_presented and _check_api_key(provided_key):
@@ -673,6 +722,20 @@ def _challenge_headers(request: Request) -> dict[str, str]:
     return {}
 
 
+def refuse_at_another_name(conn: HTTPConnection) -> None:
+    """403 with where to go, for a caller turned away only because of the
+    name it used (``not_its_name``): a 401 would ask for a password the
+    system does not have. Asked by an open instance's doors once the
+    caller's sign-in has failed."""
+    if not_its_name(conn):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=not_its_name_message(conn))
+
+
+def _refuse_at_another_name(conn: HTTPConnection) -> None:
+    if anonymous_access_allowed():
+        refuse_at_another_name(conn)
+
+
 async def require_programmer_auth(
     request: Request,
     credentials: HTTPBasicCredentials | None = Depends(_basic),
@@ -681,12 +744,13 @@ async def require_programmer_auth(
 
     If no credential is configured, access follows `anonymous_access_allowed()`
     (open on a dev checkout, 401 on a shipped deployment that hasn't been
-    claimed).
+    claimed), at one of this system's own names only (403 at another).
     """
     authority = programmer_authority(request, credentials)
     if authority is not None:
         _bind_authority(request, authority)
         return
+    _refuse_at_another_name(request)
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -752,6 +816,7 @@ async def require_local_or_programmer_auth(
                 "own password, even in a remote session."
             ),
         )
+    _refuse_at_another_name(request)
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -855,7 +920,10 @@ def check_ws_auth(query_params: dict, headers: dict, cloud_secret: str = "") -> 
 
     Returns True if auth passes or is not required.
     """
-    return websocket_authority(headers, cloud_secret) is not None
+    scope = {"type": "websocket", "headers": [
+        (str(k).lower().encode("latin-1"), str(v).encode("latin-1")) for k, v in headers.items()
+    ]}
+    return websocket_authority(HTTPConnection(scope), cloud_secret) is not None
 
 
 @dataclass
@@ -870,7 +938,7 @@ class _Guesses:
 
 
 def websocket_authority(
-    headers: dict, cloud_secret: str = "", *,
+    conn: HTTPConnection, cloud_secret: str = "", *,
     refresh_session: bool = True, guesses: _Guesses | None = None,
 ) -> Callable[[], bool] | None:
     """Retain the canonical WebSocket grant without renewing it during polling.
@@ -887,8 +955,9 @@ def websocket_authority(
     api_key = _get_api_key()
 
     if not pw and not api_key:
-        return _anonymous_authority if anonymous_access_allowed() else None
+        return _anonymous_grant(conn)
 
+    headers = dict(conn.headers)
     auth_header = headers.get("authorization", "")
     tokens, offered = _offered_credentials(headers)
     bearer = _extract_bearer(auth_header)
@@ -992,7 +1061,7 @@ def authenticate_websocket(connection: HTTPConnection, *, allow_cloud_session: b
     """
     guesses = _Guesses(meter=GuessMeter(connection))
     authority = websocket_authority(
-        dict(connection.headers),
+        connection,
         cloud_session_secret(connection) if allow_cloud_session else "",
         guesses=guesses,
     )

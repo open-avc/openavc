@@ -17,6 +17,8 @@ from openavc.api import rest, ws
 from openavc.core.engine import Engine
 from openavc.main import app
 
+from tests.helpers import SYSTEM_URL
+
 # A body always carries its format version: the route refuses one without it,
 # because the migration chain would treat the body as the oldest format and
 # destructively re-migrate it (see test at the bottom).
@@ -35,7 +37,7 @@ def engine(tmp_path):
 
 def _client() -> AsyncClient:
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
-    return AsyncClient(transport=transport, base_url="http://testserver")
+    return AsyncClient(transport=transport, base_url=SYSTEM_URL)
 
 
 def _stub_persistence(engine, monkeypatch, save_delay: float = 0.0):

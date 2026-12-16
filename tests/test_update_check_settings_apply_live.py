@@ -14,6 +14,8 @@ import pytest
 
 from openavc.core.state_store import StateStore
 
+from tests.helpers import SYSTEM_URL
+
 
 @pytest.fixture
 def saved_checks(tmp_path, monkeypatch):
@@ -91,7 +93,7 @@ def api(saved_checks, isolated_auth_config):
     engine.update_manager = SimpleNamespace(checks_changed=AsyncMock())
     rest.set_engine(engine)
     ws.set_engine(engine)
-    yield TestClient(app), engine
+    yield TestClient(app, base_url=SYSTEM_URL), engine
     rest.set_engine(None)
     ws.set_engine(None)
 

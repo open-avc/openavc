@@ -39,6 +39,8 @@ from openavc.drivers.command_files import CommandFile, DeviceFile, FileCommandEr
 from openavc.drivers.python_info import python_driver_info_issues
 from openavc.drivers.spec import platform_requirements
 from openavc.ui.page_references import reference_findings
+
+from tests.helpers import SYSTEM_URL
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
 
 TAKES = "'Load Firmware' takes a file, so it runs from Send Command on the device's page."
@@ -412,7 +414,7 @@ async def http(tmp_path):
     rest.set_engine(engine)
     transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 5000))
     try:
-        async with httpx.AsyncClient(transport=transport, base_url="http://openavc") as client:
+        async with httpx.AsyncClient(transport=transport, base_url=SYSTEM_URL) as client:
             yield client, engine
     finally:
         rest.set_engine(None)

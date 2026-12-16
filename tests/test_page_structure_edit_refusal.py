@@ -25,6 +25,8 @@ from openavc.core.project_migration import CURRENT_VERSION
 from openavc.ui import page_edits as pe
 from openavc.ui import page_structure as ps
 
+from tests.helpers import SYSTEM_URL
+
 
 def _project() -> dict:
     return {
@@ -179,7 +181,7 @@ async def _edit_rig(tmp_path, monkeypatch, project: dict):
     app = FastAPI()
     app.include_router(routes.router, prefix="/api")
     add_project_change_handler(app)
-    return engine, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return engine, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL)
 
 
 def _with_loop(body: dict) -> dict:

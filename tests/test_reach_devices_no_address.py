@@ -24,6 +24,8 @@ from openavc.system_config import SystemConfig
 from openavc.transport.endpoint import control_bind_address
 from tests.listen_helpers import ETHERNET
 
+from tests.helpers import SYSTEM_URL
+
 # Chosen, with no address: its cable is out and it never had a lease here.
 SPARE = Adapter("Ethernet 2", "00-05-1B-00-00-07", (), False)
 SPARE_LINK_LOCAL = Adapter("Ethernet 2", "00-05-1B-00-00-07", (), True, (("169.254.7.7", "169.254.0.0/16"),))
@@ -192,7 +194,7 @@ async def test_starting_an_audit_refuses_before_opening_its_listeners(chosen, mo
     app.add_middleware(HostPolicyMiddleware)
     app.include_router(audit.router, prefix='/api')
     try:
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://test') as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=SYSTEM_URL) as client:
             response = await client.post('/api/audit/sessions', json={'address': '192.0.2.10'})
             assert response.status_code == 400
             assert response.json()['detail'] == SENTENCE

@@ -7,7 +7,8 @@ any of these holds:
 1. **Panel access is ``open``** (``panels.access`` in ``system.json``), for a
    panel opened at one of this system's own names (``open_to``).
 2. **A credential was presented and accepted**, or the instance allows
-   anonymous access (a dev checkout, or an explicit ``allow_anonymous``). This
+   anonymous access (a dev checkout, or an explicit ``allow_anonymous``) and
+   the panel reached it at one of its own names (``api/auth.py``). This
    covers the Programmer's own preview of a page, an integration with an API
    key, and every test that runs anonymous.
 3. **The device's own screen**: loopback peer, not tunnelled, not forwarded
@@ -81,7 +82,6 @@ from openavc.api._engine import _get_engine, get_engine_optional
 from openavc.api.auth import (
     _basic,
     _get_username,
-    anonymous_access_allowed,
     get_ws_auth_subprotocol,
     is_claimed,
     programmer_auth_satisfied,
@@ -111,7 +111,7 @@ from openavc.utils.request_origin import (
     made_by_another_page,
     peer_address,
 )
-from openavc.utils.system_names import addressed_by_own_name, first_name_not_its_own
+from openavc.utils.system_names import first_name_not_its_own, reached_at_its_own_name
 
 log = get_logger(__name__)
 
@@ -177,22 +177,13 @@ def _presented_by_the_page(conn: HTTPConnection, authenticated: bool) -> bool:
 def open_to(conn: HTTPConnection) -> bool:
     """Whether the open mode admits ``conn``: Panel access is Anyone on the
     network, and the browser opened the panel at a name this system answers
-    to (``system_names.addressed_by_own_name``), or ``conn`` is a socket no
-    browser opened (``_opened_by_a_program``). Asked by every door that reads
+    to, or ``conn`` is a socket no browser opened
+    (``system_names.reached_at_its_own_name``). Asked by every door that reads
     the open mode, so the check-in, the claim route and the socket give one
     answer."""
     if access_mode() != ACCESS_OPEN:
         return False
-    return _opened_by_a_program(conn) or addressed_by_own_name(conn)
-
-
-def _opened_by_a_program(conn: HTTPConnection) -> bool:
-    """A socket whose handshake carries no ``Origin``. Every browser sends
-    one on a socket, so this is a program (Node-RED, a script) connecting at
-    whatever name it was given, which no site can make a browser open. A
-    request is not judged this way: a browser leaves ``Origin`` off a page's
-    own GET."""
-    return conn.scope.get("type") == "websocket" and "origin" not in conn.headers
+    return reached_at_its_own_name(conn)
 
 
 def cookie_name(instance_id: str) -> str:
@@ -440,7 +431,7 @@ async def panel_access_claim(
     """
     engine = _get_engine()
     if not programmer_auth_satisfied(request, credentials):
-        if not is_claimed() and not anonymous_access_allowed():
+        if not is_claimed():
             raise HTTPException(status_code=409, detail=CLAIM_UNCLAIMED)
         raise HTTPException(status_code=401, detail=CLAIM_WRONG_PASSWORD)
     if open_to(request):

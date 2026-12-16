@@ -319,6 +319,13 @@ export function installFetchAuth(): void {
   };
 }
 
+/** What `probeAuth` found: which screen to show, and for "not_its_name" the
+ *  server's sentence saying where to open the Programmer instead. */
+export interface AuthProbe {
+  state: "ok" | "setup" | "required" | "error" | "not_its_name";
+  message?: string;
+}
+
 /**
  * Asks the server whether a password is configured. We use this dedicated
  * endpoint instead of probing a protected route because browsers auto-attach
@@ -326,23 +333,31 @@ export function installFetchAuth(): void {
  * endpoint return 200 even when the SPA has no usable session of its own
  * (which it needs for the WebSocket handshake).
  *
- * Returns:
+ * The state is:
  *   - "ok"       — no credential configured and anonymous allowed; skip login
  *   - "setup"    — unclaimed shipped instance; show the first-run setup screen
  *   - "required" — a credential is set; show the login screen
+ *   - "not_its_name" — no credential, and this page was opened at a name the
+ *                  system does not answer to; show `message`
  *   - "error"    — network error; show the login screen so the user can retry
  */
-export async function probeAuth(): Promise<"ok" | "setup" | "required" | "error"> {
+export async function probeAuth(): Promise<AuthProbe> {
   try {
     const prefix = window.location.pathname.split("/programmer")[0] || "";
     const res = await fetch(`${prefix}/api/auth/required`, { method: "GET" });
-    if (!res.ok) return "ok"; // older servers without the endpoint — assume open
+    if (!res.ok) return { state: "ok" }; // older servers without the endpoint — assume open
     const data = await res.json();
-    if (data?.state === "setup") return "setup";
     // `state` is the modern signal; fall back to the boolean for older servers.
-    if (data?.state === "required" || data?.required) return "required";
-    return "ok";
+    const state = PROBED_STATES[String(data?.state)] ?? (data?.required ? "required" : "ok");
+    return { state, message: data?.message };
   } catch {
-    return "error";
+    return { state: "error" };
   }
 }
+
+/** The answers to `/api/auth/required` that name a screen of their own. */
+const PROBED_STATES: Record<string, AuthProbe["state"]> = {
+  setup: "setup",
+  required: "required",
+  not_its_name: "not_its_name",
+};

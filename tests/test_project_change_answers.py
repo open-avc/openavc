@@ -31,6 +31,8 @@ from openavc.core.project_loader import ProjectConfig, ProjectSaveError, save_pr
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_reconcile import FailedPart
 
+from tests.helpers import SYSTEM_URL
+
 #: Text that must never reach a reader: it stands for an exception's own
 #: words and a path on this system.
 PRIVATE = "acme-private-7731"
@@ -104,7 +106,7 @@ def _client(engine: Engine, monkeypatch) -> httpx.AsyncClient:
     app.include_router(plugin_routes.router)
     add_project_change_handler(app)
     app.add_exception_handler(StructuredApiError, structured_api_error_handler)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL)
 
 
 def _renamed(engine: Engine) -> dict[str, Any]:

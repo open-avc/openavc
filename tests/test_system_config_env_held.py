@@ -22,6 +22,8 @@ import pytest
 
 from openavc.system_config import SystemConfig
 
+from tests.helpers import SYSTEM_URL
+
 
 def _config_at(tmp_path) -> SystemConfig:
     cfg = SystemConfig()
@@ -92,7 +94,7 @@ def client(tmp_path, monkeypatch, isolated_auth_config):
         cfg._data_dir = tmp_path
         cfg._file_path = tmp_path / "system.json"
         cfg.load()
-        return TestClient(app), cfg
+        return TestClient(app, base_url=SYSTEM_URL), cfg
 
     yield start
     rest.set_engine(None)

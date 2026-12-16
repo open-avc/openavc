@@ -18,6 +18,8 @@ from starlette.websockets import WebSocket
 
 from openavc.api import security_log
 
+from tests.helpers import SYSTEM_URL
+
 LOGGER = "openavc.api.security_log"
 PASSWORD = "commission123"
 API_KEY = "integration-key-0001"
@@ -52,7 +54,7 @@ def client(tmp_path):
     cfg._data_dir = tmp_path
     cfg._file_path = tmp_path / "system.json"
     cfg.load()
-    yield TestClient(app)
+    yield TestClient(app, base_url=SYSTEM_URL)
     rest.set_engine(None)
     ws.set_engine(None)
     reset_system_config()

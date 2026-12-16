@@ -10,6 +10,15 @@ import contextlib
 import socket
 from typing import Any, Callable, Iterator
 
+# Where a browser on the network finds this system: its address, which it
+# answers to whatever names it has (openavc/utils/system_names.py). A test
+# that gives the system a fresh configuration of its own, with nothing under
+# Names for this system, reaches it here: the test client's own name,
+# ``testserver``, is one of its names only in the session's configuration
+# (tests/conftest.py), and with no password the system admits a caller only
+# at one of its names.
+SYSTEM_URL = "http://192.0.2.10:8080"
+
 
 async def wait_for_state(
     state,

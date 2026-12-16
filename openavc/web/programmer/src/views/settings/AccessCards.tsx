@@ -273,6 +273,8 @@ function PanelAccessCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHold 
   const held = hold.by("panels", "access");
   // A save replaces the saved list, and the field starts again from it.
   const savedNames = (draft.config?.network.host_names ?? []).join(", ");
+  // With no login saved, the Programmer opens only at the system's own names.
+  const programmerOpen = !!draft.config && hasNoCredential(draft.config.auth);
   return (
     <div style={cardStyle}>
       <h4 style={subCardTitle}>Panel access</h4>
@@ -298,7 +300,15 @@ function PanelAccessCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHold 
           </label>
         ))}
       </EnvLock>
-      {mode === "open" && <SystemNamesField key={savedNames} draft={draft} hold={hold} />}
+      {(mode === "open" || programmerOpen) && (
+        <SystemNamesField
+          key={savedNames}
+          draft={draft}
+          hold={hold}
+          panelOpen={mode === "open"}
+          programmerOpen={programmerOpen}
+        />
+      )}
     </div>
   );
 }
@@ -311,9 +321,15 @@ export function namesOf(text: string): string[] {
 
 /** The names this system answers to besides its addresses and its own name
  *  (`network.host_names`), shown with Anyone on the network, where a panel
- *  opened at any other name waits for approval. The text is the field's own
- *  while it is typed, so a comma just typed stays on screen. */
-function SystemNamesField({ draft, hold }: { draft: SettingsDraft; hold: EnvHold }) {
+ *  opened at any other name waits for approval, and while no Programmer login
+ *  is saved, when the Programmer opens only at these names. The text is the
+ *  field's own while it is typed, so a comma just typed stays on screen. */
+function SystemNamesField({ draft, hold, panelOpen, programmerOpen }: {
+  draft: SettingsDraft;
+  hold: EnvHold;
+  panelOpen: boolean;
+  programmerOpen: boolean;
+}) {
   const [text, setText] = useState(() => (draft.merged("network").host_names ?? []).join(", "));
   return (
     <FieldRow
@@ -321,10 +337,16 @@ function SystemNamesField({ draft, hold }: { draft: SettingsDraft; hold: EnvHold
       htmlFor="cfg-host-names"
       held={heldSetting(hold, "network", "host_names")}
       help={<>
-        A panel opened at this system&apos;s address or its own name connects. A panel opened
-        at any other name waits for approval. To let panels in at a name your network&apos;s
-        DNS gives this system, such as <code>av-room1.example.edu</code>, add it here.
-        Separate names with commas.
+        {panelOpen && <>
+          A panel opened at this system&apos;s address or its own name connects. A panel opened
+          at any other name waits for approval.{" "}
+        </>}
+        {programmerOpen && <>
+          With no Programmer login, the Programmer opens only at this system&apos;s address, its
+          own name or a name listed here.{" "}
+        </>}
+        To use a name your network&apos;s DNS gives this system, such
+        as <code>av-room1.example.edu</code>, add it here. Separate names with commas.
       </>}
     >
       <input

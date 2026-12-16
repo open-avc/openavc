@@ -27,8 +27,10 @@ A name is never on the list because a browser used it, because a tablet used
 it before, or because it resolves to this system: each of those is what the
 rebinding site does.
 
-Asked by the panel gate (``api/panel_access.py``), where Panel access set to
-Anyone on the network admits a panel only at one of these names, and by the
+Asked, through ``reached_at_its_own_name``, by every way in that asks
+nothing of the caller: Panel access set to Anyone on the network
+(``api/panel_access.py``) and the sign-in every caller gets on an instance
+open to anonymous access (``api/auth.py``). Also asked by the
 startup status's rule for which pages may read it
 (``middleware/startup_splash.py``).
 """
@@ -207,3 +209,24 @@ def addressed_by_own_name(conn: HTTPConnection) -> bool:
     """Whether every name the browser addressed ``conn`` by is one this
     system answers to (``names_not_its_own`` is empty)."""
     return not names_not_its_own(conn)
+
+
+def opened_by_a_program(conn: HTTPConnection) -> bool:
+    """A socket whose handshake carries no ``Origin``. Every browser sends
+    one on a socket, so this is a program (Node-RED, a script) connecting at
+    whatever name it was given, which no site can make a browser open. A
+    request is not judged this way: a browser leaves ``Origin`` off a page's
+    own GET, and sends ``Sec-Fetch-Site`` only to HTTPS and localhost."""
+    return conn.scope.get("type") == "websocket" and "origin" not in conn.headers
+
+
+def reached_at_its_own_name(conn: HTTPConnection) -> bool:
+    """THE rule for a way in that asks nothing of the caller: ``conn`` is a
+    socket no browser opened (``opened_by_a_program``), or the browser
+    addressed it by names this system answers to (``addressed_by_own_name``).
+
+    Asked by Panel access set to Anyone on the network
+    (``api/panel_access.open_to``) and by the sign-in every caller gets on an
+    instance open to anonymous access (``api/auth.py``), so a site that
+    rebinds its name to this system's address is let in by neither."""
+    return opened_by_a_program(conn) or addressed_by_own_name(conn)

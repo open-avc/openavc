@@ -4,6 +4,7 @@ Shared test fixtures for OpenAVC tests.
 
 
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -177,6 +178,10 @@ def pytest_terminal_summary(terminalreporter):
         terminalreporter.write_line(note, yellow=True)
 
 
+# The name the test client addresses the system by.
+TEST_CLIENT_NAME = "testserver"
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _isolated_system_config(tmp_path_factory):
     """Pin OPENAVC_DATA_DIR to an empty temp dir for the test session.
@@ -199,9 +204,20 @@ def _isolated_system_config(tmp_path_factory):
     covers config.py's *import-time* constants; this fixture re-pins to a
     tidy per-session tmp dir (auto-cleaned by pytest) and resets the config
     singleton so ``get_system_config()`` callers see the same isolation.
+
+    One setting is not a default: the test client addresses the system as
+    ``testserver`` (its default base URL, and the name every socket it opens
+    uses), which is listed under Names for this system
+    (``network.host_names``). An instance with no password admits a caller
+    only at one of its own names (``utils/system_names.py``), so this is how
+    the suite's anonymous tests reach it, as a browser at the system's own
+    name would. A test of a name that is not one uses another host.
     """
     from openavc.system_config import reset_system_config
     data_dir = tmp_path_factory.mktemp("openavc_test_data")
+    (data_dir / "system.json").write_text(
+        json.dumps({"network": {"host_names": [TEST_CLIENT_NAME]}}), encoding="utf-8",
+    )
     prior = os.environ.get("OPENAVC_DATA_DIR")
     os.environ["OPENAVC_DATA_DIR"] = str(data_dir)
     reset_system_config()

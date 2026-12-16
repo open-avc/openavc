@@ -28,6 +28,9 @@ async def auth_required(request: Request) -> dict[str, Any]:
     - state "setup"    → show the first-run "create admin password" screen
                           (shipped, unclaimed)
     - state "ok"       → skip straight to the app (dev / anonymous allowed)
+    - state "not_its_name" → no credential, and the browser opened the
+                          Programmer at a name this system does not answer
+                          to: show ``message``, which says where to open it
 
     A request arriving on a live cloud-authorized session answers "ok". The
     cloud's authorization is the credential there, and every other door
@@ -35,10 +38,17 @@ async def auth_required(request: Request) -> dict[str, Any]:
     box for a password they do not have, in front of an app they can already
     use.
     """
-    from openavc.api.auth import auth_state, request_is_cloud_session
+    from openavc.api.auth import (
+        NOT_ITS_NAME,
+        auth_state_at,
+        not_its_name_message,
+        request_is_cloud_session,
+    )
     if request_is_cloud_session(request):
         return {"required": False, "state": "ok"}
-    state = auth_state()
+    state = auth_state_at(request)
+    if state == NOT_ITS_NAME:
+        return {"required": False, "state": state, "message": not_its_name_message(request)}
     return {"required": state == "required", "state": state}
 
 

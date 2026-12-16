@@ -31,6 +31,8 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.drivers.configurable import create_configurable_driver_class
 
+from tests.helpers import SYSTEM_URL
+
 
 def _write_project(path, *, name="P", variables=None, devices=None,
                    connections=None, plugins=None) -> None:
@@ -488,7 +490,7 @@ async def test_put_project_persists_bytes_and_hot_reloads(tmp_path):
     }
     transport = ASGITransport(app=app, client=("127.0.0.1", 50000))
     async with AsyncClient(transport=transport,
-                           base_url="http://testserver") as client:
+                           base_url=SYSTEM_URL) as client:
         resp = await client.put(
             "/api/project", json=body,
             headers={"If-Match": f'"{eng._project_revision}"'},

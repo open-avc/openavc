@@ -19,6 +19,7 @@ import { Login } from "./components/Login";
 import { reopenSetupRun } from "./views/devices/openSetupRun";
 import { Setup } from "./components/Setup";
 import { RemoteSessionEnded } from "./components/RemoteSessionEnded";
+import { StatusScreen } from "./components/StatusScreen";
 import { DashboardView } from "./views/DashboardView";
 import { useProjectStore } from "./store/projectStore";
 import { useDriverBuilderStore } from "./store/driverBuilderStore";
@@ -29,6 +30,7 @@ import { showInfo } from "./store/toastStore";
 import {
   AUTH_REQUIRED_EVENT,
   REMOTE_SESSION_ENDED_EVENT,
+  type AuthProbe,
   type AuthRequiredDetail,
   hasSession,
   probeAuth,
@@ -50,7 +52,16 @@ const PluginExtensionView = lazy(() => import("./views/PluginExtensionView").the
 const UpdatesView = lazy(() => import("./views/UpdatesView").then((m) => ({ default: m.UpdatesView })));
 const SystemSettingsView = lazy(() => import("./views/SystemSettingsView").then((m) => ({ default: m.SystemSettingsView })));
 
-type AuthState = "checking" | "setup" | "needed" | "ready" | "remote_ended";
+type AuthState = "checking" | "setup" | "needed" | "ready" | "remote_ended" | "not_its_name";
+
+/** The screen each answer to the auth probe opens on. */
+const PROBE_SCREEN: Record<AuthProbe["state"], AuthState> = {
+  setup: "setup",
+  required: "needed",
+  not_its_name: "not_its_name",
+  ok: "ready",
+  error: "ready",
+};
 
 function App() {
   const [authState, setAuthState] = useState<AuthState>(() =>
@@ -62,6 +73,9 @@ function App() {
   const [expired, setExpired] = useState(false);
   const [nowRequired, setNowRequired] = useState(false);
   const [unsavedWork, setUnsavedWork] = useState(false);
+  // Where to open the Programmer instead, when this page was opened at a name
+  // the system does not answer to (the server's sentence).
+  const [notItsName, setNotItsName] = useState("");
 
   // On first mount with no cached session, ask the server which screen to show:
   // a first-run setup (unclaimed shipped instance), the login screen (a
@@ -69,11 +83,10 @@ function App() {
   useEffect(() => {
     if (authState !== "checking") return;
     let cancelled = false;
-    probeAuth().then((result) => {
+    probeAuth().then(({ state, message }) => {
       if (cancelled) return;
-      if (result === "setup") setAuthState("setup");
-      else if (result === "required") setAuthState("needed");
-      else setAuthState("ready");
+      setNotItsName(message ?? "");
+      setAuthState(PROBE_SCREEN[state]);
     });
     return () => {
       cancelled = true;
@@ -116,6 +129,9 @@ function App() {
 
   if (authState === "remote_ended") {
     return <RemoteSessionEnded unsavedWork={unsavedWork} />;
+  }
+  if (authState === "not_its_name") {
+    return <StatusScreen>{notItsName}</StatusScreen>;
   }
   if (authState === "checking") {
     return <div style={{ height: "100vh" }} />;

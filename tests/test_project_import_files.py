@@ -33,6 +33,8 @@ from openavc.core.project_loader import load_project
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_reconcile import RECONCILE_STAGES
 
+from tests.helpers import SYSTEM_URL
+
 _VARIABLES = next(stage for stage in RECONCILE_STAGES if stage.forward == "_follow_variables")
 
 LEVEL = {"id": "level", "type": "number", "default": 0, "persist": True}
@@ -136,7 +138,7 @@ def _client(engine: Engine, monkeypatch) -> httpx.AsyncClient:
     app.include_router(project_routes.router, prefix="/api")
     add_project_change_handler(app)
     app.add_exception_handler(StructuredApiError, structured_api_error_handler)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL)
 
 
 async def _import(engine: Engine, document: dict, monkeypatch, **headers: str) -> httpx.Response:

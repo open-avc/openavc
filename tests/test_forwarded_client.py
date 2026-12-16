@@ -26,6 +26,8 @@ from openavc.utils.request_origin import (
     peer_address,
 )
 
+from tests.helpers import SYSTEM_URL
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -316,7 +318,7 @@ def config_api(tmp_path, monkeypatch, isolated_auth_config):
     cfg._data_dir = tmp_path
     cfg._file_path = tmp_path / "system.json"
     cfg.load()
-    yield TestClient(app), cfg
+    yield TestClient(app, base_url=SYSTEM_URL), cfg
     rest.set_engine(None)
     ws.set_engine(None)
     reset_system_config()

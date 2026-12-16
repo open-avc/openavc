@@ -6,6 +6,8 @@ import json
 
 from openavc.system_config import SystemConfig, get_system_config, reset_system_config
 
+from tests.helpers import SYSTEM_URL
+
 
 class TestTheSavedValue:
     def _config(self, tmp_path, saved=None):
@@ -86,7 +88,7 @@ def test_settings_save_an_empty_target_url_out_of_the_file(tmp_path, isolated_au
     rest.set_engine(engine)
     ws.set_engine(engine)
     try:
-        client = TestClient(app)
+        client = TestClient(app, base_url=SYSTEM_URL)
         answer = client.patch("/api/system/config", json={"kiosk": {"target_url": ""}})
         assert answer.status_code == 200, answer.text
         assert client.get("/api/system/config").json()["kiosk"]["target_url"] == ""

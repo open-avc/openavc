@@ -27,6 +27,8 @@ import pytest
 
 from openavc.api import auth
 
+from tests.helpers import SYSTEM_URL
+
 
 @pytest.fixture(autouse=True)
 def _isolate_auth(isolated_auth_config):
@@ -55,7 +57,7 @@ def client(tmp_path):
     cfg._data_dir = tmp_path
     cfg._file_path = tmp_path / "system.json"
     cfg.load()
-    yield TestClient(app), cfg
+    yield TestClient(app, base_url=SYSTEM_URL), cfg
     rest.set_engine(None)
     ws.set_engine(None)
     reset_system_config()

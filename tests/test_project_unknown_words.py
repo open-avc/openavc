@@ -54,6 +54,8 @@ from openavc.core.project_migration import CURRENT_VERSION, migrate_project
 from openavc.core.project_update import CHANGED, FOUND, MigrationNotes
 from openavc.core.project_values_gen import _walk
 
+from tests.helpers import SYSTEM_URL
+
 UNKNOWN = "from_a_later_version"
 
 #: Each fixed-choice field and what a word it does not know reads as.
@@ -529,7 +531,7 @@ async def _edit_rig(tmp_path, monkeypatch, project: dict):
     app = FastAPI()
     app.include_router(routes.router, prefix="/api")
     add_project_change_handler(app)
-    return engine, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return engine, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SYSTEM_URL)
 
 
 def _plain() -> dict:
