@@ -221,9 +221,11 @@ async def test_a_rule_its_own_replies_match_reads_once(matrix, monkeypatch) -> N
         assert await _until(lambda: dev["writers"], 3.0)
         await dev["push"]("VOL 30")
         assert await _until(lambda: dev["lines"] == ["VOL?"], 3.0)
+        # The hold runs from the end of the follow-up round, once its reply is
+        # read: on a loaded machine that comes well after the device got VOL?.
+        assert await _until(lambda: drv.get_state("volume") == 30, 3.0)
         await asyncio.sleep(0.6)
         assert dev["lines"] == ["VOL?"]
-        assert drv.get_state("volume") == 30
 
         dev["volume"] = 31
         await dev["push"]("VOL 31")
