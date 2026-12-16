@@ -381,7 +381,7 @@ docker compose pull           # Update to latest
 docker compose up -d          # Restart with new image
 ```
 
-For serial/USB device passthrough, uncomment the `devices:` block in the compose file.
+For serial/USB device passthrough, uncomment the `devices:` and `group_add:` lines in the compose file. The adapter (`/dev/ttyUSB0`) belongs to the host's `dialout` group, and `group_add` gives the container's user that group so OpenAVC can open it; without it, the device card says OpenAVC isn't allowed to open the port. If `stat -c %g /dev/ttyUSB0` prints a number other than 20 on your host, put that number in place of `dialout`. The port then appears in the device's connection settings like any other.
 
 ### Why the compose file uses host networking and NET_RAW
 

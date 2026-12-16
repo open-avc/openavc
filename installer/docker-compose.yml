@@ -31,9 +31,14 @@ services:
     # How long a stop (docker compose down, docker stop) gives the server
     # before Docker kills it: its whole stop fits in half of it.
     stop_grace_period: 20s
-    # For serial/USB device passthrough, uncomment:
+    # For serial/USB device passthrough, uncomment all four lines. group_add
+    # lets the container's user open the port, which belongs to the host's
+    # dialout group: if `stat -c %g /dev/ttyUSB0` prints a number other than
+    # 20 on this host, put that number in place of dialout.
     # devices:
     #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add:
+    #   - dialout
 
 volumes:
   openavc-data:
