@@ -15,6 +15,10 @@ cannot leave a production device offline for good). Replacing the device's
 instance (an edit, a driver reload: core/device_manager.py ``_replace_device``)
 is none of those, so the pause is carried across with the time its backstop
 had left and when it began (``_pause_to_carry``, then ``_hold_carried_pause``).
+A replacement whose driver cannot set the device up leaves nothing to hold
+off the wire, so the pause is kept for the replacement that runs the device
+again (``_keep_pause``), its backstop's deadline with it; meanwhile the holder
+can renew it or let it go, and a Reconnect or a removal ends it.
 
 A paused device is away on purpose, so no offline alert fires for it for an
 hour (core/device_presence.py ``on_purpose``, asked by the alert monitor with
@@ -30,7 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from openavc.core.device_settle import RESUME
@@ -88,6 +92,20 @@ class CarriedPause:
     since: float | None
 
 
+@dataclass(frozen=True)
+class _KeptPause:
+    """The pause of a device no driver runs now (``_keep_pause``): when its
+    backstop runs out (monotonic), who holds it and when it began."""
+
+    deadline: float
+    held_for: str | None
+    since: float | None
+
+    def carried(self) -> CarriedPause:
+        """The pause as the replacement that runs the device again carries it."""
+        return CarriedPause(max(0.0, self.deadline - time.monotonic()), self.held_for, self.since)
+
+
 class DevicePauseMixin:
     """Pausing and resuming a device, the backstop that ends an abandoned
     pause, and the pause a device keeps across being re-added.
@@ -113,6 +131,9 @@ class DevicePauseMixin:
         # replacement: how long it has been away on purpose, and the time an
         # alert past the hour names.
         self._pause_since: dict[str, float] = {}
+        # The pause of each device a replacement left with no driver running
+        # it, for the replacement that runs it again (_keep_pause).
+        self._kept_pauses: dict[str, _KeptPause] = {}
 
     async def pause_device(
         self, device_id: str, ttl: float | None = None, purpose: str = PAUSED_FOR_LIVE_TEST,
@@ -128,7 +149,14 @@ class DevicePauseMixin:
         ``device.<id>.paused`` is set so the UI can surface the state, and
         ``device.<id>.paused_for`` names the holder (``purpose``). Re-pausing an
         already-paused device just resets the TTL; the first holder's name stays.
+        A device kept paused with no driver running it (``_keep_pause``) has
+        its backstop renewed.
         """
+        ttl = PAUSE_TTL if ttl is None else ttl
+        kept = self._kept_pauses.get(device_id)
+        if kept is not None:
+            self._kept_pauses[device_id] = replace(kept, deadline=time.monotonic() + ttl)
+            return
         driver = self._live_driver(device_id)
         await self._cancel_reconnect(device_id)
         # Add to intentional_disconnect BEFORE disconnect so the disconnected
@@ -146,7 +174,7 @@ class DevicePauseMixin:
         except Exception as e:
             log.warning(f"pause_device: disconnect raised for {device_id}: {e}")
         self._set_device_state(device_id, "connected", False)
-        self._schedule_pause_expiry(device_id, PAUSE_TTL if ttl is None else ttl)
+        self._schedule_pause_expiry(device_id, ttl)
         log.info(f"Paused device: {device_id}")
 
     def _hold_carried_pause(self, device_id: str, carried: CarriedPause) -> None:
@@ -181,9 +209,25 @@ class DevicePauseMixin:
 
     def _forget_pause(self, device_id: str) -> None:
         """Drop a pause's bookkeeping as its device is taken down: the
-        backstop and when it began. A replacement read both first."""
+        backstop, when it began, and a pause kept with no driver running the
+        device. A replacement read them first."""
         self._cancel_pause_expiry(device_id)
         self._pause_since.pop(device_id, None)
+        self._kept_pauses.pop(device_id, None)
+
+    def _keep_pause(self, device_id: str, carried: CarriedPause) -> None:
+        """A replacement carried ``carried`` and its driver could not set
+        the device up: the pause is kept for the replacement that runs the
+        device again, which takes it as it does any carried pause."""
+        self._kept_pauses[device_id] = _KeptPause(
+            time.monotonic() + carried.seconds_left, carried.held_for, carried.since,
+        )
+        log.info(f"Device '{device_id}' stays paused until a driver runs it again")
+
+    def _let_go_of_kept_pause(self, device_id: str) -> bool:
+        """End a pause kept while no driver runs the device. True when there
+        was one."""
+        return self._kept_pauses.pop(device_id, None) is not None
 
     def _cancel_all_pause_expiries(self) -> None:
         """Cancel every backstop, so none fires a resume mid-shutdown."""
@@ -225,11 +269,13 @@ class DevicePauseMixin:
         neither, so reconnecting there would put a production device back on a
         port under test without anyone asking. A driver reload is the likelier
         of the two: saving the driver from the Builder is what the Live Test's
-        own user does next.
+        own user does next. A pause kept while no driver ran the device
+        (``_keep_pause``) is carried the same way.
         """
         seconds_left = self._pause_remaining(device_id)
         if seconds_left is None:
-            return None
+            kept = self._kept_pauses.pop(device_id, None)
+            return kept.carried() if kept is not None else None
         return CarriedPause(
             seconds_left, self.state.get(f"device.{device_id}.paused_for"),
             self._pause_since.get(device_id),
@@ -288,8 +334,12 @@ class DevicePauseMixin:
 
         Idempotent: resuming a device that isn't paused just runs reconnect.
         On connect failure the normal auto-reconnect loop takes over, unless
-        the device refused the login: then it waits for a person.
+        the device refused the login: then it waits for a person. A device
+        kept paused with no driver running it (``_keep_pause``) is let go,
+        with nothing to reconnect.
         """
+        if self._let_go_of_kept_pause(device_id):
+            return
         driver = self._live_driver(device_id)
         self._intentional_disconnect.discard(device_id)
         self._end_pause(device_id)

@@ -246,7 +246,7 @@ class DeviceManager(
         # raises doing either leaves the device kept with why
         # (core/device_build_failures.py) and raises DriverBuildError.
         self._publish_word_before_build(device_id, paused=carry_pause is not None)
-        driver = self._build_driver(device_config, driver_class, config)
+        driver = self._build_driver(device_config, driver_class, config, carry_pause)
         # A device a driver runs has no record of another state.
         self._not_running.pop(device_id, None)
         self._devices[device_id] = driver

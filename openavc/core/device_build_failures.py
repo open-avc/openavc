@@ -43,6 +43,7 @@ from openavc.utils.log_redaction import register_config_secrets
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
+    from openavc.core.device_pause import CarriedPause
     from openavc.core.event_bus import EventBus
     from openavc.core.state_store import StateStore
     from openavc.drivers.base import BaseDriver
@@ -86,7 +87,8 @@ class DeviceBuildFailuresMixin:
     (DeviceManager) it reads ``state``, ``events`` and
     ``installed_equipment``, and asks ``status_of``, ``_keep_record``,
     ``_set_up_again``, ``_set_device_state`` and ``_publish_offline``
-    (core/device_away.py).
+    (core/device_away.py), and ``_keep_pause`` and ``_let_go_of_kept_pause``
+    (core/device_pause.py).
     """
 
     state: StateStore
@@ -100,16 +102,21 @@ class DeviceBuildFailuresMixin:
 
     def _build_driver(
         self, device_config: dict[str, Any], driver_class: type, config: dict[str, Any],
+        carry_pause: CarriedPause | None = None,
     ) -> BaseDriver:
         """Construct the device's driver from ``config`` (its own copy) and
         hand it the project's child entities. When either raises, the device
-        is kept with why and :class:`DriverBuildError` is raised."""
+        is kept with why, the pause a replacement carried is kept for the one
+        that runs it again (core/device_pause.py), and
+        :class:`DriverBuildError` is raised."""
         device_id = device_config["id"]
         try:
             driver = driver_class(device_id, config, self.state, self.events)
             driver.set_project_child_entities(device_config.get("child_entities") or {})
         except Exception as error:  # Catch-all: whatever a driver raises, the device is kept with it
             self._keep_build_failure(device_config, driver_class, config, error)
+            if carry_pause is not None:
+                self._keep_pause(device_id, carry_pause)
             raise DriverBuildError(
                 device_id, driver_label(device_config["driver"]), simulator_error_text(error),
             ) from error
@@ -148,5 +155,7 @@ class DeviceBuildFailuresMixin:
         """Reconnect for a device its driver could not set up: set it up
         again, and leave dialing it to a bring-up round. One that fails again
         is kept with the new error, which is what the device page shows.
-        True when a driver runs it after."""
+        True when a driver runs it after. A Reconnect overrides a pause, so
+        one kept while no driver ran it ends here."""
+        self._let_go_of_kept_pause(device_id)
         return await self._set_up_again(self.device_record(device_id).config)
