@@ -17,10 +17,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from openavc.core.state_filter import PEER_PREFIX, send_named_peers
 from openavc.core.value_resolver import referenced_key
-
-#: What every peer key starts with (``core/state_store.py`` ``VALID_KEY_PREFIXES``).
-PEER_PREFIX = "isc."
 
 
 def named_peer_keys(ui: Any) -> frozenset[str]:
@@ -61,6 +59,8 @@ class NamedPeerKeys:
             self._of = project
         return self._keys
 
-    def forget(self) -> None:
-        """Work the keys out again at the next call."""
+    def ui_sent(self, hub: Any, state: dict[str, Any]) -> None:
+        """The UI a panel receives went out: work the keys out again, and send
+        each client of ``hub`` that is sent only these their values in ``state``."""
         self._of = None
+        send_named_peers(hub, state)

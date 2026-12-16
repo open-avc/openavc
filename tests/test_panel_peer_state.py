@@ -17,7 +17,7 @@ import pytest
 
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
-from openavc.core.state_filter import KeyFilter
+from openavc.core.state_filter import KeyFilter, state_for
 from openavc.ui.peer_keys import named_peer_keys
 
 PANEL_NAMESPACES = ("device.", "var.", "ui.", "system.", "plugin.", "isc.")
@@ -88,10 +88,10 @@ async def test_a_panel_is_sent_the_peer_keys_its_pages_name_and_no_other(engine)
     engine.ws.add_client(integration, ns_prefixes=("isc.",))
 
     every = engine.state.snapshot()
-    assert engine.ws.state_for(panel, every) == {
+    assert state_for(engine.ws, panel, every) == {
         "isc.core.device.matrix.output_3": "laptop", "var.local": 1,
     }
-    assert engine.ws.state_for(integration, every) == {
+    assert state_for(engine.ws, integration, every) == {
         "isc.core.device.matrix.output_3": "laptop", "isc.core.device.dsp.meter_1": -20,
     }
     engine.ws.remove_client(panel)

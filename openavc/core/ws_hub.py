@@ -52,7 +52,6 @@ from typing import Any, Callable
 from openavc.core.macro_text import MACRO_STOPPED
 from openavc.core.state_store import StateStore
 from openavc.core.state_filter import KeyFilter
-from openavc.ui.peer_keys import PEER_PREFIX
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 from openavc.utils.secret_audience import Exit, may_carry_secret
@@ -547,24 +546,9 @@ class WSHub:
         if ready is not None:
             ready.set()
 
-    def send_named_peers(self, state: dict[str, Any]) -> None:
-        """Send each client that is sent only the peer keys its UI names their
-        values in ``state`` now: after the UI changes, a key it names that it
-        was not sent before would otherwise wait for the peer to change it."""
-        for ws in list(self._clients):
-            ns = self._ns_filters.get(id(ws))
-            if ns is None or not ns.names_peers:
-                continue
-            changes = {k: v for k, v in state.items() if k.startswith(PEER_PREFIX) and ns.takes(k)}
-            if changes:
-                message = {"type": "state.update", "changes": changes}
-                self._enqueue(ws, frame_text(message, self._client_types.get(id(ws))))
-
-    def state_for(self, ws, state: dict[str, Any]) -> dict[str, Any]:
-        """``state`` cut to what client ``ws`` asked for: its snapshot is cut
-        by the same filter as every change it is sent afterwards."""
-        ns = self._ns_filters.get(id(ws))
-        return {k: v for k, v in state.items() if ns.takes(k)} if ns else state
+    def filter_of(self, ws) -> KeyFilter | None:
+        """What client ``ws`` asked to be sent (``core/state_filter.py``), or None: everything."""
+        return self._ns_filters.get(id(ws))
 
     def remove_client(self, ws) -> None:
         """Unregister a WebSocket client."""

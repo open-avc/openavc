@@ -41,64 +41,6 @@ const NAMED_GROUPS: readonly (readonly [string, string])[] = [
   ["ui:", "UI"],
 ];
 
-/**
- * The row for a peer's key, `isc.<peer>.<key>`: listed by the key it shares,
- * under a group headed by the peer's name (`peerNames`, by instance id; its id
- * until the name is known). A panel draws one as any other key.
- */
-export function peerKeyEntry(key: string, peerNames: Readonly<Record<string, string>>) {
-  const parts = key.split(".");
-  const peer = parts[1] ?? "";
-  return {
-    key,
-    label: parts.slice(2).join("."),
-    group: `isc:${peer}`,
-    groupDesc: "State this peer shares through Inter-System",
-    deviceName: peerNames[peer] || peer,
-  };
-}
-
-/** What a live key's row is named by: each device's name, a device's driver
- *  labels for its properties once read, and each peer's name. */
-export interface LiveKeyNames {
-  devices: Readonly<Record<string, string>>;
-  deviceLabels: (deviceId: string) => Readonly<Record<string, string>> | undefined;
-  peers: Readonly<Record<string, string>>;
-}
-
-/** The group a live key is listed under by its first part, and what it says of it. */
-const LIVE_GROUPS: readonly (readonly [string, string, string])[] = [
-  ["device.", "device:", "Live hardware state reported by this device"],
-  ["plugin.", "plugin:", "State from a running plugin"],
-];
-
-/**
- * The row for a live key of a device, the system, a plugin or a peer, or null
- * for any other (a `ui.` key, which the picker names from the project). A
- * device's property is labelled with its driver's name for it once read; the
- * full key still shows under it, so nothing is hidden.
- */
-export function liveKeyEntry(key: string, names: LiveKeyNames) {
-  if (key.startsWith("system.")) {
-    return { key, label: key.slice(7), group: "system", groupDesc: "System-level values (uptime, status)" };
-  }
-  if (key.startsWith("isc.")) return peerKeyEntry(key, names.peers);
-  const found = LIVE_GROUPS.find(([prefix]) => key.startsWith(prefix));
-  if (!found) return null;
-  const [, group, groupDesc] = found;
-  const parts = key.split(".");
-  const owner = parts[1] ?? "";
-  const rest = parts.slice(2).join(".");
-  const isDevice = group === "device:";
-  return {
-    key,
-    label: (isDevice ? names.deviceLabels(owner)?.[rest] : undefined) || rest,
-    group: `${group}${owner}`,
-    groupDesc,
-    deviceName: isDevice ? names.devices[owner] || owner : owner,
-  };
-}
-
 /** One `trigger.<field>` row of the picker's "What ran this macro" group. */
 export interface TriggerFieldRow {
   key: string;

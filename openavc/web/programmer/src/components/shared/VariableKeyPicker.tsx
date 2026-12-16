@@ -8,7 +8,8 @@ import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
-import { groupLabel, liveKeyEntry, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { groupLabel, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { liveKeyRow, uiKeyRow } from "./liveKeyRows";
 import { usePeerNames } from "./peerNames";
 import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
@@ -316,21 +317,10 @@ export function VariableKeyPicker({
       }
 
       const names = { devices: deviceNames, deviceLabels: (id: string) => deviceVarLabelCache.get(id), peers: peerNames };
+      const places = { offered: offeredUiKeys, elements: uiElements, pageNames };
       for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
-        const row = liveKeyEntry(k, names);
+        const row = liveKeyRow(k, names) ?? uiKeyRow(k, places);
         if (row) entries.push(row);
-        else if (k.startsWith("ui.")) {
-          if (offeredUiKeys.has(k)) continue;  // already offered from the project
-          const parts = k.split(".");
-          const elId = parts[1] ?? "";
-          entries.push({
-            key: k,
-            label: parts.slice(1).join("."),
-            group: uiElements.has(elId) ? `ui:${elId}` : "ui",
-            groupDesc: "Override element appearance from macros or scripts",
-            deviceName: pageNames[elId] || "",
-          });
-        }
       }
     }
 

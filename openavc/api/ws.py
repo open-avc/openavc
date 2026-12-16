@@ -18,7 +18,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
-from openavc.core.state_filter import KeyFilter
+from openavc.core.state_filter import KeyFilter, state_for
 from openavc.api._engine import get_engine_optional
 from openavc.api._engine import set_engine as _shared_set_engine
 from openavc.api.auth import authenticate_websocket, get_ws_auth_subprotocol
@@ -290,7 +290,7 @@ async def _run_ws_connection(
 
         await ws.send_json({
             "type": "state.snapshot",
-            "state": engine.ws.state_for(ws, engine.state.snapshot()),
+            "state": state_for(engine.ws, ws, engine.state.snapshot()),
         })
 
         # Send UI definition
