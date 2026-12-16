@@ -94,6 +94,49 @@ def test_the_menu_bar_reads_the_address_and_problem_the_server_records(data_dir,
     )
 
 
+def test_the_apps_split_the_servers_sentence_where_the_server_writes_it():
+    """The short status and the reason on its own line: the prefix taken off
+    is the one the server opens its sentence with."""
+    from openavc import listen
+
+    reader = load_status_reader()
+    assert reader.NOT_ACCEPTING_PREFIX == f"{listen._NOT_ACCEPTING}: "
+    assert reader.listen_problem_lines(listen.problem_not_connected("Ethernet").message) == (
+        "Not accepting network connections",
+        "The Ethernet adapter isn't connected.",
+    )
+    assert reader.listen_problem_lines(listen.problem_no_address("").message) == (
+        "Not accepting network connections",
+        "The chosen adapter has no address yet.",
+    )
+    assert reader.listen_problem_lines("A sentence of another shape.") == (
+        "Not accepting network connections",
+        "A sentence of another shape.",
+    )
+    assert reader.listen_problem_lines("") == ("", "")
+
+
+HEALTH = {"status": "healthy", "version": "0.42.0", "devices": {"total": 5, "connected": 3}}
+
+
+def test_the_menu_bar_says_running_short_and_the_reason_on_the_line_under_it():
+    problem = "Not accepting connections from the network: the Ethernet adapter isn't connected."
+    assert menubar_mod._running_lines(HEALTH, problem) == (
+        "v0.42.0 - Running - Not accepting network connections",
+        "The Ethernet adapter isn't connected.",
+    )
+    assert menubar_mod._running_lines(HEALTH, "") == ("v0.42.0 - Running - 3/5 devices online", "")
+
+
+def test_the_menu_bar_hides_the_reason_line_while_there_is_none():
+    shown = []
+    item = SimpleNamespace(title="", _menuitem=SimpleNamespace(setHidden_=shown.append))
+    menubar_mod._show_reason(item, "The Ethernet adapter isn't connected.")
+    assert (item.title, shown[-1]) == ("The Ethernet adapter isn't connected.", False)
+    menubar_mod._show_reason(item, "")
+    assert shown[-1] is True
+
+
 @pytest.mark.skipif(os.name == "nt", reason="the folder's ACL decides on Windows, not the file mode")
 def test_every_account_can_read_where_the_server_listens(data_dir, monkeypatch):
     """On macOS the server runs as root and the menu bar app as the signed-in user."""
@@ -566,6 +609,7 @@ class _MenuBar(SimpleNamespace):
             _base="http://localhost:8080",
             title="OpenAVC",
             _status_item=SimpleNamespace(title="Starting..."),
+            _reason_item=SimpleNamespace(title="", _menuitem=SimpleNamespace(setHidden_=lambda hidden: None)),
             _failure_notice=menubar_mod.status_reader.FailureNotice(),
         )
 

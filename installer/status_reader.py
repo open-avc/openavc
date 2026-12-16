@@ -28,6 +28,11 @@ STOPPED = 'stopped'
 # server with nothing saved listens (DEFAULTS in openavc/system_config.py).
 NEW_SERVER_ADDRESS = {'scheme': 'http', 'port': 8080}
 SCHEMES = ('http', 'https')
+# The status line while the server is not accepting connections from the
+# network it was given; the server's sentence (``listen_problem``) opens with
+# NOT_ACCEPTING_PREFIX (_NOT_ACCEPTING in openavc/listen.py).
+NOT_ACCEPTING_STATUS = 'Not accepting network connections'
+NOT_ACCEPTING_PREFIX = 'Not accepting connections from the network: '
 
 
 def server_address(server_file: Path) -> dict:
@@ -61,6 +66,16 @@ def listen_problem(server_file: Path) -> str:
     except (OSError, ValueError, AttributeError, TypeError):
         return ''
     return problem if isinstance(problem, str) else ''
+
+
+def listen_problem_lines(problem: str) -> tuple[str, str]:
+    """The server's sentence (``listen_problem``) as a menu or a tooltip
+    shows it: a short status, and the reason on a line of its own ("The
+    Ethernet adapter isn't connected."). ('', '') when there is none."""
+    if not problem:
+        return '', ''
+    reason = problem[len(NOT_ACCEPTING_PREFIX):] if problem.startswith(NOT_ACCEPTING_PREFIX) else problem
+    return NOT_ACCEPTING_STATUS, reason[:1].upper() + reason[1:]
 
 
 def base_url(address: dict, host: str = 'localhost') -> str:

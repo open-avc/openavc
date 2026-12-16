@@ -94,6 +94,29 @@ def _run_state() -> dict:
     return status_reader.read_run_state(RUN_STATE_FILE, STARTUP_ERROR_FILE)
 
 
+def _running_lines(health: dict, problem: str) -> tuple[str, str]:
+    """The status line while the server is running, and the line under it:
+    why the network cannot connect, or "" while it can (the device count
+    then goes on the status line)."""
+    version = health.get("version", "")
+    label = f"v{version} - Running" if version else "Running"
+    status, reason = status_reader.listen_problem_lines(problem)
+    if status:
+        return f"{label} - {status}", reason
+    devices = health.get("devices", {})
+    total, connected = devices.get("total", 0), devices.get("connected", 0)
+    if total:
+        label += f" - {connected}/{total} devices online"
+    return label, ""
+
+
+def _show_reason(item, reason: str) -> None:
+    """Show ``reason`` in the greyed line under the status line, or hide the
+    line when there is none."""
+    item.title = reason or "Why not accepting"
+    item._menuitem.setHidden_(not reason)
+
+
 def _status_line(run: dict) -> str:
     """The status line while /api/health does not answer that the server is
     running: the phase, and a failed start's reason on one line (its first
@@ -160,9 +183,15 @@ class OpenAVCMenuBar(rumps.App):
         self._base = _base_url(self._address)
         self._status_item = rumps.MenuItem("Starting...")
         self._status_item.set_callback(None)  # non-clickable status line
+        # Why the network cannot connect, greyed under the status line, and
+        # hidden while it can.
+        self._reason_item = rumps.MenuItem("Why not accepting")
+        self._reason_item.set_callback(None)
+        _show_reason(self._reason_item, "")
         self._failure_notice = status_reader.FailureNotice()
         self.menu = [
             self._status_item,
+            self._reason_item,
             None,
             rumps.MenuItem("Open Programmer IDE", callback=self._open_programmer),
             rumps.MenuItem("Open Panel UI", callback=self._open_panel),
@@ -210,22 +239,16 @@ class OpenAVCMenuBar(rumps.App):
         self._base = _base_url(self._address)
         health = _api_get("/api/health", self._address)
         if health and health.get("status") == "healthy":
-            version = health.get("version", "")
             self.title = "OpenAVC"
-            devices = health.get("devices", {})
-            total, connected = devices.get("total", 0), devices.get("connected", 0)
-            label = f"v{version} - Running" if version else "Running"
-            problem = _get_listen_problem()
-            if problem:
-                label += f" - {problem}"
-            elif total:
-                label += f" - {connected}/{total} devices online"
+            label, reason = _running_lines(health, _get_listen_problem())
             self._status_item.title = label
+            _show_reason(self._reason_item, reason)
             self._failure_notice.running()
         else:
             self.title = "OpenAVC"
             run = _run_state()
             self._status_item.title = _status_line(run)
+            _show_reason(self._reason_item, "")
             _alert_failure_once(self._failure_notice, run)
 
     def _open_programmer(self, _) -> None:

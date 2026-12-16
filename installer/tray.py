@@ -433,12 +433,14 @@ class OpenAVCTray:
         """Build the tooltip text for the tray icon."""
         title = f'OpenAVC v{self._version}' if self._version else 'OpenAVC'
         parts = [title]
+        why_not = ''
         if self._server_status == 'running':
             parts.append('Running')
-            # Ahead of the device count, which it replaces: Windows cuts a
-            # tooltip off at 128 characters.
-            if self._listen_problem:
-                parts.append(self._listen_problem)
+            status, why_not = status_reader.listen_problem_lines(self._listen_problem)
+            # In place of the device count; the reason goes on a line of its
+            # own, last, since Windows cuts a tooltip off at 128 characters.
+            if status:
+                parts.append(status)
             elif self._device_info:
                 parts.append(self._device_info)
         elif self._server_status == FAILED:
@@ -448,7 +450,8 @@ class OpenAVCTray:
             parts.append(_STATUS_LABELS.get(self._server_status, 'Stopped'))
         if self._update_available:
             parts.append(f'Update available: v{self._update_available}')
-        return _fit_tooltip(' - '.join(parts))
+        text = ' - '.join(parts)
+        return _fit_tooltip(f'{text}\n{why_not}' if why_not else text)
 
     def run(self):
         """Start the tray application."""

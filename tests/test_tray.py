@@ -191,15 +191,33 @@ def _record(status_dir, **listen):
 
 
 def test_the_tooltip_says_why_the_network_cannot_connect(status_dir, monkeypatch):
-    """The server's own sentence, ahead of the device count it replaces:
-    Windows cuts a tooltip off at 128 characters."""
+    """A short status in place of the device count, and the reason on a line
+    of its own."""
     _record(status_dir, problem=PROBLEM)
     monkeypatch.setattr(tray_mod, "_api_get", lambda *a, **k: HEALTHY)
     tray = OpenAVCTray()
 
     _run_one_poll(tray, monkeypatch)
 
-    assert tray._build_tooltip() == f"OpenAVC v0.37.0 - Running - {PROBLEM}"
+    assert tray._build_tooltip() == (
+        "OpenAVC v0.37.0 - Running - Not accepting network connections\n"
+        "The Ethernet adapter isn't connected."
+    )
+
+
+def test_a_long_reason_is_what_the_tooltip_limit_cuts(status_dir, monkeypatch):
+    """Windows shows 127 characters; the status line stays whole."""
+    long_problem = PROBLEM.replace("Ethernet", "Ethernet " + "x" * 80)
+    _record(status_dir, problem=long_problem)
+    monkeypatch.setattr(tray_mod, "_api_get", lambda *a, **k: HEALTHY)
+    tray = OpenAVCTray()
+
+    _run_one_poll(tray, monkeypatch)
+
+    tooltip = tray._build_tooltip()
+    assert len(tooltip) <= tray_mod.TOOLTIP_LIMIT
+    assert tooltip.startswith("OpenAVC v0.37.0 - Running - Not accepting network connections\nThe Ethernet x")
+    assert tooltip.endswith("...")
 
 
 def test_the_tooltip_counts_devices_while_the_network_can_connect(status_dir, monkeypatch):
