@@ -220,6 +220,12 @@ def _settle_imported(prepared: PreparedProject, running: ProjectConfig | None) -
     prepared.kept_files = same
 
 
+class ProjectChangeStillRunning(Exception):
+    """A project change still held the project lock when a file reader's
+    wait ran out (``read_project_files``'s ``wait_at_most``): its read did
+    not start."""
+
+
 class ProjectReplaceMixin:
     """``replace_with``: the running project replaced by a prepared one,
     and the hold a door takes so its file never lands inside a replace."""
@@ -247,7 +253,9 @@ class ProjectReplaceMixin:
         self._no_file_readers = asyncio.Event()
         self._no_file_readers.set()
 
-    async def read_project_files(self, read: Callable[[], Awaitable[T]]) -> T:
+    async def read_project_files(
+        self, read: Callable[[], Awaitable[T]], *, wait_at_most: float | None = None,
+    ) -> T:
         """THE way a door reads the project's files from disk while the event
         loop runs on, outside a change: a backup (the manual one, the
         periodic one, the AI's first) or an export with sealed logins.
@@ -257,13 +265,24 @@ class ProjectReplaceMixin:
         the incoming project's files. A save does not wait for it. Never
         called under the change lock, which it takes to start. A caller
         cancelled while the read runs on in its thread leaves it counted
-        until it finishes."""
+        until it finishes. With ``wait_at_most``, a change still holding the
+        lock after that many seconds raises ``ProjectChangeStillRunning``,
+        and ``read()`` has not started."""
         async def counted() -> T:
             return await read()
 
-        async with self._reload_lock:
+        try:
+            async with asyncio.timeout(wait_at_most):
+                await self._reload_lock.acquire()
+        except TimeoutError:
+            raise ProjectChangeStillRunning(
+                f"A project change was still running after {wait_at_most:g} seconds",
+            ) from None
+        try:
             self._file_readers += 1
             self._no_file_readers.clear()
+        finally:
+            self._reload_lock.release()
         reading = asyncio.ensure_future(counted())
         reading.add_done_callback(self._file_read_finished)
         return await asyncio.shield(reading)

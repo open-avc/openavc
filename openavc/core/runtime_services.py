@@ -426,6 +426,7 @@ class RuntimeServicesMixin:
                 from openavc.updater.manager import UpdateManager
                 self.update_manager = UpdateManager(
                     state_store=self.state, tell=self.service_records["update_checks"].mark,
+                    read_project_files=self.read_project_files,
                 )
                 if self.cloud_agent is not None:
                     await self.cloud_agent.hand_update_manager(self.update_manager)

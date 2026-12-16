@@ -128,6 +128,8 @@ To get a project back as it was before an update without rolling back, copy that
 
 If the backup cannot be made, for example because the disk is full, the update or rollback stops before anything changes and the Updates view says why. Free up disk space and try again. This holds on a system running a version later than v0.41.0.
 
+If a project is being opened, restored or imported when the update or rollback starts, the backup waits for it to finish, so it holds one project, never part of each. After a minute it is taken anyway and the server log says a project change was still running. This holds on a system running a version later than v0.42.0.
+
 ## Deployment Types
 
 How updates are applied depends on how OpenAVC was installed:

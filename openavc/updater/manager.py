@@ -22,7 +22,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from openavc import restart
 from openavc.core.runtime_services import OFF
@@ -60,6 +60,13 @@ from openavc.utils.outbound import internet_client, internet_failure
 
 log = logging.getLogger(__name__)
 
+#: How long the backup an update or a rollback takes first waits for a
+#: project change still running (a restore, an open from the library, an
+#: import) to finish before it is taken anyway: well above how long one
+#: takes, so a change that never finishes never stops an update.
+PROJECT_CHANGE_WAIT_SECONDS = 60.0
+
+
 class UpdateManager:
     """Orchestrates the update lifecycle for an OpenAVC instance.
 
@@ -75,6 +82,10 @@ class UpdateManager:
     _settled: update_run.UpdateRun | None = None
     #: Who hears how the automatic checks are; none until one is given.
     _tell: Listener | None = None
+    #: The engine's read of the project's files between project changes
+    #: (core/project_replace.py), which the backup taken first goes through;
+    #: none for a manager made without an engine.
+    _read_project_files: Callable[..., Awaitable[Any]] | None = None
 
     @property
     def run_record(self) -> update_run.RunRecord:
@@ -95,8 +106,10 @@ class UpdateManager:
         project_path: Path | None = None,
         *,
         tell: Listener | None = None,
+        read_project_files: Callable[..., Awaitable[Any]] | None = None,
     ):
         self._state = state_store
+        self._read_project_files = read_project_files
         # Who hears how the automatic checks are (their service record,
         # core/runtime_services.py): running, retrying after a failed check
         # with its error, off when they do not run.
@@ -749,8 +762,14 @@ class UpdateManager:
         for which it is; one to an earlier release, or to one whose version
         cannot be read, keeps the running project under its Backups too
         (``backup.keep_the_project``). In a thread: it zips the whole data
-        folder, and the room is still live."""
+        folder, and the room is still live, so it starts between project
+        changes (``_between_project_changes``)."""
         self._step("backing_up")
+        made = await self._between_project_changes(lambda: self._take_backup(to_version, rollback))
+        log.info("Backup created before the %s: %s", "rollback" if rollback else "update", made)
+        return made
+
+    async def _take_backup(self, to_version: str, rollback: bool) -> Path:
         from openavc.updater.backup import ROLLBACK, UPDATE, back_up_first, keep_the_project
         made = await asyncio.to_thread(
             back_up_first, self._data_dir, __version__,
@@ -758,8 +777,27 @@ class UpdateManager:
         )
         if is_newer(__version__, to_version):
             await asyncio.to_thread(keep_the_project, self._project_path, to_version)
-        log.info("Backup created before the %s: %s", "rollback" if rollback else "update", made)
         return made
+
+    async def _between_project_changes(self, read: Callable[[], Awaitable[Path]]) -> Path:
+        """``read()`` through the engine's ``read_project_files``, so the files
+        it reads are one project's, never part of a project being replaced.
+        A project change still running after ``PROJECT_CHANGE_WAIT_SECONDS``
+        is logged and ``read()`` runs anyway. With no engine's reader it
+        runs at once."""
+        if self._read_project_files is None:
+            return await read()
+        from openavc.core.project_replace import ProjectChangeStillRunning
+
+        try:
+            return await self._read_project_files(read, wait_at_most=PROJECT_CHANGE_WAIT_SECONDS)
+        except ProjectChangeStillRunning:
+            log.warning(
+                "A project change was still running after %g seconds, so the backup before the "
+                "update or rollback is taken without waiting for it to finish.",
+                PROJECT_CHANGE_WAIT_SECONDS,
+            )
+            return await read()
 
     async def _apply_artifact(self, artifact_path: Path, to_version: str, source: str) -> None:
         """An update's last steps, its file downloaded and verified: apply it
