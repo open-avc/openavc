@@ -74,6 +74,18 @@ describe("the adapter list", () => {
     expect(interfaceLabel({ ...UNPLUGGED, link: true })).toBe("Ethernet 2 · no address yet");
   });
 
+  it("shows the address an adapter gave itself when it holds no other", () => {
+    const selfAssigned = {
+      ...UNPLUGGED, link: true, link_local: [{ ip: "169.254.7.7", subnet: "169.254.0.0/16" }],
+    };
+    expect(interfaceLabel(selfAssigned)).toBe("Ethernet 2 · 169.254.7.7 (self-assigned)");
+    // Beside another address it is not listed, and with no link not at all.
+    expect(interfaceLabel({ ...ETHERNET, link_local: selfAssigned.link_local })).toBe(
+      "Ethernet · 10.20.30.5 · 10.20.30.0/24",
+    );
+    expect(interfaceLabel({ ...selfAssigned, link: false })).toBe("Ethernet 2 · not connected");
+  });
+
   it("keeps a chosen adapter this computer no longer has, so the choice stays visible", () => {
     const options = adapterOptions([WIFI], { name: "Ethernet", mac: ETHERNET.mac });
     expect(options.map((o) => o.label)).toEqual([

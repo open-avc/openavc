@@ -86,6 +86,19 @@ def test_a_169_254_device_is_reached_from_the_adapters_own_169_254_address(chose
         control_bind_address("192.0.2.10")
 
 
+def test_an_adapter_with_only_a_self_assigned_address_is_not_called_addressless(chosen):
+    """Settings lists it with that address, so the refusal says the same."""
+    chosen(SPARE_LINK_LOCAL)
+    with pytest.raises(ConnectionFaultError) as refused:
+        control_bind_address("192.0.2.10")
+    assert str(refused.value) == (
+        "Can't reach 192.0.2.10. Ethernet 2, chosen in Settings > Network > Reach devices through, "
+        "has only a self-assigned address, 169.254.7.7, so only devices at 169.254 addresses can be "
+        "reached through it. Connect it to a network that gives it an address, or choose another "
+        "adapter (or Every connected adapter) there."
+    )
+
+
 def test_every_adapter_and_an_adapter_with_an_address_are_unchanged(chosen, monkeypatch):
     cfg = chosen()
     monkeypatch.setattr(listen, "list_adapters", lambda: [ETHERNET, SPARE])

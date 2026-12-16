@@ -289,7 +289,14 @@ def problem_not_connected(name: str) -> ListenProblem:
     )
 
 
-def problem_no_address(name: str) -> ListenProblem:
+def problem_no_address(name: str, self_assigned: str = "") -> ListenProblem:
+    """``self_assigned`` is the 169.254 address the adapter gave itself, if
+    any: Settings lists the adapter with it, and it is not listened on."""
+    if self_assigned:
+        return ListenProblem(
+            "adapter_no_address",
+            f"{_NOT_ACCEPTING}: {_adapter_phrase(name)} has only a self-assigned address, {self_assigned}.",
+        )
     return ListenProblem(
         "adapter_no_address",
         f"{_NOT_ACCEPTING}: {_adapter_phrase(name)} has no address yet.",
@@ -456,7 +463,8 @@ def resolve(
     if adapter is None or not adapter.link:
         return ListenPlan(choice=choice, adapter_name=name, problem=problem_not_connected(name))
     if not adapter.addresses:
-        return ListenPlan(choice=choice, adapter_name=name, problem=problem_no_address(name))
+        self_assigned = adapter.link_local[0][0] if adapter.link_local else ""
+        return ListenPlan(choice=choice, adapter_name=name, problem=problem_no_address(name, self_assigned))
     return ListenPlan(choice=choice, adapter_name=name, interfaces=adapter.addresses)
 
 

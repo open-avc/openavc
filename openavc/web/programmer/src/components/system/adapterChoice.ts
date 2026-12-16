@@ -63,10 +63,19 @@ export function shownName(iface: NetworkInterface): string {
   return iface.label || iface.name;
 }
 
+/** The adapter's 169.254 address when it holds no other: one it gave
+ *  itself, which reaches only devices at 169.254 addresses. */
+export function selfAssignedAddress(iface: NetworkInterface): string {
+  if (iface.link === false || iface.addresses.length > 0) return "";
+  return iface.link_local?.[0]?.ip ?? "";
+}
+
 /** One adapter as a list entry: "Ethernet · 10.20.30.5 · 10.20.30.0/24". */
 export function interfaceLabel(iface: NetworkInterface): string {
   const name = shownName(iface);
   if (iface.link === false) return `${name} · not connected`;
+  const selfAssigned = selfAssignedAddress(iface);
+  if (selfAssigned) return `${name} · ${selfAssigned} (self-assigned)`;
   if (iface.addresses.length === 0) return `${name} · no address yet`;
   const ips = iface.addresses.map((a) => a.ip).join(", ");
   const subnets = [...new Set(iface.addresses.map((a) => a.subnet).filter(Boolean))].join(", ");

@@ -358,13 +358,22 @@ def unusable_choice() -> Resolved | None:
     return resolved
 
 
-def no_address_sentence(adapter_name: str) -> str:
+def no_address_sentence(unusable: Resolved) -> str:
     """What a refused connection, scan or audit says, for the person at the
-    Programmer: the adapter, and where to change it."""
-    name = (adapter_name or "").strip()
+    Programmer: the adapter, what it holds, and where to change it. An
+    adapter holding only a 169.254 address still reaches a device at one
+    (``transport/endpoint.py``), so it is not called addressless."""
+    name = (unusable.adapter_name or "").strip()
     who = f"{name}, chosen" if name else "The adapter chosen"
+    where = f"{who} in Settings > Network > Reach devices through"
+    if unusable.link_local_address:
+        return (
+            f"{where}, has only a self-assigned address, {unusable.link_local_address}, so only "
+            "devices at 169.254 addresses can be reached through it. Connect it to a network that "
+            "gives it an address, or choose another adapter (or Every connected adapter) there."
+        )
     return (
-        f"{who} in Settings > Network > Reach devices through, has no address. "
+        f"{where}, has no address. "
         "Connect it, or choose another adapter (or Every connected adapter) there."
     )
 

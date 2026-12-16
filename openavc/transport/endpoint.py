@@ -287,7 +287,7 @@ def control_bind_address(host: Any) -> str | None:
             where = str(host or "").strip() or "the device"
             raise ConnectionFaultError(
                 f"Can't reach {where}. "
-                + reach_devices.no_address_sentence(unusable.adapter_name),
+                + reach_devices.no_address_sentence(unusable),
                 code=UNREACHABLE,
             )
     link_local = reach_devices.link_local_address() if pinned and is_link_local(host) else ""

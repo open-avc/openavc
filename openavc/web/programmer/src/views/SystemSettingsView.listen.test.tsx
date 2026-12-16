@@ -395,6 +395,26 @@ describe("Reach devices through", () => {
     expect(selected.textContent).toBe("Ethernet 3 · not connected");
     expect(screen.getByTestId("reach-devices-problem").textContent).toContain("Ethernet 3 isn't connected");
   });
+
+  it("says what an adapter with only a self-assigned address still reaches", async () => {
+    const selfAssigned = {
+      ...UNPLUGGED, link: true, link_local: [{ ip: "169.254.7.7", subnet: "169.254.0.0/16" }],
+    };
+    vi.mocked(api.getNetworkAdapters).mockResolvedValueOnce({ adapters: [], interfaces: [ETHERNET, WIFI, selfAssigned] });
+    served.config = {
+      ...baseConfig(),
+      network: { ...(baseConfig().network as object), reach_devices_through: { name: UNPLUGGED.name, mac: UNPLUGGED.mac } },
+    };
+    await renderSettings();
+    expect(reachField().options[reachField().selectedIndex].textContent).toBe(
+      "Ethernet 2 · 169.254.7.7 (self-assigned)",
+    );
+    const problem = screen.getByTestId("reach-devices-problem").textContent ?? "";
+    expect(problem).toContain(
+      "Ethernet 2 has only a self-assigned address, 169.254.7.7, so only devices at 169.254 addresses can be reached through it.",
+    );
+    expect(problem).not.toContain("isn't connected");
+  });
 });
 
 describe("Where panels open, with HTTPS on", () => {

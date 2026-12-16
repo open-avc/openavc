@@ -132,6 +132,17 @@ class TestWhatEachChoiceListensOn:
             "the Ethernet adapter has no address yet."
         )
 
+    def test_an_adapter_with_only_a_self_assigned_address_says_which(self):
+        """Settings lists it with that address; it is not listened on."""
+        self_assigned = Adapter("Ethernet", ETHERNET.mac, (), True, (("169.254.7.7", "169.254.0.0/16"),))
+        plan = resolve(ListenChoice("adapter", ETHERNET.identity()), [self_assigned])
+        assert plan.hosts == ("127.0.0.1",)
+        assert plan.problem.code == "adapter_no_address"
+        assert plan.problem.message == (
+            "Not accepting connections from the network: "
+            "the Ethernet adapter has only a self-assigned address, 169.254.7.7."
+        )
+
     def test_a_literal_address_listens_on_that_address_only(self):
         plan = resolve(ListenChoice("adapter", {"address": "10.20.31.5"}), [TWO_ADDRESSES])
         assert plan.hosts == ("10.20.31.5", "127.0.0.1")

@@ -508,7 +508,7 @@ class NetworkCheck:
 
             unusable = reach_devices.unusable_choice()
             if unusable is not None:
-                self._refused = reach_devices.no_address_sentence(unusable.adapter_name)
+                self._refused = reach_devices.no_address_sentence(unusable)
         self._source_ip = self._listen_ip
         self._source_adapter = ""
         if source_ip is None and self._listen_ip and is_link_local(ip):

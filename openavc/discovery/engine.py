@@ -160,7 +160,7 @@ def _refuse_unusable_reach_choice() -> None:
 
     unusable = reach_devices.unusable_choice()
     if unusable is not None:
-        raise ValueError(reach_devices.no_address_sentence(unusable.adapter_name))
+        raise ValueError(reach_devices.no_address_sentence(unusable))
 
 
 def _adapter_at(address: str) -> dict[str, Any] | None:

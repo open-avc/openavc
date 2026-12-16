@@ -24,6 +24,7 @@ import {
   listenValue,
   matchInterface,
   ownScreenOpensProgrammer,
+  selfAssignedAddress,
   valueForIdentity,
 } from "./adapterChoice";
 
@@ -198,6 +199,7 @@ export function ReachDevicesField({
   const match = every ? undefined : matchInterface(chosen, interfaces);
   const name = adapterName(chosen, interfaces, resolved?.adapter_name ?? "");
   const notConnected = !every && (!match || match.link === false || match.addresses.length === 0);
+  const selfAssigned = match ? selfAssignedAddress(match) : "";
 
   return (
     <>
@@ -246,10 +248,18 @@ export function ReachDevicesField({
       {notConnected && (
         <span style={warnLine} role="status" data-testid="reach-devices-problem">
           <AlertTriangle size={13} style={{ color: "rgb(255, 152, 0)", flexShrink: 0, marginTop: 2 }} aria-hidden />
-          <span>
-            {name || "The chosen adapter"} isn't connected, so devices and scans can't be reached through it.
-            Connect it, or choose another adapter.
-          </span>
+          {selfAssigned ? (
+            <span>
+              {name || "The chosen adapter"} has only a self-assigned address, {selfAssigned}, so only devices at
+              169.254 addresses can be reached through it. Connect it to a network that gives it an address, or
+              choose another adapter.
+            </span>
+          ) : (
+            <span>
+              {name || "The chosen adapter"} isn't connected, so devices and scans can't be reached through it.
+              Connect it, or choose another adapter.
+            </span>
+          )}
         </span>
       )}
       <HeldNote hold={hold} variable={heldBy} style={{ gridColumn: "2" }} />
