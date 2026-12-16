@@ -718,7 +718,10 @@ class CloudAgent:
             # Buffered payloads are heartbeats and state batches; losing them
             # is acceptable, looping the connection forever is not. Their
             # numbers stay used, so the next message shows the cloud the gap.
+            # What the cloud sent before its resume_from (the session's alert
+            # rules) is kept, and the receive loop handles it first, either way.
             is_reconnect = self._disconnect_time is not None
+            early: list[str] = []
             if is_reconnect and self._sequencer.buffer_count > 0:
                 buffered = self._sequencer.buffer_count
                 try:
@@ -728,6 +731,7 @@ class CloudAgent:
                         last_ack_seq=prior_last_ack,
                         buffered_count=buffered,
                         disconnected_at=self._disconnect_time or "",
+                        early=early,
                     )
                     await self._replay_buffered(replay_from)
                 except HandshakeError as e:
@@ -764,7 +768,7 @@ class CloudAgent:
 
             # Start steady-state tasks
             self._last_downstream_at = _time.monotonic()
-            self._recv_task = asyncio.create_task(self._receive_loop())
+            self._recv_task = asyncio.create_task(self._receive_loop(early))
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
             self._watchdog_task = asyncio.create_task(self._liveness_watchdog())
 
@@ -1010,26 +1014,33 @@ class CloudAgent:
             raise ConnectionClosed(None, None)
         return await self._ws.recv()
 
-    async def _receive_loop(self) -> None:
-        """Main receive loop — process incoming messages."""
+    async def _receive_loop(self, early: list[str] | None = None) -> None:
+        """Main receive loop — process incoming messages, starting with
+        ``early``: the frames that came while a resume waited for its answer,
+        in the order they came."""
         try:
+            for raw in early or ():
+                await self._take_frame(raw)
             while self._running and self._ws:
-                raw = await self._recv_raw()
-                self._last_downstream_at = _time.monotonic()
-                try:
-                    msg = parse_message(raw)
-                    await self._handle_message(msg)
-                except ProtocolError as e:
-                    log.warning(f"Cloud agent: protocol error — {e}")
-                except SessionInvalid:
-                    raise
-                except Exception:
-                    # Catch-all: isolates per-message handling errors from the receive loop
-                    log.exception("Cloud agent: error handling message")
+                await self._take_frame(await self._recv_raw())
         except ConnectionClosed:
             log.info("Cloud agent: connection closed")
         except asyncio.CancelledError:
             return
+
+    async def _take_frame(self, raw: str) -> None:
+        """Handle one downstream frame; only a session the cloud ended escapes."""
+        self._last_downstream_at = _time.monotonic()
+        try:
+            msg = parse_message(raw)
+            await self._handle_message(msg)
+        except ProtocolError as e:
+            log.warning(f"Cloud agent: protocol error — {e}")
+        except SessionInvalid:
+            raise
+        except Exception:
+            # Catch-all: isolates per-message handling errors from the receive loop
+            log.exception("Cloud agent: error handling message")
 
     async def _handle_message(self, msg: dict[str, Any]) -> None:
         """Dispatch an incoming message to the appropriate handler."""

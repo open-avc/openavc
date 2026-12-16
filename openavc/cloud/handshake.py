@@ -8,7 +8,10 @@ Manages the multi-step challenge-response handshake:
 4. Server validates and responds with 'session_start'
 
 On reconnection, after the handshake completes the agent also sends
-a 'resume' message to negotiate replay of buffered messages.
+a 'resume' message to negotiate replay of buffered messages. The cloud sends
+messages of its own as a session starts (the alert rules), so one can arrive
+before its 'resume_from': send_resume keeps each, in order, for the caller to
+handle once the replay is done.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from openavc.cloud.protocol import (
     AUTH_FAILED, VERSION_MISMATCH, RESUME_FROM,
     SUPPORTED_PROTOCOL_VERSIONS,
     build_hello, build_authenticate, build_resume,
-    parse_message, read_message, _now_iso,
+    ProtocolError, parse_message, read_message, _now_iso,
 )
 from openavc.utils.logger import get_logger
 
@@ -32,6 +35,10 @@ log = get_logger(__name__)
 
 # Handshake must complete within this many seconds
 HANDSHAKE_TIMEOUT = 30
+
+# The most session messages kept while waiting for resume_from. The cloud
+# sends a few as a session starts; past this many the wait is given up.
+MAX_EARLY_MESSAGES = 100
 
 
 @dataclass
@@ -287,6 +294,7 @@ class Handshake:
         last_ack_seq: int,
         buffered_count: int,
         disconnected_at: str,
+        early: list[str] | None = None,
     ) -> int:
         """
         Send a resume message after re-handshake on reconnection.
@@ -295,37 +303,58 @@ class Handshake:
         the cloud always replies with replay_from_seq=1 (full replay of the
         unacked buffer — see build_resume).
 
+        The session is already open on the cloud's side, so a message of its
+        own (the alert rules it sends every new session) can arrive before
+        its resume_from. Each such frame is appended to ``early`` as it came,
+        whether the exchange then succeeds or fails, for the caller to handle
+        as the first frames of the session.
+
         Args:
             send: Send function.
             recv: Receive function.
             last_ack_seq: The last sequence number acknowledged by the server before disconnect.
             buffered_count: Number of buffered messages to replay.
             disconnected_at: ISO timestamp of when the disconnection occurred.
+            early: Where the frames that arrive before resume_from are kept.
 
         Returns:
             The sequence number to replay from (from the server's resume_from
             response; 1 in practice).
 
         Raises:
-            HandshakeError: If the resume exchange fails.
+            HandshakeError: If no resume_from arrives in time, or more than
+                MAX_EARLY_MESSAGES other messages arrive before it.
         """
+        kept = early if early is not None else []
         resume_msg = build_resume(last_ack_seq, buffered_count, disconnected_at)
         log.debug(f"Handshake: sending resume (last_ack_seq={last_ack_seq}, buffered={buffered_count})")
         await send(resume_msg)
 
         try:
-            raw = await asyncio.wait_for(recv(), timeout=HANDSHAKE_TIMEOUT)
+            msg = await asyncio.wait_for(self._resume_from(recv, kept), timeout=HANDSHAKE_TIMEOUT)
         except asyncio.TimeoutError:
             raise HandshakeError("Resume negotiation timed out", reason="timeout")
-
-        msg = parse_message(raw)
-        if msg["type"] != RESUME_FROM:
-            raise HandshakeError(
-                f"Expected 'resume_from', got '{msg['type']}'",
-                reason="unexpected_message",
-            )
 
         payload = read_message(msg)
         replay_from = payload["replay_from_seq"]
         log.info(f"Handshake: server says replay from seq {replay_from}")
         return replay_from
+
+    @staticmethod
+    async def _resume_from(recv: Callable[[], Awaitable[str]], kept: list[str]) -> dict[str, Any]:
+        """The cloud's resume_from, each other frame before it kept in ``kept``."""
+        while True:
+            raw = await recv()
+            try:
+                msg = parse_message(raw)
+            except ProtocolError:
+                msg = {"type": None}  # the session's receive loop logs it, as it would any frame
+            if msg["type"] == RESUME_FROM:
+                return msg
+            if len(kept) >= MAX_EARLY_MESSAGES:
+                raise HandshakeError(
+                    f"More than {MAX_EARLY_MESSAGES} messages arrived before 'resume_from'",
+                    reason="unexpected_message",
+                )
+            log.debug(f"Handshake: '{msg['type']}' arrived before resume_from; handled after the replay")
+            kept.append(raw)
