@@ -250,10 +250,38 @@ export function mergeCommands(
     catalog: update.catalog ?? base.catalog,
     picker_state: update.picker_state ?? base.picker_state,
     batch: update.batch !== undefined ? update.batch : base.batch,
+    auto: update.auto !== undefined ? update.auto : base.auto,
     current: update.current !== undefined ? update.current : base.current,
     trials,
     changed: update.changed ?? base.changed,
   };
+}
+
+/** A command, the status queries or the automatic commands are being sent
+ *  or watched. */
+export function commandsSending(commands: AuditCommands | undefined): boolean {
+  if (!commands) return false;
+  return commands.current != null || commands.batch?.status === "running" || commands.auto?.status === "running";
+}
+
+/** The automatic commands cannot start: something else is being sent or
+ *  watched (a command, the status queries, a setting). */
+export function autoHeld(commands: AuditCommands | undefined, settingBusy: boolean): boolean {
+  if (commands?.auto?.status === "running") return false;
+  return commandsSending(commands) || settingBusy;
+}
+
+/** The automatic commands have something to show: a command to try, one
+ *  that cannot be tried and why, or a run. */
+export function autoPassShown(auto: AuditCommands["auto"]): boolean {
+  if (!auto) return false;
+  return auto.can_try > 0 || auto.not_tried.length > 0 || auto.status !== "idle";
+}
+
+/** The tag a command's row shows when the automatic commands sent it. */
+export function autoPassTag(trial: AuditCommandTrial): string {
+  if (!trial.audit_pass) return "";
+  return trial.audit_pass.role === "put_back" ? `automatic, to put command ${trial.audit_pass.of} back` : "automatic";
 }
 
 /** A changed value as a line reads it: "Input: not reported before, hdmi2
@@ -369,12 +397,22 @@ export type CommandStatusKey =
 
 /** Where one command stands, from its tries (oldest first): its last try
  *  decides, and the person's answer is the word once there is one. */
-export function commandStatus(trials: AuditCommandTrial[]): { key: CommandStatusKey; text: string } {
+/** The send a command's row and the count stand on: the person's own
+ *  latest, else the latest sent automatically; one still being watched
+ *  stands first whoever sent it. */
+export function standingTrial(trials: AuditCommandTrial[]): AuditCommandTrial | undefined {
   const last = trials[trials.length - 1];
+  if (!last || last.status !== "done") return last;
+  return [...trials].reverse().find((t) => !t.audit_pass) ?? last;
+}
+
+export function commandStatus(trials: AuditCommandTrial[]): { key: CommandStatusKey; text: string } {
+  const last = standingTrial(trials);
   if (!last) return { key: "not_tried", text: "Not tried yet" };
   if (last.status !== "done") return { key: "watching", text: "Watching" };
   if (last.error) return { key: "not_accepted", text: "Not accepted" };
   if (last.batch) return { key: "batch", text: "Sent with the status queries" };
+  if (last.audit_pass && !last.answer) return { key: "batch", text: "Tried automatically" };
   if (!last.answer) return { key: "waiting", text: "Waiting for your answer" };
   const words: Record<AuditCommandAnswer, string> = {
     yes: "Worked", no: "Did not work", partly: "Partly worked", cant_tell: "Could not tell",
@@ -383,15 +421,17 @@ export function commandStatus(trials: AuditCommandTrial[]): { key: CommandStatus
 }
 
 /** How far through the commands the person is: "3 of 58 commands tried,
- *  2 answered". A command counts as answered when its last try has an
- *  answer. The suggested ones have a line of their own (suggestedProgress). */
+ *  2 answered". A command counts as answered when the try it stands on
+ *  (standingTrial) has an answer. The suggested ones have a line of their
+ *  own (suggestedProgress). */
 export function commandProgress(catalog: AuditCommandInfo[], trials: AuditCommandTrial[]): string {
   const n = catalog.length;
   if (n === 0) return "";
   const names = new Set(catalog.map((c) => c.name));
-  const last = new Map<string, AuditCommandTrial>();
-  for (const t of trials) if (names.has(t.command)) last.set(t.command, t);
-  const answered = [...last.values()].filter((t) => t.answer).length;
+  const sent = new Map<string, AuditCommandTrial[]>();
+  for (const t of trials) if (names.has(t.command)) sent.set(t.command, [...(sent.get(t.command) ?? []), t]);
+  const last = new Map([...sent].map(([name, mine]) => [name, standingTrial(mine)]));
+  const answered = [...last.values()].filter((t) => t?.answer).length;
   return last.size === 0
     ? `${plural(n, "command", "commands")}, none tried yet`
     : `${last.size} of ${plural(n, "command", "commands")} tried, ${answered} answered`;
@@ -421,9 +461,16 @@ export function asksWhetherItHappened(trial: AuditCommandTrial): boolean {
   return trial.status === "done" && !trial.batch && !trial.error;
 }
 
+/** A command the person sent that "Did it happen?" still waits on them for:
+ *  an automatic one is answered only if they choose to. */
+export function awaitsAnAnswer(trial: AuditCommandTrial): boolean {
+  return asksWhetherItHappened(trial) && !trial.audit_pass;
+}
+
 /** What the commands step says before the person leaves it: the suggested
- *  commands not tried, and the commands sent that "Did it happen?" has no
- *  answer for. Empty when there is nothing to say. */
+ *  commands not tried, and the commands they sent that "Did it happen?" has
+ *  no answer for (an automatic one may be answered, and is not asked for).
+ *  Empty when there is nothing to say. */
 export function commandsLeaveNotes(catalog: AuditCommandInfo[], trials: AuditCommandTrial[]): string[] {
   const notes: string[] = [];
   const untried = untriedSuggested(catalog, trials);
@@ -433,7 +480,7 @@ export function commandsLeaveNotes(catalog: AuditCommandInfo[], trials: AuditCom
         `not been tried: ${untried.map((c) => c.label).join(", ")}.`,
     );
   }
-  const asked = trials.filter(asksWhetherItHappened);
+  const asked = trials.filter(awaitsAnAnswer);
   const open = asked.filter((t) => !t.answer);
   if (open.length > 0) {
     const labels = [...new Set(open.map((t) => t.label))].join(", ");

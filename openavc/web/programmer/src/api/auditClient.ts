@@ -366,6 +366,8 @@ export interface AuditCommandTrial {
   attempt: number;
   /** Sent with the status queries rather than on its own. */
   batch: boolean;
+  /** Sent by the automatic commands: to try it, or to put command `of` back. */
+  audit_pass?: { role: "try" | "put_back"; of: number | null } | null;
   connect_attempt: number;
   sent_at: number;
   returned_at: number | null;
@@ -471,12 +473,31 @@ export interface AuditMovedValue {
   went_back?: boolean;
 }
 
+/** The automatic commands: each command that can be checked and put back,
+ *  sent one at a time and put back. */
+export interface AuditAutoPass {
+  status: "idle" | "running" | "done";
+  /** How many could be tried now, counted while nothing is being watched. */
+  can_try: number;
+  max_tries: number;
+  /** One per command tried: its trial, the trial that put it back, and
+   *  whether it went back (null when nothing needed putting back). */
+  steps: { try: number; back: number | null; command: string; label: string; put_back: boolean | null }[];
+  not_tried: { command: string; label: string; why: string }[];
+  /** Why it ended early, in words; "" when it went through. */
+  ended: string;
+  /** What it did, in the server's one sentence ("" before it runs). */
+  summary: string;
+  left_changed: { state_key: string; label: string; before: unknown; now: unknown }[];
+}
+
 /** The commands step for one driver. */
 export interface AuditCommands {
   catalog: AuditCommandInfo[];
   /** The status values the parameter pickers read (`options_state`), by key. */
   picker_state: Record<string, unknown>;
   batch: { status: "running" | "done"; total: number; sent: number; skipped: string[] } | null;
+  auto?: AuditAutoPass | null;
   /** The number of the command being sent or watched, if any. */
   current: number | null;
   trials: AuditCommandTrial[];
@@ -1001,6 +1022,14 @@ export function stopWatching(sessionId: string): Promise<{ session: AuditSession
 /** Send every status query the driver declares, one after another. */
 export function runAuditQueries(sessionId: string): Promise<{ session: AuditSessionState }> {
   return request(`/audit/sessions/${encodeURIComponent(sessionId)}/queries`, { method: "POST" });
+}
+
+export function startAuditPass(sessionId: string): Promise<{ session: AuditSessionState }> {
+  return request(`/audit/sessions/${encodeURIComponent(sessionId)}/auto`, { method: "POST" });
+}
+
+export function stopAuditPass(sessionId: string): Promise<{ session: AuditSessionState }> {
+  return request(`/audit/sessions/${encodeURIComponent(sessionId)}/auto/stop`, { method: "POST" });
 }
 
 export function setAuditTester(

@@ -28,7 +28,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from openavc.audit import commands as audit_commands
+from openavc.audit import command_catalog as audit_catalog
 from openavc.core import command_gates, saved_params
 from openavc.core.device_config import layered_config
 from openavc.core.event_bus import EventBus
@@ -341,11 +341,11 @@ def test_a_problem_report_shows_a_parameter_the_device_s_command_does_not_mark()
 
 def test_the_audit_keeps_out_a_parameter_named_password_whatever_its_definition():
     entry = {"name": "sign_in", "params": {"password": None, "level": {"type": "integer"}}}
-    assert audit_commands._secret_params(entry) == {"password"}
+    assert audit_catalog.secret_params(entry) == {"password"}
 
 
 def test_the_audit_still_keeps_out_a_parameter_named_like_a_credential():
     """The audit's report goes away from this system: a name like a
     credential's is masked there on top of the declaration."""
     entry = {"name": "pair", "params": {"pin": {"type": "string"}, "level": {"type": "integer"}}}
-    assert audit_commands._secret_params(entry) == {"pin"}
+    assert audit_catalog.secret_params(entry) == {"pin"}

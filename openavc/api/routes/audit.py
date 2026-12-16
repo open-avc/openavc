@@ -27,6 +27,9 @@ turns a refusal into its sentence.
   ``POST /audit/sessions/{id}/front-panel`` (the front-panel check's answer).
 - ``POST /audit/sessions/{id}/commands/{name}`` (Send one command, or Try
   again), ``POST /audit/sessions/{id}/queries`` (run every status query),
+  ``POST /audit/sessions/{id}/auto`` and ``POST /audit/sessions/{id}/auto/stop``
+  (the audit's own pass: it sends the commands it can check and put back,
+  each put back; ``audit/auto_pass.py``),
   ``POST /audit/sessions/{id}/watch/extend`` ("Wait longer") and
   ``POST /audit/sessions/{id}/watch/stop`` ("Stop watching") and
   ``POST /audit/sessions/{id}/answers`` ("Did it happen?"), and
@@ -703,17 +706,36 @@ async def answer_command(session_id: str, body: AuditAnswerRequest) -> dict[str,
     return {"session": session.to_dict()}
 
 
-@router.post("/sessions/{session_id}/queries")
-async def run_status_queries(session_id: str) -> dict[str, Any]:
-    """Send every status query the driver declares, one after another."""
+async def _on_commands(session_id: str, act: Any) -> dict[str, Any]:
+    """Run ``act`` on the connected driver's commands step; a refusal is a 409 in its own words."""
     session = _session(session_id)
     run = _listening_run(session)
     try:
-        await commands_for(session, run).run_queries()
+        await act(commands_for(session, run))
     except AuditError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     session.publish_state()
     return {"session": session.to_dict()}
+
+
+@router.post("/sessions/{session_id}/queries")
+async def run_status_queries(session_id: str) -> dict[str, Any]:
+    """Send every status query the driver declares, one after another."""
+    return await _on_commands(session_id, lambda commands: commands.run_queries())
+
+
+@router.post("/sessions/{session_id}/auto")
+async def start_audit_pass(session_id: str) -> dict[str, Any]:
+    """Start the automatic commands: each command that can be checked and put
+    back is sent, one at a time, and put back."""
+    return await _on_commands(session_id, lambda commands: commands.auto.start())
+
+
+@router.post("/sessions/{session_id}/auto/stop")
+async def stop_audit_pass(session_id: str) -> dict[str, Any]:
+    """Stop the automatic commands; a command already sent and not put back
+    goes back first."""
+    return await _on_commands(session_id, lambda commands: commands.auto.stop())
 
 
 @router.patch("/sessions/{session_id}/tester")

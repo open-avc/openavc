@@ -120,6 +120,8 @@ EXPECTED_CONTROL = {
     ("POST", "/api/audit/sessions/{session_id}/front-panel"),
     ("POST", "/api/audit/sessions/{session_id}/commands/{name}"),
     ("POST", "/api/audit/sessions/{session_id}/queries"),
+    ("POST", "/api/audit/sessions/{session_id}/auto"),
+    ("POST", "/api/audit/sessions/{session_id}/auto/stop"),
     ("POST", "/api/audit/sessions/{session_id}/watch/extend"),
     ("POST", "/api/audit/sessions/{session_id}/watch/stop"),
     ("POST", "/api/audit/sessions/{session_id}/answers"),

@@ -35,6 +35,14 @@ import {
   driverLines,
   signalDrivers,
   verdictDrivers,
+  commandProgress,
+  commandStatus,
+  commandsLeaveNotes,
+  autoPassTag,
+  commandsSending,
+  autoPassShown,
+  autoHeld,
+  mergeCommands,
 } from "./auditHelpers";
 
 function session(overrides: Partial<AuditSessionState> = {}): AuditSessionState {
@@ -624,3 +632,66 @@ describe("updateNote", () => {
     expect(updateNote(3)).toMatch(/^Updating also updates the 3 devices .* they reconnect/);
   });
 });
+
+describe("the automatic commands", () => {
+  const auto = {
+    status: "done" as const, can_try: 0, max_tries: 12, not_tried: [], left_changed: [], ended: "",
+    summary: "2 commands were tried automatically, 1 put back, 1 with nothing to put back.",
+    steps: [
+      { try: 1, back: 2, command: "set_input", label: "Set Input", put_back: true },
+      { try: 3, back: null, command: "set_mute", label: "Set Mute", put_back: null },
+    ],
+  };
+
+  it("tags the commands it sent, and the one each put back", () => {
+    const base = { number: 2, command: "set_input", label: "Set Input", params: {}, attempt: 1, batch: false,
+      connect_attempt: 0, sent_at: 0, returned_at: null, ends_at: null };
+    expect(autoPassTag({ ...base, audit_pass: { role: "put_back", of: 1 } } as never)).toBe(
+      "automatic, to put command 1 back",
+    );
+    expect(autoPassTag({ ...base, audit_pass: { role: "try", of: null } } as never)).toBe("automatic");
+    expect(autoPassTag(base as never)).toBe("");
+  });
+
+  it("does not hold the person back for an automatic command nobody answered", () => {
+    const sent = { number: 1, command: "set_input", label: "Set Input", params: {}, attempt: 1, batch: false,
+      connect_attempt: 0, sent_at: 0, returned_at: 1, ends_at: 2, status: "done", error: "" };
+    expect(commandsLeaveNotes([], [{ ...sent, audit_pass: { role: "try", of: null } }] as never)).toEqual([]);
+    expect(commandsLeaveNotes([], [sent] as never)).toEqual([
+      '"Did it happen?" has no answer for the command sent (Set Input).',
+    ]);
+  });
+
+  it("stands a command's row and the count on the person's own answer, not a later automatic send", () => {
+    const base = { command: "set_input", label: "Set Input", params: {}, attempt: 1, batch: false,
+      connect_attempt: 0, sent_at: 0, returned_at: 1, ends_at: 2, status: "done", error: "" };
+    const mine = { ...base, number: 1, answer: { answer: "yes", note: "", at: 1 } };
+    const tried = { ...base, number: 2, audit_pass: { role: "try", of: null } };
+    const back = { ...base, number: 3, audit_pass: { role: "put_back", of: 2 } };
+    const catalog = [{ name: "set_input", label: "Set Input" }] as never;
+    expect(commandStatus([mine, tried, back] as never).text).toBe("Worked");
+    expect(commandProgress(catalog, [mine, tried, back] as never)).toBe("1 of 1 command tried, 1 answered");
+    expect(commandStatus([tried, back] as never).text).toBe("Tried automatically");
+  });
+
+  it("holds the start while anything else is sent, and shows only with something to say", () => {
+    const idle = { ...auto, status: "idle" as const, steps: [], summary: "", can_try: 2 };
+    const commands = { catalog: [], picker_state: {}, batch: null, current: null, trials: [], changed: [], auto: idle };
+    expect(autoHeld(commands, false)).toBe(false);
+    expect(autoHeld({ ...commands, current: 3 }, false)).toBe(true);
+    expect(autoHeld(commands, true)).toBe(true);
+    // Its own command being watched does not hold it: Stop is what shows then.
+    expect(autoHeld({ ...commands, current: 3, auto: { ...idle, status: "running" } }, false)).toBe(false);
+    expect(commandsSending({ ...commands, auto: { ...idle, status: "running" } })).toBe(true);
+    expect(autoPassShown(idle)).toBe(true);
+    expect(autoPassShown({ ...idle, can_try: 0 })).toBe(false);
+    expect(autoPassShown({ ...idle, can_try: 0, not_tried: [{ command: "reboot", label: "Reboot", why: "x" }] })).toBe(true);
+    expect(autoPassShown(undefined)).toBe(false);
+  });
+
+  it("keeps the last state of the automatic commands when an update leaves them out", () => {
+    const merged = mergeCommands(undefined, { auto });
+    expect(mergeCommands(merged, { current: 3 }).auto).toBe(auto);
+  });
+});
+

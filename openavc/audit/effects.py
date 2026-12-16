@@ -116,12 +116,17 @@ def _declared(
 
 def judged_effects(
     entry: dict[str, Any], trial: Any, readout: Readout,
+    effects: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Each value ``trial`` declares it sets, with what the device reports
-    now and the outcome."""
+    now and the outcome. ``effects``: what it should read instead of its
+    declaration, in the same words (a route the audit's own pass sent, which
+    declares no ``sets``)."""
     out = []
     settings = settings_by_variable(readout.info)
-    for effect in declared_effects(entry, trial.params, readout.reading):
+    if effects is None:
+        effects = declared_effects(entry, trial.params, readout.reading)
+    for effect in effects:
         key = effect["state_key"]
         reading = VariableReading(
             now=readout.state.get(key), before=trial.before.get(key),

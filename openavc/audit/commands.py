@@ -8,8 +8,9 @@ parameters are checked against the driver's own schema, a device that is not
 connected is refused (a command that declares ``available_offline`` passes),
 and so is one inside a commanded restart. Nothing reaches the device that the
 person did not press Send for, except the status queries they ask to run
-together and, as a setting is written, the status query that reads its value
-first (``audit/settings.py``).
+together, the commands the audit's own pass sends once they start it
+(``audit/auto_pass.py``, each put back), and, as a setting is written, the
+status query that reads its value first (``audit/settings.py``).
 
 **The command list** is the live driver's own declaration, read by
 ``audit/command_catalog.py`` (which commands are status queries, which are
@@ -83,8 +84,9 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from openavc.audit.auto_pass import LABEL as AUTO_LABEL, AutoPass
 from openavc.audit.changes import changed_values, current_values, moved_from
-from openavc.audit.command_catalog import command_catalog
+from openavc.audit.command_catalog import command_catalog, secret_params
 from openavc.audit.command_text import ANSWERS, params_line, params_text, trial_sentence
 from openavc.audit.command_window import DONE, SENDING, WATCHING, WindowListener, WindowRecord
 from openavc.audit.driver_reading import AuditedDriver, model_for
@@ -103,8 +105,6 @@ from openavc.audit.setting_reading import (
 )
 from openavc.core.device_traffic import serialize_entry
 from openavc.drivers.command_files import CommandFile, DeviceFile
-from openavc.drivers.secret_params import secret_params_of
-from openavc.utils.log_redaction import is_secret_key
 
 if TYPE_CHECKING:
     from openavc.audit.passes import DriverRun
@@ -242,6 +242,9 @@ class CommandTrial:
     keep_file: Any = field(default=None, repr=False, compare=False)
     # The file it handed back: {"id", "name", "size"} (the id is the download's).
     returned_file: dict[str, Any] | None = None
+    # What the audit's own pass expects a route it sent to read, as
+    # ``effects.declared_effects`` words it: a route declares no ``sets``.
+    expects: list[dict[str, Any]] | None = field(default=None, repr=False, compare=False)
 
 
     def sent_count(self) -> int:
@@ -321,6 +324,9 @@ class CommandPass:
         self._catalog_sent: list[dict[str, Any]] | None = None
         self._pickers_sent: dict[str, Any] | None = None
         self._changed_sent: list[dict[str, Any]] | None = None
+        self._auto_sent: dict[str, Any] | None = None
+        # The audit's own pass (``audit/auto_pass.py``).
+        self.auto = AutoPass(self)
 
     # -- where it runs --------------------------------------------------------
 
@@ -388,6 +394,8 @@ class CommandPass:
         nothing is. Each step that waits for it says so in its own words."""
         if self._batch_running():
             return QUERIES_LABEL
+        if self.auto.running:
+            return AUTO_LABEL
         busy = self.current()
         return busy.label if busy is not None else None
 
@@ -538,9 +546,21 @@ class CommandPass:
                 self.batch["status"] = "done"
             self._publish()
 
-    def _open_trial(self, entry: dict[str, Any], params: dict[str, Any], *, batch: bool) -> CommandTrial:
+    def open_audit_trial(self, send: Any, *, role: str, of: int | None = None) -> CommandTrial:
+        """A trial the audit's own pass sends (``audit/auto_pass.py``): marked
+        as the audit's, and a route's expected values riding on it."""
+        entry = self.catalog_entry(send.command) or {"name": send.command, "label": send.label}
+        trial = self._open_trial(entry, dict(send.params), batch=False, audit_pass={"role": role, "of": of})
+        if send.route:
+            trial.expects = [dict(e) for e in send.expects]
+        return trial
+
+    def _open_trial(
+        self, entry: dict[str, Any], params: dict[str, Any], *, batch: bool,
+        audit_pass: dict[str, Any] | None = None,
+    ) -> CommandTrial:
         name = entry["name"]
-        secret_names = _secret_params(entry)
+        secret_names = secret_params(entry)
         self._keep_secrets(secret_names, params)
         previous = self.trials[-1] if self.trials else None
         now = time.time()
@@ -562,10 +582,12 @@ class CommandPass:
             before=dict(self.run.listen.sandbox.device_state()),
             already_moving=moving,
         )
+        if audit_pass:
+            trial.extra["audit_pass"] = audit_pass
         self.trials.append(trial)
         self.session.add_timeline(
             "command.sent",
-            f"Sent {trial.label}{params_text(trial.to_dict()['params'], trial.param_defs)}.",
+            _sent_text(trial, params_text(trial.to_dict()['params'], trial.param_defs)),
             run=self.run.index, trial=trial.number, command=name,
         )
         self._publish(trial)
@@ -588,7 +610,7 @@ class CommandPass:
         not poll. A device that reports a value only when polled, more slowly
         than the window, otherwise reads as never having taken a command that
         worked."""
-        if not trial.declared.get("sets"):
+        if not trial.declared.get("sets") and not trial.expects:
             return 0.0
         attempt = self._attempt(trial)
         poll = float(getattr(attempt, "poll_interval", 0.0) or 0.0)
@@ -601,12 +623,10 @@ class CommandPass:
         call returned, or does it already read what it should? (A reply on
         its way when the command was sent can still answer with the old
         value.)"""
-        entry = self._declaration(trial)
         state = sandbox.device_state()
         fresh = trial.heard.reported() if trial.heard is not None else set()
-        driver = self._reading()
-        settings = settings_by_variable(driver.info)
-        for effect in declared_effects(entry, trial.params, driver):
+        settings = settings_by_variable(self._reading().info)
+        for effect in self._effects_of(trial):
             if not effect["has_value"]:
                 continue
             key = effect["state_key"]
@@ -614,6 +634,13 @@ class CommandPass:
             if key not in fresh and not holds:
                 return False
         return True
+
+    def _effects_of(self, trial: CommandTrial) -> list[dict[str, Any]]:
+        """What ``trial`` should read once sent: what the audit's own pass
+        expects of a route, else what the command declares."""
+        if trial.expects is not None:
+            return list(trial.expects)
+        return declared_effects(self._declaration(trial), trial.params, self._reading())
 
     def _restart_span(self, trial: CommandTrial) -> float:
         declared = trial.declared.get("restarts_device_for") or 0
@@ -795,7 +822,7 @@ class CommandPass:
             reading=self._reading(),
         )
         entry = self._declaration(trial)
-        trial.effects.extend(judged_effects(entry, trial, readout))
+        trial.effects.extend(judged_effects(entry, trial, readout, trial.expects))
         if trial.declared.get("query_for"):
             trial.query = query_answer(entry, trial, readout)
 
@@ -808,7 +835,9 @@ class CommandPass:
         return dict((self.catalog_entry(command) or {}).get("params") or {})
 
     async def stop(self) -> None:
-        """End what is being sent or watched; keep every record."""
+        """End what is being sent or watched, the audit's own pass putting
+        back what it changed first; keep every record."""
+        await self.auto.stop()
         await self._cancel_task()
         busy = self.current()
         if busy is not None:
@@ -866,6 +895,7 @@ class CommandPass:
             "catalog": self.catalog(),
             "picker_state": self.picker_state(),
             "batch": dict(self.batch) if self.batch else None,
+            "auto": self.auto.to_dict(),
             "current": current.number if current is not None else None,
             "trials": [self._trial_view(t, every_entry=False) for t in self.trials],
             "changed": changed_values(self.run),
@@ -878,6 +908,7 @@ class CommandPass:
         return {
             "catalog": self.catalog(),
             "batch": dict(self.batch) if self.batch else None,
+            "auto": self.auto.to_dict(),
             "trials": [self._trial_view(t, every_entry=True) for t in self.trials],
             "changed": changed_values(self.run),
         }
@@ -901,9 +932,13 @@ class CommandPass:
             self.session.publish({"type": "audit.commands", "run": self.run.index, "commands": update})
 
     def _lists_update(self) -> dict[str, Any]:
-        """The command list and the picker values, each only if it changed
-        since the wizard last heard it."""
+        """The command list, the picker values and the automatic commands,
+        each only if it changed since the wizard last heard it."""
         update: dict[str, Any] = {}
+        auto = self.auto.to_dict()
+        if auto != self._auto_sent:
+            update["auto"] = auto
+            self._auto_sent = auto
         catalog = self.catalog()
         if catalog != self._catalog_sent:
             update["catalog"] = catalog
@@ -942,6 +977,17 @@ _STATUS_RECORDS = ("changes", "effects", "query", "moved")
 _DECLARED = ("sets", "query_for", "restarts_device_for", "available_offline", "confirm")
 
 
+def _sent_text(trial: CommandTrial, params: str) -> str:
+    """The timeline's line for a command sent: by the person, or by the
+    audit's own pass, to try it or to put another back."""
+    by_audit = trial.extra.get("audit_pass") or {}
+    if by_audit.get("role") == "put_back":
+        return f"Sent {trial.label}{params} automatically, to put command {by_audit.get('of')} back."
+    if by_audit:
+        return f"Sent {trial.label}{params} automatically."
+    return f"Sent {trial.label}{params}."
+
+
 def _moves_a_file(entry: dict[str, Any]) -> bool:
     """Does the command take a file or hand one back?"""
     return bool(entry.get("takes_file") or entry.get("returns_file"))
@@ -956,15 +1002,6 @@ def _status_queries(catalog: list[dict[str, Any]]) -> tuple[list[dict[str, Any]]
         [c for c in queries if c["sendable_without_asking"]],
         [c["name"] for c in queries if not c["sendable_without_asking"]],
     )
-
-
-def _secret_params(entry: dict[str, Any]) -> set[str]:
-    """The parameters whose value is kept out of the report: each one the
-    driver's declaration makes a secret (``drivers/secret_params``), and, as
-    the report's own net over what it sends away, each one named like a
-    credential."""
-    params = entry.get("params") or {}
-    return set(secret_params_of(entry, params)) | {k for k in params if is_secret_key(k)}
 
 
 def _declared(entry: dict[str, Any]) -> dict[str, Any]:

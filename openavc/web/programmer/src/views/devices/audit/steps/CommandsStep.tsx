@@ -32,6 +32,10 @@ import type { ParamPickers } from "../../../../components/shared/ParamInput";
 import {
   ANSWER_CHOICES,
   asksWhetherItHappened,
+  autoHeld,
+  autoPassTag,
+  awaitsAnAnswer,
+  commandsSending,
   batchableQueries,
   changedText,
   commandMatches,
@@ -57,6 +61,7 @@ import {
   type CommandStatusKey,
 } from "../auditHelpers";
 import { BackButton, ErrorLine } from "../auditParts";
+import { AutoPassPanel } from "./AutoPassPanel";
 import { SETTINGS_ANCHOR, SettingsPanel } from "./SettingsPanel";
 import {
   buttonStyle,
@@ -81,7 +86,7 @@ export function CommandsStep() {
   // its upload has got.
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [uploading, setUploading] = useState("");
-  const [busy, setBusy] = useState<"" | "send" | "queries" | "watch">("");
+  const [busy, setBusy] = useState<"" | "send" | "queries" | "watch" | "auto">("");
   // An error, and the command (or "queries") it belongs to.
   const [error, setError] = useState<{ where: string; text: string } | null>(null);
   // A send waiting for the person to read the command's warning first.
@@ -114,8 +119,7 @@ export function CommandsStep() {
   const trials = commands?.trials ?? [];
   // A setting being written holds the device too.
   const settingBusy = run.settings?.current != null;
-  const working =
-    commands?.current != null || commands?.batch?.status === "running" || settingBusy;
+  const working = commandsSending(commands) || settingBusy;
   const queryCount = batchableQueries(catalog);
   const keyCount = catalog.filter((c) => c.suggested).length;
   const suggestedLine = suggestedProgress(catalog, trials);
@@ -126,7 +130,7 @@ export function CommandsStep() {
       commandMatches(c, search) && (!onlyNotTried || notTried(c, trials) || c.name === open),
   );
 
-  const act = async (kind: "send" | "queries" | "watch", where: string, call: Call) => {
+  const act = async (kind: "send" | "queries" | "watch" | "auto", where: string, call: Call) => {
     setError(null);
     setPending(null);
     setBusy(kind);
@@ -170,7 +174,7 @@ export function CommandsStep() {
   const backToCommands = () => {
     setLeaving(false);
     const target =
-      ordered.find((c) => trials.some((t) => t.command === c.name && asksWhetherItHappened(t) && !t.answer)) ??
+      ordered.find((c) => trials.some((t) => t.command === c.name && awaitsAnAnswer(t) && !t.answer)) ??
       ordered.find((c) => c.suggested && notTried(c, trials));
     if (!target) return;
     setSearch("");
@@ -341,6 +345,15 @@ export function CommandsStep() {
 
       {connected && catalog.length > 0 && (
         <>
+          <AutoPassPanel
+            auto={commands?.auto}
+            held={busy !== "" || autoHeld(commands, settingBusy)}
+            waiting={busy === "auto"}
+            error={error?.where === "auto" ? error.text : ""}
+            onStart={() => void act("auto", "auto", () => audit.startAuditPass(sessionId))}
+            onStop={() => void act("auto", "auto", () => audit.stopAuditPass(sessionId))}
+          />
+
           {queryCount > 0 && (
             <div style={{ ...panelStyle, marginBottom: "var(--space-md)" }}>
               <div style={labelStyle}>Status queries</div>
@@ -422,7 +435,7 @@ export function CommandsStep() {
         <SettingsPanel
           sessionId={sessionId}
           settings={run.settings}
-          busy={commands?.current != null || commands?.batch?.status === "running"}
+          busy={commandsSending(commands)}
         />
       )}
 
@@ -711,13 +724,7 @@ function TrialRow({
         marginTop: "var(--space-sm)",
       }}
     >
-      <div style={{ fontWeight: 600 }}>
-        {trial.number}. {trial.label}
-        {trial.params_line && <span style={{ fontWeight: 400 }}> ({trial.params_line})</span>}
-        {trial.batch && (
-          <span style={{ fontWeight: 400, color: "var(--text-secondary)" }}> with the status queries</span>
-        )}
-      </div>
+      <TrialTitle trial={trial} />
       {trial.attempt > 1 && before && (
         <div style={{ color: "var(--text-secondary)" }}>
           Sent {trial.attempt} times; this one {before.seconds.toFixed(1)} s after {before.label}.
@@ -873,3 +880,17 @@ function TrialRow({
     </li>
   );
 }
+
+/** A command sent: its number, label and values, and who sent it when it
+ *  was not the person's own Send. */
+function TrialTitle({ trial }: { trial: audit.AuditCommandTrial }) {
+  const by = trial.batch ? " with the status queries" : trial.audit_pass ? `, ${autoPassTag(trial)}` : "";
+  return (
+    <div style={{ fontWeight: 600 }}>
+      {trial.number}. {trial.label}
+      {trial.params_line && <span style={{ fontWeight: 400 }}> ({trial.params_line})</span>}
+      {by && <span style={{ fontWeight: 400, color: "var(--text-secondary)" }}>{by}</span>}
+    </div>
+  );
+}
+

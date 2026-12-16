@@ -82,7 +82,16 @@ the one before.
    the device yourself, and apart from them the values first reported during the audit, with no
    earlier reading to compare. **Run all status
    queries** sends every query that needs no value or file and has no warning to read first (a
-   confirmation, or a restart); the rest are listed to send one at a time. Under **Device settings**, **Write and put
+   confirmation, or a restart); the rest are listed to send one at a time. **Try 3 commands
+   automatically** (the number is how many can be tried now) sends, one at a time, each command whose driver lists what it sets and that can
+   be put back: it moves the device to a value it does not have now (the other input, the other
+   mute state, a level one step away), checks what the device reports, then sends the earlier
+   value back before the next one. A route goes to another input and back. Up to 12 are tried;
+   **Not tried automatically** lists the rest with the reason, before and after a run. A value that does not go back
+   stops the run, and the step names it so you can set it back at the device. **Stop** ends the
+   run, and a command already sent is put back first. Each command sent this way is marked
+   **automatic** on its row and in the report; **Did it happen?** can still be answered for it.
+   Under **Device settings**, **Write and put
    back** writes a new value, checks that the device reports it, then writes the old value back.
    A setting the driver marks secret is tested the same way and its value shows as `***`.
    A command that takes a file has a **Choose file** button; send it again by choosing the file
@@ -196,8 +205,9 @@ the multicast queries, and the driver catalog.
 
 **The driver test** sends what the driver sends when a device is added to a space: its sign-in,
 start-up steps and status polls, and, as for any device added, a TCP connection to ports 443,
-80 and 8080 to find its web page. A command or a setting is sent only when you press **Send** or
-**Write and put back**. During a power or cable test, the audit pings the device once a second
+80 and 8080 to find its web page. A command or a setting is sent only when you press **Send**,
+**Run all status queries**, the automatic commands' **Try** button or **Write and put back**. During a
+power or cable test, the audit pings the device once a second
 if it answered ping in the network check.
 
 To network monitoring, the network check looks like a port scan of one host. See the

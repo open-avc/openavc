@@ -1248,6 +1248,8 @@ def propose_matrices(
     driver_info: Mapping[str, Any] | None,
     children: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     config: Mapping[str, Any] | None = None,
+    *,
+    declared_only: bool = False,
 ) -> list[dict[str, Any]]:
     """Every routing plane this device has, as a matrix somebody could apply.
 
@@ -1261,6 +1263,10 @@ def propose_matrices(
     and sizes its roster from a field on the device (``count_from``), so an SIS
     frame with Output Count 4 offers four outputs rather than the 128 the
     protocol allows. Without it every unconnected switcher proposes its maximum.
+
+    ``declared_only`` returns the declared planes and never a guess (an empty
+    list for a driver that declares none): the Device Audit's own pass sends a
+    plane's route command, and a guessed plane can be something else entirely.
     """
     info = _as_mapping(driver_info)
     child_types = _as_mapping(info.get("child_entity_types"))
@@ -1269,6 +1275,8 @@ def propose_matrices(
     roster = _Children(children, config)
 
     declared = _declared_planes(info, child_types, commands)
+    if declared is None and declared_only:
+        return []
     if declared is not None:
         return _pair_audio_planes(_uniquify_ids([
             _proposal(device_id, plane, child_types, roster, config_schema)

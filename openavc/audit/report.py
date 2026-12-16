@@ -124,10 +124,16 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     ``polled``, ``sets``, ``available_offline``, ``restarts_device_for``,
     ``needs_input``, ``takes_file``, ``returns_file``, ``confirm``, ``suggested``,
     ``sendable_without_asking``); ``batch``, the status queries run together
-    (``total``, ``sent``, ``skipped``); and ``trials``, every command sent,
+    (``total``, ``sent``, ``skipped``); ``auto``, the audit's own pass
+    (``audit/auto_pass.py``: ``status``, ``steps``, each command tried with
+    ``try``, ``back`` and ``put_back``, ``not_tried`` with ``why``, ``ended``,
+    ``summary``, the sentence the wizard shows, and ``left_changed``); and
+    ``trials``, every command sent,
     in order: ``number``, ``command``, ``label``, ``params`` (secret ones
     ``***``), ``attempt`` (the how-manyth time this command was sent),
-    ``batch``, ``connect_attempt`` (the index into ``attempts`` whose
+    ``batch``, ``audit_pass`` (present on a command the audit's own pass sent:
+    ``role``, ``try`` or ``put_back``, and ``of``, the command a put-back
+    restored), ``connect_attempt`` (the index into ``attempts`` whose
     connection carried it), the times (``sent_at``, ``returned_at``,
     ``ends_at``, ``finished_at``), ``result`` (what the driver's
     ``send_command`` returned), ``error`` and ``error_type`` (what it
@@ -1571,8 +1577,23 @@ def _render_commands(commands: dict[str, Any] | None) -> list[str]:
     ]
     return [
         "<h3>Commands sent</h3><table>", *rows, "</table>",
+        *_audit_pass_lines(commands.get("auto") or {}),
         *_changed_lines(commands.get("changed") or []),
     ]
+
+
+def _audit_pass_lines(auto: dict[str, Any]) -> list[str]:
+    """What the audit's own pass did, when it ran: how many it tried and put back, what it left
+    changed, and each command it did not try, with why."""
+    if not auto.get("summary"):
+        return []
+    lines = [f"<p>{_e(auto['summary'])}</p>"]
+    skipped = auto.get("not_tried") or []
+    if skipped:
+        lines.append("<p>Not tried automatically:</p><ul>")
+        lines += [f"<li>{_e(n.get('label'))}: {_e(n.get('why'))}</li>" for n in skipped]
+        lines.append("</ul>")
+    return lines
 
 
 def _param_defs(commands: dict[str, Any]) -> dict[Any, Any]:
@@ -1605,10 +1626,20 @@ def _command_label(trial: dict[str, Any], param_defs: dict[Any, Any]) -> str:
     label += params_text(trial.get("params") or {}, param_defs.get(trial.get("command")))
     if trial.get("batch"):
         label += ", with the status queries"
+    label += _sent_by_audit(trial.get("audit_pass"))
     before = trial.get("since_previous")
     if trial.get("attempt", 1) > 1 and before:
         label += f", again {before['seconds']:.1f} s after {before['label']}"
     return label
+
+
+def _sent_by_audit(audit_pass: Any) -> str:
+    """A command the audit's own pass sent says so: to try it, or to put another back."""
+    if not isinstance(audit_pass, dict):
+        return ""
+    if audit_pass.get("role") == "put_back":
+        return f", sent automatically to put command {audit_pass.get('of')} back"
+    return ", sent automatically"
 
 
 def _command_outcome(trial: dict[str, Any]) -> str:

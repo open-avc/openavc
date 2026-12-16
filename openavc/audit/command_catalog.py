@@ -35,7 +35,9 @@ from typing import Any
 
 from openavc.audit.driver_reading import AuditedDriver
 from openavc.drivers.command_model import CommandModel
+from openavc.drivers.secret_params import secret_params_of
 from openavc.drivers.spec import file_param_names
+from openavc.utils.log_redaction import is_secret_key
 
 
 @dataclass
@@ -88,6 +90,16 @@ def _entry(
         "asks_first": command.asks_first or name in actions.confirms,
         "sendable_without_asking": command.sendable_without_asking and name not in actions.confirms,
     }
+
+
+def secret_params(entry: dict[str, Any]) -> set[str]:
+    """The parameters whose value is kept out of the report: each one the
+    driver's declaration makes a secret (``drivers/secret_params``), and, as
+    the report's own net over what it sends away, each one named like a
+    credential. The commands step masks them; the automatic commands never
+    send a command that takes one."""
+    params = entry.get("params") or {}
+    return set(secret_params_of(entry, params)) | {k for k in params if is_secret_key(k)}
 
 
 def _typed(cdef: dict[str, Any], key: str, kind: type, default: Any) -> Any:

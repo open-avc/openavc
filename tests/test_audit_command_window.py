@@ -100,6 +100,9 @@ class _Connection:
     def device_state(self):
         return self.state.get_namespace(f"device.{self.device_id}.")
 
+    def connected(self):
+        return self.started
+
     def written_after(self, seq):
         return DriverSandbox.written_after(self, seq)
 

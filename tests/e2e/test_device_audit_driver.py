@@ -7,7 +7,8 @@ wizard on its address with the pause notice up front; the network check runs;
 offers its saved settings and shows what connecting sends; Connect brings the
 driver up, the status table and the traffic fill in live; on Commands the list
 says where each command stands, one is opened and sent, its declared effect is
-read back, the person says it happened and the list and the count follow, a
+read back, the person says it happened and the list and the count follow,
+the automatic commands send it to the other input and back, a
 device setting is written, read back and put back, and
 "What changed" names what the command changed; and the report's download
 carries the driver section, the traffic, the command, the setting, a power
@@ -36,6 +37,8 @@ pytest.importorskip("playwright.sync_api")
 EXPECT_TIMEOUT = 15_000
 #: The listening window (60 s) plus the check's own steps, with room to spare.
 CHECK_TIMEOUT = 180_000
+#: Two command windows (10 s each, held until the next poll reports the value).
+AUTO_TIMEOUT = 60_000
 
 DRIVER_FILE = "e2e_audit_widget.avcdriver"
 DRIVER_SOURCE = """\
@@ -298,6 +301,15 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     expect(dialog.get_by_role("button", name="Set Input (suggested): Worked")).to_be_visible(
         timeout=EXPECT_TIMEOUT,
     )
+    # The automatic commands: Set Input to the other input, read back, then put back.
+    dialog.get_by_role("button", name="Try 1 command automatically").click()
+    expect(dialog.get_by_role("status").filter(
+        has_text="1 command was tried automatically, 1 put back.",
+    )).to_be_visible(timeout=AUTO_TIMEOUT)
+    expect(dialog.get_by_text("2. Set Input (Input hdmi1), automatic", exact=True)).to_be_visible()
+    expect(dialog.get_by_text(
+        "3. Set Input (Input hdmi2), automatic, to put command 2 back", exact=True,
+    )).to_be_visible()
     expect(dialog.get_by_text("1 of 1 command tried, 1 answered", exact=True)).to_be_visible()
     expect(dialog.get_by_text("Tried 1 of 1 suggested command.", exact=True)).to_be_visible()
 
@@ -316,7 +328,7 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     )
     expect(dialog.get_by_text(
         "First reported during the audit, with no earlier reading to compare: "
-        "Input: hdmi2 (after 1. Set Input).",
+        "Input: hdmi2 (after 3. Set Input).",   # the last to move it: the automatic put-back
     )).to_be_visible(timeout=EXPECT_TIMEOUT)
     expect(dialog.get_by_text(re.compile(r"^Display label:"))).to_have_count(0)
     dialog.get_by_role("button", name="Continue", exact=True).click()
@@ -357,7 +369,7 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     )
     # The command set the input, so the device has now reported every value.
     expect(dialog.get_by_role("row", name="Status values 3 of 3 reported")).to_be_visible()
-    expect(dialog.get_by_role("row", name="Commands sent 1")).to_be_visible()
+    expect(dialog.get_by_role("row", name="Commands sent 3")).to_be_visible()
     expect(dialog.get_by_role("row", name="Did it happen 1 yes")).to_be_visible()
     expect(dialog.get_by_role("row", name="Settings written 1 (1 read back, 1 put back)")).to_be_visible()
     expect(dialog.get_by_role("row", name="Values first reported Input")).to_be_visible()
@@ -395,8 +407,12 @@ def test_an_audit_from_a_device_page_tests_its_driver_and_reports_it(
     assert table["power"]["value"] is True
     assert table["input"]["value"] == "hdmi2"
     assert "no_driver_tested" not in [x["id"] for x in report["limits"]]
-    (trial,) = section["commands"]["trials"]
+    trial, tried, back = section["commands"]["trials"]
     assert trial["command"] == "set_input" and trial["params"] == {"input": "hdmi2"}
+    assert "audit_pass" not in trial
+    assert (tried["params"], tried["audit_pass"]) == ({"input": "hdmi1"}, {"role": "try", "of": None})
+    assert (back["params"], back["audit_pass"]) == ({"input": "hdmi2"}, {"role": "put_back", "of": 2})
+    assert [s["put_back"] for s in section["commands"]["auto"]["steps"]] == [True]
     assert [e["outcome"] for e in trial["effects"]] == ["confirmed"]
     assert trial["answer"]["answer"] == "yes"
     assert [bytes.fromhex(e["hex"]) for e in trial["traffic"]["entries"]

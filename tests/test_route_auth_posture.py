@@ -216,6 +216,8 @@ AUDIT_ROUTES = {
     ("POST", "/api/audit/sessions/{session_id}/commands/{name}"),
     ("GET", "/api/audit/sessions/{session_id}/commands/{number}/file"),
     ("POST", "/api/audit/sessions/{session_id}/queries"),
+    ("POST", "/api/audit/sessions/{session_id}/auto"),
+    ("POST", "/api/audit/sessions/{session_id}/auto/stop"),
     ("POST", "/api/audit/sessions/{session_id}/watch/extend"),
     ("POST", "/api/audit/sessions/{session_id}/watch/stop"),
     ("POST", "/api/audit/sessions/{session_id}/answers"),

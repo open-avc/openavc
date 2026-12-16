@@ -237,7 +237,7 @@ def test_every_programmer_form_names_the_field_it_asks_about():
 NAME_LIST_READERS: dict[str, str] = {
     "utils/log_redaction.py": "the list itself, and the log's own masking",
     "utils/secret_exits.py": "a state value on its way out of this system",
-    "audit/commands.py": "the Device Audit's report",
+    "audit/command_catalog.py": "the Device Audit's report (its commands step masks these, and the automatic commands send none)",
     "support/problem_report.py": "a problem report",
     "core/device_logins.py":
         "the login file, for a device whose driver is not installed: it keeps a likely login out of the project",
