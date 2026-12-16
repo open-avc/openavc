@@ -15,6 +15,7 @@ to raise as it is built.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -164,6 +165,46 @@ async def test_a_removal_ends_it(dm):
     await dm.remove_device("w")
     _Widget.broken = False
     await dm.add_device(_cfg())
+    await dm.reload_driver(DRIVER)
+    await dm.bring_up()
+
+    assert not dm.is_paused("w")
+    assert dm.state.get("device.w.connected") is True
+
+
+def _live_test_doors(dm, monkeypatch):
+    """The routes Live Test renews and releases its pause through, on an
+    engine whose project has the device."""
+    from types import SimpleNamespace
+
+    from openavc.api.routes import devices as device_routes
+    from openavc.core.project_loader import DeviceConfig
+
+    project = SimpleNamespace(devices=[DeviceConfig(id="w", driver=DRIVER, name="Widget")])
+    monkeypatch.setattr(device_routes, "_get_engine", lambda: SimpleNamespace(project=project, devices=dm))
+    return device_routes
+
+
+async def test_live_test_s_renewal_reaches_it_through_its_route(dm, monkeypatch):
+    doors = _live_test_doors(dm, monkeypatch)
+    await _paused_then_broken(dm)
+    # Its backstop already past, so only the renewal can keep it paused.
+    dm._kept_pauses["w"] = replace(dm._kept_pauses["w"], deadline=0.0)
+
+    assert await doors.pause_device("w") == {"status": "paused", "device_id": "w"}
+    await _fixed(dm)
+
+    assert dm.is_paused("w")
+    assert dm._pause_remaining("w") > 500
+
+
+async def test_leaving_the_test_tab_releases_it_through_its_route(dm, monkeypatch):
+    doors = _live_test_doors(dm, monkeypatch)
+    await _paused_then_broken(dm)
+
+    assert await doors.resume_device("w") == {"status": "resuming", "device_id": "w"}
+    await _fixed(dm)
+    await dm.bring_up()
 
     assert not dm.is_paused("w")
     assert dm.state.get("device.w.connected") is True

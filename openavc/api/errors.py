@@ -48,6 +48,8 @@ def failed_write_answered(not_done: str) -> Iterator[None]:
     except OSError as e:
         from openavc.api.error_messages import write_failure_why
 
+        # Fixed sentences by errno and type, never the exception's own text
+        # or its path; the exception goes to the log through api_error.
         why = write_failure_why(e)
         raise api_error(500, f"{not_done} {why}", e) from e
 

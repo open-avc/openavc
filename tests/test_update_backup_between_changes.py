@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -63,6 +64,40 @@ async def test_the_backup_waits_for_a_project_change_to_finish(tmp_path, made):
     await asyncio.wait_for(backing_up, 5)
 
     assert made == ["change finished", "backed up"]
+
+
+async def test_a_replace_begun_while_the_backup_zips_waits_for_it(tmp_path):
+    """The other order: the backup is reading the files when a restore
+    begins. The restore takes the lock, then waits for every reader before
+    its swap (project_replace's _no_file_readers), so the zip holds the
+    project as it was, whole."""
+    room = _Room()
+    mgr = _manager(tmp_path, room)
+    zipping, finish = threading.Event(), threading.Event()
+    order: list[str] = []
+
+    def create_backup(*_args, **_kwargs) -> Path:
+        zipping.set()
+        finish.wait(5)
+        order.append("zip finished")
+        return tmp_path / "pre-update.zip"
+
+    async def restore() -> None:
+        async with room._reload_lock:
+            await room._no_file_readers.wait()
+            order.append("files swapped")
+
+    with patch("openavc.updater.backup.create_backup", create_backup), \
+            patch("openavc.updater.backup.cleanup_old_backups", return_value=0):
+        backing_up = asyncio.create_task(mgr._back_up("9.9.9"))
+        await asyncio.to_thread(zipping.wait, 5)
+        restoring = asyncio.create_task(restore())
+        await asyncio.sleep(0.05)
+        assert order == []
+        finish.set()
+        await asyncio.wait_for(asyncio.gather(backing_up, restoring), 5)
+
+    assert order == ["zip finished", "files swapped"]
 
 
 async def test_a_change_running_past_the_bound_does_not_stop_the_update(tmp_path, made, monkeypatch, caplog):
