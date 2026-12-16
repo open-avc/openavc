@@ -139,8 +139,8 @@ export function serverNameFor(
   chosen: AdapterIdentity | null | undefined,
   server: { adapter?: AdapterIdentity | null; adapter_name?: string } | null | undefined,
 ): string {
-  if (!chosen || !server?.adapter || !server.adapter_name) return "";
-  return identityKey(server.adapter) === identityKey(chosen) ? server.adapter_name : "";
+  if (!server?.adapter) return "";
+  return identityKey(server.adapter) === identityKey(chosen ?? {}) ? server.adapter_name ?? "" : "";
 }
 
 /** The adapter's name for a sentence: the listed one's, else what the server
