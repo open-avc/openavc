@@ -71,9 +71,10 @@ async def test_each_line_appears_on_the_card_as_it_is_claimed(device):
 
     expected = [
         {"type": "toggle", "key": "line_17", "label": "Door contact (input)"},
-        {"type": "indicator", "key": "line_27", "label": "Line 27 (output)"},
+        {"type": "indicator", "key": "line_27", "label": "Line 27 (output)", "color_map": {"true": "#22c55e"}},
     ]
     assert simulator.to_info_dict()["controls"] == expected
+    assert simulator.to_info_dict()["push_state"] is True
     told = [data for kind, data in changes if kind == "controls"]
     assert told[-1] == {"device_id": "acme_io_1", "controls": expected}
 

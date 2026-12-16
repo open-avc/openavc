@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 _KEY_PREFIX = "line_"
 
+# An output's dot on the card, lit while the line is on; off shows no dot.
+_LIT = "#22c55e"
+
 
 def line_key(line: int) -> str:
     """THE state key a simulated line's value is held under."""
@@ -136,11 +139,16 @@ class GPIOSimulator(TCPSimulator):
         name = self.LINE_LABELS.get(line) or f"Line {line}"
         if direction == "in":
             return {"type": "toggle", "key": line_key(line), "label": f"{name} (input)"}
-        return {"type": "indicator", "key": line_key(line), "label": f"{name} (output)"}
+        return {
+            "type": "indicator", "key": line_key(line), "label": f"{name} (output)",
+            "color_map": {"true": _LIT},
+        }
 
     def to_info_dict(self) -> dict:
         info = super().to_info_dict()
         info["controls"] = self.line_controls()
+        # An input's change reaches the driver at once, as a contact does.
+        info["push_state"] = True
         return info
 
     def _controls_changed(self) -> None:
