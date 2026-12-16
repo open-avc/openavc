@@ -11,8 +11,9 @@ An account owner or admin sets up the route in the portal:
 
 1. Open **Notifications** and click **Add Route**.
 2. Set **Channel** to **Webhook** and enter the **Webhook URL**.
-3. Enter a **Signing secret**: any string, which your receiver also holds. Without one, the
-   requests are not signed and your receiver cannot tell them from anyone else's.
+3. Enter a **Signing secret**: any string. Put the same string in your receiver. Without one,
+   the requests are not signed, and a request from anyone else looks the same as one from
+   OpenAVC Cloud.
 4. Choose the **Minimum Severity**, the **Organization Scope** and any **Quiet Hours**, then
    click **Create Route**.
 5. Click **Send test** on the new route. The result is shown under the route.
@@ -101,11 +102,11 @@ SIGNING_SECRET = b"the signing secret entered on the route"
 def is_from_openavc(headers, body: bytes) -> bool:
     timestamp = headers.get("X-OpenAVC-Timestamp", "")
     signature = headers.get("X-OpenAVC-Signature", "")
-    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+    if not timestamp.isdecimal() or abs(time.time() - int(timestamp)) > 300:
         return False
     signed = timestamp.encode() + b"." + body
-    expected = hmac.new(SIGNING_SECRET, signed, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(signature, "sha256=" + expected)
+    expected = "sha256=" + hmac.new(SIGNING_SECRET, signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature.encode(), expected.encode())
 ```
 
 `headers` is the request's headers (`request.headers` in Flask or FastAPI) and `body` is the
@@ -123,8 +124,8 @@ ticket in another system, answer first and do the work afterwards.
   delivery end within 20 seconds.
 - **Not tried again:** any other answer, such as `400`, `401`, `404` or a redirect.
 
-A retry is the same request: the same `X-OpenAVC-Delivery`, timestamp and signature. If your
-receiver counts or stores alerts, ignore a delivery ID it has already seen.
+A retry is the same request: the same `X-OpenAVC-Delivery`, timestamp and signature. If you count
+or store alerts, skip a delivery ID you have already received.
 
 When the last try fails, that alert is not sent to the route again. **Not delivering** and the
 reason are shown on the route on the **Notifications** page, and the alert is still on the
