@@ -322,6 +322,19 @@ def _reset_global_state():
     # the same worker, whatever device that test names.
     from openavc.utils.log_redaction import get_secret_registry
     get_secret_registry().clear()
+    _forget_a_system_config_read_elsewhere()
+
+
+def _forget_a_system_config_read_elsewhere():
+    """Forget the system config a test read from a data folder of its own.
+
+    Kept, it holds that folder's settings for every later test on the worker,
+    which lack the name the test client uses (``_isolated_system_config``),
+    so their requests are refused as made at another name."""
+    from openavc import system_config
+    held = system_config._instance
+    if held is not None and held.data_dir != system_config.get_data_dir():
+        system_config.reset_system_config()
 
 
 @pytest.fixture(autouse=True)
