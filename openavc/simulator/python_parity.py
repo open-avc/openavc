@@ -40,7 +40,7 @@ from openavc.drivers.avcdriver_semantic import UNEVALUATED_KEY
 from openavc.drivers.python_info import UNEVALUATED, ExtractError
 from openavc.drivers.python_source import python_source
 from openavc.drivers.simulator_info import companion_simulator, read_simulator_info
-from openavc.drivers.spec import simulator_stand_in, without_null_settings
+from openavc.drivers.spec import simulator_stand_in, transport_traits, without_null_settings
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.control_checks import check_controls
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
@@ -115,20 +115,37 @@ def _driver_id(driver_info: dict | None, driver_path: Path) -> str:
 def _check_pair(
     result: ValidationResult, driver_info: dict, sim_info: dict, sim_path: Path,
 ) -> None:
-    """The pair's checks, in the order they report."""
-    _check_required_fields(result, sim_info)
+    """The pair's checks, in the order they report. A simulated chip is
+    asked for no seeds and no command names (``_simulates_a_chip``)."""
     driver_transport = _declared(driver_info)
+    chip = _simulates_a_chip(driver_transport)
+    _check_required_fields(result, sim_info, _CHIP_UNASKED if chip else ())
     check_declared_settings(result, sim_info, 'SIMULATOR_INFO["{}"]', driver_transport)
     check_controls(result, sim_info, set())
     _check_ids(result, driver_info.get("id"), sim_info.get("driver_id"))
-    _check_state(result, driver_info, sim_info)
+    if not chip:
+        _check_state(result, driver_info, sim_info)
     source = python_source(sim_path)
     check_state_writes(
         result, source, driver_info.get("state_variables", {}),
         driver_info.get("child_entity_types", {}),
     )
     _check_transports(result, driver_transport, _declared(sim_info))
-    _check_command_names(result, source, driver_info.get("commands", {}))
+    if not chip:
+        _check_command_names(result, source, driver_info.get("commands", {}))
+
+
+# What a simulated chip's SIMULATOR_INFO need not hold.
+_CHIP_UNASKED = ("initial_state",)
+
+
+def _simulates_a_chip(transport: Any) -> bool:
+    """Whether the driver's simulator is a simulated GPIO chip: the base
+    serves every line the driver claims, and the driver's state comes from
+    those lines, so the simulator seeds no state and answers no command by
+    name (the transport table's ``simulator`` column)."""
+    traits = transport_traits(transport)
+    return traits is not None and traits.simulator == "gpio"
 
 
 def _declared(info: dict) -> Any:
@@ -140,12 +157,15 @@ def _declared(info: dict) -> Any:
     return declared_transport(info)
 
 
-def _check_required_fields(result: ValidationResult, sim_info: dict) -> None:
-    """Each required field the table leaves out: an error, unless the table
-    is merged from another mapping (``UNEVALUATED_KEY``), which may hold it,
-    and it is named as not checked."""
+def _check_required_fields(
+    result: ValidationResult, sim_info: dict, unasked: tuple[str, ...] = (),
+) -> None:
+    """Each required field the table leaves out, but those in ``unasked``:
+    an error, unless the table is merged from another mapping
+    (``UNEVALUATED_KEY``), which may hold it, and it is named as not
+    checked."""
     merged = UNEVALUATED_KEY in sim_info
-    for field in [f for f in _REQUIRED_FIELDS if f not in sim_info]:
+    for field in [f for f in _REQUIRED_FIELDS if f not in sim_info and f not in unasked]:
         if merged:
             result.info(
                 "simulator_info",

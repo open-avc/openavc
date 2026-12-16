@@ -58,7 +58,7 @@ def main():
 
     output_path.write_text(skeleton, encoding="utf-8")
     print(f"Generated simulator skeleton: {output_path}")
-    print("\nAfter filling in the handler, validate with:")
+    print("\nCheck it, then validate with:")
     print(f"  python -m openavc.simulator.validate {driver_path}")
 
 
@@ -117,6 +117,8 @@ def generate_skeleton(info: dict, driver_stem: str) -> str:
     class_name = "".join(
         part.capitalize() for part in driver_stem.replace("-", "_").split("_")
     ) + "Simulator"
+    if transport_traits(transport) is not None and transport_traits(transport).simulator == "gpio":
+        return _gpio_skeleton(name, driver_id, category, class_name)
 
     # Build initial state
     initial_state_lines = []
@@ -420,18 +422,41 @@ def _snmp_handler_template(commands: dict, state_vars: dict, cmd_docs: str, stat
 
 
 def _gpio_handler_template(commands: dict, state_vars: dict, cmd_docs: str, state_docs: str) -> str:
-    return f'''    # A simulated GPIO chip: the base serves every line the driver claims and
-    # shows it on the device's card as it is claimed (an input as a switch, an
-    # output as a light), so nothing more is needed. Name lines on the card:
-    #
-    # Driver commands to handle:
-{_commented(cmd_docs)}
-    #
-    # State variables to maintain:
-{_commented(state_docs)}
-    LINE_LABELS = {{
+    return '''    # Names for lines on the card; a line left out is shown as "Line 17".
+    LINE_LABELS = {
         # 17: "Door contact",
-    }}'''
+    }'''
+
+
+def _gpio_skeleton(name: str, driver_id: str, category: str, class_name: str) -> str:
+    """A GPIO driver's simulator: a simulated chip, which the base serves
+    whole, so the file only names the driver and, optionally, its lines. No
+    state, commands or replies to write (the driver's state comes from the
+    lines it claims)."""
+    base_import, base_class, handler = _server_template("gpio")
+    return f'''"""
+{name} — Simulator
+A simulated GPIO chip. The base serves every line the driver claims and shows
+it on the device's card as it is claimed (an input as a switch, an output as
+a light), so there is nothing to fill in.
+
+Driver: {driver_id}
+Transport: gpio
+"""
+{base_import}
+
+
+class {class_name}({base_class}):
+
+    SIMULATOR_INFO = {{
+        "driver_id": "{driver_id}",
+        "name": "{name} Simulator",
+        "category": "{category}",
+        "transport": "gpio",
+    }}
+
+{handler({}, {}, "", "")}
+'''
 
 
 def _commented(block: str) -> str:

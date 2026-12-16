@@ -111,6 +111,23 @@ async def test_a_pulse_puts_the_output_back(simulated):
 def test_a_gpio_driver_file_passes_the_contract_check(tmp_path):
     from openavc.drivers.check import check_driver_file
 
+    result = check_driver_file(_driver_file(tmp_path))
+    assert (result.kind, result.errors) == ("python", [])
+
+
+def test_a_scaffolded_gpio_simulator_validates_with_nothing_to_report(tmp_path):
+    """A simulated chip seeds no state and answers no command by name, so
+    the validator asks it for neither."""
+    from openavc.simulator.python_parity import validate_python_driver
+    from openavc.simulator.scaffold import extract_driver_info, generate_skeleton
+
+    driver_file = _driver_file(tmp_path)
+    (tmp_path / "acme_io_sim.py").write_text(generate_skeleton(extract_driver_info(driver_file), "acme_io"))
+    result = validate_python_driver(driver_file)
+    assert result.issues == []
+
+
+def _driver_file(tmp_path):
     driver_file = tmp_path / "acme_io.py"
     driver_file.write_text(textwrap.dedent('''
         from openavc.drivers.base import BaseDriver
@@ -133,5 +150,4 @@ def test_a_gpio_driver_file_passes_the_contract_check(tmp_path):
             async def send_command(self, command, params=None):
                 return None
     '''))
-    result = check_driver_file(driver_file)
-    assert (result.kind, result.errors) == ("python", [])
+    return driver_file

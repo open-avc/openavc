@@ -79,6 +79,7 @@ _BASES = {
     "osc": "OSCSimulator",
     "mqtt": "MQTTSimulator",
     "snmp": "SNMPSimulator",
+    "gpio": "GPIOSimulator",
 }
 
 
@@ -99,3 +100,15 @@ def test_a_bridge_device_is_refused_with_why():
     """A device on a bridge opens nothing itself: its bridge is simulated."""
     with pytest.raises(ValueError, match="through its bridge"):
         generate_skeleton(_sample_driver_info("bridge"), "sample_driver")
+
+
+def test_a_gpio_simulator_has_nothing_to_fill_in():
+    """The base serves the whole chip: the file names the driver and offers
+    line names, and asks for no commands, state or replies."""
+    skeleton = generate_skeleton(_sample_driver_info("gpio"), "sample_driver")
+    assert "nothing to fill in" in skeleton
+    for asked in ("handle", "initial_state", "Every command", "set_volume"):
+        assert asked not in skeleton
+    ns: dict = {}
+    exec(compile(skeleton, "<scaffold-gpio>", "exec"), ns)
+    assert ns["SampleDriverSimulator"].LINE_LABELS == {}
