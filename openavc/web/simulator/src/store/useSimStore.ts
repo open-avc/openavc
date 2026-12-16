@@ -3,8 +3,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CapacityInfo, DeviceInfo, LogEntry, SingleClientInfo } from "./api";
+import type { DeviceInfo, LogEntry } from "./api";
 import { BASE, fetchDevices, fetchLog } from "./api";
+import { deviceUpdate, type SimMessage } from "./deviceMessages";
 import { mergeStoredLog } from "./protocolLog";
 import { authSubprotocols } from "./session";
 
@@ -17,12 +18,7 @@ let everConnected = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let consumerCount = 0;
 
-interface WsMessage {
-  type: "state" | "error" | "protocol" | "capacity" | "single_client" | "controls";
-  timestamp: number;
-  device_id?: string;
-  [key: string]: unknown;
-}
+type WsMessage = SimMessage;
 
 /** Send `msg` on the socket now; answers whether it left. */
 export function sendIfOpen(msg: Record<string, unknown>): boolean {
@@ -109,12 +105,6 @@ function isWsConnected(): boolean {
 // ── Hook ──
 
 const MAX_LOG = 500;
-
-const CAPACITY_FIELDS = [
-  "enabled", "rx_buffer", "process_ms", "on_overflow", "source", "declared", "bytes_lost",
-] as const;
-
-const SINGLE_CLIENT_FIELDS = ["mode", "declared", "source", "open", "ignored", "refused"] as const;
 
 export function useSimStore() {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -212,58 +202,9 @@ export function useSimStore() {
   // Listen to WebSocket messages
   useEffect(() => {
     const unsub = addWsListener((msg) => {
-      if (msg.type === "state" && msg.device_id) {
-        setDevices((prev) =>
-          prev.map((d) => {
-            if (d.device_id !== msg.device_id) return d;
-            return {
-              ...d,
-              state: { ...d.state, [msg.key as string]: msg.value },
-            };
-          })
-        );
-      } else if (msg.type === "controls" && msg.device_id && Array.isArray(msg.controls)) {
-        // The whole list, sent when a device's controls change while it runs
-        // (a GPIO device's lines appear as its driver claims them).
-        const controls = msg.controls as DeviceInfo["controls"];
-        setDevices((prev) =>
-          prev.map((d) => (d.device_id === msg.device_id ? { ...d, controls } : d))
-        );
-      } else if (msg.type === "error" && msg.device_id) {
-        setDevices((prev) =>
-          prev.map((d) => {
-            if (d.device_id !== msg.device_id) return d;
-            const errors = new Set(d.active_errors);
-            if (msg.active) errors.add(msg.mode as string);
-            else errors.delete(msg.mode as string);
-            return { ...d, active_errors: Array.from(errors) };
-          })
-        );
-      } else if (msg.type === "capacity" && msg.device_id) {
-        // The simulator sends the whole capacity record (bytes lost included)
-        // whenever it changes; the device's transport kind is not in it.
-        const fields: Record<string, unknown> = {};
-        for (const key of CAPACITY_FIELDS) {
-          if (key in msg) fields[key] = msg[key];
-        }
-        setDevices((prev) =>
-          prev.map((d) => {
-            if (d.device_id !== msg.device_id || !d.capacity) return d;
-            return { ...d, capacity: { ...d.capacity, ...(fields as Partial<CapacityInfo>) } };
-          })
-        );
-      } else if (msg.type === "single_client" && msg.device_id) {
-        // The whole record, sent whenever the mode or a connection changes.
-        const fields: Record<string, unknown> = {};
-        for (const key of SINGLE_CLIENT_FIELDS) {
-          if (key in msg) fields[key] = msg[key];
-        }
-        setDevices((prev) =>
-          prev.map((d) => {
-            if (d.device_id !== msg.device_id || !d.single_client) return d;
-            return { ...d, single_client: { ...d.single_client, ...(fields as Partial<SingleClientInfo>) } };
-          })
-        );
+      const update = deviceUpdate(msg);
+      if (update) {
+        setDevices((prev) => prev.map((d) => (d.device_id === msg.device_id ? update(d) : d)));
       } else if (msg.type === "protocol") {
         const entry: LogEntry = {
           timestamp: msg.timestamp as number,
