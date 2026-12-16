@@ -48,17 +48,26 @@ def data_dir(monkeypatch, tmp_path):
     The tray finds the folder from PROGRAMDATA, the server from
     OPENAVC_DATA_DIR; both are pointed here, keeping the tray's own folder and
     file names, so a name that drifts on either side fails below.
+
+    The system config read from this folder is forgotten before and after:
+    kept, it would hold this folder's settings for every later test in the
+    process, which lack the name the test client uses (conftest's
+    ``_isolated_system_config``), so their requests would be refused.
     """
+    from openavc.system_config import reset_system_config
+
     for name in ("OPENAVC_PORT", "OPENAVC_TLS_ENABLED", "OPENAVC_TLS_PORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("OPENAVC_DATA_DIR", str(tmp_path))
+    reset_system_config()
     status = tmp_path / tray_mod.STATUS_DIR.name
     monkeypatch.setattr(tray_mod, "STATUS_DIR", status)
     for mod in (tray_mod, menubar_mod):
         monkeypatch.setattr(mod, "STATUS_DIR", status)
         for name in ("STARTUP_ERROR_FILE", "SERVER_ADDRESS_FILE", "RUN_STATE_FILE"):
             monkeypatch.setattr(mod, name, status / getattr(mod, name).name)
-    return tmp_path
+    yield tmp_path
+    reset_system_config()
 
 
 def test_both_ends_name_the_same_folder_and_files():
