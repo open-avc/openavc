@@ -600,6 +600,8 @@ The cloud connection uses a multi-step challenge-response handshake. After pairi
 
 All subsequent messages are signed with HMAC-SHA256 using the session-specific signing key. Messages with invalid or missing signatures are rejected.
 
+A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, and a problem report someone chose to send. Each is signed with HMAC-SHA256 under the same derived authentication key, over the request's method, path and query, its body, and the time it was sent. The cloud refuses one whose time is more than a minute from its own clock.
+
 **Key derivation:** HKDF-SHA256 (RFC 5869), stdlib-only implementation (no external crypto libraries)
 **Message signing:** HMAC-SHA256 with constant-time verification
 **System key:** 64 bytes, cryptographically random, made by the cloud when the system is paired and sent to it once, over TLS, in the answer to the pairing request. The cloud stores its SHA-256 hash and an encrypted copy, which it needs to check each handshake.

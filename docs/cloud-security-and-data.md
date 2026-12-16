@@ -28,8 +28,8 @@ is restored from the hosting provider's database backups, normally within one bu
 - All accounts share one database, and every request is limited to the account the person or
   API key belongs to.
 - A paired system belongs to one account. It proves itself with its own key each time it
-  connects, and every message after that is signed
-  ([Authentication](it-network-guide.md#authentication)).
+  connects, and every message after that is signed, as is each request it sends the cloud on
+  its own ([Authentication](it-network-guide.md#authentication)).
 - Within an account, a person is an owner, an admin or a viewer (read-only). An integrator's
   client organization has its own admins and viewers, who see only that organization's spaces.
 - Anyone can turn on two-step verification for their own sign-in. An account can require it for
