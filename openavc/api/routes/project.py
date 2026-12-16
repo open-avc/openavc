@@ -1,6 +1,8 @@
 """Project, library, backup, and log REST API endpoints."""
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -834,9 +836,26 @@ def _import_into_library(content: bytes, filename: str, override_id: Any) -> dic
     from openavc.core.project_library import import_project
 
     try:
-        return import_project(content, filename, override_id)
+        with _library_write("The project was not imported."):
+            return import_project(content, filename, override_id)
     except ValueError as e:
         raise _import_refusal(filename, e)
+
+
+@contextmanager
+def _library_write(not_done: str) -> Iterator[None]:
+    """A Project Library door's write. Files it could not write are answered
+    with ``not_done`` and then why, as a failed save is (a full disk, a
+    read-only file system), with no path. A copy that is not there stays the
+    door's own answer."""
+    try:
+        yield
+    except FileNotFoundError:
+        raise
+    except OSError as e:
+        from openavc.api.error_messages import write_failure_why
+
+        raise _api_error(500, f"{not_done} {write_failure_why(e)}", e) from e
 
 
 def _import_refusal(filename: str, e: ValueError) -> Exception:

@@ -646,7 +646,14 @@ def backup_failure_why(exc: BaseException) -> str:
     """Why a project backup could not be saved (``backup_manager.BackupFailed``,
     or what it was raised from), as a failed save is said: the reason and
     the remedy, with no path and none of the operating system's text."""
-    return _save_why(getattr(exc, "cause", exc))
+    return write_failure_why(getattr(exc, "cause", exc))
+
+
+def write_failure_why(exc: BaseException) -> str:
+    """Why project files could not be written, as a failed save is said: the
+    reason and the remedy (a full disk, a read-only file system, no
+    permission), with no path and none of the operating system's text."""
+    return _save_why(exc)
 
 
 def worded_write_failure(exc: BaseException) -> str | None:
