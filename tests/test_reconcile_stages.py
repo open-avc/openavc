@@ -49,6 +49,15 @@ class _Devices:
     def build_failed(self, device_id):
         return False
 
+    def runs(self, device_id):
+        return device_id in self.running
+
+    def take_new_name(self, device_id, name):
+        self.running[device_id] = {**self.running[device_id], "name": name}
+
+    def take_project_queue(self, device_id, queue):
+        return None
+
     def get_device_config(self, device_id):
         return self.running.get(device_id)
 

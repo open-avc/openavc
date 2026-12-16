@@ -12,10 +12,12 @@ device, for the device manager to try one such device again. Devices are added b
 through them, each batch in parallel, and a device that fails to add never
 stops the others. A running device is
 re-added only when a field ``add_device`` acts on changed (``needs_readd``):
-not just its name, driver or connection, but whether it is enabled and its
-child entities too, with a missing ``enabled`` read as on and no map the same
-as an empty one. Its queue of pending settings is never a reason: one that
-differs is handed to the running device in place
+its driver or connection, whether it is enabled and its child entities too,
+with a missing ``enabled`` read as on and no map the same as an empty one. A
+new name alone is taken in place by a running device (``renamed_only``,
+``DeviceManager.take_new_name``), since no driver reads it; a device nothing
+runs is re-added for it, which dials nothing. Its queue of pending settings is
+never a reason: one that differs is handed to the running device in place
 (``DeviceManager.take_project_queue``, core/pending_settings.py).
 
 Functions of the device manager and the state, so they need no engine.
@@ -50,6 +52,12 @@ def needs_readd(old: dict, new: dict) -> bool:
            for field, missing in _READD_FIELDS.items()):
         return True
     return any((old.get(field) or {}) != (new.get(field) or {}) for field in _READD_MAPS)
+
+
+def renamed_only(old: dict, new: dict) -> bool:
+    """Whether a device running with ``old`` differs from ``new`` in its
+    name alone."""
+    return old.get("name") != new.get("name") and not needs_readd({**old, "name": new.get("name")}, new)
 
 
 def _entry_of(device: Any) -> dict[str, Any]:
@@ -230,8 +238,15 @@ async def update_changed_devices(devices, device_ids, project_devices, *, defer_
     (``needs_readd``), and each its driver could not set up, which every sync
     tries again; ``update_device`` is remove + add. A device whose settings
     could not be worked out before has no config to compare, so it is
-    re-added whenever they can be now. Every other one takes its project
-    queue of pending settings in place."""
+    re-added whenever they can be now. A running device whose name alone
+    changed takes it in place (``renamed_only``). Every other one takes its
+    project queue of pending settings in place."""
+    renamed_ids = [
+        did for did in device_ids
+        if devices.runs(did) and renamed_only(devices.get_device_config(did) or {}, project_devices[did])
+    ]
+    for did in renamed_ids:
+        devices.take_new_name(did, project_devices[did]["name"])
     changed_ids = [
         did for did in device_ids
         if devices.build_failed(did)

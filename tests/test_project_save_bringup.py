@@ -285,9 +285,11 @@ async def test_a_driver_writing_its_own_config_does_not_rewrite_the_project_one(
 async def test_a_redirected_fleet_re_adds_only_the_device_that_changed(
     tmp_path, slow_driver
 ):
-    """The rename that cost the fleet: with the redirect written into the
-    shared config dict, EVERY simulated device compared as changed, so a
-    one-device rename removed and re-added all of them."""
+    """The edit that cost the fleet: with the redirect written into the
+    shared config dict, EVERY simulated device compared as changed, so
+    editing one device removed and re-added all of them. (It was first seen
+    on a rename, which no longer re-adds even the device renamed:
+    test_device_rename_in_place.py.)"""
     eng = _engine(tmp_path, devices=[_dev(i) for i in range(1, 6)])
     try:
         await eng._sync_devices()
@@ -305,9 +307,9 @@ async def test_a_redirected_fleet_re_adds_only_the_device_that_changed(
             return await original(device_id, cfg, **kwargs)
 
         eng.devices.update_device = spy
-        renamed = [_dev(i) for i in range(1, 6)]
-        renamed[0]["name"] = "Renamed"
-        eng.project = ProjectConfig(**_project_dict(renamed))
+        edited = [_dev(i) for i in range(1, 6)]
+        edited[0]["config"] = {**edited[0]["config"], "port": 5001}
+        eng.project = ProjectConfig(**_project_dict(edited))
         await eng._sync_devices()
 
         assert re_added == ["d1"]

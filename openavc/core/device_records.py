@@ -165,6 +165,13 @@ class DeviceRecordsMixin:
         """True while a driver runs this device, connected or not."""
         return device_id in self._devices
 
+    def take_new_name(self, device_id: str, name: str) -> None:
+        """A running device's new name, taken in place: its kept config and
+        ``device.<id>.name``. No driver reads its device's name, so nothing
+        is re-added or dialed again."""
+        self._device_configs[device_id]["name"] = name
+        self.state.set(f"device.{device_id}.name", name, source=f"device.{device_id}")
+
     def status_of(self, device_id: str) -> str | None:
         """The device's state, or None when the system has no such device."""
         record = self.device_record(device_id)
