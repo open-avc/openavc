@@ -10,8 +10,10 @@ around ``_stop_inner``'s). A start settles the
 system's own decisions and registers the drivers before the project loads
 (resolving a device asks the registry), loads macros before triggers and
 devices and variables before scripts (scripts subscribe to ``var.*`` /
-``device.*`` keys at import), and starts the triggers only after
-``system.started``, so startup triggers fire. A stop ends everything that
+``device.*`` keys at import), dials a device whose driver came with a plugin
+only once the plugins have started (a plugin may answer it from this
+computer), and starts the triggers only after ``system.started``, so startup
+triggers fire. A stop ends everything that
 can fire a macro, then cancels the macros, then disconnects the devices they
 command. THE point where a stop saves the persistent variables is between
 those last two, once nothing that can set one is left (a "System Stopping"
@@ -81,11 +83,23 @@ from openavc.core.runtime_services import DID_NOT_START
 from openavc.core.script_engine import ScriptEngine
 from openavc.core.start_stages import GoOn, StartRun
 from openavc.core.stop_stages import StopRun
+from openavc.drivers.registry import plugin_carrying
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
 log = get_logger("openavc.core.engine")
+
+
+def _answered_by_a_plugin(configs: dict[str, dict]) -> frozenset[str]:
+    """The devices among ``configs`` whose driver came with a plugin: a
+    plugin may answer them itself, from this computer, once it has started.
+    The start adds them undialed and dials them after the plugins
+    (``_connect_plugin_devices_at_start``)."""
+    return frozenset(
+        device_id for device_id, config in configs.items()
+        if plugin_carrying(str(config.get("driver", ""))) is not None
+    )
 
 
 async def _cancel_and_wait(task: asyncio.Task | None) -> bool:
@@ -421,6 +435,7 @@ class EngineLifecycleMixin:
         )
         await run.run("adding the devices", lambda: self._add_devices_at_start(run))
         await run.go_on(_PLUGINS, self._start_plugins_at_start)
+        await run.run("connecting the plugins' devices", self._connect_plugin_devices_at_start)
         await run.go_on(_START_BACKUP, self._seal_the_start_backup)
         # After the start's own saves, before anything can read the project.
         await run.go_on(_PROJECT_REVISION, self._settle_revision_at_start)
@@ -556,11 +571,19 @@ class EngineLifecycleMixin:
             failed(device_id, error)
         await add_devices(
             self.devices, resolved.configs, defer_connect=resume_simulation, on_failure=failed,
+            held=_answered_by_a_plugin(resolved.configs),
         )
         if resume_simulation:
             self._schedule_device_bringup()
             await self.wait_for_device_bringup()
         self._record_push_ports()
+
+    async def _connect_plugin_devices_at_start(self) -> None:
+        """Dial the devices whose driver came with a plugin, added undialed
+        (``_answered_by_a_plugin``) so that a plugin answering one on this
+        computer is listening by its first connect. Each one that does not
+        connect says why on its card, as at any connect."""
+        await self.devices.bring_up()
 
     async def _start_plugins_at_start(self) -> None:
         """Scan the plugins, move their logins, start the project's. A stage

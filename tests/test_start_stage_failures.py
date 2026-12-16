@@ -43,6 +43,7 @@ STAGES: dict[str, str | None] = {
     "loading the macros": None,
     "adding the devices": None,
     "starting the plugins": "plugins",
+    "connecting the plugins' devices": None,
     "saving the start-up backup": "start_backup",
     "keeping the project's revision": "project_revision",
     "starting the script engine": None,

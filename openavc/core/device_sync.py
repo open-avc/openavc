@@ -175,11 +175,14 @@ async def keep_unresolved_at_sync(devices, failed: dict[str, UnresolvedDevice]) 
             log.error(f"Device '{did}' keeps running with the settings it had: {error}")
 
 
-async def add_devices(devices, resolved: dict[str, dict], *, defer_connect, on_failure) -> None:
+async def add_devices(
+    devices, resolved: dict[str, dict], *, defer_connect, on_failure, held: frozenset[str] = frozenset(),
+) -> None:
     """Add the devices in ``resolved`` (id -> resolved config, in the order
     given) to the device manager: bridges first, then the devices that route
     through them (``bridges_first``), so a bridge-bound device finds its live
-    bridge to prep the port.
+    bridge to prep the port. With ``defer_connect``, or for a device in
+    ``held``, the device is added undialed, for ``DeviceManager.bring_up``.
 
     Each batch is added in parallel. One at a time would serialize connect
     timeouts (5 s each), so N offline devices would hold a start for N x 5 s;
@@ -195,7 +198,7 @@ async def add_devices(devices, resolved: dict[str, dict], *, defer_connect, on_f
     for batch in batches:
         results = await asyncio.gather(
             *(devices.add_device(
-                resolved[did], defer_connect=defer_connect,
+                resolved[did], defer_connect=defer_connect or did in held,
             ) for did in batch),
             return_exceptions=True,
         )
