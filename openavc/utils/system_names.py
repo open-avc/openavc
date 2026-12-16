@@ -29,8 +29,8 @@ rebinding site does.
 
 Asked, through ``reached_at_its_own_name``, by every way in that asks
 nothing of the caller: Panel access set to Anyone on the network
-(``api/panel_access.py``) and the sign-in every caller gets on an instance
-open to anonymous access (``api/auth.py``). Also asked by the
+(``api/panel_access.py``), the sign-in every caller gets on an instance open
+to anonymous access, and first-run setup (``api/auth.py``). Also asked by the
 startup status's rule for which pages may read it
 (``middleware/startup_splash.py``).
 """
@@ -226,7 +226,8 @@ def reached_at_its_own_name(conn: HTTPConnection) -> bool:
     addressed it by names this system answers to (``addressed_by_own_name``).
 
     Asked by Panel access set to Anyone on the network
-    (``api/panel_access.open_to``) and by the sign-in every caller gets on an
-    instance open to anonymous access (``api/auth.py``), so a site that
-    rebinds its name to this system's address is let in by neither."""
+    (``api/panel_access.open_to``), by the sign-in every caller gets on an
+    instance open to anonymous access, and by first-run setup
+    (``api/auth.py``), so a site that rebinds its name to this system's
+    address is let in by none of them."""
     return opened_by_a_program(conn) or addressed_by_own_name(conn)

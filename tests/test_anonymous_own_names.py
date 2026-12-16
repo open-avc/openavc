@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+import openavc.api.auth as auth_mod
 from openavc.api import rest, ws
 from openavc.core.panel_devices import CLOSE_CODE_NOT_APPROVED
 from openavc.system_config import get_system_config
@@ -158,3 +159,37 @@ class TestASocket:
                 pass
         assert exc.value.code == 4001
 
+
+class TestFirstRunSetup:
+    """An unclaimed instance sets its admin password from the first browser
+    to ask, so a site that rebinds its name to the system's address would set
+    it, and with it reach everything a password reaches."""
+
+    @pytest.fixture
+    def unclaimed_engine(self, no_credential_engine, isolated_auth_config):
+        """Shipped and unclaimed: no credential, and anonymous access refused."""
+        isolated_auth_config.set("auth", "allow_anonymous", False)
+        return no_credential_engine
+
+    def test_at_another_name_is_refused_and_sets_nothing(self, unclaimed_engine):
+        client, page = _browser(REBOUND)
+        resp = client.post("/api/auth/setup", json={"password": "commission123"}, headers=page)
+        assert resp.status_code == 403
+        assert "not at rebound.example" in resp.json()["detail"]
+        assert not auth_mod.is_claimed()
+
+    def test_the_programmer_is_told_where_to_open_it(self, unclaimed_engine):
+        client, _ = _browser(REBOUND)
+        body = client.get("/api/auth/required").json()
+        assert body["state"] == "not_its_name"
+        assert body["message"] == (
+            "This system's first-run setup opens only at its address or its computer name, "
+            "not at rebound.example. Open it there to create the admin password."
+        )
+
+    def test_at_its_address_sets_the_password(self, unclaimed_engine):
+        client, page = _browser(SYSTEM_ADDRESS)
+        assert client.get("/api/auth/required").json()["state"] == "setup"
+        resp = client.post("/api/auth/setup", json={"password": "commission123"}, headers=page)
+        assert resp.status_code == 200, resp.text
+        assert auth_mod.is_claimed()

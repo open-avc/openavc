@@ -9,10 +9,10 @@ require a credential. A fresh shipped
 deployment ships with no credential and is *unclaimed*: the first visit to the
 Programmer shows a "create admin password" screen (POST /api/auth/setup), after
 which login is required. A git development checkout stays open on localhost for
-frictionless dev (see `anonymous_access_allowed`). The open instance's sign-in
-admits a caller only at one of this system's own names
-(`utils/system_names.py`), so a site that rebinds its name to this system's
-address is not signed in. Code-writing endpoints
+frictionless dev (see `anonymous_access_allowed`). Both ways in that ask for no
+credential, first-run setup and the open instance's sign-in, admit a caller
+only at one of this system's own names (`utils/system_names.py`), so a site
+that rebinds its name to this system's address reaches neither. Code-writing endpoints
 (python drivers, scripts) ALWAYS require a claimed credential — see
 `require_claimed_auth`.
 
@@ -273,13 +273,18 @@ def not_its_name(conn: HTTPConnection) -> bool:
     instance has no credential, so every way in that needs none is held to
     this system's own names (``system_names.reached_at_its_own_name``), and
     ``conn`` used another. A cloud-authorized session is not judged here."""
-    return not is_claimed() and anonymous_access_allowed() and not reached_at_its_own_name(conn)
+    return not is_claimed() and not reached_at_its_own_name(conn)
 
 
 def not_its_name_message(conn: HTTPConnection) -> str:
     """The refusal for ``not_its_name``: what was refused and where to go."""
     name = first_name_not_its_own(conn)
     at = f"at {name}" if name else "at this name"
+    if not anonymous_access_allowed():
+        return (
+            f"This system's first-run setup opens only at its address or its computer "
+            f"name, not {at}. Open it there to create the admin password."
+        )
     return (
         f"This system has no password, so it opens only at its address, its computer "
         f"name or a name under Settings > Access > Names for this system, not {at}. "
@@ -725,8 +730,8 @@ def _challenge_headers(request: Request) -> dict[str, str]:
 def refuse_at_another_name(conn: HTTPConnection) -> None:
     """403 with where to go, for a caller turned away only because of the
     name it used (``not_its_name``): a 401 would ask for a password the
-    system does not have. Asked by an open instance's doors once the
-    caller's sign-in has failed."""
+    system does not have. Asked by first-run setup, and by an open
+    instance's doors once the caller's sign-in has failed."""
     if not_its_name(conn):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=not_its_name_message(conn))
 

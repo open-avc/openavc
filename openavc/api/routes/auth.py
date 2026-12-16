@@ -58,9 +58,12 @@ async def auth_setup(request: Request) -> dict[str, Any]:
 
     Open (no auth) so a fresh shipped controller can be claimed, but succeeds
     only while unclaimed — once a credential exists it returns 409 and the
-    caller must log in and change it through the authenticated path.
+    caller must log in and change it through the authenticated path. Only at
+    one of this system's own names (403 at another): a site that rebinds its
+    name to this system's address would otherwise set the password.
     """
-    from openavc.api.auth import PASSWORD_TOO_SHORT, auth_state, claim_instance
+    from openavc.api.auth import PASSWORD_TOO_SHORT, auth_state, claim_instance, refuse_at_another_name
+    refuse_at_another_name(request)
     try:
         body = await request.json()
     except (ValueError, TypeError):

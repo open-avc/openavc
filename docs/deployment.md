@@ -421,7 +421,7 @@ To have all of these, give each container its own address on the LAN with macvla
 
 Docker Desktop runs the container inside a Linux virtual machine that is not on your LAN, so even with `network_mode: host` it has the limits in [What a container off the LAN cannot do](#what-a-container-off-the-lan-cannot-do). If you need any of them on Windows or a Mac, use the native installer. Docker Desktop is fine for evaluating OpenAVC, or for a space whose devices you add by address and OpenAVC connects to.
 
-A container with published ports, rather than host networking, has a computer name of its own. With Panel access set to Anyone on the network, add the name panels open the system at under Settings > Access > **Names for this system**, or each one is approved once.
+A container with published ports, rather than host networking, has a computer name of its own. With Panel access set to Anyone on the network, add the name panels open the system at under Settings > Access > **Names for this system**, or each one is approved once. Before the admin password is set, open the Programmer at the host's address rather than its name: first-run setup opens only at one of the system's own names.
 
 ### Multi-space deployments
 
@@ -543,7 +543,7 @@ This applies only to the Pi appliance image. A generic Linux `install.sh` host r
 
 ## Authentication
 
-Packaged installs (Windows, macOS, Linux, Docker, Pi) start unclaimed: the first person to open the Programmer IDE sees a setup screen that sets the admin password, so a shipped controller is never left open on the network. A from-source development checkout runs open by default; set a programmer password before letting it accept connections from the network. To run an instance intentionally open (for example behind your own SSO reverse proxy), set `auth.allow_anonymous` to `true` and restrict reachability at the proxy.
+Packaged installs (Windows, macOS, Linux, Docker, Pi) start unclaimed: the first person to open the Programmer IDE sees a setup screen that sets the admin password, so a shipped controller is never left open on the network. The setup screen opens at the system's address, its computer name, a name on its certificate or a name in `network.host_names`; at any other name the Programmer says to open it at the address. A from-source development checkout runs open by default; set a programmer password before letting it accept connections from the network. To run an instance intentionally open (for example behind your own SSO reverse proxy), set `auth.allow_anonymous` to `true` and restrict reachability at the proxy.
 
 The Panel UI never asks an end user for a password. Who may open it is **Panel access** (Settings > Access). With **Approved panels only**, the default, a new tablet or browser waits on a screen showing a six-digit code until you approve it once, from the notice in the Programmer, from the Dashboard's **Panels** list (from the office through OpenAVC Cloud too), or with the admin password typed on the panel; it then stays approved until revoked. With **Anyone on the network**, any device that can reach the port opens the panel at the system's address, at its computer name, or at a name on its certificate. A browser that opens it at any other name, such as one your own DNS gives the system, is approved once like a new tablet; to let panels in at that name without approval, add it under **Names for this system** below the Panel access choices. The device's own screen, a panel opened through OpenAVC Cloud and the Programmer's preview never wait.
 
