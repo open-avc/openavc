@@ -622,7 +622,13 @@ class PanelDeviceStore:
             if device.status == STATUS_DENIED:
                 return CheckIn(STATUS_DENIED, device)
             return CheckIn(STATUS_PENDING, device)
+        return self._new_pending(address=address, user_agent=user_agent, opened_at=opened_at)
 
+    def _new_pending(self, *, address: str, user_agent: str, opened_at: str) -> CheckIn:
+        """A device seen for the first time: a pending record, a code and a
+        pending cookie, or ``unavailable`` past either cap."""
+        now = time.monotonic()
+        stamp = _now_iso()
         pending = [d for d in self._devices.values() if d.status == STATUS_PENDING]
         if len(pending) >= MAX_PENDING:
             return CheckIn("unavailable")
