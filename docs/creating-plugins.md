@@ -463,6 +463,18 @@ It returns the chosen adapter's address, or `None` when no adapter is chosen and
 
 An `httpx` client given a `transport=` ignores the `verify`, `cert`, `limits`, `http2` and `trust_env` you pass the client itself, so pass those to `AsyncHTTPTransport` instead. `local_address()` is new in OpenAVC 0.37.0: set `min_openavc_version` to at least `"0.37.0"` in a plugin that calls it.
 
+### A listener of your own
+
+Routes your plugin registers are served by OpenAVC itself and follow Settings > Network > **Accept connections from**. A port your plugin opens itself (a media server, a receiver for a protocol of its own) binds to `api.listen_address()`:
+
+```python
+read = getattr(self.api, "listen_address", None)
+host = read() if read else "0.0.0.0"
+server = await asyncio.start_server(handle, host, port)
+```
+
+It returns `"0.0.0.0"` for **Any network**, the chosen adapter's address for one adapter, and `"127.0.0.1"` when nothing on the network can connect (**This computer only**, or the chosen adapter is unplugged). Any other answer is also the address to give people for this computer: a join link, an address a browser connects back to. Read it when your plugin starts: a change to Accept connections from takes a restart, and your plugin is started again with it. `listen_address()` is new in OpenAVC 0.42.1; the `getattr` above keeps a plugin working on an earlier release, where it listens on every adapter.
+
 ---
 
 ## Keeping a Login Out of the Project

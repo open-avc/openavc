@@ -371,6 +371,31 @@ class PluginAPI:
 
         return control_bind_address(host)
 
+    def listen_address(self) -> str:
+        """The address a listener this plugin opens for the network binds, as
+        Settings > Network > Accept connections from allows::
+
+            host = api.listen_address()
+            await asyncio.start_server(handle, host, port)
+
+        ``"0.0.0.0"`` for any network; the chosen adapter's address for one
+        adapter; ``"127.0.0.1"`` when nothing on the network can connect
+        (This computer only, or the chosen adapter is unplugged). An address
+        other than those two is also the one to give people for this
+        computer: a join link, a host a browser connects back to.
+
+        Read it when the plugin starts: a change to the choice takes a
+        restart, which starts the plugin again. Routes a plugin registers
+        (``register_router``) are served by OpenAVC's own listener and follow
+        the choice already. Needs no capability: it grants nothing.
+        """
+        from openavc import listen
+
+        try:
+            return listen.current().one_address
+        except Exception:  # never fail a plugin's start over the lookup
+            return listen.WILDCARD
+
     # ──── HTTP Endpoints ────
 
     def register_router(

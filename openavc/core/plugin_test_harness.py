@@ -96,6 +96,9 @@ class PluginTestHarness:
         # That adapter's 169.254 address ("" = it holds none), which
         # api.local_address answers for a host at a 169.254 address.
         self.reach_devices_link_local_address: str = ""
+        # What api.listen_address answers: Settings > Network > Accept
+        # connections from as one address ("0.0.0.0" = any network).
+        self.accept_connections_address: str = "0.0.0.0"
 
         # What api.add_device added, in order: each a dict of driver_id,
         # device_id, name and config. The harness has no project and no
@@ -163,6 +166,7 @@ class PluginTestHarness:
             )
 
         api.local_address = _stub_local_address
+        api.listen_address = lambda: self.accept_connections_address
 
         # Record add_device instead of changing a project.
         api.add_device = self._record_added_device

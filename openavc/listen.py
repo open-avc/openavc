@@ -361,15 +361,11 @@ class ListenPlan:
         return not self.local_only
 
     @property
-    def legacy_bind(self) -> str:
-        """This choice as one address, the ``bind_address`` field of
-        ``/api/status`` and ``/api/setup/status``: ``0.0.0.0`` for any
-        network, the adapter's first address for one adapter, ``127.0.0.1``
-        when nothing on the network can connect. Nothing in this release
-        reads it (``listen`` in ``/api/status`` is the whole answer); it is
-        kept for a client from before Accept connections from, such as an
-        earlier release's setup page left running on a kiosk screen through
-        an update, which names it in its local-only sentence.
+    def one_address(self) -> str:
+        """This choice as one address: ``0.0.0.0`` for any network, the
+        adapter's first address for one adapter, ``127.0.0.1`` when nothing on
+        the network can connect. What a plugin's own listener binds
+        (``PluginAPI.listen_address``).
 
         Not the rollback mirror in ``system.json`` (:func:`mirror_for`),
         which writes ``0.0.0.0`` for an adapter choice."""
@@ -378,6 +374,16 @@ class ListenPlan:
         if self.local_only:
             return LOOPBACK
         return self.network_addresses[0]
+
+    @property
+    def legacy_bind(self) -> str:
+        """:attr:`one_address`, as the ``bind_address`` field of
+        ``/api/status`` and ``/api/setup/status``. Nothing in this release's
+        pages reads it (``listen`` in ``/api/status`` is the whole answer); it
+        is kept for a client from before Accept connections from, such as an
+        earlier release's setup page left running on a kiosk screen through
+        an update, which names it in its local-only sentence."""
+        return self.one_address
 
     @property
     def label(self) -> str:
