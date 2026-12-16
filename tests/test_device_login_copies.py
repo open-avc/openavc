@@ -603,3 +603,24 @@ async def test_the_crash_copy_does_not_keep_logins_a_restored_backup_brought(eng
     assert "Pw-Old-From-Backup" not in engine.project_path.read_text(encoding="utf-8")
     assert "Pw-Old-From-Backup" not in crash_copy_path(engine.project_path).read_text(encoding="utf-8")
     assert DeviceLogins(data).login("proj1", DRIVER, "password") == PASSWORD
+
+
+async def test_saving_over_a_copy_that_cannot_be_written_keeps_the_copy_s_own_login(engine, client, data, monkeypatch):
+    """The copy is left as it was when its files cannot be written, so it keeps
+    the login saved for it, not the running project's filed for the save."""
+    import errno
+
+    await _running(engine, _project(_device("proj1", "Projector"), proj1=PASSWORD))
+    saved = await client.post("/api/library", json={"id": "hall_copy", "name": "Hall copy", "description": ""})
+    assert saved.status_code == 200, saved.text
+    DeviceLogins(data).save("proj1", DRIVER, {"password": "Pw-Copy-2208"}, library="hall_copy")
+    engine.device_logins._loaded = False
+
+    def disk_full(*_args, **_kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(library, "_atomic_write_text", disk_full)
+    answer = await client.put("/api/library/hall_copy", json={"name": "Hall copy"})
+
+    assert answer.status_code == 500, answer.text
+    assert DeviceLogins(data).login("proj1", DRIVER, "password", library="hall_copy") == "Pw-Copy-2208"

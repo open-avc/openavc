@@ -174,6 +174,24 @@ def _file_library_logins(sid: str, data: dict[str, Any]) -> dict[str, Any]:
     return move_logins(data, logins, typed=False, library=sid)
 
 
+@contextmanager
+def _library_logins_filed(sid: str, data: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """``data`` with the running project's saved logins filed under library
+    copy ``sid`` (``_file_library_logins``). A write of the copy that then
+    fails puts the login file back as it was (``DeviceLogins.take_back``), so
+    a copy left as it was keeps the logins saved for it."""
+    logins = device_logins()
+    filed, change = logins.recorded(lambda: _file_library_logins(sid, data))
+    try:
+        yield filed
+    except BaseException:
+        try:
+            logins.take_back(change)
+        except Exception:  # the write's own failure is what the caller answers
+            log.exception("Could not put back the saved device logins of library project '%s'", sid)
+        raise
+
+
 def _copy_logins_moved(avc: Path, sid: str, logins) -> tuple[bytes, dict[str, Any]] | None:
     """The library copy at ``avc`` as it is on disk and as it is with its
     logins moved under ``sid``; None when it holds none (or cannot be read)."""
@@ -646,29 +664,29 @@ def _write_project_tree(
     data["project"]["modified"] = datetime.now().isoformat()
 
     # The running project's saved logins become this copy's, before the copy
-    # is written with the markers that point at them.
-    data = _file_library_logins(sid, data)
+    # is written with the markers that point at them; put back if it is not.
+    with _library_logins_filed(sid, data) as data:
+        _atomic_write_text(project_dir / "project.avc", json.dumps(data, indent=4, ensure_ascii=False))
+        _copy_scripts(scripts_dir, project_dir / "scripts")
+        # Carry uploaded assets so the saved project's image/background
+        # references still resolve.
+        if assets_dir is not None:
+            _copy_tree(assets_dir, project_dir / "assets")
+        # Same for hand-written custom controls: a saved project whose ui/
+        # tree stayed behind opens with empty boxes where its controls were.
+        if ui_dir is not None:
+            _copy_tree(ui_dir, project_dir / "ui")
+        if themes_dir is not None:
+            theme_tree.copy_tree(themes_dir, project_dir / "themes")
 
-    avc_path = project_dir / "project.avc"
-    _atomic_write_text(avc_path, json.dumps(data, indent=4, ensure_ascii=False))
 
-    if scripts_dir.exists():
-        dest_scripts = project_dir / "scripts"
-        dest_scripts.mkdir(exist_ok=True)
-        for f in scripts_dir.glob("*.py"):
-            shutil.copy2(f, dest_scripts / f.name)
-
-    # Carry uploaded assets so the saved project's image/background references
-    # still resolve.
-    if assets_dir is not None:
-        _copy_tree(assets_dir, project_dir / "assets")
-
-    # Same for hand-written custom controls: a saved project whose ui/ tree
-    # stayed behind opens with empty boxes where its controls were.
-    if ui_dir is not None:
-        _copy_tree(ui_dir, project_dir / "ui")
-    if themes_dir is not None:
-        theme_tree.copy_tree(themes_dir, project_dir / "themes")
+def _copy_scripts(scripts_dir: Path, dest_scripts: Path) -> None:
+    """The project's scripts, copied into a library copy's ``scripts/``."""
+    if not scripts_dir.exists():
+        return
+    dest_scripts.mkdir(exist_ok=True)
+    for f in scripts_dir.glob("*.py"):
+        shutil.copy2(f, dest_scripts / f.name)
 
 
 def save_to_library(
