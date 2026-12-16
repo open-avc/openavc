@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import time
 from typing import Any
 
 import pytest
@@ -28,11 +27,25 @@ from openavc.core.state_store import StateStore
 from openavc.drivers.avcdriver_semantic import validate_driver_definition
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.dry_run import capture_http_transport, capture_osc_transport
+from openavc.transport.pacing import pacing_clock
 
 
-# How much earlier a line can be read on the device's side than the gap the
-# driver kept: each is read when the device's read loop next wakes.
-ARRIVAL_JITTER_S = 0.02
+
+def _write_times(drv: Any) -> list[float]:
+    """When the driver hands each line to its socket, on the clock its pacing
+    keeps (``pacing_clock``): the gap the driver kept, which a busy computer
+    cannot shrink the way it shrinks the gap between two reads on the device's
+    side. Call it once the driver is connected."""
+    times: list[float] = []
+    writer = drv.transport._writer
+    write = writer.write
+
+    def timed(data: bytes) -> None:
+        times.append(pacing_clock())
+        write(data)
+
+    writer.write = timed
+    return times
 
 
 def _acme(**extra: Any) -> dict[str, Any]:
@@ -145,7 +158,7 @@ async def display():
     before it had already gone out."""
     dev: dict[str, Any] = {
         "volume": 20, "inputs": {"1": "1", "2": "2"}, "input": "1",
-        "lines": [], "times": [], "replied_before": [], "replied": True,
+        "lines": [], "replied_before": [], "replied": True,
         "reply_after": 0.0, "writers": [],
     }
 
@@ -162,9 +175,6 @@ async def display():
                     raw, buf = buf.split(b"\r", 1)
                     line = raw.decode()
                     dev["lines"].append(line)
-                    # perf_counter: the loop's clock moves in 15.6 ms steps
-                    # on Windows, coarser than the gaps measured here.
-                    dev["times"].append(time.perf_counter())
                     dev["replied_before"].append(dev["replied"])
                     dev["replied"] = False
                     if dev["reply_after"]:
@@ -213,14 +223,14 @@ async def test_the_value_is_read_after_the_sets_reply(display) -> None:
     await drv.connect()
     try:
         assert await _until(lambda: dev["writers"], 3.0)
+        written = _write_times(drv)
         await drv.send_command("set_volume", {"level": 35})
         assert await _until(lambda: drv.get_state("volume") == 35, 3.0)
         assert dev["lines"] == ["SV035", "GV"]
         # The get reached the device after the set's reply had gone out.
         assert dev["replied_before"][1] is True
-        # Spaced from the command by its inter_command_delay, less what the
-        # two reads on the device's side can differ by.
-        assert dev["times"][1] - dev["times"][0] >= 0.1 - ARRIVAL_JITTER_S
+        # Spaced from the command by its inter_command_delay.
+        assert written[1] - written[0] >= 0.1
     finally:
         await drv.disconnect()
 
@@ -236,10 +246,11 @@ async def test_without_a_delay_the_get_keeps_a_lines_gap(display) -> None:
     await drv.connect()
     try:
         assert await _until(lambda: dev["writers"], 3.0)
+        written = _write_times(drv)
         await drv.send_command("set_volume", {"level": 12})
         assert await _until(lambda: drv.get_state("volume") == 12, 3.0)
         assert dev["lines"] == ["SV012", "GV"]
-        assert dev["times"][1] - dev["times"][0] >= 0.05 - ARRIVAL_JITTER_S
+        assert written[1] - written[0] >= 0.05
     finally:
         await drv.disconnect()
 
