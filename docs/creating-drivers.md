@@ -3165,7 +3165,7 @@ A line is the chip's own line number. On the server, `gpioinfo` (from the `gpiod
 - `active_low` reads a low level as on. On an output it drives the line low for on, for a relay board whose inputs switch at ground.
 - `debounce` is how many seconds a change must hold before it is reported. Each further change restarts the wait, so a bouncing contact is reported once.
 - An input is reported only when its value changes, never twice in a row with the same value. Handlers run one at a time, in order, and may be coroutines.
-- Every line is released when the device disconnects.
+- Every line is released when the device disconnects. A released output stays at its last level (a relay that was on stays on) until something claims it again, including while OpenAVC is stopped or restarting. When the device connects again, `claim_output` sets it to `initial`. Don't count on an output turning off when OpenAVC stops.
 
 A line setting the chip cannot use takes the device offline with the reason on its card: a line the chip does not have, a line another program or device holds, a chip that is not there, or a computer that is not running Linux. When OpenAVC's account may not use the chip, the card says so. The Linux installer and the Raspberry Pi image add the account to the `gpio` group on systems that have one. On a system without one, give the account access to `/dev/gpiochip*` (a udev rule), then restart OpenAVC. In Docker, pass the chip into the container with its group: `--device /dev/gpiochip0 --group-add $(stat -c %g /dev/gpiochip0)`.
 
