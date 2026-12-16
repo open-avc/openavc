@@ -77,9 +77,11 @@ from openavc.drivers.driver_warnings import (
     credential_name_warnings,
     ir_code_set_warnings,
     masked_default_warnings,
+    needed_param_warnings,
     poll_length_warnings,
     port_open_warnings,
     unlabeled_param_warnings,
+    unsendable_query_warnings,
     unwatched_silence_warnings,
 )
 from openavc.drivers.framing_checks import (
@@ -769,7 +771,9 @@ class _WarningWalk:
             (self.port_open, "discovery"),
             (self.ir_code_set, "ir_codes"),
             (self.unlabeled_params, "commands"),
+            (self.needed_params, "commands"),
             (self.credential_names, "commands"),
+            (self.unsendable_queries, "polling.queries"),
             (self.poll_length, "polling.queries"),
             (self.silence, "liveness"),
         ]
@@ -792,9 +796,21 @@ class _WarningWalk:
             warnings.ctx = f"commands.{cmd_name}.params.{param_name}"
             warnings.extend(found)
 
+    def needed_params(self) -> None:
+        warnings = self.warnings
+        for cmd_name, param_name, found in needed_param_warnings(self.driver_def):
+            warnings.ctx = f"commands.{cmd_name}.params.{param_name}"
+            warnings.extend(found)
+
     def credential_names(self) -> None:
         warnings = self.warnings
         warnings.extend(credential_name_warnings(self.driver_def))
+
+    def unsendable_queries(self) -> None:
+        warnings = self.warnings
+        for place, found in unsendable_query_warnings(self.driver_def):
+            warnings.ctx = place
+            warnings.extend(found)
 
     def poll_length(self) -> None:
         self.warnings.extend(poll_length_warnings(self.driver_def))

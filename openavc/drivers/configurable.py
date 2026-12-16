@@ -444,12 +444,24 @@ class ConfigurableDriver(
         applied after validation so min/max/enum checks see the user-facing
         value, and before any send so every form gets the wire value. A
         read-back that names another command passes the caller's values on,
-        and that command maps them itself."""
-        declared = cmd_def.get("params", {})
+        and that command maps them itself.
+
+        The schema is the command's ``DRIVER_INFO`` entry's, where a parameter
+        its templates cannot go without is marked required
+        (``needed_params``), so this gate and the dispatch gate refuse alike."""
+        declared = self._declared_params(command, cmd_def)
         given = _normalize_and_validate_command_params(
             command, declared, params, label=cmd_def.get("label"),
         )
         return given, self._apply_param_wire_maps(declared, given)
+
+    def _declared_params(self, command: str, cmd_def: dict[str, Any]) -> Any:
+        """The command's parameters as its ``DRIVER_INFO`` entry holds them;
+        the definition's own for a command the entry does not hold."""
+        entry = (self.DRIVER_INFO.get("commands") or {}).get(command)
+        if isinstance(entry, dict) and "params" in entry:
+            return entry["params"]
+        return cmd_def.get("params", {})
 
     async def _send_in_form(
         self, command: str, cmd_def: dict[str, Any], params: dict[str, Any],

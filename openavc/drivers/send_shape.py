@@ -16,6 +16,10 @@ table:
   place: a text field, each text value of ``query_params`` and ``headers``,
   each OSC argument's ``value``. ``substitution_checks`` judges their
   placeholders against what the origin fills from.
+* ``command_side_templates`` lists the templates a command carries beside
+  its send fields, filled from its parameters too: its read-back queries
+  (one naming a command is that command's to fill) and its ``udp:`` block's
+  payload, host and port.
 * ``osc_arg`` is what each OSC type tag takes: ``f`` and ``d`` a number,
   ``h`` a whole number, ``i`` a number (cut to a whole one), ``s`` any text,
   ``T`` ``F`` ``N`` no value of their own. The runtime's encoder
@@ -40,7 +44,7 @@ from __future__ import annotations
 
 from typing import Any, Iterator, NamedTuple
 
-from openavc.drivers.driver_model import START_UP, read_driver
+from openavc.drivers.driver_model import START_UP, read_driver, runs_as_command
 from openavc.drivers.query_entry import OSC_MESSAGE
 from openavc.drivers.spec import (
     OSC_ARG_TYPES,
@@ -140,6 +144,33 @@ def send_templates(send: Send) -> Iterator[Template]:
         if read and field in send.block:
             for place, text in read(f"{send.place}.{field}", send.block[field]):
                 yield Template(field, place, text)
+
+
+# A command's udp: block's fields that carry a template.
+UDP_FIELDS = ("payload", "host", "port")
+
+
+def command_side_templates(send: Send, commands: Any) -> Iterator[tuple[str, Any]]:
+    """A command's read-back queries, then its ``udp:`` block's templates,
+    each with its place: the templates it carries beside its send fields,
+    filled from its parameters too. ``commands`` is the definition's
+    section, as written: a read-back that names a command is that command's
+    to fill, so it carries none here."""
+    yield from _read_back_templates(send.place, send.block.get("read_back"), commands)
+    udp = send.block.get("udp")
+    if isinstance(udp, dict):
+        for field in UDP_FIELDS:
+            yield f"{send.place}.udp.{field}", udp.get(field)
+
+
+def _read_back_templates(at: str, read_back: Any, commands: Any) -> Iterator[tuple[str, Any]]:
+    """A command's read-back queries; a single query is placed without an
+    index."""
+    listed = isinstance(read_back, list)
+    entries = read_back if listed else [read_back] if isinstance(read_back, str) else []
+    for i, entry in enumerate(entries):
+        if isinstance(entry, str) and not runs_as_command(commands, entry):
+            yield at + ".read_back" + (f"[{i}]" if listed else ""), entry
 
 
 def _text(place: str, value: Any) -> Iterator[tuple[str, Any]]:

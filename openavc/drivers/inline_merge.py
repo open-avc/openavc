@@ -252,7 +252,7 @@ def _own_over_file(driver_class: Any, config: dict[str, Any]) -> dict[str, Any] 
     """The file's commands with the device's own over them, as the running
     driver's ``DRIVER_INFO`` holds them; None when the device authors none."""
     own = own_protocol(getattr(driver_class, "_definition", None) or {}, config)
-    return None if own is None else build_commands_meta(own.definition["commands"])
+    return None if own is None else build_commands_meta(own.definition)
 
 
 def _inline_poll_queries(commands: dict[str, Any]) -> list[str]:
@@ -308,7 +308,7 @@ class InlineMerge:
         self.own_protocol_sections = own.not_taken
         self._definition = own.definition
         info = dict(self.DRIVER_INFO)
-        info["commands"] = build_commands_meta(self._definition["commands"])
+        info["commands"] = build_commands_meta(self._definition)
         info["state_variables"] = self._definition["state_variables"]
         self.DRIVER_INFO = info
 

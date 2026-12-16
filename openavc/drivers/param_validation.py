@@ -349,6 +349,10 @@ def missing_required_params(
     somebody trusts at handover.
 
     So the rule lives here once, next to the enforcement it describes.
+    Which params are required is what ``param_defs`` says: for a YAML
+    driver that is its ``DRIVER_INFO`` entry, where a param its templates
+    cannot go without is already marked (``needed_params``), so a caller
+    holding the entry asks the same question the runtime does.
     Absent and ``None`` count as not supplied. So does a BLANK, on every type
     except a string: a blank names no quantity, no endpoint and no option, and
     reading it as supplied is what let ``level: ""`` through the required check

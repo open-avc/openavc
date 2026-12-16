@@ -13,7 +13,8 @@ included).
 
 The warnings never block a driver: a masked config field with a default, a
 ``port_open`` hint on a driver with no TCP transport, a command parameter with
-no label, a poll that takes longer than its interval (at the default config
+no label, a command parameter its send names with no default that does not say
+it is required, a poll that takes longer than its interval (at the default config
 and at the largest roster the driver accepts), and a device whose silence
 nothing would notice.
 
@@ -637,7 +638,10 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
  # The transport rule reads a list as no transport it knows, so the silence
  # check runs, and finds nothing to say, instead of failing on the list.
  'silence_transport_unhashable': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not ['tcp']")],
- 'cmd_clean': [],
+ 'cmd_clean': [('warning',
+                'commands.set.params.level',
+                "Command 'set' sends parameter 'level', which has no default, so a send that "
+                'leaves it out is refused. Say required: true, or give it a default.')],
  'cmd_config_typo': [('error',
                       'commands.set.send',
                       "commands.set.send: '{zon}' resolves to nothing (did you mean 'zone'?). It "
@@ -741,9 +745,13 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
  'cmd_headers_not_mapping': [],
  'cmd_json_body': [('error',
                     'commands.set',
-                    "Command 'set': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
-                    "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "
-                    "bridge)")],
+                    "Command 'set': must have 'send' (TCP/serial), 'path'/'method' (HTTP), "
+                    "'address' (OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR "
+                    'code through the bound bridge)'),
+                   ('warning',
+                    'commands.set.params.level',
+                    "Command 'set' sends parameter 'level', which has no default, so a send that "
+                    'leaves it out is refused. Say required: true, or give it a default.')],
  'cmd_name_with_colon': [('error',
                           'commands.a:b.send',
                           "commands.a:b.send: '{q}' resolves to nothing. It names no parameter of "
@@ -764,7 +772,12 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                              ('warning',
                               'commands.set.params.True',
                               "Command 'set' parameter 'True' has no label, so forms show its key "
-                              'made readable. Give it a label that says what to enter.')],
+                              'made readable. Give it a label that says what to enter.'),
+                             ('warning',
+                              'commands.set.params.level',
+                              "Command 'set' sends parameter 'level', which has no default, so a "
+                              'send that leaves it out is refused. Say required: true, or give it '
+                              'a default.')],
  'cmd_params_list': [],
  'cmd_params_unevaluated': [('warning',
                              'commands.set.params.level',
@@ -782,7 +795,12 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                          'commands.set.read_back[5]',
                          "commands.set.read_back[5]: '{x}' resolves to nothing. It names no "
                          'parameter of this command and no config field, so it would be sent to '
-                         'the device as written')],
+                         'the device as written'),
+                        ('warning',
+                         'commands.set.params.level',
+                         "Command 'set' sends parameter 'level', which has no default, so a send "
+                         'that leaves it out is refused. Say required: true, or give it a '
+                         'default.')],
  'cmd_read_back_mapping': [('error',
                             'commands.set',
                             "Command 'set': 'read_back' must be true, a query, or a list of "
@@ -817,7 +835,12 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                            'commands.set.send',
                            "commands.set.send: '{a}' resolves to nothing. It names no parameter of "
                            'this command and no config field, so it would be sent to the device as '
-                           'written')],
+                           'written'),
+                          ('warning',
+                           'commands.set.params.level',
+                           "Command 'set' sends parameter 'level', which has no default, so a send "
+                           'that leaves it out is refused. Say required: true, or give it a '
+                           'default.')],
  'cmd_spec_typo': [('error',
                     'commands.set.send',
                     "commands.set.send: '{levl}' resolves to nothing (did you mean 'level'?). It "
@@ -968,7 +991,23 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                   ('warning',
                    'commands.a.params.z',
                    "Command 'a' parameter 'z' has no label, so forms show its key made readable. "
-                   'Give it a label that says what to enter.')],
+                   'Give it a label that says what to enter.'),
+                  ('warning',
+                   'commands.a.params.x',
+                   "Command 'a' sends parameter 'x', which has no default, so a send that leaves "
+                   'it out is refused. Say required: true, or give it a default.'),
+                  ('warning',
+                   'commands.a.params.y',
+                   "Command 'a' sends parameter 'y', which has no default, so a send that leaves "
+                   'it out is refused. Say required: true, or give it a default.'),
+                  ('warning',
+                   'commands.a.params.z',
+                   "Command 'a' sends parameter 'z', which has no default, so a send that leaves "
+                   'it out is refused. Say required: true, or give it a default.'),
+                  ('warning',
+                   'commands.a.params.v',
+                   "Command 'a' sends parameter 'v', which has no default, so a send that leaves "
+                   'it out is refused. Say required: true, or give it a default.')],
  'poll_child_types_not_mapping': [('error',
                                    'child_entity_types',
                                    'child_entity_types: must be a mapping'),
@@ -1314,7 +1353,11 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                       'polling.queries[0]',
                       "polling.queries[0]: '{level}' resolves to nothing. It names no config field "
                       '(only config values substitute here), so it would be sent to the device as '
-                      'written')],
+                      'written'),
+                     ('warning',
+                      'commands.set.params.level',
+                      "Command 'set' sends parameter 'level', which has no default, so a send that "
+                      'leaves it out is refused. Say required: true, or give it a default.')],
  'poll_queries_mapping': [],
  'poll_queries_mapping_short_interval': [],
  'poll_queries_not_list': [],
@@ -1398,6 +1441,11 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                             "responses[0].match: '{level}' resolves to nothing. It names no config "
                             'field (only config values substitute here), so the pattern would look '
                             'for it as written'),
+                           ('warning',
+                            'commands.set.params.level',
+                            "Command 'set' sends parameter 'level', which has no default, so a "
+                            'send that leaves it out is refused. Say required: true, or give it a '
+                            'default.'),
                            ('warning',
                             'liveness',
                             'Nothing notices if the device stops answering over tcp: it sends no '
@@ -1551,11 +1599,16 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                         "Command 'a' parameter 'x' has no label, so forms show its key made "
                         'readable. Give it a label that says what to enter.'),
                        ('warning',
+                        'commands.a.params.x',
+                        "Command 'a' sends parameter 'x', which has no default, so a send that "
+                        'leaves it out is refused. Say required: true, or give it a default.'),
+                       ('warning',
                         'liveness',
                         'Nothing notices if the device stops answering over osc: it sends no poll '
                         'at its default config, and there is no liveness block, so the device '
                         'reads connected for as long as the connection stays open. Add a liveness '
-                        'block that asks something the device answers in every state.')]}
+                        'block that asks something the device answers in every state.')]
+}
 STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'cmd_every_place_in_order': [('error',
                                'commands.set',
                                "Command 'set': declares send and path/method and address and udp, but a command sends "

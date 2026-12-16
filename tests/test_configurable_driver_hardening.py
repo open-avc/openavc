@@ -1159,7 +1159,6 @@ def test_a_value_inside_the_protocols_own_braces_is_not_a_placeholder(caplog):
     definition["commands"]["set_name"] = {
         "label": "Set Name",
         "send": "NAME {{name}}\r\n",
-        "params": {"name": {"type": "string", "label": "Name"}},
     }
     definition["polling"] = {"queries": []}
     drv = _make_driver(definition, {"host": "h", "port": 1})

@@ -76,7 +76,7 @@ def test_no_reader_tests_a_line_against_the_commands_itself():
     ``runs_as_command``."""
     root = Path(openavc.__file__).parent
     readers = {
-        "drivers/start_up_and_poll.py", "drivers/substitution_checks.py",
+        "drivers/start_up_and_poll.py", "drivers/send_shape.py",
         "audit/driver_reading.py", "simulator/osc_coverage.py",
         "simulator/send_coverage.py", "simulator/reread_queries.py",
     }

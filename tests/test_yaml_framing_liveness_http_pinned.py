@@ -675,7 +675,7 @@ async def test_an_http_command_on_another_transport_sends_nothing_and_warns_of_n
 
 
 def test_the_command_list_carries_its_fields_in_order_and_skips_what_is_not_a_command() -> None:
-    meta = _build_commands_meta({
+    meta = _build_commands_meta({"commands": {
         "a": "not a command",
         "b": {"send": "X"},
         "c": {
@@ -684,7 +684,7 @@ def test_the_command_list_carries_its_fields_in_order_and_skips_what_is_not_a_co
             "help": "H", "args": [1], "address": "/a", "body": "B", "path": "/p",
             "method": "POST", "label": "C", "params": {"v": {}}, "unrelated": 1,
         },
-    })
+    }})
     assert meta == {
         "b": {"label": "b", "params": {}},
         "c": {
@@ -703,5 +703,6 @@ def test_the_command_list_carries_its_fields_in_order_and_skips_what_is_not_a_co
 
 
 def test_no_commands_is_an_empty_list() -> None:
-    assert _build_commands_meta(None) == {}
+    assert _build_commands_meta({"commands": None}) == {}
+    assert _build_commands_meta({"commands": {}}) == {}
     assert _build_commands_meta({}) == {}

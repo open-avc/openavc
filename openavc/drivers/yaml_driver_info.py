@@ -19,7 +19,10 @@ The rules worth knowing before changing anything here:
   value, in the order the tables give (``_INFO_FIELDS``, then ``commands``,
   then ``_INFO_FIELDS_AFTER_COMMANDS``).
 * **A command's entry** is its label (else its name), its params, then each
-  of ``_COMMAND_META_FIELDS`` it declares. The transport fields (``method``,
+  of ``_COMMAND_META_FIELDS`` it declares. Its params are the declared ones
+  with each parameter its templates cannot go without marked ``required:
+  true`` in a copy (``needed_params.params_as_sent``), so every reader of
+  ``required`` asks the one answer; the definition's own are left as written. The transport fields (``method``,
   ``path``, ``body``, ``address``, ``args``) are there so the IDE shows them.
   Most other command fields are read off the definition at send time, but
   some are read off ``DRIVER_INFO``: for example the connected gate and a
@@ -39,6 +42,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from openavc.drivers.declared_names import substitution_names
+from openavc.drivers.needed_params import params_as_sent
 from openavc.drivers.transport_choice import declared_transport
 
 # Definition fields copied onto DRIVER_INFO as written, in the order they land
@@ -121,27 +126,31 @@ def driver_info_for(driver_def: dict[str, Any]) -> dict[str, Any]:
         if isinstance(var_def, dict) and "help" in var_def:
             state_vars[var_name] = {**var_def}
 
-    driver_info["commands"] = build_commands_meta(driver_def.get("commands", {}))
+    driver_info["commands"] = build_commands_meta(driver_def)
     _copy_fields(driver_info, driver_def, _INFO_FIELDS_AFTER_COMMANDS)
     return driver_info
 
 
-def build_commands_meta(commands_def: dict[str, Any]) -> dict[str, Any]:
-    """The ``commands`` entry of ``DRIVER_INFO`` for a commands map: one entry
+def build_commands_meta(driver_def: dict[str, Any]) -> dict[str, Any]:
+    """The ``commands`` entry of ``DRIVER_INFO`` for a definition: one entry
     per command that is a mapping."""
+    commands = driver_def.get("commands") or {}
+    outside = substitution_names(driver_def)
     return {
-        name: _command_meta(name, cmd_def)
-        for name, cmd_def in (commands_def or {}).items()
+        name: _command_meta(name, cmd_def, commands, outside)
+        for name, cmd_def in commands.items()
         if isinstance(cmd_def, dict)
     }
 
 
-def _command_meta(name: str, cmd_def: dict[str, Any]) -> dict[str, Any]:
-    """One command's entry: its label (else its name), its params, then the
-    fields it declares of ``_COMMAND_META_FIELDS``."""
+def _command_meta(
+    name: str, cmd_def: dict[str, Any], commands: dict[str, Any], outside: set[str],
+) -> dict[str, Any]:
+    """One command's entry: its label (else its name), its params as sent,
+    then the fields it declares of ``_COMMAND_META_FIELDS``."""
     meta: dict[str, Any] = {
         "label": cmd_def.get("label", name),
-        "params": cmd_def.get("params", {}),
+        "params": params_as_sent(name, cmd_def, commands, outside),
     }
     _copy_fields(meta, cmd_def, _COMMAND_META_FIELDS)
     return meta

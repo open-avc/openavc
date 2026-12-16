@@ -18,6 +18,7 @@ from typing import Any
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.avcdriver_semantic import check_driver_definition
+from openavc.drivers.base import CommandParamError
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 
@@ -61,12 +62,16 @@ class _Line:
         self.sent.append(data)
 
 
-def _sent(definition: dict[str, Any], value: Any) -> bytes:
+def _sent(definition: dict[str, Any], value: Any) -> bytes | str:
+    """The line the command sent, or the refusal when it sent none."""
     cls = create_configurable_driver_class(definition)
     driver = cls("dev1", {"host": "127.0.0.1"}, StateStore(), EventBus())
     driver.transport = _Line()
     driver._link_open = lambda: True
-    asyncio.run(driver.send_command("set_level", {"level": value}))
+    try:
+        asyncio.run(driver.send_command("set_level", {"level": value}))
+    except CommandParamError as refused:
+        return str(refused)
     return driver.transport.sent[-1]
 
 
@@ -79,7 +84,7 @@ def _without_unknown() -> dict[str, Any]:
 # ── The runtime and the simulator ──
 
 
-def test_an_empty_value_goes_out_as_it_would_with_no_unknown() -> None:
+def test_an_empty_value_is_read_as_it_would_be_with_no_unknown() -> None:
     assert _sent(_definition(), None) == _sent(_without_unknown(), None)
     assert _sent(_definition(), None) != b"L255\r"
 

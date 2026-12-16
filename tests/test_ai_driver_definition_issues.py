@@ -30,7 +30,7 @@ WARNS: dict[str, Any] = {
     "name": "Acme YAML",
     "transport": "tcp",
     "commands": {
-        "set_input": {"send": "IN {src}\\r", "params": {"src": {"type": "string"}}},
+        "set_input": {"send": "IN {src}\\r", "params": {"src": {"type": "string", "required": True}}},
     },
 }
 

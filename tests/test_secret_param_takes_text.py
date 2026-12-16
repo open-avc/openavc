@@ -63,7 +63,7 @@ BASE: dict[str, Any] = {
         "pair": {
             "label": "Pair",
             "send": "PAIR {code}\\r",
-            "params": {"code": {"type": "string", "label": "Code", "secret": True}},
+            "params": {"code": {"type": "string", "label": "Code", "secret": True, "required": True}},
         },
     },
 }
@@ -77,7 +77,7 @@ def _definition(**param: Any) -> dict[str, Any]:
 
 def _with_param(name: str, pdef: dict[str, Any]) -> dict[str, Any]:
     definition = copy.deepcopy(BASE)
-    definition["commands"]["pair"]["params"] = {name: {"label": "Value", **pdef}}
+    definition["commands"]["pair"]["params"] = {name: {"label": "Value", "required": True, **pdef}}
     definition["commands"]["pair"]["send"] = f"PAIR {{{name}}}\\r"
     return definition
 

@@ -305,6 +305,22 @@ WARNING_SECTION_CASES: list[tuple[str, dict[str, Any], str]] = [
         "commands.go.params.n",
     ),
     (
+        "commands.*.params.* (sent with no default)",
+        _d(commands={"go": {"send": "GO {n}\r", "params": {"n": {"type": "integer", "label": "N"}}}}),
+        "commands.go.params.n",
+    ),
+    (
+        "polling.queries[i] (runs a command it has no values for)",
+        _d(
+            commands={"go": {
+                "send": "GO {n}\r",
+                "params": {"n": {"type": "integer", "label": "N", "required": True}},
+            }},
+            polling={"queries": ["Q\r", "go"]},
+        ),
+        "polling.queries[1]",
+    ),
+    (
         "polling.queries (a poll longer than its interval)",
         _d(
             default_config={"poll_interval": 1},
@@ -405,8 +421,10 @@ def test_every_context_tag_has_a_section_case():
             # walk's parts() lists them as literals, and
             # tests/test_driver_checks_report_not_raise.py raises in each.
             # `problem.place` is a driver model problem's, a query entry's
-            # place: covered by the long query line case.
-            assert expr in {"loc", "line.place", "frame_key", "section", "problem.place"}, (
+            # place: covered by the long query line case. `place` is a query
+            # line's that runs a command it has no values for: the
+            # polling.queries[i] warning case.
+            assert expr in {"loc", "line.place", "frame_key", "section", "problem.place", "place"}, (
                 f"new computed context tag {expr!r} — add a case for what it produces"
             )
             continue
@@ -560,8 +578,8 @@ def test_a_parameter_with_no_label_warns_once_at_its_own_path():
         "set_level": {
             "send": "LVL {zone} {value}\r",
             "params": {
-                "zone": {"type": "integer", "label": "Zone"},
-                "value": {"type": "integer"},
+                "zone": {"type": "integer", "label": "Zone", "required": True},
+                "value": {"type": "integer", "required": True},
             },
         },
     })
@@ -575,7 +593,7 @@ def test_a_parameter_with_no_label_warns_once_at_its_own_path():
 
 def test_a_blank_label_counts_as_none():
     definition = _d(commands={
-        "go": {"send": "GO {n}\r", "params": {"n": {"type": "integer", "label": "  "}}},
+        "go": {"send": "GO {n}\r", "params": {"n": {"type": "integer", "label": "  ", "required": True}}},
     })
     issues = validate_driver_issues(definition, strict=True)
     assert [i["path"] for i in issues] == ["commands.go.params.n"]
@@ -583,7 +601,7 @@ def test_a_blank_label_counts_as_none():
 
 def test_labelled_parameters_say_nothing():
     definition = _d(commands={
-        "go": {"send": "GO {n}\r", "params": {"n": {"type": "integer", "label": "Number"}}},
+        "go": {"send": "GO {n}\r", "params": {"n": {"type": "integer", "label": "Number", "required": True}}},
     })
     assert validate_driver_issues(definition, strict=True) == []
 

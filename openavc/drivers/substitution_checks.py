@@ -46,12 +46,13 @@ from openavc.drivers.declared_names import (
     closest_name,
     config_field_names,
 )
-from openavc.drivers.driver_model import READ_BACK, read_driver, runs_as_command
+from openavc.drivers.driver_model import READ_BACK, read_driver
 from openavc.drivers.send_shape import (
     COMMAND,
     START_UP_MESSAGE,
     Send,
     Template,
+    command_side_templates,
     osc_value_issues,
     send_templates,
     sends,
@@ -72,9 +73,6 @@ _SOURCES = {
 # other template a send carries is refused at the author's doors only and
 # named where a driver loads, so a driver that loaded before still loads.
 _EVERY_DOOR_FIELDS = ("send", "path", "body", "address", "headers")
-
-# A command's udp: block's fields that carry a template.
-_UDP_FIELDS = ("payload", "host", "port")
 
 
 class _Fills(NamedTuple):
@@ -203,10 +201,9 @@ def _send_fills(send: Send, config_names: set[str], judged: dict[Any, dict[Any, 
 
 
 def _command_positions(send: Send, fills: _Fills, commands: Any) -> Iterator[_Position]:
-    """A command's read-back queries, then its ``udp:`` block's templates."""
-    for where, text in _read_back_templates(send.place, send.block.get("read_back"), commands):
-        yield _Position(where, text, fills)
-    for where, text in _udp_templates(send.place, send.block.get("udp")):
+    """A command's read-back queries, then its ``udp:`` block's templates
+    (``send_shape.command_side_templates``)."""
+    for where, text in command_side_templates(send, commands):
         yield _Position(where, text, fills)
 
 
@@ -259,26 +256,6 @@ def _declared_params(params: Any) -> dict[Any, Any] | None:
     return params
 
 
-def _udp_templates(at: str, udp: Any) -> Iterator[tuple[str, Any]]:
-    """The ``udp:`` block's payload, host and port."""
-    if isinstance(udp, dict):
-        for field in _UDP_FIELDS:
-            yield f"{at}.udp.{field}", udp.get(field)
-
-
-def _read_back_templates(
-    at: str, read_back: Any, commands: dict[Any, Any]
-) -> Iterator[tuple[str, str]]:
-    """A command's read-back queries, filled from its parameters too. One
-    that names a command is that command's to fill; a single query is placed
-    without an index."""
-    listed = isinstance(read_back, list)
-    entries = read_back if listed else [read_back] if isinstance(read_back, str) else []
-    for i, entry in enumerate(entries):
-        if isinstance(entry, str) and not runs_as_command(commands, entry):
-            yield at + ".read_back" + (f"[{i}]" if listed else ""), entry
-
-
 def _response_patterns(responses: Any) -> Iterator[tuple[str, Any]]:
     """Each response rule's ``match`` pattern."""
     if not isinstance(responses, list):
@@ -293,7 +270,7 @@ def _query_templates(driver_def: dict[str, Any]) -> Iterator[tuple[str, Any]]:
     the poll's, the start-up's, then each response rule's ``then_query``
     (the driver model's ``wire.queries``, every entry, as written). A
     command's read-back is that command's template, filled from its
-    parameters too (``_command_templates``)."""
+    parameters too (``send_shape.command_side_templates``)."""
     for line in read_driver(driver_def).wire.queries:
         if line.origin != READ_BACK:
             yield line.place, _entry_template(line.written)

@@ -59,6 +59,7 @@ ALLOWED = {
     "openavc.drivers.ir_code",
     "openavc.drivers.json_value_spec",
     "openavc.drivers.liveness_checks",
+    "openavc.drivers.needed_params",
     "openavc.drivers.param_aid_checks",
     "openavc.drivers.pattern_fill",
     "openavc.drivers.platform_floor_checks",

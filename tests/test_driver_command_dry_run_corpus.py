@@ -26,6 +26,8 @@ import yaml
 from openavc.api.models import TestCommandRequest
 from openavc.api.routes.driver_test import _dry_run_command
 from openavc.drivers import compiled_protocol
+from openavc.drivers.declared_names import substitution_names
+from openavc.drivers.needed_params import params_as_sent
 from openavc.drivers.spec import PLACEHOLDER
 from tests import gates
 from tests.driver_library import DRIVERS_ROOT, yaml_driver_files
@@ -77,9 +79,10 @@ def _synthesize(pdef: Any) -> Any:
     """A value the command's own param schema accepts, or None if unclear.
 
     Deliberately conservative: a param this can't satisfy is simply not
-    supplied, leaving its placeholder unresolved — which is what the runtime
-    does too, so the command still previews and the assertions below only
-    ever speak about params that were supplied.
+    supplied. An optional one's placeholder is left unresolved, as the
+    runtime leaves it, so the command still previews and the assertions
+    below only ever speak about params that were supplied; a required one is
+    named and the command skipped (``_unsatisfiable_required``).
     """
     if not isinstance(pdef, dict):
         return None
@@ -124,11 +127,16 @@ def _command_params(cmd: dict[str, Any]) -> dict[str, Any]:
     return params
 
 
-def _unsatisfiable_required(cmd: dict[str, Any], params: dict[str, Any]) -> list[str]:
-    """Required params `_synthesize` could not produce a value for."""
+def _unsatisfiable_required(
+    doc: dict[str, Any], command: str, cmd: dict[str, Any], params: dict[str, Any],
+) -> list[str]:
+    """Required params `_synthesize` could not produce a value for, required
+    as the runtime reads it: declared so, or a param the command sends with
+    no default and nothing else to fill it (`needed_params`)."""
+    as_sent = params_as_sent(command, cmd, doc.get("commands"), substitution_names(doc))
     return [
         name
-        for name, pdef in (cmd.get("params") or {}).items()
+        for name, pdef in (as_sent or {}).items()
         if isinstance(pdef, dict) and pdef.get("required") and params.get(name) is None
     ]
 
@@ -188,7 +196,7 @@ async def test_every_command_previews_as_the_runtime_builds_it(driver_path: Path
         # gate rather than left standing, so there is no preview to assert on.
         # Named rather than dropped: a sweep that quietly stops reaching
         # commands reports clean for the wrong reason.
-        missing = _unsatisfiable_required(cmd, params)
+        missing = _unsatisfiable_required(doc, name, cmd, params)
         if missing:
             unsatisfiable.append(f"{name}({', '.join(missing)})")
             continue

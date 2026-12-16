@@ -15,6 +15,10 @@ warnings beside the errors. One function per rule, in the order they report:
   transport with a connection of its own, where an IR device rides a
   bridge (``ir_code``'s rule says what a bridge-riding driver may declare)
 * ``unlabeled_param_warnings``: a command parameter with no label
+* ``needed_param_warnings``: a command parameter its templates cannot go
+  without (``needed_params``) that does not say ``required: true``
+* ``unsendable_query_warnings``: a poll, start-up or follow-up line that runs
+  a command with a required parameter, which such a line never gives
 * ``credential_name_warnings``: a parameter or config field named like a
   credential (``spec.CREDENTIAL_NAME_ENDINGS``) that is not marked secret;
   ``drivers.check`` asks it of a Python driver too
@@ -39,6 +43,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterator, NamedTuple
 
 from openavc.drivers.child_ids import page_starts
+from openavc.drivers.needed_params import needed_unmarked, unsendable_query_lines
 from openavc.drivers.param_aid_checks import judge_every, param_sites
 from openavc.drivers.roster_source import config_child_ids
 from openavc.drivers.transport_choice import declared_transport, effective_transport
@@ -184,6 +189,35 @@ def _unlabeled(cmd_name: Any, param_name: Any, param_def: Any) -> list[str]:
         f"forms show its key made readable. Give it a label that says "
         f"what to enter."
     ]
+
+
+def needed_param_warnings(driver_def: dict[str, Any]) -> Iterator[tuple[Any, Any, list[str]]]:
+    """Each command parameter its templates cannot go without that does not
+    say ``required: true``, with the warning it draws.
+
+    The platform treats it as required either way (``needed_params``): a
+    placeholder sent as written is never a value. The warning is so the file
+    says what the platform does, and the Builder's Required box with it. A
+    nudge, never a refusal: the driver works as the platform reads it."""
+    for cmd_name, param_name in needed_unmarked(driver_def):
+        yield cmd_name, param_name, [
+            f"Command '{cmd_name}' sends parameter '{param_name}', which has no "
+            f"default, so a send that leaves it out is refused. Say required: "
+            f"true, or give it a default."
+        ]
+
+
+def unsendable_query_warnings(driver_def: dict[str, Any]) -> Iterator[tuple[str, list[str]]]:
+    """Each poll, start-up or follow-up line that runs a command with a
+    required parameter, with the warning it draws: such a line passes no
+    values, so the command is refused every time the line is sent."""
+    for place, command, required in unsendable_query_lines(driver_def):
+        names = ", ".join(f"'{name}'" for name in required)
+        yield place, [
+            f"{place} runs command '{command}', which requires {names}, so it is "
+            f"refused every time this line is sent: a query line passes no "
+            f"values. Give it a default, or send a line of its own here."
+        ]
 
 
 def credential_name_warnings(
