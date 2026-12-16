@@ -29,7 +29,8 @@ export function namesOf(instances: readonly unknown[]): Record<string, string> {
   const names: Record<string, string> = {};
   for (const instance of instances) {
     const { instance_id: id, name } = (instance ?? {}) as { instance_id?: unknown; name?: unknown };
-    if (typeof id === "string" && typeof name === "string" && name) names[id] = name;
+    if (typeof id !== "string" || typeof name !== "string") continue;
+    if (name) names[id] = name;
   }
   return names;
 }
