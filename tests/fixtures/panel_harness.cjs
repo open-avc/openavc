@@ -6373,7 +6373,7 @@ const tests = {
             `${base}/api/panel/unlock`,
             `${base}/api/panel/access?time_zone=${encodeURIComponent(zone)}`,
             `${base}/api/panel/access/claim`,
-            `${base}/api/themes/slate%20blue`,
+            `${base}/api/themes/slate%20blue?written=true`,
             `${base}/api/panel/access`,
             // A custom control's frame asks for its own file first, to say
             // so when it is missing (modules/frames.js, the file check).
@@ -6479,7 +6479,7 @@ const tests = {
             rig.fetched.length = 0;
             app.handleMessage({ type: 'themes.changed', theme_id: 'slate' });
             await rig.settle();
-            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate'),
+            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate?written=true'),
                 `the theme drawn fetched once more, got ${JSON.stringify(rig.fetched)}`);
             const surface = document.querySelector('#panel-root .panel-page');
             assert(surface.style.backgroundColor === 'rgb(51, 68, 85)',
@@ -6504,7 +6504,7 @@ const tests = {
             rig.fetched.length = 0;
             app.handleMessage({ type: 'themes.changed' });
             await rig.settle();
-            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate'),
+            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate?written=true'),
                 `the theme drawn fetched once more, got ${JSON.stringify(rig.fetched)}`);
         } finally {
             rig.restore();
@@ -6605,7 +6605,7 @@ const tests = {
             rig.fetched.length = 0;
             app.handleMessage({ type: 'themes.changed', theme_id: 'slate' });
             await rig.settle();
-            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate'),
+            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate?written=true'),
                 `the theme named fetched, got ${JSON.stringify(rig.fetched)}`);
             assert(app.theme.current && app.theme.current.id === 'slate', 'the imported theme is drawn');
         } finally {
@@ -6632,7 +6632,7 @@ const tests = {
             rig.fetched.length = 0;
             renderProject(app, themedProject());
             await rig.settle();
-            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate'),
+            assert(rig.fetched.length === 1 && rig.fetched[0].endsWith('/api/themes/slate?written=true'),
                 `the next draw fetches the theme, got ${JSON.stringify(rig.fetched)}`);
             const working = themeWithPageDefaults();
             app.theme.inline = working;
@@ -10005,7 +10005,7 @@ function themeMount(pending, { answers = {}, edit = false } = {}) {
     m.fetch = (url) => {
         const href = String(url);
         m.fx.push(href);
-        const id = decodeURIComponent(href.split('/api/themes/')[1] || '');
+        const id = decodeURIComponent((href.split('/api/themes/')[1] || '').split('?')[0]);
         return themeAnswer(Object.prototype.hasOwnProperty.call(answers, id) ? answers[id] : 'missing');
     };
     const layers = (box) => [box.getAttribute('style'), ...[...box.children]
@@ -10429,7 +10429,7 @@ Object.assign(tests, {
         await themeCheck({ answers: { t0 } }, async (m) => {
             const answers = [{ after: 500, answer: before }, { after: 100, answer: saved }];
             const others = window.fetch;
-            window.fetch = (url) => (String(url).endsWith('/api/themes/t1') ? themeAnswer(answers.shift()) : others(url));
+            window.fetch = (url) => (String(url).endsWith('/api/themes/t1?written=true') ? themeAnswer(answers.shift()) : others(url));
             m.snapshot(); m.definition({ theme_id: 't0' }); await m.wait(10);
             m.definition({ theme_id: 't1' }); await m.wait(10);
             m.app.handleMessage({ type: 'themes.changed', theme_id: 't1' });
@@ -10449,7 +10449,7 @@ Object.assign(tests, {
         const saved = themeFixture('t1', { variables: { panel_bg: '#222222' } });
         const answersForT1 = (answers) => {
             const others = window.fetch;
-            window.fetch = (url) => (String(url).endsWith('/api/themes/t1') ? themeAnswer(answers.shift()) : others(url));
+            window.fetch = (url) => (String(url).endsWith('/api/themes/t1?written=true') ? themeAnswer(answers.shift()) : others(url));
         };
         // In hand: t1 is drawn, the project moves to t0 (still on its way), t1 is saved and named again.
         await themeCheck({ answers: { t0: { after: 500, answer: t0 } } }, async (m) => {

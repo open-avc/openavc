@@ -26,7 +26,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -113,7 +113,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -143,7 +143,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -173,7 +173,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -203,7 +203,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -366,7 +366,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -468,7 +468,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -571,7 +571,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -666,7 +666,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ]

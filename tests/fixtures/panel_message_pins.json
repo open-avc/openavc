@@ -26,7 +26,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -87,7 +87,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -198,7 +198,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -563,7 +563,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -782,7 +782,7 @@
      "listening": "message:0 resize:1 orientationchange:1"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -809,7 +809,7 @@
     "f": "1",
     "n": "home||",
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -831,7 +831,7 @@
     "f": "2",
     "n": "home||",
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -861,7 +861,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -899,7 +899,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -935,7 +935,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -956,7 +956,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html?v=2"
     ]
    },
@@ -978,7 +978,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -1024,7 +1024,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -1071,7 +1071,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -1107,7 +1107,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -1148,7 +1148,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -1178,7 +1178,7 @@
      "listening": "message:0 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -1290,7 +1290,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -1472,7 +1472,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },
@@ -1670,7 +1670,7 @@
      "listening": "message:1 resize:0 orientationchange:0"
     },
     "u": [
-     "/api/themes/dark-default",
+     "/api/themes/dark-default?written=true",
      "/api/projects/default/ui/card.html"
     ]
    },

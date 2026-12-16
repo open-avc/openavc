@@ -62,9 +62,14 @@ function namedValues(value) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
 }
 
-/** A theme from the server, or null when there is none to be had. */
+/**
+ * A theme from the server as written, its defaults that name a variable kept
+ * as `var(name)` (`written=true`: without it the server writes their colours
+ * in, for a panel from before such a default), or null when there is none to
+ * be had.
+ */
 function fetchTheme(themeId) {
-    return fetch(`${basePath()}/api/themes/${encodeURIComponent(themeId)}`)
+    return fetch(`${basePath()}/api/themes/${encodeURIComponent(themeId)}?written=true`)
         .then(res => {
             if (!res.ok) return null;
             return res.json().catch(() => null);

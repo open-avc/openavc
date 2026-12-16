@@ -22,7 +22,11 @@ whether a theme is light or dark.
   it has one, is text. Each refusal's text is the sentence to show. An element
   or page default may name one of the theme's variables, ``var(name)``, which
   the panel draws as that variable with the project's settings over it
-  (``web/panel/modules/theme.js`` ``drawnDefaults``, ``paintBackground``).
+  (``web/panel/modules/theme.js`` ``drawnDefaults``, ``paintBackground``;
+  :func:`drawn_defaults` is the server's copy, held to the panel's by
+  ``tests/test_builder_paint_mirror.py``). A panel from before a control
+  default could name a variable draws one as no colour, so the theme route
+  answers it :func:`for_older_panels` unless asked for the theme as written.
 - **Variables.** ``VARIABLES`` is every variable a theme sets: the CSS custom
   property the panel puts it on (none for the font, which goes on the page
   body) and what the panel draws when a theme leaves it out (its stylesheets'
@@ -68,7 +72,8 @@ log = get_logger(__name__)
 __all__ = [
     "BUILTIN_DIR", "CustomDir", "ID_PATTERN", "MODES", "SETTINGS_OVER_THEME", "VARIABLES",
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
-    "blank_settings_over_theme", "check_theme", "find_theme", "is_builtin", "light_fallback",
+    "blank_settings_over_theme", "check_theme", "drawn_defaults", "find_theme", "for_older_panels",
+    "is_builtin", "light_fallback",
     "project_draws", "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
@@ -261,6 +266,51 @@ def _resolve_variable(value: Any, variables: dict[str, Any]) -> Any:
     if not match:
         return value
     return variables.get(match.group(1).strip())
+
+
+_REFERENCE = re.compile(r"var\(([^)]+)\)")
+
+
+def _names_variable(value: Any) -> bool:
+    """Whether ``value`` is ``var(name)`` naming a theme variable, not a CSS custom property."""
+    match = _REFERENCE.fullmatch(value) if isinstance(value, str) else None
+    return bool(match) and not match.group(1).strip().startswith("--")
+
+
+def drawn_defaults(defaults: Any, variables: Any) -> dict[str, Any]:
+    """A control type's theme defaults as the panel draws them over ``variables``
+    (``web/panel/modules/theme.js`` ``drawnDefaults``): a default naming a theme
+    variable is that variable, the stylesheet's own for one ``variables`` leaves
+    out or blank; a CSS custom property, ``var(--name)``, stays as written; a
+    name that is no variable is no default."""
+    drawn = {variable.name: variable.fallback for variable in VARIABLES}
+    if isinstance(variables, dict):
+        drawn.update({name: value for name, value in variables.items() if value not in (None, "")})
+    out: dict[str, Any] = {}
+    for key, value in (defaults if isinstance(defaults, dict) else {}).items():
+        if not _names_variable(value):
+            out[key] = value
+            continue
+        resolved = _resolve_variable(value, drawn)
+        if resolved is not None:
+            out[key] = resolved
+    return out
+
+
+def for_older_panels(theme: dict[str, Any]) -> dict[str, Any]:
+    """``theme`` as a panel from before a control default could name a variable
+    reads it: each element default naming one written as the theme's own value
+    for it (:func:`drawn_defaults` over the theme's variables), where such a
+    panel would draw the reference as no colour. Its page defaults stay as
+    written, since that panel resolves those itself."""
+    out = copy.deepcopy(theme)
+    defaults = out.get("element_defaults")
+    if isinstance(defaults, dict):
+        out["element_defaults"] = {
+            kind: drawn_defaults(values, out.get("variables")) if isinstance(values, dict) else values
+            for kind, values in defaults.items()
+        }
+    return out
 
 
 def _check_page_picture(data: dict[str, Any]) -> None:

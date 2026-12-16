@@ -218,6 +218,22 @@ def test_a_default_naming_a_variable_is_drawn_the_same_in_the_builder_as_on_the_
     )
 
 
+def test_a_default_naming_a_variable_is_drawn_the_same_by_the_server_as_on_the_panel(painted):
+    """The server's copy (``core/themes.py`` ``drawn_defaults``), which writes a
+    theme's colours in for a panel from before a default could name a variable."""
+    from openavc.core.themes import drawn_defaults
+
+    differ = [
+        (case, painted_case["panel"])
+        for case, painted_case in zip(REFERENCE_CASES, painted["references"])
+        if {**drawn_defaults(case["defaults"], case["variables"]), **case["own"]} != painted_case["panel"]
+    ]
+    assert len(painted["references"]) == len(REFERENCE_CASES)
+    assert not differ, "the server and the panel draw a theme default that names a variable differently:\n" + "\n".join(
+        map(repr, differ)
+    )
+
+
 def test_the_reference_cases_reach_each_kind(painted):
     """Parity over references that all resolve the same way passes for free."""
     first = painted["references"][0]["panel"]

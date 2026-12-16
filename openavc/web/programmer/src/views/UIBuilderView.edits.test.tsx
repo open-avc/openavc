@@ -633,7 +633,7 @@ describe("the theme the Properties panel shows", () => {
       "button", "camera_preset", "clock", "fader", "gauge", "group", "keypad", "label", "level_meter", "list",
       "matrix", "page_nav", "select", "slider", "status_led", "text_input",
     ]);
-    expect(themeFetch.calls).toEqual(["/api/themes/dark-default"]);
+    expect(themeFetch.calls).toEqual(["/api/themes/dark-default?written=true"]);
   });
 
   it("paints the project's own accent, font and theme overrides over the theme, as the panel draws it", async () => {
@@ -653,7 +653,7 @@ describe("the theme the Properties panel shows", () => {
     act(() => useProjectStore.getState().update({ ui: { ...ui(), settings: { ...ui().settings, accent_color: "#pa" } } }));
     await settle();
     expect(props().themeDefaults.slider).toMatchObject({ accent_color: "#pa" });
-    expect(themeFetch.calls).toEqual(["/api/themes/dark-default"]);
+    expect(themeFetch.calls).toEqual(["/api/themes/dark-default?written=true"]);
   });
 
   it("fills only what each variable gives, and leaves a type with nothing out", async () => {
@@ -673,14 +673,14 @@ describe("the theme the Properties panel shows", () => {
     api.getTunnelPrefix.mockImplementation(() => "/t/abc");
     themeFetch.byId["dark-default"] = { variables: { accent: "#1" } };
     await renderPage(UIBuilderView);
-    expect(themeFetch.calls).toEqual(["/t/abc/api/themes/dark-default"]);
+    expect(themeFetch.calls).toEqual(["/t/abc/api/themes/dark-default?written=true"]);
   });
 
   it("reads a light project with no theme chosen in the theme the panel draws for it, everywhere", async () => {
     seed(makeProject({ settings: { ...THEME_ONLY, theme: "light", theme_id: "" } }));
     themeFetch.byId["light-modern"] = { variables: { accent: "#l" } };
     await renderPage(UIBuilderView);
-    expect(themeFetch.calls).toEqual(["/api/themes/light-modern"]);
+    expect(themeFetch.calls).toEqual(["/api/themes/light-modern?written=true"]);
     expect(props().themeDefaults.slider).toEqual({ accent_color: "#l" });
     expect(props().currentThemeId).toBe("light-modern");
     expect(seen.ThemeStudio).toMatchObject({ currentThemeId: "light-modern" });
@@ -748,7 +748,7 @@ describe("the theme the Properties panel shows", () => {
     expect(props().themeDefaults.slider).toEqual({ accent_color: "#p" });
     call(() => seen.ThemeStudio.onThemeSaved());
     await settle();
-    expect(themeFetch.calls).toEqual(["/api/themes/dark-default", "/api/themes/paper", "/api/themes/paper"]);
+    expect(themeFetch.calls).toEqual(["/api/themes/dark-default?written=true", "/api/themes/paper?written=true", "/api/themes/paper?written=true"]);
   });
 
   it("hands the theme list to both, reads it again on request, and says when it cannot", async () => {

@@ -38,7 +38,7 @@ describe("useBuilderTheme", () => {
     answer({ variables: { accent: "#D4AF37", font_family: "Georgia, serif" } });
     const { result } = renderHook(() => useBuilderTheme({ theme_id: "luxury" }));
     await waitFor(() => expect(result.current.variables).toEqual({ accent: "#D4AF37", font_family: "Georgia, serif" }));
-    expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/themes/luxury");
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/themes/luxury?written=true");
   });
 
   // The defaults the panel merges under a control's style are the theme's own,

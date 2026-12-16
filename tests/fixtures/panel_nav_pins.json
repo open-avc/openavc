@@ -393,7 +393,7 @@
           ]
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -1157,7 +1157,7 @@
           ]
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -1702,7 +1702,7 @@
           ]
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -1829,7 +1829,7 @@
         "n": "other||home",
         "b": "o_home:nav_look o_dlg:nav_look",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -1860,7 +1860,7 @@
         "n": "home||",
         "b": "n_back:nav_look n_dismiss:nav_look n_icon:nav_look n_lit:nav_look n_dlg:nav_look n_look:nav_look n_look_home:nav_look n_two:nav_look n_two_bare:nav_look n_keyless:nav_look n_styled:nav_look n_null:nav_look n_pic:image_look",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -2301,7 +2301,7 @@
         "n": "home||",
         "b": "n_back:nav_look n_dismiss:nav_look n_icon:nav_look n_lit:nav_look n_dlg:nav_look n_look:nav_look n_look_home:nav_look n_two:nav_look n_two_bare:nav_look n_keyless:nav_look n_styled:nav_look n_null:nav_look n_pic:image_look",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -2362,7 +2362,7 @@
         "n": "other||home",
         "b": "o_home:nav_look o_dlg:nav_look",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -2784,7 +2784,7 @@
           ]
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -3185,7 +3185,7 @@
         "f": "3",
         "n": "home||",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -4821,7 +4821,7 @@
         "n": "home||",
         "b": "n_back:nav_look n_dismiss:nav_look n_icon:nav_look n_lit:nav_look n_look_home:nav_look n_two:nav_look n_two_bare:nav_look n_keyless:nav_look n_styled:nav_look n_null:nav_look n_pic:image_look",
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from openavc.api.host_policy import ProgrammerRoute, RenderRoute
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import JSONResponse
 
 from openavc.api.auth import require_programmer_auth
@@ -115,11 +115,15 @@ async def list_themes() -> dict[str, Any]:
 
 
 @open_router.get("/themes/{theme_id}")
-async def get_theme(theme_id: str) -> dict[str, Any]:
+async def get_theme(theme_id: str, written: bool = Query(False)) -> dict[str, Any]:
     """Get full theme definition. Open (no auth) so the unauthenticated panel
     can load and apply the project's theme without triggering the browser's
-    native HTTP Basic dialog."""
-    return _find(theme_id)
+    native HTTP Basic dialog. ``written=true`` answers the theme as written;
+    without it, as a panel from before a control default could name a variable
+    reads it (``themes.for_older_panels``), which is what such a panel, left
+    open through an update, asks for."""
+    theme = _find(theme_id)
+    return theme if written else themes.for_older_panels(theme)
 
 
 @router.post("/themes")

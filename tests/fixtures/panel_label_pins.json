@@ -395,7 +395,7 @@
      ]
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -1422,7 +1422,7 @@
      ]
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {
@@ -1971,7 +1971,7 @@
      ]
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -2372,7 +2372,7 @@
      ]
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -2419,7 +2419,7 @@
      ]
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    },
    {

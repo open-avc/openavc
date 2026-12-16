@@ -318,8 +318,17 @@ export async function listThemes(): Promise<ThemeSummary[]> {
   return (await request<{ themes: ThemeSummary[] }>("/themes")).themes;
 }
 
+/**
+ * One theme's address under /api, asking for it as written: a default that
+ * names a variable stays `var(name)`. Without `written` the server writes the
+ * variable in as its colour, for a panel from before such a default.
+ */
+export function themeAddress(themeId: string): string {
+  return `/themes/${encodeURIComponent(themeId)}?written=true`;
+}
+
 export async function getTheme(themeId: string): Promise<ThemeDefinition> {
-  return request<ThemeDefinition>(`/themes/${themeId}`);
+  return request<ThemeDefinition>(themeAddress(themeId));
 }
 
 /** The light or dark treatment the server's theme rule gives a theme. */

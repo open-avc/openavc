@@ -399,7 +399,7 @@
           "7"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -836,7 +836,7 @@
           "7"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -1701,7 +1701,7 @@
           "7"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -2395,7 +2395,7 @@
           "7"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       }
     ],
@@ -2800,7 +2800,7 @@
           "7"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       }
     ],
@@ -3394,7 +3394,7 @@
           "/api/projects/default/assets/inactive.png"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -3757,7 +3757,7 @@
           "/api/projects/default/assets/inactive.png"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {
@@ -4373,7 +4373,7 @@
           "/api/projects/default/assets/inactive.png"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       }
     ],
@@ -4590,7 +4590,7 @@
           "/api/projects/default/assets/inactive.png"
         ],
         "u": [
-          "/api/themes/dark-default"
+          "/api/themes/dark-default?written=true"
         ]
       },
       {

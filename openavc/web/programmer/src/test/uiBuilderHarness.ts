@@ -149,7 +149,7 @@ export function installFetch() {
   globalThis.fetch = vi.fn(async (url: string) => {
     themeFetch.calls.push(String(url));
     if (themeFetch.fail) throw new Error("offline");
-    const id = String(url).split("/").pop()!;
+    const id = decodeURIComponent(String(url).split("?")[0].split("/").pop()!);
     const theme = themeFetch.byId[id];
     return { ok: theme !== undefined, json: async () => theme } as Response;
   }) as never;

@@ -37,7 +37,7 @@ import { blankDrawn } from "../../api/projectValues";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { THEME_VALUES } from "../../api/themeValues.gen";
 import { getTunnelPrefix, listThemes } from "../../api/restClient";
-import type { ThemeSummary } from "../../api/systemClient";
+import { themeAddress, type ThemeSummary } from "../../api/systemClient";
 import type { UISettings } from "../../api/types";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
@@ -275,7 +275,7 @@ export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
   useEffect(() => { loadThemes(); }, [loadThemes, themesChanged]);
 
   useEffect(() => {
-    fetch(`${getTunnelPrefix()}/api/themes/${themeId}`)
+    fetch(`${getTunnelPrefix()}/api${themeAddress(themeId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((read: ThemeFile | null) => setTheme(read))
       .catch(() => setTheme(null));

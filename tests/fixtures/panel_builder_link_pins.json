@@ -2680,7 +2680,7 @@
      }
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ],
     "w": [
      "log [panel-edit] rendering from fetched project"
@@ -2701,7 +2701,7 @@
      }
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ]
    }
   ],
@@ -2799,7 +2799,7 @@
      }
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ],
     "r": [
      "source",
@@ -2904,7 +2904,7 @@
      }
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ],
     "w": [
      "log [panel-edit] rendering from fetched project"
@@ -3309,7 +3309,7 @@
      "listening": "message:0 resize:1 orientationchange:1"
     },
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ],
     "w": [
      "log [panel-edit] rendering from fetched project"
@@ -3393,7 +3393,7 @@
      }
     ],
     "u": [
-     "/api/themes/dark-default"
+     "/api/themes/dark-default?written=true"
     ],
     "r": [
      "source",

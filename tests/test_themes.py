@@ -67,6 +67,48 @@ async def test_get_builtin_theme(client):
     assert "panel_bg" in data["variables"]
 
 
+async def test_a_theme_is_answered_with_its_colours_for_a_panel_that_cannot_read_a_variable(client):
+    """A panel open since before a theme's control defaults could name a
+    variable draws `var(accent)` as no colour: what it asks for (no
+    `written`) carries the colour itself, the theme's own accent."""
+    slate = client.get("/api/themes/slate").json()
+    accent = slate["variables"]["accent"]
+    assert slate["element_defaults"]["gauge"]["gauge_color"] == accent
+    assert slate["element_defaults"]["list"]["item_active_bg"] == accent
+    assert slate["element_defaults"]["matrix"]["crosspoint_active_color"] == accent
+    # Every other value is the theme's as it is written.
+    assert slate["element_defaults"]["gauge"]["gauge_bg_color"] == "#253748"
+
+
+async def test_a_theme_asked_for_as_written_keeps_its_variables(client):
+    slate = client.get("/api/themes/slate", params={"written": "true"}).json()
+    assert slate["element_defaults"]["gauge"]["gauge_color"] == "var(accent)"
+    assert slate["element_defaults"]["matrix"]["crosspoint_active_color"] == "var(accent)"
+
+
+async def test_a_custom_theme_naming_no_variable_leaves_that_default_out_for_an_older_panel(client):
+    import uuid
+    theme_id = f"refs-{uuid.uuid4().hex[:8]}"
+    theme = {
+        "name": "Refs", "id": theme_id, "version": "1.0.0",
+        "variables": {"accent": "#e91e63"},
+        "element_defaults": {"gauge": {
+            "gauge_color": "var(accent)", "gauge_bg_color": "var(surface)",
+            "border_color": "var(--brand)", "text_color": "var(nothing)",
+        }},
+    }
+    assert client.post("/api/themes", json=theme).status_code == 200
+    try:
+        gauge = client.get(f"/api/themes/{theme_id}").json()["element_defaults"]["gauge"]
+        # The theme's own, the stylesheet's own for one it leaves out, a CSS
+        # custom property as written, and no default for a name that is no variable.
+        assert gauge == {"gauge_color": "#e91e63", "gauge_bg_color": "#2a2a4a", "border_color": "var(--brand)"}
+        written = client.get(f"/api/themes/{theme_id}", params={"written": "true"}).json()
+        assert written["element_defaults"]["gauge"] == theme["element_defaults"]["gauge"]
+    finally:
+        client.delete(f"/api/themes/{theme_id}")
+
+
 async def test_get_theme_not_found(client):
     resp = client.get("/api/themes/nonexistent-theme-xyz")
     assert resp.status_code == 404

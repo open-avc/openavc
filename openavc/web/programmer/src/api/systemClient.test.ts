@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { importTheme, ThemeExistsError } from "./systemClient";
+import { getTheme, importTheme, themeAddress, ThemeExistsError } from "./systemClient";
 
 function mockFetch(response: {
   ok: boolean;
@@ -68,5 +68,23 @@ describe("importTheme", () => {
   it("throws a plain Error on a non-409 failure", async () => {
     mockFetch({ ok: false, status: 400, text: () => "Invalid JSON" });
     await expect(importTheme(file)).rejects.toThrow(/Invalid JSON/);
+  });
+});
+
+describe("reading one theme", () => {
+  // Without `written` the server writes a default's variable in as its colour,
+  // for a panel from before such a default, and the Theme Studio would then
+  // save the colour in place of the variable.
+  it("asks for the theme as written", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }), json: async () => ({ id: "slate" }),
+    });
+    vi.stubGlobal("fetch", fetchFn);
+    expect((await getTheme("slate")).id).toBe("slate");
+    expect(fetchFn.mock.calls[0][0] as string).toMatch(/\/themes\/slate\?written=true$/);
+  });
+
+  it("writes the theme's id into its address", () => {
+    expect(themeAddress("my theme")).toBe("/themes/my%20theme?written=true");
   });
 });
