@@ -616,20 +616,6 @@ _UNREACHABLE_WEAK_SIGS = (
     "unreachable",
 )
 
-# Serial open failures (missing port, busy, no permission).
-_SERIAL_OPEN_SIGS = (
-    "could not open",
-    "no such file",
-    "filenotfound",
-    "permission denied",
-    "access is denied",
-    "device or resource busy",
-    "busy",
-    "errno 2",
-    "errno 13",
-    "errno 16",
-)
-
 # Required client binary missing (the SSH transport shells out to `ssh`).
 _CLIENT_MISSING_SIGS = (
     "not found on path",
@@ -859,18 +845,9 @@ def classify_connection_fault(
     # permission). Handle it up front so a serial "Permission denied" never
     # masquerades as a login failure.
     if transport == "serial":
-        if _has_any(hay, _SERIAL_OPEN_SIGS) or err_no in (
-            errno.ENOENT, errno.EACCES, errno.EBUSY,
-        ):
-            return ConnectionFault(
-                UNREACHABLE,
-                f"Can't open serial port {where}. Check the cable, the port "
-                f"path, and that no other program is using it.",
-            )
-        return ConnectionFault(
-            TRANSPORT_DISCONNECTED,
-            "The serial connection dropped. OpenAVC is retrying automatically.",
-        )
+        from openavc.core.serial_fault import serial_fault
+
+        return serial_fault(hay, err_no, where)
 
     # 1. Required client binary missing (SSH shells out to `ssh`).
     if _is_client_missing(hay, chain):

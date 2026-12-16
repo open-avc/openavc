@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import sys
 
 import pytest
 
@@ -370,6 +371,65 @@ def test_serial_open_failure_is_not_auth():
     assert fault.code == UNREACHABLE
     assert "serial port" in fault.message
     assert "/dev/ttyUSB0" in fault.message
+
+
+PERMISSION_DENIED = (
+    "[Errno 13] could not open port /dev/ttyUSB0: [Errno 13] Permission denied: '/dev/ttyUSB0'"
+)
+
+
+class _SerialOpenError(Exception):
+    """pyserial's SerialException carries the open's errno."""
+
+    def __init__(self, err_no: int, text: str):
+        super().__init__(text)
+        self.errno = err_no
+
+
+@pytest.fixture
+def on_linux(monkeypatch):
+    from openavc.updater import platform as platform_mod
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(platform_mod, "detect_deployment_type", lambda *a: platform_mod.DeploymentType.LINUX_PACKAGE)
+    return platform_mod
+
+
+def test_a_port_the_account_may_not_open_says_so_and_how_to_give_it_the_group(on_linux):
+    fault = classify_connection_fault(
+        last_error="", exc=_SerialOpenError(13, PERMISSION_DENIED),
+        host="", port="/dev/ttyUSB0", transport="serial",
+    )
+    assert fault.code == UNREACHABLE
+    assert fault.message == (
+        "OpenAVC isn't allowed to open serial port /dev/ttyUSB0. Add the account OpenAVC "
+        "runs as to the port's group (on most Linux systems: sudo usermod -aG dialout "
+        "openavc), then restart OpenAVC."
+    )
+
+
+def test_in_docker_the_compose_file_is_where_the_group_goes(on_linux, monkeypatch):
+    monkeypatch.setattr(
+        on_linux, "detect_deployment_type", lambda *a: on_linux.DeploymentType.DOCKER,
+    )
+    fault = classify_connection_fault(
+        last_error=PERMISSION_DENIED, exc=None, host="", port="/dev/ttyUSB0", transport="serial",
+    )
+    assert fault.message.startswith("OpenAVC isn't allowed to open serial port /dev/ttyUSB0.")
+    assert "group_add" in fault.message
+
+
+def test_on_windows_access_denied_is_a_port_another_program_holds(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    fault = classify_connection_fault(
+        last_error="could not open port 'COM3': PermissionError(13, 'Access is denied.', None, 5)",
+        exc=None, host="", port="COM3", transport="serial",
+    )
+    assert fault.code == UNREACHABLE
+    assert fault.message == (
+        "Can't open serial port COM3. Check the cable, the port path, and that no other "
+        "program is using it."
+    )
 
 
 def test_serial_missing_port():
