@@ -70,3 +70,54 @@ def test_an_import_on_a_full_disk_says_the_disk_is_full(client, monkeypatch, fil
     assert response.status_code == 500, response.text
     assert response.json()["detail"] == f"The project was not imported. {FULL}"
     assert _library_ids() == before
+
+
+def test_saving_to_the_library_on_a_full_disk_says_so_and_leaves_no_copy(client, monkeypatch):
+    monkeypatch.setattr(library, "_atomic_write_text", _disk_full)
+
+    response = client.post("/api/library", json={"id": "saved", "name": "Saved"})
+
+    assert response.status_code == 500, response.text
+    assert response.json()["detail"] == f"The project was not saved to the library. {FULL}"
+    assert "saved" not in _library_ids()
+
+
+def test_saving_over_a_library_copy_on_a_full_disk_says_so_and_keeps_the_copy(client, monkeypatch):
+    assert client.post("/api/library", json={"id": "saved", "name": "Saved"}).status_code == 200
+    copy = library._lib_dir() / "saved" / "project.avc"
+    before = copy.read_bytes()
+    monkeypatch.setattr(library, "_atomic_write_text", _disk_full)
+
+    response = client.put("/api/library/saved", json={"name": "Saved again"})
+
+    assert response.status_code == 500, response.text
+    assert response.json()["detail"] == f"The library copy was not replaced. {FULL}"
+    assert copy.read_bytes() == before
+    assert _library_ids() == ["saved"]
+
+
+def test_renaming_a_library_copy_on_a_full_disk_says_so(client, monkeypatch):
+    assert client.post("/api/library", json={"id": "saved", "name": "Saved"}).status_code == 200
+    monkeypatch.setattr(library, "_atomic_write_text", _disk_full)
+
+    response = client.patch("/api/library/saved", json={"name": "Renamed"})
+
+    assert response.status_code == 500, response.text
+    assert response.json()["detail"] == f"The name and description were not saved. {FULL}"
+
+
+def test_duplicating_on_a_full_disk_says_so_and_leaves_no_copy(client, monkeypatch):
+    assert client.post("/api/library", json={"id": "saved", "name": "Saved"}).status_code == 200
+    monkeypatch.setattr(library, "_atomic_write_text", _disk_full)
+
+    response = client.post("/api/library/saved/duplicate", json={"new_id": "copy", "new_name": "Copy"})
+
+    assert response.status_code == 500, response.text
+    assert response.json()["detail"] == f"The project was not duplicated. {FULL}"
+    assert "copy" not in _library_ids()
+
+
+def test_a_copy_that_is_not_there_is_still_not_found(client):
+    response = client.patch("/api/library/nosuch", json={"name": "Renamed"})
+
+    assert response.status_code == 404, response.text

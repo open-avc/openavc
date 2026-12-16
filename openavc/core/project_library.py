@@ -13,6 +13,8 @@ import io
 import json
 import shutil
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -615,6 +617,19 @@ def get_project(project_id: str) -> tuple[dict[str, Any], dict[str, str]]:
     return data, scripts
 
 
+@contextmanager
+def _new_copy(project_dir: Path) -> Iterator[None]:
+    """Writing a new library copy into ``project_dir``: a write that fails
+    part-way (a full disk) removes the folder, so the library never lists
+    half a copy. Its saved logins go at the next start, with any other copy's
+    that is no longer in the library (``move_library_logins``)."""
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(project_dir, ignore_errors=True)
+        raise
+
+
 def _write_project_tree(
     project_dir: Path,
     sid: str,
@@ -680,10 +695,11 @@ def save_to_library(
     if project_dir.exists() and (project_dir / "project.avc").exists():
         raise ProjectExistsError(sid)
 
-    _write_project_tree(
-        project_dir, sid, project, scripts_dir, name, description,
-        assets_dir, ui_dir, themes_dir, created=datetime.now().isoformat(),
-    )
+    with _new_copy(project_dir):
+        _write_project_tree(
+            project_dir, sid, project, scripts_dir, name, description,
+            assets_dir, ui_dir, themes_dir, created=datetime.now().isoformat(),
+        )
     log.info(f"Saved project '{sid}' to library")
 
 
@@ -728,10 +744,11 @@ def replace_in_library(
     shutil.rmtree(staging, ignore_errors=True)
     shutil.rmtree(previous, ignore_errors=True)
 
-    _write_project_tree(
-        staging, sid, project, scripts_dir, name, description,
-        assets_dir, ui_dir, themes_dir, created=created,
-    )
+    with _new_copy(staging):
+        _write_project_tree(
+            staging, sid, project, scripts_dir, name, description,
+            assets_dir, ui_dir, themes_dir, created=created,
+        )
     project_dir.rename(previous)
     try:
         staging.rename(project_dir)
@@ -795,16 +812,28 @@ def duplicate_project(source_id: str, new_id: str, new_name: str) -> None:
     data["project"]["uuid"] = project_identity.new_stamp()
 
     project_dir = _lib_dir() / new_sid
+    with _new_copy(project_dir):
+        _write_duplicate(project_dir, sanitize_id(source_id), new_sid, data, scripts)
+
+    log.info(f"Duplicated project '{source_id}' -> '{new_sid}'")
+
+
+def _write_duplicate(
+    project_dir: Path, source_sid: str, new_sid: str, data: dict[str, Any], scripts: dict[str, str],
+) -> None:
+    """Write library copy ``source_sid``'s duplicate into ``project_dir``:
+    ``data`` and ``scripts`` (``get_project``'s), its saved logins, and its
+    uploaded assets, custom UI files and themes, so the duplicate's
+    references resolve."""
     project_dir.mkdir(parents=True, exist_ok=True)
 
     # The copy's saved logins go with it.
     try:
-        device_logins().copy_library(sanitize_id(source_id), new_sid)
+        device_logins().copy_library(source_sid, new_sid)
     except Exception:  # opening it then finds the running project's
-        log.exception("Could not copy the saved device logins of library project '%s'", source_id)
+        log.exception("Could not copy the saved device logins of library project '%s'", source_sid)
 
-    avc_path = project_dir / "project.avc"
-    _atomic_write_text(avc_path, json.dumps(data, indent=4, ensure_ascii=False))
+    _atomic_write_text(project_dir / "project.avc", json.dumps(data, indent=4, ensure_ascii=False))
 
     if scripts:
         dest_scripts = project_dir / "scripts"
@@ -812,14 +841,10 @@ def duplicate_project(source_id: str, new_id: str, new_name: str) -> None:
         for fname, source_code in scripts.items():
             (dest_scripts / fname).write_text(source_code, encoding="utf-8")
 
-    # Carry the source project's uploaded assets and custom UI files so the
-    # duplicate's references resolve (get_project returns only data + scripts).
-    src_dir = _lib_dir() / sanitize_id(source_id)
+    src_dir = _lib_dir() / source_sid
     _copy_tree(src_dir / "assets", project_dir / "assets")
     _copy_tree(src_dir / "ui", project_dir / "ui")
     theme_tree.copy_tree(src_dir / "themes", project_dir / "themes")
-
-    log.info(f"Duplicated project '{source_id}' -> '{new_sid}'")
 
 
 def create_blank_project(project_id: str, project_name: str) -> ProjectConfig:
@@ -1206,16 +1231,13 @@ def _import_avc(content: bytes, override_id: str | None) -> dict[str, Any]:
         raise ProjectExistsError(pid)
 
     project_dir = _lib_dir() / pid
-    try:
+    with _new_copy(project_dir):
         project_dir.mkdir(parents=True, exist_ok=True)
         data["project"]["modified"] = datetime.now().isoformat()
         _atomic_write_text(
             project_dir / "project.avc",
             json.dumps(data, indent=4, ensure_ascii=False),
         )
-    except BaseException:
-        shutil.rmtree(project_dir, ignore_errors=True)
-        raise
     # What the migration changed waits beside the copy until it is opened.
     project_update.record(project_dir, notes)
 
@@ -1462,7 +1484,7 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
         # filesystem; doing it after the project is safely on disk means a
         # failed import can't leave half-installed artifacts with no project.
         project_dir = _lib_dir() / pid
-        try:
+        with _new_copy(project_dir):
             project_dir.mkdir(parents=True, exist_ok=True)
             data["project"]["modified"] = datetime.now().isoformat()
             _atomic_write_text(
@@ -1470,9 +1492,6 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
                 json.dumps(data, indent=4, ensure_ascii=False),
             )
             _extract_beside(zf, member, project_dir)
-        except BaseException:
-            shutil.rmtree(project_dir, ignore_errors=True)
-            raise
         # What the migration changed waits beside the copy until it is opened.
         project_update.record(project_dir, notes)
 

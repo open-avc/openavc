@@ -639,8 +639,9 @@ async def save_to_library(data: LibrarySaveRequest) -> dict[str, Any]:
         if not engine.project:
             raise HTTPException(status_code=503, detail="No project loaded")
         try:
-            _save(data.id, engine.project, name=data.name, description=data.description,
-                  **_running_project_trees(engine))
+            with _library_write("The project was not saved to the library."):
+                _save(data.id, engine.project, name=data.name, description=data.description,
+                      **_running_project_trees(engine))
         except ValueError as e:
             raise _api_error(409, f"Library project '{data.id}' already exists", e)
 
@@ -657,8 +658,9 @@ async def replace_library_project(project_id: str, data: LibraryReplaceRequest) 
         if not engine.project:
             raise HTTPException(status_code=503, detail="No project loaded")
         try:
-            replace_in_library(project_id, engine.project, name=data.name, description=data.description,
-                               **_running_project_trees(engine))
+            with _library_write("The library copy was not replaced."):
+                replace_in_library(project_id, engine.project, name=data.name, description=data.description,
+                                   **_running_project_trees(engine))
         except FileNotFoundError:
             raise HTTPException(
                 status_code=404, detail=f"Project '{project_id}' not found in library",
@@ -685,7 +687,8 @@ async def update_library_project(
     from openavc.core.project_library import update_project_meta
 
     try:
-        update_project_meta(project_id, data.name, data.description)
+        with _library_write("The name and description were not saved."):
+            update_project_meta(project_id, data.name, data.description)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
 
@@ -700,7 +703,8 @@ async def duplicate_library_project(
     from openavc.core.project_library import duplicate_project
 
     try:
-        duplicate_project(project_id, data.new_id, data.new_name)
+        with _library_write("The project was not duplicated."):
+            duplicate_project(project_id, data.new_id, data.new_name)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
     except ValueError as e:
