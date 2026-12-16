@@ -721,7 +721,6 @@ class CloudAgent:
             # What the cloud sent before its resume_from (the session's alert
             # rules) is kept, and the receive loop handles it first, either way.
             is_reconnect = self._disconnect_time is not None
-            early: list[str] = []
             if is_reconnect and self._sequencer.buffer_count > 0:
                 buffered = self._sequencer.buffer_count
                 try:
@@ -731,7 +730,6 @@ class CloudAgent:
                         last_ack_seq=prior_last_ack,
                         buffered_count=buffered,
                         disconnected_at=self._disconnect_time or "",
-                        early=early,
                     )
                     await self._replay_buffered(replay_from)
                 except HandshakeError as e:
@@ -768,7 +766,7 @@ class CloudAgent:
 
             # Start steady-state tasks
             self._last_downstream_at = _time.monotonic()
-            self._recv_task = asyncio.create_task(self._receive_loop(early))
+            self._recv_task = asyncio.create_task(self._receive_loop(handshake.early))
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
             self._watchdog_task = asyncio.create_task(self._liveness_watchdog())
 

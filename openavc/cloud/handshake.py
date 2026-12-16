@@ -10,8 +10,8 @@ Manages the multi-step challenge-response handshake:
 On reconnection, after the handshake completes the agent also sends
 a 'resume' message to negotiate replay of buffered messages. The cloud sends
 messages of its own as a session starts (the alert rules), so one can arrive
-before its 'resume_from': send_resume keeps each, in order, for the caller to
-handle once the replay is done.
+before its 'resume_from': send_resume keeps each, in order, in Handshake.early
+for the caller to handle once the replay is done.
 """
 
 from __future__ import annotations
@@ -108,6 +108,9 @@ class Handshake:
         self.system_key = system_key
         self.version = version
         self.capabilities = capabilities
+        # The frames the cloud sent before its resume_from (send_resume), in
+        # the order they came, whether the resume then succeeded or failed.
+        self.early: list[str] = []
 
         # Derive the auth key once (stable for a given system_key + system_id)
         self._auth_key = derive_auth_key(system_key, system_id)
@@ -147,130 +150,43 @@ class Handshake:
         send: Callable[[dict[str, Any]], Awaitable[None]],
         recv: Callable[[], Awaitable[str]],
     ) -> HandshakeResult:
-        """Internal handshake logic."""
-        # Step 1: Send hello
-        os_info = f"{platform.system()} {platform.release()} {platform.machine()}"
-        hardware = platform.node()
+        """The four steps: hello, the challenge, authenticate, the session start."""
+        log.debug("Handshake: sending hello")
+        await send(self._hello())
 
-        hello_msg = build_hello(
+        nonce = _nonce_from(parse_message(await recv()))
+        log.debug("Handshake: received challenge, computing proof")
+
+        timestamp = _now_iso()
+        proof = compute_auth_proof(self._auth_key, nonce, self.system_id, timestamp)
+        await send(build_authenticate(self.system_id, timestamp, proof))
+
+        return self._result_from(_session_start_from(parse_message(await recv())))
+
+    def _hello(self) -> dict[str, Any]:
+        """Who this system is and what it can do."""
+        return build_hello(
             system_id=self.system_id,
             version=self.version,
             capabilities=self.capabilities,
-            os_info=os_info,
-            hardware=hardware,
+            os_info=f"{platform.system()} {platform.release()} {platform.machine()}",
+            hardware=platform.node(),
             install=_what_this_install_takes(),
         )
-        log.debug("Handshake: sending hello")
-        await send(hello_msg)
 
-        # Step 2: Receive challenge
-        raw = await recv()
-        msg = parse_message(raw)
-        msg_type = msg["type"]
-
-        if msg_type == AUTH_FAILED:
-            payload = read_message(msg)
-            reason = payload["reason"]
-            message = payload["message"]
-            raise HandshakeError(message, reason=reason)
-
-        if msg_type == VERSION_MISMATCH:
-            payload = read_message(msg)
-            supported = payload["supported_versions"]
-            message = payload["message"]
-            # Retrying can't fix this — the cloud has dropped every version we
-            # speak, so the instance needs a software update. Carry the cloud's
-            # supported list into the error so the agent can put a real cause in
-            # front of the operator instead of a bare "disconnected".
-            log.error(
-                f"Handshake: protocol version mismatch. Cloud supports {supported}, "
-                f"this instance speaks {SUPPORTED_PROTOCOL_VERSIONS}. "
-                "Update OpenAVC on this instance to reconnect."
-            )
-            raise HandshakeError(
-                message, reason="version_mismatch", detail_versions=supported
-            )
-
-        if msg_type != CHALLENGE:
-            raise HandshakeError(
-                f"Expected 'challenge', got '{msg_type}'",
-                reason="unexpected_message",
-            )
-
-        payload = read_message(msg)
-        nonce = payload["nonce"]
-        if not nonce:
-            raise HandshakeError("Challenge missing nonce", reason="bad_challenge")
-
-        log.debug("Handshake: received challenge, computing proof")
-
-        # Step 3: Compute proof and send authenticate
-        timestamp = _now_iso()
-        proof = compute_auth_proof(self._auth_key, nonce, self.system_id, timestamp)
-
-        auth_msg = build_authenticate(self.system_id, timestamp, proof)
-        await send(auth_msg)
-
-        # Step 4: Receive session_start
-        raw = await recv()
-        msg = parse_message(raw)
-        msg_type = msg["type"]
-
-        if msg_type == AUTH_FAILED:
-            payload = read_message(msg)
-            reason = payload["reason"]
-            message = payload["message"]
-            raise HandshakeError(message, reason=reason)
-
-        if msg_type != SESSION_START:
-            raise HandshakeError(
-                f"Expected 'session_start', got '{msg_type}'",
-                reason="unexpected_message",
-            )
-
-        payload = read_message(msg)
-
-        # session_start carries the version the cloud settled on out of the set
-        # we advertised in hello. Accept anything we actually speak, not just our
-        # newest — that is what lets a cloud running ahead of the fleet drop back
-        # to an older agent instead of rejecting it. Outside our range we fail
-        # closed: a version we don't speak may reshape downstream payloads, and
-        # mis-parsing them silently is worse than refusing the session. A cloud
-        # that omits the field is the pre-negotiation v1 baseline, so treat
-        # missing as compatible and keep the rollout safe in either order.
-        cloud_version = payload["protocol_version"]
-        if cloud_version is not None and cloud_version not in SUPPORTED_PROTOCOL_VERSIONS:
-            raise HandshakeError(
-                f"Cloud settled on protocol version {cloud_version}, which this "
-                f"instance does not speak (supports {SUPPORTED_PROTOCOL_VERSIONS})",
-                reason="version_mismatch",
-                detail_versions=[cloud_version],
-            )
-
-        # Extract session info
+    def _result_from(self, payload: dict[str, Any]) -> HandshakeResult:
+        """The session a session_start opens, its signing key derived."""
         session_id = payload["session_id"]
         session_token = payload["session_token"]
         signing_key_salt_hex = payload["signing_key_salt"]
-        session_expires = payload["session_expires"]
         enabled_capabilities = payload["enabled_capabilities"]
-        config = payload["config"]
-        upgrade_required = payload["upgrade_required"]
 
         if not all([session_id, session_token, signing_key_salt_hex]):
             raise HandshakeError(
                 "session_start missing required fields",
                 reason="bad_session_start",
             )
-
-        # Derive session signing key
-        try:
-            signing_key_salt = bytes.fromhex(signing_key_salt_hex)
-        except ValueError as e:
-            raise HandshakeError(
-                f"Invalid signing_key_salt hex: {e}",
-                reason="bad_session_start",
-            )
-        signing_key = derive_signing_key(self.system_key, signing_key_salt, session_id)
+        signing_key = derive_signing_key(self.system_key, _salt_from(signing_key_salt_hex), session_id)
 
         log.info(
             f"Handshake: session established (id={session_id[:8]}..., "
@@ -281,10 +197,10 @@ class Handshake:
             session_id=session_id,
             session_token=session_token,
             signing_key=signing_key,
-            session_expires=session_expires,
+            session_expires=payload["session_expires"],
             enabled_capabilities=enabled_capabilities,
-            config=config,
-            upgrade_required=upgrade_required,
+            config=payload["config"],
+            upgrade_required=payload["upgrade_required"],
         )
 
     async def send_resume(
@@ -294,7 +210,6 @@ class Handshake:
         last_ack_seq: int,
         buffered_count: int,
         disconnected_at: str,
-        early: list[str] | None = None,
     ) -> int:
         """
         Send a resume message after re-handshake on reconnection.
@@ -305,7 +220,7 @@ class Handshake:
 
         The session is already open on the cloud's side, so a message of its
         own (the alert rules it sends every new session) can arrive before
-        its resume_from. Each such frame is appended to ``early`` as it came,
+        its resume_from. Each such frame is kept in ``self.early`` as it came,
         whether the exchange then succeeds or fails, for the caller to handle
         as the first frames of the session.
 
@@ -315,7 +230,6 @@ class Handshake:
             last_ack_seq: The last sequence number acknowledged by the server before disconnect.
             buffered_count: Number of buffered messages to replay.
             disconnected_at: ISO timestamp of when the disconnection occurred.
-            early: Where the frames that arrive before resume_from are kept.
 
         Returns:
             The sequence number to replay from (from the server's resume_from
@@ -325,13 +239,12 @@ class Handshake:
             HandshakeError: If no resume_from arrives in time, or more than
                 MAX_EARLY_MESSAGES other messages arrive before it.
         """
-        kept = early if early is not None else []
         resume_msg = build_resume(last_ack_seq, buffered_count, disconnected_at)
         log.debug(f"Handshake: sending resume (last_ack_seq={last_ack_seq}, buffered={buffered_count})")
         await send(resume_msg)
 
         try:
-            msg = await asyncio.wait_for(self._resume_from(recv, kept), timeout=HANDSHAKE_TIMEOUT)
+            msg = await asyncio.wait_for(self._resume_from(recv), timeout=HANDSHAKE_TIMEOUT)
         except asyncio.TimeoutError:
             raise HandshakeError("Resume negotiation timed out", reason="timeout")
 
@@ -340,21 +253,113 @@ class Handshake:
         log.info(f"Handshake: server says replay from seq {replay_from}")
         return replay_from
 
-    @staticmethod
-    async def _resume_from(recv: Callable[[], Awaitable[str]], kept: list[str]) -> dict[str, Any]:
-        """The cloud's resume_from, each other frame before it kept in ``kept``."""
+    async def _resume_from(self, recv: Callable[[], Awaitable[str]]) -> dict[str, Any]:
+        """The cloud's resume_from, each other frame before it kept in ``self.early``."""
         while True:
             raw = await recv()
-            try:
-                msg = parse_message(raw)
-            except ProtocolError:
-                msg = {"type": None}  # the session's receive loop logs it, as it would any frame
-            if msg["type"] == RESUME_FROM:
-                return msg
-            if len(kept) >= MAX_EARLY_MESSAGES:
-                raise HandshakeError(
-                    f"More than {MAX_EARLY_MESSAGES} messages arrived before 'resume_from'",
-                    reason="unexpected_message",
-                )
-            log.debug(f"Handshake: '{msg['type']}' arrived before resume_from; handled after the replay")
-            kept.append(raw)
+            if _type_of(raw) == RESUME_FROM:
+                return parse_message(raw)
+            self._keep_early(raw)
+
+    def _keep_early(self, raw: str) -> None:
+        if len(self.early) >= MAX_EARLY_MESSAGES:
+            raise HandshakeError(
+                f"More than {MAX_EARLY_MESSAGES} messages arrived before 'resume_from'",
+                reason="unexpected_message",
+            )
+        log.debug(f"Handshake: '{_type_of(raw)}' arrived before resume_from; handled after the replay")
+        self.early.append(raw)
+
+
+def _refused(msg: dict[str, Any]) -> HandshakeError:
+    """The cloud's auth_failed, as the error that ends the handshake."""
+    payload = read_message(msg)
+    return HandshakeError(payload["message"], reason=payload["reason"])
+
+
+def _version_refused(msg: dict[str, Any]) -> HandshakeError:
+    """The cloud's version_mismatch, its supported versions on the error."""
+    payload = read_message(msg)
+    supported = payload["supported_versions"]
+    # Retrying can't fix this — the cloud has dropped every version we
+    # speak, so the instance needs a software update. Carry the cloud's
+    # supported list into the error so the agent can put a real cause in
+    # front of the operator instead of a bare "disconnected".
+    log.error(
+        f"Handshake: protocol version mismatch. Cloud supports {supported}, "
+        f"this instance speaks {SUPPORTED_PROTOCOL_VERSIONS}. "
+        "Update OpenAVC on this instance to reconnect."
+    )
+    return HandshakeError(
+        payload["message"], reason="version_mismatch", detail_versions=supported
+    )
+
+
+def _payload_of(msg: dict[str, Any], expected: str) -> dict[str, Any]:
+    """The payload of the message a step expects; the cloud's auth_failed,
+    or any other message, raised."""
+    msg_type = msg["type"]
+    if msg_type == AUTH_FAILED:
+        raise _refused(msg)
+    if msg_type != expected:
+        raise HandshakeError(
+            f"Expected '{expected}', got '{msg_type}'",
+            reason="unexpected_message",
+        )
+    return read_message(msg)
+
+
+def _nonce_from(msg: dict[str, Any]) -> str:
+    """The challenge's nonce; the cloud's refusal, or any other message, raised."""
+    if msg["type"] == VERSION_MISMATCH:
+        raise _version_refused(msg)
+    nonce = _payload_of(msg, CHALLENGE)["nonce"]
+    if not nonce:
+        raise HandshakeError("Challenge missing nonce", reason="bad_challenge")
+    return nonce
+
+
+def _session_start_from(msg: dict[str, Any]) -> dict[str, Any]:
+    """The session_start's payload; the cloud's refusal, any other message,
+    or a protocol version this instance does not speak, raised."""
+    payload = _payload_of(msg, SESSION_START)
+    _check_settled_version(payload["protocol_version"])
+    return payload
+
+
+def _check_settled_version(cloud_version: int | None) -> None:
+    """session_start carries the version the cloud settled on out of the set
+    we advertised in hello. Accept anything we actually speak, not just our
+    newest — that is what lets a cloud running ahead of the fleet drop back
+    to an older agent instead of rejecting it. Outside our range we fail
+    closed: a version we don't speak may reshape downstream payloads, and
+    mis-parsing them silently is worse than refusing the session. A cloud
+    that omits the field is the pre-negotiation v1 baseline, so treat
+    missing as compatible and keep the rollout safe in either order."""
+    if cloud_version is not None and cloud_version not in SUPPORTED_PROTOCOL_VERSIONS:
+        raise HandshakeError(
+            f"Cloud settled on protocol version {cloud_version}, which this "
+            f"instance does not speak (supports {SUPPORTED_PROTOCOL_VERSIONS})",
+            reason="version_mismatch",
+            detail_versions=[cloud_version],
+        )
+
+
+def _salt_from(signing_key_salt_hex: str) -> bytes:
+    """The session's signing-key salt, read from its hex."""
+    try:
+        return bytes.fromhex(signing_key_salt_hex)
+    except ValueError as e:
+        raise HandshakeError(
+            f"Invalid signing_key_salt hex: {e}",
+            reason="bad_session_start",
+        )
+
+
+def _type_of(raw: str) -> str | None:
+    """A frame's type; None for one that is not a protocol message, which
+    the session's receive loop logs as it would any frame."""
+    try:
+        return parse_message(raw)["type"]
+    except ProtocolError:
+        return None
