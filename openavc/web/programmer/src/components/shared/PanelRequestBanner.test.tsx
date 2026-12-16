@@ -24,7 +24,7 @@ import { PanelRequestBanner } from "./PanelRequestBanner";
 import { panelRequestSentence } from "./panelDevicesCopy";
 
 const ipad: PanelDevice = {
-  id: "pd_ipad", status: "pending", name: "", platform: "iPad", address: "10.1.1.50",
+  id: "pd_ipad", status: "pending", name: "", platform: "iPad", address: "10.1.1.50", opened_at: "",
   first_seen: "2026-09-25T14:02:11Z", last_seen: "2026-09-25T14:02:11Z", code: "482-915",
 };
 const more: PanelDevice[] = [
@@ -51,6 +51,14 @@ describe("PanelRequestBanner", () => {
     expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deny" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+  });
+
+  it("names the name a panel was opened at when it is not one of the system's own", () => {
+    usePanelDevicesStore.setState({ pending: [{ ...ipad, opened_at: "av-room1.example.edu" }] });
+    render(<PanelRequestBanner />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "A panel is asking to connect: code 482-915, iPad at 10.1.1.50, opened at av-room1.example.edu.",
+    );
   });
 
   it("counts several, with Show all only", () => {

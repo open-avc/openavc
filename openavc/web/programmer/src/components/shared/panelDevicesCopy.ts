@@ -19,13 +19,20 @@ export function panelAppText(device: Pick<PanelDevice, "app_version">): string |
   return device.app_version ? `OpenAVC Panel ${device.app_version}` : null;
 }
 
+/** "opened at av-room1.example.edu": the name a waiting panel was opened at,
+ *  when it is not one of the system's own; null otherwise. */
+export function openedAtText(device: Pick<PanelDevice, "opened_at">): string | null {
+  return device.opened_at ? `opened at ${device.opened_at}` : null;
+}
+
 /** The notice on every view while panels are waiting. One waiting panel is
  *  named in full so it can be approved from the notice; several are counted,
  *  and the Dashboard's Panels card tells them apart. */
 export function panelRequestSentence(pending: PanelDevice[]): string {
   if (pending.length === 1) {
     const d = pending[0];
-    return `A panel is asking to connect: code ${d.code ?? ""}, ${defaultPanelName(d)}.`;
+    const parts = [`code ${d.code ?? ""}`, defaultPanelName(d), openedAtText(d)];
+    return `A panel is asking to connect: ${parts.filter(Boolean).join(", ")}.`;
   }
   return `${pending.length} panels are asking to connect.`;
 }

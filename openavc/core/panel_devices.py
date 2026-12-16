@@ -286,6 +286,10 @@ class PanelDevice:
     # it is cut to length; blank for a browser.
     app_version: str = ""
     address: str = ""
+    # The name the device opened the panel at, when it is not one of this
+    # system's own (utils/system_names); set when a pending record is made,
+    # cleared at approval, never written.
+    opened_at: str = ""
     secret_hash: str = ""
     code: str = ""
     first_seen: str = ""
@@ -325,6 +329,7 @@ class PanelDevice:
             "name": self.name,
             "platform": self.platform,
             "address": self.address,
+            "opened_at": self.opened_at,
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
         }
@@ -568,7 +573,7 @@ class PanelDeviceStore:
     # --- the check-in ---
 
     def check_in(
-        self, value: str | None, *, address: str, user_agent: str
+        self, value: str | None, *, address: str, user_agent: str, opened_at: str = ""
     ) -> CheckIn:
         """Answer one ``GET /api/panel/access`` from a device.
 
@@ -577,7 +582,7 @@ class PanelDeviceStore:
         its code; a just-approved one collects its real cookie, as often as
         it asks while the handoff lasts; a denied one is told so. Anything
         else is a new device, which gets a pending record and a code, within
-        the caps.
+        the caps; ``opened_at`` is noted on a new record (``PanelDevice``).
         """
         now = time.monotonic()
         stamp = _now_iso()
@@ -629,6 +634,7 @@ class PanelDeviceStore:
             id=self._new_id(),
             status=STATUS_PENDING,
             address=address or "",
+            opened_at=opened_at,
             secret_hash=hash_api_key(secret),
             code=self._new_code(),
             first_seen=stamp,
@@ -702,6 +708,7 @@ class PanelDeviceStore:
         device.last_seen = stamp
         device.last_seen_written = now
         device.denied_at = None
+        device.opened_at = ""
         device.name = cleaned or device.default_name()
         self.save()
         return device, secret

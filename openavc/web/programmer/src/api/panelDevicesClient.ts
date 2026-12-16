@@ -31,6 +31,10 @@ export interface PanelDevice {
   /** The OpenAVC Panel app's version; absent for a browser. */
   app_version?: string;
   address: string;
+  /** The name the device opened the panel at, when it is not one of this
+   *  system's own names; empty at an address or one of its own names, and on
+   *  an approved record. */
+  opened_at: string;
   first_seen: string;
   last_seen: string;
   /** Six digits shown as "482-915"; only on a pending or denied record. */

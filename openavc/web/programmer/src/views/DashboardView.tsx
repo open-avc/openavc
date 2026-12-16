@@ -9,7 +9,7 @@ import { Dialog } from "../components/shared/Dialog";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { PromptDialog } from "../components/shared/PromptDialog";
 import {
-  defaultPanelName, deniedText, lastSeenText, panelAppText, revokeQuestion, sinceText,
+  defaultPanelName, deniedText, lastSeenText, openedAtText, panelAppText, revokeQuestion, sinceText,
 } from "../components/shared/panelDevicesCopy";
 import { useProjectStore } from "../store/projectStore";
 import { useConnectionStore } from "../store/connectionStore";
@@ -606,7 +606,7 @@ function PanelsCard() {
               key={d.id}
               device={d}
               headline={<code style={{ fontFamily: "var(--font-mono)", fontSize: 13 }}>{d.code}</code>}
-              detail={[defaultPanelName(d), panelAppText(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
+              detail={[defaultPanelName(d), openedAtText(d), panelAppText(d), sinceText(d.first_seen, now)].filter(Boolean).join(" · ")}
             >
               <button type="button" style={panelApproveButton} onClick={() => setNaming(d)}>Approve</button>
               <button type="button" style={panelRowButton} onClick={() => { void deny(d.id); }}>Deny</button>

@@ -368,6 +368,34 @@ def test_open_mode_at_another_name_takes_the_admin_password_on_the_panel(claimed
     assert set_cookie_of(resp)[cookie_name(claimed_engine.instance_id)].value
 
 
+@pytest.mark.parametrize("mode", ["approved", "open"])
+def test_a_waiting_panel_notes_the_name_it_was_opened_at(claimed_engine, access_mode, mode):
+    """In either mode, so the Programmer can say which name to add, or show a
+    request from a site's own name at the approval step. Approval clears it."""
+    access_mode(mode)
+    tablet_client("av-room1.example.edu:8080").get("/api/panel/access")
+    [pending] = claimed_engine.panel_devices.list_devices()["pending"]
+    assert pending["opened_at"] == "av-room1.example.edu"
+
+    claimed_engine.panel_devices.approve(pending["id"], "Room 1", "test")
+    [approved] = claimed_engine.panel_devices.list_devices()["approved"]
+    assert approved["opened_at"] == ""
+
+
+@pytest.mark.parametrize("addressed", [
+    pytest.param(None, id="the system's address"),
+    pytest.param("av_room1.example.edu:8080", id="a Host that is not a name"),
+])
+def test_a_waiting_panel_notes_no_name_for_an_address_or_a_host_that_is_not_one(
+    claimed_engine, access_mode, addressed,
+):
+    access_mode("approved")
+    client = tablet_client() if addressed is None else tablet_client(addressed)
+    assert client.get("/api/panel/access").json()["status"] == "pending"
+    [pending] = claimed_engine.panel_devices.list_devices()["pending"]
+    assert pending["opened_at"] == ""
+
+
 def test_the_tiers_the_two_doors_sit_on():
     assert _classify("GET", "/api/panel/access") == "open"
     assert _classify("POST", "/api/panel/access/claim") == "strict"

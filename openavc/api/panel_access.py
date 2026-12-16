@@ -28,7 +28,10 @@ opened, so the open mode admits a panel only at a name the system answers to
 one added in Settings). At any other name the panel is approved as it would be
 with Approved panels only: the check-in gives it a code, the claim route takes
 the admin password, and an approved cookie lets it in, so a tablet the
-integrator opened at their own DNS name keeps working once approved.
+integrator opened at their own DNS name keeps working once approved. In
+either mode the check-in notes such a name on the pending record
+(``system_names.first_name_not_its_own``), and the Programmer shows it beside
+the code: which name to add, or a request that stands out at approval.
 
 **A page at another address** (``request_origin.made_by_another_page``) is
 asked first. A browser carries the console's loopback address, an approved
@@ -108,7 +111,7 @@ from openavc.utils.request_origin import (
     made_by_another_page,
     peer_address,
 )
-from openavc.utils.system_names import addressed_by_own_name, names_not_its_own, parse_host_names
+from openavc.utils.system_names import addressed_by_own_name, first_name_not_its_own
 
 log = get_logger(__name__)
 
@@ -282,15 +285,15 @@ def admit(conn: HTTPConnection, *, authenticated: bool, engine: Any = None) -> A
     return REFUSED
 
 
-def _opened_at_another_name(request: Request) -> str:
+def _opened_at_another_name(opened_at: str) -> str:
     """What the waiting-panel log line adds when Panel access is Anyone on
-    the network: the panel waits only because of the name it was opened at,
-    which the integrator can add in Settings. Only a name is written; a Host
-    that is not one is left out of the log."""
+    the network: the panel waits only because of the name it was opened at
+    (``opened_at``, from ``system_names.first_name_not_its_own``), which the
+    integrator can add in Settings. Only a name is written; a Host that is
+    not one is left out of the log."""
     if access_mode() != ACCESS_OPEN:
         return ""
-    names, _ = parse_host_names(names_not_its_own(request)[:1])
-    shown = f" {names[0]}" if names else " a name"
+    shown = f" {opened_at}" if opened_at else " a name"
     return (
         f", opened at{shown}, which is not one of this system's names "
         "(add it under Settings, Panel access, Names for this system)"
@@ -391,10 +394,12 @@ async def panel_access_check_in(
 
     store = _require_store(engine)
     await _sweep(engine, store)
+    opened_at = first_name_not_its_own(request)
     result: CheckIn = store.check_in(
         request.cookies.get(cookie_name(engine.instance_id)),
         address=peer_address(request),
         user_agent=request.headers.get("user-agent", ""),
+        opened_at=opened_at,
     )
     if result.set_cookie and result.device is not None:
         _set_cookie(
@@ -405,7 +410,7 @@ async def panel_access_check_in(
         log.info(
             "Panel waiting for approval: code %s, %s at %s%s",
             result.device.code, result.device.platform, result.device.address,
-            _opened_at_another_name(request),
+            _opened_at_another_name(opened_at),
         )
         await push_change(engine, "pending", result.device)
 

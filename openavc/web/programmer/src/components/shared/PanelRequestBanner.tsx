@@ -8,7 +8,8 @@ import type { PanelDevice } from "../../api/restClient";
 /**
  * The notice on every view while a panel is waiting for approval.
  *
- * One waiting panel is named in full (its code, what it is, its address) and
+ * One waiting panel is named in full (its code, what it is, its address, and
+ * the name it was opened at when that is not one of the system's own) and
  * can be approved or denied right here; several are counted, and Show all
  * goes to the Dashboard's Panels card, which tells them apart. With Panel
  * access set to Anyone on the network, the panels that wait are the ones

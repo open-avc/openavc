@@ -253,8 +253,9 @@ def test_open_to_anyone_a_name_the_system_does_not_answer_to_is_approved_once(
     """A tablet that opens the panel at a name of the site's own DNS, not yet
     added under Names for this system, waits with a code as it would on
     Approved panels only; the Programmer's notice and Panels card show it,
-    and it goes on once approved. The browser resolves the name to the
-    system's address itself, as a site's DNS would."""
+    the card with the name it was opened at, and it goes on once approved.
+    The browser resolves the name to the system's address itself, as a
+    site's DNS would."""
     from urllib.parse import urlsplit
 
     handle = _lan_server(server_factory, OPENAVC_PANEL_ACCESS="open")
@@ -275,7 +276,9 @@ def test_open_to_anyone_a_name_the_system_does_not_answer_to_is_approved_once(
         )
         card = page.get_by_test_id("panels-card")
         expect(card).to_contain_text("Panel access is set to Anyone on the network")
-        expect(card.locator(f'[data-panel-status="pending"]:has-text("{code}")')).to_be_visible()
+        waiting = card.locator(f'[data-panel-status="pending"]:has-text("{code}")')
+        expect(waiting).to_be_visible()
+        expect(waiting).to_contain_text(f"opened at {name}")
 
         listed = _api(handle.base_url, "GET", "/api/panel/devices")
         assert [d["code"] for d in listed["pending"]] == [code]

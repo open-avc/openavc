@@ -432,7 +432,9 @@ def test_fifty_pending_per_instance_then_unavailable(store, monkeypatch):
 def test_public_records_carry_no_secret(store):
     result = _new_device(store)
     pending = result.device.public()
-    assert set(pending) == {"id", "status", "name", "platform", "address", "first_seen", "last_seen", "code"}
+    assert set(pending) == {
+        "id", "status", "name", "platform", "address", "opened_at", "first_seen", "last_seen", "code",
+    }
     device, _ = store.approve(result.device.id, "Wall", "admin")
     approved = device.public()
     assert "secret_hash" not in approved and "code" not in approved

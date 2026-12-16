@@ -20,16 +20,16 @@ import { showError } from "./toastStore";
 import { usePanelDevicesStore } from "./panelDevicesStore";
 
 const ipad: PanelDevice = {
-  id: "pd_ipad", status: "pending", name: "", platform: "iPad", address: "10.1.1.50",
+  id: "pd_ipad", status: "pending", name: "", platform: "iPad", address: "10.1.1.50", opened_at: "",
   first_seen: "2026-09-25T14:02:11Z", last_seen: "2026-09-25T14:02:11Z", code: "482-915",
 };
 const phone: PanelDevice = {
-  id: "pd_phone", status: "pending", name: "", platform: "Android phone", address: "10.1.1.51",
+  id: "pd_phone", status: "pending", name: "", platform: "Android phone", address: "10.1.1.51", opened_at: "",
   first_seen: "2026-09-25T14:01:00Z", last_seen: "2026-09-25T14:01:00Z", code: "107-220",
 };
 const wall: PanelDevice = {
   id: "pd_wall", status: "approved", name: "Room 101 wall", platform: "Android tablet",
-  address: "10.1.1.60", first_seen: "2026-09-20T09:00:00Z", last_seen: "2026-09-25T13:00:00Z",
+  address: "10.1.1.60", opened_at: "", first_seen: "2026-09-20T09:00:00Z", last_seen: "2026-09-25T13:00:00Z",
   approved_at: "2026-09-20T09:01:00Z", approved_by: "admin",
 };
 

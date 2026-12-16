@@ -194,6 +194,15 @@ def names_not_its_own(conn: HTTPConnection) -> list[str]:
     return [host for host in hosts if not answers_to(host)]
 
 
+def first_name_not_its_own(conn: HTTPConnection) -> str:
+    """The name to show a person for where ``conn`` was opened: the first of
+    ``names_not_its_own``, when ``parse_host_names`` reads it as a name.
+    Empty when every name is one this system answers to, or when the Host
+    is not a name, so nothing that is not a name is ever shown."""
+    names, _ = parse_host_names(names_not_its_own(conn)[:1])
+    return names[0] if names else ""
+
+
 def addressed_by_own_name(conn: HTTPConnection) -> bool:
     """Whether every name the browser addressed ``conn`` by is one this
     system answers to (``names_not_its_own`` is empty)."""
