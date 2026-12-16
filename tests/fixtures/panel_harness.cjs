@@ -8683,12 +8683,19 @@ const PLUGIN_EXTENSIONS = {
 // at `start` (a UTC instant) in the time zone `tz`, so a pin reads the same on
 // any machine. `advance(ms)` runs every timer and interval that falls due, in
 // time order.
+//
+// Every timer a run fires costs real time, and the whole harness shares one
+// limit (tests/test_panel_js.py), so one run fires at most FAKE_TIMER_BUDGET of
+// them. Hours of a once-a-second interval fired one by one were most of the
+// harness's time: a wait that long between two looks is leap's.
 
 // One count of timer ids for every fake clock. A panel an earlier scenario
 // made can still clear the timer it holds, by id, from a listener left on the
 // document; ids counted afresh per clock would let it clear a timer the
 // scenario now running set.
 let fakeTimerSeq = 0;
+
+const FAKE_TIMER_BUDGET = 2000;
 
 function withFakeTime(run, { start = Date.UTC(2026, 0, 15, 14, 5, 9, 250), tz = 'UTC' } = {}) {
     const RealDate = window.Date;
@@ -8715,18 +8722,33 @@ function withFakeTime(run, { start = Date.UTC(2026, 0, 15, 14, 5, 9, 250), tz = 
     window.setInterval = (fn, ms) => schedule(fn, ms, true);
     window.clearTimeout = (id) => { timers.delete(id); };
     window.clearInterval = (id) => { timers.delete(id); };
+    let fired = 0;
     const advance = (ms) => {
         const until = now + ms;
         for (;;) {
             const due = [...timers].filter(([, t]) => t.at <= until)
                 .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
             if (!due) break;
+            fired += 1;
+            if (fired > FAKE_TIMER_BUDGET) {
+                throw new Error(`this run fired more than ${FAKE_TIMER_BUDGET} fake timers; wait with leap(ms) between two looks`);
+            }
             const [id, t] = due;
             now = t.at;
             if (t.every) t.at += t.every; else timers.delete(id);
             t.fn();
         }
         now = until;
+    };
+    // A long wait between two looks: an interval due more than once in it
+    // runs once, at the last time it falls due, which is the run whose
+    // drawing the next look sees; everything else runs as advance runs it.
+    const leap = (ms) => {
+        const until = now + ms;
+        for (const t of timers.values()) {
+            if (t.every && t.at <= until) t.at += Math.floor((until - t.at) / t.every) * t.every;
+        }
+        advance(ms);
     };
     const restore = () => {
         window.Date = RealDate;
@@ -8735,7 +8757,7 @@ function withFakeTime(run, { start = Date.UTC(2026, 0, 15, 14, 5, 9, 250), tz = 
     };
     let out;
     try {
-        out = run(advance, { pending: () => timers.size });
+        out = run(advance, { pending: () => timers.size, leap });
     } catch (e) {
         restore();
         throw e;
@@ -8906,7 +8928,7 @@ function clockCases(at) {
     ];
 }
 
-function clockTicks(m, at, advance) {
+function clockTicks(m, at, advance, leap) {
     const iso = (ms) => new window.Date(at + ms).toISOString();
     m.look();
     advance(1000); m.look();
@@ -8925,8 +8947,8 @@ function clockTicks(m, at, advance) {
     advance(700); m.look();
     advance(29300); m.look();
     m.steps.push({ o: before.textContent });
-    advance(3600000); m.look();
-    advance(10800000); m.look();
+    leap(3600000); m.look();
+    leap(10800000); m.look();
 }
 
 Object.assign(tests, {
@@ -8935,7 +8957,7 @@ Object.assign(tests, {
         // Each case on a clock of its own, from the same instant.
         const run = (pass, start, tz, keep) => {
             const ids = clockCases(start).map((d) => d.id).filter((id) => !keep || keep.includes(id));
-            for (const id of ids) withFakeTime((advance) => {
+            for (const id of ids) withFakeTime((advance, { leap }) => {
                 const def = clockCases(start).find((d) => d.id === id);
                 let m;
                 try {
@@ -8944,7 +8966,7 @@ Object.assign(tests, {
                         edit: def.id === 'c_design',
                         before: def.id === 'c_themed' ? (app) => { app.theme.elementDefaults = { clock: { text_color: '#00ff00', font_size: 12 } }; } : undefined,
                     });
-                    clockTicks(m, start, advance);
+                    clockTicks(m, start, advance, leap);
                 } catch (e) {
                     (m ? m.steps : []).push({ threw: String(e && e.message) });
                     if (!m) got[`${pass}:${def.id}`] = [{ threw: 'mount', message: String(e && e.message) }];
