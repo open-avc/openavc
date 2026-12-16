@@ -869,9 +869,17 @@ def _import_refusal(filename: str, e: ValueError) -> Exception:
     validate with the fields at fault, and any other as a bad file."""
     from openavc.core.installed_equipment import InstalledEquipmentError
     from openavc.core.project_library import ProjectExistsError
+    from openavc.core.sent_project import ProjectVersionMissingError
 
     if isinstance(e, InstalledEquipmentError):
         return e
+    if isinstance(e, ProjectVersionMissingError):
+        return _api_error(
+            422,
+            f"'{filename}' has no openavc_version, so the format it was written in is not known. "
+            "Export the project again from OpenAVC, or add the openavc_version it was written for.",
+            e,
+        )
     if isinstance(e, ProjectExistsError):
         return _api_error(
             409,

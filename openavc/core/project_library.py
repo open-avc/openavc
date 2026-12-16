@@ -37,6 +37,7 @@ from openavc.core.device_logins import (
 from openavc.core.plugin_catalogs import export_files as plugin_export_files
 from openavc.core.project_replace import PreparedProject, replace_files
 from openavc.core.project_update import MigrationNotes
+from openavc.core.sent_project import migrated_sent_project
 from openavc.core.project_loader import (
     ISCConfig,
     ProjectConfig,
@@ -433,8 +434,6 @@ def _seed_zip_to_library(zip_path: Path, project_id: str, lib: Path) -> None:
     is preserved alongside the project so drivers can be installed later
     when the user opens the project.
     """
-    from openavc.core.project_migration import migrate_project
-
     project_dir = lib / project_id
     project_dir.mkdir(parents=True, exist_ok=True)
 
@@ -445,10 +444,7 @@ def _seed_zip_to_library(zip_path: Path, project_id: str, lib: Path) -> None:
         if member is None:
             raise ValueError(f"No .avc file found in {zip_path.name}")
 
-        data = json.loads(zf.read(member).decode("utf-8"))
-        data, _ = migrate_project(data)
-        from openavc.core.project_loader import ProjectConfig
-        ProjectConfig(**data)  # validate before writing
+        data = migrated_sent_project(json.loads(zf.read(member).decode("utf-8")))
         # Atomic: the .seeded marker + exists checks mean a truncated seed
         # project.avc would never be repaired on a later start.
         _atomic_write_text(
@@ -541,16 +537,12 @@ def ensure_starter_projects() -> None:
     # a starter authored against an older schema lands already-migrated instead
     # of relying on a later open to fix it. The dir is only created once the
     # project validates, so a bad starter is retried on the next start.
-    from openavc.core.project_migration import migrate_project
-    from openavc.core.project_loader import ProjectConfig
     for avc_file in sorted(_SEED_DIR.glob("*.avc")):
         project_dir = lib / sanitize_id(avc_file.stem)
         if project_dir.exists():
             continue
         try:
-            data = json.loads(avc_file.read_text(encoding="utf-8"))
-            data, _ = migrate_project(data)
-            ProjectConfig(**data)  # validate before writing
+            data = migrated_sent_project(json.loads(avc_file.read_text(encoding="utf-8")))
         except Exception as e:
             log.warning("Failed to seed starter project %s: %s", avc_file.stem, e)
             continue
@@ -1217,12 +1209,8 @@ def _with_devices(sentence: str, device_ids: list[str]) -> str:
 
 
 def _import_avc(content: bytes, override_id: str | None) -> dict[str, Any]:
-    from openavc.core.project_migration import migrate_project
-
-    data = json.loads(content.decode("utf-8"))
     notes = MigrationNotes()
-    data, _ = migrate_project(data, notes)
-    ProjectConfig(**data)  # validate
+    data = migrated_sent_project(json.loads(content.decode("utf-8")), notes)
 
     project = data.get("project", {})
     pid = sanitize_id(override_id or project.get("id", "imported"))
@@ -1456,8 +1444,6 @@ def _extract_beside(zf: zipfile.ZipFile, member: str, project_dir: Path) -> None
 
 
 def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
-    from openavc.core.project_migration import migrate_project
-
     buf = io.BytesIO(content)
     with zipfile.ZipFile(buf, "r") as zf:
         _check_zip_safety(zf)  # zip-bomb guard
@@ -1467,10 +1453,8 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
         if member is None:
             raise ValueError("No .avc file found in zip")
 
-        data = json.loads(zf.read(member).decode("utf-8"))
         notes = MigrationNotes()
-        data, _ = migrate_project(data, notes)
-        ProjectConfig(**data)  # validate
+        data = migrated_sent_project(json.loads(zf.read(member).decode("utf-8")), notes)
 
         project = data.get("project", {})
         pid = sanitize_id(override_id or project.get("id", "imported"))

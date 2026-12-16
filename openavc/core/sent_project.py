@@ -1,7 +1,9 @@
 """A whole project sent to this system to run: THE read of one.
 
 The Programmer's Save and Import (``PUT /api/project``) and a project pushed
-from the cloud each hand ``read_sent_project`` the document as it arrived.
+from the cloud each hand ``read_sent_project`` the document as it arrived; the
+Project Library's imports and its seeding, which write the document rather
+than run it, hand it to ``migrated_sent_project``.
 It is refused when it carries no ``openavc_version``
 (``ProjectVersionMissingError``), migrated through the format chain as a
 load migrates a file (``core/project_migration.py``), repaired as a load is
@@ -38,8 +40,23 @@ def read_sent_project(body: dict[str, Any], *, repair: bool) -> tuple[ProjectCon
     Raises ``ProjectVersionMissingError`` for a document with no version,
     the models' ``ValidationError`` for one that is not a valid project, and
     whatever a migration step raises on a document it cannot read."""
+    notes = MigrationNotes()
+    return ProjectConfig(**_migrated(body, notes, repair=repair)), notes
+
+
+def migrated_sent_project(
+    body: dict[str, Any], notes: MigrationNotes | None = None, *, repair: bool = True,
+) -> dict[str, Any]:
+    """``body`` migrated as this release reads it, as the document a door
+    writes, once it validates; what the migration changed goes to ``notes``.
+    Raises as ``read_sent_project`` does."""
+    migrated = _migrated(body, notes, repair=repair)
+    ProjectConfig(**migrated)
+    return migrated
+
+
+def _migrated(body: dict[str, Any], notes: MigrationNotes | None, *, repair: bool) -> dict[str, Any]:
     if "openavc_version" not in body:
         raise ProjectVersionMissingError("The project has no 'openavc_version'.")
-    notes = MigrationNotes()
     migrated, _ = project_migration.migrate_project(body, notes, repair=repair)
-    return ProjectConfig(**migrated), notes
+    return migrated
