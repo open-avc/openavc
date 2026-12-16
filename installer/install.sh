@@ -1041,27 +1041,12 @@ download_release() {
 create_user() {
     if id "$SERVICE_USER" &>/dev/null; then
         ok "User '$SERVICE_USER' already exists"
-    else
-        info "Creating system user '$SERVICE_USER'..."
-        useradd --system --shell /usr/sbin/nologin --home-dir "$INSTALL_DIR" --create-home "$SERVICE_USER"
-        ok "Created user: $SERVICE_USER"
+        return 0
     fi
-    join_gpio_group
-}
 
-# A GPIO device opens the computer's GPIO chips (/dev/gpiochipN), which a
-# system with a gpio group (Raspberry Pi OS, many boards' own images) grants
-# to that group. The service account joins it when it is there. A system
-# without one is left as it is: its chips stay root's until someone grants
-# them, and a GPIO device's card says how.
-join_gpio_group() {
-    getent group gpio >/dev/null 2>&1 || return 0
-    id -nG "$SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qxF gpio && return 0
-    if usermod -aG gpio "$SERVICE_USER" >/dev/null 2>&1; then
-        ok "Added '$SERVICE_USER' to the gpio group, for GPIO devices"
-    else
-        warn "Could not add '$SERVICE_USER' to the gpio group: GPIO devices will be refused until it is in it"
-    fi
+    info "Creating system user '$SERVICE_USER'..."
+    useradd --system --shell /usr/sbin/nologin --home-dir "$INSTALL_DIR" --create-home "$SERVICE_USER"
+    ok "Created user: $SERVICE_USER"
 }
 
 # Whether $1 holds a release this script can install: the package, and the

@@ -77,6 +77,12 @@ class _Input:
     timer: asyncio.TimerHandle | None = None
 
 
+@dataclass
+class _Pulse:
+    task: asyncio.Task[None]
+    back: bool  # the level the line returns to when the pulse ends
+
+
 class GPIOTransport:
     """One GPIO chip's lines, claimed by one device."""
 
@@ -105,7 +111,7 @@ class GPIOTransport:
         self._chip_link = self._chip_for(host, port)
         self._inputs: dict[int, _Input] = {}
         self._outputs: set[int] = set()
-        self._pulses: dict[int, asyncio.Task[None]] = {}
+        self._pulses: dict[int, _Pulse] = {}
         self._runs = HandlerRuns(_log_task_exception)
         self._connected = False
         self.last_error = ""
@@ -137,11 +143,12 @@ class GPIOTransport:
         self.last_error = ""
 
     async def close(self) -> None:
-        """Release every line and close the chip."""
+        """Release every line and close the chip. A pulse still running ends
+        first, its line set back, so a released output is never left in the
+        middle of one."""
         self._connected = False
-        for task in self._pulses.values():
-            task.cancel()
-        self._pulses.clear()
+        for line in list(self._pulses):
+            await self._cut_pulse(line)
         for watched in self._inputs.values():
             _stop_timer(watched)
         self._inputs.clear()
@@ -201,7 +208,8 @@ class GPIOTransport:
         length = _seconds(seconds, "pulse length")
         self._end_pulse(number)
         await self._write(number, value)
-        self._pulses[number] = asyncio.create_task(self._pulse_back(number, length, not value))
+        back = not value
+        self._pulses[number] = _Pulse(asyncio.create_task(self._pulse_back(number, length, back)), back)
 
     def read(self, line: object) -> bool:
         """The value a claimed line reads now: an input's level, or the level
@@ -213,9 +221,9 @@ class GPIOTransport:
 
     async def release(self, line: object) -> None:
         """Give up ``line``: an input stops reporting, an output is left to
-        the board."""
+        the board (after a pulse still running on it is set back)."""
         number = _line_number(line)
-        self._end_pulse(number)
+        await self._cut_pulse(number)
         watched = self._inputs.pop(number, None)
         if watched is not None:
             _stop_timer(watched)
@@ -234,14 +242,27 @@ class GPIOTransport:
         await self._chip_link.write(line, bool(value))
         self._record(TX, line, bool(value))
 
-    def _end_pulse(self, line: int) -> None:
-        task = self._pulses.pop(line, None)
-        if task is not None and task is not asyncio.current_task():
-            task.cancel()
+    def _end_pulse(self, line: int) -> _Pulse | None:
+        pulse = self._pulses.pop(line, None)
+        if pulse is not None and pulse.task is not asyncio.current_task():
+            pulse.task.cancel()
+        return pulse
+
+    async def _cut_pulse(self, line: int) -> None:
+        """End a pulse running on ``line`` now, setting the line back. A chip
+        that is gone takes no write; its line is released all the same."""
+        pulse = self._end_pulse(line)
+        if pulse is None or line not in self._outputs:
+            return
+        try:
+            await self._write(line, pulse.back)
+        except OSError as exc:
+            log.debug("[%s] GPIO line %s was not set back: %s", self._name, line, exc)
 
     async def _pulse_back(self, line: int, seconds: float, value: bool) -> None:
         await sleep_at_least(seconds)
-        if self._pulses.get(line) is asyncio.current_task():
+        pulse = self._pulses.get(line)
+        if pulse is not None and pulse.task is asyncio.current_task():
             del self._pulses[line]
         if self._connected and line in self._outputs:
             await self._write(line, value)

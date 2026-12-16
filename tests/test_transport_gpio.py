@@ -288,6 +288,41 @@ async def test_a_set_during_a_pulse_wins(pins):
     await transport.close()
 
 
+async def test_a_pulse_cut_short_by_close_sets_its_line_back_first(pins):
+    transport = await _opened(pins)
+    await transport.claim_output(27)
+    await transport.pulse(27, 5)
+    await transport.close()
+
+    assert _line(27).writes == [True, False]
+    assert _line(27).closed
+
+
+async def test_a_pulse_cut_short_by_release_sets_its_line_back_first(pins):
+    transport = await _opened(pins)
+    await transport.claim_output(27, active_low=True)
+    await transport.pulse(27, 5, value=False)
+    await transport.release(27)
+    await _settle(0.05)
+
+    assert _line(27).writes == [False, True]
+    assert _line(27).closed
+    await transport.close()
+
+
+async def test_a_pulse_on_a_chip_that_is_gone_still_lets_the_line_go(pins):
+    transport = await _opened(pins)
+    await transport.claim_output(27)
+    await transport.pulse(27, 5)
+
+    def gone(value):
+        raise _GPIOError(errno.ENODEV, os.strerror(errno.ENODEV))
+
+    _line(27).write = gone
+    await transport.close()
+    assert _line(27).closed
+
+
 async def test_a_line_that_was_not_claimed_as_an_output_cannot_be_set(pins):
     transport = await _opened(pins)
     await transport.watch_input(17, lambda line, value: None)
