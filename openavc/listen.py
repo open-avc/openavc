@@ -125,7 +125,9 @@ class Adapter:
 
     ``link_local`` is its 169.254 addresses, which nothing here listens on or
     shows; Reach devices through binds one for a device at a 169.254 address
-    (``openavc/reach_devices.py``).
+    (``openavc/reach_devices.py``). ``label`` is the name a person sees for
+    it (``discovery/adapter_names.py``), which every sentence uses; ``name``
+    is the OS's, which a choice stores and matches.
     """
 
     name: str
@@ -133,10 +135,15 @@ class Adapter:
     addresses: tuple[tuple[str, str], ...] = ()  # (ip, subnet)
     link: bool = True
     link_local: tuple[tuple[str, str], ...] = ()  # (ip, subnet)
+    label: str = ""
 
     @property
     def ips(self) -> tuple[str, ...]:
         return tuple(ip for ip, _ in self.addresses)
+
+    @property
+    def shown_name(self) -> str:
+        return self.label or self.name
 
     @classmethod
     def from_inventory(cls, entry: dict[str, Any]) -> Adapter:
@@ -153,6 +160,7 @@ class Adapter:
             addresses=pairs("addresses"),
             link=bool(entry.get("link", True)),
             link_local=pairs("link_local"),
+            label=str(entry.get("label") or ""),
         )
 
     def identity(self) -> dict[str, str]:
@@ -164,6 +172,33 @@ def list_adapters() -> list[Adapter]:
     from openavc.discovery.network_scanner import get_adapter_inventory
 
     return [Adapter.from_inventory(entry) for entry in get_adapter_inventory()]
+
+
+def label_absent(name: str) -> str:
+    """The name a person sees for a chosen adapter the listing does not hold
+    now (unplugged, removed), read from the system by its OS name; the OS
+    name when nothing is read. Blocking."""
+    from openavc.discovery.adapter_names import label_for
+
+    try:
+        return label_for(name) or name
+    except Exception:  # never fail a plan over a name
+        log.debug("Adapter label lookup failed", exc_info=True)
+        return name
+
+
+def shown_name(
+    adapter: Adapter | None,
+    identity: dict[str, Any],
+    absent: Callable[[str], str] | None = None,
+) -> str:
+    """The adapter's name for a sentence: its label when it is listed, else
+    what ``absent`` reads for the stored OS name (``label_absent``, for a
+    chosen adapter that is not there now), else the stored name."""
+    if adapter is not None:
+        return adapter.shown_name
+    name = str(identity.get("name") or "")
+    return absent(name) if name and absent is not None else name
 
 
 def normalize_mac(mac: Any) -> str:
@@ -391,8 +426,13 @@ def choice_phrase(mode: str, adapter_name: str = "") -> str:
     return label if mode == MODE_ADAPTER else label[0].lower() + label[1:]
 
 
-def resolve(choice: ListenChoice, adapters: Iterable[Adapter]) -> ListenPlan:
-    """``choice`` against the adapters present now. Pure: tests hand it a list."""
+def resolve(
+    choice: ListenChoice,
+    adapters: Iterable[Adapter],
+    absent: Callable[[str], str] | None = None,
+) -> ListenPlan:
+    """``choice`` against the adapters present now. Pure: tests hand it a list.
+    ``absent`` names a chosen adapter that is not in it (``shown_name``)."""
     if choice.mode != MODE_ADAPTER:
         return ListenPlan(choice=choice)
     adapters = list(adapters)
@@ -405,14 +445,14 @@ def resolve(choice: ListenChoice, adapters: Iterable[Adapter]) -> ListenPlan:
         if not holder.link:
             return ListenPlan(
                 choice=choice,
-                adapter_name=holder.name,
-                problem=problem_not_connected(holder.name),
+                adapter_name=holder.shown_name,
+                problem=problem_not_connected(holder.shown_name),
             )
         subnet = dict(holder.addresses).get(address, "")
-        return ListenPlan(choice=choice, adapter_name=holder.name, interfaces=((address, subnet),))
+        return ListenPlan(choice=choice, adapter_name=holder.shown_name, interfaces=((address, subnet),))
 
     adapter = match_adapter(identity, adapters)
-    name = adapter.name if adapter else str(identity.get("name") or "")
+    name = shown_name(adapter, identity, absent)
     if adapter is None or not adapter.link:
         return ListenPlan(choice=choice, adapter_name=name, problem=problem_not_connected(name))
     if not adapter.addresses:
@@ -576,7 +616,11 @@ def start(
     if _settled_keys(cfg) != before:
         _settled_unsaved = True
     choice = ListenChoice.from_config(cfg)
-    plan = resolve(choice, present() if choice.mode == MODE_ADAPTER else [])
+    plan = resolve(
+        choice,
+        present() if choice.mode == MODE_ADAPTER else [],
+        absent=label_absent if adapters is None else None,
+    )
     set_current(plan)
     return plan
 

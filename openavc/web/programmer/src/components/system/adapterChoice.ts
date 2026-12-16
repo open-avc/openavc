@@ -58,13 +58,19 @@ export function isConnected(iface: NetworkInterface): boolean {
   return iface.link !== false && iface.addresses.length > 0;
 }
 
+/** The adapter's name as a person sees it: its label, else the OS name. */
+export function shownName(iface: NetworkInterface): string {
+  return iface.label || iface.name;
+}
+
 /** One adapter as a list entry: "Ethernet · 10.20.30.5 · 10.20.30.0/24". */
 export function interfaceLabel(iface: NetworkInterface): string {
-  if (iface.link === false) return `${iface.name} · not connected`;
-  if (iface.addresses.length === 0) return `${iface.name} · no address yet`;
+  const name = shownName(iface);
+  if (iface.link === false) return `${name} · not connected`;
+  if (iface.addresses.length === 0) return `${name} · no address yet`;
   const ips = iface.addresses.map((a) => a.ip).join(", ");
   const subnets = [...new Set(iface.addresses.map((a) => a.subnet).filter(Boolean))].join(", ");
-  return subnets ? `${iface.name} · ${ips} · ${subnets}` : `${iface.name} · ${ips}`;
+  return subnets ? `${name} · ${ips} · ${subnets}` : `${name} · ${ips}`;
 }
 
 export interface AdapterOption {
@@ -96,7 +102,7 @@ export function adapterOptions(
     identity: identityOf(iface),
   }));
   if (chosen && Object.keys(chosen).length > 0 && !matchInterface(chosen, interfaces)) {
-    const name = chosen.name || chosenName || chosen.address || "The chosen adapter";
+    const name = chosenName || chosen.name || chosen.address || "The chosen adapter";
     const label = chosen.address && !chosen.name && !chosen.mac
       ? `${chosen.address} · not on this computer`
       : `${name} · not connected`;
@@ -116,14 +122,16 @@ export function valueForIdentity(
   return identityKey(match ? identityOf(match) : identity);
 }
 
-/** The adapter's name for a sentence: the listed one, else what the server
- *  last called it. */
+/** The adapter's name for a sentence: the listed one's, else what the server
+ *  last called it (its label, read even for an adapter that is unplugged),
+ *  else the stored name. */
 export function adapterName(
   identity: AdapterIdentity | null | undefined,
   interfaces: NetworkInterface[],
   serverName = "",
 ): string {
-  return matchInterface(identity, interfaces)?.name || identity?.name || serverName || identity?.address || "";
+  const match = matchInterface(identity, interfaces);
+  return (match && shownName(match)) || serverName || identity?.name || identity?.address || "";
 }
 
 // ---------------------------------------------------------------------------

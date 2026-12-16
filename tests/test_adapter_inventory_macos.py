@@ -22,7 +22,7 @@ import types
 
 import pytest
 
-from openavc.discovery import network_scanner
+from openavc.discovery import adapter_names, network_scanner
 
 LINK = -1
 
@@ -101,7 +101,7 @@ def _fake_mac(monkeypatch, interfaces, *, macos=True, services=SERVICES, calls=N
             return subprocess.CompletedProcess(args, 1, "", "error")
         return subprocess.CompletedProcess(args, 0, services, "")
 
-    monkeypatch.setattr(network_scanner.subprocess, "run", run)
+    monkeypatch.setattr(adapter_names.subprocess, "run", run)
 
 
 def _names() -> set[str]:
@@ -142,7 +142,9 @@ def test_an_unreadable_service_list_hides_nothing_more(monkeypatch, services):
     assert _names() == {"en0", "en6", "bridge0"} | NO_SERVICE
 
 
-def test_the_list_is_read_once_and_only_when_something_needs_it(monkeypatch):
+def test_the_list_is_read_once_for_each_listing(monkeypatch):
+    """It also names each adapter (discovery/adapter_names.py), so a Mac
+    reads it even when every adapter holds an address."""
     calls: list = []
     _fake_mac(monkeypatch, MAC_INTERFACES, calls=calls)
     network_scanner.get_adapter_inventory()
@@ -152,7 +154,7 @@ def test_the_list_is_read_once_and_only_when_something_needs_it(monkeypatch):
     in_use = {k: v for k, v in MAC_INTERFACES.items() if k in {"lo0", "en0", "en6"} | INTERNAL}
     _fake_mac(monkeypatch, in_use, calls=calls)
     network_scanner.get_adapter_inventory()
-    assert calls == []
+    assert len(calls) == 1
 
 
 def test_other_systems_keep_these_names(monkeypatch):

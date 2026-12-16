@@ -61,7 +61,7 @@ import asyncio
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from openavc.utils.logger import get_logger
 
@@ -141,11 +141,18 @@ def choice(cfg: Any = None) -> dict[str, str]:
     return clean_identity(cfg.get("network", KEY))
 
 
-def resolve(identity: dict[str, str], adapters: Iterable[Any], last: str = "") -> Resolved:
+def resolve(
+    identity: dict[str, str],
+    adapters: Iterable[Any],
+    last: str = "",
+    absent: Callable[[str], str] | None = None,
+) -> Resolved:
     """``identity`` against ``adapters``. Pure: tests hand it a list.
 
     ``last`` is the address this choice resolved to before (the rollback
     mirror), kept when the adapter is missing so traffic never widens.
+    ``absent`` names a chosen adapter that is not in the list
+    (``listen.shown_name``).
     """
     from openavc import listen
 
@@ -159,12 +166,12 @@ def resolve(identity: dict[str, str], adapters: Iterable[Any], last: str = "") -
         return Resolved(
             identity=identity,
             address=address,
-            adapter_name=holder.name if holder else "",
+            adapter_name=holder.shown_name if holder else "",
             connected=bool(holder and holder.link),
             link=bool(holder and holder.link),
         )
     adapter = listen.match_adapter(identity, adapters)
-    name = adapter.name if adapter else identity.get("name", "")
+    name = listen.shown_name(adapter, identity, absent)
     link_local = adapter.link_local[0][0] if adapter is not None and adapter.link_local else ""
     if adapter is None or not adapter.ips:
         # Never an address another adapter holds now: the mirror can still be
@@ -227,7 +234,7 @@ def current(
     if adapters is None and not fresh and cached and cached[0] == key and time.monotonic() - cached[2] < _STALE_AFTER:
         return cached[1]
     found = list(adapters) if adapters is not None else listen.list_adapters()
-    resolved = resolve(identity, found, _last(cfg))
+    resolved = resolve(identity, found, _last(cfg), listen.label_absent if adapters is None else None)
     with _lock:
         _cached = (key, resolved, time.monotonic())
     return resolved

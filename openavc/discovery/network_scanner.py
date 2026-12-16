@@ -9,10 +9,9 @@ import platform
 import re
 import socket
 import struct
-import subprocess
 from typing import Any, Awaitable, Callable
 
-from openavc.discovery import icmp
+from openavc.discovery import adapter_names, icmp
 from openavc.discovery.scan_scope import host_count
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -214,15 +213,10 @@ _LINUX_PSEUDO_PATTERNS = re.compile(
     r"^(dummy|ifb|sit|ip6tnl|ip_vti|ip6_vti|tunl|gre|gretap|erspan|ip6gre|ip6gretap|ip6erspan)\d+$"
 )
 
-# One line of `networksetup -listnetworkserviceorder` per service:
-# "(Hardware Port: Wi-Fi, Device: en0)". A service with no interface of its
-# own (a VPN) has an empty Device and matches nothing.
-_MACOS_SERVICE_DEVICE = re.compile(r"\(Hardware Port: [^,]*, Device: ([^)\s]+)\)")
-
-
-def _macos_service_devices() -> set[str] | None:
+def _macos_service_devices(services: dict[str, str] | None) -> set[str] | None:
     """The interfaces a macOS network service uses (the list in System
-    Settings > Network), or None when it cannot be read.
+    Settings > Network, ``adapter_names.macos_services``), or None when it
+    could not be read.
 
     macOS gives an interface an address only through a service, so one with
     no service never gets one and is no network to choose. On Apple silicon
@@ -232,21 +226,7 @@ def _macos_service_devices() -> set[str] | None:
     Mac Pro's second Ethernet port or an older Mac's Wi-Fi have, so the name
     cannot decide. None hides nothing.
     """
-    try:
-        result = subprocess.run(
-            ["/usr/sbin/networksetup", "-listnetworkserviceorder"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        log.debug("macOS network services unavailable: %s", exc)
-        return None
-    if result.returncode != 0:
-        log.debug("networksetup exited %s", result.returncode)
-        return None
-    return set(_MACOS_SERVICE_DEVICE.findall(result.stdout)) or None
+    return set(services) if services else None
 
 
 def get_adapter_inventory() -> list[dict[str, Any]]:
@@ -255,7 +235,7 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
 
         [{"name": "Ethernet", "mac": "aa:bb:...", "addresses":
           [{"ip": "10.20.30.5", "subnet": "10.20.30.0/24"}], "link": True,
-          "has_address": True, "link_local": []}, ...]
+          "has_address": True, "link_local": [], "label": "Ethernet"}, ...]
 
     ``get_network_adapters`` lists addresses, so an adapter with two appears
     twice and one with none does not appear at all. A choice of adapter has to
@@ -272,7 +252,12 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
     addresses only, and ``has_address`` ignores these. Reach devices through
     binds one for a device at a 169.254 address (``transport/endpoint.py``),
     which only a connection from the same link can reach.
+
+    ``label`` is the name a person sees for the adapter
+    (``adapter_names``): "Wi-Fi" where macOS and Linux say ``en0`` or
+    ``wlp3s0``. ``name`` stays the OS's, which is what a choice stores.
     """
+    services = adapter_names.macos_services() if _IS_MACOS else None
     inventory: dict[tuple[str, str], dict[str, Any]] = {}
     for entry in get_network_adapters():
         key = (entry["name"], entry.get("mac", ""))
@@ -289,8 +274,7 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
         import psutil
 
         stats = psutil.net_if_stats()
-        services: set[str] | None = None
-        services_read = False
+        service_devices = _macos_service_devices(services)
         for name, addrs in psutil.net_if_addrs().items():
             if any(item["name"] == name for item in inventory.values()):
                 continue
@@ -307,9 +291,7 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
             if _IS_MACOS:
                 if _MACOS_INTERNAL_PATTERNS.match(name):
                     continue
-                if not services_read:
-                    services, services_read = _macos_service_devices(), True
-                if services is not None and name not in services:
+                if service_devices is not None and name not in service_devices:
                     continue
             st = stats.get(name)
             inventory[(name, mac)] = {
@@ -323,10 +305,24 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
 
     link_local = _link_local_by_adapter()
     result = list(inventory.values())
+    labels = adapter_names.labels_for(
+        [item["name"] for item in result], system=_label_system(), services=services or {},
+    )
     for item in result:
         item["has_address"] = bool(item["addresses"])
         item["link_local"] = link_local.get(item["name"], [])
+        item["label"] = labels.get(item["name"], item["name"])
     return result
+
+
+def _label_system() -> str:
+    """Which system's names ``adapter_names`` reads, as this module tells
+    them apart."""
+    if _IS_MACOS:
+        return "Darwin"
+    if _IS_WINDOWS:
+        return "Windows"
+    return "Linux" if platform.system() == "Linux" else ""
 
 
 def _link_local_by_adapter() -> dict[str, list[dict[str, str]]]:

@@ -788,7 +788,11 @@ export interface NetworkAdapter {
 
 /** One physical adapter, connected or not: what the adapter pickers list. */
 export interface NetworkInterface {
+  /** The OS's name for the adapter: what a choice stores and matches. */
   name: string;
+  /** The name a person sees for it ("Wi-Fi" where macOS says `en0`); the
+   *  OS name where the server reads none, or before it sent one. */
+  label?: string;
   mac: string;
   addresses: { ip: string; subnet: string }[];
   /** False when the adapter is not connected (cable out, radio off). */

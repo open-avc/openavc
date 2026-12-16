@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { NetworkInterface } from "../../api/systemClient";
 import {
+  adapterName,
   adapterOptions,
   interfaceLabel,
   listenChoiceFor,
@@ -85,6 +86,42 @@ describe("the adapter list", () => {
   it("names an environment address no adapter holds as an address", () => {
     const options = adapterOptions([WIFI], { address: "192.0.2.77" });
     expect(options[1].label).toBe("192.0.2.77 · not on this computer");
+  });
+});
+
+describe("the name a person sees", () => {
+  // A Mac calls its Wi-Fi en0 and Linux its USB adapter enx...; the server
+  // sends the name System Settings shows beside it.
+  const MAC_WIFI: NetworkInterface = {
+    name: "en0", label: "Wi-Fi", mac: "aa-00-00-00-00-00",
+    addresses: [{ ip: "192.168.1.228", subnet: "192.168.1.0/24" }], link: true, has_address: true,
+  };
+  const MAC_BRIDGE: NetworkInterface = {
+    name: "bridge0", label: "Thunderbolt Bridge", mac: "aa-00-00-00-05-00",
+    addresses: [], link: true, has_address: false,
+  };
+
+  it("lists an adapter by its label", () => {
+    expect(interfaceLabel(MAC_WIFI)).toBe("Wi-Fi · 192.168.1.228 · 192.168.1.0/24");
+    expect(interfaceLabel(MAC_BRIDGE)).toBe("Thunderbolt Bridge · no address yet");
+  });
+
+  it("says the label in a sentence and stores the system's name", () => {
+    expect(adapterName({ name: "en0", mac: MAC_WIFI.mac }, [MAC_WIFI])).toBe("Wi-Fi");
+    const options = adapterOptions([MAC_WIFI], null);
+    expect(options[0].identity).toEqual({ name: "en0", mac: MAC_WIFI.mac });
+  });
+
+  it("names a chosen adapter that is unplugged as the server last called it", () => {
+    const chosen = { name: "en9", mac: "aa-00-00-00-00-09" };
+    expect(adapterName(chosen, [MAC_WIFI], "Acme USB LAN")).toBe("Acme USB LAN");
+    const options = adapterOptions([MAC_WIFI], chosen, "Acme USB LAN");
+    expect(options[1].label).toBe("Acme USB LAN · not connected");
+  });
+
+  it("falls back to the system's name where the server sends no label", () => {
+    expect(interfaceLabel({ ...MAC_WIFI, label: undefined })).toBe("en0 · 192.168.1.228 · 192.168.1.0/24");
+    expect(adapterName({ name: "en9" }, [MAC_WIFI])).toBe("en9");
   });
 });
 

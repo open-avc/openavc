@@ -1011,7 +1011,7 @@ def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> d
     if keeps:
         listen_safety_net.disarm(cfg.data_dir)
         return None
-    new_plan = listen.resolve(choice, adapters)
+    new_plan = listen.resolve(choice, adapters, absent=listen.label_absent)
     listen_safety_net.arm(
         cfg.data_dir,
         running,
