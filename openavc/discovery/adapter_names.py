@@ -4,7 +4,7 @@ Settings > Network lists adapters, and its sentences name one ("the Wi-Fi
 adapter isn't connected"). What the server matches and stores is the OS's own
 name and the MAC (``openavc/listen.py`` ``match_adapter``). On Windows that
 name is already the one people see ("Ethernet 2"), but a Mac calls its Wi-Fi
-``en0`` and Linux calls a USB adapter ``enx782d7e168d45``. So each adapter
+``en0`` and Linux calls a USB adapter ``enx02000000000a``. So each adapter
 also gets a label:
 
 - macOS: its network service's name, as System Settings > Network lists it

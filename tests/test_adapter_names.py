@@ -1,7 +1,7 @@
 """The name a person sees for a network adapter (Settings > Network).
 
 A Mac calls its Wi-Fi ``en0`` and Linux calls a USB adapter
-``enx782d7e168d45``; System Settings says "Wi-Fi". The pickers and every
+``enx02000000000a``; System Settings says "Wi-Fi". The pickers and every
 sentence about the chosen adapter use the name people see, while the choice
 keeps storing and matching the OS name and the MAC.
 
@@ -89,10 +89,10 @@ class TestLinux:
 
     def test_wifi_and_ethernet_are_named_by_their_kind(self, sysfs):
         _sysfs(sysfs, "wlp3s0", wireless=True)
-        _sysfs(sysfs, "enx782d7e168d45")
-        assert adapter_names.labels_for(["wlp3s0", "enx782d7e168d45"], system="Linux") == {
+        _sysfs(sysfs, "enx02000000000a")
+        assert adapter_names.labels_for(["wlp3s0", "enx02000000000a"], system="Linux") == {
             "wlp3s0": "Wi-Fi",
-            "enx782d7e168d45": "Ethernet",
+            "enx02000000000a": "Ethernet",
         }
 
     def test_two_of_a_kind_each_carry_the_os_name(self, sysfs):
