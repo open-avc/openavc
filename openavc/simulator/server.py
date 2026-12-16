@@ -10,12 +10,10 @@ Serves:
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import logging
 import sys
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +23,7 @@ from starlette.responses import PlainTextResponse
 from openavc.simulator import _runtime
 from openavc.simulator.api import router as api_router, ws_endpoint, set_auto_shutdown, set_manager
 from openavc.simulator.engine import SimulatorManager
+from openavc.utils.hostnames import LOOPBACK_NAMES, address_host, cannot_be_rebound
 
 logger = logging.getLogger(__name__)
 
@@ -35,40 +34,9 @@ logger = logging.getLogger(__name__)
 # leaving all legitimate local access — same-origin, a loopback dev server like
 # Vite, and `--host <LAN-IP>` — untouched.
 
-# Loopback host names allowed for both the target (Host) and a browser Origin.
-_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
-
 # CORS is restricted to loopback dev origins so no cross-origin page can read
 # an API response (the guard below stops it driving writes and web sockets).
 _LOOPBACK_ORIGIN_RE = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
-
-
-def _hostname(value: str | None) -> str | None:
-    """Extract the hostname from a Host header or an Origin URL (port stripped)."""
-    if not value:
-        return None
-    # Host headers have no scheme; prefix "//" so urlparse treats it as authority.
-    return urlparse(value if "//" in value else "//" + value).hostname
-
-
-def _host_allowed(hostname: str | None) -> bool:
-    """A target Host is allowed if it is loopback or any IP literal.
-
-    A DNS-rebinding attack must put its own domain in the Host header (the
-    browser sends the site's name, not the rebound 127.0.0.1), so allowing IP
-    literals while rejecting names blocks rebinding without the middleware
-    needing to know which address the simulator was bound to.
-    """
-    if hostname is None:  # non-browser client omitting Host — not the threat
-        return True
-    name = hostname.lower()
-    if name in _LOOPBACK_NAMES:
-        return True
-    try:
-        ipaddress.ip_address(name)
-        return True
-    except ValueError:
-        return False
 
 
 class LoopbackGuardMiddleware:
@@ -83,8 +51,12 @@ class LoopbackGuardMiddleware:
                 k.decode("latin-1").lower(): v.decode("latin-1")
                 for k, v in scope.get("headers", [])
             }
-            host = _hostname(headers.get("host"))
-            if not _host_allowed(host):
+            # A rebinding page must put its own name in Host (the browser sends
+            # the site's name, not the rebound 127.0.0.1), so allowing loopback
+            # and numeric addresses while refusing names blocks it without
+            # knowing which address the simulator was bound to.
+            host = address_host(headers.get("host"))
+            if not cannot_be_rebound(host):
                 await self._reject(scope, receive, send)
                 return
             origin = headers.get("origin")
@@ -92,8 +64,8 @@ class LoopbackGuardMiddleware:
                 # A present Origin must be a loopback site or match the target
                 # host (same-origin, e.g. a LAN-bound instance). "null" and any
                 # cross-site origin are rejected.
-                origin_host = _hostname(origin)
-                if origin_host not in _LOOPBACK_NAMES and origin_host != host:
+                origin_host = address_host(origin)
+                if origin_host not in LOOPBACK_NAMES and origin_host != host:
                     await self._reject(scope, receive, send)
                     return
         await self.app(scope, receive, send)
