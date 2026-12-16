@@ -15,7 +15,7 @@ key it can draw is written out there. Reads any JSON without raising.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from openavc.core.value_resolver import referenced_key
 
@@ -38,3 +38,29 @@ def named_peer_keys(ui: Any) -> frozenset[str]:
         elif isinstance(value, list):
             pending.extend(value)
     return frozenset(found)
+
+
+class NamedPeerKeys:
+    """The peer keys the UI a panel receives names, held for the project it
+    was worked out for: called for every change the hub sends, so worked out
+    again only when the project changes or ``forget`` is called (the panel
+    definition changed)."""
+
+    def __init__(self, panel_ui: Callable[[], Any], project: Callable[[], Any]) -> None:
+        self._panel_ui = panel_ui
+        self._project = project
+        self._keys: frozenset[str] = frozenset()
+        self._of: Any = None
+
+    def __call__(self) -> frozenset[str]:
+        project = self._project()
+        if project is None:
+            return frozenset()
+        if self._of is not project:
+            self._keys = named_peer_keys(self._panel_ui())
+            self._of = project
+        return self._keys
+
+    def forget(self) -> None:
+        """Work the keys out again at the next call."""
+        self._of = None

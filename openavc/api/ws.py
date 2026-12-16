@@ -18,6 +18,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
+from openavc.core.state_filter import KeyFilter
 from openavc.api._engine import get_engine_optional
 from openavc.api._engine import set_engine as _shared_set_engine
 from openavc.api.auth import authenticate_websocket, get_ws_auth_subprotocol
@@ -265,11 +266,11 @@ async def _run_ws_connection(
         # `peers=named`: of a linked system's state, only the keys the
         # project's pages name (ui/peer_keys.py), which a room panel asks for;
         # without it a client that asks for `isc` is sent every peer key.
+        named = engine.panel_peer_keys if query_params.get("peers") == "named" else None
         engine.ws.add_client(
-            ws, ns_prefixes=ns_prefixes, defer_delivery=True,
-            client_type=client_type, admitted_by=admission.kind,
+            ws, ns_prefixes=KeyFilter(ns_prefixes, named) if ns_prefixes else None,
+            defer_delivery=True, client_type=client_type, admitted_by=admission.kind,
             panel_device=admission.device_id,
-            named_peers=engine.panel_peer_keys if query_params.get("peers") == "named" else None,
         )
         if admission.device_id:
             engine.panel_devices.touch(admission.device_id)

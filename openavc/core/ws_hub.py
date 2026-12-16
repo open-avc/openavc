@@ -51,6 +51,7 @@ from typing import Any, Callable
 
 from openavc.core.macro_text import MACRO_STOPPED
 from openavc.core.state_store import StateStore
+from openavc.core.state_filter import KeyFilter
 from openavc.ui.peer_keys import PEER_PREFIX
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -390,28 +391,6 @@ def _panel_copy_of(name: str) -> Callable[[str, Any, WSHub], dict[str, Any]] | N
     return _exact_or_namespace(PANEL_COPIES, bus_push_type(name) or name)
 
 
-class KeyFilter:
-    """The state a client asked for: the keys under the namespaces it connected
-    with, and of a peer's state (``isc.``), when ``named_peers`` is given, only
-    the keys it names (``ui/peer_keys.py``: a room panel is sent the peer keys
-    its pages draw, never a peer's whole state)."""
-
-    def __init__(self, prefixes: tuple[str, ...],
-                 named_peers: Callable[[], frozenset[str]] | None = None) -> None:
-        self.prefixes = prefixes
-        self._named_peers = named_peers
-
-    @property
-    def names_peers(self) -> bool:
-        """Whether this client is sent only the peer keys a UI names."""
-        return self._named_peers is not None and PEER_PREFIX in self.prefixes
-
-    def takes(self, key: str) -> bool:
-        if self._named_peers is not None and key.startswith(PEER_PREFIX):
-            return PEER_PREFIX in self.prefixes and key in self._named_peers()
-        return key.startswith(self.prefixes)
-
-
 def _filtered_state_text(message: dict[str, Any], ns: KeyFilter,
                          client_type: str | None) -> str | None:
     """A ``state.update`` or ``state.delete`` cut to the keys ``ns`` (a client's
@@ -522,10 +501,9 @@ class WSHub:
         """Connected clients — reported in system status and cloud heartbeats."""
         return len(self._clients)
 
-    def add_client(self, ws, ns_prefixes: tuple[str, ...] | None = None,
+    def add_client(self, ws, ns_prefixes: tuple[str, ...] | KeyFilter | None = None,
                    *, defer_delivery: bool = False, client_type: str = PANEL,
-                   admitted_by: str = "", panel_device: str | None = None,
-                   named_peers: Callable[[], frozenset[str]] | None = None) -> None:
+                   admitted_by: str = "", panel_device: str | None = None) -> None:
         """Register a WebSocket client with optional namespace filter.
 
         Each client gets a bounded send queue drained by its own writer
@@ -540,12 +518,13 @@ class WSHub:
         ``client_type`` is what the handler decided the client is (never what
         it asked to be); ``admitted_by`` and ``panel_device`` record how a
         panel got past the panel gate, so a revoke or a mode change can find
-        exactly the sockets it should close. ``named_peers`` narrows a peer's
-        state to the keys it names (``KeyFilter``).
+        exactly the sockets it should close. ``ns_prefixes`` may be a
+        ``KeyFilter`` already, which can narrow a peer's state too.
         """
         self._clients.add(ws)
         if ns_prefixes:
-            self._ns_filters[id(ws)] = KeyFilter(ns_prefixes, named_peers)
+            self._ns_filters[id(ws)] = (
+                ns_prefixes if isinstance(ns_prefixes, KeyFilter) else KeyFilter(ns_prefixes))
         self._client_types[id(ws)] = client_type
         self._admissions[id(ws)] = (admitted_by, panel_device)
         queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_SEND_QUEUE_MAX)

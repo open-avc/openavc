@@ -8,7 +8,7 @@ import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
-import { groupLabel, offeredLiveKeys, peerKeyEntry, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import { groupLabel, liveKeyEntry, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
 import { usePeerNames } from "./peerNames";
 import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
@@ -315,40 +315,11 @@ export function VariableKeyPicker({
         }
       }
 
+      const names = { devices: deviceNames, deviceLabels: (id: string) => deviceVarLabelCache.get(id), peers: peerNames };
       for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
-        if (k.startsWith("device.")) {
-          const parts = k.split(".");
-          const deviceId = parts[1] ?? "";
-          const suffix = parts.slice(2).join(".");
-          entries.push({
-            key: k,
-            // Friendly driver label when resolved; the full raw key still
-            // renders under it, so nothing is hidden.
-            label: deviceVarLabelCache.get(deviceId)?.[suffix] || suffix,
-            group: `device:${deviceId}`,
-            groupDesc: "Live hardware state reported by this device",
-            deviceName: deviceNames[deviceId] || deviceId,
-          });
-        } else if (k.startsWith("system.")) {
-          entries.push({
-            key: k,
-            label: k.slice(7),
-            group: "system",
-            groupDesc: "System-level values (uptime, status)",
-          });
-        } else if (k.startsWith("plugin.")) {
-          const parts = k.split(".");
-          const pluginId = parts[1] ?? "";
-          entries.push({
-            key: k,
-            label: parts.slice(2).join("."),
-            group: `plugin:${pluginId}`,
-            groupDesc: "State from a running plugin",
-            deviceName: pluginId,
-          });
-        } else if (k.startsWith("isc.")) {
-          entries.push(peerKeyEntry(k, peerNames));
-        } else if (k.startsWith("ui.")) {
+        const row = liveKeyEntry(k, names);
+        if (row) entries.push(row);
+        else if (k.startsWith("ui.")) {
           if (offeredUiKeys.has(k)) continue;  // already offered from the project
           const parts = k.split(".");
           const elId = parts[1] ?? "";

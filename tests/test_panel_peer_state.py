@@ -17,6 +17,7 @@ import pytest
 
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
+from openavc.core.state_filter import KeyFilter
 from openavc.ui.peer_keys import named_peer_keys
 
 PANEL_NAMESPACES = ("device.", "var.", "ui.", "system.", "plugin.", "isc.")
@@ -83,7 +84,7 @@ async def test_a_panel_is_sent_the_peer_keys_its_pages_name_and_no_other(engine)
     engine.state.set("isc.core.device.dsp.meter_1", -20, source="isc")
     engine.state.set("var.local", 1)
     panel, integration = FakeWS(), FakeWS()
-    engine.ws.add_client(panel, ns_prefixes=PANEL_NAMESPACES, named_peers=engine.panel_peer_keys)
+    engine.ws.add_client(panel, ns_prefixes=KeyFilter(PANEL_NAMESPACES, engine.panel_peer_keys))
     engine.ws.add_client(integration, ns_prefixes=("isc.",))
 
     every = engine.state.snapshot()
@@ -100,7 +101,7 @@ async def test_a_panel_is_sent_the_peer_keys_its_pages_name_and_no_other(engine)
 @pytest.mark.asyncio
 async def test_a_panel_hears_only_the_peer_keys_its_pages_name_change(engine) -> None:
     panel, integration = FakeWS(), FakeWS()
-    engine.ws.add_client(panel, ns_prefixes=PANEL_NAMESPACES, named_peers=engine.panel_peer_keys)
+    engine.ws.add_client(panel, ns_prefixes=KeyFilter(PANEL_NAMESPACES, engine.panel_peer_keys))
     engine.ws.add_client(integration, ns_prefixes=("isc.",))
 
     await engine.ws.broadcast({"type": "state.update", "changes": {
@@ -127,7 +128,7 @@ async def test_a_panel_hears_only_the_peer_keys_its_pages_name_change(engine) ->
 async def test_a_page_change_naming_a_new_peer_key_sends_an_open_panel_its_value(engine) -> None:
     engine.state.set("isc.core.var.room_mode", "divided", source="isc")
     panel = FakeWS()
-    engine.ws.add_client(panel, ns_prefixes=PANEL_NAMESPACES, named_peers=engine.panel_peer_keys)
+    engine.ws.add_client(panel, ns_prefixes=KeyFilter(PANEL_NAMESPACES, engine.panel_peer_keys))
     assert "isc.core.var.room_mode" not in engine.panel_peer_keys()
 
     _write_project(Path(engine.project_path), [

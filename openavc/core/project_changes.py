@@ -805,13 +805,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             # trying to fix something, and silence reads as having fixed it.
             self.ui_events.forget_undispatched_actions()
         if diff.panel_definition:
-            # Worked out again for the UI going out, however the change
-            # reached the project.
-            self.forget_panel_peer_keys()
+            self.panel_peer_keys.forget()  # the UI going out names them now
             await self.broadcast_ws(self.panel_definition_frame())
-            # A peer key the new UI names first is sent now, not when the
-            # peer next changes it (ui/peer_keys.py).
-            self.ws.send_named_peers(self.state.snapshot())
+            self.ws.send_named_peers(self.state.snapshot())  # ui/peer_keys.py
 
     async def persist_or_defer_bookkeeping_change(self, mutate, *, on_error=None, runtime_write=None) -> None:
         """Persist a bookkeeping change from code that may be running inside
