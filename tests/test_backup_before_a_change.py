@@ -161,10 +161,12 @@ async def test_an_import_whose_backup_fails_is_not_applied(engine, monkeypatch):
 
 async def test_opening_a_library_copy_whose_backup_fails_is_not_applied(engine, tmp_path, monkeypatch):
     import openavc.core.project_library as library
+    from openavc.core.project_migration import CURRENT_VERSION
 
     monkeypatch.setattr(library, "_lib_dir", lambda: tmp_path / "library")
     saved = library.import_project(
-        json.dumps({"project": {"id": "lobby", "name": "Lobby"}}).encode(), "lobby.avc", "lobby",
+        json.dumps({"openavc_version": CURRENT_VERSION, "project": {"id": "lobby", "name": "Lobby"}}).encode(),
+        "lobby.avc", "lobby",
     )
     before = engine.project_path.read_bytes()
     _run_out_of_room(monkeypatch)
