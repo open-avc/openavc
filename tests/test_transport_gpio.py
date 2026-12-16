@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import os
+import re
 import sys
 import types
 
@@ -71,6 +72,14 @@ class _Line:
                 os.close(fd)
 
 
+# Watching an input hands the line's fd to the event loop's add_reader, which
+# Windows's loop does not have (and select there takes only sockets). The
+# chip is Linux's, so the transport never gets that far on Windows.
+watches_inputs = pytest.mark.skipif(
+    sys.platform == "win32", reason="an input's fd is watched by add_reader, which Windows lacks"
+)
+
+
 @pytest.fixture
 def pins(tmp_path, monkeypatch):
     """A Linux computer with periphery installed and a chip at the path
@@ -119,7 +128,7 @@ async def test_a_server_without_the_pin_library_says_how_to_install_it(monkeypat
 
 async def test_a_chip_that_is_not_there_is_named(pins, tmp_path):
     missing = str(tmp_path / "gpiochip9")
-    with pytest.raises(ConnectionFaultError, match=f"There's no GPIO chip at {missing}") as caught:
+    with pytest.raises(ConnectionFaultError, match=re.escape(f"There's no GPIO chip at {missing}")) as caught:
         await GPIOTransport.create(chip=missing)
     assert caught.value.fault_code == "unreachable"
 
@@ -127,6 +136,7 @@ async def test_a_chip_that_is_not_there_is_named(pins, tmp_path):
 # --- inputs ---------------------------------------------------------------------
 
 
+@watches_inputs
 async def test_an_input_reports_each_value_it_settles_on(pins):
     transport = await _opened(pins)
     heard: list[tuple[int, bool]] = []
@@ -143,6 +153,7 @@ async def test_an_input_reports_each_value_it_settles_on(pins):
     await transport.close()
 
 
+@watches_inputs
 async def test_a_bouncing_contact_is_reported_once_after_it_holds(pins):
     transport = await _opened(pins)
     heard: list[bool] = []
@@ -158,6 +169,7 @@ async def test_a_bouncing_contact_is_reported_once_after_it_holds(pins):
     await transport.close()
 
 
+@watches_inputs
 async def test_an_input_is_claimed_with_its_pull_and_level(pins):
     transport = await _opened(pins)
     await transport.watch_input("17", lambda line, value: None, bias="pull_up", active_low=True)
@@ -168,6 +180,7 @@ async def test_an_input_is_claimed_with_its_pull_and_level(pins):
     await transport.close()
 
 
+@watches_inputs
 async def test_an_async_handler_runs_once_per_change_in_order(pins):
     transport = await _opened(pins)
     heard: list[bool] = []
@@ -186,6 +199,7 @@ async def test_an_async_handler_runs_once_per_change_in_order(pins):
     await transport.close()
 
 
+@watches_inputs
 async def test_a_handler_that_raises_does_not_stop_the_next_report(pins):
     transport = await _opened(pins)
     heard: list[bool] = []
@@ -323,6 +337,7 @@ async def test_a_pulse_on_a_chip_that_is_gone_still_lets_the_line_go(pins):
     assert _line(27).closed
 
 
+@watches_inputs
 async def test_a_line_that_was_not_claimed_as_an_output_cannot_be_set(pins):
     transport = await _opened(pins)
     await transport.watch_input(17, lambda line, value: None)
@@ -336,6 +351,7 @@ async def test_a_line_that_was_not_claimed_as_an_output_cannot_be_set(pins):
 # --- the chip as a whole -----------------------------------------------------
 
 
+@watches_inputs
 async def test_closing_releases_every_line(pins):
     transport = await _opened(pins)
     await transport.watch_input(17, lambda line, value: None)
@@ -346,6 +362,7 @@ async def test_closing_releases_every_line(pins):
     assert transport.connected is False
 
 
+@watches_inputs
 async def test_a_chip_that_stops_answering_tells_the_driver_once(pins):
     dropped: list[str] = []
     transport = await _opened(pins, on_disconnect=lambda: dropped.append("lost"))

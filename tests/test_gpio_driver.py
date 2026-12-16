@@ -122,7 +122,9 @@ def test_a_scaffolded_gpio_simulator_validates_with_nothing_to_report(tmp_path):
     from openavc.simulator.scaffold import extract_driver_info, generate_skeleton
 
     driver_file = _driver_file(tmp_path)
-    (tmp_path / "acme_io_sim.py").write_text(generate_skeleton(extract_driver_info(driver_file), "acme_io"))
+    (tmp_path / "acme_io_sim.py").write_text(
+        generate_skeleton(extract_driver_info(driver_file), "acme_io"), encoding="utf-8"
+    )
     result = validate_python_driver(driver_file)
     assert result.issues == []
 

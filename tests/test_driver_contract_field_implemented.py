@@ -126,6 +126,9 @@ NOT_AN_IMPLEMENTATION = frozenset({
     "openavc/ui/guide_gen.py",
     "openavc/ui/minimums_gen.py",
     "openavc/ui/review_gen.py",
+    # The GPIO simulator writes its own card controls, color_map among them,
+    # the way a driver's simulator file declares them: it reads no driver's.
+    "openavc/simulator/gpio_simulator.py",
 })
 
 # The runtime half is the whole package, simulator included: a contract field
