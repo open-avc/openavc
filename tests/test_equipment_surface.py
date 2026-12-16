@@ -11,6 +11,7 @@ from openavc.drivers.spec import (
     EQUIPMENT_PRODUCT_FIELDS,
     EQUIPMENT_SINCE,
     FIELDS,
+    TRANSPORT_TRAITS,
     equipment_floor_problems,
     parse_version,
 )
@@ -75,13 +76,18 @@ def _newer_than_the_floor():
 # product's, and equipment_floor_problems names one a model carries.
 _YAML_WRITE_ONLY = {"device_settings.*.write.query_params"}
 
+# The build writes one transport, http. A transport a later release adds (gpio,
+# the server's own pins) is never a product's, and a model that names one is
+# refused at connect (equipment_floor_problems).
+_NOT_A_BUILDS_TRANSPORT = {f"transport={name}" for name in TRANSPORT_TRAITS if name != "http"}
+
 
 def test_nothing_in_the_surface_is_newer_than_its_floor_but_the_file_forms():
     """A field the floor release does not read would be dropped by every
     release before it, so it joins the surface with a new protocol. A file
     parameter is the one exception: equipment refuses it at connect. A YAML
     write's own HTTP field is not one a product writes."""
-    newer = _newer_than_the_floor() - _YAML_WRITE_ONLY
+    newer = _newer_than_the_floor() - _YAML_WRITE_ONLY - _NOT_A_BUILDS_TRANSPORT
     assert newer, "the walk reached nothing"
     assert all(".params.*." in place for place in newer), sorted(newer)
     assert {place.rsplit(".", 1)[-1] for place in newer} == {"accept", "max_bytes", "type=file"}

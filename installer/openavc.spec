@@ -168,6 +168,12 @@ hiddenimports = [
     'openavc.transport.mqtt',
     'openavc.transport.snmp',
     'openavc.transport.snmp_codec',
+    # GPIO: refused in words on Windows and macOS; the pin library is Linux's
+    # alone and imported only at connect there.
+    'openavc.transport.gpio',
+    'openavc.transport.gpio_chips',
+    'openavc.transport.gpio_faults',
+    'openavc.transport.gpio_wire',
     'openavc.transport.frame_parsers',
     'openavc.transport.binary_helpers',
     'openavc.transport.wire_log',
