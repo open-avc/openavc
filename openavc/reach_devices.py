@@ -172,7 +172,7 @@ def resolve(
         )
     adapter = listen.match_adapter(identity, adapters)
     name = listen.shown_name(adapter, identity, absent)
-    link_local = adapter.link_local[0][0] if adapter is not None and adapter.link_local else ""
+    link_local = adapter.self_assigned if adapter is not None else ""
     if adapter is None or not adapter.ips:
         # Never an address another adapter holds now: the mirror can still be
         # the choice before this one's, and binding it would send this

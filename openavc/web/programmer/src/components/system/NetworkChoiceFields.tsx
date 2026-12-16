@@ -199,7 +199,6 @@ export function ReachDevicesField({
   const match = every ? undefined : matchInterface(chosen, interfaces);
   const name = adapterName(chosen, interfaces, resolved?.adapter_name ?? "");
   const notConnected = !every && (!match || match.link === false || match.addresses.length === 0);
-  const selfAssigned = match ? selfAssignedAddress(match) : "";
 
   return (
     <>
@@ -245,24 +244,32 @@ export function ReachDevicesField({
           : "Device control and discovery scans use this adapter."}{" "}
         Changes apply to the next device connection or scan, with no restart.
       </span>
-      {notConnected && (
-        <span style={warnLine} role="status" data-testid="reach-devices-problem">
-          <AlertTriangle size={13} style={{ color: "rgb(255, 152, 0)", flexShrink: 0, marginTop: 2 }} aria-hidden />
-          {selfAssigned ? (
-            <span>
-              {name || "The chosen adapter"} has only a self-assigned address, {selfAssigned}, so only devices at
-              169.254 addresses can be reached through it. Connect it to a network that gives it an address, or
-              choose another adapter.
-            </span>
-          ) : (
-            <span>
-              {name || "The chosen adapter"} isn't connected, so devices and scans can't be reached through it.
-              Connect it, or choose another adapter.
-            </span>
-          )}
-        </span>
-      )}
+      {notConnected && <ReachDevicesProblem name={name} adapter={match} />}
       <HeldNote hold={hold} variable={heldBy} style={{ gridColumn: "2" }} />
     </>
+  );
+}
+
+
+/** Under Reach devices through, while the chosen adapter has no address to
+ *  send from: what still reaches devices through it, and what to do. */
+function ReachDevicesProblem({ name, adapter }: { name: string; adapter: NetworkInterface | undefined }) {
+  const who = name || "The chosen adapter";
+  const selfAssigned = adapter ? selfAssignedAddress(adapter) : "";
+  return (
+    <span style={warnLine} role="status" data-testid="reach-devices-problem">
+      <AlertTriangle size={13} style={{ color: "rgb(255, 152, 0)", flexShrink: 0, marginTop: 2 }} aria-hidden />
+      {selfAssigned ? (
+        <span>
+          {who} has only a self-assigned address, {selfAssigned}, so only devices at 169.254 addresses can be
+          reached through it. Connect it to a network that gives it an address, or choose another adapter.
+        </span>
+      ) : (
+        <span>
+          {who} isn't connected, so devices and scans can't be reached through it. Connect it, or choose another
+          adapter.
+        </span>
+      )}
+    </span>
   );
 }

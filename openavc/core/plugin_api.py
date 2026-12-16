@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Coroutine
 
-from openavc.core import plugin_devices
+from openavc.core import plugin_devices, plugin_network
 from openavc.core.plugin_capabilities import capability_for
 from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a plugin imports)
     PluginPermissionError,
@@ -321,27 +321,7 @@ class PluginAPI:
         a manual fallback alongside browse results.
         """
         self._require("mdns_browse")
-        from openavc.discovery.mdns_scanner import MDNSScanner
-
-        if not service_types or not all(
-            isinstance(s, str) and s.strip() for s in service_types
-        ):
-            raise ValueError("service_types must be a non-empty list of strings")
-        duration = max(1.0, min(float(duration), 60.0))
-        scanner = MDNSScanner(service_types=list(service_types))
-        results = await scanner.start(duration=duration)
-        out = []
-        for r in results.values():
-            out.append({
-                "ip": r.ip,
-                "port": r.port,
-                "hostname": r.hostname,
-                "instance_name": r.instance_name,
-                "service_type": r.service_type,
-                "txt": dict(r.txt_records),
-            })
-        out.sort(key=lambda d: d["ip"])
-        return out
+        return await plugin_network.mdns_browse(service_types, duration)
 
     def local_address(self, host: str) -> str | None:
         """The local IP a connection this plugin opens to a device at ``host``
@@ -389,12 +369,7 @@ class PluginAPI:
         (``register_router``) are served by OpenAVC's own listener and follow
         the choice already. Needs no capability: it grants nothing.
         """
-        from openavc import listen
-
-        try:
-            return listen.current().one_address
-        except Exception:  # never fail a plugin's start over the lookup
-            return listen.WILDCARD
+        return plugin_network.listen_address()
 
     # ──── HTTP Endpoints ────
 

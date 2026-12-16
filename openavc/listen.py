@@ -145,6 +145,11 @@ class Adapter:
     def shown_name(self) -> str:
         return self.label or self.name
 
+    @property
+    def self_assigned(self) -> str:
+        """Its first 169.254 address, which it gave itself, or ""."""
+        return self.link_local[0][0] if self.link_local else ""
+
     @classmethod
     def from_inventory(cls, entry: dict[str, Any]) -> Adapter:
         def pairs(key: str) -> tuple[tuple[str, str], ...]:
@@ -469,8 +474,7 @@ def resolve(
     if adapter is None or not adapter.link:
         return ListenPlan(choice=choice, adapter_name=name, problem=problem_not_connected(name))
     if not adapter.addresses:
-        self_assigned = adapter.link_local[0][0] if adapter.link_local else ""
-        return ListenPlan(choice=choice, adapter_name=name, problem=problem_no_address(name, self_assigned))
+        return ListenPlan(choice=choice, adapter_name=name, problem=problem_no_address(name, adapter.self_assigned))
     return ListenPlan(choice=choice, adapter_name=name, interfaces=adapter.addresses)
 
 
