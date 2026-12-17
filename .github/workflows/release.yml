@@ -248,11 +248,90 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
+      # Windows' Smart App Control runs a program, and loads a library, only
+      # when Microsoft already knows the file or it carries a trusted
+      # signature. The two bundles hold libraries their publishers never signed,
+      # and the service helper is unsigned too, so each of those is signed
+      # here. A file that already carries its publisher's signature is left as
+      # it is.
+      - name: List the unsigned programs and libraries the installer carries
+        id: unsigned
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          $carried = @(Get-ChildItem dist/openavc, dist/openavc-tray -Recurse -File -Include *.exe, *.dll, *.pyd)
+          $carried += Get-Item installer/nssm.exe
+          $unsigned = @($carried | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -eq 'NotSigned' })
+          $unsigned | ForEach-Object { $_.FullName }
+          if ($unsigned | Where-Object { $_.FullName.Contains(',') }) { throw 'A file to sign has a comma in its path.' }
+          "files=$($unsigned.FullName -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Sign the unsigned programs and libraries
+        if: env.SIGNING_ENABLED != '' && steps.unsigned.outputs.files != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files: ${{ steps.unsigned.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
 
+      # The setup program that runs from the temp folder, and later becomes the
+      # uninstaller, is a separate file inside the installer, so signing the
+      # finished installer leaves it unsigned. With SignedSetupDir defined, this
+      # first compile writes that program to the folder and stops, the next
+      # step signs it, and the compile after that carries the signed copy.
+      - name: Write the setup program to be signed
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          iscc "/DMyAppVersion=${{ env.VERSION }}" '/DSignedSetupDir=..\build\signed-setup' installer/setup.iss
+          $written = @(Get-ChildItem build/signed-setup -Filter *.e32 -ErrorAction SilentlyContinue)
+          if ($written.Count -ne 1) { throw "Expected one setup program to sign, found $($written.Count)." }
+          exit 0
+
+      - name: Sign the setup program
+        if: env.SIGNING_ENABLED != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: build/signed-setup
+          files-folder-filter: e32
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # Stops the release when the installer would carry anything Windows reads
+      # as unsigned: the setup program inside it, the service helper, or a
+      # program or library in either bundle.
+      - name: Check nothing unsigned is carried
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          python -m openavc.updater.installer_signature (Get-Item build/signed-setup/*.e32).FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $carried = @(Get-ChildItem dist/openavc, dist/openavc-tray -Recurse -File -Include *.exe, *.dll, *.pyd)
+          $carried += Get-Item installer/nssm.exe
+          $unsigned = @($carried | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })
+          $unsigned | ForEach-Object { "::error::Not signed: $($_.FullName)" }
+          if ($unsigned.Count) { exit 1 }
+          "All $($carried.Count) programs and libraries are signed."
+
       - name: Build installer
-        run: iscc /DMyAppVersion=${{ env.VERSION }} installer/setup.iss
+        run: |
+          $defines = @("/DMyAppVersion=${{ env.VERSION }}")
+          if ($env:SIGNING_ENABLED) { $defines += '/DSignedSetupDir=..\build\signed-setup' }
+          iscc @defines installer/setup.iss
 
       - name: Sign installer
         if: env.SIGNING_ENABLED != ''

@@ -44,6 +44,16 @@ UninstallDisplayIcon={app}\openavc.ico
 SetupIconFile=openavc.ico
 ; Don't restart the app automatically after uninstall/upgrade
 CloseApplications=no
+#ifdef SignedSetupDir
+; The setup program that runs from the temp folder, and later becomes the
+; uninstaller, is a separate file from the installer a user downloads, so
+; signing the finished installer leaves it unsigned. A release build passes
+; /DSignedSetupDir=<folder>: the first compile writes that program there and
+; stops, the build signs it, and the second compile ships the signed copy.
+; A local build passes nothing and is unsigned throughout.
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedSetupDir}
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
