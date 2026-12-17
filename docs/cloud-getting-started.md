@@ -76,7 +76,7 @@ certificate**, **Open Security settings** goes to the optional
 The system is listed on **Systems** with a green dot, **online**, and the OpenAVC version it
 runs. It is named after the project open in the Programmer when it paired. To give it another
 name, open it and click **Rename**. Renaming the project afterwards does not change the name in
-the portal.
+the portal. [Dashboard and Monitoring](cloud-monitoring.md) covers what the portal has about it.
 
 ![The Systems page listing Main Hall, online, on OpenAVC 0.42.0](images/cloud-system-online.png)
 
@@ -96,6 +96,7 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
 
 ## More about the cloud
 
+- [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

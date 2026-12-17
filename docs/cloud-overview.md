@@ -9,7 +9,8 @@ scripts work the same without the cloud, and continue if the internet connection
 
 - **Monitoring.** Every connected system is listed on **Systems**, online or offline, with the
   OpenAVC version it runs. A system's page has its devices and whether each is connected, its
-  CPU, memory and disk use with their history, and its uptime.
+  CPU, memory and disk use with their history, and its uptime
+  ([Dashboard and Monitoring](cloud-monitoring.md)).
 - **Alerts.** Built-in alerts cover devices going offline and high CPU, memory or disk use. You
   can add your own rules on any device state or variable, such as a projector's lamp hours.
   Alerts are sent by email or to a webhook
@@ -58,4 +59,5 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
 
 - [Getting Started with OpenAVC Cloud](cloud-getting-started.md): from a new account to a
   connected system
+- [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
