@@ -32,13 +32,17 @@ const TRANSCODE_OPTS: [string, string][] = [
   ["never", "Never transcode"],
 ];
 
+// Every encoder Video Panel's transcoder takes.
 const HWACCEL_OPTS: [string, string][] = [
   ["auto", "Auto-detect"],
   ["none", "Off (software)"],
   ["qsv", "Intel QuickSync"],
   ["nvenc", "NVIDIA NVENC"],
+  ["amf", "AMD AMF (Windows)"],
+  ["mf", "Media Foundation (Windows)"],
   ["vaapi", "VA-API"],
   ["v4l2m2m", "V4L2 M2M (Raspberry Pi)"],
+  ["videotoolbox", "VideoToolbox (Mac)"],
 ];
 
 const labelStyle: CSSProperties = {

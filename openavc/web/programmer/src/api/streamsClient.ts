@@ -15,7 +15,7 @@ export interface Stream {
   password: string;
   codec_hint: string;
   transcode: string; // auto | always | never
-  hardware_accel: string; // auto | none | qsv | nvenc | vaapi | v4l2m2m
+  hardware_accel: string; // auto | none | qsv | nvenc | amf | mf | vaapi | v4l2m2m | videotoolbox
   status?: string; // idle | streaming (server-provided)
 }
 
