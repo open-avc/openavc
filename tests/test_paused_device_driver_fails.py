@@ -15,11 +15,13 @@ to raise as it is built.
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 from typing import Any
 
 import pytest
 
+from openavc.core import device_pause
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
@@ -74,6 +76,32 @@ def _driver():
     _Widget.broken = False
 
 
+class _StillClock:
+    """The pause code's clock, held still and moved by hand.
+
+    A pause's time left is a deadline minus the clock. On a clock that has not
+    ticked between two readings (Windows' often has not), adding the time and
+    taking it away again can come back a hair over it, so these tests set the
+    clock rather than race it. They start at a reading where 900 seconds does
+    come back over."""
+
+    def __init__(self) -> None:
+        self.now = 7924.042682740895
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(time, name)
+
+
+@pytest.fixture
+def clock(monkeypatch) -> _StillClock:
+    still = _StillClock()
+    monkeypatch.setattr(device_pause, "time", still)
+    return still
+
+
 @pytest.fixture
 async def dm():
     state = StateStore()
@@ -119,22 +147,24 @@ async def test_the_reload_that_fixes_the_driver_leaves_it_paused_for_the_same_ho
     assert not dm.state.get("device.w.connected")
 
 
-async def test_its_backstop_keeps_the_time_it_had_left(dm):
+async def test_its_backstop_keeps_the_time_it_had_left(dm, clock):
     await _paused_then_broken(dm)
+    clock.now += 100
 
     await _fixed(dm)
 
-    assert 0 < dm._pause_remaining("w") <= 600
+    assert dm._pause_remaining("w") == pytest.approx(device_pause.PAUSE_TTL - 100)
 
 
-async def test_the_holder_can_renew_it_while_no_driver_runs_the_device(dm):
+async def test_the_holder_can_renew_it_while_no_driver_runs_the_device(dm, clock):
     await _paused_then_broken(dm)
+    clock.now += 100
 
     await dm.pause_device("w", ttl=900)
     await _fixed(dm)
 
     assert dm.is_paused("w")
-    assert 600 < dm._pause_remaining("w") <= 900
+    assert dm._pause_remaining("w") == pytest.approx(900)
 
 
 async def test_the_holder_letting_go_while_no_driver_runs_it_ends_the_pause(dm):
