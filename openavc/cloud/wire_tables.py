@@ -147,7 +147,7 @@ _SET_COOKIES = Field(
     "set_cookies", "array<string>", ["theme=dark; Path=/", "lang=en; Path=/"],
     "Each Set-Cookie header the response carries, one entry each, in order. Present when it "
     "sets one or more; the headers object then holds them joined into one value.",
-    required=False, since="0.43.0",
+    required=False, since="0.42.1",
 )
 
 

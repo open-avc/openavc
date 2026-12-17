@@ -3636,7 +3636,7 @@
               "type": "string"
             },
             "description": "Each Set-Cookie header the response carries, one entry each, in order. Present when it sets one or more; the headers object then holds them joined into one value.",
-            "x-since": "0.43.0"
+            "x-since": "0.42.1"
           }
         },
         "required": [
@@ -3690,7 +3690,7 @@
               "type": "string"
             },
             "description": "Each Set-Cookie header the response carries, one entry each, in order. Present when it sets one or more; the headers object then holds them joined into one value.",
-            "x-since": "0.43.0"
+            "x-since": "0.42.1"
           }
         },
         "required": [
