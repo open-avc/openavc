@@ -9,6 +9,13 @@ the platform's own package-manager command. An archive entry that names a
 ``sha256`` is installed only when the download has that SHA-256 (any case);
 one that does not is unmet, with nothing written.
 
+A helper is never written into the file already at its place, since another
+plugin may be running it (two plugins can name the same MediaMTX or FFmpeg):
+the same bytes already there are left alone, and different ones are written
+beside it and renamed into place, so a running copy keeps its own file. On a
+Mac every later start of a program rewritten in place is killed; Linux and
+Windows refuse the write.
+
 Everything lands in ``plugin_repo/.deps/``, the same directory
 ``plugin_wheels`` fills, and the directory is injected into the process's
 DLL / shared-library search path afterwards so a just-installed library is
@@ -27,12 +34,14 @@ the other).
 """
 
 import asyncio
+import contextlib
 import ctypes.util
 import hashlib
 import os
 import platform as platform_mod
 import subprocess
 import tarfile
+import tempfile
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -355,57 +364,89 @@ def _extract_native_dep_file(
 ) -> None:
     """Extract one file from a native-dep archive (sync; run via to_thread)."""
     target_filename = Path(extract_path).name
-    target = deps_dir / target_filename
     fmt = _detect_archive_format(url, data)
-
     if fmt == "zip":
-        with zipfile.ZipFile(BytesIO(data)) as zf:
-            try:
-                info = zf.getinfo(extract_path)
-            except KeyError:
-                raise ValueError(
-                    f"File '{extract_path}' not found in zip for '{dep_name}'"
-                )
-            if info.file_size > _MAX_UNCOMPRESSED_BYTES:
-                raise ValueError(
-                    f"'{extract_path}' is too large to extract for '{dep_name}'"
-                )
-            payload = zf.read(extract_path)
-        target.write_bytes(payload)
+        payload, mode_bits = _read_zip_member(dep_name, data, extract_path), None
     else:
-        mode = "r:gz" if fmt == "tar.gz" else "r:xz"
-        try:
-            with tarfile.open(fileobj=BytesIO(data), mode=mode) as tf:
-                try:
-                    member = tf.getmember(extract_path)
-                except KeyError:
-                    raise ValueError(
-                        f"File '{extract_path}' not found in archive for '{dep_name}'"
-                    )
-                if member.size > _MAX_UNCOMPRESSED_BYTES:
-                    raise ValueError(
-                        f"'{extract_path}' is too large to extract for '{dep_name}'"
-                    )
-                src = tf.extractfile(member)
-                if src is None:
-                    raise ValueError(
-                        f"'{extract_path}' is not a regular file in archive "
-                        f"for '{dep_name}'"
-                    )
-                payload = src.read()
-        except tarfile.TarError as e:
-            raise ValueError(f"Could not read archive for '{dep_name}': {e}")
-        target.write_bytes(payload)
-        # Tar carries Unix mode bits; preserve them so an extracted binary
-        # stays executable without the consumer having to re-chmod.
-        mode_bits = member.mode & 0o777
-        if mode_bits:
-            try:
-                target.chmod(mode_bits)
-            except OSError:
-                pass
-
+        payload, mode_bits = _read_tar_member(dep_name, fmt, data, extract_path)
+    _place_helper(deps_dir / target_filename, payload, mode_bits)
     log.info(f"Extracted {target_filename} ({len(payload)} bytes) to {deps_dir}")
+
+
+def _read_zip_member(dep_name: str, data: bytes, extract_path: str) -> bytes:
+    with zipfile.ZipFile(BytesIO(data)) as zf:
+        try:
+            info = zf.getinfo(extract_path)
+        except KeyError:
+            raise ValueError(
+                f"File '{extract_path}' not found in zip for '{dep_name}'"
+            )
+        if info.file_size > _MAX_UNCOMPRESSED_BYTES:
+            raise ValueError(
+                f"'{extract_path}' is too large to extract for '{dep_name}'"
+            )
+        return zf.read(extract_path)
+
+
+def _read_tar_member(
+    dep_name: str, fmt: str, data: bytes, extract_path: str
+) -> tuple[bytes, int | None]:
+    """The member's bytes, and its Unix mode bits (None when it has none), so
+    an extracted binary stays executable without the consumer re-chmodding."""
+    mode = "r:gz" if fmt == "tar.gz" else "r:xz"
+    try:
+        with tarfile.open(fileobj=BytesIO(data), mode=mode) as tf:
+            member = _tar_member(tf, dep_name, extract_path)
+            src = tf.extractfile(member)
+            if src is None:
+                raise ValueError(
+                    f"'{extract_path}' is not a regular file in archive "
+                    f"for '{dep_name}'"
+                )
+            return src.read(), (member.mode & 0o777) or None
+    except tarfile.TarError as e:
+        raise ValueError(f"Could not read archive for '{dep_name}': {e}")
+
+
+def _tar_member(tf: tarfile.TarFile, dep_name: str, extract_path: str) -> tarfile.TarInfo:
+    """The archive's member at ``extract_path``; refused when it is absent
+    or too large to extract."""
+    try:
+        member = tf.getmember(extract_path)
+    except KeyError:
+        raise ValueError(
+            f"File '{extract_path}' not found in archive for '{dep_name}'"
+        )
+    if member.size > _MAX_UNCOMPRESSED_BYTES:
+        raise ValueError(
+            f"'{extract_path}' is too large to extract for '{dep_name}'"
+        )
+    return member
+
+
+def _place_helper(target: Path, payload: bytes, mode_bits: int | None) -> None:
+    """Put a helper's bytes at ``target`` without writing into the file
+    there, which another plugin may be running (the module docstring)."""
+    if _holds(target, payload):
+        return
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(payload)
+        os.chmod(tmp, mode_bits or 0o644)
+        os.replace(tmp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _holds(target: Path, payload: bytes) -> bool:
+    """True when ``target`` is a file with exactly these bytes."""
+    try:
+        return target.stat().st_size == len(payload) and target.read_bytes() == payload
+    except OSError:
+        return False
 
 
 def _install_native_dep_command(dep_name: str, platform_info: dict) -> tuple[str, bool] | None:
