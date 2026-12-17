@@ -5,7 +5,9 @@ MediaMTX — which pip cannot provide. A plugin declares those in
 ``native_dependencies`` in its PLUGIN_INFO, and this module resolves them for
 the running platform: check whether the thing is already present, and if not
 install it either by pulling one file out of a release archive or by running
-the platform's own package-manager command.
+the platform's own package-manager command. An archive entry that names a
+``sha256`` is installed only when the download has that SHA-256 (any case);
+one that does not is unmet, with nothing written.
 
 Everything lands in ``plugin_repo/.deps/``, the same directory
 ``plugin_wheels`` fills, and the directory is injected into the process's
@@ -26,6 +28,7 @@ the other).
 
 import asyncio
 import ctypes.util
+import hashlib
 import os
 import platform as platform_mod
 import subprocess
@@ -89,6 +92,11 @@ async def install_native_deps(plugin_id: str, native_deps: list[dict]) -> list[U
 #: Why a library is unmet, and whether a retry could change it.
 _NO_DOWNLOAD_HERE = ("the plugin names no download of it for this system", False)
 _NO_INSTALL_METHOD = ("the plugin names no way to install it on this system", False)
+_NOT_THE_FILE_NAMED = ("the downloaded file did not match the one the plugin names", False)
+
+
+class DigestMismatch(ValueError):
+    """A download whose SHA-256 is not the one its platform entry names."""
 
 
 async def _install_native_dep(
@@ -120,22 +128,40 @@ async def _install_native_dep(
     log.info(f"Installing native dep '{dep_name}' for plugin '{plugin_id}'")
 
     try:
-        if platform_info.get("type") in _ARCHIVE_DEP_TYPES:
-            await _install_native_dep_archive(dep_name, platform_info, deps_dir)
-            return None
-        if platform_info.get("install_cmd"):
-            # to_thread: runs a system command with a 60s timeout
-            return await asyncio.to_thread(_install_native_dep_command, dep_name, platform_info)
-        log.warning(f"No install method for native dep '{dep_name}'")
-        return _NO_INSTALL_METHOD
+        return await _install_by_declared_method(dep_name, platform_info, deps_dir)
     except (OSError, ValueError, httpx.HTTPError) as e:
-        log.warning(f"Could not install native dep '{dep_name}': {e}")
-        if dep.get("required", False):
-            log.error(
-                f"Required native dep '{dep_name}' could not be installed. "
-                f"The plugin may not work. See plugin README for manual install steps."
-            )
-        return _failed_archive(e), True
+        return _install_failed(plugin_id, dep, e)
+
+
+async def _install_by_declared_method(
+    dep_name: str, platform_info: dict, deps_dir: Path,
+) -> tuple[str, bool] | None:
+    """Install one dep the way its platform entry says (an archive or a
+    command): None once installed, else why it is unmet. Raises what the
+    download, extraction or command raised."""
+    if platform_info.get("type") in _ARCHIVE_DEP_TYPES:
+        await _install_native_dep_archive(dep_name, platform_info, deps_dir)
+        return None
+    if platform_info.get("install_cmd"):
+        # to_thread: runs a system command with a 60s timeout
+        return await asyncio.to_thread(_install_native_dep_command, dep_name, platform_info)
+    log.warning(f"No install method for native dep '{dep_name}'")
+    return _NO_INSTALL_METHOD
+
+
+def _install_failed(plugin_id: str, dep: dict, e: Exception) -> tuple[str, bool]:
+    """Log why a dep whose install raised ``e`` is unmet, and answer it."""
+    dep_name = dep.get("name", dep.get("id", "unknown"))
+    if isinstance(e, DigestMismatch):
+        log.error(f"Native dep '{dep_name}' for plugin '{plugin_id}' was not installed: {e}")
+        return _NOT_THE_FILE_NAMED
+    log.warning(f"Could not install native dep '{dep_name}': {e}")
+    if dep.get("required", False):
+        log.error(
+            f"Required native dep '{dep_name}' could not be installed. "
+            f"The plugin may not work. See plugin README for manual install steps."
+        )
+    return _failed_archive(e), True
 
 
 def _failed_archive(e: Exception) -> str:
@@ -304,11 +330,24 @@ async def _install_native_dep_archive(
         data = await _download_capped(
             client, url, label=f"native dependency {dep_name}"
         )
+    _check_digest(dep_name, platform_info, data)
 
     # Decompress + extract off the event loop (xz/gzip payloads are CPU-bound)
     await asyncio.to_thread(
         _extract_native_dep_file, dep_name, url, data, extract_path, deps_dir
     )
+
+
+def _check_digest(dep_name: str, platform_info: dict, data: bytes) -> None:
+    """Raise DigestMismatch when the entry names a sha256 the download lacks."""
+    expected = platform_info.get("sha256")
+    if not expected:
+        return
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != str(expected).strip().lower():
+        raise DigestMismatch(
+            f"the download of '{dep_name}' has SHA-256 {actual}, not the {expected} its entry names"
+        )
 
 
 def _extract_native_dep_file(

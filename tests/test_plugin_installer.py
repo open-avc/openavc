@@ -5,6 +5,7 @@ Covers: CatalogIndexCache, list_installed_plugins, install_plugin,
 uninstall_plugin, _register_installed_plugin, _install_pip_deps.
 """
 
+import hashlib
 import os
 import tarfile
 import zipfile
@@ -27,6 +28,7 @@ from openavc.core.plugin_installer import (
     uninstall_plugin,
 )
 from openavc.core.plugin_native_deps import (
+    DigestMismatch,
     _detect_archive_format,
     _install_native_dep_archive,
 )
@@ -1102,6 +1104,39 @@ class TestInstallNativeDepArchive:
             await _install_native_dep_archive("ffmpeg", info, deps_dir)
 
         assert (deps_dir / "ffmpeg").read_bytes() == b"FFMPEG"
+
+    async def test_a_download_matching_its_sha256_is_installed(self, plugin_repo):
+        deps_dir = plugin_repo / ".deps"
+        deps_dir.mkdir()
+        archive = _make_tar_archive("acme/bin/acme", b"ACME", compression="xz")
+        info = {
+            "type": "tar.xz",
+            "url": "https://x/acme.tar.xz",
+            "extract": "acme/bin/acme",
+            "sha256": hashlib.sha256(archive).hexdigest().upper(),
+        }
+
+        with patch("openavc.core.plugin_installer.httpx.AsyncClient", return_value=_archive_mock_client(archive)):
+            await _install_native_dep_archive("acme", info, deps_dir)
+
+        assert (deps_dir / "acme").read_bytes() == b"ACME"
+
+    async def test_a_download_that_does_not_match_its_sha256_is_not_installed(self, plugin_repo):
+        deps_dir = plugin_repo / ".deps"
+        deps_dir.mkdir()
+        archive = _make_tar_archive("acme/bin/acme", b"ACME", compression="xz")
+        info = {
+            "type": "tar.xz",
+            "url": "https://x/acme.tar.xz",
+            "extract": "acme/bin/acme",
+            "sha256": hashlib.sha256(b"another file").hexdigest(),
+        }
+
+        with patch("openavc.core.plugin_installer.httpx.AsyncClient", return_value=_archive_mock_client(archive)):
+            with pytest.raises(DigestMismatch, match="acme"):
+                await _install_native_dep_archive("acme", info, deps_dir)
+
+        assert list(deps_dir.iterdir()) == []
 
     async def test_missing_member_raises_valueerror(self, plugin_repo):
         deps_dir = plugin_repo / ".deps"

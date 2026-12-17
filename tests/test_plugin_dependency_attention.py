@@ -347,6 +347,26 @@ async def test_a_library_whose_download_fails_offers_a_retry(repo, catalog, pip,
     assert answer["needs_attention"] == _lines("Acme Lib could not be installed (its download failed)")
 
 
+async def test_a_library_whose_download_is_not_the_file_named_says_so_and_offers_no_retry(
+    repo, catalog, pip, platform, monkeypatch,
+):
+    async def another_file(dep_name, platform_info, deps_dir):
+        raise plugin_native_deps.DigestMismatch("not the file named")
+
+    monkeypatch.setattr(plugin_native_deps, "_install_native_dep_archive", another_file)
+    catalog.source = _source(
+        dependencies="[]",
+        native=_native('{"linux_x64": {"type": "zip", "url": "https://example.com/a.zip", "extract": "a.so"}}'),
+    )
+
+    answer = await plugin_installer.install_plugin(PLUGIN_ID, URL)
+
+    assert answer["needs_attention"] == _lines(
+        "Acme Lib could not be installed (the downloaded file did not match the one the plugin names)",
+        retry=False,
+    )
+
+
 async def test_a_library_whose_install_command_fails_offers_a_retry(repo, catalog, pip, platform, monkeypatch):
     monkeypatch.setattr(
         plugin_native_deps.subprocess, "run", MagicMock(return_value=MagicMock(returncode=1, stderr="denied")),
