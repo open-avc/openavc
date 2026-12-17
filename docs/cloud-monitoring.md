@@ -16,7 +16,8 @@ The figures across the top:
 - **Total Systems**: every paired system on the account.
 - **Online** and **Offline**: how many of them are connected to the cloud now.
 - **Unacknowledged alerts**: open alerts nobody has acknowledged yet.
-- **Organizations**: on an AV Integrator account, how many client organizations it has.
+- **Organizations**: how many organizations the account has. On an AV Integrator account, each
+  client is one.
 
 Click a figure to open the list behind it: **Offline**, for example, opens **Systems** filtered to
 the offline systems. The figures refresh every 15 seconds.
@@ -61,10 +62,11 @@ its connection closed or was lost, or **stopped responding** when it stopped rep
 - Above the list, **3 spaces need attention** and **2 unpaired** set the status filter in one
   click.
 
-Each row has the system's dot and name, its organization and building, its status or open
-alerts, and its OpenAVC version. A version older than the newest OpenAVC release is amber, and
-**Notify only** beside it means the system is set to be told about updates rather than install
-them. On an AV Integrator account, the row ends with when the system last reported.
+Each row has the system's dot and name, its building, its status or open alerts, and its
+OpenAVC version. On an AV Integrator account, the system's organization is on the row too, and
+the row ends with when the system last reported. A version older than the newest OpenAVC release
+is amber, and **Notify only** beside it means the system is set to be told about updates rather
+than install them.
 
 Beside a system's name:
 
@@ -93,15 +95,17 @@ or **Unpaired**, with the date. Below that:
 - **Last Heartbeat**: when it last reported.
 - **Version** and **OS**: the OpenAVC version it runs and the operating system of its computer.
 
-**Rename** changes the system's name in the portal. On an AV Integrator account, **Move**, beside
-the organization's name, moves the system to another client organization.
+**Rename** changes the system's name in the portal. On an AV Integrator account with more than one
+client, **Move**, beside the organization's name, moves the system to another client
+organization.
 
 ### Health
 
 - **Devices**: how many of the project's devices are connected, such as **All 14 connected** or
-  **13 of 14 connected**, and how many are **in error**. While a device is in error, click **Set
-  up an alert** to be emailed when a device goes offline: choose **this space** or **any
-  space**, then click **Alert for each device**. **When devices were in error** charts when
+  **13 of 14 connected**, and how many are **in error**. While a device is in error and the
+  space has no alert for each device yet, **Set up an alert** is under the count: click it to
+  be emailed when a device goes offline, choose **this space** or **any space**, then click
+  **Alert for each device**. **When devices were in error** charts when
   faults happened over the period, with **Up to 3 at the same time** when more than one device
   was in error at once.
 - **Monitored**: each reading tagged with **Monitor** in the project, with its value and a
