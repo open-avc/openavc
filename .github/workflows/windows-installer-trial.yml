@@ -1,0 +1,217 @@
+name: Windows installer trial
+
+# Builds and signs the Windows installer the way a release does and keeps it as
+# a build artifact. Nothing is published. It is for trying a change to the
+# installer, or to how it is signed, on a real PC before a release carries it.
+# Its steps are release.yml's Windows job's steps, held equal by
+# tests/test_windows_trial_matches_release.py.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  # The installer is named after the version being built plus this run's
+  # number, so a trial build is never mistaken for a release.
+  version:
+    name: Trial version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        run: echo "version=$(python3 installer/get-version.py)-trial${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SIGNING_ENABLED: ${{ secrets.AZURE_TENANT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build Programmer UI
+        working-directory: openavc/web/programmer
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Simulator UI
+        working-directory: openavc/web/simulator
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Python build deps
+        run: pip install pyinstaller infi.systray -r requirements.txt
+
+      - name: Bundle server with PyInstaller
+        run: pyinstaller installer/openavc.spec --noconfirm --clean
+
+      - name: Sign server executable
+        if: env.SIGNING_ENABLED != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: dist/openavc
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Bundle tray app with PyInstaller
+        run: pyinstaller installer/tray.spec --noconfirm --clean
+
+      - name: Sign tray executable
+        if: env.SIGNING_ENABLED != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: dist/openavc-tray
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # Windows' Smart App Control runs a program, and loads a library, only
+      # when Microsoft already knows the file or it carries a trusted
+      # signature. The two bundles hold libraries their publishers never signed,
+      # and the service helper is unsigned too, so each of those is signed
+      # here. A file that already carries its publisher's signature is left as
+      # it is.
+      - name: List the unsigned programs and libraries the installer carries
+        id: unsigned
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          $carried = @(Get-ChildItem dist/openavc, dist/openavc-tray -Recurse -File -Include *.exe, *.dll, *.pyd)
+          $carried += Get-Item installer/nssm.exe
+          $unsigned = @($carried | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -eq 'NotSigned' })
+          $unsigned | ForEach-Object { $_.FullName }
+          if ($unsigned | Where-Object { $_.FullName.Contains(',') }) { throw 'A file to sign has a comma in its path.' }
+          "files=$($unsigned.FullName -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Sign the unsigned programs and libraries
+        if: env.SIGNING_ENABLED != '' && steps.unsigned.outputs.files != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files: ${{ steps.unsigned.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      # The setup program that runs from the temp folder, and later becomes the
+      # uninstaller, is a separate file inside the installer, so signing the
+      # finished installer leaves it unsigned. With SignedSetupDir defined, this
+      # first compile writes that program to the folder and stops, the next
+      # step signs it, and the compile after that carries the signed copy.
+      - name: Write the setup program to be signed
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          iscc "/DMyAppVersion=${{ env.VERSION }}" '/DSignedSetupDir=..\build\signed-setup' installer/setup.iss
+          $written = @(Get-ChildItem build/signed-setup -Filter *.e32 -ErrorAction SilentlyContinue)
+          if ($written.Count -ne 1) { throw "Expected one setup program to sign, found $($written.Count)." }
+          exit 0
+
+      - name: Sign the setup program
+        if: env.SIGNING_ENABLED != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: build/signed-setup
+          files-folder-filter: e32
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # Stops the release when the installer would carry anything Windows reads
+      # as unsigned: the setup program inside it, the service helper, or a
+      # program or library in either bundle.
+      - name: Check nothing unsigned is carried
+        if: env.SIGNING_ENABLED != ''
+        run: |
+          python -m openavc.updater.installer_signature (Get-Item build/signed-setup/*.e32).FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $carried = @(Get-ChildItem dist/openavc, dist/openavc-tray -Recurse -File -Include *.exe, *.dll, *.pyd)
+          $carried += Get-Item installer/nssm.exe
+          $unsigned = @($carried | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })
+          $unsigned | ForEach-Object { "::error::Not signed: $($_.FullName)" }
+          if ($unsigned.Count) { exit 1 }
+          "All $($carried.Count) programs and libraries are signed."
+
+      - name: Build installer
+        run: |
+          $defines = @("/DMyAppVersion=${{ env.VERSION }}")
+          if ($env:SIGNING_ENABLED) { $defines += '/DSignedSetupDir=..\build\signed-setup' }
+          iscc @defines installer/setup.iss
+
+      - name: Sign installer
+        if: env.SIGNING_ENABLED != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: openavc
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
+          files-folder: dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # An installed Windows system refuses an update, or a rollback, whose
+      # installer is not signed by OpenAVC LLC
+      # (openavc/updater/installer_signature.py). The same check runs here, so a
+      # release that every Windows install would refuse fails before it is
+      # published.
+      - name: Check the updater accepts the installer
+        if: env.SIGNING_ENABLED != ''
+        run: python -m openavc.updater.installer_signature dist/OpenAVC-Setup-${{ env.VERSION }}.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: dist/OpenAVC-Setup-*.exe
