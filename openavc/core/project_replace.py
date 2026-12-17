@@ -347,16 +347,19 @@ class ProjectReplaceMixin:
     def _stage_replace(self, prepared: PreparedProject) -> project_swap.Staged:
         """What ``prepared`` brings, staged beside the live project; the
         project file is written as a save writes it. A failure to stage (a
-        full disk, a backup member that cannot be read) is raised as not
-        applied, nothing swapped."""
+        full disk, a backup member that cannot be read, what an earlier swap
+        left that cannot be removed) is logged and raised as not applied,
+        nothing swapped."""
         from openavc.core.project_changes import ProjectNotAppliedError
         from openavc.core.project_loader import ProjectSaveError
 
         try:
             return prepared.staged_beside(self.project_path)
         except OSError as error:
+            log.error(f"The project coming in could not be staged beside the running one: {error}")
             raise ProjectNotAppliedError(ProjectSaveError(error)) from error
         except Exception as error:
+            log.exception("The project coming in could not be staged beside the running one")
             raise ProjectNotAppliedError(error) from error
 
     async def _replace_staged(self, prepared: PreparedProject, staged: project_swap.Staged, taken: Path | None):
@@ -401,6 +404,7 @@ class ProjectReplaceMixin:
                 raise
             project_swap.clear_marker(project_dir)
         except OSError as error:
+            log.error(f"The project's files were not replaced: {error}")
             raise ProjectNotAppliedError(ProjectSaveError(error)) from error
 
     async def _load_replaced(self, staged: project_swap.Staged, backup: str | None):

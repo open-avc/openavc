@@ -700,7 +700,7 @@ def describe_change_failure(exc: BaseException) -> ChangeFailure | None:
     project it was sent. A change the running system
     could not take (``ProjectNotAppliedError``) says it was not applied, why,
     and that the previous project is still running: a write that failed says
-    why without the path or the operating system's text, and any other cause
+    why without the path or the operating system's text (a swap's refusal in its own ``why``), and any other cause
     sends the reader to the Programmer's Log, where it is logged. A change
     whose backup could not be saved first (``backup_manager.BackupFailed``:
     an import, opening another project, a blank project, a restore, a cloud
@@ -733,7 +733,7 @@ def describe_change_failure(exc: BaseException) -> ChangeFailure | None:
         return None
     cause = exc.cause
     why = (
-        f"the project file could not be written. {_save_why(cause.cause)}"
+        getattr(cause.cause, "why", None) or f"the project file could not be written. {_save_why(cause.cause)}"
         if isinstance(cause, ProjectSaveError) else _NOT_TAKEN
     )
     return ChangeFailure(500, "not_applied", not_applied(why))

@@ -374,6 +374,47 @@ async def test_a_write_that_failed_says_why_without_the_path(cause, why):
     assert failure.sentence == f"Not applied: {why} The previous project is still running."
 
 
+@pytest.mark.parametrize("entry,open_files_hold,why", [
+    ("scripts", True,
+     "the project's scripts folder could not be moved. Close any program that has a file in it "
+     "open, such as an editor or a backup tool, and try again."),
+    ("state.json", True,
+     "state.json in the project's folder could not be moved. Close any program that has it "
+     "open, such as an editor or a backup tool, and try again."),
+    ("assets", False,
+     "the project's assets folder could not be moved. Permission denied. Ensure the project "
+     "directory has write permissions."),
+])
+async def test_a_part_of_the_project_the_system_would_not_move_is_named(monkeypatch, entry, open_files_hold, why):
+    """Windows refuses to move a folder while another program has a file in
+    it open; elsewhere a refused move is a matter of permissions."""
+    from openavc.core import project_swap
+    from openavc.core.project_swap import EntryRefused
+
+    monkeypatch.setattr(project_swap, "OPEN_FILES_HOLD_A_FOLDER", open_files_hold)
+    refused = EntryRefused(entry, PermissionError(errno.EACCES, "Access is denied", f"/srv/{PRIVATE}"))
+
+    failure = describe_change_failure(ProjectNotAppliedError(ProjectSaveError(refused)))
+
+    assert (failure.status, failure.code) == (500, "not_applied")
+    assert failure.sentence == f"Not applied: {why} The previous project is still running."
+    assert PRIVATE not in failure.sentence
+
+
+async def test_what_an_earlier_replace_left_in_the_way_is_named():
+    from pathlib import Path
+
+    from openavc.core.project_swap import LeftoversKept
+
+    failure = describe_change_failure(ProjectNotAppliedError(ProjectSaveError(LeftoversKept(Path(f"/srv/{PRIVATE}")))))
+
+    assert failure.sentence == (
+        "Not applied: a working folder an earlier project change left behind could not be removed "
+        "(.replacing, in the project's folder). Close any program that has a file in it open, or "
+        "delete that folder, and try again. The previous project is still running."
+    )
+
+
 async def test_the_change_failure_is_the_cause_raised_from_the_apply(engine, monkeypatch):
     """The typed failure keeps what went wrong, for the log and the tests."""
     _reconcile_fails(engine, monkeypatch)

@@ -11,7 +11,10 @@ moved aside into the working folder and the staged one moved into its place.
 An entry the incoming project does not have is moved aside and nothing takes
 its place. Every rename is undone, last first, when one fails or when the
 caller asks (``Staged.swap_back``), and the working folder is removed once
-the caller is done (``Staged.discard``).
+the caller is done (``Staged.discard``). A rename the system refuses names
+the entry it would not move (``EntryRefused``), and a working folder an
+earlier swap left that cannot be removed refuses the next one before it
+stages anything (``LeftoversKept``).
 
 What is staged is on disk before ``stage`` returns, so before the marker
 and the first rename. The renames themselves reach the disk at once, while
@@ -35,6 +38,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -56,6 +60,56 @@ MARKER_NAME = "replace.json"
 #: (``core/project_recovery.MARKER_NAME``): not part of the project, so no
 #: backup holds it, and a replace moves it aside with the project it is about.
 RECOVERY_NOTICE = "recovery.json"
+
+
+#: Whether a file another program has open keeps the folder it is in from
+#: being moved: Windows' rule. Elsewhere a move the system refuses is a
+#: matter of permissions.
+OPEN_FILES_HOLD_A_FOLDER = os.name == "nt"
+
+
+class EntryRefused(PermissionError):
+    """A swap's rename of ``entry`` (a name from ``entries``) that the system
+    refused: on Windows, most often a file in it that another program has
+    open; elsewhere, no permission to change the project's folder. The swap
+    put back what it had moved before this reached its caller. ``why`` is
+    what a change that was not applied says of it
+    (``api/error_messages.describe_change_failure``): which part of the
+    project, and what to do about it on this system."""
+
+    def __init__(self, entry: str, refused: PermissionError) -> None:
+        super().__init__(refused.errno, refused.strerror)
+        self.entry = entry
+
+    @property
+    def why(self) -> str:
+        from openavc.api.error_messages import write_failure_why
+
+        folder = self.entry in (project_unit.SCRIPTS_DIR, *project_unit.FILE_TREES)
+        what = f"the project's {self.entry} folder" if folder else f"{self.entry} in the project's folder"
+        if not OPEN_FILES_HOLD_A_FOLDER:
+            return f"{what} could not be moved. {write_failure_why(self)}"
+        held = "a file in it" if folder else "it"
+        return (
+            f"{what} could not be moved. Close any program that has {held} open, "
+            "such as an editor or a backup tool, and try again."
+        )
+
+
+class LeftoversKept(OSError):
+    """The working folder an earlier swap left could not be removed
+    (``clear_leftovers`` logged it), so nothing is staged for another: its
+    renames would meet what is still there. ``why`` is what a change that
+    was not applied says of it."""
+
+    why = (
+        "a working folder an earlier project change left behind could not be removed "
+        f"({WORK_DIR}, in the project's folder). Close any program that has a file in it open, "
+        "or delete that folder, and try again."
+    )
+
+    def __init__(self, work: Path) -> None:
+        super().__init__(f"The working folder of an earlier project swap is still there: {work}")
 
 
 def entries(project_file: Path, *, beside: bool = True) -> tuple[str, ...]:
@@ -168,17 +222,25 @@ class Staged:
         _rename_on_disk(src, dst)
         self._done.append((src, dst))
 
+    def _swap_entry(self, name: str) -> None:
+        """``name``: the live one moved aside, the staged one moved into its
+        place. A rename the system refuses raises naming it."""
+        live = self.project_dir / name
+        try:
+            if os.path.lexists(live):
+                self._rename(live, self.aside / name)
+            if os.path.lexists(self.incoming / name):
+                self._rename(self.incoming / name, live)
+        except PermissionError as refused:
+            raise EntryRefused(name, refused) from refused
+
     def swap_in(self) -> None:
-        """Each entry in turn: the live one moved aside, the staged one moved
-        into its place. A rename that fails undoes the ones made and raises."""
+        """Each entry in turn (``_swap_entry``). A rename that fails undoes
+        the ones made and raises."""
         self.aside.mkdir(parents=True, exist_ok=True)
         try:
             for name in self.names:
-                live = self.project_dir / name
-                if os.path.lexists(live):
-                    self._rename(live, self.aside / name)
-                if os.path.lexists(self.incoming / name):
-                    self._rename(self.incoming / name, live)
+                self._swap_entry(name)
         except OSError:
             log.exception("A project swap stopped part way; putting back the entries it moved")
             self.swap_back()
@@ -207,9 +269,13 @@ def stage(project_file: Path, project_bytes: bytes, fill: Callable[[Path], None]
     staged beside ``project_file`` for a swap and flushed to disk. With
     ``beside``, every directory the project has beside its file is staged,
     empty when ``fill`` writes none, so a project that has none replaces the
-    live one's with nothing. A failure removes what was staged and raises."""
+    live one's with nothing. A failure removes what was staged and raises;
+    a working folder an earlier swap left that cannot be removed raises
+    ``LeftoversKept`` before anything is staged."""
     project_dir = project_file.parent
     clear_leftovers(project_dir)
+    if os.path.lexists(project_dir / WORK_DIR):
+        raise LeftoversKept(project_dir / WORK_DIR)
     staged = Staged(project_dir, entries(project_file, beside=beside))
     try:
         staged.incoming.mkdir(parents=True)
@@ -238,12 +304,43 @@ def replace_on_disk(project_file: Path, project_bytes: bytes, fill: Callable[[Pa
         staged.discard()
 
 
+def _owners_to_change(path: str, mode: int) -> None:
+    """``mode`` added to ``path``'s own, a link left alone. Never raises."""
+    try:
+        if not os.path.islink(path):
+            os.chmod(path, os.stat(path).st_mode | mode)
+    except OSError:
+        pass
+
+
+def _make_removable(root: Path) -> None:
+    """Every folder and file under ``root`` made its owner's to change. A
+    copy keeps a read-only mark, and Windows refuses to delete a file that
+    carries one; elsewhere a folder that is not writable keeps what is in
+    it. Each folder is changed before it is walked into. Never raises."""
+    _owners_to_change(str(root), stat.S_IRWXU)
+    for folder, folders, files in os.walk(root):
+        for name in folders:
+            _owners_to_change(os.path.join(folder, name), stat.S_IRWXU)
+        for name in files:
+            _owners_to_change(os.path.join(folder, name), stat.S_IWUSR)
+
+
 def clear_leftovers(project_dir: Path) -> None:
     """The working folder a swap that finished, or never started its
-    renames, left behind, removed. Never raises."""
+    renames, left behind, removed: tried again with everything in it made
+    removable (``_make_removable``) when the first try leaves some of it.
+    What is still there after that is logged, and refuses the next swap
+    (``stage``). Never raises."""
     work = project_dir / WORK_DIR
+    if not os.path.lexists(work):
+        return
+    shutil.rmtree(work, ignore_errors=True)
     if os.path.lexists(work):
+        _make_removable(work)
         shutil.rmtree(work, ignore_errors=True)
+    if os.path.lexists(work):
+        log.warning(f"The working folder of a project swap could not be removed: {work}")
 
 
 # --- The marker ---------------------------------------------------------------
