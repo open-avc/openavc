@@ -152,7 +152,7 @@ list.
 ### The rest of the page
 
 - **Remote Access**: **Remote Panel** opens the system's touch panel, and **Remote Programming**
-  its Programmer.
+  its Programmer ([Remote Access](cloud-remote-access.md)).
 - **System Update**: the update available for the system.
 - **Restart System**: restarts OpenAVC on the system.
 - **Network Diagnostics**: runs `ping`, `tcp_check`, `dns_lookup`, `traceroute` or `port_scan`
@@ -173,6 +173,7 @@ tools appear on the page is the integrator's choice.
 
 - [Getting Started with OpenAVC Cloud](cloud-getting-started.md): from a new account to a
   connected system
+- [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
