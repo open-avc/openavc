@@ -91,6 +91,9 @@ RECONNECT_BACKOFF_MAX = _limit("reconnect_backoff_max_seconds")
 # well above the control connection's.
 TUNNEL_DATA_MAX_BYTES = _limit("tunnel_data_max_bytes")
 
+# How long connecting a tunnel's data socket may take; the cloud waits longer.
+TUNNEL_OPEN_SECONDS = _limit("tunnel_open_seconds")
+
 # How long a proxied response may sit with nothing arriving.
 TUNNEL_STREAM_IDLE_SECONDS = _limit("tunnel_stream_idle_seconds")
 

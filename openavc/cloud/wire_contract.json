@@ -39,6 +39,10 @@
       "value": 16777216,
       "description": "The largest message on a tunnel's data socket."
     },
+    "tunnel_open_seconds": {
+      "value": 20,
+      "description": "How long the agent's connect of a tunnel's data socket may take: name lookup, TCP, TLS and the upgrade together. The cloud waits longer than this for the agent's answer."
+    },
     "tunnel_stream_idle_seconds": {
       "value": 300,
       "description": "How long a streamed response may sit idle."
@@ -3625,6 +3629,14 @@
             "type": "string",
             "description": "The body, base64.",
             "x-since": "0.5.14"
+          },
+          "set_cookies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each Set-Cookie header the response carries, one entry each, in order. Present when it sets one or more; the headers object then holds them joined into one value.",
+            "x-since": "0.43.0"
           }
         },
         "required": [
@@ -3642,7 +3654,11 @@
         "headers": {
           "content-type": "text/html"
         },
-        "body": "PGh0bWw+PC9odG1sPg=="
+        "body": "PGh0bWw+PC9odG1sPg==",
+        "set_cookies": [
+          "theme=dark; Path=/",
+          "lang=en; Path=/"
+        ]
       }
     },
     "http_response_start": {
@@ -3667,6 +3683,14 @@
             "type": "object",
             "description": "The response's headers, without its length and encoding.",
             "x-since": "0.28.0"
+          },
+          "set_cookies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each Set-Cookie header the response carries, one entry each, in order. Present when it sets one or more; the headers object then holds them joined into one value.",
+            "x-since": "0.43.0"
           }
         },
         "required": [
@@ -3682,7 +3706,11 @@
         "status": 200,
         "headers": {
           "content-type": "text/event-stream"
-        }
+        },
+        "set_cookies": [
+          "theme=dark; Path=/",
+          "lang=en; Path=/"
+        ]
       }
     },
     "http_body": {

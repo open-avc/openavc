@@ -30,12 +30,13 @@ import httpx
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
+from openavc.cloud import tunnel_response
 from openavc.cloud.address import endpoint_is_encrypted
 from openavc.cloud.protocol import (
     HTTP_CANCEL, HTTP_REQUEST, TUNNEL_CLOSE, TUNNEL_CLOSED, TUNNEL_CONNECTION_LOST,
-    TUNNEL_DATA_MAX_BYTES, TUNNEL_DATA_SOCKET_CLOSED, TUNNEL_OPEN,
+    TUNNEL_DATA_MAX_BYTES, TUNNEL_DATA_SOCKET_CLOSED, TUNNEL_OPEN, TUNNEL_OPEN_SECONDS,
     TUNNEL_STREAM_IDLE_SECONDS, WS_CLOSE, WS_CLOSE_LOCAL_UNREACHABLE, WS_FRAME, WS_OPEN,
-    build_http_body, build_http_body_end, build_http_response, build_http_response_start,
+    build_http_body, build_http_body_end, build_http_response,
     build_tunnel_closed_payload, build_ws_close, build_ws_frame, close_reason, read_as,
     read_tunnel_data, sendable_close_code, ws_close_code,
 )
@@ -303,6 +304,9 @@ class TunnelHandler:
             ping_interval=None,
             ping_timeout=None,
             close_timeout=10,
+            # Inside the cloud's wait for the answer, so a slow link opens
+            # rather than failing a moment before its socket arrives.
+            open_timeout=TUNNEL_OPEN_SECONDS,
             # 16 MB ceiling (A46). The previous 1 MB ceiling broke any
             # upload past ~750 KB after base64 inflation, killing driver
             # / plugin / asset / theme uploads through a remote tunnel.
@@ -605,10 +609,7 @@ class TunnelHandler:
                     if len(response.content) > MAX_BUFFERED_RESPONSE:
                         raise ValueError(f"Response too large: {len(response.content)} bytes")
 
-                    resp_msg = build_http_response(
-                        request_id, response.status_code, resp_headers,
-                        base64.b64encode(response.content).decode(),
-                    )
+                    resp_msg = tunnel_response.whole(request_id, response, resp_headers)
                 else:
                     # Send it as it arrives. No size ceiling here on purpose:
                     # that one exists because the buffered path holds the whole
@@ -620,9 +621,7 @@ class TunnelHandler:
                     # would describe a body that isn't the one being sent.
                     for header in ("content-length", "content-encoding"):
                         resp_headers.pop(header, None)
-                    await self._send_data(conn, build_http_response_start(
-                        request_id, response.status_code, resp_headers,
-                    ))
+                    await self._send_data(conn, tunnel_response.start(request_id, response, resp_headers))
                     started = True
                     async for chunk in response.aiter_bytes():
                         if not chunk:

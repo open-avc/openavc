@@ -140,6 +140,17 @@ class Entry:
 
 # --- Shared field shapes ---
 
+# A response's headers object holds one value a name, so several Set-Cookie
+# headers arrive there joined into one, which a cookie with an Expires date
+# breaks. Each also comes on its own here.
+_SET_COOKIES = Field(
+    "set_cookies", "array<string>", ["theme=dark; Path=/", "lang=en; Path=/"],
+    "Each Set-Cookie header the response carries, one entry each, in order. Present when it "
+    "sets one or more; the headers object then holds them joined into one value.",
+    required=False, since="0.43.0",
+)
+
+
 def _request_id(example: str = "8f7c2a90-3d1e-4b6a-9c55-1f0e2d3c4b5a") -> Field:
     return Field("request_id", "string", example, "Correlates the request with its answer.",
                  default="")
@@ -821,6 +832,7 @@ MESSAGES: tuple[Message, ...] = (
         Field("status", "integer", 200, "The HTTP status."),
         Field("headers", "object", {"content-type": "text/html"}, "The response's headers."),
         Field("body", "string", "PGh0bWw+PC9odG1sPg==", "The body, base64."),
+        _SET_COOKIES,
     )),
     Message("http_response_start", "up", "tunnel_data",
             "A streamed response's status and headers; its body follows in pieces. Sent only "
@@ -829,6 +841,7 @@ MESSAGES: tuple[Message, ...] = (
                 Field("status", "integer", 200, "The HTTP status."),
                 Field("headers", "object", {"content-type": "text/event-stream"},
                       "The response's headers, without its length and encoding."),
+                _SET_COOKIES,
             ), since="0.28.0"),
     Message("http_body", "up", "tunnel_data", "One piece of a streamed response's body.", (
         Field("id", "string", "req_1", "The request it answers."),
@@ -1147,6 +1160,11 @@ LIMITS: dict[str, tuple[Any, str]] = {
     ),
     "reconnect_backoff_max_seconds": (300, "The longest wait between reconnects."),
     "tunnel_data_max_bytes": (2**24, "The largest message on a tunnel's data socket."),
+    "tunnel_open_seconds": (
+        20,
+        "How long the agent's connect of a tunnel's data socket may take: name lookup, TCP, TLS "
+        "and the upgrade together. The cloud waits longer than this for the agent's answer.",
+    ),
     "tunnel_stream_idle_seconds": (300, "How long a streamed response may sit idle."),
     "room_name_max_chars": (200, "The longest room name pairing sends."),
     "ws_close_sendable_codes": (
