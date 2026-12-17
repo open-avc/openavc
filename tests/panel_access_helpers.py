@@ -6,13 +6,23 @@ test's own directory, the access mode set for one test and put back, and an
 ASGI wrapper that makes the app see whatever socket peer the test names. The
 two fixtures (``claimed_engine``, ``access_mode``) are registered in
 ``tests/conftest.py`` and delegate to the generators here.
+
+Every client these helpers build during a ``claimed_engine`` test is served on
+one event loop, as a running server serves every connection. A test client
+left to itself starts a new loop in a new thread for each request and socket,
+so a settings change made by one request would close or revoke another
+client's socket from a thread that does not own it, a race the server never
+has.
 """
 
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from http.cookies import SimpleCookie
 
+import anyio.from_thread
+from anyio.from_thread import BlockingPortal
 from fastapi.testclient import TestClient
 
 import openavc.api.auth as auth_mod
@@ -55,15 +65,39 @@ def make_engine(tmp_path) -> Engine:
     return engine
 
 
+# The loop every helper-built client is served on while a claimed_engine
+# test runs; None outside one.
+_server_loop: BlockingPortal | None = None
+
+
+@contextmanager
+def _one_server_loop():
+    global _server_loop
+    with anyio.from_thread.start_blocking_portal() as portal:
+        _server_loop = portal
+        try:
+            yield
+        finally:
+            _server_loop = None
+
+
+def _served_on_the_server_loop(client: TestClient) -> TestClient:
+    if _server_loop is not None:
+        client.portal = _server_loop
+    return client
+
+
 def claimed_engine_fixture(tmp_path, monkeypatch):
-    """A real engine wired into the app, on an instance with a password."""
+    """A real engine wired into the app, on an instance with a password,
+    with every helper-built client served on one loop."""
     engine = make_engine(tmp_path)
     rest.set_engine(engine)
     ws.set_engine(engine)
     monkeypatch.setattr(auth_mod, "_get_password", lambda: PASSWORD)
     monkeypatch.setattr(auth_mod, "_get_username", lambda: "")
     monkeypatch.setattr(auth_mod, "_get_api_key", lambda: "")
-    yield engine
+    with _one_server_loop():
+        yield engine
     rest.set_engine(None)
     ws.set_engine(None)
 
@@ -113,7 +147,7 @@ def peer_app(host: str, addressed: str | None = None):
 
 
 def lan_client(**kwargs) -> TestClient:
-    return TestClient(app, **kwargs)
+    return _served_on_the_server_loop(TestClient(app, **kwargs))
 
 
 # Where a tablet on the network finds this system: an address, as the panel
@@ -127,14 +161,14 @@ def tablet_client(addressed: str = SYSTEM_ADDRESS, **kwargs) -> TestClient:
     which is not one this system answers to, so with Panel access set to
     Anyone on the network it waits for approval like any panel at a name
     that is not the system's."""
-    return TestClient(peer_app("192.0.2.30", addressed=addressed), **kwargs)
+    return _served_on_the_server_loop(TestClient(peer_app("192.0.2.30", addressed=addressed), **kwargs))
 
 
 def loopback_client(**kwargs) -> TestClient:
     """This computer's own screen: a loopback peer that addressed localhost,
     as the kiosk and the shortcuts do (a name a page could rebind is not the
     console)."""
-    return TestClient(peer_app("127.0.0.1", addressed="localhost"), **kwargs)
+    return _served_on_the_server_loop(TestClient(peer_app("127.0.0.1", addressed="localhost"), **kwargs))
 
 
 TUNNEL_HEADERS = {"x-openavc-tunneled": "1"}

@@ -119,6 +119,21 @@ def test_a_revoke_closes_the_device_s_sockets_with_4010(claimed_engine, access_m
         _refused(sock)
 
 
+def test_every_client_is_served_on_the_one_server_loop(claimed_engine, access_mode):
+    """A running server serves every connection on one event loop, and the
+    gate's closes and revocations rely on it. The test clients here are
+    served the same way, so a change one client makes reaches another
+    client's socket from the loop that owns it."""
+    access_mode("open")
+    with loopback_client().websocket_connect("/ws?client=panel") as console, \
+            lan_client().websocket_connect("/ws?client=panel", headers=_basic_header()) as credentialed:
+        _handshake(console)
+        _handshake(credentialed)
+        writers = list(claimed_engine.ws._writers.values())
+        assert len(writers) == 2
+        assert writers[0].get_loop() is writers[1].get_loop()
+
+
 def test_switching_to_approved_closes_only_the_open_mode_sockets(claimed_engine, access_mode):
     access_mode("approved")
     client = lan_client()
