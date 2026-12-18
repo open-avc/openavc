@@ -81,6 +81,23 @@ def test_a_code_file_dropped_once_is_loaded_again_without_a_touch(server_factory
     assert len(asked) >= 2
 
 
+def test_a_stylesheet_dropped_once_is_loaded_again_without_a_touch(server_factory, page: Page):
+    """A panel whose stylesheet did not arrive draws unstyled controls; the
+    page loads again rather than leave the room with that."""
+    handle = server_factory(project_overrides=_project())
+    asked = _drop_first(page, "**/panel.css")
+
+    page.goto(f"{handle.base_url}/panel/", wait_until="domcontentloaded")
+
+    # The stylesheet hides the offline cover; with no stylesheet it shows.
+    page.wait_for_function(
+        "() => getComputedStyle(document.getElementById('offline-overlay')).display === 'none'",
+        timeout=RECOVERED_TIMEOUT,
+    )
+    expect(page.locator('[data-element-id="btn"]')).to_be_visible(timeout=RECOVERED_TIMEOUT)
+    assert len(asked) >= 2, asked
+
+
 def test_the_page_waits_for_the_server_to_answer_before_it_loads_again(server_factory, page: Page):
     """A reload while the server is not answering would land on the
     browser's own error page, which a kiosk cannot leave. The page asks

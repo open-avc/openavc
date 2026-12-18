@@ -122,9 +122,11 @@
             })();
         }
         window.addEventListener('error', function (event) {
+            // A file that did not arrive (its script, stylesheet or preload
+            // element reports it), or code that arrived and threw (the window).
             var target = event.target;
-            if (target && target.tagName === 'SCRIPT') tryAgain();
-            else if (!ran()) codeThrew = true;
+            if (target === window) codeThrew = !ran() || codeThrew;
+            else if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) tryAgain();
         }, true);
         window.addEventListener('load', function () { if (ran()) setTries(0); });
         // Code that arrived and threw is not fixed by loading it again.
