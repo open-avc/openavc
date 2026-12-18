@@ -51,7 +51,7 @@ from openavc.system_config import (
     PLUGIN_REPO_DIR as _PLUGIN_REPO_DIR,
     SEED_TEMPLATES_DIR,
 )
-from openavc.utils.backup_zip import write_zip
+from openavc.utils.backup_zip import new_zip, write_zip
 from openavc.utils.fileio import atomic_write_text as _atomic_write_text
 from openavc.utils.fileio import private_dir
 from openavc.utils.logger import get_logger
@@ -1097,7 +1097,7 @@ def _bundle_bytes(
     theme_files = theme_tree.zip_entries(project_dir / "themes")
 
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+    with new_zip(buf) as zf:
         zf.writestr("project.avc", json.dumps(data, indent=4, ensure_ascii=False))
         for fname, source in scripts.items():
             zf.writestr(f"scripts/{fname}", source)

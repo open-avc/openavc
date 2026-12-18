@@ -272,7 +272,6 @@ import logging
 import platform
 import re
 import uuid
-import zipfile
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable
@@ -300,6 +299,7 @@ from openavc.audit.report_text import (
 from openavc.audit.session import footprint_of
 from openavc.audit.signal_text import signal_text
 from openavc.support.report_contract import report_version
+from openavc.utils.backup_zip import new_zip
 from openavc.utils.boolean_words import value_text
 
 if TYPE_CHECKING:
@@ -1806,7 +1806,7 @@ def write_zip(files: dict[str, str], driver_files: list[PlacedFile] | None = Non
     """A report zip: each text file as UTF-8, then each placed driver file
     once, in that order."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with new_zip(buf) as zf:
         for name, text in files.items():
             zf.writestr(name, text.encode("utf-8"))
         written: set[str] = set()

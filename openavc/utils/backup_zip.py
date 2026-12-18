@@ -1,7 +1,8 @@
 """THE shared core of the platform's backup zips: a zip in place whole or not
 at all, readable by the server's account only from its first byte
 (``write_zip``), and the rotation that keeps the newest of one kind
-(``keep_newest``).
+(``keep_newest``). Also THE way every zip the platform writes is opened
+(``new_zip``), so none refuses a file dated before 1980.
 
 Its writers: a project backup and the same backup written again with its
 logins sealed (``core/backup_manager``), the backup before an update or a
@@ -35,6 +36,16 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 
+def new_zip(file) -> zipfile.ZipFile:
+    """A deflated zip opened for writing at ``file`` (a path or a buffer).
+
+    A zip cannot hold a date before 1980, and a computer whose clock once
+    read 1970 (no clock battery, no network time) has files dated then:
+    without ``strict_timestamps=False`` every backup and update that took one
+    was refused. Such a file goes in dated 1 January 1980."""
+    return zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False)
+
+
 def write_zip(
     folder: Path,
     name: str,
@@ -52,7 +63,7 @@ def write_zip(
     os.close(fd)
     tmp = Path(tmp_name)
     try:
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+        with new_zip(tmp) as zf:
             fill(zf)
         if place is not None:
             return place(tmp)

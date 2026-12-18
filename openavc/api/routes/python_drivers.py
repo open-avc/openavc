@@ -162,8 +162,9 @@ async def export_python_driver_bundle(driver_id: str):
     copy kept another name.
     """
     import io
-    import zipfile
     from fastapi import Response
+
+    from openavc.utils.backup_zip import new_zip
 
     main_path = _safe_driver_path(driver_id)
     if not main_path.exists():
@@ -172,7 +173,7 @@ async def export_python_driver_bundle(driver_id: str):
     files = [main_path, *driver_companions(main_path)]
 
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+    with new_zip(buf) as zf:
         for fp in files:
             zf.write(fp, arcname=f"{driver_id}{fp.name[len(main_path.stem):]}")
 

@@ -270,3 +270,48 @@ def test_a_project_backup_is_owner_only_whatever_the_umask(tmp_path):
         os.umask(previous)
 
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+
+
+# --- a file dated before 1980 -----------------------------------------------
+#
+# A zip cannot hold a date before 1980. A computer whose clock read 1970 for a
+# while (no clock battery and no network time) writes files with that date,
+# and every backup and update that took one of them was refused with "ZIP
+# does not support timestamps before 1980". Such a file goes in dated
+# 1 January 1980.
+
+_1970 = 86400  # 2 January 1970, a date before 1980 in every time zone
+
+
+def _from_1970(path: Path) -> Path:
+    os.utime(path, (_1970, _1970))
+    return path
+
+
+def test_a_project_backup_holds_a_file_dated_before_1980(tmp_path):
+    project = _from_1970(_project(tmp_path / "space"))
+    scripts = tmp_path / "space" / "scripts"
+    scripts.mkdir()
+    (scripts / "start.py").write_text("# start", encoding="utf-8")
+    _from_1970(scripts / "start.py")
+
+    backup = backup_manager.create_backup(project, "Before a change")
+
+    assert backup is not None
+    with zipfile.ZipFile(backup) as archive:
+        assert archive.getinfo("scripts/start.py").date_time == (1980, 1, 1, 0, 0, 0)
+        assert archive.read("scripts/start.py") == b"# start"
+
+
+def test_an_update_backup_holds_a_file_dated_before_1980(tmp_path):
+    data = tmp_path / "data"
+    project = _from_1970(_project(data / "projects" / "default"))
+    _from_1970(data / "projects" / "default")
+    (data / "system.json").write_text("{}", encoding="utf-8")
+    _from_1970(data / "system.json")
+
+    backup = updater_backup.create_backup(data, "0.40.0", project_path=project)
+
+    with zipfile.ZipFile(backup) as archive:
+        assert archive.getinfo("system.json").date_time == (1980, 1, 1, 0, 0, 0)
+        assert archive.read("projects/default/project.avc") == project.read_bytes()
