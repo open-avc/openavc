@@ -315,3 +315,23 @@ def test_an_update_backup_holds_a_file_dated_before_1980(tmp_path):
     with zipfile.ZipFile(backup) as archive:
         assert archive.getinfo("system.json").date_time == (1980, 1, 1, 0, 0, 0)
         assert archive.read("projects/default/project.avc") == project.read_bytes()
+
+
+def test_a_backup_taken_while_the_clock_reads_1970_is_made(tmp_path, monkeypatch):
+    """A computer with no clock battery that started without network time
+    reads 1970 until it finds the time. A backup taken then is made, its
+    members dated 1 January 1980."""
+    import time as time_module
+
+    project = _project(tmp_path / "space")
+    data = tmp_path / "data"
+    _project(data / "projects" / "default")
+    (data / "system.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(time_module, "time", lambda: float(_1970))
+
+    backup = backup_manager.create_backup(project, "Before a change")
+    update = updater_backup.create_backup(data, "0.40.0", project_path=data / "projects" / "default" / "project.avc")
+
+    for made in (backup, update):
+        with zipfile.ZipFile(made) as archive:
+            assert all(info.date_time >= (1980, 1, 1, 0, 0, 0) for info in archive.infolist())

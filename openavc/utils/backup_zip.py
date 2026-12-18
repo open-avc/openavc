@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+import time
 import zipfile
 from collections.abc import Callable, Collection
 from pathlib import Path
@@ -36,14 +37,37 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 
+#: The earliest date a zip can hold.
+ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
+
+
+class _AnyDateZip(zipfile.ZipFile):
+    """A zip that dates a member written by name 1 January 1980 while the
+    clock reads earlier; ``strict_timestamps=False`` does the same for a file
+    written from disk."""
+
+    def writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None):
+        if not isinstance(zinfo_or_arcname, zipfile.ZipInfo) and time.localtime(time.time()).tm_year < 1980:
+            zinfo_or_arcname = self._dated_1980(zinfo_or_arcname)
+        return super().writestr(zinfo_or_arcname, data, compress_type, compresslevel)
+
+    def _dated_1980(self, name: str) -> zipfile.ZipInfo:
+        """The member ``writestr`` would make for ``name``, dated ZIP_EPOCH."""
+        info = zipfile.ZipInfo(name, date_time=ZIP_EPOCH)
+        info.compress_type = self.compression
+        info.external_attr = (0o40775 << 16) | 0x10 if name.endswith("/") else 0o600 << 16
+        return info
+
+
 def new_zip(file) -> zipfile.ZipFile:
     """A deflated zip opened for writing at ``file`` (a path or a buffer).
 
-    A zip cannot hold a date before 1980, and a computer whose clock once
-    read 1970 (no clock battery, no network time) has files dated then:
-    without ``strict_timestamps=False`` every backup and update that took one
-    was refused. Such a file goes in dated 1 January 1980."""
-    return zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False)
+    A zip cannot hold a date before 1980, and a computer with no clock
+    battery that started without network time reads 1970 for a while, and
+    has files dated then: every backup and update made then, or that took
+    one of those files, was refused. Such a member goes in dated 1 January
+    1980."""
+    return _AnyDateZip(file, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False)
 
 
 def write_zip(
