@@ -376,3 +376,27 @@ async def test_a_new_address_that_cannot_be_joined_keeps_the_old_socket_and_trie
     assert adv._sock is old and not old.closed
     assert adv._seen_ips == ["192.168.4.108"], "the next look tries again"
     await adv.stop()
+
+
+async def test_the_responder_looks_at_the_addresses_more_often_than_it_announces():
+    adv = _make_advertiser()
+    calls: list[str] = []
+
+    async def follow():
+        calls.append("look")
+
+    async def announce():
+        calls.append("announce")
+
+    adv._follow_address_change = follow
+    adv._send_announcement = announce
+    loop = asyncio.get_running_loop()
+    adv._next_address_check = loop.time() - 1
+    adv._next_announce = loop.time() + 30
+    await adv._timed_work(loop)
+    assert calls == ["look"]
+    await adv._timed_work(loop)
+    assert calls == ["look"], "the next look waits its interval"
+    adv._next_announce = loop.time() - 1
+    await adv._timed_work(loop)
+    assert calls == ["look", "announce"]

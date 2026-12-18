@@ -26,7 +26,6 @@ from __future__ import annotations
 import asyncio
 import functools
 import hmac
-import socket
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -43,6 +42,7 @@ from openavc.core.device_logins import (
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.help_requests import HelpRequests
+from openavc.core.host_addresses import HostAddresses
 from openavc.core.learned_config import LearnedConfig
 from openavc.core.macro_engine import _QUEUE_MAX_WAIT_SECONDS, MacroEngine
 from openavc.core.panel_code import panel_code
@@ -74,7 +74,6 @@ from openavc.core.state_store import StateStore
 from openavc.core.trigger_engine import TriggerEngine
 from openavc.core.ui_events import UIEventRuntime
 from openavc.core.ws_hub import BUS_PUSHES, WSHub
-from openavc.discovery import network_scanner
 from openavc.ui.action_devices import annotate_action_devices
 from openavc.ui.peer_keys import NamedPeerKeys
 from openavc.ui.matrix_model import resolve_ui
@@ -82,11 +81,6 @@ from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
 log = get_logger(__name__)
-
-
-#: How long a detected address is served from the cache before it is
-#: detected again (Engine._detect_network_info).
-NETWORK_INFO_LIFE_SECONDS = 10.0
 
 
 class Engine(
@@ -209,11 +203,8 @@ class Engine(
         self._dirty_since_backup: bool = False
         self._last_backup_time: float = 0
 
-        # Cached (local_ip, hostname, all_ips) for get_status, until
-        # _network_info_expires (time.monotonic). Stays None until a
-        # detection finds an address -- see _detect_network_info.
-        self._network_info: tuple[str, str, list[str]] | None = None
-        self._network_info_expires: float = 0.0
+        # This computer's addresses for get_status (core/host_addresses).
+        self._network_info = HostAddresses()
 
     def _make_plugin_loader(self) -> PluginLoader:
         """The plugin loader, with what it asks the engine for."""
@@ -629,50 +620,12 @@ class Engine(
     # --- Status ---
 
     def _detect_network_info(self) -> tuple[str, str, list[str]]:
-        """Return ``(local_ip, hostname, all_ips)``, cached for
-        ``NETWORK_INFO_LIFE_SECONDS``.
-
-        ``all_ips`` is every reachable IPv4 leg of this host, best guess first,
-        and ``local_ip`` is that top pick — a multi-homed controller has no
-        single right answer, so the setup screen shows the whole list. Both
-        syscall paths block the event loop (about a millisecond), hence the
-        cache; it ages out because a laptop carried to another network has
-        other addresses there, and the Dashboard's panel address, its QR code
-        and its printed sign are built from this answer.
-
-        A detection that found nothing is NOT cached. Finding nothing means
-        the host had no address at the moment we looked, which is what a
-        server started before its adapter comes up sees — at boot, or ahead
-        of DHCP. Caching that answer pinned ``local_ip`` to 127.0.0.1 for the
-        life of the process, and the Dashboard then published loopback as the
-        address to type at a panel. Re-detecting costs one adapter
-        enumeration and a routeless UDP connect, and only on a host that
-        still has no address.
-        """
-        now = time.monotonic()
-        if self._network_info is not None and now < self._network_info_expires:
-            return self._network_info
-        all_ips = network_scanner.get_ranked_interface_ips()
-        local_ip = all_ips[0] if all_ips else "127.0.0.1"
-        try:
-            hostname = socket.gethostname()
-        except OSError:
-            hostname = ""
-        info = (local_ip, hostname, all_ips)
-        if all_ips:
-            self._network_info = info
-            self._network_info_expires = now + NETWORK_INFO_LIFE_SECONDS
-        return info
+        """``(local_ip, hostname, all_ips)``, kept a few seconds (core/host_addresses)."""
+        return self._network_info.read()
 
     def refresh_network_info(self) -> tuple[str, str, list[str]]:
-        """Re-detect (and re-cache) the local addresses and hostname.
-
-        Blocking — call off-loop. The setup screen polls through this so a
-        device that boots before its network is up shows its address as soon
-        as the cable goes in, instead of serving the stale startup cache.
-        """
-        self._network_info = None
-        return self._detect_network_info()
+        """The same, detected again now. Blocking: call it off the event loop."""
+        return self._network_info.refresh()
 
     @property
     def instance_id(self) -> str:

@@ -6,6 +6,10 @@ so mobile panel apps can auto-discover the server on the LAN.
 Custom implementation using the same stdlib-only DNS wire format as mdns_scanner.py.
 No dependency on zeroconf (LGPL).
 
+With no adapter chosen, the adapters' addresses are looked at again every
+ADDRESS_CHECK_INTERVAL, and a change joins the group on the new ones, so a
+computer moved to another network is still found there.
+
 References:
   - RFC 6762: Multicast DNS
   - RFC 6763: DNS-Based Service Discovery
@@ -357,6 +361,10 @@ class MDNSAdvertiser:
         # The adapters' addresses when the group was last joined, with no
         # adapter chosen: what _follow_address_change compares against.
         self._seen_ips: list[str] = []
+        # When the responder next looks at the addresses, and next announces
+        # (loop time; _timed_work).
+        self._next_address_check = 0.0
+        self._next_announce = 0.0
         self._local_ip: str = ""
         self._hostname: str = ""
 
@@ -527,6 +535,16 @@ class MDNSAdvertiser:
         log.info("mDNS: this computer's addresses changed; advertising on %s", ", ".join(joined))
         await self._send_announcement()
 
+    async def _timed_work(self, loop: asyncio.AbstractEventLoop) -> None:
+        """The responder's work on its clock, between queries: the adapters'
+        addresses looked at again, and the record set announced again."""
+        if loop.time() >= self._next_address_check:
+            self._next_address_check = loop.time() + ADDRESS_CHECK_INTERVAL
+            await self._follow_address_change()
+        if loop.time() >= self._next_announce:
+            await self._send_announcement()
+            self._next_announce = loop.time() + RE_ANNOUNCE_INTERVAL
+
     async def _responder_loop(self) -> None:
         """Listen for mDNS queries and respond; periodically re-announce, and
         look at the adapters' addresses again (_follow_address_change). A
@@ -534,8 +552,8 @@ class MDNSAdvertiser:
         with its traceback) and the responder goes on: one that ended left
         panels unable to find this system until a restart."""
         loop = asyncio.get_running_loop()
-        last_announce = loop.time()
-        last_address_check = loop.time()
+        self._next_announce = loop.time() + RE_ANNOUNCE_INTERVAL
+        self._next_address_check = loop.time() + ADDRESS_CHECK_INTERVAL
         failed_before = False
 
         while self._running:
@@ -544,12 +562,7 @@ class MDNSAdvertiser:
             # as the send path). socket.timeout is an OSError subclass, so
             # it must be caught first.
             try:
-                if loop.time() - last_address_check >= ADDRESS_CHECK_INTERVAL:
-                    last_address_check = loop.time()
-                    await self._follow_address_change()
-                if loop.time() - last_announce >= RE_ANNOUNCE_INTERVAL:
-                    await self._send_announcement()
-                    last_announce = loop.time()
+                await self._timed_work(loop)
                 self._sock.settimeout(min(5.0, RE_ANNOUNCE_INTERVAL, ADDRESS_CHECK_INTERVAL))
                 data, addr = await loop.run_in_executor(
                     None, self._sock.recvfrom, 4096,

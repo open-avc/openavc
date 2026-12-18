@@ -328,8 +328,7 @@ def test_get_status_gates_sensitive_fields(tmp_path):
     eng = Engine(_write_project(tmp_path))
     eng.project = load_project(eng.project_path)
     # Prime the cache so detection never touches real adapters.
-    eng._network_info = ("10.0.0.5", "host1", ["10.0.0.5", "192.168.9.5"])
-    eng._network_info_expires = float("inf")
+    eng._network_info.read = lambda: ("10.0.0.5", "host1", ["10.0.0.5", "192.168.9.5"])
 
     full = eng.get_status(include_sensitive=True)
     assert full["hostname"] == "host1"
@@ -358,9 +357,9 @@ def test_detect_network_info_caches(tmp_path, monkeypatch):
         count["enum"] += 1
         return ["192.168.1.50", "10.50.0.50"]
 
-    monkeypatch.setattr("openavc.core.engine.network_scanner.get_ranked_interface_ips",
+    monkeypatch.setattr("openavc.core.host_addresses.network_scanner.get_ranked_interface_ips",
                         fake_enum)
-    monkeypatch.setattr("openavc.core.engine.socket.gethostname",
+    monkeypatch.setattr("openavc.core.host_addresses.socket.gethostname",
                         lambda: count.__setitem__("host", count["host"] + 1) or "myhost")
 
     first = eng._detect_network_info()
@@ -401,7 +400,7 @@ def test_detect_network_info_closes_socket_on_connect_failure(tmp_path, monkeypa
                         lambda *a, **k: FakeSock())
     monkeypatch.setattr("openavc.discovery.network_scanner.get_interface_ips",
                         lambda: [])
-    monkeypatch.setattr("openavc.core.engine.socket.gethostname", lambda: "h")
+    monkeypatch.setattr("openavc.core.host_addresses.socket.gethostname", lambda: "h")
 
     ip, host, ips = eng._detect_network_info()
 

@@ -19,7 +19,7 @@ from starlette.requests import Request
 
 from openavc.api import _engine as engine_mod
 from openavc.api.routes.system import get_status
-from openavc.core.engine import NETWORK_INFO_LIFE_SECONDS, Engine
+from openavc.core.host_addresses import LIFE_SECONDS, HostAddresses
 
 
 class _FakeDevices:
@@ -85,13 +85,6 @@ def test_status_always_carries_the_flag(inject_engine):
     assert "tunneled" in _status("127.0.0.1")
 
 
-class _CacheProbe:
-    """Just enough of an Engine for the detection method under test."""
-
-    _network_info = None
-    _network_info_expires = 0.0
-
-
 def test_a_detected_address_is_cached(monkeypatch):
     calls = []
 
@@ -100,11 +93,11 @@ def test_a_detected_address_is_cached(monkeypatch):
         return ["192.168.1.50"]
 
     monkeypatch.setattr(
-        "openavc.core.engine.network_scanner.get_ranked_interface_ips", _ranked
+        "openavc.core.host_addresses.network_scanner.get_ranked_interface_ips", _ranked
     )
-    probe = _CacheProbe()
-    first = Engine._detect_network_info(probe)
-    second = Engine._detect_network_info(probe)
+    probe = HostAddresses()
+    first = probe.read()
+    second = probe.read()
     assert first[0] == "192.168.1.50"
     assert second == first
     assert len(calls) == 1
@@ -115,15 +108,14 @@ def test_a_failed_detection_is_not_cached(monkeypatch):
     answers = [[], [], ["192.168.1.50"]]
 
     monkeypatch.setattr(
-        "openavc.core.engine.network_scanner.get_ranked_interface_ips",
+        "openavc.core.host_addresses.network_scanner.get_ranked_interface_ips",
         lambda: answers.pop(0),
     )
-    probe = _CacheProbe()
-    assert Engine._detect_network_info(probe)[0] == "127.0.0.1"
-    assert Engine._detect_network_info(probe)[0] == "127.0.0.1"
+    probe = HostAddresses()
+    assert probe.read()[0] == "127.0.0.1"
+    assert probe.read()[0] == "127.0.0.1"
     # The adapter comes up, and the very next status poll says so.
-    assert Engine._detect_network_info(probe)[0] == "192.168.1.50"
-    assert probe._network_info is not None
+    assert probe.read()[0] == "192.168.1.50"
 
 
 def test_a_cached_address_is_detected_again_once_it_has_aged(monkeypatch):
@@ -139,14 +131,14 @@ def test_a_cached_address_is_detected_again_once_it_has_aged(monkeypatch):
 
     clock = [1000.0]
     monkeypatch.setattr(
-        "openavc.core.engine.network_scanner.get_ranked_interface_ips", _ranked
+        "openavc.core.host_addresses.network_scanner.get_ranked_interface_ips", _ranked
     )
-    monkeypatch.setattr("openavc.core.engine.time.monotonic", lambda: clock[0])
-    probe = _CacheProbe()
-    assert Engine._detect_network_info(probe)[0] == "192.168.4.108"
-    clock[0] += NETWORK_INFO_LIFE_SECONDS - 1
-    assert Engine._detect_network_info(probe)[0] == "192.168.4.108"
+    monkeypatch.setattr("openavc.core.host_addresses.time.monotonic", lambda: clock[0])
+    probe = HostAddresses()
+    assert probe.read()[0] == "192.168.4.108"
+    clock[0] += LIFE_SECONDS - 1
+    assert probe.read()[0] == "192.168.4.108"
     assert len(calls) == 1, "a fresh answer is served from the cache"
     clock[0] += 2
-    assert Engine._detect_network_info(probe)[0] == "192.168.1.76"
+    assert probe.read()[0] == "192.168.1.76"
     assert len(calls) == 2

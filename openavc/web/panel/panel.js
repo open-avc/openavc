@@ -9,7 +9,7 @@ import { NOT_APPROVED_CLOSE, PanelAccess, inRemoteSession } from './modules/acce
 import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/person_here.js';
 import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS } from './modules/not_ready.js';
-import { afterClose, sayWhereServed, secureAddress } from './modules/moved.js';
+import { afterClose, sayDropped, sayServed, secureAddress } from './modules/moved.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
@@ -583,10 +583,7 @@ class PanelApp {
         this.reconnectDelay = 1000;
         this.reconnectAttempts = 0;
         this.setConnectionStatus(true);
-        sayWhereServed(document, null);
-        // Clear reconnection info on successful connect
-        const retryEl = document.getElementById('reconnect-info');
-        if (retryEl) retryEl.textContent = '';
+        sayServed(document);
     }
 
     /** What a closed socket means: a refusal with a reason, or the cloud
@@ -621,11 +618,7 @@ class PanelApp {
         // A server that said it is not ready answered: no session question.
         if (code !== NOT_READY_CLOSE) this.access.checkSessionAfterDrop();
         this.reconnectAttempts++;
-        const saidWhere = sayWhereServed(document, secureAddress(event));
-        const retryEl = document.getElementById('reconnect-info');
-        if (retryEl) {
-            retryEl.textContent = saidWhere ? '' : `Reconnecting (attempt ${this.reconnectAttempts})...`;
-        }
+        sayDropped(document, secureAddress(event), this.reconnectAttempts);
         // A start takes seconds; anything else backs off (capped at
         // maxReconnectDelay).
         if (notReady === ASK_AGAIN_SOON) {

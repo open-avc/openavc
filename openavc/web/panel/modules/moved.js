@@ -44,8 +44,12 @@ export const SECURE_ONLY_CLOSE = 4303;
 export function secureAddress(event, place = window.location) {
     if (event.code !== SECURE_ONLY_CLOSE) return null;
     const port = Number(event.reason);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    if (!isPort(port)) return null;
     return `https://${place.hostname}${port === 443 ? '' : `:${port}`}${place.pathname}`;
+}
+
+function isPort(n) {
+    return Number.isInteger(n) && n >= 1 && n <= 65535;
 }
 
 const USUAL_REASON = 'Reconnecting...';
@@ -66,4 +70,19 @@ export function sayWhereServed(doc, address) {
         'HTTPS was turned on for this system.', doc.createElement('br'), 'Open the panel at ', link,
     );
     return true;
+}
+
+/** The offline cover after a drop: where the panel is served now when
+ *  `address` is one, else its own words and the reconnect's `attempt`. */
+export function sayDropped(doc, address, attempt) {
+    const said = sayWhereServed(doc, address);
+    const info = doc.getElementById('reconnect-info');
+    if (info) info.textContent = said ? '' : `Reconnecting (attempt ${attempt})...`;
+}
+
+/** ...and once a socket is served again: its own words, no attempt. */
+export function sayServed(doc) {
+    sayWhereServed(doc, null);
+    const info = doc.getElementById('reconnect-info');
+    if (info) info.textContent = '';
 }
