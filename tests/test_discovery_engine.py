@@ -524,6 +524,19 @@ class TestScanPipeline:
     def setup_method(self):
         self.engine = DiscoveryEngine()
 
+    @pytest.fixture(autouse=True)
+    def _no_ws_discovery_on_the_real_network(self):
+        """The pipeline's WS-Discovery question goes out on this computer's
+        own network, and a camera or printer there that answers is a result
+        no test asked for. A test that checks the question patches its own."""
+        asking = MagicMock()
+        asking.asks = False
+        asking.results = {}
+        asking.scan = AsyncMock(return_value={})
+        asking.stop = AsyncMock()
+        with patch("openavc.discovery.passive_phase.WSDiscoveryScanner", MagicMock(return_value=asking)):
+            yield
+
     def _mock_passive_scanners(self):
         """Helper to create mocked passive scanners."""
         mock_mdns_cls = MagicMock()
