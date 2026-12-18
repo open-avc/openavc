@@ -5749,15 +5749,16 @@ const tests = {
             app.connect();
             const delays = dropSocket(app, 4303, '8443');
             assert(delays.length === 1, `it keeps asking, got ${JSON.stringify(delays)}`);
-            assert(reason() === 'HTTPS was turned on for this system.', `got ${reason()}`);
-            const link = info().querySelector('a');
+            assert(reason() === 'HTTPS was turned on for this system.Open the panel at https://localhost:8443/panel',
+                `got ${reason()}`);
+            const link = document.querySelector('#offline-reason a');
             assert(link && link.href === 'https://localhost:8443/panel', `got ${link && link.href}`);
-            assert(info().textContent === 'Open the panel at https://localhost:8443/panel',
-                `got ${info().textContent}`);
+            assert(info().textContent === '', `no attempt count beside it, got ${info().textContent}`);
 
             app.connect();
             dropSocket(app, 4303, '8443');
-            assert(!info().textContent.includes('attempt'), `no attempt count, got ${info().textContent}`);
+            assert(info().textContent === '', `still no attempt count, got ${info().textContent}`);
+            assert(reason().startsWith('HTTPS was turned on'), `got ${reason()}`);
 
             app.connect();
             served(app);

@@ -621,9 +621,10 @@ class PanelApp {
         // A server that said it is not ready answered: no session question.
         if (code !== NOT_READY_CLOSE) this.access.checkSessionAfterDrop();
         this.reconnectAttempts++;
+        const saidWhere = sayWhereServed(document, secureAddress(event));
         const retryEl = document.getElementById('reconnect-info');
-        if (!sayWhereServed(document, secureAddress(event)) && retryEl) {
-            retryEl.textContent = `Reconnecting (attempt ${this.reconnectAttempts})...`;
+        if (retryEl) {
+            retryEl.textContent = saidWhere ? '' : `Reconnecting (attempt ${this.reconnectAttempts})...`;
         }
         // A start takes seconds; anything else backs off (capped at
         // maxReconnectDelay).

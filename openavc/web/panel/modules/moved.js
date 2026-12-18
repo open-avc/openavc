@@ -54,12 +54,16 @@ const USUAL_REASON = 'Reconnecting...';
  *  is one, else its own. Answers whether it said where. */
 export function sayWhereServed(doc, address) {
     const reason = doc.getElementById('offline-reason');
-    const info = doc.getElementById('reconnect-info');
-    if (reason) reason.textContent = address ? 'HTTPS was turned on for this system.' : USUAL_REASON;
-    if (!address || !info) return Boolean(address);
+    if (!reason) return Boolean(address);
+    if (!address) {
+        reason.textContent = USUAL_REASON;
+        return false;
+    }
     const link = doc.createElement('a');
     link.href = address;
     link.textContent = address;
-    info.replaceChildren('Open the panel at ', link);
+    reason.replaceChildren(
+        'HTTPS was turned on for this system.', doc.createElement('br'), 'Open the panel at ', link,
+    );
     return true;
 }

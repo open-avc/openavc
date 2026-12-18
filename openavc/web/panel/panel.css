@@ -463,6 +463,10 @@ button.panel-element {
     font-size: 1rem;
     opacity: 0.7;
 }
+.offline-message a {
+    color: inherit;
+    text-decoration: underline;
+}
 
 /* ===== Failed-press message ===== */
 
