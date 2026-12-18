@@ -7,7 +7,7 @@ import type { DeviceConfig, DriverInfo } from "../../api/types";
 import { DeviceSettingsSetupDialog, hasDriverSetupSettings } from "../../components/shared/DeviceSettingsSetupDialog";
 import { Modal } from "../../components/shared/Modal";
 import { normalizeOptionList } from "../../components/shared/paramOptions";
-import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION_FIELDS, SERIAL_PICKER_FIELDS, IR_PICKER_FIELDS, prefillConfigValues, withConfigValue, type ConnectionMode } from "./deviceConfigCoerce";
+import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION_FIELDS, SERIAL_PICKER_FIELDS, IR_PICKER_FIELDS, prefillConfigValues, shownConfigValue, withConfigValue, type ConnectionMode } from "./deviceConfigCoerce";
 import { parseApiError } from "../../api/errors";
 import { booleanWord } from "../../components/shared/booleanWords";
 import { matchesSearch } from "../../components/shared/searchWords";
@@ -67,6 +67,11 @@ export function ConfigFieldInputs({
         const values = schema.values as unknown[] | undefined;
         const isRequired = schema.required === true;
         const defaultVal = schema.default;
+        // A switch or a list with nothing saved shows what the device runs
+        // at, not Off or a blank.
+        const shownOf = (v: Record<string, string>) =>
+          shownConfigValue(v, key, driverInfo?.default_config, defaultVal);
+        const shown = shownOf(configValues);
         const isObjectField = fieldType === "object" || fieldType === "json";
         // Widget choice lives in configFieldKind so secret fields reliably
         // mask and the dialogs can't drift from the coercion rules. A login
@@ -182,27 +187,27 @@ export function ConfigFieldInputs({
               <button
                 type="button"
                 id={fieldId}
-                aria-pressed={configValues[key] === "true"}
+                aria-pressed={shown === "true"}
                 aria-describedby={describedBy}
                 onClick={() =>
                   setConfigValues((v) => ({
                     ...v,
-                    [key]: v[key] === "true" ? "false" : "true",
+                    [key]: shownOf(v) === "true" ? "false" : "true",
                   }))
                 }
                 style={{
                   padding: "var(--space-xs) var(--space-md)",
                   borderRadius: "var(--border-radius)",
                   background:
-                    configValues[key] === "true"
+                    shown === "true"
                       ? "var(--color-success-bg)"
                       : "var(--bg-hover)",
                   color:
-                    configValues[key] === "true" ? "var(--color-success)" : "var(--text-secondary)",
+                    shown === "true" ? "var(--color-success)" : "var(--text-secondary)",
                   fontSize: "var(--font-size-sm)",
                 }}
               >
-                {booleanWord(configValues[key] === "true")}
+                {booleanWord(shown === "true")}
               </button>
             ) : kind === "password" ? (
               <input
@@ -220,7 +225,7 @@ export function ConfigFieldInputs({
             ) : kind === "select" ? (
               <select
                 {...labelled}
-                value={configValues[key] ?? ""}
+                value={selectOptions.some((o) => o.value === shown) ? shown : configValues[key] ?? ""}
                 onChange={(e) =>
                   setConfigValues((v) => withConfigValue(v, key, e.target.value))
                 }

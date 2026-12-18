@@ -50,6 +50,24 @@ export function prefillConfigValues(
   return prefilled;
 }
 
+// What a setting the form holds nothing for is running at: the driver's
+// default (the server lays a device's saved config over its driver's
+// default_config), else the default the setting's schema names. The form shows
+// it without saving it, so a device saved before its driver gained a setting
+// reads as the device behaves, and a later change to the default still reaches
+// it. A choice the form does hold, blank included, is shown as it is.
+export function shownConfigValue(
+  values: Record<string, string>,
+  key: string,
+  defaults: Record<string, unknown> | undefined,
+  schemaDefault: unknown,
+): string | undefined {
+  if (values[key] != null) return values[key];
+  const fallback = defaults?.[key] ?? schemaDefault;
+  if (fallback == null || fallback === "" || typeof fallback === "object") return undefined;
+  return String(fallback);
+}
+
 // The standard port of each connection a driver may offer under `transport`
 // (telnet is spelled "tcp" in driver config). The same two ports the server
 // names when Connection and Port disagree after a failed connection

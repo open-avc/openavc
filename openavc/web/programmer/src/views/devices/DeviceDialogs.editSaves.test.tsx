@@ -245,3 +245,67 @@ describe("Edit Device: SSH options", () => {
     expect(sent.config).not.toHaveProperty("extra_ssh_options");
   });
 });
+
+// A setting a driver update added is missing from a device saved before it.
+// The device runs at the driver's default, and the form says so without
+// saving it.
+const lamp = driver({
+  id: "acme_lamp",
+  name: "Acme Lamp",
+  transport: "tcp",
+  default_config: { port: 23, read_on_connect: true },
+  config_schema: {
+    host: { type: "string", required: true, label: "IP Address" },
+    read_on_connect: { type: "boolean", default: true, label: "Read Levels on Connect" },
+    curve: { type: "enum", values: ["linear", "audio"], default: "audio", label: "Fade Curve" },
+  },
+});
+
+describe("Edit Device: a setting with nothing saved", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.listDrivers).mockResolvedValue([lamp]);
+  });
+
+  function open(config: Record<string, unknown>) {
+    const device = { id: "l1", driver: "acme_lamp", name: "L1", config } as DeviceConfig;
+    useProjectStore.setState({
+      project: { devices: [device], connections: { l1: { host: "10.0.0.8", port: 23 } } } as never,
+      load: vi.fn(() => Promise.resolve(true)),
+    });
+    render(<EditDeviceDialog device={device} onClose={() => {}} onSaved={() => {}} />);
+  }
+
+  async function save() {
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    return vi.mocked(api.updateDevice).mock.calls[0][1];
+  }
+
+  it("shows the driver's default for a switch and a list, and saving leaves them unsaved", async () => {
+    open({});
+    const toggle = await screen.findByLabelText("Read Levels on Connect");
+    expect(toggle).toHaveTextContent("Yes");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Fade Curve")).toHaveValue("audio");
+
+    const sent = await save();
+    expect(sent.config).not.toHaveProperty("read_on_connect");
+    expect(sent.config).not.toHaveProperty("curve");
+  });
+
+  it("turns a default-on switch off with one click", async () => {
+    open({});
+    const toggle = await screen.findByLabelText("Read Levels on Connect");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveTextContent("No");
+
+    const sent = await save();
+    expect(sent.config).toMatchObject({ read_on_connect: false });
+  });
+
+  it("shows what the device has saved over the default", async () => {
+    open({ read_on_connect: false, curve: "linear" });
+    expect(await screen.findByLabelText("Read Levels on Connect")).toHaveTextContent("No");
+    expect(screen.getByLabelText("Fade Curve")).toHaveValue("linear");
+  });
+});
