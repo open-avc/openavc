@@ -75,6 +75,62 @@
     </div>
     <div id="loading-state" style="display:flex;align-items:center;justify-content:center;height:100vh;color:#999;font-size:1.2rem;">Loading panel...</div>
     <div id="panel-root"></div>
+    <script>
+    // A wall panel has no reload button. When the panel's code does not all
+    // arrive (the network changes under the browser, the server restarts at
+    // that moment), panel.js never runs, so the page itself tries again: it
+    // asks the server until it answers, then loads again, waiting longer
+    // after each try. A reload sent while the server is not answering would
+    // land on the browser's own error page, which a kiosk cannot leave.
+    (function () {
+        var TRIES_KEY = 'openavc.panelLoadTries';
+        var CODE_WAIT_MS = 45000;
+        var LONGEST_WAIT_MS = 30000;
+        var retrying = false;
+        var codeThrew = false;
+        function ran() { return !!window.__openavcPanel; }
+        function tries() {
+            try { return Number(sessionStorage.getItem(TRIES_KEY)) || 0; } catch (e) { return 0; }
+        }
+        function setTries(n) {
+            try {
+                if (n) sessionStorage.setItem(TRIES_KEY, String(n));
+                else sessionStorage.removeItem(TRIES_KEY);
+            } catch (e) { /* no storage: every try waits the shortest time */ }
+        }
+        function answered(response) {
+            // 503 is the server's own page while it starts, which loads the
+            // panel by itself once the start is done.
+            return response.status < 500 || response.status === 503;
+        }
+        function tryAgain() {
+            if (retrying || ran()) return;
+            retrying = true;
+            var n = tries() + 1;
+            setTries(n);
+            var line = document.getElementById('loading-state');
+            if (line) line.textContent = 'Could not load the panel. Trying again...';
+            var wait = Math.min(1000 * Math.pow(2, n), LONGEST_WAIT_MS);
+            (function ask() {
+                setTimeout(function () {
+                    fetch(location.href, { cache: 'no-store' }).then(function (response) {
+                        if (answered(response)) location.reload();
+                        else ask();
+                    }, ask);
+                }, wait);
+                wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+            })();
+        }
+        window.addEventListener('error', function (event) {
+            var target = event.target;
+            if (target && target.tagName === 'SCRIPT') tryAgain();
+            else if (!ran()) codeThrew = true;
+        }, true);
+        window.addEventListener('load', function () { if (ran()) setTries(0); });
+        // Code that arrived and threw is not fixed by loading it again.
+        setTimeout(function () { if (!codeThrew) tryAgain(); }, CODE_WAIT_MS);
+    })();
+    </script>
     <script type="module" src="panel.js"></script>
 </body>
 </html>
