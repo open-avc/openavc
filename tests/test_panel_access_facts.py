@@ -7,7 +7,9 @@ two things it cannot work out for itself, and both are guarded here:
   far side of one is not on that LAN and none of the addresses can reach it;
 - whether the host's detected address is real, because a server started before
   its adapter came up detects loopback, and that answer used to be cached for
-  the life of the process and published as the address to type at a panel.
+  the life of the process and published as the address to type at a panel;
+  and whether it is still this network's, because a laptop carried to a site
+  used to publish the address it had where OpenAVC started.
 """
 
 import asyncio
@@ -17,7 +19,7 @@ from starlette.requests import Request
 
 from openavc.api import _engine as engine_mod
 from openavc.api.routes.system import get_status
-from openavc.core.engine import Engine
+from openavc.core.engine import NETWORK_INFO_LIFE_SECONDS, Engine
 
 
 class _FakeDevices:
@@ -87,6 +89,7 @@ class _CacheProbe:
     """Just enough of an Engine for the detection method under test."""
 
     _network_info = None
+    _network_info_expires = 0.0
 
 
 def test_a_detected_address_is_cached(monkeypatch):
@@ -121,3 +124,29 @@ def test_a_failed_detection_is_not_cached(monkeypatch):
     # The adapter comes up, and the very next status poll says so.
     assert Engine._detect_network_info(probe)[0] == "192.168.1.50"
     assert probe._network_info is not None
+
+
+def test_a_cached_address_is_detected_again_once_it_has_aged(monkeypatch):
+    """A laptop moved to another network: the next status read after the
+    cached answer has aged names the new network's address, not the one the
+    laptop had where OpenAVC started."""
+    answers = [["192.168.4.108"], ["192.168.1.76"]]
+    calls = []
+
+    def _ranked():
+        calls.append(1)
+        return answers[min(len(calls), len(answers)) - 1]
+
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "openavc.core.engine.network_scanner.get_ranked_interface_ips", _ranked
+    )
+    monkeypatch.setattr("openavc.core.engine.time.monotonic", lambda: clock[0])
+    probe = _CacheProbe()
+    assert Engine._detect_network_info(probe)[0] == "192.168.4.108"
+    clock[0] += NETWORK_INFO_LIFE_SECONDS - 1
+    assert Engine._detect_network_info(probe)[0] == "192.168.4.108"
+    assert len(calls) == 1, "a fresh answer is served from the cache"
+    clock[0] += 2
+    assert Engine._detect_network_info(probe)[0] == "192.168.1.76"
+    assert len(calls) == 2

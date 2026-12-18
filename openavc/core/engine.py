@@ -84,6 +84,11 @@ from openavc.version import __version__
 log = get_logger(__name__)
 
 
+#: How long a detected address is served from the cache before it is
+#: detected again (Engine._detect_network_info).
+NETWORK_INFO_LIFE_SECONDS = 10.0
+
+
 class Engine(
     EngineLifecycleMixin, ProjectChangesMixin, ProjectReconcileMixin, ProjectVariablesMixin,
     ProjectLoginsMixin, RuntimeServicesMixin,
@@ -204,11 +209,11 @@ class Engine(
         self._dirty_since_backup: bool = False
         self._last_backup_time: float = 0
 
-        # Cached (local_ip, hostname, all_ips) for get_status. Detection does
-        # blocking adapter-enumeration / gethostname syscalls; they rarely
-        # change, so compute once. Stays None until a detection finds an
-        # address -- see _detect_network_info.
+        # Cached (local_ip, hostname, all_ips) for get_status, until
+        # _network_info_expires (time.monotonic). Stays None until a
+        # detection finds an address -- see _detect_network_info.
         self._network_info: tuple[str, str, list[str]] | None = None
+        self._network_info_expires: float = 0.0
 
     def _make_plugin_loader(self) -> PluginLoader:
         """The plugin loader, with what it asks the engine for."""
@@ -624,13 +629,16 @@ class Engine(
     # --- Status ---
 
     def _detect_network_info(self) -> tuple[str, str, list[str]]:
-        """Return ``(local_ip, hostname, all_ips)``, cached after the first call.
+        """Return ``(local_ip, hostname, all_ips)``, cached for
+        ``NETWORK_INFO_LIFE_SECONDS``.
 
         ``all_ips`` is every reachable IPv4 leg of this host, best guess first,
         and ``local_ip`` is that top pick — a multi-homed controller has no
         single right answer, so the setup screen shows the whole list. Both
-        syscall paths block the event loop and the values rarely change over a
-        process's lifetime, hence the cache.
+        syscall paths block the event loop (about a millisecond), hence the
+        cache; it ages out because a laptop carried to another network has
+        other addresses there, and the Dashboard's panel address, its QR code
+        and its printed sign are built from this answer.
 
         A detection that found nothing is NOT cached. Finding nothing means
         the host had no address at the moment we looked, which is what a
@@ -641,7 +649,8 @@ class Engine(
         enumeration and a routeless UDP connect, and only on a host that
         still has no address.
         """
-        if self._network_info is not None:
+        now = time.monotonic()
+        if self._network_info is not None and now < self._network_info_expires:
             return self._network_info
         all_ips = network_scanner.get_ranked_interface_ips()
         local_ip = all_ips[0] if all_ips else "127.0.0.1"
@@ -652,6 +661,7 @@ class Engine(
         info = (local_ip, hostname, all_ips)
         if all_ips:
             self._network_info = info
+            self._network_info_expires = now + NETWORK_INFO_LIFE_SECONDS
         return info
 
     def refresh_network_info(self) -> tuple[str, str, list[str]]:

@@ -329,6 +329,7 @@ def test_get_status_gates_sensitive_fields(tmp_path):
     eng.project = load_project(eng.project_path)
     # Prime the cache so detection never touches real adapters.
     eng._network_info = ("10.0.0.5", "host1", ["10.0.0.5", "192.168.9.5"])
+    eng._network_info_expires = float("inf")
 
     full = eng.get_status(include_sensitive=True)
     assert full["hostname"] == "host1"
