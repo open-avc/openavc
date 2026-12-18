@@ -285,3 +285,94 @@ async def test_an_answer_held_past_stop_is_never_sent(monkeypatch):
     await asyncio.sleep(0.3)
     # The announcement, then the two goodbyes; the held answer never went out.
     assert len(sock.sent) == 3
+
+
+# --- A computer moved to another network -------------------------------------
+#
+# The group is joined on each adapter's address at start, and each record set
+# goes out through those addresses with them in its A record. A laptop carried
+# to another network has other addresses there: announcing through the old
+# ones fails, so the panel app stopped finding the system until OpenAVC
+# restarted. The advertiser looks at the addresses again and joins the new.
+
+
+def _moved(monkeypatch, now_ips, opened):
+    import openavc.discovery.mdns_advertiser as advertiser
+
+    def open_socket(interface_ips):
+        sock = _CountingSock()
+        opened.append((interface_ips, sock))
+        return sock, list(now_ips)
+
+    monkeypatch.setattr(advertiser, "_create_advertiser_socket", open_socket)
+    monkeypatch.setattr(advertiser, "get_interface_ips", lambda: list(now_ips))
+
+
+def _started_on(adv, ips):
+    adv._running = True
+    adv._hostname = "openavc-box"
+    adv._sock = _CountingSock()
+    adv._joined_ips = list(ips)
+    adv._seen_ips = list(ips)
+
+
+async def test_a_moved_computer_announces_from_its_new_address(monkeypatch):
+    opened: list = []
+    _moved(monkeypatch, ["192.168.1.76"], opened)
+    adv = _make_advertiser()
+    _started_on(adv, ["192.168.4.108"])
+    old = adv._sock
+
+    await adv._follow_address_change()
+
+    assert old.closed
+    assert [interface_ips for interface_ips, _ in opened] == [None]
+    assert adv._joined_ips == ["192.168.1.76"]
+    assert opened[0][1].sent == ["192.168.1.76"], "the new address is announced at once"
+    await adv.stop()
+
+
+async def test_the_same_addresses_change_nothing(monkeypatch):
+    opened: list = []
+    _moved(monkeypatch, ["10.0.0.5", "192.168.1.5"], opened)
+    adv = _make_advertiser()
+    _started_on(adv, ["192.168.1.5", "10.0.0.5"])
+    old = adv._sock
+
+    await adv._follow_address_change()
+
+    assert opened == [] and not old.closed
+    await adv.stop()
+
+
+async def test_a_chosen_adapter_is_left_to_its_own_settings(monkeypatch):
+    """Accept connections from names one adapter: its addresses are the ones
+    the server was started with, and no other network is told."""
+    opened: list = []
+    _moved(monkeypatch, ["192.168.1.76"], opened)
+    adv = _make_advertiser(interface_ips=["192.168.4.108"])
+    _started_on(adv, ["192.168.4.108"])
+
+    await adv._follow_address_change()
+
+    assert opened == []
+    await adv.stop()
+
+
+async def test_a_new_address_that_cannot_be_joined_keeps_the_old_socket_and_tries_again(monkeypatch):
+    import openavc.discovery.mdns_advertiser as advertiser
+
+    def no_network(_interface_ips):
+        raise OSError("could not join on any interface")
+
+    monkeypatch.setattr(advertiser, "_create_advertiser_socket", no_network)
+    monkeypatch.setattr(advertiser, "get_interface_ips", lambda: ["192.168.1.76"])
+    adv = _make_advertiser()
+    _started_on(adv, ["192.168.4.108"])
+    old = adv._sock
+
+    await adv._follow_address_change()
+
+    assert adv._sock is old and not old.closed
+    assert adv._seen_ips == ["192.168.4.108"], "the next look tries again"
+    await adv.stop()

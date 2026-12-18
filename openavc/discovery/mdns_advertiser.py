@@ -39,6 +39,7 @@ from openavc.discovery.multicast import (
     join_group_on_interfaces,
     set_shared_port_reuse,
 )
+from openavc.discovery.network_scanner import get_interface_ips
 from openavc.utils.hostnames import sanitize_label
 from openavc.utils.logger import get_logger
 
@@ -53,6 +54,10 @@ ANNOUNCEMENT_INTERVAL = 1.0  # seconds between initial announcements
 
 # Periodic re-announcement interval
 RE_ANNOUNCE_INTERVAL = 60.0  # seconds
+
+# How often the adapters' addresses are looked at again: a computer moved to
+# another network has other addresses there (_follow_address_change).
+ADDRESS_CHECK_INTERVAL = 10.0  # seconds
 
 # RFC 6762 section 6: a responder multicasts a record on an adapter at most
 # once a second. A query that arrives sooner after the last record set is
@@ -349,6 +354,9 @@ class MDNSAdvertiser:
         # The query answer waiting for QUERY_ANSWER_INTERVAL to pass, if any.
         self._held_answer: asyncio.Task | None = None
         self._joined_ips: list[str] = []
+        # The adapters' addresses when the group was last joined, with no
+        # adapter chosen: what _follow_address_change compares against.
+        self._seen_ips: list[str] = []
         self._local_ip: str = ""
         self._hostname: str = ""
 
@@ -396,6 +404,7 @@ class MDNSAdvertiser:
     async def _open_and_announce(self) -> None:
         """Open the socket, announce, and start the responder."""
         self._hostname = _sanitize_hostname(socket.gethostname())
+        self._seen_ips = get_interface_ips() if self._interface_ips is None else []
         self._sock, self._joined_ips = _create_advertiser_socket(self._interface_ips)
         if self._joined_ips and self._joined_ips[0] != ANY_INTERFACE:
             self._local_ip = self._joined_ips[0]
@@ -487,13 +496,46 @@ class MDNSAdvertiser:
         self._display_name = new_name.strip() or "OpenAVC"
         self._instance_name = _sanitize_instance_name(new_name)
 
+    async def _follow_address_change(self) -> None:
+        """Join the group again when the adapters' addresses changed, and
+        announce from the new ones at once.
+
+        A laptop carried to another network has other addresses there: the
+        record sets went out through the old ones and failed, so the panel
+        app stopped finding the system until OpenAVC restarted. Only with no
+        adapter chosen; one chosen under Accept connections from keeps the
+        addresses the server started with. A join that fails (no network
+        yet) keeps the old socket, and the next look tries again."""
+        if self._interface_ips is not None:
+            return
+        loop = asyncio.get_running_loop()
+        now_ips = await loop.run_in_executor(None, get_interface_ips)
+        if sorted(now_ips) == sorted(self._seen_ips):
+            return
+        try:
+            sock, joined = _create_advertiser_socket(None)
+        except OSError as exc:
+            log.debug("mDNS advertiser: the addresses changed and the group could not be joined yet (%s)", exc)
+            return
+        old, self._sock = self._sock, sock
+        self._joined_ips, self._seen_ips = joined, now_ips
+        if old is not None:
+            try:
+                old.close()
+            except OSError:
+                pass
+        log.info("mDNS: this computer's addresses changed; advertising on %s", ", ".join(joined))
+        await self._send_announcement()
+
     async def _responder_loop(self) -> None:
-        """Listen for mDNS queries and respond; periodically re-announce. A
+        """Listen for mDNS queries and respond; periodically re-announce, and
+        look at the adapters' addresses again (_follow_address_change). A
         query or announcement that fails for any reason is logged (the first
         with its traceback) and the responder goes on: one that ended left
         panels unable to find this system until a restart."""
         loop = asyncio.get_running_loop()
         last_announce = loop.time()
+        last_address_check = loop.time()
         failed_before = False
 
         while self._running:
@@ -502,10 +544,13 @@ class MDNSAdvertiser:
             # as the send path). socket.timeout is an OSError subclass, so
             # it must be caught first.
             try:
+                if loop.time() - last_address_check >= ADDRESS_CHECK_INTERVAL:
+                    last_address_check = loop.time()
+                    await self._follow_address_change()
                 if loop.time() - last_announce >= RE_ANNOUNCE_INTERVAL:
                     await self._send_announcement()
                     last_announce = loop.time()
-                self._sock.settimeout(min(5.0, RE_ANNOUNCE_INTERVAL))
+                self._sock.settimeout(min(5.0, RE_ANNOUNCE_INTERVAL, ADDRESS_CHECK_INTERVAL))
                 data, addr = await loop.run_in_executor(
                     None, self._sock.recvfrom, 4096,
                 )
