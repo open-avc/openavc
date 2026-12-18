@@ -49,6 +49,23 @@ export default function ToastContainer() {
           }}
         >
           <span style={{ flex: 1, wordBreak: "break-word", whiteSpace: "pre-line" }}>{t.message}</span>
+          {t.action && (
+            <button
+              onClick={t.action.run}
+              style={{
+                background: severityColors[t.severity],
+                border: "none",
+                borderRadius: 4,
+                color: "#fff",
+                cursor: "pointer",
+                fontSize: 13,
+                padding: "2px 10px",
+                flexShrink: 0,
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
           <button
             onClick={() => removeToast(t.id)}
             style={{

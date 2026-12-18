@@ -39,6 +39,8 @@ On Windows, the downloaded installer's digital signature is checked before it ru
 
 Do not close the browser or power off the system during this process. After the restart, the Programmer IDE reconnects automatically and shows a confirmation toast. On Windows and macOS, a power cut while the new version is starting, before that toast, rolls the update back (see [Automatic Rollback](#automatic-rollback)).
 
+Any other Programmer tab that was open through the update, or through an update or rollback started from OpenAVC Cloud, reconnects too and keeps the screens it loaded. It shows "OpenAVC is now version X. Reload this page to use it." with a **Reload** button until it is reloaded or the message is dismissed. The tab is not reloaded for you, so unsaved edits stay. A tab opened on v0.42.1 or earlier shows no message: reload it after its first update.
+
 Panels reconnect by themselves after the restart. A panel that stayed open through the update loads its page again when it reconnects, so it runs the new version's panel. A panel that was opened on v0.41.0 or earlier does not do this: open it again after its first update.
 
 The setup screen on a device's own display is loaded again the same way once the device is back on the new version. A setup screen opened on v0.42.0 or earlier shows its earlier page until the device restarts.

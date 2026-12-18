@@ -22,6 +22,7 @@ import { BASE } from "../api/base";
 import { waitForServerReady } from "../api/serverReady";
 import { askStartupStatus } from "../api/startupStatus";
 import { startFailureNotice } from "./startFailureNotice";
+import { versionChangeNotice } from "./versionChangeNotice";
 
 // How long the "just fired" highlight stays lit on a trigger card after a
 // trigger.fired message.
@@ -157,6 +158,8 @@ export function useWebSocket() {
     let connectedBefore = false;
     // A reconnect that lands on a start that failed says so, with the reason.
     const startFailure = startFailureNotice();
+    // A reconnect that lands on another version says to reload.
+    const versionChange = versionChangeNotice();
 
     // Helper: sync state + subscribe logs (used on initial connect AND reconnects)
     const syncOnConnect = () => {
@@ -181,12 +184,15 @@ export function useWebSocket() {
         // connect asks.
         const firstConnection = connection;
         void askStartupStatus(`${BASE}/startup-status`, { cache: "no-store" }).then(({ status }) => {
-          if (status && firstConnection === connection) startFailure.heard(status);
+          if (!status || firstConnection !== connection) return;
+          startFailure.heard(status);
+          versionChange.heard(status);
         });
         return;
       }
       const thisConnection = ++connection;
       void waitForServerReady(() => thisConnection === connection).then((status) => {
+        versionChange.heard(status);
         if (startFailure.heard(status)) loadFromServer();
       });
     };
