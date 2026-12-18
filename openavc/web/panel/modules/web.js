@@ -170,6 +170,14 @@ export const REFUSAL_WORDS = {
 /** What the box says for a page that sent its frame to this server's own address. */
 const MOVED_HERE = 'This page moved to the OpenAVC system\'s own address, which a Web Page element does not show.';
 
+/** What the box says when no page has arrived after NOT_SHOWN_AFTER_MS. A
+ *  refused page fires no load on every panel (the panel app's WebView after
+ *  an untrusted certificate, an iPad after a refused sign-in or an http://
+ *  page on an https:// panel), and the panel cannot tell a slow page from a
+ *  refused one, so the frame stays in case the page arrives late. */
+const NOT_SHOWN = 'This page could not be shown here.';
+const NOT_SHOWN_AFTER_MS = 20000;
+
 // --- Which part of the page ---------------------------------------------------
 
 /**
@@ -444,8 +452,13 @@ class WebPage {
         const loading = document.createElement('div');
         loading.className = 'web-loading';
         loading.textContent = 'Loading page...';
-        this._stops.push(() => loading.remove());
-        this._hold(iframe, () => loading.remove());
+        const notShown = setTimeout(() => { loading.textContent = NOT_SHOWN; }, NOT_SHOWN_AFTER_MS);
+        const arrived = () => {
+            clearTimeout(notShown);
+            loading.remove();
+        };
+        this._stops.push(arrived);
+        this._hold(iframe, arrived);
         iframe.src = address;
         this.node.append(iframe, loading);
         this._fit();

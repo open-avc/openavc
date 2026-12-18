@@ -411,6 +411,31 @@ check("a_page_at_another_address_stays_up_when_it_loads", () => {
   assert(!box().querySelector(".web-loading"), "the loading note is still up after the page arrived");
 });
 
+// A refused page fires no load on the panel app's WebView or on an iPad
+// (an untrusted certificate, an http:// page on an https:// panel), so
+// "Loading page..." would stay up for good. With no page after a while the
+// box says it could not be shown; a page arriving later still takes the
+// words down.
+check("a_page_that_never_arrives_says_it_could_not_be_shown", () => {
+  const realTimeout = global.setTimeout;
+  const timers = [];
+  global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  try {
+    panel([web()]);
+  } finally {
+    global.setTimeout = realTimeout;
+  }
+  const loading = () => box().querySelector(".web-loading")?.textContent ?? null;
+  same(loading(), "Loading page...", "the box before the wait is up");
+  const wait = timers.find((timer) => timer.ms === 20000);
+  assert(wait, "nothing waits for the page to arrive");
+  wait.fn();
+  same(loading(), "This page could not be shown here.", "the box once the wait is up");
+  assert(frame(), "the frame stays, in case the page arrives late");
+  frame().dispatchEvent(new window.Event("load"));
+  same(loading(), null, "the box once a page arrived late");
+});
+
 check("a_frame_no_longer_shown_takes_nothing_down_when_it_loads", () => {
   const app = panel([web()]);
   const first = frame();

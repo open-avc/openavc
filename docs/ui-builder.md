@@ -239,6 +239,9 @@ Try the page on the panel it is for before you build a space around it.
 - **The OpenAVC system's own address.** A Web Page element does not show the Programmer, the panel or anything else this system serves, and the box says so. This holds wherever the address comes from: the URL, a state key or a macro.
 - **A site that does not allow it.** Many public sites and some devices refuse to be shown inside another page. The box stays blank or shows the browser's own message, and nothing in the project changes that.
 - **An `http://` page on a panel opened over `https://`.** With HTTPS turned on in **Settings > Security**, a browser leaves the box blank for an `http://` address. Use the device's `https://` address.
+- **A page the panel does not trust.** A device page on `https://` with a certificate the panel device does not trust is not shown.
+
+When no page has arrived 20 seconds after the box starts loading, the box says "This page could not be shown here." On the OpenAVC Panel app and on an iPad this is what a refused page looks like, where a browser on a computer leaves the box blank. A page that arrives later is still shown.
 
 ### Changing the page while the program runs
 

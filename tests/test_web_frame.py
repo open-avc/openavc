@@ -138,6 +138,7 @@ SCENARIOS = [
     "another_port_or_name_is_another_address",
     "a_page_that_moved_to_this_systems_own_address_is_taken_down",
     "a_page_at_another_address_stays_up_when_it_loads",
+    "a_page_that_never_arrives_says_it_could_not_be_shown",
     "a_frame_no_longer_shown_takes_nothing_down_when_it_loads",
     # Which part of the page shows.
     "no_part_chosen_leaves_the_frame_the_box",
