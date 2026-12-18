@@ -7,7 +7,7 @@ import type { DeviceConfig, DriverInfo } from "../../api/types";
 import { DeviceSettingsSetupDialog, hasDriverSetupSettings } from "../../components/shared/DeviceSettingsSetupDialog";
 import { Modal } from "../../components/shared/Modal";
 import { normalizeOptionList } from "../../components/shared/paramOptions";
-import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION_FIELDS, SERIAL_PICKER_FIELDS, IR_PICKER_FIELDS, prefillConfigValues, shownConfigValue, withConfigValue, type ConnectionMode } from "./deviceConfigCoerce";
+import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION_FIELDS, SERIAL_PICKER_FIELDS, IR_PICKER_FIELDS, prefillConfigValues, shownConfigValue, flipConfigValue, listedConfigValue, withConfigValue, type ConnectionMode } from "./deviceConfigCoerce";
 import { parseApiError } from "../../api/errors";
 import { booleanWord } from "../../components/shared/booleanWords";
 import { matchesSearch } from "../../components/shared/searchWords";
@@ -40,6 +40,7 @@ export function ConfigFieldInputs({
    *  answered yet: a marked setting then shows neither. */
   waiting?: ReadonlySet<string> | null;
 }) {
+  const driverDefaults = driverInfo?.default_config;
   const schemaFor = (key: string) =>
     (driverInfo?.config_schema as Record<string, Record<string, unknown>>)?.[key] ?? {};
   // A driver marks a field `advanced` when its answer is not known at the
@@ -69,9 +70,7 @@ export function ConfigFieldInputs({
         const defaultVal = schema.default;
         // A switch or a list with nothing saved shows what the device runs
         // at, not Off or a blank.
-        const shownOf = (v: Record<string, string>) =>
-          shownConfigValue(v, key, driverInfo?.default_config, defaultVal);
-        const shown = shownOf(configValues);
+        const shown = shownConfigValue(configValues, key, driverDefaults, defaultVal);
         const isObjectField = fieldType === "object" || fieldType === "json";
         // Widget choice lives in configFieldKind so secret fields reliably
         // mask and the dialogs can't drift from the coercion rules. A login
@@ -189,12 +188,7 @@ export function ConfigFieldInputs({
                 id={fieldId}
                 aria-pressed={shown === "true"}
                 aria-describedby={describedBy}
-                onClick={() =>
-                  setConfigValues((v) => ({
-                    ...v,
-                    [key]: shownOf(v) === "true" ? "false" : "true",
-                  }))
-                }
+                onClick={() => setConfigValues((v) => flipConfigValue(v, key, driverDefaults, defaultVal))}
                 style={{
                   padding: "var(--space-xs) var(--space-md)",
                   borderRadius: "var(--border-radius)",
@@ -225,7 +219,7 @@ export function ConfigFieldInputs({
             ) : kind === "select" ? (
               <select
                 {...labelled}
-                value={selectOptions.some((o) => o.value === shown) ? shown : configValues[key] ?? ""}
+                value={listedConfigValue(selectOptions, shown, configValues[key])}
                 onChange={(e) =>
                   setConfigValues((v) => withConfigValue(v, key, e.target.value))
                 }

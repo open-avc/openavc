@@ -63,9 +63,35 @@ export function shownConfigValue(
   schemaDefault: unknown,
 ): string | undefined {
   if (values[key] != null) return values[key];
-  const fallback = defaults?.[key] ?? schemaDefault;
-  if (fallback == null || fallback === "" || typeof fallback === "object") return undefined;
-  return String(fallback);
+  return defaultText(defaults?.[key] ?? schemaDefault);
+}
+
+// A default a form field can show: none for a blank or an object.
+function defaultText(value: unknown): string | undefined {
+  if (value == null || value === "") return undefined;
+  return typeof value === "object" ? undefined : String(value);
+}
+
+// One click on an on/off setting: the opposite of what it shows.
+export function flipConfigValue(
+  values: Record<string, string>,
+  key: string,
+  defaults: Record<string, unknown> | undefined,
+  schemaDefault: unknown,
+): Record<string, string> {
+  const on = shownConfigValue(values, key, defaults, schemaDefault) === "true";
+  return { ...values, [key]: on ? "false" : "true" };
+}
+
+// What a choice list shows: the setting's shown value when it is one of the
+// choices, else what the form holds (blank reads as the list's "Select...").
+export function listedConfigValue(
+  options: ReadonlyArray<{ value: string }>,
+  shown: string | undefined,
+  held: string | undefined,
+): string {
+  if (shown !== undefined && options.some((o) => o.value === shown)) return shown;
+  return held ?? "";
 }
 
 // The standard port of each connection a driver may offer under `transport`
