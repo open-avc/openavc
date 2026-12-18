@@ -9,7 +9,7 @@ import { NOT_APPROVED_CLOSE, PanelAccess, inRemoteSession } from './modules/acce
 import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/person_here.js';
 import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS } from './modules/not_ready.js';
-import { afterClose } from './modules/moved.js';
+import { afterClose, sayWhereServed, secureAddress } from './modules/moved.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
@@ -583,6 +583,7 @@ class PanelApp {
         this.reconnectDelay = 1000;
         this.reconnectAttempts = 0;
         this.setConnectionStatus(true);
+        sayWhereServed(document, null);
         // Clear reconnection info on successful connect
         const retryEl = document.getElementById('reconnect-info');
         if (retryEl) retryEl.textContent = '';
@@ -592,8 +593,9 @@ class PanelApp {
      *  ending a Remote Access session, says so in place of the panel; a
      *  device not approved asks again before connecting; a server not ready
      *  for it, or an address that moved to HTTPS, shows its page or is asked
-     *  again soon (modules/moved.js, modules/not_ready.js); and anything else
-     *  reconnects, a little later each time. */
+     *  again soon (modules/moved.js, modules/not_ready.js); an address that
+     *  now serves only HTTPS says where the panel is served while it keeps
+     *  asking; and anything else reconnects, a little later each time. */
     _socketClosed(event) {
         if (this.access.ended) return;
         const code = event.code;
@@ -620,7 +622,7 @@ class PanelApp {
         if (code !== NOT_READY_CLOSE) this.access.checkSessionAfterDrop();
         this.reconnectAttempts++;
         const retryEl = document.getElementById('reconnect-info');
-        if (retryEl) {
+        if (!sayWhereServed(document, secureAddress(event)) && retryEl) {
             retryEl.textContent = `Reconnecting (attempt ${this.reconnectAttempts})...`;
         }
         // A start takes seconds; anything else backs off (capped at

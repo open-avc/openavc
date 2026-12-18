@@ -5728,6 +5728,53 @@ const tests = {
         }
     },
 
+    // With HTTPS on and only the self-signed certificate, the plain port
+    // answers a panel's socket with 4303 and the HTTPS port. A reload would
+    // land on the certificate's warning, so a panel left open on the plain
+    // address says where it is served now in place of "Reconnecting", keeps
+    // asking (HTTPS may be turned off again), and puts its own words back
+    // once a socket is served. A reason that is not a port is a plain drop.
+    async reconnect_https_on_says_where_the_panel_is_served_now() {
+        clearAccessOverlay();
+        const rig = remoteRig(reply(200, '{"access":"open"}', true));
+        const overlay = document.getElementById('offline-overlay');
+        const savedOverlay = overlay.innerHTML;
+        overlay.innerHTML = '<div class="offline-message" id="offline-reason">Reconnecting...</div>'
+            + '<div id="reconnect-info"></div>';
+        const reason = () => document.getElementById('offline-reason').textContent;
+        const info = () => document.getElementById('reconnect-info');
+        const app = mkApp();
+        try {
+            app.showServerPage = () => { throw new Error('the self-signed address is not loaded again'); };
+            app.connect();
+            const delays = dropSocket(app, 4303, '8443');
+            assert(delays.length === 1, `it keeps asking, got ${JSON.stringify(delays)}`);
+            assert(reason() === 'HTTPS was turned on for this system.', `got ${reason()}`);
+            const link = info().querySelector('a');
+            assert(link && link.href === 'https://localhost:8443/panel', `got ${link && link.href}`);
+            assert(info().textContent === 'Open the panel at https://localhost:8443/panel',
+                `got ${info().textContent}`);
+
+            app.connect();
+            dropSocket(app, 4303, '8443');
+            assert(!info().textContent.includes('attempt'), `no attempt count, got ${info().textContent}`);
+
+            app.connect();
+            served(app);
+            assert(reason() === 'Reconnecting...', `its own words come back, got ${reason()}`);
+            assert(info().textContent === '', `got ${info().textContent}`);
+
+            app.connect();
+            dropSocket(app, 4303, 'not a port');
+            assert(reason() === 'Reconnecting...', `a reason that is not a port is a drop, got ${reason()}`);
+            assert(info().textContent === 'Reconnecting (attempt 1)...', `got ${info().textContent}`);
+        } finally {
+            overlay.innerHTML = savedOverlay;
+            resetAfterDrop(app);
+            rig.restore();
+        }
+    },
+
     // A panel page outlives a restart: its socket comes back by itself, and
     // after an update the page would draw the new server's project with the
     // code it loaded before. The server names the panel code it serves in

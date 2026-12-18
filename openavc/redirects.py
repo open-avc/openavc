@@ -32,6 +32,10 @@ _BAD_HOST_CHARS = (" ", "/", "\\", "@", "<", ">", "\"", "'")
 # The close a socket on the plain port gets once HTTPS has a certified name to
 # send it to: the panel loads its page again (web/panel/modules/moved.js).
 MOVED_CLOSE = 4302
+# The close a socket on the plain port gets while HTTPS is on with no
+# certified name, the HTTPS port as its reason: the panel says where it is
+# served now (web/panel/modules/moved.js) rather than reconnecting for good.
+SECURE_ONLY_CLOSE = 4303
 
 
 def certified_host_for(host: str) -> str | None:
@@ -273,8 +277,12 @@ def build_redirect_app(target_port: int, scheme: str = "https"):
 
     A WebSocket cannot follow a redirect. While a certified name awaits, a
     socket is accepted and closed with ``MOVED_CLOSE``, so a panel left open
-    on the plain address loads its page again and is sent on; any other is
-    refused before the handshake.
+    on the plain address loads its page again and is sent on. Without one it
+    is closed with ``SECURE_ONLY_CLOSE`` and the HTTPS port, so the panel
+    says where it is served now; a reload would land on the self-signed
+    certificate's warning, which nobody at a wall panel is there to click
+    through. The port-80 listener with HTTPS off refuses a socket before the
+    handshake.
     """
     from openavc.transport import http_listener
 
@@ -287,16 +295,17 @@ def build_redirect_app(target_port: int, scheme: str = "https"):
         return _redirect(request, f"{scheme}://{target_host}:{target_port}")
 
     async def _socket(websocket: WebSocket) -> None:
-        # A socket cannot follow a redirect. One that a certified name awaits
-        # is accepted so the page can read why it closed, and loads itself
-        # again; any other is refused before the handshake, as it always was
-        # (a reload would land on the bare address's certificate warning).
-        host = _host_from_header(websocket)
-        if scheme == "https" and certified_host_for(host) is not None:
-            await websocket.accept()
-            await websocket.close(code=MOVED_CLOSE, reason="moved")
+        # A socket cannot follow a redirect. It is accepted so the page can
+        # read why it closed: one that a certified name awaits loads itself
+        # again; any other is told the HTTPS port.
+        if scheme != "https":
+            await websocket.close()
             return
-        await websocket.close()
+        await websocket.accept()
+        if certified_host_for(_host_from_header(websocket)) is not None:
+            await websocket.close(code=MOVED_CLOSE, reason="moved")
+        else:
+            await websocket.close(code=SECURE_ONLY_CLOSE, reason=str(target_port))
 
     # Device push is served here rather than redirected: see
     # http_listener.push_routes.

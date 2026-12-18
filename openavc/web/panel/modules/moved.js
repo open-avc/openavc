@@ -9,6 +9,12 @@
  * again instead, the way it does after a failed start. The Builder's own
  * frame is left to the Programmer around it, and a panel opened through
  * Remote Access never reaches the plain port.
+ *
+ * With only the self-signed certificate, a reload would land on the
+ * certificate's warning, which nobody at a wall panel is there to click
+ * through: the plain port closes the socket with SECURE_ONLY_CLOSE and the
+ * HTTPS port, and the offline cover says where the panel is served now while
+ * the panel keeps asking, in case HTTPS is turned off again.
  */
 
 import { basePath } from './base_path.js';
@@ -26,4 +32,34 @@ export const MOVED_CLOSE = 4302;
 export function afterClose(event, embedded) {
     const moved = event.code === MOVED_CLOSE && !embedded && basePath() === '';
     return moved ? SHOW_SERVER_PAGE : afterNotReady(event, embedded);
+}
+
+/** The plain port's close for a panel's socket while HTTPS is on with no
+ *  certified name, the HTTPS port as its reason
+ *  (openavc/redirects.py SECURE_ONLY_CLOSE). */
+export const SECURE_ONLY_CLOSE = 4303;
+
+/** The panel's address over HTTPS when `event` says the plain address now
+ *  serves only HTTPS, else null. */
+export function secureAddress(event, place = window.location) {
+    if (event.code !== SECURE_ONLY_CLOSE) return null;
+    const port = Number(event.reason);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    return `https://${place.hostname}${port === 443 ? '' : `:${port}`}${place.pathname}`;
+}
+
+const USUAL_REASON = 'Reconnecting...';
+
+/** The offline cover's words: where the panel is served now when `address`
+ *  is one, else its own. Answers whether it said where. */
+export function sayWhereServed(doc, address) {
+    const reason = doc.getElementById('offline-reason');
+    const info = doc.getElementById('reconnect-info');
+    if (reason) reason.textContent = address ? 'HTTPS was turned on for this system.' : USUAL_REASON;
+    if (!address || !info) return Boolean(address);
+    const link = doc.createElement('a');
+    link.href = address;
+    link.textContent = address;
+    info.replaceChildren('Open the panel at ', link);
+    return true;
 }
