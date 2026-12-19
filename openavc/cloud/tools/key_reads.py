@@ -60,9 +60,14 @@ def plugin_settings_reading(project: Any, key: str) -> list[dict[str, Any]]:
     placed: set[tuple[str, str]] = set()
     for setting in project_config_references(getattr(project, "plugins", None)):
         place = (setting["plugin_id"], setting["place"])
-        if setting["type"] != "state_key" or setting["value"] != key or place in placed:
+        if not _holds_key(setting, key) or place in placed:
             continue
         placed.add(place)
         message, where = plugin_finding(setting)
         found.append({**where, "message": message})
     return found
+
+
+def _holds_key(setting: dict[str, str], key: str) -> bool:
+    """A plugin setting typed as a state key whose value is ``key``."""
+    return setting["type"] == "state_key" and setting["value"] == key

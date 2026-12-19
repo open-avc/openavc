@@ -20,10 +20,10 @@ import { DeviceFilter } from "./DeviceFilter";
 import { LiveStateSection } from "./LiveStateSection";
 import {
   childTypeNames,
+  declaredStateVariables,
   deviceStateRows,
   type LiveStateRow,
   type RowRules,
-  type StateVariables,
 } from "./liveStateRows";
 import { ProblemReportDialog } from "./ProblemReportDialog";
 import type { ProblemReportContext } from "../../api/problemReportClient";
@@ -88,8 +88,7 @@ export function DeviceDetail({
   const deviceConfig = project?.devices.find((d) => d.id === deviceId);
   const isEnabled = deviceConfig?.enabled !== false;
   const installed = deviceInfo?.ownership === "manufacturer";
-  const manageable =
-    Boolean(deviceConfig) && mayManageDevice(answerFromDeviceRead(deviceInfo, notRunning, answered));
+  const manageable = Boolean(deviceConfig) && mayManageDevice(answerFromDeviceRead(deviceInfo, notRunning, answered));
 
   const childTypes = useMemo(() => childTypeNames(deviceInfo?.driver_info), [deviceInfo]);
 
@@ -97,10 +96,7 @@ export function DeviceDetail({
   // allowed values and precision. Monitor fills in from this, which is why
   // tagging lamp hours is one click rather than a form: the projector's
   // driver already said it is a number called "Lamp Hours" measured in hours.
-  // For a device nothing runs (disabled, say), the running system declares
-  // nothing, so they come from the installed driver, as the State tab reads them.
-  const declaringDriver = Object.keys(deviceInfo?.driver_info ?? {}).length > 0 ? deviceInfo?.driver_info : installedDriver;
-  const stateVariables = (declaringDriver?.state_variables ?? {}) as StateVariables;
+  const stateVariables = declaredStateVariables(deviceInfo?.driver_info, installedDriver);
   const { rows: stateRows, childKeyCount } = listedStateRows(answered, liveState, deviceId, {
     childTypes,
     declared: stateVariables,

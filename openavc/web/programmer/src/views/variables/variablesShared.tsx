@@ -42,14 +42,15 @@ export function HelpBanner({ storageKey, children }: { storageKey: string; child
   );
 }
 
+/** What a use's kind is called in its row. */
+const USAGE_TYPE_LABELS: Record<VariableUsage["type"], string> = {
+  macro: "Macro", ui: "UI", monitor: "Monitor", plugin: "Plugin", script: "Script",
+};
+
 export function UsageRow({ usage }: { usage: VariableUsage }) {
   const navigateTo = useNavigationStore((s) => s.navigateTo);
   const hasNav = !!usage.nav;
-  const typeLabel = usage.type === "macro" ? "Macro"
-    : usage.type === "ui" ? "UI"
-    : usage.type === "monitor" ? "Monitor"
-    : usage.type === "plugin" ? "Plugin"
-    : "Script";
+  const typeLabel = USAGE_TYPE_LABELS[usage.type];
 
   return (
     <div

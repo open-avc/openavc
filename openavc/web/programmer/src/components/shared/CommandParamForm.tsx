@@ -66,13 +66,13 @@ export function CommandParamForm({
         onFile={onFileChange ? (f) => onFileChange(name, f) : undefined}
       />
     );
+    const label = <>{shown}{def.required && <RequiredMark />}</>;
     if (layout === "inline") {
       return (
         <div key={name} style={{ marginBottom: "var(--space-sm)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
             <label title={name} style={{ width: 120, fontSize: "var(--font-size-sm)", color: "var(--text-secondary)" }}>
-              {shown}
-              {def.required && <RequiredMark />}
+              {label}
             </label>
             {input}
           </div>
@@ -80,7 +80,6 @@ export function CommandParamForm({
         </div>
       );
     }
-    const label = <>{shown}{def.required && <RequiredMark />}</>;
     if (layout === "grid") {
       return (
         <div key={name}>

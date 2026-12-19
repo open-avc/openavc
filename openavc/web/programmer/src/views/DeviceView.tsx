@@ -13,7 +13,7 @@ import { DeviceDetail } from "./devices/DeviceDetail";
 import { DeviceGroupsPanel } from "./devices/DeviceGroupsPanel";
 import { DeviceListItem } from "./devices/DeviceListItem";
 import { useDropRemovedSelection } from "./devices/useDropRemovedSelection";
-import { answerFromDeviceList, mayManageDevice, type DeviceListRead } from "./devices/deviceManagement";
+import { useSelectionDeletable } from "./devices/useSelectionDeletable";
 import { AddDeviceDialog, EditDeviceDialog } from "./devices/DeviceDialogs";
 import { findDeviceReferences } from "./devices/deviceUtils";
 import { PLUGIN_SETTINGS_UNKNOWN } from "../components/shared/pluginSettings";
@@ -74,25 +74,7 @@ export function DeviceView() {
 
   const stateVersion = useConnectionStore((s) => s.stateVersion);
   const deviceConfigs = devices ?? [];
-  // Which selected devices may be deleted is the running system's answer
-  // (deviceManagement.ts), asked again whenever the project changes, keeping
-  // the last answer meanwhile.
-  const [deviceListRead, setDeviceListRead] = useState<DeviceListRead>(null);
-  useEffect(() => {
-    let active = true;
-    api.listDevices().then(items => {
-      if (active) setDeviceListRead(new Map(items.map(item => [item.id, item.ownership])));
-    }).catch(() => {
-      if (active) setDeviceListRead(known => known ?? "failed");
-    });
-    return () => { active = false; };
-  }, [devices]);
-  const selectionAnswers = useMemo(
-    () => [...selectedIds].map(id => answerFromDeviceList(deviceListRead, id)),
-    [deviceListRead, selectedIds],
-  );
-  const selectionDeletable = selectionAnswers.length > 0 && selectionAnswers.every(mayManageDevice);
-  const selectionHasProductHardware = selectionAnswers.some(answer => answer.kind === "running" && !mayManageDevice(answer));
+  const { deletable: selectionDeletable, hasProductHardware: selectionHasProductHardware } = useSelectionDeletable(devices, selectedIds);
 
   // Bridge topology: each bridge device, its advertised ports, and which
   // devices are bound to each port (from the connections table). Drives the

@@ -95,6 +95,13 @@ interface UndoEntry {
 
 const MAX_UNDO = 50;
 
+/** Whether a change of `run` joins the last undo entry: it is still that
+ *  run's, and holds everything the change touches. */
+function continuesRun(last: UndoEntry | undefined, run: string | undefined, patch: Partial<ProjectConfig>): boolean {
+  if (run === undefined || last?.run !== run) return false;
+  return Object.keys(patch).every((key) => key in last.snapshot);
+}
+
 /** The undo histories kept beside this store's on the same project (the UI
  *  Builder's), each dropped with this store's when `forceReload` replaces the
  *  project they were made on. */
@@ -299,8 +306,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const { project, undoStack } = get();
     if (!project) return;
 
-    const last = undoStack[undoStack.length - 1];
-    if (run !== undefined && last?.run === run && Object.keys(patch).every((key) => key in last.snapshot)) {
+    if (continuesRun(undoStack[undoStack.length - 1], run, patch)) {
       set({ project: { ...project, ...patch }, dirty: true, redoStack: [], lastUndoDescription: "" });
       return;
     }

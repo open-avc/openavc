@@ -13,9 +13,9 @@ import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { readTruth } from "../../api/conditionEval";
 import { getScriptReferences } from "../../api/restClient";
-import { pluginReferences } from "../../api/pluginReferences";
 import { knownSettings, usePluginSettings } from "../../components/shared/pluginSettings";
 import { VariableUses } from "./VariableUses";
+import { useDeleteUnused, type PendingConfirm } from "./useDeleteUnused";
 import { setStateValue } from "../../api/stateClient";
 import type { VariableConfig, ScriptReference } from "../../api/types";
 import { showError } from "../../store/toastStore";
@@ -108,7 +108,7 @@ export function VariablesSubTab() {
   const [newLabel, setNewLabel] = useState("");
   const [newDefault, setNewDefault] = useState("");
   const [newDesc, setNewDesc] = useState("");
-  const [pendingConfirm, setPendingConfirm] = useState<{ title: string; message: React.ReactNode; confirmLabel: string; onConfirm: () => void } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
   // Listen for header button toggle
   useEffect(() => {
@@ -144,66 +144,12 @@ export function VariablesSubTab() {
     return buildUsageMap(project, scriptRefs, knownSettings(pluginSettings));
   }, [project, scriptRefs, pluginSettings]);
 
-  // Listen for "delete unused" header button (10.7)
-  useEffect(() => {
-    const handler = async () => {
-      const settings = await pluginReferences();
-      if (settings === undefined) {
-        // A variable only a plugin reads would count as unused.
-        setPendingConfirm({
-          title: "Could Not Check Plugin Settings",
-          message: "Plugin settings could not be checked, so nothing was deleted. Try again in a moment.",
-          confirmLabel: "OK",
-          onConfirm: () => setPendingConfirm(null),
-        });
-        return;
-      }
-      const currentUsageMap = buildUsageMap(useProjectStore.getState().project!, scriptRefs, settings);
-      const currentVars = useProjectStore.getState().project?.variables ?? [];
-      const unused = currentVars.filter((v) => (currentUsageMap.get(v.id) ?? []).length === 0);
-      if (unused.length === 0) {
-        setPendingConfirm({
-          title: "No Unused Variables",
-          message: "All variables are referenced by at least one macro, UI element, script or plugin setting.",
-          confirmLabel: "OK",
-          onConfirm: () => setPendingConfirm(null),
-        });
-        return;
-      }
-      setPendingConfirm({
-        title: "Delete Unused Variables",
-        message: (
-          <>
-            <div>{unused.length} variable(s) have no references and will be deleted:</div>
-            <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: 12 }}>
-              {unused.map((v) => <li key={v.id}><code style={codeStyle}>var.{v.id}</code> ({v.label})</li>)}
-            </ul>
-          </>
-        ),
-        confirmLabel: `Delete ${unused.length}`,
-        onConfirm: () => {
-          const ids = new Set(unused.map((v) => v.id));
-          // Monitoring a variable counts as using it (buildUsageMap), so a
-          // monitored one is never in this list. Sweeping anyway keeps the
-          // rule in one shape at every delete door.
-          let keptMonitors = useProjectStore.getState().project?.monitors ?? [];
-          for (const id of ids) keptMonitors = dropMonitorsForVariable(keptMonitors, id);
-          updateWithUndo(
-            {
-              variables: currentVars.filter((v) => !ids.has(v.id)),
-              monitors: keptMonitors,
-            },
-            `Delete ${unused.length} unused variable(s)`
-          );
-          if (selectedId && ids.has(selectedId)) setSelectedId(null);
-          useProjectStore.getState().debouncedSave();
-          setPendingConfirm(null);
-        },
-      });
-    };
-    window.addEventListener("openavc:delete-unused-vars", handler);
-    return () => window.removeEventListener("openavc:delete-unused-vars", handler);
-  }, [scriptRefs, selectedId, updateWithUndo]);
+  // The header's Delete Unused button.
+  const clearDeletedSelection = useCallback(
+    (ids: Set<string>) => setSelectedId((current) => (current && ids.has(current) ? null : current)),
+    [],
+  );
+  useDeleteUnused(scriptRefs, setPendingConfirm, clearDeletedSelection);
 
   const doCreateVariable = useCallback((id: string) => {
     if (variables.some((v) => v.id === id)) {

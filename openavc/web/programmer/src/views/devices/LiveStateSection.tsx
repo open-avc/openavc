@@ -159,19 +159,7 @@ function StateRow({
             <CopyButton value={fullKey} size={11} title="Copy full state key" />
           </span>
         </td>
-        <td
-          title={row.unreported ? NOT_REPORTED : stale ? DEVICE_STALE_TITLE : row.full}
-          style={{
-            padding: "var(--space-sm) var(--space-md)",
-            fontFamily: "var(--font-mono)",
-            fontSize: "var(--font-size-sm)",
-            ...(stale ? staleValueStyle : null),
-            ...(row.unreported ? { color: "var(--text-muted)" } : null),
-          }}
-        >
-          {row.unreported ? "—" : isFeed ? <OptionFeedValue raw={row.shown} /> : row.shown}
-          {stale && <LastHeard />}
-        </td>
+        {row.unreported ? <UnreportedCell /> : <ValueCell row={row} stale={stale} isFeed={isFeed} />}
         {/* Most of what a room's health is lives here (lamp hours, fault
             flags, input signal presence, a DSP's temperature), so a reading
             is tagged for monitoring where it is read. */}
@@ -199,6 +187,31 @@ function StateRow({
         />
       )}
     </Fragment>
+  );
+}
+
+const VALUE_CELL_STYLE: React.CSSProperties = {
+  padding: "var(--space-sm) var(--space-md)",
+  fontFamily: "var(--font-mono)",
+  fontSize: "var(--font-size-sm)",
+};
+
+/** A row's value as the table shows it, marked last heard when stale. */
+function ValueCell({ row, stale, isFeed }: { row: LiveStateRow; stale: boolean; isFeed: boolean }) {
+  return (
+    <td title={stale ? DEVICE_STALE_TITLE : row.full} style={{ ...VALUE_CELL_STYLE, ...(stale ? staleValueStyle : null) }}>
+      {isFeed ? <OptionFeedValue raw={row.shown} /> : row.shown}
+      {stale && <LastHeard />}
+    </td>
+  );
+}
+
+/** The value cell of a declared reading before its first value. */
+function UnreportedCell() {
+  return (
+    <td title={NOT_REPORTED} style={{ ...VALUE_CELL_STYLE, color: "var(--text-muted)" }}>
+      —
+    </td>
   );
 }
 

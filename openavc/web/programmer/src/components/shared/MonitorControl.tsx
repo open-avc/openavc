@@ -368,53 +368,7 @@ function MonitorLimits({
         maxWidth: 460,
       }}
     >
-      <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-        <Field label="Shown as">
-          <input
-            value={monitor.label ?? ""}
-            placeholder={declared?.label || monitor.key}
-            onChange={(e) => typed({ label: e.target.value }, `Rename monitor ${name}`)}
-            style={inputStyle}
-          />
-        </Field>
-        {numeric && (
-          <>
-            <Field label="Unit" width={90}>
-              <input
-                value={monitor.unit ?? ""}
-                placeholder={declared?.unit || ""}
-                onChange={(e) => typed({ unit: e.target.value }, `Monitor unit for ${name}`)}
-                style={inputStyle}
-              />
-            </Field>
-            {/* Only offered on a number, beside the unit, because rounding is a
-                statement about a quantity — on a boolean or an enum it would be
-                a control that does nothing. Empty is "as reported", NOT zero,
-                which is why the placeholder says so: a blank box next to "Unit"
-                otherwise reads as 0 decimal places. */}
-            <Field label="Decimals" width={110}>
-              {/* Inside the project schema's range as it commits: the server
-                  refuses a fraction or a count past it, and a "2.5" or a "50"
-                  typed here would fail the whole save over a display hint. */}
-              <NumericInput
-                owner={`monitor/${monitor.key}/display_decimals`}
-                integer={DECIMALS.integer}
-                min={DECIMALS.min}
-                max={DECIMALS.max}
-                step={1}
-                allowEmpty
-                value={monitor.display_decimals}
-                placeholder="As reported"
-                onCommit={(display_decimals) => typed(
-                  { display_decimals: display_decimals ?? null },
-                  `Monitor decimals for ${name}`,
-                )}
-                style={inputStyle}
-              />
-            </Field>
-          </>
-        )}
-      </div>
+      <MonitorNameRow monitor={monitor} declared={declared} numeric={numeric} name={name} typed={typed} />
 
       <div>
         <div style={legendStyle}>Normal is</div>
@@ -502,6 +456,67 @@ function MonitorLimits({
           3am and a problem ten minutes into a lecture.
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What the reading is called and, on a number, its unit and decimals. */
+function MonitorNameRow({
+  monitor, declared, numeric, name, typed,
+}: {
+  monitor: MonitorConfig;
+  declared?: DeclaredReading;
+  numeric: boolean;
+  name: string;
+  typed: (next: Partial<MonitorConfig>, description: string) => void;
+}) {
+  return (
+    <div style={{ display: "flex", gap: "var(--space-sm)" }}>
+      <Field label="Shown as">
+        <input
+          value={monitor.label ?? ""}
+          placeholder={declared?.label || monitor.key}
+          onChange={(e) => typed({ label: e.target.value }, `Rename monitor ${name}`)}
+          style={inputStyle}
+        />
+      </Field>
+      {numeric && (
+        <>
+          <Field label="Unit" width={90}>
+            <input
+              value={monitor.unit ?? ""}
+              placeholder={declared?.unit || ""}
+              onChange={(e) => typed({ unit: e.target.value }, `Monitor unit for ${name}`)}
+              style={inputStyle}
+            />
+          </Field>
+          {/* Only offered on a number, beside the unit, because rounding is a
+              statement about a quantity — on a boolean or an enum it would be
+              a control that does nothing. Empty is "as reported", NOT zero,
+              which is why the placeholder says so: a blank box next to "Unit"
+              otherwise reads as 0 decimal places. */}
+          <Field label="Decimals" width={110}>
+            {/* Inside the project schema's range as it commits: the server
+                refuses a fraction or a count past it, and a "2.5" or a "50"
+                typed here would fail the whole save over a display hint. */}
+            <NumericInput
+              owner={`monitor/${monitor.key}/display_decimals`}
+              integer={DECIMALS.integer}
+              min={DECIMALS.min}
+              max={DECIMALS.max}
+              step={1}
+              allowEmpty
+              value={monitor.display_decimals}
+              placeholder="As reported"
+              onCommit={(display_decimals) => typed(
+                { display_decimals: display_decimals ?? null },
+                `Monitor decimals for ${name}`,
+              )}
+              style={inputStyle}
+            />
+          </Field>
+        </>
+      )}
     </div>
   );
 }
