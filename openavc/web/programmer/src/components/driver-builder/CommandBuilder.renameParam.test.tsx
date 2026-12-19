@@ -82,3 +82,33 @@ describe("renamePlaceholder", () => {
     expect(renamePlaceholder(cmd, "param1", "lvl")).toEqual({});
   });
 });
+
+describe("renaming a parameter another follows", () => {
+  it("carries the cascade and Input Type Follows on a command", () => {
+    const draft = {
+      ...DRAFT,
+      child_entity_types: { block: { label: "Block", id_format: { type: "string" }, state_variables: {} } },
+      commands: {
+        set_block: {
+          label: "Set Block",
+          send: "SET {block} {control} {value}\r",
+          params: {
+            block: { type: "child_id", child_type: "block" },
+            control: { type: "string", options_from: { param: "block", source: "child_schema" } },
+            value: { type: "string", type_from: { param: "control" } },
+          },
+        },
+      },
+    } as unknown as DriverDraft;
+    const onUpdate = vi.fn();
+    render(<CommandBuilder draft={draft} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByText("set_block"));
+    const name = screen.getAllByDisplayValue("block").find((el) => el.tagName === "INPUT")!;
+    fireEvent.change(name, { target: { value: "zone" } });
+    fireEvent.blur(name);
+    const cmd = onUpdate.mock.calls.at(-1)?.[0].commands.set_block;
+    expect(Object.keys(cmd.params)).toEqual(["zone", "control", "value"]);
+    expect(cmd.params.control.options_from).toEqual({ param: "zone", source: "child_schema" });
+    expect(cmd.send).toBe("SET {zone} {control} {value}\r");
+  });
+});

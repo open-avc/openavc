@@ -28,8 +28,10 @@ export function newParamName(params: Params): string {
 }
 
 /** A rename's answer. A refusal says why; an accepted rename with something
- *  to write carries the new name and the list renamed in place, and a blank
- *  name or the same one carries neither. */
+ *  to write carries the new name and the list renamed in place, a sibling
+ *  that follows the renamed parameter (Choices Come From, Input Type Follows)
+ *  following it under the new name; a blank name or the same one carries
+ *  neither. */
 export interface ParamRename {
   ok: boolean;
   reason?: string;
@@ -51,9 +53,21 @@ export function paramsRenamed(params: Params, oldName: string, newName: string):
   }
   const next: Params = {};
   for (const [k, v] of Object.entries(params)) {
-    next[k === oldName ? trimmed : k] = v;
+    next[k === oldName ? trimmed : k] = followingRenamed(v, oldName, trimmed);
   }
   return { ok: true, name: trimmed, params: next };
+}
+
+/** A parameter whose choices come from, or whose input type follows,
+ *  `oldName`, pointed at `newName`; any other unchanged. */
+function followingRenamed(def: DriverParamDef, oldName: string, newName: string): DriverParamDef {
+  const follows = def.options_from?.param === oldName;
+  const typed = def.type_from?.param === oldName;
+  if (!follows && !typed) return def;
+  const next = { ...def };
+  if (follows && def.options_from) next.options_from = { ...def.options_from, param: newName };
+  if (typed && def.type_from) next.type_from = { ...def.type_from, param: newName };
+  return next;
 }
 
 /** The parameter with `partial` written over it; a field written as
