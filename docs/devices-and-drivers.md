@@ -412,7 +412,7 @@ Each orphaned device also shows a **Driver Not Installed** banner in its detail 
 
 If the driver isn't in the community catalog, the banner says so and offers **Browse Drivers** (to upload manually) plus **Reassign Driver** instead of the install button.
 
-When the driver's file is installed but did not load, the banner reads **Driver Did Not Load** and says why, and its install button reads **Install Again from Community**. A project import names such a driver the same way in its warnings: installed but did not load, with the reason, rather than not installed.
+When the driver's file is installed but did not load, the banner reads **Driver Did Not Load** and says why, and its install button reads **Install Again from Community**. The device list reads "(did not load)" next to the driver name instead of "(not installed)". A project import names such a driver the same way in its warnings: installed but did not load, with the reason, rather than not installed.
 
 A driver that came inside a project `.zip`, or with a starter project, is checked before it is installed: it must load on this system, and it must not need a newer OpenAVC than this one. One that fails is left out. The import or open then says which driver it was and why, and names the devices that use it. A driver this system already has keeps its installed copy and is not replaced by the project's.
 
