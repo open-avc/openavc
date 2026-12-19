@@ -738,6 +738,18 @@ def _free_tcp_port() -> int:
         return s.getsockname()[1]
 
 
+async def _held_tcp_port() -> int:
+    """A configured port a listener holds for the rest of the test.
+
+    A test that asserts a device got a port of its own compares that port
+    with the configured one. A number found free and let go can be the very
+    port the OS hands the device's own listener next, so the configured
+    port stays taken; a device that wrongly listened on it would join this
+    listener and report the same number."""
+    holder = await tl.subscribe(0, "127.0.0.1", lambda d, a: None, "holder")
+    return holder.port
+
+
 async def _simulated_cam(definition: dict, notify_port: int, device_id: str):
     """One simulated camera, connected the way Start Simulation connects it:
     the simulator started, the manager's own redirect applied, then connect."""
@@ -779,7 +791,7 @@ async def test_two_simulated_cameras_on_one_port_each_get_only_their_own_changes
 
 @pytest.mark.asyncio
 async def test_a_simulated_camera_listens_on_a_port_of_its_own():
-    shared = _free_tcp_port()
+    shared = await _held_tcp_port()
     sim, drv = await _simulated_cam(_sim_def(), shared, "cam1")
     try:
         port = drv._push_subscription.port
@@ -800,7 +812,7 @@ async def test_a_simulated_text_camera_whose_send_names_the_port_gets_its_own():
         "start_notifications": {"send": "NOTIFY ON {listener_port}\\r"},
         "stop_notifications": {"send": "NOTIFY OFF {listener_port}\\r"},
     }
-    drv = _make_driver(definition, {"host": "192.0.2.60", "notify_port": _free_tcp_port()})
+    drv = _make_driver(definition, {"host": "192.0.2.60", "notify_port": await _held_tcp_port()})
     drv.udp_redirect = ("127.0.0.1", 1)
 
     async def fake_send(command, params=None):
