@@ -4,6 +4,13 @@ import { driverLabel } from "../../components/shared/driverLabel";
 import { presenceKey, presenceWord } from "../../components/shared/devicePresence";
 import { awayState } from "./deviceAway";
 
+/** What the row says after the driver's name while the device waits for its
+ *  driver: its file is missing, or it is here and did not load. */
+function waitingNote(waitingForDriver: boolean, driverNotLoaded: boolean): string {
+  if (!waitingForDriver) return "";
+  return driverNotLoaded ? " (did not load)" : " (not installed)";
+}
+
 export function DeviceListItem({
   deviceId,
   name,
@@ -77,7 +84,7 @@ export function DeviceListItem({
           display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap",
         }}>
           <span style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {driverLabel(driver)}{waitingForDriver ? (driverNotLoaded ? " (did not load)" : " (not installed)") : ""}
+            {driverLabel(driver)}{waitingNote(waitingForDriver, driverNotLoaded)}
           </span>
           {needsLogin && (
             <span style={{ color: "var(--color-warning, #f59e0b)", whiteSpace: "nowrap" }}>

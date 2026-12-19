@@ -103,11 +103,7 @@ class ProjectDiff:
 
     @property
     def any_dirty(self) -> bool:
-        return (
-            self.devices or self.connections or self.device_groups
-            or self.variables or self.macros or self.plugins or self.ui
-            or self.scripts or self.isc or self.project_meta
-        )
+        return bool(self.sections())
 
     @classmethod
     def all_dirty(cls) -> ProjectDiff:

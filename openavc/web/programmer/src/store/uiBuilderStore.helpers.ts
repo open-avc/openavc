@@ -81,24 +81,33 @@ export function undoHistoryIsStale(
   changed?: readonly string[] | null,
 ): boolean {
   if (!before || !after) return true;
+  const touched = scopesWritten(entries);
+  return changed ? movedPerServer(touched, changed) : movedBetween(touched, before, after);
+}
+
+/** Every scope the entries would write when rolled back. */
+function scopesWritten(entries: UndoEntry[]): (keyof UndoScope)[] {
   const touched = new Set<keyof UndoScope>();
   for (const entry of entries) {
-    for (const key of Object.keys(entry.snapshot) as (keyof UndoScope)[]) {
-      touched.add(key);
-    }
+    for (const key of Object.keys(entry.snapshot) as (keyof UndoScope)[]) touched.add(key);
   }
-  if (changed) {
-    return [...touched].some((key) => {
-      const section = SCOPE_PROJECT_SECTION[key];
-      return section === undefined || changed.includes(section);
-    });
-  }
-  for (const key of touched) {
+  return [...touched];
+}
+
+/** Did the save the server describes move a section one of these scopes writes? */
+function movedPerServer(touched: (keyof UndoScope)[], changed: readonly string[]): boolean {
+  return touched.some((key) => {
+    const section = SCOPE_PROJECT_SECTION[key];
+    return section === undefined || changed.includes(section);
+  });
+}
+
+/** Does a section one of these scopes writes differ between the two projects? */
+function movedBetween(touched: (keyof UndoScope)[], before: ProjectConfig, after: ProjectConfig): boolean {
+  return touched.some((key) => {
     const read = SCOPE_SECTIONS[key];
-    if (!read) return true;
-    if (JSON.stringify(read(before)) !== JSON.stringify(read(after))) return true;
-  }
-  return false;
+    return !read || JSON.stringify(read(before)) !== JSON.stringify(read(after));
+  });
 }
 
 export interface BuilderSelection {

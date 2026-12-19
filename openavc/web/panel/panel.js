@@ -1004,14 +1004,7 @@ class PanelApp {
         // A sub-page is shown in a Sub-page Container, and no page move
         // lands on one: not a button's, a macro's nor the Programmer's.
         if (!targetPage || isSubpage(targetPage)) return;
-        // In the Builder's Preview, the page it is on: a macro's page change
-        // that the Builder follows then reads as no move, and is not drawn
-        // a second time.
-        if (this._previewPageId !== null) this._previewPageId = pageId;
-
-        // The message names a press on the page being left, and the control it
-        // was avoiding is about to be gone.
-        this._failureBand.dismiss();
+        this._leavingFor(pageId);
 
         if (opensOver(targetPage)) {
             this.renderOverlay(targetPage);
@@ -1024,6 +1017,15 @@ class PanelApp {
         this.dismissAllOverlays();
         this.currentPage = pageId;
         this.renderCurrentPage();
+    }
+
+    /** A page move is going ahead. The failure message names a press on the
+     *  page being left, and the control it was avoiding is about to be gone.
+     *  In the Builder's Preview the page moved to is the one it is on, so a
+     *  macro's page change the Builder follows is not drawn a second time. */
+    _leavingFor(pageId) {
+        this._failureBand.dismiss();
+        if (this._previewPageId !== null) this._previewPageId = pageId;
     }
 
     /** `$dismiss` and `$back`, which name no page: true when `pageId` was one of them. */

@@ -797,8 +797,7 @@ async def test_a_held_connections_failed_polls_log_no_warning(caplog) -> None:
 
 
 async def test_a_poll_that_timed_out_with_no_text_names_the_timeout(caplog) -> None:
-    """A device that stays silent makes send_and_wait raise a bare
-    TimeoutError(); the log says so, rather than ending at the colon."""
+    """A silent device's bare TimeoutError() is named, not left after the colon."""
     caplog.set_level(logging.DEBUG, logger=_LOGGER)
     drv = _widget()
 

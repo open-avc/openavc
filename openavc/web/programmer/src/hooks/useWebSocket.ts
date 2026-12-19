@@ -145,6 +145,16 @@ function dropStaleUndoHistory(before: ProjectConfig | null, changed?: readonly s
   }
 }
 
+/** The sections moved by every notice so far and this one's, or null once a
+ *  notice did not say (then the refetch compares the sections itself). */
+function joinChanged(
+  sofar: Set<string> | null | undefined,
+  changed: string[] | null | undefined,
+): Set<string> | null {
+  if (!Array.isArray(changed) || sofar === null) return null;
+  return new Set([...(sofar ?? []), ...changed]);
+}
+
 export function useWebSocket() {
   const setConnected = useConnectionStore((s) => s.setConnected);
   const applyStateUpdate = useConnectionStore((s) => s.applyStateUpdate);
@@ -266,9 +276,7 @@ export function useWebSocket() {
     const debouncedProjectReload = (revision: string | null | undefined, changed?: string[] | null) => {
       if (reloadTimer) clearTimeout(reloadTimer);
       reloadRevision = revision;
-      reloadChanged = !Array.isArray(changed) || reloadChanged === null
-        ? null
-        : new Set([...(reloadChanged ?? []), ...changed]);
+      reloadChanged = joinChanged(reloadChanged, changed);
       reloadTimer = setTimeout(() => {
         const moved = reloadChanged ? [...reloadChanged] : null;
         reloadChanged = undefined;
