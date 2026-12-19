@@ -5,6 +5,7 @@ Handles uploading, listing, serving, and deleting project assets
 (images, icons, backgrounds, audio) used by the panel UI and plugins.
 """
 
+import asyncio
 import os
 import re
 import stat
@@ -304,7 +305,9 @@ async def upload_asset(project_id: str, file: UploadFile = File(...)) -> dict[st
                 status_code=400,
                 detail=f"Project asset quota exceeded. Total: {total} bytes, limit: {MAX_TOTAL_SIZE} bytes.",
             )
-        atomic_write_bytes(assets_dir / filename, content, 0o644)
+        # Off the event loop: an asset can be large, and its flush to disk
+        # takes as long as the disk needs.
+        await asyncio.to_thread(atomic_write_bytes, assets_dir / filename, content, 0o644)
     log.info(f"Asset uploaded: {filename} ({len(content)} bytes)")
     await file_news.assets_changed(engine)
 

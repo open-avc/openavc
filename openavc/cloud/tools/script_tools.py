@@ -22,6 +22,7 @@ door's (``_reload_lock``, the same lock as that hold), never inside it.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -116,7 +117,9 @@ def _replace_source(engine: Any, script_id: str, source: str) -> dict[str, Any]:
     if path is None:
         return {"error": "Invalid script filename"}
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, source)
+    # Through a link to where it leads, as a write in place did: the link
+    # is kept.
+    atomic_write_text(Path(os.path.realpath(path)), source)
     # A source write alone is inert: the running script is reloaded like
     # the IDE's reload button. reload_script imports the new version before
     # unloading the old, so a broken edit leaves the previous version

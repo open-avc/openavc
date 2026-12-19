@@ -1,13 +1,20 @@
 """THE way a file the server keeps is written in place, and the owner-only
 rule for what holds a login.
 
-Every file rewritten where it lies (project.avc, state.json, system.json,
-cloud.json, panel approvals, themes, script sources, library projects, the
-update and rollback records) goes through ``atomic_write_bytes`` /
+A file the server keeps and rewrites where it lies (project.avc,
+state.json, system.json, cloud.json, panel approvals, themes, script
+sources, a Python driver, custom control files, assets, the update and
+rollback markers) goes through ``atomic_write_bytes`` /
 ``atomic_write_text``, or ``replace_durably`` for a temp file its writer
 built itself, so a crash or a power cut at any moment leaves the old file or
 the new one, whole: the new contents reach the disk before the rename, and
-the rename before the call returns. A rename alone is not enough: appliance
+the rename before the call returns. ``tests/test_durable_writes.py`` holds
+every module that renames a file itself to a list of renames that move what
+is already on disk. A file written new into a folder made for it (an
+install, an import, a staged swap) is the folder owner's to flush, as
+core/project_swap does for what it stages. A write that runs on the event
+loop and can be large (an upload, a download) goes through
+``asyncio.to_thread``: the flush takes as long as the disk needs. A rename alone is not enough: appliance
 hardware mounts its storage so that nothing writes a renamed file's contents
 out first, and there a power cut a few seconds after a save could bring the
 file back empty. ``sync_folder`` and ``flush_file`` are the two flushes,

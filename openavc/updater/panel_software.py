@@ -836,7 +836,8 @@ class PanelSoftwareUpdates:
             return refusal
 
         os.chmod(partial, 0o644)
-        replace_durably(partial, dest.update_file)
+        # Off the event loop: flushing a whole download can take seconds.
+        await asyncio.to_thread(replace_durably, partial, dest.update_file)
         self._record_staged(request, dest.update_file)
         log.info("Panel software: %s staged (%s)", request.label, request.mode)
         self._publish_after_stage()

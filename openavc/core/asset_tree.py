@@ -39,7 +39,6 @@ import re
 import zipfile
 from pathlib import Path
 
-from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import files_below, safe_path_within
 
@@ -162,6 +161,6 @@ def extract_from_zip(
             log.warning("Skipping an SVG asset the upload would refuse: %r", name)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_bytes(target, data, 0o644)
+        target.write_bytes(data)
         written.append(relpath)
     return written

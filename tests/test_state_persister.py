@@ -331,7 +331,7 @@ async def test_the_debounced_write_runs_off_the_event_loop(tmp_state_file, store
     monkeypatch.setattr(persister, "_commit", watched)
 
     store.set("var.a", 2, source="ui")
-    await asyncio.sleep(1.5)
+    await persister._flush_task
 
     assert threads and all(t != loop_thread for t in threads)
     assert json.loads(tmp_state_file.read_text()) == {"var.a": 2}
@@ -395,7 +395,7 @@ async def test_a_change_made_while_a_write_runs_is_written_next(tmp_state_file, 
     monkeypatch.setattr(persister, "_commit", slow)
 
     store.set("var.a", 1, source="ui")
-    await asyncio.sleep(1.5)
+    await persister._flush_task
 
     assert json.loads(tmp_state_file.read_text()) == {"var.a": 2}
     persister.stop()

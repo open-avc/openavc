@@ -24,7 +24,6 @@ import re
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.paths import files_below, passes_through_link
 
 #: What may be written into ``ui/``: the file types a browser-side control is
@@ -178,6 +177,6 @@ def extract_from_zip(
         if unpacked > MAX_TOTAL_SIZE or len(written) >= MAX_FILES:
             break
         target.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_bytes(target, data, 0o644)
+        target.write_bytes(data)
         written.append(rel)
     return written

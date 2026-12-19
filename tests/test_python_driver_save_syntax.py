@@ -229,3 +229,26 @@ async def test_a_clean_driver_reports_no_issues(driver_repo):
     result = await _save("acme_widget", GOOD_SOURCE)
 
     assert "issues" not in result
+
+
+# --- a save reaches the disk whole, and keeps a link -------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(__import__("os").name != "posix", reason="a link needs no privilege on POSIX")
+async def test_a_save_through_a_link_writes_where_it_leads_and_keeps_the_link(driver_repo):
+    """A driver file in driver_repo/ can be a link to another file there (one
+    leading out of it is refused as an invalid id). The save used to write
+    in place, through the link; it now writes whole (utils/fileio), and
+    still to where the link leads."""
+    elsewhere = driver_repo / "kept" / "acme_widget.py"
+    elsewhere.parent.mkdir()
+    elsewhere.write_text("# placeholder\n", encoding="utf-8")
+    link = driver_repo / "acme_widget.py"
+    link.symlink_to(elsewhere)
+
+    result = await _save("acme_widget", GOOD_SOURCE)
+
+    assert result["status"] == "saved"
+    assert link.is_symlink()
+    assert elsewhere.read_text(encoding="utf-8") == GOOD_SOURCE

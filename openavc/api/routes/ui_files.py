@@ -19,6 +19,7 @@ rather than in-process like a script, but it is still code an anonymous
 visitor on the LAN should not be able to leave on somebody's wall panel.
 """
 
+import asyncio
 import io
 import shutil
 import zipfile
@@ -292,7 +293,8 @@ async def upload_ui_file(
 
     if (file.filename or "").lower().endswith(".zip"):
         async with _get_engine().holding_project_files():
-            unpacked = _unpack_zip(_ui_dir(), content, folder)
+            # Off the event loop: every file it writes is flushed to disk.
+            unpacked = await asyncio.to_thread(_unpack_zip, _ui_dir(), content, folder)
         await file_news.ui_files_changed(_get_engine(), folder or file_news.WHOLE_TREE)
         return unpacked
 
@@ -308,7 +310,7 @@ async def upload_ui_file(
         existing = target if target.is_file() else None
         _check_room_for(ui_dir, len(content), 0 if existing else 1, replacing=existing)
         target.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_bytes(target, content, _SERVED)
+        await asyncio.to_thread(atomic_write_bytes, target, content, _SERVED)
     log.info("Custom UI file uploaded: %s", rel)
     await file_news.ui_files_changed(_get_engine(), rel)
     return {"status": "saved", "written": [rel], "skipped": []}
