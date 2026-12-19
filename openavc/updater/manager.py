@@ -1341,14 +1341,12 @@ class UpdateManager:
 
     @staticmethod
     def _resolve_tz(tz_name: Any):
-        """Resolve a timezone name to a tzinfo, or None on any failure.
-
-        ZoneInfo raises ValueError/OSError on empty/garbage/oversized values,
-        which must not escape and kill the loop. A policy that names a zone
-        this returns None for schedules nothing (apply_update_policy); one
-        that names no zone runs its window in UTC.
-        """
-        if not tz_name or not isinstance(tz_name, str):
+        """Resolve a timezone name to a tzinfo: UTC when none is named, None
+        for one that cannot be read (ZoneInfo raises ValueError/OSError on
+        garbage or oversized values, which must not escape)."""
+        if not tz_name:
+            return timezone.utc
+        if not isinstance(tz_name, str):
             return None
         try:
             from zoneinfo import ZoneInfo
@@ -1398,27 +1396,10 @@ class UpdateManager:
             )
             return
 
-        start_time = self._parse_window_time(policy_config.get("maintenance_window_start"))
-        end_time = self._parse_window_time(policy_config.get("maintenance_window_end"))
-        if start_time is None or end_time is None:
-            log.warning(
-                "Auto update policy with invalid/missing maintenance window "
-                "(%r-%r); not scheduling auto-updates.",
-                policy_config.get("maintenance_window_start"),
-                policy_config.get("maintenance_window_end"),
-            )
+        window = self._window_of(policy_config)
+        if window is None:
             return
-        tz_name = policy_config.get("maintenance_window_tz")
-        tz = self._resolve_tz(tz_name)
-        if tz is None and tz_name:
-            # Read in another zone, the window would install an update at
-            # another hour of the day than the one chosen.
-            log.warning(
-                "Auto update policy names a time zone this system does not know "
-                "(%r); not scheduling auto-updates.", tz_name,
-            )
-            return
-
+        start_time, end_time, tz = window
         self._maintenance_task = in_background(
             self._maintenance_window_loop(start_time, end_time, tz), log,
             "Automatic updates in the maintenance window stopped",
@@ -1429,14 +1410,23 @@ class UpdateManager:
             getattr(tz, "key", None) or "UTC",
         )
 
-    async def _maintenance_window_loop(self, start_time, end_time, tz) -> None:
-        """Apply updates only while inside the [start, end) maintenance window.
+    @classmethod
+    def _window_of(cls, policy: dict[str, Any]):
+        """The policy's window as (start, end, tz), or None when this system
+        cannot read a time or the zone: read in another zone, the window would
+        install at another hour of the day."""
+        window = (cls._parse_window_time(policy.get("maintenance_window_start")),
+                  cls._parse_window_time(policy.get("maintenance_window_end")),
+                  cls._resolve_tz(policy.get("maintenance_window_tz")))
+        if None in window:
+            log.warning("Auto update policy's maintenance window cannot be read; not scheduling auto-updates.")
+            return None
+        return window
 
-        Checks once a window, every day, until one install is tried; the
-        policy arriving again (each cloud session, each change) starts a new
-        loop. The install goes ahead whether or not anyone is using the
-        system: the window is the integrator's choice of when that is safe,
-        and a system set to notify only is never given a loop."""
+    async def _maintenance_window_loop(self, start_time, end_time, tz) -> None:
+        """Apply updates only while inside the [start, end) maintenance window:
+        a check every day until one install is tried, whether or not anyone is
+        using the system."""
         try:
             while True:
                 # Wait until we're actually inside the window (enforces the end,

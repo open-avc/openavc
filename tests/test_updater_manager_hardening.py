@@ -56,11 +56,17 @@ def test_parse_window_time(value, expected):
     assert UpdateManager._parse_window_time(value) == expected
 
 
-# ── a bad/hostile timezone resolves to None (UTC), never raises ──
+# ── a bad/hostile timezone resolves to None, never raises; none named is UTC ──
 
-@pytest.mark.parametrize("tz", ["", "Not/AZone", "\x00", "x" * 5000, None, 123])
+@pytest.mark.parametrize("tz", ["Not/AZone", "\x00", "x" * 5000, 123])
 def test_resolve_tz_bad_values(tz):
     assert UpdateManager._resolve_tz(tz) is None
+
+
+@pytest.mark.parametrize("tz", ["", None])
+def test_resolve_tz_none_named_is_utc(tz):
+    from datetime import timezone
+    assert UpdateManager._resolve_tz(tz) is timezone.utc
 
 
 def test_resolve_tz_valid():
