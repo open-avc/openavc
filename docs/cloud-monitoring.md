@@ -51,6 +51,11 @@ reconnects.
 A system's page has how long it has been offline and the reason: **agent disconnected** when
 its connection closed or was lost, or **stopped responding** when it stopped reporting.
 
+When a system that has been online for a full day stays offline for 10 minutes, the built-in
+**System offline** alert is raised, at Critical, and cleared when the system connects again. The
+wait, from 5 minutes to 24 hours, is set on **Alert Rules**. An account made before this alert
+existed finds it switched off there.
+
 ## Systems
 
 **Systems** has every paired system, a page at a time.
@@ -167,7 +172,8 @@ Dashboard has **Your Systems** in place of **Total Systems**, no **Organizations
 **Get help** beside a space that is not online. A space's page has its **Building** and when it
 was **Connected since**, and its health in plain words: **Equipment** that is **responding**,
 **Running for** in place of **Uptime**, and **Panels open** in place of **Active clients**. Which
-tools appear on the page is the integrator's choice.
+tools appear on the page is the integrator's choice
+([What a client's people can do](cloud-organizations.md#what-a-clients-people-can-do)).
 
 ## More about the cloud
 

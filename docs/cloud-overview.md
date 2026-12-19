@@ -11,8 +11,9 @@ scripts work the same without the cloud, and continue if the internet connection
   OpenAVC version it runs. A system's page has its devices and whether each is connected, its
   CPU, memory and disk use with their history, and its uptime
   ([Dashboard and Monitoring](cloud-monitoring.md)).
-- **Alerts.** Built-in alerts cover devices going offline and high CPU, memory or disk use. You
-  can add your own rules on any device state or variable, such as a projector's lamp hours.
+- **Alerts.** Built-in alerts cover a system that stops reaching the cloud (**System offline**),
+  devices going offline, and high CPU, memory or disk use. You can add your own rules on any
+  device state or variable, such as a projector's lamp hours.
   Alerts are sent by email or to a webhook
   ([Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md)).
 - **Remote access.** Open a system's touch panel with **Remote Panel**, or its Programmer with
@@ -38,9 +39,9 @@ You choose one when you sign up:
 - **Organization**, for a school, business, house of worship or anyone managing their own
   spaces.
 - **AV Integrator**, for a company managing systems for its clients. Each client gets an
-  organization of its own. A client's staff can be invited to a portal that shows only their
-  organization, and **Branding** puts your logo and colour on their sign-in page, portal,
-  invitations and service reports.
+  organization of its own ([Organizations and Teams](cloud-organizations.md)). A client's staff
+  can be invited to a portal that shows only their organization, and **Branding** puts your logo
+  and colour on their sign-in page, portal, invitations and service reports.
 
 ## What a system needs
 
@@ -61,4 +62,5 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
   connected system
 - [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
+- [Organizations and Teams](cloud-organizations.md): clients, buildings, inviting people and roles
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
