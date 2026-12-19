@@ -1106,6 +1106,16 @@ class TestBackgroundScansStartAsAsked:
                 concurrency=concurrency, entity_mib=True,
             )
 
+    async def test_a_host_with_a_held_port_is_not_asked(self):
+        """A connected project device's host gets no SNMP question
+        (``PortGuard.leaves_host_alone``)."""
+        from openavc.discovery.port_guard import PortGuard
+
+        held = PortGuard({("192.0.2.10", 4321): "Lobby Widget"})
+        with patch("openavc.discovery.engine.PortGuard", return_value=held):
+            (_, _, _, snmp_cls), _ = await self._run(["192.0.2.10", "192.0.2.11"])
+        assert snmp_cls.return_value.scan_devices.call_args.args[0] == ["192.0.2.11"]
+
     async def test_no_snmp_without_live_hosts_or_when_it_is_off(self):
         (_, _, _, snmp_cls), _ = await self._run([])
         snmp_cls.assert_not_called()

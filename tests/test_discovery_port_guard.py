@@ -18,7 +18,6 @@ import asyncio
 import logging
 import socket
 import time
-from unittest import mock
 from dataclasses import dataclass
 
 import pytest
@@ -282,31 +281,6 @@ class TestTheScanLeavesConnectedDevicesAlone:
         assert other.accepted == 0
         ports = device.to_dict()["port_probes"]
         assert ports == {str(held.port): {"in_use_by": "Lobby Widget"}}
-
-    async def test_a_host_with_a_held_port_is_not_asked_over_snmp(self):
-        from openavc.discovery.passive_phase import BackgroundScans, _SnmpLaunch
-
-        engine = self._engine([_Connection("10.77.0.5", 4321, "Lobby Widget")])
-        await _start_guard(engine)
-        asked: list[str] = []
-
-        class _Snmp:
-            def __init__(self, **_kwargs):
-                pass
-
-            async def scan_devices(self, ips, **_kwargs):
-                asked.extend(ips)
-                return {}
-
-        background = BackgroundScans()
-        with mock.patch("openavc.discovery.passive_phase.SNMPScanner", _Snmp):
-            await engine._launch_snmp(
-                background, ["10.77.0.5", "10.77.0.6"],
-                _SnmpLaunch(enabled=True, community="public", source_ip="",
-                            concurrency=1, entity_mib=False),
-            )
-            await background.snmp
-        assert asked == ["10.77.0.6"]
 
     async def test_a_device_set_up_by_host_name_is_found_by_its_address(self):
         engine = self._engine([_Connection("localhost", 4321, "Lobby Widget")])
