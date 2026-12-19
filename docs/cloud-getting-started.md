@@ -17,8 +17,8 @@ Go to [cloud.openavc.com](https://cloud.openavc.com) and click **Register**.
    - **Organization (manage own systems)**, for a school, business, house of worship or anyone
      managing their own spaces. The **Organization Name** you enter becomes your organization.
    - **AV Integrator (manage client systems)**, for a company managing systems for its clients.
-     Enter your **Company Name**. Each client gets an organization of its own, and you manage
-     its Cloud billing.
+     The **Company Name** you enter becomes your first organization. Each client gets an
+     organization of its own, and you manage its Cloud billing.
 2. Enter your email and a password of at least 12 characters, and click **Create Account**.
 
 Your first Cloud space is free. The cost of each one after it is shown before it connects
@@ -38,12 +38,12 @@ A pairing token connects one OpenAVC system to your account. Generating one take
 owner or admin.
 
 1. Open **Systems**. On a new account, the **Add System** card is on that page.
-2. Choose the organization:
-   - **Organization account:** your organization is already filled in.
-   - **Integrator account:** with no organizations yet, type the name of the client or site this
-     system is for. For another client later, create its organization under **Organizations** >
-     **New Organization** first, then choose it under **Organization**.
-3. Click **Add System**, or **Create and add system** when it creates a new organization.
+2. Check the organization. On a new account it is already filled in: the one made from the
+   name you entered at signup. An integrator adds each client under **Organizations** > **New
+   Organization**, then chooses it under **Organization**. A space connected under the wrong
+   organization can be moved later with **Move** on its page.
+3. Click **Add System**. (An account with no organization is asked to type one first, and the
+   button reads **Create and add system**.)
 4. Click **Copy** beside the token.
 
 ![The Add System card with No Cloud charge and the new pairing token](images/cloud-add-system-token.png)
