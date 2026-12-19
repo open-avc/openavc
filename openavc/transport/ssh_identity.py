@@ -46,6 +46,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from openavc.utils.fileio import sync_folder
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -168,6 +169,10 @@ def _create(target: Path) -> None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(pem)
+            # On disk before it takes the name, so a power cut cannot leave
+            # the name holding an empty key (utils/fileio).
+            fh.flush()
+            os.fsync(fh.fileno())
         _restrict(tmp)
         try:
             os.link(tmp, target)
@@ -178,8 +183,10 @@ def _create(target: Path) -> None:
             # A filesystem without hard links: claim the name exclusively.
             if not target.exists():
                 os.replace(tmp, target)
+                sync_folder(target.parent)
                 log.info("Created OpenAVC's SSH key at %s", target)
             return
+        sync_folder(target.parent)
         log.info("Created OpenAVC's SSH key at %s", target)
     finally:
         try:

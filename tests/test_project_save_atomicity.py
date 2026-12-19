@@ -5,8 +5,8 @@ save_project must never leave the project file in a broken state:
 - a rolling ``.avc.bak`` crash-protection copy is taken before every overwrite
   (and only on overwrite — a first save has nothing to protect)
 - if the backup copy fails, the save aborts and the original file is untouched
-- the write itself is write-temp-then-rename, so a failure mid-write leaves the
-  original file intact and no ``.avc.tmp`` file behind
+- the write itself is write-temp-then-rename (utils/fileio), so a failure
+  mid-write leaves the original file intact and no ``.avc.tmp`` file behind
 """
 
 import json
@@ -88,9 +88,7 @@ def test_failure_at_replace_leaves_original_and_cleans_tmp(tmp_path, monkeypatch
     def failing_replace(src, dst):
         raise OSError("simulated failure at swap")
 
-    monkeypatch.setattr(
-        "openavc.core.project_loader.os.replace", failing_replace
-    )
+    monkeypatch.setattr("openavc.utils.fileio.os.replace", failing_replace)
 
     with pytest.raises(OSError):
         save_project(path, _project("Two"))
@@ -100,18 +98,16 @@ def test_failure_at_replace_leaves_original_and_cleans_tmp(tmp_path, monkeypatch
 
 
 def test_failure_during_write_leaves_original_and_cleans_tmp(tmp_path, monkeypatch):
-    """A failure while writing the temp file (e.g. disk full) must leave the
-    original file intact, close the temp fd, and remove the temp file."""
+    """A failure while writing the temp file out (e.g. disk full) must leave
+    the original file intact, close the temp fd, and remove the temp file."""
     path = tmp_path / "p.avc"
     save_project(path, _project("One"))
     original = path.read_text(encoding="utf-8")
 
-    def failing_write(fd, data):
+    def failing_flush(fd):
         raise OSError("simulated disk full")
 
-    monkeypatch.setattr(
-        "openavc.core.project_loader.os.write", failing_write
-    )
+    monkeypatch.setattr("openavc.utils.fileio.os.fsync", failing_flush)
 
     with pytest.raises(OSError):
         save_project(path, _project("Two"))

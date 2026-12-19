@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
+from openavc.utils.fileio import atomic_write_text, replace_durably
 from openavc.utils.spawn import CREATE_NO_WINDOW
 from openavc.updater import rollback_stop
 from openavc.updater.rollback_stop import RollbackStopped
@@ -286,7 +287,7 @@ def write_pending_marker(
         marker_data["boot"] = boot
     if backup_path is not None:
         marker_data["backup"] = str(backup_path)
-    marker_path.write_text(json.dumps(marker_data), encoding="utf-8")
+    atomic_write_text(marker_path, json.dumps(marker_data), 0o644)
     log.info("Wrote pending-update marker: %s -> %s", from_version, to_version)
 
 
@@ -343,7 +344,7 @@ def record_startup_attempt(data_dir: Path) -> int:
         data["attempts"] = 1
         data["boot"] = boot
 
-    marker_path.write_text(json.dumps(data), encoding="utf-8")
+    atomic_write_text(marker_path, json.dumps(data), 0o644)
     return data["attempts"]
 
 
@@ -949,7 +950,7 @@ def _rollback_linux(
     # running) would silently downgrade on a later unrelated restart.
     try:
         tmp.write_text("", encoding="utf-8")
-        os.replace(tmp, rollback_marker)
+        replace_durably(tmp, rollback_marker)
     except OSError as e:
         tmp.unlink(missing_ok=True)
         log.error("Rollback failed: could not write rollback marker: %s", e)

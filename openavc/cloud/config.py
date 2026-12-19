@@ -36,7 +36,6 @@ import json
 import logging
 import os
 import stat
-import tempfile
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +44,7 @@ from typing import Any
 import openavc.config as cfg
 from openavc.core.project_unit import CLOUD_PAIRING_FILE
 from openavc.system_config import get_system_config
+from openavc.utils.fileio import atomic_write_text
 
 log = logging.getLogger(__name__)
 
@@ -392,29 +392,19 @@ def save_cloud_config(config: dict) -> None:
     trust boundary — so it is written owner read/write only (0600) on POSIX,
     matching how TLS private keys are persisted (``openavc/tls.py``). ``mkstemp``
     already creates the temp file 0600 and ``os.replace`` preserves that, but
-    the mode is set explicitly so the guarantee doesn't silently rest on that
-    implementation detail (a future switch to a plain write would default to
-    0644 under a typical umask). On Windows the data dir's ACL is user-only by
+    the mode is set explicitly, on the temp file before it is put in place, so
+    the guarantee doesn't silently rest on that implementation detail (a
+    future switch to a plain write would default to 0644 under a typical
+    umask). On Windows the data dir's ACL is user-only by
     inheritance, as for the TLS keys, so no chmod is applied.
     """
     path = _config_path()
+    owner_only = stat.S_IRUSR | stat.S_IWUSR if os.name == "posix" else None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(
-            dir=str(path.parent), suffix=".tmp", prefix="cloud_"
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2)
-            os.replace(tmp_path, str(path))
-        except BaseException:
-            os.unlink(tmp_path)
-            raise
-        if os.name == "posix":
-            try:
-                os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-            except OSError as exc:
-                log.warning("Could not set 0600 mode on %s: %s", path, exc)
+        # On disk whole before this returns (utils/fileio): a power cut
+        # never leaves an empty file, which would read as unpaired.
+        atomic_write_text(path, json.dumps(config, indent=2), owner_only, prefix="cloud_")
         log.info("Saved cloud config to %s", path)
     except OSError as e:
         log.error("Failed to save cloud config to %s: %s", path, e)

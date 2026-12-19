@@ -30,7 +30,12 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from openavc.utils.fileio import atomic_write_bytes
+
 log = logging.getLogger(__name__)
+
+# A certificate is public: readable by every account, as it always was.
+_PUBLIC = 0o644
 
 # Validity windows: 10 years each, matching realistic AV install lifetimes.
 _CA_VALIDITY_DAYS = 365 * 10
@@ -188,19 +193,15 @@ def _write_key(key: Any, path: Path) -> None:
         format=serialization.PrivateFormat.TraditionalOpenSSL,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    path.write_bytes(pem)
     # POSIX: restrict to owner-only. Windows: the key inherits the data
     # folder's ACL, which the installer restricts to SYSTEM and Administrators
     # (installer/secure-data-dir.bat); chmod cannot change an ACL.
-    if os.name == "posix":
-        try:
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-        except OSError as exc:
-            log.warning("Could not set 0600 mode on %s: %s", path, exc)
+    owner_only = stat.S_IRUSR | stat.S_IWUSR if os.name == "posix" else None
+    atomic_write_bytes(path, pem, owner_only)
 
 
 def _write_cert(cert: x509.Certificate, path: Path) -> None:
-    path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    atomic_write_bytes(path, cert.public_bytes(serialization.Encoding.PEM), _PUBLIC)
 
 
 def _write_fullchain(leaf: x509.Certificate, ca: x509.Certificate, path: Path) -> None:
@@ -208,9 +209,11 @@ def _write_fullchain(leaf: x509.Certificate, ca: x509.Certificate, path: Path) -
     # chain. The CA must be in it: chain-pinning clients (the panel app pins
     # the CA it downloads from /api/certificate) match pins against the
     # presented chain, and a bare leaf gives them nothing to match.
-    path.write_bytes(
+    atomic_write_bytes(
+        path,
         leaf.public_bytes(serialization.Encoding.PEM)
-        + ca.public_bytes(serialization.Encoding.PEM)
+        + ca.public_bytes(serialization.Encoding.PEM),
+        _PUBLIC,
     )
 
 
@@ -516,12 +519,12 @@ def _ensure_chain_includes_ca(cert_path: Path, ca_path: Path) -> None:
     except Exception as exc:
         log.debug("Not appending CA to served chain at %s: %s", cert_path, exc)
         return
-    tmp_path = cert_path.with_suffix(".crt.tmp")
-    tmp_path.write_bytes(
+    atomic_write_bytes(
+        cert_path,
         certs[0].public_bytes(serialization.Encoding.PEM)
-        + ca.public_bytes(serialization.Encoding.PEM)
+        + ca.public_bytes(serialization.Encoding.PEM),
+        _PUBLIC,
     )
-    os.replace(tmp_path, cert_path)
     log.info("Added the CA to the served certificate chain at %s", cert_path)
 
 
@@ -743,20 +746,9 @@ def load_cloud_cert(data_dir: Path) -> CloudCertState | None:
 
 
 def _write_atomic(path: Path, data: bytes, *, private: bool = False) -> None:
-    """Write bytes to ``path`` via a same-directory temp file + os.replace."""
-    tmp = path.with_name(path.name + ".tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    # 0600 from birth on POSIX (Windows inherits the directory ACL).
-    fd = os.open(tmp, flags, 0o600 if private else 0o644)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    os.replace(tmp, path)
+    """Write bytes to ``path`` whole (utils/fileio). 0600 from birth on POSIX
+    when ``private`` (Windows inherits the directory ACL)."""
+    atomic_write_bytes(path, data, 0o600 if private else _PUBLIC)
 
 
 def install_cloud_cert(

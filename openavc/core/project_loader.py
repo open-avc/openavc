@@ -29,10 +29,8 @@ the models.
 
 import asyncio
 import json
-import os
 import re
 import shutil
-import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -52,6 +50,7 @@ class _ForwardCompatModel(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.cloud.protocol import vocabulary
 from openavc.core.plugin_config import with_defaults
@@ -1454,8 +1453,8 @@ def save_project(path: str | Path, project: ProjectConfig) -> None:
     (``project_text``). Creates a .avc.bak crash-protection copy before
     overwriting the existing file.
 
-    Uses write-to-temp-then-rename for crash safety: if the process dies
-    mid-write, the original file remains intact.
+    Written through ``utils/fileio.atomic_write_bytes``: a crash or a power
+    cut at any moment leaves the original file or the new one, whole.
 
     Args:
         path: Path to write the file.
@@ -1473,33 +1472,15 @@ def save_project(path: str | Path, project: ProjectConfig) -> None:
                 log.error(f"Cannot create crash-protection backup — aborting save: {e}")
                 raise ProjectSaveError(e) from e
 
-        # Atomic write: write to temp file in the same directory, then rename.
-        # os.replace() is atomic on both Windows (NTFS) and Linux.
-        fd = None
-        tmp_path = None
+        # On disk whole before this returns (utils/fileio): a power cut
+        # leaves the old file or the new one, never an empty one.
         try:
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(path.parent), suffix=".avc.tmp", prefix=".save_"
+            atomic_write_bytes(
+                path, content.encode("utf-8"), prefix=".save_", suffix=".avc.tmp",
             )
-            os.write(fd, content.encode("utf-8"))
-            os.close(fd)
-            fd = None
-            os.replace(tmp_path, str(path))
-            tmp_path = None  # Successfully replaced, don't clean up
         except OSError as e:
             log.exception("Failed to save project atomically")
             raise ProjectSaveError(e) from e
-        finally:
-            if fd is not None:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            if tmp_path is not None:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
 
     log.info(f"Saved project to {path}")
 

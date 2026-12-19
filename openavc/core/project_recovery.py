@@ -46,8 +46,6 @@ missing never puts the starter in place before its backups are read.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 
 from openavc.core import project_identity
 from openavc.core.project_loader import ProjectConfig, ProjectMeta, load_project, save_project
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -191,17 +190,7 @@ def dismiss(state: StateStore, project_dir: Path) -> bool:
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".recovery_", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp_name, path)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    atomic_write_text(path, text, prefix=".recovery_")
 
 
 # --- The load -----------------------------------------------------------------

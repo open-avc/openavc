@@ -39,12 +39,12 @@ import json
 import os
 import shutil
 import stat
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from openavc.core import project_unit
+from openavc.utils.fileio import atomic_write_text, flush_file, sync_folder
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -125,22 +125,6 @@ def _rename_on_disk(src: Path, dst: Path) -> None:
     os.replace(src, dst)
 
 
-def _sync_folder(folder: Path) -> None:
-    """The folder's own entry list on disk, so the renames in it are kept
-    through a power cut. Not every system opens a folder (Windows): there
-    the renames are as durable as the system makes them."""
-    try:
-        fd = os.open(folder, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
-
-
 def moved_aside(project_dir: Path) -> Path:
     """Where a swap moves the live entries it replaces, in its working
     folder: what a swap a power cut stopped leaves of the project before
@@ -148,29 +132,10 @@ def moved_aside(project_dir: Path) -> Path:
     return project_dir / WORK_DIR / "old"
 
 
-def _flush_contents(path: Path) -> None:
-    """``path``'s contents on disk. Windows flushes only a file opened for
-    writing, and one that is read-only there is left as durable as the
-    system makes it; elsewhere the file is opened for reading, so a copy
-    that kept a read-only mode is flushed too."""
-    if os.name == "nt":
-        try:
-            with open(path, "r+b") as handle:
-                os.fsync(handle.fileno())
-        except PermissionError:
-            pass
-        return
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def _sync_file(path: Path) -> None:
     """``path``'s contents on disk, and its name in its folder."""
-    _flush_contents(path)
-    _sync_folder(path.parent)
+    flush_file(path)
+    sync_folder(path.parent)
 
 
 def _flush_tree(root: Path) -> None:
@@ -186,8 +151,8 @@ def _flush_tree(root: Path) -> None:
         for name in files:
             path = here / name
             if not path.is_symlink() and path.is_file():
-                _flush_contents(path)
-        _sync_folder(here)
+                flush_file(path)
+        sync_folder(here)
 
 
 @dataclass
@@ -245,7 +210,7 @@ class Staged:
             log.exception("A project swap stopped part way; putting back the entries it moved")
             self.swap_back()
             raise
-        _sync_folder(self.project_dir)
+        sync_folder(self.project_dir)
 
     def swap_back(self) -> None:
         """Every rename made, undone, last first: the live entries are the
@@ -255,7 +220,7 @@ class Staged:
         while self._done:
             src, dst = self._done.pop()
             _rename_on_disk(dst, src)
-        _sync_folder(self.project_dir)
+        sync_folder(self.project_dir)
 
     def discard(self) -> None:
         """The working folder removed: after a swap, what it moved aside;
@@ -355,19 +320,9 @@ def write_marker(project_dir: Path, backup: str | None) -> None:
     be written: a replace with no marker does not start its renames."""
     if backup is not None:
         _sync_file(project_dir / backup)
-    path = project_dir / MARKER_NAME
-    fd, tmp = tempfile.mkstemp(dir=str(project_dir), prefix=".replace_", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump({"backup": backup}, out)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(tmp, path)
-        tmp = None
-    finally:
-        if tmp is not None:
-            Path(tmp).unlink(missing_ok=True)
-    _sync_folder(project_dir)
+    atomic_write_text(
+        project_dir / MARKER_NAME, json.dumps({"backup": backup}), prefix=".replace_",
+    )
 
 
 def read_marker(project_dir: Path) -> dict | None:
@@ -390,4 +345,4 @@ def clear_marker(project_dir: Path) -> None:
     """The marker removed, on disk before this returns. Raises when it
     cannot be: the start then puts the backup back."""
     (project_dir / MARKER_NAME).unlink(missing_ok=True)
-    _sync_folder(project_dir)
+    sync_folder(project_dir)

@@ -1,10 +1,17 @@
-"""Atomic file-write helper shared by user-data writers, and the owner-only
+"""THE way a file the server keeps is written in place, and the owner-only
 rule for what holds a login.
 
-Everything on the user-data path (project.avc, state.json, system.json,
-themes, script sources, library projects) writes through this shape so a
-crash mid-write leaves either the old file or the new one, never a
-truncated mix.
+Every file rewritten where it lies (project.avc, state.json, system.json,
+cloud.json, panel approvals, themes, script sources, library projects, the
+update and rollback records) goes through ``atomic_write_bytes`` /
+``atomic_write_text``, or ``replace_durably`` for a temp file its writer
+built itself, so a crash or a power cut at any moment leaves the old file or
+the new one, whole: the new contents reach the disk before the rename, and
+the rename before the call returns. A rename alone is not enough: appliance
+hardware mounts its storage so that nothing writes a renamed file's contents
+out first, and there a power cut a few seconds after a save could bring the
+file back empty. ``sync_folder`` and ``flush_file`` are the two flushes,
+which a whole-tree swap (core/project_swap.py) uses too.
 
 A folder or file that holds a login is readable by the server's account only
 on POSIX (``private_dir``, ``make_private``): 0700 for a folder, 0600 for a
@@ -19,6 +26,7 @@ import logging
 import os
 import stat
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -52,17 +60,63 @@ def private_dir(path: Path) -> Path:
     return path
 
 
-def atomic_write_text(path: Path, content: str, mode: int | None = None) -> None:
-    """Write text to a file atomically via temp file + rename.
-
-    The file is readable by its owner only (``mkstemp``), unless ``mode`` is
-    given: it is applied to the temp file before the rename, so the file is
-    never in place with any other permissions.
-    """
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+def sync_folder(folder: Path) -> None:
+    """The folder's own list of names on disk, so a rename in it is kept
+    through a power cut. Not every system opens a folder (Windows): there the
+    rename is as durable as the system makes it. Never raises."""
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(content)
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def flush_file(path: Path) -> None:
+    """``path``'s contents on disk. Windows flushes only a file opened for
+    writing, and one that is read-only there is left as durable as the system
+    makes it; elsewhere the file is opened for reading, so a file that kept a
+    read-only mode is flushed too. Raises OSError when it cannot be opened."""
+    if os.name == "nt":
+        try:
+            with open(path, "r+b") as handle:
+                os.fsync(handle.fileno())
+        except PermissionError:
+            pass
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def replace_durably(tmp: str | Path, path: str | Path) -> None:
+    """``tmp``, a finished file beside ``path``, put in its place so that a
+    power cut at any moment leaves the old file or the new one, whole: the
+    contents on disk first, then the rename, then the folder's names. A file
+    renamed over another before its contents are written out can come back
+    empty after a power cut wherever the file system does not write them out
+    first by itself (appliance hardware, Windows, the Mac)."""
+    flush_file(Path(tmp))
+    os.replace(tmp, path)
+    sync_folder(Path(path).parent)
+
+
+def _write_through_temp(
+    path: Path, write: Callable[[int], None], mode: int | None,
+    prefix: str | None, suffix: str,
+) -> None:
+    """A temp file beside ``path``, filled by ``write`` (handed its open
+    descriptor, which it closes) and on disk, then put in place
+    (``replace_durably``); the temp file removed on any failure."""
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=prefix, suffix=suffix)
+    try:
+        write(fd)
         if mode is not None:
             os.chmod(tmp, mode)
         os.replace(tmp, str(path))
@@ -72,3 +126,40 @@ def atomic_write_text(path: Path, content: str, mode: int | None = None) -> None
         except OSError:
             pass
         raise
+    sync_folder(path.parent)
+
+
+def atomic_write_bytes(
+    path: Path, data: bytes, mode: int | None = None, *,
+    prefix: str | None = None, suffix: str = ".tmp",
+) -> None:
+    """Write bytes to ``path`` so that a crash or a power cut at any moment
+    leaves the old file or the new one, whole (``replace_durably``).
+
+    The file is readable by its owner only (``mkstemp``), unless ``mode`` is
+    given: it is applied to the temp file before the rename, so the file is
+    never in place with any other permissions. Raises OSError when the file
+    cannot be written; the old file is then left as it was.
+    """
+    def write(fd: int) -> None:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+
+    _write_through_temp(path, write, mode, prefix, suffix)
+
+
+def atomic_write_text(
+    path: Path, content: str, mode: int | None = None, *,
+    prefix: str | None = None, suffix: str = ".tmp",
+) -> None:
+    """``atomic_write_bytes`` for text, as UTF-8 with the platform's line
+    endings (a text-mode write)."""
+    def write(fd: int) -> None:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+
+    _write_through_temp(path, write, mode, prefix, suffix)

@@ -22,15 +22,13 @@ a failure and never raised, so the caller hears what the change itself did.
 
 from __future__ import annotations
 
-import os
 import stat
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from openavc.utils.fileio import atomic_write_text
+from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -119,12 +117,4 @@ def _restore(written: _Written) -> None:
     if written.replaced is None:
         written.path.unlink(missing_ok=True)
         return
-    fd, tmp = tempfile.mkstemp(dir=str(written.path.parent), suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(written.replaced.data)
-        os.chmod(tmp, written.replaced.mode)
-        os.replace(tmp, written.path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_write_bytes(written.path, written.replaced.data, written.replaced.mode)

@@ -6,7 +6,9 @@ their current values to <project_dir>/state.json. On startup, loads
 saved values so they survive server restarts.
 
 The file is written on a debounced 1-second interval to avoid disk
-thrashing when multiple variables change rapidly.
+thrashing when multiple variables change rapidly, off the event loop, and
+on disk before the write counts as done (utils/fileio), so a power cut
+moments after a change cannot bring the file back empty.
 """
 
 from __future__ import annotations
@@ -14,12 +16,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 from openavc.core.state_store import is_flat_primitive
 from openavc.utils.background import failure_logger
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -45,6 +48,11 @@ class StatePersister:
         self._sub_ids: list[str] = []
         self._flush_task: asyncio.Task | None = None
         self._stopped = False
+        # Writes go one at a time and in the order their values were read
+        # (``_prepare`` numbers them, ``_commit`` drops an older one).
+        self._commit_lock = threading.Lock()
+        self._prepared = 0
+        self._committed = 0
 
     def load(self) -> dict[str, Any]:
         """Load persisted values from disk. Returns dict of key -> value.
@@ -184,14 +192,20 @@ class StatePersister:
     _on_flush_done = staticmethod(failure_logger(log, "State persister flush task failed"))
 
     async def _debounced_flush(self) -> None:
-        """Wait 1 second then flush if still dirty."""
+        """Wait 1 second, then write while anything is unwritten. The write
+        and its flush to disk run off the event loop (``_commit``), so a
+        slow disk never holds a press; a change made while one is being
+        written is written next, by this same task."""
         await asyncio.sleep(1.0)
-        if self._dirty and not self._stopped:
-            self._write()
+        while self._dirty and not self._stopped:
+            prepared = self._prepare()
+            if prepared is None or not await asyncio.to_thread(self._commit, *prepared):
+                return
 
     def flush(self) -> None:
-        """Immediately write any pending changes to disk."""
-        if self._dirty:
+        """Immediately write any pending changes to disk, a write still
+        running off the event loop included: on disk before this returns."""
+        if self._dirty or self._prepared > self._committed:
             self._write()
 
     def stop(self) -> None:
@@ -201,7 +215,8 @@ class StatePersister:
         so a stopped persister cannot write the store's values over a
         state.json put in place meanwhile."""
         self.flush()
-        self._stopped = True
+        with self._commit_lock:
+            self._stopped = True
         if self._flush_task and not self._flush_task.done():
             self._flush_task.cancel()
         for sub_id in self._sub_ids:
@@ -215,43 +230,47 @@ class StatePersister:
         return {key: value for key, value in values.items() if value is not _MISSING}
 
     def _write(self) -> None:
-        """Write current persistent values to state.json atomically; nothing
-        while stopped (``stop``)."""
-        if self._stopped:
-            return
-        data = self._values()
+        """Write current persistent values to state.json now, on disk before
+        this returns; nothing while stopped (``stop``)."""
+        prepared = self._prepare()
+        if prepared is not None:
+            self._commit(*prepared)
 
-        # Atomic write: temp file then rename. json.dumps is inside the try so
-        # a non-serializable value is caught and logged here instead of being
-        # raised into orderly shutdown or swallowed by the debounced flush
-        # task (which would silently stop all persistence).
-        fd = None
-        tmp_path = None
+    def _prepare(self) -> tuple[int, bytes] | None:
+        """The values to write and their place in line, read on the event
+        loop where the store is changed; None while stopped, or when they
+        cannot be written as JSON (logged). Clears the dirty mark, so a change
+        after this is written by the next write."""
+        if self._stopped:
+            return None
+        data = self._values()
         try:
-            content = json.dumps(data, indent=2, ensure_ascii=False)
-            self._state_file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(self._state_file.parent),
-                suffix=".tmp",
-                prefix=".state_",
-            )
-            os.write(fd, content.encode("utf-8"))
-            os.close(fd)
-            fd = None
-            os.replace(tmp_path, str(self._state_file))
-            tmp_path = None
-            self._dirty = False
-            log.debug(f"Persisted {len(data)} variable(s) to state.json")
-        except (TypeError, ValueError, OSError):
+            content = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError):
             log.exception("Failed to write state.json")
-        finally:
-            if fd is not None:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            if tmp_path is not None:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
+            return None
+        self._dirty = False
+        self._prepared += 1
+        return self._prepared, content
+
+    def _commit(self, number: int, content: bytes) -> bool:
+        """Write ``content``, the ``number``-th values prepared, to
+        state.json (utils/fileio: a power cut leaves the old file or the new
+        one, whole). One write at a time, from any thread; values prepared
+        before others already written are dropped, and nothing is written
+        once stopped, so a write still running when a project replace stops
+        the persister never lands over the state.json put in place. False,
+        with the dirty mark set again, when the file could not be written."""
+        with self._commit_lock:
+            if self._stopped or number <= self._committed:
+                return True
+            try:
+                self._state_file.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_bytes(self._state_file, content, prefix=".state_")
+            except OSError:
+                log.exception("Failed to write state.json")
+                self._dirty = True
+                return False
+            self._committed = number
+        log.debug("Persisted variables to state.json")
+        return True

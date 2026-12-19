@@ -20,13 +20,13 @@ import json
 import logging
 import os
 import sys
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from openavc.cloud.address import DEFAULT_ENDPOINT
 from openavc.settings_across_releases import read_former_defaults, written_form
+from openavc.utils.fileio import atomic_write_bytes
 
 log = logging.getLogger(__name__)
 
@@ -1012,10 +1012,11 @@ class SystemConfig:
         "env is source of truth" model. ``self._file_data`` holds exactly the
         pre-env layer; set() keeps it in sync with deliberate changes.
 
-        Atomic write (temp file + os.replace), mirroring state_persister. A
-        crash or power loss mid-write can't leave a truncated system.json,
-        which the layered-config loader would silently fall back to defaults
-        for — losing the operator's settings.
+        Written through ``utils/fileio.atomic_write_bytes``: a crash or a
+        power cut at any moment leaves the old system.json or the new one,
+        whole, never an empty or truncated one, which the layered-config
+        loader would silently fall back to defaults for — losing the
+        operator's settings, the Programmer password among them.
 
         The result is mode 0600, and that is intended rather than incidental:
         ``mkstemp`` creates at 0600 and ``os.replace`` carries the temp file's
@@ -1029,37 +1030,15 @@ class SystemConfig:
         Callers acknowledging a completed save pass ``raise_errors=True``; an
         I/O failure then propagates instead of becoming a success response.
         """
-        fd = None
-        tmp_path = None
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
             content = json.dumps(written_form(self._file_data, DEFAULTS), indent=4) + "\n"
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(self._data_dir),
-                suffix=".tmp",
-                prefix=".system_",
-            )
-            os.write(fd, content.encode("utf-8"))
-            os.close(fd)
-            fd = None
-            os.replace(tmp_path, str(self._file_path))
-            tmp_path = None
+            atomic_write_bytes(self._file_path, content.encode("utf-8"), prefix=".system_")
             log.info("Saved system config to %s", self._file_path)
         except OSError as e:
             log.error("Failed to save system.json to %s: %s", self._file_path, e)
             if raise_errors:
                 raise
-        finally:
-            if fd is not None:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            if tmp_path is not None:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
 
     def ensure_file(self) -> None:
         """Create system.json with defaults if it doesn't exist."""

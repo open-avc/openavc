@@ -327,9 +327,10 @@ async def upload_tls_cert(
     if cert_pub_der != key_pub_der:
         raise HTTPException(status_code=400, detail="Certificate and key do not match.")
 
-    # Atomic write to data_dir/tls/
+    # Atomic write to data_dir/tls/, each file on disk before it is in place
     import os
     from openavc.system_config import get_system_config
+    from openavc.utils.fileio import replace_durably
 
     data_dir = get_system_config().data_dir
     tls_dir = data_dir / "tls"
@@ -346,8 +347,8 @@ async def upload_tls_cert(
     try:
         cert_tmp.write_bytes(cert_bytes)
         key_tmp.write_bytes(key_bytes)
-        os.replace(cert_tmp, cert_path)
-        os.replace(key_tmp, key_path)
+        replace_durably(cert_tmp, cert_path)
+        replace_durably(key_tmp, key_path)
     except OSError as exc:
         # Best-effort cleanup of any partial temps.
         cert_tmp.unlink(missing_ok=True)

@@ -51,11 +51,9 @@ no engine. The socket gate and the Programmer push are in the API layer.
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import string
-import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -64,6 +62,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.core.panel_transfer import PanelTransfers
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import hash_api_key, verify_api_key
 
@@ -465,7 +464,9 @@ class PanelDeviceStore:
             self._devices[device.id] = device
 
     def save(self) -> None:
-        """Write the approved records atomically (temp file + replace, 0600)."""
+        """Write the approved records atomically and on disk before this
+        returns (utils/fileio, 0600): a power cut never empties the
+        approvals, which would send every approved panel back to asking."""
         if self._unreadable and self._path.exists():
             aside = self._path.with_name(self._path.name + ".unreadable")
             try:
@@ -482,31 +483,11 @@ class PanelDeviceStore:
             {"version": FILE_VERSION, "devices": [d.to_disk() for d in approved]},
             indent=2,
         ) + "\n"
-        fd = None
-        tmp_path = None
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(self._path.parent), suffix=".tmp", prefix=".panel_devices_"
-            )
-            os.write(fd, content.encode("utf-8"))
-            os.close(fd)
-            fd = None
-            os.replace(tmp_path, str(self._path))
-            tmp_path = None
+            atomic_write_bytes(self._path, content.encode("utf-8"), prefix=".panel_devices_")
         except OSError as e:
             log.error("Failed to save %s: %s", self._path, e)
-        finally:
-            if fd is not None:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            if tmp_path is not None:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
 
     # --- reading ---
 

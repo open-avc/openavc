@@ -46,10 +46,14 @@ from openavc.core.custom_ui import (
 )
 from openavc.core.custom_ui_review import review_saved_file
 from openavc.ui.page_references import custom_file_users
-from openavc.utils.fileio import atomic_write_text
+from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+# What a custom control's file is given on disk: served to every panel,
+# readable by every account, as an upload always was.
+_SERVED = 0o644
 
 router = APIRouter(route_class=ProgrammerRoute)
 open_router = APIRouter(route_class=RenderRoute)
@@ -304,7 +308,7 @@ async def upload_ui_file(
         existing = target if target.is_file() else None
         _check_room_for(ui_dir, len(content), 0 if existing else 1, replacing=existing)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(content)
+        atomic_write_bytes(target, content, _SERVED)
     log.info("Custom UI file uploaded: %s", rel)
     await file_news.ui_files_changed(_get_engine(), rel)
     return {"status": "saved", "written": [rel], "skipped": []}
@@ -374,7 +378,7 @@ def _unpack_zip(ui_dir: Path, content: bytes, folder: str) -> dict[str, Any]:
                     ),
                 )
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            atomic_write_bytes(target, data, _SERVED)
             written.append(rel)
 
     log.info("Custom UI archive unpacked: %d file(s), %d skipped", len(written), len(skipped))

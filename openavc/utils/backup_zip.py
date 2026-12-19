@@ -13,9 +13,10 @@ the updater reads it without the project runtime.
 
 A zip is written to a temporary file beside where it goes, named
 ``.<name>.<random>.tmp`` so that no list and no rotation takes it for a
-backup, then renamed into place. ``mkstemp`` creates it owner-only and the
-rename keeps that, so a backup is never in place readable by another
-account. A write that fails, the disk full part way or the rename refused,
+backup, flushed to disk, then renamed into place and the rename flushed
+too (``utils/fileio``), so a power cut never leaves a backup in place
+empty. ``mkstemp`` creates it owner-only and the rename keeps that, so a
+backup is never in place readable by another account. A write that fails, the disk full part way or the rename refused,
 removes the temporary file and raises.
 
 The rotation orders by when each zip was written, never by its name: a name
@@ -33,6 +34,8 @@ import time
 import zipfile
 from collections.abc import Callable, Collection
 from pathlib import Path
+
+from openavc.utils.fileio import flush_file, sync_folder
 
 log = logging.getLogger(__name__)
 
@@ -89,10 +92,13 @@ def write_zip(
     try:
         with new_zip(tmp) as zf:
             fill(zf)
+        flush_file(tmp)
         if place is not None:
-            return place(tmp)
-        target = folder / name
-        os.replace(tmp, target)
+            target = place(tmp)
+        else:
+            target = folder / name
+            os.replace(tmp, target)
+        sync_folder(target.parent)
         return target
     finally:
         _remove_leftover(tmp)

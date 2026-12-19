@@ -34,14 +34,12 @@ the other).
 """
 
 import asyncio
-import contextlib
 import ctypes.util
 import hashlib
 import os
 import platform as platform_mod
 import subprocess
 import tarfile
-import tempfile
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -56,6 +54,7 @@ from openavc.core.plugin_artifacts import (
 )
 from openavc.core.plugin_outcome import Unmet
 from openavc.system_config import PLUGIN_REPO_DIR
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 from openavc.utils.outbound import internet_client
@@ -429,16 +428,7 @@ def _place_helper(target: Path, payload: bytes, mode_bits: int | None) -> None:
     there, which another plugin may be running (the module docstring)."""
     if _holds(target, payload):
         return
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(payload)
-        os.chmod(tmp, mode_bits or 0o644)
-        os.replace(tmp, target)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
+    atomic_write_bytes(target, payload, mode_bits or 0o644, prefix=f".{target.name}.", suffix="")
 
 
 def _holds(target: Path, payload: bytes) -> bool:

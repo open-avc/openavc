@@ -59,8 +59,9 @@ other request ever sees a file half admitted:
    YAML names that is already installed, and not brought, is copied in beside
    it, so the loader finds it where it will find it after the swap.
 4. **Swap.** What each target holds is noted (nothing, a link, or its bytes),
-   then each staged file replaces its target (``os.replace``) and each file
-   the change removes goes.
+   then each staged file replaces its target (``utils/fileio.replace_durably``:
+   its contents on disk before the rename) and each file the change removes
+   goes.
 5. **Register.** A Python driver is imported again from its final path,
    because its module name and file are what the rest of the platform reads,
    and then the class is registered over the previous one, and any record of
@@ -122,6 +123,7 @@ from openavc.drivers.driver_loader import (
 )
 from openavc.drivers.python_modules import module_name, trial_driver_import
 from openavc.drivers.registry import register_driver
+from openavc.utils.fileio import atomic_write_bytes, replace_durably
 from openavc.utils.logger import get_logger
 from openavc.utils.version_rule import compare_versions
 
@@ -538,17 +540,9 @@ class _Before:
 
 
 def _write_in_place(path: Path, data: bytes, mode: int) -> None:
-    """Write ``data`` to ``path`` through a temporary file beside it, so the
-    file is never half written, with ``mode``'s permissions."""
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.chmod(tmp, mode & 0o7777)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    """Write ``data`` to ``path`` whole, with ``mode``'s permissions
+    (utils/fileio: never half written, never empty after a power cut)."""
+    atomic_write_bytes(path, data, mode & 0o7777)
 
 
 class _Swap:
@@ -598,7 +592,7 @@ class _Swap:
             target = _path_in(self.folder, name)
             before = _Before(target)
             try:
-                os.replace(source, target)
+                replace_durably(source, target)
             except OSError as e:
                 if name not in self.change.optional:
                     raise

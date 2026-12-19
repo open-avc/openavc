@@ -302,3 +302,120 @@ def test_a_stopped_persister_writes_nothing_until_it_starts_again(tmp_state_file
 
     assert json.loads(tmp_state_file.read_text()) == {"var.a": "running", "var.b": "running"}
     persister.stop()
+
+
+# --- Writes off the event loop, in order -------------------------------------
+#
+# The debounced write and its flush to disk run in a worker thread, so a slow
+# disk never holds a press. Values are read on the loop and numbered there;
+# a write of older values never lands over newer ones, and none lands once
+# the persister is stopped (a project replace puts another state.json in
+# place then).
+
+
+@pytest.mark.asyncio
+async def test_the_debounced_write_runs_off_the_event_loop(tmp_state_file, store, monkeypatch):
+    import threading
+
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", 1, source="system")
+    persister.start({"var.a"})
+    loop_thread = threading.get_ident()
+    threads = []
+    commit = persister._commit
+
+    def watched(number, content):
+        threads.append(threading.get_ident())
+        return commit(number, content)
+
+    monkeypatch.setattr(persister, "_commit", watched)
+
+    store.set("var.a", 2, source="ui")
+    await asyncio.sleep(1.5)
+
+    assert threads and all(t != loop_thread for t in threads)
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": 2}
+    persister.stop()
+
+
+def test_older_values_never_land_over_newer_ones(tmp_state_file, store):
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", "first", source="system")
+    persister.start({"var.a"})
+    older = persister._prepare()
+    store.set("var.a", "second", source="ui")
+    newer = persister._prepare()
+
+    persister._commit(*newer)
+    persister._commit(*older)
+
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": "second"}
+    persister.stop()
+
+
+def test_a_write_prepared_before_a_stop_is_on_disk_when_the_stop_returns(tmp_state_file, store):
+    """The debounced task has read the values but its thread has not written
+    them yet when the stop comes: the stop writes them itself, and the
+    thread's write, arriving after, writes nothing."""
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", "before", source="system")
+    persister.start({"var.a"})
+    store.set("var.a", "pressed", source="ui")
+    in_flight = persister._prepare()
+
+    persister.stop()
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": "pressed"}
+
+    tmp_state_file.write_text(json.dumps({"var.a": "put in place by a replace"}))
+    persister._commit(*in_flight)
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": "put in place by a replace"}
+
+
+@pytest.mark.asyncio
+async def test_a_change_made_while_a_write_runs_is_written_next(tmp_state_file, store, monkeypatch):
+    import threading
+
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", 0, source="system")
+    persister.start({"var.a"})
+    commit = persister._commit
+    loop = asyncio.get_running_loop()
+    changed_during = []
+
+    def slow(number, content):
+        # The first write is still running when a press changes the value
+        # again, on the event loop as every change is.
+        if not changed_during:
+            changed_during.append(True)
+            done = threading.Event()
+            loop.call_soon_threadsafe(lambda: (store.set("var.a", 2, source="ui"), done.set()))
+            done.wait(5)
+        return commit(number, content)
+
+    monkeypatch.setattr(persister, "_commit", slow)
+
+    store.set("var.a", 1, source="ui")
+    await asyncio.sleep(1.5)
+
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": 2}
+    persister.stop()
+
+
+def test_a_write_that_fails_is_tried_again_by_the_next_flush(tmp_state_file, store, monkeypatch):
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", "kept", source="system")
+    persister.start({"var.a"})
+    store.set("var.a", "pressed", source="ui")
+
+    def full(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("openavc.core.state_persister.atomic_write_bytes", full)
+    persister.flush()
+    assert not tmp_state_file.exists()
+    assert persister._dirty
+
+    monkeypatch.undo()
+    persister.flush()
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": "pressed"}
+    persister.stop()

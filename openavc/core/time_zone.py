@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from openavc.system_config import get_data_dir
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -138,10 +139,8 @@ def _saved_path() -> Path:
 
 def _save(name: str) -> None:
     path = _saved_path()
-    tmp = path.with_suffix(".tmp")
     try:
-        tmp.write_text(json.dumps({"name": name}), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write_text(path, json.dumps({"name": name}), 0o644)
     except OSError as e:
         log.warning("Could not save the time zone %s: %s", name, e)
 

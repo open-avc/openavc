@@ -85,7 +85,7 @@ from openavc.core.project_unit import (
     BESIDE_PROJECT, FILE_TREES, SCRIPTS_DIR, SYSTEM_BESIDE_PROJECT, UPDATE_BACKUP_PROJECT,
 )
 from openavc.utils.backup_zip import keep_newest, write_zip
-from openavc.utils.fileio import atomic_write_text, make_private, private_dir
+from openavc.utils.fileio import atomic_write_text, make_private, private_dir, replace_durably
 from openavc.utils.paths import files_below, is_link
 
 log = logging.getLogger(__name__)
@@ -709,7 +709,7 @@ def _write_through(
     try:
         with zf.open(info) as src, open(tmp, "wb") as dst:
             shutil.copyfileobj(src, dst)
-        os.replace(tmp, real)
+        replace_durably(tmp, real)
     except OSError:
         tmp.unlink(missing_ok=True)
         raise
@@ -1068,13 +1068,14 @@ def _restore_external_files(job: _Restore, members: list, data_dir: Path, projec
 
 def _write_in_place(zf: zipfile.ZipFile, member: zipfile.ZipInfo, target: Path) -> None:
     """One archived file written over ``target`` through a temporary file
-    beside it, which a failure removes. Raises the ``OSError``."""
+    beside it, on disk before the rename (``utils/fileio.replace_durably``),
+    which a failure removes. Raises the ``OSError``."""
     tmp = target.parent / (target.name + ".restore-tmp")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with zf.open(member) as src, open(tmp, "wb") as dst:
             shutil.copyfileobj(src, dst)
-        os.replace(tmp, target)
+        replace_durably(tmp, target)
     except OSError:
         tmp.unlink(missing_ok=True)
         raise

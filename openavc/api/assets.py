@@ -27,6 +27,7 @@ from openavc.core.asset_tree import (
     is_asset_type,
     svg_problem,
 )
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
 
@@ -303,7 +304,7 @@ async def upload_asset(project_id: str, file: UploadFile = File(...)) -> dict[st
                 status_code=400,
                 detail=f"Project asset quota exceeded. Total: {total} bytes, limit: {MAX_TOTAL_SIZE} bytes.",
             )
-        (assets_dir / filename).write_bytes(content)
+        atomic_write_bytes(assets_dir / filename, content, 0o644)
     log.info(f"Asset uploaded: {filename} ({len(content)} bytes)")
     await file_news.assets_changed(engine)
 

@@ -57,6 +57,7 @@ from openavc.core.supervision import RETRYING, RUNNING, Listener, stopped_until_
 from urllib.parse import urlparse
 
 from openavc.utils.background import in_background
+from openavc.utils.fileio import atomic_write_text, replace_durably
 from openavc.utils.paths import is_link, plain_file_in
 
 log = logging.getLogger(__name__)
@@ -337,10 +338,7 @@ def _state_values(decl: Declaration, record: _Record | None, held: bool) -> dict
 
 
 def _write_atomic(path: Path, content: str) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, path)
+    atomic_write_text(path, content, 0o644)
 
 
 def _sha256_file(path: Path) -> str:
@@ -838,7 +836,7 @@ class PanelSoftwareUpdates:
             return refusal
 
         os.chmod(partial, 0o644)
-        os.replace(partial, dest.update_file)
+        replace_durably(partial, dest.update_file)
         self._record_staged(request, dest.update_file)
         log.info("Panel software: %s staged (%s)", request.label, request.mode)
         self._publish_after_stage()

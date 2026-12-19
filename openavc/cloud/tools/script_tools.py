@@ -36,6 +36,7 @@ from openavc.core.event_references import (
 )
 from openavc.core.script_state_writes import DEVICE_KEY, NOT_ONE_VALUE, PLATFORM_KEY, UI_KEY
 from openavc.ui.overrides import drawn_words
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
 
 #: Said once per reply that carries one, at the moment it is broken rather
@@ -115,7 +116,7 @@ def _replace_source(engine: Any, script_id: str, source: str) -> dict[str, Any]:
     if path is None:
         return {"error": "Invalid script filename"}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(source, encoding="utf-8")
+    atomic_write_text(path, source)
     # A source write alone is inert: the running script is reloaded like
     # the IDE's reload button. reload_script imports the new version before
     # unloading the old, so a broken edit leaves the previous version

@@ -36,6 +36,7 @@ Split out of `routes/drivers.py`, which had grown to hold three unrelated
 tenants.
 """
 
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,7 @@ from openavc.drivers.driver_loader import (
     require_mutable_driver_file,
     restore_driver_registration,
 )
+from openavc.utils.fileio import atomic_write_bytes
 from openavc.utils.logger import get_logger
 from openavc.drivers.registry import register_driver, require_mutable_driver
 
@@ -238,7 +240,7 @@ async def save_python_driver_source(driver_id: str, body: dict) -> dict:
             return {"status": "error", "driver_id": driver_id, "saved": False, **problems}
 
         try:
-            filepath.write_bytes(data)
+            atomic_write_bytes(filepath, data, stat.S_IMODE(filepath.stat().st_mode))
         except OSError as e:
             raise _api_error(500, f"Could not save driver '{driver_id}'.", e)
 
