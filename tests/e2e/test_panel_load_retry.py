@@ -54,14 +54,19 @@ def _project() -> dict:
     }
 
 
-def _drop_first(page: Page, pattern: str, times: int = 1) -> list[str]:
-    """Abort the first ``times`` requests matching ``pattern`` as a network
-    change does; let the rest through. Returns every URL that was asked."""
+def _drop_on_first_load(page: Page, pattern: str) -> list[str]:
+    """Abort every request matching ``pattern`` until the page loads again,
+    as a network change during the first load does; let the rest through.
+    Chromium asks for a module again when its preload was refused, so
+    refusing only the first ask would let the page load without trying
+    again. Returns every URL that was asked."""
     asked: list[str] = []
+    loads: list[str] = []
+    page.on("framenavigated", lambda frame: loads.append(frame.url) if frame == page.main_frame else None)
 
     def handle(route: Route) -> None:
         asked.append(route.request.url)
-        if len(asked) <= times:
+        if len(loads) <= 1:
             route.abort("connectionreset")
         else:
             route.continue_()
@@ -72,7 +77,7 @@ def _drop_first(page: Page, pattern: str, times: int = 1) -> list[str]:
 
 def test_a_code_file_dropped_once_is_loaded_again_without_a_touch(server_factory, page: Page):
     handle = server_factory(project_overrides=_project())
-    asked = _drop_first(page, "**/modules/clock.js")
+    asked = _drop_on_first_load(page, "**/modules/clock.js")
 
     page.goto(f"{handle.base_url}/panel/", wait_until="domcontentloaded")
 
@@ -85,7 +90,7 @@ def test_a_stylesheet_dropped_once_is_loaded_again_without_a_touch(server_factor
     """A panel whose stylesheet did not arrive draws unstyled controls; the
     page loads again rather than leave the room with that."""
     handle = server_factory(project_overrides=_project())
-    asked = _drop_first(page, "**/panel.css")
+    asked = _drop_on_first_load(page, "**/panel.css")
 
     page.goto(f"{handle.base_url}/panel/", wait_until="domcontentloaded")
 
@@ -103,7 +108,7 @@ def test_the_page_waits_for_the_server_to_answer_before_it_loads_again(server_fa
     browser's own error page, which a kiosk cannot leave. The page asks
     first, and loads itself again only once the server answers."""
     handle = server_factory(project_overrides=_project())
-    _drop_first(page, "**/modules/clock.js")
+    _drop_on_first_load(page, "**/modules/clock.js")
     navigations: list[str] = []
     page.on("framenavigated", lambda frame: navigations.append(frame.url) if frame == page.main_frame else None)
 
