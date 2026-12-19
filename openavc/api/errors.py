@@ -116,13 +116,17 @@ def change_failure_error(exc: BaseException) -> StructuredApiError | None:
     """A project change that did not run (a conflict, a refusal, or a change
     the running system could not take), as the route answers it: the status
     and sentence of ``error_messages.describe_change_failure``, with its
-    ``code`` beside the sentence. ``None`` for any other exception."""
+    ``code`` beside the sentence. A revision conflict also answers the
+    ``revision`` the project holds now, which a save over it names in its
+    ``If-Match``. ``None`` for any other exception."""
     from openavc.api.error_messages import describe_change_failure
 
     failure = describe_change_failure(exc)
     if failure is None:
         return None
-    return StructuredApiError(failure.status, failure.sentence, code=failure.code)
+    current = getattr(exc, "current", None)
+    extra = {"revision": current} if failure.code == "conflict" and isinstance(current, str) else {}
+    return StructuredApiError(failure.status, failure.sentence, code=failure.code, **extra)
 
 
 def project_change_failures() -> tuple[type[Exception], ...]:

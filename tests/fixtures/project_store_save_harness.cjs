@@ -40,6 +40,7 @@ function makeDeps(overrides) {
     // an unmarked one is a failure that said nothing, sent again.
     classify: (e) => (e && e.__conflict ? "conflict" : (e && e.__kind) || "unknown"),
     conflictMessage: (e) => e.message,
+    conflictRevision: (e) => (e && typeof e.revision === "string" ? e.revision : null),
     // The real one unwraps an ApiError and gives an expired session its own
     // sentence (projectStore.saveFailureMessage, covered by the vitest suite).
     // Here it only has to be a function of the thrown value.

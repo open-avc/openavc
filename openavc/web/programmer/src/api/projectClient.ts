@@ -104,15 +104,21 @@ export async function getSystemStatus(): Promise<Record<string, unknown>> {
   return request("/status");
 }
 
+/** A save refused because the project moved past the revision it was made
+ *  on. `revision` is the one the server holds now, which the same save sent
+ *  again names to be saved over it; null when the answer names none. */
 export class ConflictError extends Error {
-  constructor(message: string) {
+  readonly revision: string | null;
+
+  constructor(message: string, revision: string | null = null) {
     super(message);
     this.name = "ConflictError";
+    this.revision = revision;
   }
 }
 
 /** An error answer's JSON body, or nothing when it has none. */
-function answerFields(body: string): { detail?: unknown; code?: unknown } {
+function answerFields(body: string): { detail?: unknown; code?: unknown; revision?: unknown } {
   try {
     const fields: unknown = JSON.parse(body);
     return fields && typeof fields === "object" ? fields : {};
@@ -159,13 +165,14 @@ export async function saveProject(
 
   if (res.status === 409) {
     const body = await res.text();
-    const { detail, code } = answerFields(body);
+    const { detail, code, revision } = answerFields(body);
     if (code === "refused") throw new ApiError(res.status, body);
     // Prefer the server's sentence: only it knows whether another writer
     // landed a save or this page's ETag is from before a restart.
     throw new ConflictError(
       (typeof detail === "string" && detail) ||
         "Project was modified by another session. Reload to see the latest changes.",
+      typeof revision === "string" ? revision : null,
     );
   }
   if (!res.ok) {

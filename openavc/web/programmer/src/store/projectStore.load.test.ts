@@ -48,7 +48,7 @@ describe("a failed project load", () => {
     expect(useProjectStore.getState().loading).toBe(false);
   });
 
-  it("after Reload Project on a version conflict, never leaves the conflict's sentence to read as a failed save", async () => {
+  it("after Reload Theirs on a version conflict, never leaves the conflict's sentence to read as a failed save", async () => {
     useProjectStore.setState({ error: "Another session saved", conflictDetected: true, dirty: true });
     getProject.mockImplementation(noAnswer);
     await useProjectStore.getState().forceReload();

@@ -1,6 +1,9 @@
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface ChangedElsewhereDialogProps {
+  /** The heading; "Changed in Another Session" unless the editor's refusal
+   *  can also come from something other than another session. */
+  title?: string;
   /** The server's sentence for the refused save ("This driver was changed by
    *  another session since you opened it."). */
   message: string;
@@ -15,12 +18,13 @@ interface ChangedElsewhereDialogProps {
 /**
  * A save refused because someone else saved the same thing first, and the
  * three ways on from it. Shared by every editor that holds a save to the copy
- * it opened (the Driver Builder and the Code view).
+ * it opened (the Driver Builder, the Code view and the project's own save).
  *
  * "Keep editing" is the cancel: Escape and a click outside answer it, and it
  * has the focus, since it is the one choice that loses nothing.
  */
 export function ChangedElsewhereDialog({
+  title = "Changed in Another Session",
   message,
   onReloadTheirs,
   onSaveMine,
@@ -28,7 +32,7 @@ export function ChangedElsewhereDialog({
 }: ChangedElsewhereDialogProps) {
   return (
     <ConfirmDialog
-      title="Changed in Another Session"
+      title={title}
       message={
         <>
           <p>{message}</p>

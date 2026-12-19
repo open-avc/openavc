@@ -25,6 +25,10 @@ export interface SaveStatePatch {
   etag?: string | null;
   revision?: string | null;
   conflictDetected?: boolean;
+  /** The revision a refused save was answered with: the one saved now. */
+  conflictRevision?: string | null;
+  /** The choice a refused save offers is on screen. */
+  conflictChoiceOpen?: boolean;
   /** Why the save failed, set only once it has stopped trying. */
   error?: string | null;
   /** Seconds until a failed save is tried again; null while none waits. */
@@ -40,7 +44,7 @@ export interface SaveStatePatch {
 /**
  * What a failed save's answer says about trying it again:
  * - `conflict`: another writer moved the project. Never tried again; the
- *   conflict banner offers the answers that can work.
+ *   choice it puts on screen offers the answers that can work.
  * - `final`: the server refused the change or the request, and would answer
  *   the same again (a refusal, an invalid project, an ended session), or the
  *   failure was in the page. Never tried again.
@@ -64,6 +68,8 @@ export interface SaveAttemptDeps {
   saveProject: (project: ProjectConfig, etag: string | undefined, operation: string) => Promise<{ etag?: string }>;
   classify: (e: unknown) => SaveFailureKind;
   conflictMessage: (e: unknown) => string;
+  /** The revision a conflict's answer names as saved now, or null. */
+  conflictRevision: (e: unknown) => string | null;
   /** The sentence a give-up failure shows the user. Injected like
    *  conflictMessage, and for the same reason: unwrapping a thrown value is
    *  the transport's business, and this file stays free of value imports so
@@ -126,7 +132,7 @@ async function trySave(deps: SaveAttemptDeps, request: SaveRequest): Promise<"sa
     dirty: editedDuringSave,
     etag: newEtag,
     revision: newRevision,
-    conflictDetected: false,
+    ...NO_CONFLICT,
     ...ANSWERED,
   });
   return "saved";
@@ -134,6 +140,9 @@ async function trySave(deps: SaveAttemptDeps, request: SaveRequest): Promise<"sa
 
 /** The save is answered: nothing is left to ask the server about. */
 const ANSWERED = { saveOperation: null, saveSending: null } as const;
+
+/** No refused save waits on a choice. */
+export const NO_CONFLICT = { conflictDetected: false, conflictRevision: null, conflictChoiceOpen: false } as const;
 
 /** The store once a save has stopped trying. A save that never heard back
  *  may still have landed: its id stays. */
@@ -170,7 +179,8 @@ export async function runSaveWithRetry(
       const kind = deps.classify(e);
       if (kind === "conflict") {
         deps.setState({
-          saving: false, saveRetryIn: null, conflictDetected: true, error: deps.conflictMessage(e),
+          saving: false, saveRetryIn: null, error: deps.conflictMessage(e),
+          conflictDetected: true, conflictRevision: deps.conflictRevision(e), conflictChoiceOpen: true,
           ...ANSWERED,
         });
         return "conflict";

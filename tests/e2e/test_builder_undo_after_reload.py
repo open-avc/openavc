@@ -1,11 +1,12 @@
-"""After Reload Project, Ctrl+Z in the UI Builder has nothing to put back.
+"""After Reload Theirs, Ctrl+Z in the UI Builder has nothing to put back.
 
-Reload Project (the conflict banner's answer) replaces the tab's project with
-the one on the server. The Builder's undo history was made on the project the
-reload threw away, and it used to survive the reload: the next Ctrl+Z wrote
-the discarded project's page back and saved it over the other session's
-change. The run goes through the real conflict: an edit in the Builder,
-another session saving first, the banner, the reload, then the keys.
+Reload Theirs (an answer to a save refused because another session saved
+first) replaces the tab's project with the one on the server. The Builder's
+undo history was made on the project the reload threw away, and it used to
+survive the reload: the next Ctrl+Z wrote the discarded project's page back
+and saved it over the other session's change. The run goes through the real
+conflict: an edit in the Builder, another session saving first, the choice,
+the reload, then the keys.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ def _save_as_another_session(page: Page, base_url: str, label: str) -> None:
     assert saved.ok, saved.text()
 
 
-def test_ctrl_z_after_reload_project_leaves_the_reloaded_project(server_factory, page: Page) -> None:
+def test_ctrl_z_after_reload_theirs_leaves_the_reloaded_project(server_factory, page: Page) -> None:
     handle = server_factory(project_overrides=_project())
     page.set_viewport_size({"width": 1600, "height": 1000})
     saves = HeldSaves(page)
@@ -81,10 +82,10 @@ def test_ctrl_z_after_reload_project_leaves_the_reloaded_project(server_factory,
     _save_as_another_session(page, handle.base_url, "Theirs")
     saves.release()
 
-    banner = page.get_by_text("Conflict:")
-    banner.wait_for(state="visible", timeout=10_000)
-    page.get_by_role("button", name="Reload Project").click()
-    banner.wait_for(state="detached", timeout=10_000)
+    choice = page.get_by_role("alertdialog", name="Project Not Saved")
+    choice.wait_for(state="visible", timeout=10_000)
+    choice.get_by_role("button", name="Reload Theirs").click()
+    choice.wait_for(state="detached", timeout=10_000)
     # The canvas draws the page in its frame; the element's box above it is
     # only what is clicked.
     canvas = page.frame_locator("iframe").first

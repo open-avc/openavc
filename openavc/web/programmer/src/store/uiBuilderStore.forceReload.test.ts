@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ProjectConfig, UIPage } from "../api/types";
 
-// Reload Project (the conflict banner's answer, and what an import or a
+// Reload Theirs (a refused save's answer, and what an import or a
 // backup restore ends with) replaces the tab's project with the server's and
 // drops the project store's undo history. The UI Builder keeps a history of
 // its own on the same project, and it goes with it: an entry made on the

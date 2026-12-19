@@ -31,6 +31,7 @@ function deps(over: Partial<SaveAttemptDeps> = {}): {
     saveProject: vi.fn(async () => ({ etag: '"def"' })),
     classify: saveFailureKind,
     conflictMessage: (e) => (e as Error).message,
+    conflictRevision: (e) => (e instanceof ConflictError ? e.revision : null),
     failureMessage: saveFailureMessage,
     setState: (patch) => patches.push(patch),
     sleep: async () => {},
@@ -112,6 +113,25 @@ describe("runSaveWithRetry", () => {
     expect(patch?.error).toBe(
       "The system restarted since this page loaded the project.",
     );
+  });
+
+  it("records the revision saved now and puts the choice on screen", async () => {
+    const conflict = new ConflictError("Project was modified by another session.", "b-4");
+    const { d, patches } = deps({
+      saveProject: vi.fn(async () => {
+        throw conflict;
+      }),
+    });
+
+    expect(await runSaveWithRetry(d)).toBe("conflict");
+    const patch = patches.find((p) => p.conflictDetected);
+    expect(patch).toMatchObject({ conflictRevision: "b-4", conflictChoiceOpen: true });
+  });
+
+  it("clears a conflict once a save lands", async () => {
+    const { d, patches } = deps();
+    expect(await runSaveWithRetry(d)).toBe("saved");
+    expect(patches.at(-1)).toMatchObject({ conflictDetected: false, conflictRevision: null, conflictChoiceOpen: false });
   });
 
   it("still saves, so a build that fails every write fails this too", async () => {

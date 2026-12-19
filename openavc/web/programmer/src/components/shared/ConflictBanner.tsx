@@ -1,35 +1,52 @@
 /**
- * The line across the top of the app, above every view, when a save was
- * refused because the project changed on the server since this page loaded
- * it: the server's own sentence (the only one that knows whether another
- * session saved over this one or the system restarted), Reload Project (the
- * server's copy, this page's unsaved changes dropped) and Dismiss. A failed
- * save stays away meanwhile (store/saveState.ts).
+ * A project save refused because the project changed on the system since
+ * this page loaded it, on every view: first the choice (Reload Theirs, Save
+ * Mine Over It, Keep Editing) with the server's own sentence, which is the
+ * only one that knows whether another session saved first or the system
+ * restarted. Once Keep Editing has closed it, the line across the top says
+ * the changes are not saved and offers the same two ways on, while no save
+ * goes out on its own (store/projectStore.ts). A failed save's line stays
+ * away meanwhile (store/saveState.ts).
  */
 import { useProjectStore } from "../../store/projectStore";
+import { ChangedElsewhereDialog } from "./ChangedElsewhereDialog";
 import { bannerButtonStyle, ProjectBanner } from "./ProjectBanner";
 
-const NO_SENTENCE = "The project was modified by another session. Your changes could not be saved.";
+const NO_SENTENCE = "The project on this system changed since this page loaded it.";
 
 export function ConflictBanner() {
   const conflictDetected = useProjectStore((s) => s.conflictDetected);
-  const message = useProjectStore((s) => s.error);
+  const choiceOpen = useProjectStore((s) => s.conflictChoiceOpen);
+  const message = useProjectStore((s) => s.error) || NO_SENTENCE;
   const forceReload = useProjectStore((s) => s.forceReload);
-  const dismissConflict = useProjectStore((s) => s.dismissConflict);
-  return conflictDetected && (
+  const saveMineOverIt = useProjectStore((s) => s.saveMineOverIt);
+  const keepEditing = useProjectStore((s) => s.keepEditing);
+  if (!conflictDetected) return null;
+  if (choiceOpen) {
+    return (
+      <ChangedElsewhereDialog
+        title="Project Not Saved"
+        message={message}
+        onReloadTheirs={() => { void forceReload(); }}
+        onSaveMine={() => { void saveMineOverIt(); }}
+        onKeepEditing={keepEditing}
+      />
+    );
+  }
+  return (
     <ProjectBanner
       actions={
         <>
-          <button onClick={() => forceReload()} style={bannerButtonStyle.strong}>
-            Reload Project
+          <button onClick={() => { void forceReload(); }} style={bannerButtonStyle.strong}>
+            Reload Theirs
           </button>
-          <button onClick={dismissConflict} style={bannerButtonStyle.quiet}>
-            Dismiss
+          <button onClick={() => { void saveMineOverIt(); }} style={bannerButtonStyle.quiet}>
+            Save Mine Over It
           </button>
         </>
       }
     >
-      <strong>Conflict:</strong> {message || NO_SENTENCE}
+      <strong>Not saved:</strong> {message}
     </ProjectBanner>
   );
 }

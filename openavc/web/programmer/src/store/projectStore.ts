@@ -3,7 +3,7 @@ import type { ProjectConfig } from "../api/types";
 import * as api from "../api/restClient";
 import { ApiError, apiErrorCode, isNoAnswerError, parseApiError } from "../api/errors";
 import { newClientId } from "../api/clientId";
-import { runSaveWithRetry, type SaveFailureKind } from "./projectStoreSave";
+import { NO_CONFLICT, runSaveWithRetry, type SaveFailureKind } from "./projectStoreSave";
 
 /**
  * The sentence a failed save shows the user, rendered across the top of the
@@ -80,7 +80,7 @@ function adopted(copy: ServerCopy, loadGeneration: number) {
     loadError: null,
     dirty: false,
     loadGeneration: loadGeneration + 1,
-    conflictDetected: false,
+    ...NO_CONFLICT,
     saveOperation: null,
     saveSending: null,
   };
@@ -147,7 +147,17 @@ interface ProjectStore {
   revision: string | null;  // kept for WebSocket project.reloaded detection
   loadGeneration: number;  // invalidates project resources after an accepted load
   etag: string | null;  // ETag for optimistic concurrency
-  conflictDetected: boolean;  // true when 409 received
+  /** A save was refused because the project changed on the system since
+   *  this page loaded it: the edit waits for the person's choice, and no
+   *  save goes out on its own until it is made (each would be refused the
+   *  same way). Reload Theirs, a save that lands, or a load clears it. */
+  conflictDetected: boolean;
+  /** The revision the refusal named as saved now, which Save Mine Over It
+   *  names in its save. */
+  conflictRevision: string | null;
+  /** The choice is on screen. Keep Editing closes it; a save asked for while
+   *  the edit waits puts it back. */
+  conflictChoiceOpen: boolean;
 
   // Undo/redo
   undoStack: UndoEntry[];
@@ -176,7 +186,11 @@ interface ProjectStore {
   updateWithUndo: (patch: Partial<ProjectConfig>, description: string, run?: string) => void;
   updateProject: (patch: Partial<ProjectConfig["project"]>) => void;
   setProject: (project: ProjectConfig) => void;
-  dismissConflict: () => void;
+  /** Send the edit again over the project saved now, naming the revision
+   *  the refusal answered with. */
+  saveMineOverIt: () => Promise<void>;
+  /** Close the choice and keep the edit, unsaved. */
+  keepEditing: () => void;
   /** Replace the project with the server's, unsaved edits and all, and drop
    *  every undo history kept on it (this store's and those following it,
    *  `dropWithProjectUndo`). A fetch that fails changes neither. */
@@ -199,7 +213,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   revision: null,
   loadGeneration: 0,
   etag: null,
-  conflictDetected: false,
+  ...NO_CONFLICT,
 
   undoStack: [],
   redoStack: [],
@@ -234,6 +248,11 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       return;
     }
     if (!get().project) return;
+    if (get().conflictDetected) {
+      // Sent now, it would be refused again: the choice comes back instead.
+      set({ conflictChoiceOpen: true });
+      return;
+    }
 
     const performSave = async (): Promise<void> => {
       if (!get().project) return;
@@ -250,6 +269,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           saveProject: (project, etag, operation) => api.saveProject(project, etag, "edit", operation),
           classify: saveFailureKind,
           conflictMessage: (e) => (e as Error).message,
+          conflictRevision: (e) => (e instanceof api.ConflictError ? e.revision : null),
           failureMessage: saveFailureMessage,
           setState: (patch) => set(patch),
           sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
@@ -258,7 +278,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       );
       if (outcome === "conflict") {
         _saveInFlight = false;
-        _resaveQueued = false;  // user must reload to clear the conflict
+        _resaveQueued = false;  // the edit waits for the person's choice
         return;
       }
       _saveInFlight = false;
@@ -281,10 +301,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   debouncedSave: (delay = 500) => {
     clearTimeout(_saveTimer);
+    // An edit made while a refused save waits for its choice stays unsaved:
+    // nothing goes out on its own until the choice is made.
+    if (get().conflictDetected) {
+      _saveTimer = undefined;
+      set({ savePending: false });
+      return;
+    }
     set({ savePending: true });
     _saveTimer = setTimeout(() => {
       _saveTimer = undefined;
-      get().save();
+      if (get().conflictDetected) set({ savePending: false });
+      else get().save();
     }, delay);
   },
 
@@ -337,10 +365,24 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   setProject: (project) => set({ project, dirty: false }),
 
-  dismissConflict: () => set({ conflictDetected: false, error: null }),
+  saveMineOverIt: async () => {
+    const { conflictDetected, conflictRevision } = get();
+    if (!conflictDetected) return;
+    // The save is made on the revision saved now, so it is held to that one:
+    // a save landed after the refusal is refused again, with its own revision.
+    set({
+      ...NO_CONFLICT,
+      error: null,
+      etag: conflictRevision === null ? null : `"${conflictRevision}"`,
+      revision: conflictRevision,
+    });
+    await get().save();
+  },
+
+  keepEditing: () => set({ conflictChoiceOpen: false }),
 
   forceReload: async () => {
-    set({ loading: true, error: null, dirty: false, conflictDetected: false });
+    set({ loading: true, error: null, dirty: false, ...NO_CONFLICT });
     const copy = await fetchServerCopy(set);
     if (!copy) return;
     set({ ...adopted(copy, get().loadGeneration), undoStack: [], redoStack: [] });

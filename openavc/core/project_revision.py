@@ -41,7 +41,15 @@ log = get_logger(__name__)
 
 
 class ProjectRevisionConflictError(Exception):
-    """A revision-checked save found a newer project revision on the server."""
+    """A revision-checked save found a newer project revision on the server.
+
+    ``current`` is the revision the project holds now, read under the same
+    lock as the check: a client sends the same change again naming it to
+    save over the newer project (the Programmer's "save mine over it")."""
+
+    def __init__(self, message: str, current: str | None = None) -> None:
+        super().__init__(message)
+        self.current = current
 
 
 @dataclass(frozen=True)
@@ -100,11 +108,13 @@ class ProjectRevisionMixin:
             # looking for a colleague who was never there.
             raise ProjectRevisionConflictError(
                 "The system restarted since this page loaded the project. "
-                "Reload to see the latest changes."
+                "Reload to see the latest changes.",
+                current=self._project_revision,
             )
         raise ProjectRevisionConflictError(
             "Project was modified by another session. "
-            "Reload to see the latest changes."
+            "Reload to see the latest changes.",
+            current=self._project_revision,
         )
 
     def _new_revision(self) -> str:

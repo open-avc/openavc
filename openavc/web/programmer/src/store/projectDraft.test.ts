@@ -317,7 +317,7 @@ describe("the tab's draft", () => {
     stop();
   });
 
-  it("is offered as a conflict once the project has moved, and never saved over it", async () => {
+  it("is restored into the changed-elsewhere choice once the project has moved, never saved over it on its own", async () => {
     sessionStorage.setItem(draftKey(), JSON.stringify(draftOf(withTypedWidget(), B1, knownSecrets)));
     getProject.mockImplementation(async () => ({ ...lobby(), _etag: '"c-4"' }));
     const stop = started();
@@ -329,9 +329,14 @@ describe("the tab's draft", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     const store = useProjectStore.getState();
     expect(store.project?.devices.map((d) => d.id)).toEqual(["widget1", "widget2"]);
-    expect(store.conflictDetected).toBe(true);
+    expect(store).toMatchObject({ conflictDetected: true, conflictChoiceOpen: true, conflictRevision: "c-4" });
     expect(store.etag).toBe('"b-1"');
     expect(saveProject).not.toHaveBeenCalled();
+
+    saveProject.mockResolvedValue({ etag: '"c-5"' });
+    await useProjectStore.getState().saveMineOverIt();
+    expect(saveProject.mock.calls[0][1]).toBe('"c-4"');
+    expect(useProjectStore.getState().conflictDetected).toBe(false);
     stop();
   });
 

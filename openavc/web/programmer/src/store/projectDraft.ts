@@ -5,7 +5,7 @@
  * `holdsUnsavedEdit`: a save waiting, running, failed or in conflict), a copy
  * of the project is kept in the tab's sessionStorage with the revision it
  * was made on, written a second after the edit and again as the page goes
- * away. A landed save, a Reload Project and a discarded offer remove it.
+ * away. A landed save, a Reload Theirs and a discarded offer remove it.
  * sessionStorage is per tab, so one tab is never offered another's edit, and
  * the key names the system (the Remote Access path), since several systems
  * share one origin through the cloud.
@@ -331,10 +331,9 @@ export interface DraftOffer {
 
 export const useDraftOffer = create<{ offer: DraftOffer | null }>(() => ({ offer: null }));
 
-/** What the conflict banner says about restored changes that cannot be saved. */
-export const STALE_DRAFT_SENTENCE =
-  "These changes were made before the project on this system changed, so they cannot be saved over it. " +
-  "Reload Project to go back to the saved project.";
+/** Why restored changes were not saved: the choice that follows says what
+ *  each way on does. */
+export const STALE_DRAFT_SENTENCE = "These changes were made before the project on this system changed.";
 
 /** The server's copy now, or the store's when it cannot be had. */
 async function currentServerCopy(): Promise<ServerCopy | null> {
@@ -384,6 +383,8 @@ export async function restoreDraft(): Promise<void> {
     etag: offer.draft.etag,
     revision: offer.draft.revision,
     conflictDetected: true,
+    conflictRevision: server.revision,
+    conflictChoiceOpen: true,
     error: STALE_DRAFT_SENTENCE,
   });
   answered();

@@ -42,6 +42,19 @@ describe("saveProject's conflict", () => {
     answer(409, { detail: "Project was modified by another session.", code: "conflict" });
     await expect(saveProject(PROJECT, '"a"')).rejects.toBeInstanceOf(ConflictError);
   });
+
+  it("holds the revision the server has now, which a save over it names", async () => {
+    answer(409, { detail: "Project was modified by another session.", code: "conflict", revision: "b-4" });
+    const error = await saveProject(PROJECT, '"a"').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).revision).toBe("b-4");
+  });
+
+  it("holds no revision when the answer names none", async () => {
+    answer(409, { detail: "Project was modified by another session.", code: "conflict" });
+    const error = await saveProject(PROJECT, '"a"').catch((e: unknown) => e);
+    expect((error as ConflictError).revision).toBeNull();
+  });
 });
 
 describe("saveProject's refusal", () => {

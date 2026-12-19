@@ -300,3 +300,41 @@ async def test_the_409_says_which_conflict_it_was(tmp_path, monkeypatch):
     finally:
         rest.set_engine(None)
         ws.set_engine(None)
+
+
+@pytest.mark.asyncio
+async def test_the_409_names_the_revision_saved_now(engine, monkeypatch):
+    """A refused save is answered with the revision the project holds now, so
+    the Programmer's "save mine over it" can send the same edit again naming
+    that revision, and it lands without a reload throwing the edit away."""
+    _stub_persistence(engine, monkeypatch)
+    async with _client() as c:
+        ok = await c.put("/api/project", json=BODY)
+        assert ok.status_code == 200
+        current = engine._project_revision
+
+        resp = await c.put("/api/project", json=BODY, headers={"If-Match": '"not-the-one"'})
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "conflict"
+        assert resp.json()["revision"] == current
+
+        again = await c.put("/api/project", json=BODY, headers={"If-Match": f'"{resp.json()["revision"]}"'})
+        assert again.status_code == 200, again.text
+
+
+@pytest.mark.asyncio
+async def test_a_restart_409_names_the_revision_saved_now(tmp_path, monkeypatch):
+    """The restart refusal (nothing saved this run) names the revision too."""
+    eng = Engine(str(tmp_path / "t.avc"))
+    rest.set_engine(eng)
+    ws.set_engine(eng)
+    try:
+        _stub_persistence(eng, monkeypatch)
+        async with _client() as c:
+            resp = await c.put("/api/project", json=BODY, headers={"If-Match": '"from-last-run-3"'})
+            assert resp.status_code == 409
+            assert "restarted" in resp.json()["detail"]
+            assert resp.json()["revision"] == eng._project_revision
+    finally:
+        rest.set_engine(None)
+        ws.set_engine(None)
