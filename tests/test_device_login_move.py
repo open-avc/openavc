@@ -470,16 +470,15 @@ async def test_a_start_whose_backup_fails_leaves_the_project_as_it_was(engine, d
 async def test_a_start_whose_backup_runs_out_of_room_leaves_the_project_as_it_was(engine, data, monkeypatch):
     """The backup itself fails part way, the disk full while the archive is
     written: the move must not go ahead without it."""
-    from openavc.core import backup_manager
-
     _write(engine.project_path, _document())
     before = engine.project_path.read_bytes()
 
-    class NoRoom(zipfile.ZipFile):
-        def write(self, *args, **kwargs):
-            raise OSError(28, "No space left on device")
+    def no_room(self, *args, **kwargs):
+        raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(backup_manager.zipfile, "ZipFile", NoRoom)
+    # Every backup zip is opened through utils/backup_zip's own ZipFile
+    # subclass, so the write is refused on the class they all inherit it from.
+    monkeypatch.setattr(zipfile.ZipFile, "write", no_room)
     await _start_until_loaded(engine, monkeypatch)
     assert engine.project_path.read_bytes() == before
     assert engine.project.connections["proj1"]["password"] == "Hunter2-Acme"
