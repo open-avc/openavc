@@ -796,6 +796,20 @@ async def test_a_held_connections_failed_polls_log_no_warning(caplog) -> None:
     ]
 
 
+async def test_a_poll_that_timed_out_with_no_text_names_the_timeout(caplog) -> None:
+    """A device that stays silent makes send_and_wait raise a bare
+    TimeoutError(); the log says so, rather than ending at the colon."""
+    caplog.set_level(logging.DEBUG, logger=_LOGGER)
+    drv = _widget()
+
+    async def poll() -> None:
+        raise TimeoutError()
+
+    drv.poll = poll
+    await drv._poll_once(_PollWatch(max_missed=3, watching=False, reading=False), ())
+    assert _messages(caplog, logging.WARNING) == ["[acme1] Poll failed (connection): TimeoutError"]
+
+
 async def _answering_device():
     async def handle(reader, writer):
         try:

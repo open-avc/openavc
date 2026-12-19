@@ -242,7 +242,7 @@ class StartUpAndPoll:
         except Exception as e:
             if isinstance(e, ConnectionFaultError) and e.fault_code == "auth_failed":
                 raise
-            log.warning(f"[{self.device_id}] on_connect command failed: {e}")
+            log.warning(f"[{self.device_id}] on_connect command failed: {device_error_text(e)}")
 
     async def _send_osc_start_up_item(self, item: Any) -> None:
         """One OSC start-up entry: a bare address (a string, or ``send``), an
@@ -264,7 +264,7 @@ class StartUpAndPoll:
             if line:
                 self._start_up_lines.add(line)
         except Exception as e:
-            log.warning(f"[{self.device_id}] on_connect OSC command failed: {e}")
+            log.warning(f"[{self.device_id}] on_connect OSC command failed: {device_error_text(e)}")
 
     def _osc_start_up_message(self, item: Any) -> tuple[bytes, str | None] | None:
         """An OSC start-up entry's message, and the line it notes (none for a
@@ -297,7 +297,7 @@ class StartUpAndPoll:
                 await self.transport.send(_osc_message(self._osc_address(addr_pattern)))
                 self._start_up_lines.add(addr_pattern)
             except Exception as e:
-                log.warning(f"[{self.device_id}] OSC initial query failed: {e}")
+                log.warning(f"[{self.device_id}] OSC initial query failed: {device_error_text(e)}")
 
     # --- one line, any transport but OSC ---
 
@@ -388,7 +388,7 @@ class StartUpAndPoll:
             self._drop_http_cycle()
             raise
         except _HTTP_TRANSPORT_ERRORS as exc:
-            log.warning(f"[{self.device_id}] Poll query failed (HTTP): {exc}")
+            log.warning(f"[{self.device_id}] Poll query failed (HTTP): {device_error_text(exc)}")
             self._drop_http_cycle()
             raise
         except Exception as exc:

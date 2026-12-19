@@ -56,6 +56,7 @@ import asyncio
 import re
 from typing import Any, NamedTuple
 
+from openavc.core.device_errors import device_error_text
 from openavc.drivers.auth_block import BLANK, RUN, AuthModel, read_auth, sign_in_plan
 from openavc.drivers.base import ConnectionFaultError
 from openavc.drivers.param_labels import param_label
@@ -194,7 +195,7 @@ class SignIn:
             else:
                 await self._refuse_unanswerable_prompt()
         except Exception as e:
-            log.error(f"[{self.device_id}] Auth handshake failed: {e}")
+            log.error(f"[{self.device_id}] Auth handshake failed: {device_error_text(e)}")
             raise
 
     def _sign_in_can_start(self) -> bool:

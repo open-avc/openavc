@@ -647,7 +647,7 @@ class PendingSettingsMixin(PendingReviewMixin):
                 run.applied.append(key)
                 log.info(f"[{device_id}] Applied pending setting '{key}' = {value!r}")
         except Exception as e:
-            log.warning(f"[{device_id}] Failed to apply pending setting '{key}': {e}")
+            log.warning(f"[{device_id}] Failed to apply pending setting '{key}': {device_error_text(e)}")
             # Surface the failure beyond the server log — the key stays
             # queued and is retried on the next connect, but silently
             # retrying forever hid real problems (a firmware that

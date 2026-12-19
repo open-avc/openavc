@@ -421,12 +421,12 @@ class PollLoop:
             if self._poll_refused_credential(exc):
                 return True
             say, restarting = self._miss_log()
-            say(f"[{self.device_id}] Poll failed (connection): {exc}{restarting}")
+            say(f"[{self.device_id}] Poll failed (connection): {device_error_text(exc)}{restarting}")
             watch.dry_polls += 1
             watch.last_exc = exc
         except httpx_errors as exc:
             say, restarting = self._miss_log()
-            say(f"[{self.device_id}] Poll failed (HTTP): {exc}{restarting}")
+            say(f"[{self.device_id}] Poll failed (HTTP): {device_error_text(exc)}{restarting}")
             watch.dry_polls += 1
             watch.last_exc = exc
         except Exception as exc:
