@@ -76,7 +76,8 @@ describe("Script Function action", () => {
     // Both declared parameters are offered, marked as the script declares them.
     expect(await screen.findByText("source")).toBeTruthy();
     expect(screen.getByText("level")).toBeTruthy();
-    expect(screen.getByText("required")).toBeTruthy();
+    expect(screen.getAllByTitle("Required")).toHaveLength(1);
+    expect(screen.queryByText("required")).toBeNull();
     expect(screen.getByText("default: 0")).toBeTruthy();
 
     // A driver coerces its own params by declared type; a Python function does

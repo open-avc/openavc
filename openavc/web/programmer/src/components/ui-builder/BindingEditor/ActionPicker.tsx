@@ -24,6 +24,7 @@ import { DeviceStatusDot } from "../../shared/DeviceStatusDot";
 import { PRESENCE_LABEL, presenceWord } from "../../shared/devicePresence";
 import { PanelsPicker } from "../../shared/PanelsPicker";
 import { panelChoice } from "../../shared/panelTargets";
+import { RequiredMark } from "../../shared/RequiredMark";
 
 interface ActionPickerProps {
   value: Record<string, unknown> | null;
@@ -313,9 +314,7 @@ function DeviceCommandConfig({
                       {paramType}
                     </span>
                   )}
-                  {paramRequired && (
-                    <span style={{ fontSize: 10, color: "#ef4444" }}>required</span>
-                  )}
+                  {paramRequired && <RequiredMark />}
                   {paramDefault !== undefined && (
                     <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
                       default: {valueText(paramDefault)}
@@ -874,9 +873,7 @@ function ScriptCallConfig({
                     {param.type}
                   </span>
                 )}
-                {param.required && (
-                  <span style={{ fontSize: 10, color: "#ef4444" }}>required</span>
-                )}
+                {param.required && <RequiredMark />}
                 {param.default !== undefined && (
                   <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
                     default: {valueText(param.default)}

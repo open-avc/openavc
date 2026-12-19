@@ -6,6 +6,7 @@ import { paramLeftBlank } from "../../components/shared/paramValidation";
 import { isSecretSetting } from "../../components/shared/secretSetting";
 import { usableNumber } from "../../components/shared/usableNumber";
 import { isNumericType } from "../../components/shared/valueTypeTraits";
+import { RequiredMark } from "../../components/shared/RequiredMark";
 
 /** Default string value to seed param `name`'s field with. */
 export function defaultFor(def: ActionParam, name: string): string {
@@ -102,7 +103,7 @@ export function ActionParamFields({
               }}
             >
               {label}
-              {def.required && <span style={{ color: "var(--color-error)" }}> *</span>}
+              {def.required && <RequiredMark />}
             </label>
             <ParamInput
               name={name}

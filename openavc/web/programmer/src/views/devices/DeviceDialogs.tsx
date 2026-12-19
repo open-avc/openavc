@@ -18,6 +18,7 @@ import { SERIAL_LINE_SETTINGS, type SerialLineKey } from "../../api/types.gen";
 import { holdsTypedLogin, keepSavedLogins, SAVED_LOGIN, withoutSavedLogins } from "./deviceLogins";
 import { usbSerialToSave } from "./serialPortPick";
 import { PortsAlikeNote } from "./RunNotes";
+import { RequiredMark } from "../../components/shared/RequiredMark";
 
 // --- Typed Config Fields ---
 
@@ -538,10 +539,6 @@ function useDialogError(): [string, (message: string) => void, React.RefObject<H
     if (message) setShown((n) => n + 1);
   };
   return [error, setError, ref];
-}
-
-function RequiredMark() {
-  return <span aria-hidden="true" style={{ color: "var(--error, #f44336)", marginLeft: 2 }}>*</span>;
 }
 
 const pickerLabelStyle: React.CSSProperties = {
@@ -1182,7 +1179,7 @@ export function AddDeviceDialog({
               marginBottom: "var(--space-xs)",
             }}
           >
-            Driver <span aria-hidden="true" style={{ color: "var(--color-error, #ef4444)" }}>*</span>
+            Driver<RequiredMark />
           </label>
           <DriverSearchSelect
             id={`${formId}-driver`}
@@ -1240,7 +1237,7 @@ export function AddDeviceDialog({
               marginBottom: "var(--space-xs)",
             }}
           >
-            Device ID <span aria-hidden="true" style={{ color: "var(--color-error, #ef4444)" }}>*</span>
+            Device ID<RequiredMark />
           </label>
           <input
             id={`${formId}-device-id`}

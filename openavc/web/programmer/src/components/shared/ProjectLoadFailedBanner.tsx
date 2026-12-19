@@ -6,18 +6,21 @@
  * own line (SaveFailedBanner).
  */
 import { useProjectStore } from "../../store/projectStore";
-import { bannerButtonStyle, bannerStyle, BANNER_TEXT_STYLE } from "./projectBannerStyles";
+import { bannerButtonStyle, ProjectBanner } from "./ProjectBanner";
 
 export function ProjectLoadFailedBanner() {
   const failure = useProjectStore((s) => s.loadError);
   const loading = useProjectStore((s) => s.loading);
   const retryLoad = useProjectStore((s) => s.retryLoad);
   return failure && (
-    <div style={bannerStyle}>
-      <span style={BANNER_TEXT_STYLE}>Could not load the project: {failure}</span>
-      <button onClick={() => retryLoad()} disabled={loading} style={bannerButtonStyle.strong}>
-        Retry
-      </button>
-    </div>
+    <ProjectBanner
+      actions={
+        <button onClick={() => retryLoad()} disabled={loading} style={bannerButtonStyle.strong}>
+          Retry
+        </button>
+      }
+    >
+      Could not load the project: {failure}
+    </ProjectBanner>
   );
 }

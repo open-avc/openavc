@@ -12,6 +12,7 @@ import { ListenNotice } from "./components/shared/ListenNotice";
 import { SimulationBar } from "./components/shared/SimulationBar";
 import { ProjectLoadFailedBanner } from "./components/shared/ProjectLoadFailedBanner";
 import { SaveFailedBanner } from "./components/shared/SaveFailedBanner";
+import { ConflictBanner } from "./components/shared/ConflictBanner";
 import { ProjectDraftOffer } from "./components/shared/ProjectDraftOffer";
 import { LeaveUnsavedDialog } from "./components/shared/LeaveUnsavedDialog";
 import { DeviceAuditHost } from "./views/devices/audit/DeviceAuditHost";
@@ -296,13 +297,6 @@ function AuthedApp() {
     );
   };
 
-  const conflictDetected = useProjectStore((s) => s.conflictDetected);
-  const forceReload = useProjectStore((s) => s.forceReload);
-  const dismissConflict = useProjectStore((s) => s.dismissConflict);
-  // The server's own sentence, which is the only one that knows whether
-  // another session saved over this one or the system restarted since this
-  // page loaded the project. The generic wording is the fallback.
-  const conflictMessage = useProjectStore((s) => s.error);
 
   return (
     <div style={{ display: "flex", height: "100vh" }}>
@@ -310,35 +304,8 @@ function AuthedApp() {
       <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
         {/* Simulated devices, or simulation left on but not running, on every view */}
         <SimulationBar />
-        {/* Conflict banner (14.4) */}
-        {conflictDetected && (
-          <div style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "var(--space-sm) var(--space-md)",
-            background: "rgba(244,67,54,0.12)", borderBottom: "1px solid rgba(244,67,54,0.3)",
-            fontSize: 13, color: "#ef4444", flexShrink: 0,
-          }}>
-            <span>
-              <strong>Conflict:</strong>{" "}
-              {conflictMessage
-                || "The project was modified by another session. Your changes could not be saved."}
-            </span>
-            <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-              <button
-                onClick={dismissConflict}
-                style={{ padding: "2px 10px", borderRadius: 4, border: "1px solid rgba(244,67,54,0.3)", background: "transparent", color: "#ef4444", fontSize: 12, cursor: "pointer" }}
-              >
-                Dismiss
-              </button>
-              <button
-                onClick={forceReload}
-                style={{ padding: "2px 10px", borderRadius: 4, border: "none", background: "#ef4444", color: "#fff", fontSize: 12, cursor: "pointer" }}
-              >
-                Reload Project
-              </button>
-            </div>
-          </div>
-        )}
+        {/* A save refused because the project changed on the server, on every view */}
+        <ConflictBanner />
         {/* The project could not be loaded, or the last save failed, on every view */}
         <ProjectLoadFailedBanner />
         <SaveFailedBanner />

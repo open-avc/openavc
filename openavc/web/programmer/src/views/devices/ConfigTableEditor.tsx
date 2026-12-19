@@ -3,6 +3,7 @@ import { Plus, X } from "lucide-react";
 import { useProjectStore, syncDeviceConfig } from "../../store/projectStore";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
+import { RequiredMark } from "../../components/shared/RequiredMark";
 
 // Generic device-page editor for a `type: "table"` config field. A driver
 // declares a repeatable typed-row config (the columns it wants) in its
@@ -335,9 +336,7 @@ export function TableRowsEditor({
             {colKeys.map((k) => (
               <span key={k} title={columns[k].help ? String(columns[k].help) : undefined}>
                 {String(columns[k].label || k)}
-                {columns[k].required && (
-                  <span style={{ color: "var(--error, #f44336)", marginLeft: 2 }}>*</span>
-                )}
+                {columns[k].required && <RequiredMark />}
               </span>
             ))}
             <span />

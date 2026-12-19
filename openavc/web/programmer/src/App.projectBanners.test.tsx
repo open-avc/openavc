@@ -120,3 +120,34 @@ describe("the load failure line", () => {
     expect(screen.getByText(/Could not load the project/)).toBeInTheDocument();
   });
 });
+
+describe("the version conflict line", () => {
+  it("is drawn as the other project lines, Reload Project the stronger of its two buttons", async () => {
+    await openProgramView();
+    act(() => useProjectStore.setState({ error: "Another session saved", conflictDetected: true }));
+    const line = screen.getByText("Another session saved").parentElement as HTMLElement;
+    expect(line.style.background).toBe("rgba(244, 67, 54, 0.15)");
+    expect(line.style.color).toBe("var(--color-error)");
+    expect(line.style.borderBottom).toBe("1px solid var(--color-error)");
+    const reload = screen.getByRole("button", { name: "Reload Project" }) as HTMLButtonElement;
+    const dismiss = screen.getByRole("button", { name: "Dismiss" }) as HTMLButtonElement;
+    expect([reload.style.fontWeight, reload.style.border]).toEqual(["600", "1px solid var(--color-error)"]);
+    expect([dismiss.style.fontWeight, dismiss.style.border]).toEqual(["", "1px solid var(--border-color)"]);
+  });
+
+  it("says the generic sentence when the server gave none, and Dismiss clears it", async () => {
+    await openProgramView();
+    act(() => useProjectStore.setState({ error: null, conflictDetected: true }));
+    expect(screen.getByText(/The project was modified by another session/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Conflict:/)).toBeNull();
+  });
+
+  it("reloads the project on Reload Project", async () => {
+    await openProgramView();
+    const forceReload = vi.fn(async () => {});
+    act(() => useProjectStore.setState({ error: "Another session saved", conflictDetected: true, forceReload }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload Project" }));
+    expect(forceReload).toHaveBeenCalledTimes(1);
+  });
+});

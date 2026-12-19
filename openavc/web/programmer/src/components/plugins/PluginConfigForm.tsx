@@ -36,6 +36,7 @@ import {
 } from "../shared/SavedLoginField";
 import { SAVED_LOGIN } from "../../views/devices/deviceLogins";
 import type { SchemaField } from "../../api/types";
+import { RequiredMark } from "../shared/RequiredMark";
 
 /** Saves one login field at once: its path (["password"], or
  *  ["connection", "api_key"] for a field in a group) and the value typed.
@@ -472,7 +473,7 @@ function FieldLabel({ field }: { field: SchemaField }) {
       }}
     >
       {field.label}
-      {field.required && <span style={{ color: "var(--color-error)", marginLeft: 2 }}>*</span>}
+      {field.required && <RequiredMark />}
     </label>
   );
 }
@@ -693,7 +694,7 @@ function SchemaFieldInput({
         }}
       >
         {field.label}
-        {field.required && <span style={{ color: "var(--color-error)", marginLeft: 2 }}>*</span>}
+        {field.required && <RequiredMark />}
       </label>
       {input}
       {field.description && (

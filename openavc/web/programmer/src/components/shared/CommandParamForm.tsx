@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { CommandParamDefs } from "./commandParams";
 import { ParamInput, type ParamPickers } from "./ParamInput";
 import { paramLabel } from "./paramLabel";
+import { RequiredMark } from "./RequiredMark";
 
 /**
  * The parameters of one command, as every form that sends a command draws
@@ -71,6 +72,7 @@ export function CommandParamForm({
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
             <label title={name} style={{ width: 120, fontSize: "var(--font-size-sm)", color: "var(--text-secondary)" }}>
               {shown}
+              {def.required && <RequiredMark />}
             </label>
             {input}
           </div>
@@ -78,7 +80,7 @@ export function CommandParamForm({
         </div>
       );
     }
-    const label = `${shown}${def.required ? " *" : ""}`;
+    const label = <>{shown}{def.required && <RequiredMark />}</>;
     if (layout === "grid") {
       return (
         <div key={name}>

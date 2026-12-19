@@ -45,6 +45,7 @@ import * as api from "../../api/restClient";
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { STEP_FIELDS } from "../../api/projectValues.gen";
 import { stepWord } from "../../api/projectValues";
+import { RequiredMark } from "../shared/RequiredMark";
 
 // The forms' choices, defaults and limits are the step's own, from the
 // server's table of what each step takes (STEP_FIELDS); only the words a
@@ -359,7 +360,7 @@ function DeviceCommandEditor({
                 <div style={rowStyle}>
                 <label style={{ ...labelStyle, minWidth: 60 }}>
                   {paramLabel(paramKey, paramDef)}
-                  {paramDef?.required && <span style={{ color: "#ef4444" }}> *</span>}
+                  {paramDef?.required && <RequiredMark />}
                 </label>
                 <ParamInput
                   def={(paramDef ?? {}) as Partial<DriverParamDef>}
@@ -519,7 +520,7 @@ function GroupCommandEditor({
                 <div style={rowStyle}>
                   <label style={{ ...labelStyle, minWidth: 60 }}>
                     {paramLabel(paramKey, paramDef)}
-                    {paramDef?.required && <span style={{ color: "#ef4444" }}> *</span>}
+                    {paramDef?.required && <RequiredMark />}
                   </label>
                   <ParamInput
                     def={(paramDef ?? {}) as Partial<DriverParamDef>}
@@ -1567,7 +1568,7 @@ function PluginParamField({
   const labelEl = (
     <label style={labelStyle}>
       {param.label || param.key}
-      {param.required && <span style={{ color: "#ef4444" }}> *</span>}
+      {param.required && <RequiredMark />}
     </label>
   );
 

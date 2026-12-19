@@ -188,3 +188,18 @@ describe("a command form's pickers", () => {
     expect(screen.getByText("Input ID").getAttribute("title")).toBe("input_id");
   });
 });
+
+describe("a required parameter, in every layout", () => {
+  it.each(["stacked", "inline", "grid"] as const)("is marked in the %s layout, the one way", (layout) => {
+    render(
+      <CommandParamForm
+        params={{ input: PARAMS.input, level: PARAMS.level } as never}
+        values={{}}
+        onChange={() => {}}
+        layout={layout}
+      />,
+    );
+    expect(screen.getAllByTitle("Required")).toHaveLength(1);
+    expect(screen.queryByText(/Input \*/)).toBeNull();
+  });
+});

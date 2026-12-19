@@ -10,33 +10,29 @@
  */
 import { useProjectStore } from "../../store/projectStore";
 import { retryWait, saveFailure } from "../../store/saveState";
-import {
-  bannerButtonStyle,
-  bannerStyle,
-  BANNER_TEXT_STYLE,
-  waitBannerStyle,
-} from "./projectBannerStyles";
+import { bannerButtonStyle, ProjectBanner } from "./ProjectBanner";
 
 export function SaveFailedBanner() {
   const failure = useProjectStore(saveFailure);
   const retryIn = useProjectStore((s) => s.saveRetryIn);
   const save = useProjectStore((s) => s.save);
   if (!failure) {
-    return retryIn != null && (
-      <div style={waitBannerStyle}>
-        <span style={BANNER_TEXT_STYLE}>{retryWait(retryIn)}</span>
-      </div>
-    );
+    return retryIn != null && <ProjectBanner waiting>{retryWait(retryIn)}</ProjectBanner>;
   }
   return (
-    <div style={bannerStyle}>
-      <span style={BANNER_TEXT_STYLE}>Save failed: {failure}</span>
-      <button onClick={() => save()} style={bannerButtonStyle.strong}>
-        Retry
-      </button>
-      <button onClick={() => useProjectStore.setState({ error: null })} style={bannerButtonStyle.quiet}>
-        Dismiss
-      </button>
-    </div>
+    <ProjectBanner
+      actions={
+        <>
+          <button onClick={() => save()} style={bannerButtonStyle.strong}>
+            Retry
+          </button>
+          <button onClick={() => useProjectStore.setState({ error: null })} style={bannerButtonStyle.quiet}>
+            Dismiss
+          </button>
+        </>
+      }
+    >
+      Save failed: {failure}
+    </ProjectBanner>
   );
 }
