@@ -89,8 +89,8 @@ How the organization's systems take a new release:
   portal or from the system's own Programmer.
 - **Auto (maintenance window)**: each system installs a new release on its own during the window,
   such as `02:00` to `04:00` in `America/New_York`. A system with a panel or Programmer open at
-  the time installs in the next day's window instead. A system set to notify only in its own update
-  settings does not install during the window, and the tab lists any that are.
+  the time installs in the next day's window instead. A system set to notify only in its own
+  update settings does not install during the window, and the tab lists any that are.
 
 Click **Save Policy**. Systems connected to the cloud get the change at once, and the others when
 they next connect.
@@ -140,9 +140,10 @@ for any organization, and an organization's admin for their own, from their **Us
 
 The invitation is an email with the subject "You've been invited to" and the organization's
 name, or your account's name for someone joining your team. An invitation to a client's people
-is sent with your [branding](cloud-overview.md#account-types) when you have set it up. Its link opens a
-page where they choose a password of at least 12 characters and click **Accept and sign in**. If
-[two-step verification](#require-two-step-verification) is required, they set it up there.
+is sent with your [branding](cloud-overview.md#account-types) when you have set it up. Its link
+opens a page where they choose a password of at least 12 characters and click **Accept and sign
+in**. If [two-step verification](#require-two-step-verification) is required, they set it up
+there.
 
 - The link works for 14 days. Until it is accepted, the person's row shows "invited, waiting for
   them to set a password". **Send again** sends a new link, and the old one stops working.
@@ -164,18 +165,18 @@ Open **Organizations**, then **Permissions** for that organization. An owner or 
 account changes these; a view-only person sees them locked. They apply only to the
 organization's people, not to your team. Only **Panel UI (Remote)** is on for a new organization.
 
-| Switch | When it is on, the organization's people can |
-|--------|-----------------------------------------------|
-| **Panel UI (Remote)** | open a system's touch panel from the portal |
-| **Programming UI** | open a system's Programmer from the portal, and back up and download a system's project |
-| **Device Diagnostics** | run **Network Diagnostics** from a system |
-| **System Settings** | rename their systems |
-| **Show OpenAVC support coverage** | see which of their spaces have OpenAVC support. Your prices stay private. |
-| **Password-Free Programming** | open the Programmer without the system's own password, once they turn it on too ([Remote Access](cloud-remote-access.md#password-free-programming)) |
-| **Require Two-Step Verification** | (a requirement) sign in only with a code from their phone as well as their password |
-| **Update Systems** | update the software on their systems |
-| **Deploy Templates** | deploy a configuration template, or send a project backup back, to their systems |
-| **Send Commands** | send device commands to their systems |
+| Switch | When it is on, the organization's people |
+|--------|-------------------------------------------|
+| **Panel UI (Remote)** | can open a system's touch panel from the portal |
+| **Programming UI** | can open a system's Programmer from the portal, and take and download a copy of its project under **Project Backups** |
+| **Device Diagnostics** | can run **Network Diagnostics** from a system |
+| **System Settings** | can rename their systems |
+| **Show OpenAVC support coverage** | can see which of their spaces have OpenAVC support. Your prices stay private. |
+| **Password-Free Programming** | can open the Programmer without the system's own password, once they turn it on too ([Remote Access](cloud-remote-access.md#password-free-programming)) |
+| **Require Two-Step Verification** | must sign in with a code from their phone as well as their password |
+| **Update Systems** | can update the software on their systems |
+| **Deploy Templates** | can deploy a configuration template, or send a project backup back, to their systems |
+| **Send Commands** | can send device commands to their systems |
 
 Alerts, monitoring and system status are always available to an organization's people. When one
 of them tries something that is switched off, they see "Your organization cannot" and what it
