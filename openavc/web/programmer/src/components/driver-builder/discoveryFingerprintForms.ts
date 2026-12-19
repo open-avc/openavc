@@ -55,7 +55,7 @@ const ROW_LISTS = ["mdns", "ssdp", "amx_ddp", "ws_discovery"] as const;
 
 /** A value with nothing written in it. */
 function unwritten(value: unknown): boolean {
-  if (value === undefined || value === null || value === false) return true;
+  if (value == null || value === false) return true;
   if (typeof value === "string") return value.trim() === "";
   if (Array.isArray(value)) return value.length === 0;
   if (typeof value === "object") return Object.values(value).every(unwritten);

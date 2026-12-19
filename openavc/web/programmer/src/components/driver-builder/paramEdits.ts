@@ -51,22 +51,35 @@ export function paramsRenamed(params: Params, oldName: string, newName: string):
       reason: "Use letters, digits, and underscores only. Must start with a letter or underscore.",
     };
   }
+  const rename: Rename = { from: oldName, to: trimmed };
   const next: Params = {};
   for (const [k, v] of Object.entries(params)) {
-    next[k === oldName ? trimmed : k] = followingRenamed(v, oldName, trimmed);
+    next[k === oldName ? trimmed : k] = followingRenamed(v, rename);
   }
   return { ok: true, name: trimmed, params: next };
 }
 
-/** A parameter whose choices come from, or whose input type follows,
- *  `oldName`, pointed at `newName`; any other unchanged. */
-function followingRenamed(def: DriverParamDef, oldName: string, newName: string): DriverParamDef {
-  const follows = def.options_from?.param === oldName;
-  const typed = def.type_from?.param === oldName;
-  if (!follows && !typed) return def;
+/** A parameter renamed: its name before and after. */
+interface Rename {
+  from: string;
+  to: string;
+}
+
+/** A reference to a sibling parameter, pointed at its new name when it
+ *  named the renamed one. */
+function renamedRef<R extends { param: string }>(ref: R | undefined, rename: Rename): R | undefined {
+  return ref?.param === rename.from ? { ...ref, param: rename.to } : ref;
+}
+
+/** A parameter whose choices come from, or whose input type follows, the
+ *  renamed one, pointed at its new name; any other unchanged. */
+function followingRenamed(def: DriverParamDef, rename: Rename): DriverParamDef {
+  const optionsFrom = renamedRef(def.options_from, rename);
+  const typeFrom = renamedRef(def.type_from, rename);
+  if (optionsFrom === def.options_from && typeFrom === def.type_from) return def;
   const next = { ...def };
-  if (follows && def.options_from) next.options_from = { ...def.options_from, param: newName };
-  if (typed && def.type_from) next.type_from = { ...def.type_from, param: newName };
+  if (optionsFrom !== def.options_from) next.options_from = optionsFrom;
+  if (typeFrom !== def.type_from) next.type_from = typeFrom;
   return next;
 }
 

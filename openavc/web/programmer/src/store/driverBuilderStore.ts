@@ -163,6 +163,21 @@ function draftForEditing(definition: DriverDefinition): {
   return { draft, added };
 }
 
+/** Store a driver the editor saves: over the one it opened (`selected`, held
+ *  to the revision it was read at), or as a new one. */
+function storeDefinition(selected: string | null, sent: DriverDraft, readAt: string | null) {
+  return selected ? api.updateDriverDefinition(selected, sent, readAt) : api.createDriverDefinition(sent);
+}
+
+/** What the editor shows once a save lands: the draft as it was sent when
+ *  the save left out a fingerprint row added and left empty
+ *  (withoutBlankFingerprintRows), so the tab shows what was saved. Nothing
+ *  when the person kept typing during the save (`unchanged` null), or when
+ *  nothing was left out. */
+function shownAfterSave(unchanged: DriverDraft | null, sent: DriverDraft): { draft?: DriverDraft } {
+  return unchanged !== null && sent !== unchanged ? { draft: sent } : {};
+}
+
 export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
   // Raw selection — clones the definition into the editor draft with no dirty
   // guard. Used by the public selectDriver (which guards first) and by the
@@ -290,13 +305,9 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
       }
       const savedId = capturedDraft.id;
       set({ saving: true, error: null, saveRefusal: null, changedElsewhere: null });
-      // A fingerprint row added and left empty is not sent
-      // (withoutBlankFingerprintRows); the tab then shows what was saved.
       const sent = withoutBlankFingerprintRows(capturedDraft);
       try {
-        const saved = selectionAtStart
-          ? await api.updateDriverDefinition(selectionAtStart, sent, readAt)
-          : await api.createDriverDefinition(sent);
+        const saved = await storeDefinition(selectionAtStart, sent, readAt);
         const draftUnchanged = get().draft === capturedDraft;
         const patch = reconcileAfterSave({
           savedId,
@@ -305,7 +316,7 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
         });
         set({
           ...patch,
-          ...(draftUnchanged && sent !== capturedDraft ? { draft: sent } : {}),
+          ...shownAfterSave(draftUnchanged ? capturedDraft : null, sent),
           // The editor still holds the driver this save stored, kept typing or
           // not: its next save names what this one stored, or it would be
           // refused against its own write.

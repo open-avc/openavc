@@ -133,7 +133,8 @@ export function holdsEveryWord(fields: readonly (string | undefined)[], search: 
  *  Null for anything else. */
 export function typedStateKey(search: string, refusedPrefixes: readonly string[]): string | null {
   const key = search.trim();
-  if (!key || /\s/.test(key) || key.endsWith(".")) return null;
+  if (!key || /\s/.test(key)) return null;
+  if (key.endsWith(".")) return null;
   const prefix = STATE_KEY_PREFIXES.find((first) => key.startsWith(first));
   if (!prefix || key.length === prefix.length) return null;
   return refusedPrefixes.some((refused) => key.startsWith(refused)) ? null : key;
