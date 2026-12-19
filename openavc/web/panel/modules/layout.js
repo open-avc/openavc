@@ -263,16 +263,19 @@ function placedNode(id) {
  * That is right on real glass and inside overlays, but wrong when the panel
  * is embedded in a box smaller than the screen it stands for -- the Builder
  * previewing a 400px overlay would render text at a third of runtime size.
+ * True when the pin changed, so a caller redraws only for a real change.
  */
 export function applyVminOverride(value) {
     const root = document.documentElement;
+    const before = root.style.getPropertyValue('--panel-vmin');
     if (value == null || value === '') {
         root.style.removeProperty('--panel-vmin');
-        return;
+    } else {
+        const px = parseFloat(value);
+        if (!Number.isFinite(px) || px <= 0) return false;
+        root.style.setProperty('--panel-vmin', `${px}px`);
     }
-    const px = parseFloat(value);
-    if (!Number.isFinite(px) || px <= 0) return;
-    root.style.setProperty('--panel-vmin', `${px}px`);
+    return root.style.getPropertyValue('--panel-vmin') !== before;
 }
 
 /**

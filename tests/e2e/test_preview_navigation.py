@@ -50,3 +50,33 @@ def test_preview_navigation_opens_and_dismisses_once(server_factory, page):
     expect(panel.get_by_role("button", name="Navigate to Help", exact=True)).to_be_visible()
     panel.get_by_role("button", name="Navigate to Previous", exact=True).click()
     expect(panel.get_by_role("button", name="Navigate to Details", exact=True)).to_be_visible()
+
+
+def test_a_page_change_the_builder_follows_moves_the_preview_without_loading_it_again(server_factory, page):
+    """A press whose action moves every panel moves the Builder's page too.
+    The panel in Preview moves as a panel on the wall does; loading it again
+    at the new page would drop a dialog open on it or a control being held."""
+    go = {"id": "go", "type": "button", "label": "Go",
+          "bindings": {"do": {"press": [{"action": "ui.navigate", "page": "other"}]}}}
+    back = {"id": "back", "type": "button", "label": "Back", "bindings": {}}
+    handle = server_factory(project_overrides={
+        "openavc_version": "0.19.0",
+        "ui": {"settings": {"theme_id": "dark-default"}, "master_elements": [], "page_groups": [], "pages": [
+            {"id": "main", "name": "Main", "page_type": "page", "elements": [go],
+             "layouts": [{"id": "d", "placements": {"go": {"x": 5, "y": 10, "w": 30, "h": 20}}}]},
+            {"id": "other", "name": "Other", "page_type": "page", "elements": [back],
+             "layouts": [{"id": "d", "placements": {"back": {"x": 5, "y": 10, "w": 30, "h": 20}}}]},
+        ]},
+    })
+    page.goto(f"{handle.base_url}/programmer/#ui-builder")
+    page.get_by_role("button", name="Preview", exact=True).click()
+    preview = page.frame_locator("iframe")
+    expect(preview.locator('[data-element-id="go"]')).to_be_visible()
+    page.locator("iframe").element_handle().content_frame().evaluate("() => { window.__loadedOnce = true; }")
+
+    preview.locator('[data-element-id="go"]').click()
+    expect(preview.locator('[data-element-id="back"]')).to_be_visible()
+    # The Builder followed the page change...
+    expect(page.locator("iframe")).to_have_attribute("title", "Panel page other")
+    # ...and the panel in Preview is still the one that was loaded.
+    assert page.locator("iframe").element_handle().content_frame().evaluate("() => window.__loadedOnce === true")

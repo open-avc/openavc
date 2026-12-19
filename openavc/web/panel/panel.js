@@ -508,9 +508,9 @@ class PanelApp {
      */
     _takeEditorPage(msg) {
         const repinned = carries(msg, 'vmin');
-        if (repinned) applyVminOverride(msg.vmin);
+        const vminMoved = repinned && applyVminOverride(msg.vmin) === true;
         if (!this.editMode) {
-            this._reshowPreviewPage(msg.pageId, repinned, msg.shows);
+            this._reshowPreviewPage(msg.pageId, vminMoved, msg.shows);
             return;
         }
         const moved = !!msg.pageId && msg.pageId !== this.currentPage;
@@ -1004,6 +1004,10 @@ class PanelApp {
         // A sub-page is shown in a Sub-page Container, and no page move
         // lands on one: not a button's, a macro's nor the Programmer's.
         if (!targetPage || isSubpage(targetPage)) return;
+        // In the Builder's Preview, the page it is on: a macro's page change
+        // that the Builder follows then reads as no move, and is not drawn
+        // a second time.
+        if (this._previewPageId !== null) this._previewPageId = pageId;
 
         // The message names a press on the page being left, and the control it
         // was avoiding is about to be gone.

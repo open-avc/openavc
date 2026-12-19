@@ -69,6 +69,17 @@ interface LiveGesture {
   adoptInto: string | null;
 }
 
+/** The page Preview opened on. The panel is loaded there once; every later
+ *  page change (a page tab, a macro's page change the Builder follows) moves
+ *  it with openavc:editor-page, as a panel on the wall moves, so a dialog
+ *  open on it or a control being held is not dropped by a reload. */
+function usePreviewStart(previewMode: boolean, pageId: string): string {
+  const [start, setStart] = useState<string | null>(null);
+  if (previewMode && start === null) setStart(pageId);
+  if (!previewMode && start !== null) setStart(null);
+  return start ?? pageId;
+}
+
 export function Canvas({
   page,
   previewMode,
@@ -886,8 +897,9 @@ export function Canvas({
   // directly. Without it the mount 307-redirects /panel -> /panel/, and that
   // redirect's absolute localhost Location does not survive the cloud tunnel
   // (the iframe ends up pointing at http://localhost and fails to load).
+  const previewStart = usePreviewStart(previewMode, shown.pageId);
   const iframeSrc = previewMode
-    ? `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(shown.pageId)}`
+    ? `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(previewStart)}`
     : `${tunnelPrefix}/panel/?preview=1&page=${encodeURIComponent(page.id)}&edit=1`;
 
   // dnd-kit reads the bounding rect of the element carrying data-canvas-grid for drop math.
@@ -916,9 +928,10 @@ export function Canvas({
             : "0 4px 24px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Iframe renders the real panel. Reload per page.id so panel.js rebuilds cleanly. */}
+        {/* Iframe renders the real panel. The design canvas loads each page
+            afresh; Preview loads once and moves between pages as a panel does. */}
         <iframe
-          key={`${page.id}-${previewMode ? "p" : "e"}`}
+          key={previewMode ? "preview" : `${page.id}-e`}
           ref={iframeRef}
           src={iframeSrc}
           onLoad={handleIframeLoad}
