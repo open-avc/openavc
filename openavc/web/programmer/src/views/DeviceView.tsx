@@ -13,6 +13,7 @@ import { DeviceDetail } from "./devices/DeviceDetail";
 import { DeviceGroupsPanel } from "./devices/DeviceGroupsPanel";
 import { DeviceListItem } from "./devices/DeviceListItem";
 import { useDropRemovedSelection } from "./devices/useDropRemovedSelection";
+import { answerFromDeviceList, mayManageDevice, type DeviceListRead } from "./devices/deviceManagement";
 import { AddDeviceDialog, EditDeviceDialog } from "./devices/DeviceDialogs";
 import { findDeviceReferences } from "./devices/deviceUtils";
 import { PLUGIN_SETTINGS_UNKNOWN } from "./devices/DeviceUses";
@@ -73,28 +74,25 @@ export function DeviceView() {
 
   const stateVersion = useConnectionStore((s) => s.stateVersion);
   const deviceConfigs = devices ?? [];
-  // Product hardware is never deleted here, and only the running system says
-  // which devices are. Until it first answers (null), nothing is deletable;
-  // after, every other device is, including one the running system does not
-  // have because its driver failed while loading. Asked again whenever the
-  // project changes, keeping the last answer meanwhile. When it cannot be
-  // asked, no device counts as product hardware: the server refuses to
-  // delete one itself.
-  const [productHardwareIds, setProductHardwareIds] = useState<Set<string> | null>(null);
+  // Which selected devices may be deleted is the running system's answer
+  // (deviceManagement.ts), asked again whenever the project changes, keeping
+  // the last answer meanwhile.
+  const [deviceListRead, setDeviceListRead] = useState<DeviceListRead>(null);
   useEffect(() => {
     let active = true;
     api.listDevices().then(items => {
-      if (active) setProductHardwareIds(new Set(items.filter(item => item.ownership === "manufacturer").map(item => item.id)));
+      if (active) setDeviceListRead(new Map(items.map(item => [item.id, item.ownership])));
     }).catch(() => {
-      if (active) setProductHardwareIds(known => known ?? new Set());
+      if (active) setDeviceListRead(known => known ?? "failed");
     });
     return () => { active = false; };
   }, [devices]);
-  const selectionHasProductHardware = useMemo(
-    () => productHardwareIds !== null && [...selectedIds].some(id => productHardwareIds.has(id)),
-    [productHardwareIds, selectedIds],
+  const selectionAnswers = useMemo(
+    () => [...selectedIds].map(id => answerFromDeviceList(deviceListRead, id)),
+    [deviceListRead, selectedIds],
   );
-  const selectionDeletable = productHardwareIds !== null && !selectionHasProductHardware;
+  const selectionDeletable = selectionAnswers.length > 0 && selectionAnswers.every(mayManageDevice);
+  const selectionHasProductHardware = selectionAnswers.some(answer => answer.kind === "running" && !mayManageDevice(answer));
 
   // Bridge topology: each bridge device, its advertised ports, and which
   // devices are bound to each port (from the connections table). Drives the

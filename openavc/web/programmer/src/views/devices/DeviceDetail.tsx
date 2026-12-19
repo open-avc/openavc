@@ -14,6 +14,7 @@ import { DeviceSshKey } from "./SshKeySection";
 import { useDeviceInfo } from "./useDeviceInfo";
 import { useDeviceChecks } from "./useDeviceChecks";
 import { DeviceHeader } from "./DeviceHeader";
+import { answerFromDeviceRead, mayManageDevice } from "./deviceManagement";
 import { AuditRefusalLine, ConnectionTestLine } from "./DeviceCheckResults";
 import { DeviceFilter } from "./DeviceFilter";
 import { LiveStateSection } from "./LiveStateSection";
@@ -87,9 +88,8 @@ export function DeviceDetail({
   const deviceConfig = project?.devices.find((d) => d.id === deviceId);
   const isEnabled = deviceConfig?.enabled !== false;
   const installed = deviceInfo?.ownership === "manufacturer";
-  // Product hardware is never edited or deleted here, and only the running
-  // system says which devices are; until it answers, nothing is offered.
-  const manageable = deviceInfo ? !installed : notRunning && Boolean(deviceConfig);
+  const manageable =
+    Boolean(deviceConfig) && mayManageDevice(answerFromDeviceRead(deviceInfo, notRunning, answered));
 
   const childTypes = useMemo(() => childTypeNames(deviceInfo?.driver_info), [deviceInfo]);
 

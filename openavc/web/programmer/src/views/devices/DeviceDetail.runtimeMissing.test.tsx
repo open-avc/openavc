@@ -128,6 +128,30 @@ describe("a device the running system does not have", () => {
     expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
   });
 
+  it("still offers Edit and Delete when the running system cannot be asked", async () => {
+    mocks.getDevice.mockRejectedValue(new ApiError(500, JSON.stringify({ detail: "Server error" })));
+    showPage();
+    expect(await screen.findByRole("button", { name: /Edit/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Delete/ })).toBeTruthy();
+  });
+
+  it("offers no Edit or Delete for a running device the project does not hold", async () => {
+    useProjectStore.setState({
+      project: {
+        devices: [], device_groups: [], macros: [], monitors: [],
+        ui: { pages: [], master_elements: [] },
+      } as never,
+    });
+    mocks.getDevice.mockResolvedValue({
+      id: "amp", name: "Lobby Amp", driver: "acme_widget", connected: false,
+      commands: {}, driver_info: {},
+    });
+    showPage();
+    await screen.findByRole("button", { name: /Test/ });
+    expect(screen.queryByRole("button", { name: /Edit/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
+  });
+
   it("does not offer Edit or Delete for product hardware", async () => {
     mocks.getDevice.mockResolvedValue({
       id: "amp", name: "Lobby Amp", driver: "acme_widget", connected: false,
