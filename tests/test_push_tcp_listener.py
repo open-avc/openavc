@@ -779,9 +779,7 @@ async def test_two_simulated_cameras_on_one_port_each_get_only_their_own_changes
 
 @pytest.mark.asyncio
 async def test_a_simulated_camera_listens_on_a_port_of_its_own():
-    # Held for the whole test: a port probed free and let go can be the one
-    # the system hands the camera's own listener next.
-    shared = (await tl.subscribe(0, "127.0.0.1", lambda d, a: None, "holder")).port
+    shared = _free_tcp_port()
     sim, drv = await _simulated_cam(_sim_def(), shared, "cam1")
     try:
         port = drv._push_subscription.port
@@ -802,10 +800,7 @@ async def test_a_simulated_text_camera_whose_send_names_the_port_gets_its_own():
         "start_notifications": {"send": "NOTIFY ON {listener_port}\\r"},
         "stop_notifications": {"send": "NOTIFY OFF {listener_port}\\r"},
     }
-    # Held for the whole test: a port probed free and let go can be the one
-    # the system hands the driver's own listener next.
-    holder = await tl.subscribe(0, "127.0.0.1", lambda d, a: None, "holder")
-    drv = _make_driver(definition, {"host": "192.0.2.60", "notify_port": holder.port})
+    drv = _make_driver(definition, {"host": "192.0.2.60", "notify_port": _free_tcp_port()})
     drv.udp_redirect = ("127.0.0.1", 1)
 
     async def fake_send(command, params=None):
