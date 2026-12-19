@@ -48,7 +48,7 @@ How long the cloud holds each kind of data is in
 
 **Download** on a row saves that copy as a `.avc` file named for the system and the day, such as
 `Board-Room-2026-12-19.avc`. **Download all**, shown when there are two or more copies, saves
-every copy in one `.zip`.
+every copy in one `.zip`, each file named for the date and time it was taken, in UTC.
 
 To open a downloaded copy on any OpenAVC system, use **Import** in the Program view of its
 Programmer ([Program](programmer-overview.md#program)).
@@ -72,17 +72,19 @@ uptime, alerts and reports.
 
 1. Install OpenAVC on the new system.
 2. On the old system's page, under **Danger Zone**, click **Unpair System**.
-3. The page now shows **Reconnect**. Click **Review Cloud cost**, then **Confirm cost and create
-   pairing code**, and copy the token.
+3. The page now shows **Reconnect**. Click **Review Cloud cost**. When reconnecting adds to the
+   bill, the added cost is shown first: click **Confirm cost and create pairing code**. Copy the
+   token.
 4. In the new system's Programmer, click the cloud icon in the left menu to open
    **Cloud Connection**, paste the token into **Pairing Token**, and pair it
    ([Pair the system in the Programmer](cloud-getting-started.md#4-pair-the-system-in-the-programmer)).
-5. Once the system is online, click **Restore** on the newest copy.
+5. Once the system is online, find the last copy from the old system by its date and click
+   **Restore**. A copy of the new system's own project may already be listed above it.
 6. In the new system's Programmer:
-   - **Missing drivers** lists the community drivers the project uses that are not installed.
-     Install them from there.
    - If the copy includes logins, a **Logins** prompt opens. Enter the backup passphrase and click
      **Bring them in**. Without it, enter each device's login again on its page.
+   - **Missing drivers** lists the community drivers the project uses that are not installed.
+     Click its **Install** button.
 7. Put back the project's scripts, images, custom controls and custom themes from an
    [Export](programmer-overview.md#program) of the old system, if it has any. A cloud copy does
    not hold them.
