@@ -202,8 +202,10 @@ def test_the_form_only_offers_decimals_where_rounding_means_anything():
     enum it would be a control that does nothing, on the reading whose author is
     least able to tell."""
     src = MONITOR_CONTROL.read_text(encoding="utf-8")
+    # The numeric branch is one fragment; its close ends the branch wherever
+    # the row around it happens to sit in the file.
     numeric_block = src[src.index("{numeric && ("):]
-    numeric_block = numeric_block[:numeric_block.index("</div>\n\n")]
+    numeric_block = numeric_block[:numeric_block.index("</>")]
     assert "display_decimals" in numeric_block
 
 
