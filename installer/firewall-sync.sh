@@ -62,6 +62,11 @@ PLUGIN_PORTS_FILE="$DATA_DIR/plugin_ports.json"
 PUSH_PORTS_FILE="$DATA_DIR/push_ports.json"
 SCAN_PORTS_FILE="$DATA_DIR/scan_ports.json"
 STATE_FILE="$DATA_DIR/.firewall_ports"
+# Which firewall this run found (ufw, firewalld or none), written every run:
+# a Discovery scan warns about a shut answer port only while one is on, and
+# the state file alone cannot say so, since it stays when the firewall is
+# turned off.
+BACKEND_FILE="$DATA_DIR/.firewall_backend"
 LOG_TAG="firewall-sync"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 
@@ -197,6 +202,9 @@ main() {
 
     BACKEND="$(detect_backend)"
     [ "$DRY_RUN" = "1" ] && echo "BACKEND=$BACKEND" && echo "DESIRED=$DESIRED"
+    if [ "$DRY_RUN" != "1" ]; then
+        echo "$BACKEND" > "$BACKEND_FILE" 2>/dev/null || true
+    fi
     if [ "$BACKEND" = "none" ]; then
         return
     fi

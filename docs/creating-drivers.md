@@ -2285,7 +2285,10 @@ open to all of them, and keeps only the answers from the networks it is
 scanning. Two drivers may name the same reply port; each sees every answer and
 keeps the ones its own `expect` matches. When another program on the computer
 holds the port without sharing it, the probe is not sent and the scan says so
-in its warnings; the rest of the scan runs as usual. `extract` rules read a
+in its warnings; the rest of the scan runs as usual. On a Linux install with a
+host firewall on, OpenAVC opens the reply port at its next service start after
+a scan first reads the driver, and a scan before then names the port in its
+warnings. `extract` rules read a
 binary answer as text, one character per byte, so a field is captured by the
 bytes around it, as above.
 

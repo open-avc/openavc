@@ -22,9 +22,12 @@ So every port a scan hears on is known ahead of time:
 the third from the file (``tests/test_firewall_sync.py`` holds its copy of the
 fixed ports to this module). A reply port a scan learns of is open only after
 the next start; until then a scan says which ports are shut (``closed``),
-from the record the helper keeps of what it opened (``.firewall_ports``). An
-install with no such record (Windows, whose firewall rule covers the server
-program, macOS, Docker, a source checkout) is never warned.
+from the record the helper keeps of what it opened (``.firewall_ports``),
+while the firewall it found at the last start (``.firewall_backend``) is one
+it manages. The record stays when a firewall is turned off, for when it is on
+again, so it alone does not say a firewall is on. An install where the helper
+never ran (Windows, whose firewall rule covers the server program, macOS,
+Docker, a source checkout) is never warned.
 
 A socket bound here must not share its port (no ``SO_REUSEADDR`` or
 ``SO_REUSEPORT``): two scan sockets on one port would each lose the other's
@@ -59,6 +62,10 @@ PORTS_FILENAME = "scan_ports.json"
 #: The helper's record of the ports it opened, one ``port/proto`` (or
 #: ``first-last/proto``) a word, written only where a firewall is on.
 FIREWALL_RECORD = ".firewall_ports"
+
+#: The firewall the helper found at its last run: ``ufw``, ``firewalld`` or
+#: ``none``.
+FIREWALL_BACKEND = ".firewall_backend"
 
 
 def range_token() -> str:
@@ -144,8 +151,11 @@ def closed(data_dir: Path, hints: Iterable[Any]) -> list[str]:
     """The ports a scan hears on that the host firewall has not opened, as
     ``port/udp`` words; empty where no firewall is managed here."""
     try:
+        backend = (Path(data_dir) / FIREWALL_BACKEND).read_text(encoding="utf-8").strip()
         opened = set((Path(data_dir) / FIREWALL_RECORD).read_text(encoding="utf-8").split())
     except OSError:
+        return []
+    if backend in ("", "none"):
         return []
     wanted = fixed_tokens() + [f"{port}/udp" for port in reply_ports(hints)]
     return [token for token in wanted if token not in opened]

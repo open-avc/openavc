@@ -143,20 +143,33 @@ class TestRecord:
         assert json.loads((tmp_path / answer_ports.PORTS_FILENAME).read_text())["ports"] == []
 
 
+def _firewall(tmp_path, backend: str, opened: list[str]) -> None:
+    """What the helper leaves: the firewall it found and the ports it opened."""
+    (tmp_path / answer_ports.FIREWALL_BACKEND).write_text(backend + "\n")
+    (tmp_path / answer_ports.FIREWALL_RECORD).write_text(" ".join(opened) + "\n")
+
+
 class TestClosed:
     HINTS = TestRecord.HINTS
 
     def test_no_firewall_record_means_nothing_to_say(self, tmp_path):
         assert answer_ports.closed(tmp_path, self.HINTS) == []
 
+    def test_a_firewall_turned_off_since_says_nothing(self, tmp_path):
+        """Its record of the ports it opened stays, for when it is on again."""
+        _firewall(tmp_path, "none", ["8080/tcp"])
+        assert answer_ports.closed(tmp_path, self.HINTS) == []
+
+    def test_a_helper_from_before_this_check_says_nothing(self, tmp_path):
+        (tmp_path / answer_ports.FIREWALL_RECORD).write_text("8080/tcp")
+        assert answer_ports.closed(tmp_path, self.HINTS) == []
+
     def test_a_record_with_every_port_says_nothing(self, tmp_path):
-        (tmp_path / answer_ports.FIREWALL_RECORD).write_text(
-            " ".join(["8080/tcp", *answer_ports.fixed_tokens(), "62386/udp"]) + "\n")
+        _firewall(tmp_path, "ufw", ["8080/tcp", *answer_ports.fixed_tokens(), "62386/udp"])
         assert answer_ports.closed(tmp_path, self.HINTS) == []
 
     def test_a_port_the_last_start_did_not_open_is_named(self, tmp_path):
-        (tmp_path / answer_ports.FIREWALL_RECORD).write_text(
-            " ".join(["8080/tcp", *answer_ports.fixed_tokens()]))
+        _firewall(tmp_path, "firewalld", ["8080/tcp", *answer_ports.fixed_tokens()])
         assert answer_ports.closed(tmp_path, self.HINTS) == ["62386/udp"]
 
     def test_the_warning_names_the_ports_and_what_to_do(self):
@@ -178,7 +191,7 @@ class TestTheScanSaysWhenAPortIsShut:
 
     def test_a_scan_on_a_firewall_not_yet_open_warns(self, tmp_path, monkeypatch):
         monkeypatch.setenv("OPENAVC_DATA_DIR", str(tmp_path))
-        (tmp_path / answer_ports.FIREWALL_RECORD).write_text("8080/tcp")
+        _firewall(tmp_path, "ufw", ["8080/tcp"])
         engine = self._engine(TestRecord.HINTS)
         engine._note_answer_ports()
         [warning] = engine.scan_status.warnings

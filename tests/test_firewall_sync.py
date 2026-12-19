@@ -426,3 +426,25 @@ class TestTheScansAnswerPorts:
         assert [w for w in fields["DESIRED"].split() if w != "8080/tcp"] == sorted(
             SCAN, key=lambda w: (w.count("-"), int(w.split("/")[0].split("-")[0])),
         )
+
+
+class TestTheHelperSaysWhichFirewallItFound:
+    """A scan warns about a shut answer port only while a firewall is on
+    (``answer_ports.closed``): the helper writes which one it found at every
+    start, and its record of the ports it opened stays when the firewall is
+    turned off."""
+
+    def test_a_host_with_no_firewall_on_is_recorded_as_none(self, tmp_path):
+        (tmp_path / ".firewall_ports").write_text("8080/tcp")
+        result = subprocess.run(
+            [BASH, str(SCRIPT), str(tmp_path)], capture_output=True, text=True, timeout=60,
+            env={**os.environ, "FIREWALL_SYNC_BACKEND": "none", "PYTHON": sys.executable},
+        )
+        assert result.returncode == 0, result.stderr
+        assert (tmp_path / answer_ports.FIREWALL_BACKEND).read_text().strip() == "none"
+        assert (tmp_path / ".firewall_ports").read_text() == "8080/tcp"
+        assert answer_ports.closed(tmp_path, []) == []
+
+    def test_a_dry_run_records_nothing(self, tmp_path):
+        run_sync(tmp_path)
+        assert not (tmp_path / answer_ports.FIREWALL_BACKEND).exists()
