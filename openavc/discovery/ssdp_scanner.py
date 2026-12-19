@@ -29,6 +29,7 @@ from openavc.discovery.multicast import (
     send_per_interface,
     set_shared_port_reuse,
 )
+from openavc.discovery import answer_ports
 from openavc.discovery.http_fetch import http_get
 from openavc.discovery.network_scanner import get_interface_ips
 
@@ -830,11 +831,13 @@ def _create_ssdp_socket(control_ip: str = "") -> socket.socket:
 
 
 def _create_search_socket(control_ip: str = "") -> socket.socket:
-    """Create the ephemeral M-SEARCH socket (send request + receive replies).
+    """Create the M-SEARCH socket (send request + receive replies), on one of
+    the scan's answer ports (``answer_ports.bind``) so a host firewall opened
+    for them lets the unicast answers in.
 
     Unlike the NOTIFY-listen socket, this one is NOT bound to port 1900 and
-    does NOT join the multicast group: it sends the M-SEARCH from an ephemeral
-    source port and the device's unicast reply comes straight back to it. That
+    does NOT join the multicast group: it sends the M-SEARCH from its own
+    port and the device's unicast reply comes straight back to it. That
     matters on BSD-derived stacks (macOS), where a socket bound to 1900
     receives the group's NOTIFY traffic but not the unicast M-SEARCH answers —
     so the identifying device-type URNs (which only ride the answers) would be
@@ -843,10 +846,9 @@ def _create_search_socket(control_ip: str = "") -> socket.socket:
     the socket cannot be created.
     """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    # Harmless on an ephemeral bind; keeps parity with the other scanners and
-    # lets the OS pick the port via the implicit bind on first send.
-    set_shared_port_reuse(sock)
     try:
+        # Not shared: another socket on this port would take its answers.
+        answer_ports.bind(sock)
         # TTL for outbound M-SEARCH multicast (per-send IP_MULTICAST_IF is set
         # by send_per_interface).
         sock.setsockopt(

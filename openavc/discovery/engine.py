@@ -95,6 +95,7 @@ from openavc.discovery.result import (
     IdentificationMatch,
     merge_device_info,
 )
+from openavc.discovery import answer_ports
 from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.scan_budget import DepthPolicy, ScanBudget
 
@@ -820,9 +821,26 @@ class DiscoveryEngine(DriverProbes, PassiveCollection, PortScan, ArpHarvest, Hos
         # un-installed drivers contribute deterministic rules — that's
         # how discovery proposes what to install.
         await self.refresh_signal_index_with_catalog()
+        self._note_answer_ports()
         self._held = await self._held_ports()
         self._guard = PortGuard({key: conn.name for key, conn in self._held.items()})
         return await self._scan_pipeline_inner()
+
+    def _note_answer_ports(self) -> None:
+        """Record the drivers' reply ports for the Linux host firewall helper,
+        and warn when its firewall has not opened a port this scan hears on
+        (``answer_ports``). Never fatal: the scan runs either way."""
+        from openavc.system_config import get_data_dir
+
+        try:
+            data_dir = get_data_dir()
+            answer_ports.record(data_dir, self.discovery_hints)
+            shut = answer_ports.closed(data_dir, self.discovery_hints)
+        except Exception:
+            log.exception("Could not check the scan's answer ports")
+            return
+        if shut:
+            self.scan_status.warnings.append(answer_ports.closed_warning(shut))
 
     async def _held_ports(self) -> dict[tuple[str, int], Any]:
         """``(address, port)`` -> the connection, for every connected project

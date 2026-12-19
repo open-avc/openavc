@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from openavc.discovery import answer_ports
 from tests import gates
 
 SCRIPT = Path(__file__).resolve().parents[1] / "installer" / "firewall-sync.sh"
@@ -28,11 +29,31 @@ pytestmark = gates.skipif_missing(
 )
 
 
+#: What a scan always needs open, which every run plans: left out of what
+#: ``run_sync`` returns unless asked for, so the tests about the other ports
+#: read as before.
+SCAN = answer_ports.fixed_tokens()
+
+
+def _names_a_scan_port(word: str) -> bool:
+    return any(word.endswith(token) or word.endswith(token.replace("-", ":")) for token in SCAN)
+
+
+def _without_scan_ports(fields: dict, planned: list[str]) -> tuple[dict, list[str]]:
+    for key in ("DESIRED", "ADD", "REMOVE"):
+        if key in fields:
+            fields[key] = " ".join(w for w in fields[key].split() if w not in SCAN)
+    return fields, [line for line in planned if not any(_names_a_scan_port(w) for w in line.split())]
+
+
 def run_sync(
     tmp_path, config=None, state=None, backend="ufw", plugin_ports=None, push_ports=None,
+    scan_ports=None, scan=False,
 ):
-    """Run the helper in --dry-run mode; return (fields, planned_commands)."""
-    for name, ports in (("plugin_ports.json", plugin_ports), ("push_ports.json", push_ports)):
+    """Run the helper in --dry-run mode; return (fields, planned_commands),
+    the scan's fixed ports left out unless ``scan``."""
+    for name, ports in (("plugin_ports.json", plugin_ports), ("push_ports.json", push_ports),
+                        ("scan_ports.json", scan_ports)):
         if ports is not None:
             (tmp_path / name).write_text(
                 ports if isinstance(ports, str) else json.dumps({"ports": ports})
@@ -64,7 +85,7 @@ def run_sync(
         elif "=" in line:
             key, _, value = line.partition("=")
             fields[key] = value
-    return fields, planned
+    return (fields, planned) if scan else _without_scan_ports(fields, planned)
 
 
 def test_defaults_open_http_port_only(tmp_path):
@@ -359,3 +380,49 @@ def test_the_helper_opens_the_web_ports_the_coming_start_binds(tmp_path, monkeyp
         short_urls=coming.get("network", "port80_redirect"),
     )
     assert fields["DESIRED"] == " ".join(f"{port}/{proto}" for port, proto in sorted(held))
+
+
+class TestTheScansAnswerPorts:
+    """A firewall cannot pair an answer with a question sent to a broadcast
+    or multicast address, so the ports a scan hears on are opened ahead."""
+
+    def test_a_fresh_install_opens_the_scans_ports(self, tmp_path):
+        fields, planned = run_sync(tmp_path, scan=True)
+        assert fields["DESIRED"].split() == ["1900/udp", "5353/udp", "8080/tcp", "9131/udp",
+                                             "28400-28463/udp"]
+        assert "ufw allow 28400:28463/udp comment OpenAVC (managed)" in planned
+        assert "ufw allow 9131/udp comment OpenAVC (managed)" in planned
+
+    def test_firewalld_takes_the_range_as_written(self, tmp_path):
+        _fields, planned = run_sync(tmp_path, backend="firewalld", state="8080/tcp", scan=True)
+        assert "firewall-cmd --permanent --add-port=28400-28463/udp" in planned
+        assert planned[-1] == "firewall-cmd --reload"
+
+    def test_the_range_reads_back_from_the_record(self, tmp_path):
+        fields, planned = run_sync(tmp_path, state=" ".join(["8080/tcp", *SCAN]), scan=True)
+        assert fields["ADD"] == "" and fields["REMOVE"] == ""
+        assert planned == []
+
+    def test_a_drivers_answer_port_is_opened_and_closed_with_it(self, tmp_path):
+        fields, planned = run_sync(
+            tmp_path, state="8080/tcp",
+            scan_ports=[{"port": 62386, "protocol": "udp", "reason": "Discovery answers for Acme"}],
+        )
+        assert fields["ADD"] == "62386/udp"
+        assert planned == ["ufw allow 62386/udp comment OpenAVC (managed)"]
+        fields, planned = run_sync(tmp_path, state="8080/tcp 62386/udp", scan_ports=[])
+        assert fields["REMOVE"] == "62386/udp"
+        assert planned == ["ufw delete allow 62386/udp"]
+
+    def test_a_malformed_answer_port_is_skipped(self, tmp_path):
+        fields, _ = run_sync(
+            tmp_path, scan_ports=[{"port": "62386", "protocol": "udp"}, {"port": 70000, "protocol": "udp"}],
+        )
+        assert fields["DESIRED"] == "8080/tcp"
+
+    def test_the_helper_opens_what_the_scan_listens_on(self, tmp_path):
+        """The helper's copy of the fixed ports is the scan's own."""
+        fields, _ = run_sync(tmp_path, scan=True)
+        assert [w for w in fields["DESIRED"].split() if w != "8080/tcp"] == sorted(
+            SCAN, key=lambda w: (w.count("-"), int(w.split("/")[0].split("-")[0])),
+        )

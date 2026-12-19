@@ -22,6 +22,13 @@
 # tcp_listener) or sends to a multicast group (push: multicast). With those
 # shut, the updates are dropped and only polling is left.
 #
+# And it opens the UDP ports a Discovery scan hears answers on (see
+# openavc/discovery/answer_ports.py): its listeners' fixed ports and the range
+# its own questions leave from, always, and the ports a driver's device
+# answers on, read from scan_ports.json. A firewall cannot pair an answer
+# with a question sent to a broadcast or multicast address, so with these
+# shut a scan hears none of those answers and names fewer devices.
+#
 # Ports are `port/proto` throughout, because a plugin port may be UDP and the
 # configured listeners never are. A state file from an older version holds
 # bare numbers; those are read as /tcp, which is what they were.
@@ -53,6 +60,7 @@ DATA_DIR="${1:-/var/lib/openavc}"
 CONFIG_FILE="$DATA_DIR/system.json"
 PLUGIN_PORTS_FILE="$DATA_DIR/plugin_ports.json"
 PUSH_PORTS_FILE="$DATA_DIR/push_ports.json"
+SCAN_PORTS_FILE="$DATA_DIR/scan_ports.json"
 STATE_FILE="$DATA_DIR/.firewall_ports"
 LOG_TAG="firewall-sync"
 PYTHON="${PYTHON:-/usr/bin/python3}"
@@ -77,7 +85,7 @@ log() {
 # tests/test_firewall_sync.py holds the two together.
 
 desired_ports() {
-    "$PYTHON" - "$CONFIG_FILE" "$PLUGIN_PORTS_FILE" "$PUSH_PORTS_FILE" <<'PYEOF'
+    "$PYTHON" - "$CONFIG_FILE" "$PLUGIN_PORTS_FILE" "$PUSH_PORTS_FILE" "$SCAN_PORTS_FILE" <<'PYEOF'
 import json, os, sys
 
 cfg = {}
@@ -121,14 +129,23 @@ if https:
 if short_urls:
     ports.add((80, "tcp"))
 
-# The ports the running plugins were given, then the ports devices push to:
-# each file is the list the server exported, every entry whole (a port number,
-# and "tcp" or "udp"). Read as written: what may be asked for is the server's
+# A Discovery scan's listeners (SSDP announcements, mDNS, AMX DDP beacons) and
+# the range its questions leave from: openavc/discovery/answer_ports.py's
+# LISTENER_PORTS and ANSWER_PORTS (tests/test_firewall_sync.py holds the two
+# together). Open whatever the drivers are, so a fresh install's first scan
+# hears its answers.
+SCAN_LISTENER_PORTS = (1900, 5353, 9131)
+SCAN_ANSWER_RANGE = "28400-28463/udp"
+ports.update((port, "udp") for port in SCAN_LISTENER_PORTS)
+
+# The ports the running plugins were given, the ports devices push to, then
+# the ports devices answer a scan on: each file is the list the server
+# exported, every entry whole (a port number, and "tcp" or "udp"). Read as written: what may be asked for is the server's
 # to decide, and an entry in any other shape is skipped, since this runs as
 # root on a file the service account writes. A malformed entry (or file) is
 # skipped rather than failing the whole sync: one bad entry must not close the
 # HTTP port.
-for path in sys.argv[2:4]:
+for path in sys.argv[2:5]:
     try:
         with open(path) as f:
             exported = json.load(f).get("ports") or []
@@ -141,7 +158,7 @@ for path in sys.argv[2:4]:
         if type(port) is int and 0 < port < 65536 and proto in ("tcp", "udp"):
             ports.add((port, proto))
 
-print(" ".join(f"{p}/{proto}" for p, proto in sorted(ports)))
+print(" ".join([f"{p}/{proto}" for p, proto in sorted(ports)] + [SCAN_ANSWER_RANGE]))
 PYEOF
 }
 
@@ -218,14 +235,15 @@ main() {
     RELOAD=0
     for p in $ADD; do
         case "$BACKEND" in
-            ufw) run_or_print ufw allow "$p" comment "OpenAVC (managed)" ;;
+            # A range is first-last; ufw writes it first:last.
+            ufw) run_or_print ufw allow "${p/-/:}" comment "OpenAVC (managed)" ;;
             firewalld) run_or_print firewall-cmd --permanent --add-port="$p"; RELOAD=1 ;;
         esac
         log "opened port $p ($BACKEND)"
     done
     for p in $REMOVE; do
         case "$BACKEND" in
-            ufw) run_or_print ufw delete allow "$p" ;;
+            ufw) run_or_print ufw delete allow "${p/-/:}" ;;
             firewalld) run_or_print firewall-cmd --permanent --remove-port="$p"; RELOAD=1 ;;
         esac
         log "closed port $p ($BACKEND)"

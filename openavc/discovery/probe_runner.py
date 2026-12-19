@@ -75,6 +75,7 @@ from openavc.drivers.discovery_hint import (
     extract_values,
     reply_matches,
 )
+from openavc.discovery import answer_ports
 from openavc.discovery.multicast import set_shared_port_reuse
 from openavc.discovery.port_guard import (
     HOW_CONNECTED,
@@ -393,7 +394,9 @@ def _leave_reply_port(port: int, queue: asyncio.Queue) -> None:
 
 
 def _make_udp_socket(source_ip: str, *, broadcast: bool) -> socket.socket | None:
-    """Create a UDP socket bound to ``(source_ip, 0)``.
+    """Create a UDP socket bound to ``source_ip`` on one of the scan's answer
+    ports (``answer_ports.bind``), which a host firewall is opened for: an
+    answer to a broadcast is let through only to a port opened for it.
 
     Source-IP binding is non-negotiable: without it the kernel may
     pick the wrong adapter on multi-homed hosts. Returns ``None`` if
@@ -401,10 +404,9 @@ def _make_udp_socket(source_ip: str, *, broadcast: bool) -> socket.socket | None
     """
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if broadcast:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.bind((source_ip or "", 0))
+        answer_ports.bind(sock, source_ip)
         sock.setblocking(False)
         return sock
     except OSError as exc:

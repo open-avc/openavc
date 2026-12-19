@@ -44,6 +44,7 @@ from xml.sax.saxutils import escape, quoteattr
 from defusedxml.ElementTree import ParseError as _XMLParseError
 from defusedxml.ElementTree import fromstring as _safe_fromstring
 
+from openavc.discovery import answer_ports
 from openavc.discovery.multicast import ANY_INTERFACE, readable, run_then_close
 
 log = logging.getLogger("discovery.ws_discovery")
@@ -315,11 +316,12 @@ class ProbeTargets:
 
 
 def _create_probe_socket(bind_ip: str) -> socket.socket:
-    """The socket the Probes leave from and the answers come back to: an
-    ephemeral port on ``bind_ip`` (all addresses when empty)."""
+    """The socket the Probes leave from and the answers come back to: one of
+    the scan's answer ports (``answer_ports.bind``) on ``bind_ip`` (all
+    addresses when empty), which a host firewall is opened for."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     try:
-        sock.bind((bind_ip, 0))
+        answer_ports.bind(sock, bind_ip)
         sock.setsockopt(
             socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, struct.pack("b", MULTICAST_TTL),
         )
