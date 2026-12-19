@@ -13,10 +13,23 @@ describe("useMonitorEdits", () => {
     expect(updateWithUndo).toHaveBeenCalledWith(
       { monitors: [{ key: "var.room_temp" }] },
       "Monitor var.room_temp",
+      undefined,
     );
     expect(debouncedSave).toHaveBeenCalledWith(1500);
     expect(updateWithUndo.mock.invocationCallOrder[0]).toBeLessThan(
       debouncedSave.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("hands a field's typing run to the undo step", () => {
+    const updateWithUndo = vi.fn();
+    useProjectStore.setState({ updateWithUndo, debouncedSave: vi.fn() } as never);
+    const { result } = renderHook(() => useMonitorEdits());
+    result.current([{ key: "var.room_temp", label: "R" }], "Rename monitor Room", "run-1");
+    expect(updateWithUndo).toHaveBeenCalledWith(
+      { monitors: [{ key: "var.room_temp", label: "R" }] },
+      "Rename monitor Room",
+      "run-1",
     );
   });
 

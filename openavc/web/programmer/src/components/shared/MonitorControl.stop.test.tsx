@@ -35,7 +35,7 @@ describe("Monitored, clicked to stop", () => {
     expect(screen.getByText(/Shown as, Normal is, how long it has to stay wrong/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Stop monitoring" }));
-    expect(onChange).toHaveBeenCalledWith([], "Stop monitoring device.proj.lamp_hours");
+    expect(onChange).toHaveBeenCalledWith([], "Stop monitoring Lamp");
   });
 
   it("keeps the monitor when the question is cancelled", () => {
@@ -49,6 +49,6 @@ describe("Monitored, clicked to stop", () => {
   it("goes at once when nothing was set beyond the one click", () => {
     const onChange = renderWith({ key: "device.proj.lamp_hours", ...declared });
     fireEvent.click(screen.getByRole("button", { name: /Monitored/ }));
-    expect(onChange).toHaveBeenCalledWith([], "Stop monitoring device.proj.lamp_hours");
+    expect(onChange).toHaveBeenCalledWith([], "Stop monitoring Lamp Hours");
   });
 });

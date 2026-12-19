@@ -20,7 +20,7 @@
  *     is a complete answer.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import type { MonitorConfig, MonitorStateEntry } from "../../api/types";
 import { monitorStatus, hasLimits, normalValues, ABNORMAL } from "../../api/monitorHelpers";
@@ -28,6 +28,7 @@ import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { booleanWord } from "./booleanWords";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { NumericInput } from "./NumericInput";
+import type { MonitorEdit } from "./useMonitorEdits";
 
 /** The range a monitor's decimals take: the project schema's. */
 const DECIMALS = PROJECT_VALUES.MonitorConfig.display_decimals;
@@ -50,7 +51,7 @@ interface Props {
   stateKey: string;
   declared?: DeclaredReading;
   monitors: MonitorConfig[];
-  onChange: (monitors: MonitorConfig[], description: string) => void;
+  onChange: MonitorEdit;
   /** The value showing right now, so the author can see what they are judging. */
   liveValue?: unknown;
   compact?: boolean;
@@ -101,6 +102,13 @@ function wordFor(monitor: MonitorConfig, value: string): string {
   return value;
 }
 
+/** What the reading is called wherever the form names it (Stop's question,
+ *  and each change as Undo and Redo say it): the name the monitor was given,
+ *  else the driver's or the variable's, else its state key. */
+export function readingName(stateKey: string, monitor?: MonitorConfig, declared?: DeclaredReading): string {
+  return monitor?.label?.trim() || declared?.label?.trim() || stateKey;
+}
+
 /** What a monitor holds beyond what one click on Monitor wrote, named as the
  *  panel names it. Removing a monitor with none of these loses nothing, so it
  *  goes at once; one with any of them asks first. */
@@ -132,7 +140,7 @@ export function MonitorControl({
   const stop = () => {
     setConfirmStop(false);
     setOpen(false);
-    onChange(monitors.filter((m) => m.key !== stateKey), `Stop monitoring ${stateKey}`);
+    onChange(monitors.filter((m) => m.key !== stateKey), `Stop monitoring ${readingName(stateKey, monitor, declared)}`);
   };
 
   const toggle = () => {
@@ -146,7 +154,7 @@ export function MonitorControl({
     if (declared?.label) created.label = declared.label;
     if (declared?.unit) created.unit = declared.unit;
     if (declared?.type) created.type = declared.type;
-    onChange([...monitors, created], `Monitor ${stateKey}`);
+    onChange([...monitors, created], `Monitor ${readingName(stateKey, created, declared)}`);
   };
 
   const on = Boolean(monitor);
@@ -208,7 +216,7 @@ export function MonitorControl({
 
       {confirmStop && monitor && (
         <ConfirmDialog
-          title={`Stop monitoring ${monitor.label || declared?.label || stateKey}?`}
+          title={`Stop monitoring ${readingName(stateKey, monitor, declared)}?`}
           message={
             `This removes the monitor and what was set for it: ` +
             `${monitorSettings(monitor, declared).join(", ")}. ` +
@@ -254,12 +262,13 @@ export function MonitorLimitsPanel({
   monitor: MonitorConfig;
   declared?: DeclaredReading;
   monitors: MonitorConfig[];
-  onChange: (monitors: MonitorConfig[], description: string) => void;
+  onChange: MonitorEdit;
 }) {
-  const patch = (next: Partial<MonitorConfig>, description: string) => {
+  const patch: Patch = (next, description, run) => {
     onChange(
       monitors.map((m) => (m.key === monitor.key ? { ...m, ...next } : m)),
       description,
+      run,
     );
   };
   return (
@@ -303,25 +312,50 @@ function limitSummary(monitor: MonitorConfig): string {
   return `Normal from ${low}${unit}`;
 }
 
+/** A change to the monitor, as Undo will name it; `run` is the typing run
+ *  it belongs to, when it comes from a field being typed in. */
+type Patch = (next: Partial<MonitorConfig>, description: string, run?: string) => void;
+
+let typingRuns = 0;
+
+/** The typing run a field's keystrokes belong to: a new one each time a field
+ *  of the form takes focus, so one visit to one field is one undo step. A
+ *  tick, Add or Stop passes none and is a step of its own. */
+function useTypingRun() {
+  const run = useRef("");
+  return {
+    begin: () => {
+      typingRuns += 1;
+      run.current = `monitor-typing-${typingRuns}`;
+    },
+    current: () => run.current,
+  };
+}
+
 function MonitorLimits({
   monitor, declared, patch, candidates,
 }: {
   monitor: MonitorConfig;
   declared?: DeclaredReading;
-  patch: (next: Partial<MonitorConfig>, description: string) => void;
+  patch: Patch;
   candidates: string[];
 }) {
   const type = monitor.type || declared?.type || "string";
   const numeric = isNumeric(type);
+  const name = readingName(monitor.key, monitor, declared);
+  const typing = useTypingRun();
+  const typed = (next: Partial<MonitorConfig>, description: string) =>
+    patch(next, description, typing.current());
 
-  const setStateEntry = (value: string, next: Partial<MonitorStateEntry>) => {
+  const setStateEntry = (value: string, next: Partial<MonitorStateEntry>, run?: string) => {
     const states = { ...(monitor.states ?? {}) };
     states[value] = { ...(states[value] ?? {}), ...next };
-    patch({ states }, `Monitor limits for ${monitor.key}`);
+    patch({ states }, `Monitor limits for ${name}`, run);
   };
 
   return (
     <div
+      onFocus={typing.begin}
       style={{
         marginTop: "var(--space-sm)",
         padding: "var(--space-md)",
@@ -339,7 +373,7 @@ function MonitorLimits({
           <input
             value={monitor.label ?? ""}
             placeholder={declared?.label || monitor.key}
-            onChange={(e) => patch({ label: e.target.value }, `Rename monitor ${monitor.key}`)}
+            onChange={(e) => typed({ label: e.target.value }, `Rename monitor ${name}`)}
             style={inputStyle}
           />
         </Field>
@@ -349,7 +383,7 @@ function MonitorLimits({
               <input
                 value={monitor.unit ?? ""}
                 placeholder={declared?.unit || ""}
-                onChange={(e) => patch({ unit: e.target.value }, `Monitor unit for ${monitor.key}`)}
+                onChange={(e) => typed({ unit: e.target.value }, `Monitor unit for ${name}`)}
                 style={inputStyle}
               />
             </Field>
@@ -371,9 +405,9 @@ function MonitorLimits({
                 allowEmpty
                 value={monitor.display_decimals}
                 placeholder="As reported"
-                onCommit={(display_decimals) => patch(
+                onCommit={(display_decimals) => typed(
                   { display_decimals: display_decimals ?? null },
-                  `Monitor decimals for ${monitor.key}`,
+                  `Monitor decimals for ${name}`,
                 )}
                 style={inputStyle}
               />
@@ -390,9 +424,9 @@ function MonitorLimits({
               type="number"
               value={monitor.normal_min ?? ""}
               placeholder={declared?.min != null ? String(declared.min) : "no minimum"}
-              onChange={(e) => patch(
+              onChange={(e) => typed(
                 { normal_min: e.target.value === "" ? null : Number(e.target.value) },
-                `Monitor minimum for ${monitor.key}`,
+                `Monitor minimum for ${name}`,
               )}
               style={{ ...inputStyle, width: 120 }}
             />
@@ -401,9 +435,9 @@ function MonitorLimits({
               type="number"
               value={monitor.normal_max ?? ""}
               placeholder={declared?.max != null ? String(declared.max) : "no maximum"}
-              onChange={(e) => patch(
+              onChange={(e) => typed(
                 { normal_max: e.target.value === "" ? null : Number(e.target.value) },
-                `Monitor maximum for ${monitor.key}`,
+                `Monitor maximum for ${name}`,
               )}
               style={{ ...inputStyle, width: 120 }}
             />
@@ -428,7 +462,7 @@ function MonitorLimits({
                 <input
                   value={monitor.states?.[value]?.label ?? ""}
                   placeholder={`Call it something ("${wordFor(monitor, value)}")`}
-                  onChange={(e) => setStateEntry(value, { label: e.target.value })}
+                  onChange={(e) => setStateEntry(value, { label: e.target.value }, typing.current())}
                   style={{ ...inputStyle, flex: 1 }}
                 />
                 <code style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)", minWidth: 48 }}>
@@ -455,9 +489,9 @@ function MonitorLimits({
             min={0}
             value={monitor.duration_seconds ? monitor.duration_seconds / 60 : ""}
             placeholder="0"
-            onChange={(e) => patch(
+            onChange={(e) => typed(
               { duration_seconds: e.target.value === "" ? 0 : Number(e.target.value) * 60 },
-              `Monitor delay for ${monitor.key}`,
+              `Monitor delay for ${name}`,
             )}
             style={{ ...inputStyle, width: 90 }}
           />

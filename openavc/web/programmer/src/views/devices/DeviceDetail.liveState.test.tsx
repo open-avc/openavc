@@ -354,7 +354,8 @@ describe("the device page's Live State", () => {
       fireEvent.click(within(row("lamp_hours")).getByRole("button", { name: /Monitor/ }));
       expect(updateWithUndo).toHaveBeenCalledWith(
         { monitors: [{ key: "device.amp.lamp_hours", label: "Lamp Hours", unit: "h", type: "integer" }] },
-        "Monitor device.amp.lamp_hours",
+        "Monitor Lamp Hours",
+        undefined,
       );
       expect(debouncedSave).toHaveBeenCalledWith(1500);
     });
@@ -399,6 +400,7 @@ describe("the device page's Live State", () => {
       expect(updateWithUndo).toHaveBeenCalledWith(
         { monitors: [{ key: "device.amp.temp", normal_max: 80 }] },
         "Limits for device.amp.temp",
+        undefined,
       );
       expect(debouncedSave).toHaveBeenCalledWith(1500);
     });
@@ -412,7 +414,7 @@ describe("the device page's Live State", () => {
       const props = mocks.childProps[mocks.childProps.length - 1];
       expect(props.monitors).toEqual([{ key: "device.amp.channel.01.level" }]);
       (props.onMonitorsChange as (n: unknown[], d: string) => void)([], "Stop monitoring x");
-      expect(updateWithUndo).toHaveBeenCalledWith({ monitors: [] }, "Stop monitoring x");
+      expect(updateWithUndo).toHaveBeenCalledWith({ monitors: [] }, "Stop monitoring x", undefined);
       expect(debouncedSave).toHaveBeenCalledWith(1500);
     });
 

@@ -15,6 +15,7 @@ import {
   MonitorControl,
   type DeclaredReading,
 } from "../../components/shared/MonitorControl";
+import type { MonitorEdit } from "../../components/shared/useMonitorEdits";
 import { MonitorLimitsRow } from "../../components/shared/MonitorLimitsRow";
 import {
   childPresence,
@@ -92,7 +93,7 @@ export function ChildEntities({
       nowhere to tag one: the Live State table sends child keys up here, and
       up here had no Monitor at all. */
   monitors: MonitorConfig[];
-  onMonitorsChange: (next: MonitorConfig[], description: string) => void;
+  onMonitorsChange: MonitorEdit;
 }) {
   const [data, setData] = useState<ChildEntitiesListResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -482,7 +483,7 @@ function ChildSearchResults({
   deviceId: string;
   declarations: Map<string, DeclaredReading>;
   monitors: MonitorConfig[];
-  onMonitorsChange: (next: MonitorConfig[], description: string) => void;
+  onMonitorsChange: MonitorEdit;
 }) {
   const liveState = useConnectionStore((s) => s.liveState);
 
@@ -681,7 +682,7 @@ function ChildEntityList({
   /** Every child reading's declaration, by suffix under `device.<id>.`. */
   declarations: Map<string, DeclaredReading>;
   monitors: MonitorConfig[];
-  onMonitorsChange: (next: MonitorConfig[], description: string) => void;
+  onMonitorsChange: MonitorEdit;
 }) {
   const liveState = useConnectionStore((s) => s.liveState);
   // local_id is a number for numbered children, a string for name-keyed
@@ -1242,7 +1243,7 @@ function ReadingRow({
   stateKey: string;
   declared: DeclaredReading | undefined;
   monitors: MonitorConfig[];
-  onMonitorsChange: (next: MonitorConfig[], description: string) => void;
+  onMonitorsChange: MonitorEdit;
   /** This child is not answering, so its readings are the last ones heard.
       Not its four reserved props: those are the platform saying what it knows
       about the child right now, which is how we know it is not answering. */

@@ -89,6 +89,8 @@ function adopted(copy: ServerCopy, loadGeneration: number) {
 interface UndoEntry {
   description: string;
   snapshot: Partial<ProjectConfig>;
+  /** The typing run that made the entry (`updateWithUndo`'s `run`). */
+  run?: string;
 }
 
 const MAX_UNDO = 50;
@@ -159,7 +161,12 @@ interface ProjectStore {
   debouncedSave: (delay?: number) => void;
   flushSave: () => void;
   update: (patch: Partial<ProjectConfig>) => void;
-  updateWithUndo: (patch: Partial<ProjectConfig>, description: string) => void;
+  /** A change Undo takes back. With `run`, a change that comes while the
+   *  last entry is still that run's, and touches only what that entry holds,
+   *  joins it instead of making one of its own: typing in a field passes one
+   *  run for the visit to the field, so the visit is one step, and Undo puts
+   *  back what was there before the first keystroke. */
+  updateWithUndo: (patch: Partial<ProjectConfig>, description: string, run?: string) => void;
   updateProject: (patch: Partial<ProjectConfig["project"]>) => void;
   setProject: (project: ProjectConfig) => void;
   dismissConflict: () => void;
@@ -288,9 +295,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({ project: { ...project, ...patch }, dirty: true });
   },
 
-  updateWithUndo: (patch, description) => {
+  updateWithUndo: (patch, description, run) => {
     const { project, undoStack } = get();
     if (!project) return;
+
+    const last = undoStack[undoStack.length - 1];
+    if (run !== undefined && last?.run === run && Object.keys(patch).every((key) => key in last.snapshot)) {
+      set({ project: { ...project, ...patch }, dirty: true, redoStack: [], lastUndoDescription: "" });
+      return;
+    }
 
     // Snapshot only the keys being changed
     const snapshot: Partial<ProjectConfig> = {};
@@ -301,7 +314,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({
       project: { ...project, ...patch },
       dirty: true,
-      undoStack: [...undoStack.slice(-(MAX_UNDO - 1)), { description, snapshot }],
+      undoStack: [...undoStack.slice(-(MAX_UNDO - 1)), { description, snapshot, run }],
       redoStack: [],
       lastUndoDescription: "",
     });
