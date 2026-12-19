@@ -7,9 +7,10 @@ overlapping in the failures they caused.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from types import ModuleType
-
-import pytest
 
 from tests import test_ssh_real_client, test_windows_firewall_live
 from tests.conftest import xdist_group_for
@@ -28,9 +29,45 @@ def test_a_file_names_its_own_group_unless_it_spreads():
     assert xdist_group_for(spread) is None
 
 
-def test_a_loadgroup_worker_runs_this_file_as_its_own_group(request):
-    # xdist marks a test's group by adding it to the test's id; pytest 9.2 keeps the id where
-    # pytest-xdist 3.8 cannot add it, and every file's tests were spread across workers again
-    if not request.config.getoption("loadgroup", default=False):
-        pytest.skip("not a worker of a --dist loadgroup run")
-    assert request.node.nodeid.endswith("@tests.test_xdist_groups")
+# A run of three files that each record the worker every test of theirs ran on, marked into
+# groups by file as this suite's hook marks them (tests/conftest.py).
+_INNER_CONFTEST = """
+import pytest
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        item.add_marker(pytest.mark.xdist_group(item.module.__name__))
+"""
+
+_INNER_TEST = """
+import os, time, pytest
+
+@pytest.mark.parametrize("n", range(4))
+def test_it(n):
+    time.sleep(0.05)
+    with open(os.path.join(os.path.dirname(__file__), "workers.txt"), "a") as fh:
+        fh.write(f"{__name__} {os.environ['PYTEST_XDIST_WORKER']}\\n")
+"""
+
+
+def test_a_loadgroup_run_keeps_each_file_on_one_worker(tmp_path):
+    # The installed pytest and pytest-xdist together: pytest 9.2 with xdist 3.8 marked no
+    # group, and every file's tests were spread across workers again. How xdist marks a group
+    # is its own (3.9 stopped adding it to the test's id), so the run itself is checked.
+    (tmp_path / "conftest.py").write_text(_INNER_CONFTEST, encoding="utf-8")
+    for name in ("test_one", "test_two", "test_three"):
+        (tmp_path / f"{name}.py").write_text(_INNER_TEST, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-n", "3", "--dist", "loadgroup", "-q", "-p", "no:cacheprovider",
+         "--rootdir", str(tmp_path), str(tmp_path)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    workers: dict[str, set[str]] = {}
+    for line in (tmp_path / "workers.txt").read_text(encoding="utf-8").splitlines():
+        module, worker = line.split()
+        workers.setdefault(module, set()).add(worker)
+    assert sorted(workers) == ["test_one", "test_three", "test_two"]
+    assert all(len(seen) == 1 for seen in workers.values()), workers
