@@ -16,7 +16,7 @@ id: generic_http
 name: Generic HTTP/REST Device
 manufacturer: Generic
 category: utility
-version: 1.2.0
+version: 1.2.1
 author: OpenAVC
 description: >
   Control any HTTP/REST device. Define commands and responses on the device
@@ -41,12 +41,14 @@ help:
     expose REST APIs alongside traditional serial or TCP protocols.
   setup: >
     1. Enter the device's IP address and HTTP port.
-    2. Configure authentication if the device requires it (basic, bearer,
-       API key, or digest).
-    3. Enable HTTPS if the device uses TLS. Turn off certificate verification
-       only for self-signed certs (common on AV equipment).
-    4. Open Commands & Responses on the device page to add commands, status
-       polling, and state variables for your specific device.
+
+    2. Configure authentication if the device requires it (basic, bearer, API key, or digest).
+
+    3. Enable HTTPS if the device uses TLS. Turn off certificate verification only for self-signed
+    certs (common on AV equipment).
+
+    4. Open Commands & Responses on the device page to add commands, status polling, and state
+    variables for your specific device.
 
 default_config:
   host: ""
