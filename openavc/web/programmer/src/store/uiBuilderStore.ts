@@ -117,6 +117,7 @@ interface UIBuilderStore {
   clearUndoHistoryIfStale: (
     before: ProjectConfig | null,
     after: ProjectConfig | null,
+    changed?: readonly string[] | null,
   ) => boolean;
   /** Drop the whole history and end the run in progress. */
   clearUndoHistory: () => void;
@@ -312,10 +313,10 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
     projectStore.debouncedSave(100);
   },
 
-  clearUndoHistoryIfStale: (before, after) => {
+  clearUndoHistoryIfStale: (before, after, changed) => {
     const { undoStack, redoStack } = get();
     if (undoStack.length === 0 && redoStack.length === 0) return false;
-    if (!undoHistoryIsStale([...undoStack, ...redoStack], before, after)) return false;
+    if (!undoHistoryIsStale([...undoStack, ...redoStack], before, after, changed)) return false;
     get().clearUndoHistory();
     return true;
   },

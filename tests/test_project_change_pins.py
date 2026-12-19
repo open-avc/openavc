@@ -222,7 +222,7 @@ async def test_an_announcement_that_fails_leaves_the_change_applied(tmp_path, ca
     assert any(r.exc_info and "the network went away" in str(r.exc_info[1])
                for r in caplog.records)
     # The parts after the one that failed still went out.
-    assert {"type": "project.reloaded", "revision": outcome.revision} in sent
+    assert {"type": "project.reloaded", "revision": outcome.revision, "changed": ["ui", "project"]} in sent
 
 
 @pytest.mark.asyncio
@@ -242,7 +242,7 @@ async def test_a_panel_definition_that_cannot_be_built_still_announces_the_revis
         outcome = await eng.apply_project(edited)
 
     assert eng.project.ui.pages[0].elements[0].label == "Renamed"
-    assert sent == [{"type": "project.reloaded", "revision": outcome.revision}]
+    assert sent == [{"type": "project.reloaded", "revision": outcome.revision, "changed": ["ui"]}]
     assert any(r.exc_info and "a page that cannot be drawn" in str(r.exc_info[1])
                for r in caplog.records)
 
@@ -279,7 +279,7 @@ async def test_an_edit_applied_while_the_engine_stops_tells_open_tabs_but_not_th
 
     outcome = await eng.apply_project(ProjectConfig(**_project_dict(name="Renamed")))
 
-    assert {"type": "project.reloaded", "revision": outcome.revision} in sent
+    assert {"type": "project.reloaded", "revision": outcome.revision, "changed": ["ui", "project"]} in sent
     assert heard == []
 
 
@@ -384,7 +384,21 @@ async def test_a_bookkeeping_persist_names_the_tab_that_asked(tmp_path):
         revision = await eng.persist_bookkeeping_change(lambda p: None)
 
     assert sent == [
-        {"type": "project.reloaded", "revision": revision, "origin_client": "tab-1"},
+        {"type": "project.reloaded", "revision": revision, "changed": [], "origin_client": "tab-1"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_plugin_saving_its_config_names_only_the_plugins_section(tmp_path):
+    """An open UI Builder keeps its undo history through a save that moved
+    nothing it would undo, which it reads from ``changed``."""
+    eng = _engine(tmp_path, plugins={"plug1": {"enabled": False, "config": {"x": 1}}})
+    sent = _capture_broadcasts(eng)
+
+    await eng._save_plugin_config("plug1", {"x": 2})
+
+    assert [m for m in sent if m["type"] == "project.reloaded"] == [
+        {"type": "project.reloaded", "revision": eng._project_revision, "changed": ["plugins"]},
     ]
 
 
@@ -438,7 +452,7 @@ async def test_a_deferred_save_announces_only_its_revision(tmp_path):
         eng.schedule_bookkeeping_change(lambda p: None)
         await eng._bookkeeping_task
 
-    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision}]
+    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision, "changed": []}]
 
 
 @pytest.mark.asyncio
@@ -527,7 +541,7 @@ async def test_an_on_saved_that_raises_does_not_stop_the_others_or_the_announcem
         await eng._bookkeeping_task
 
     assert saved == ["second"]
-    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision}]
+    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision, "changed": []}]
     assert any("Bookkeeping on_saved callback failed" in r.getMessage() for r in caplog.records)
 
 
@@ -583,7 +597,7 @@ async def test_a_runtime_write_that_raises_does_not_stop_the_others_or_the_annou
         await eng._bookkeeping_task
 
     assert taken == ["second"]
-    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision}]
+    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision, "changed": []}]
     assert any(
         "Project saved, but the running system could not take the change" in r.getMessage()
         for r in caplog.records

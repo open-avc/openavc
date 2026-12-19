@@ -137,9 +137,9 @@ function takeMacroProgress(msg: Record<string, unknown>) {
   }
 }
 
-function dropStaleUndoHistory(before: ProjectConfig | null) {
+function dropStaleUndoHistory(before: ProjectConfig | null, changed?: readonly string[] | null) {
   const after = useProjectStore.getState().project;
-  const cleared = useUIBuilderStore.getState().clearUndoHistoryIfStale(before, after);
+  const cleared = useUIBuilderStore.getState().clearUndoHistoryIfStale(before, after, changed);
   if (cleared) {
     showInfo("Project modified externally. Undo history was cleared, so Ctrl+Z starts from here");
   }
@@ -211,6 +211,7 @@ export function useWebSocket() {
       const store = useProjectStore.getState();
       const wasDirty = store.dirty;
       const before = store.project;
+      const revisionBefore = store.revision;
       store.load().then((refetched) => {
         // load() resolves false when it skipped the refetch because of
         // local unsaved changes — the project was NOT replaced, so a
@@ -220,7 +221,9 @@ export function useWebSocket() {
         // Project replaced from server. Only the UI Builder snapshots whose
         // section actually moved are stale; a reconnect that refetches an
         // unchanged project must leave the history alone.
-        dropStaleUndoHistory(before);
+        // The same revision is the same project: nothing moved under the history.
+        const sameRevision = revisionBefore != null && useProjectStore.getState().revision === revisionBefore;
+        dropStaleUndoHistory(before, sameRevision ? [] : null);
         if (wasDirty) {
           showSuccess("Project reloaded from server. Local changes may need to be re-applied");
         }
@@ -257,17 +260,25 @@ export function useWebSocket() {
     // notice's revision decides whether the refetch is still wanted.
     let reloadTimer: ReturnType<typeof setTimeout> | null = null;
     let reloadRevision: string | null | undefined;
-    const debouncedProjectReload = (revision: string | null | undefined) => {
+    // The sections every notice in the window moved, or null once one did
+    // not say (undefined until a notice arrives).
+    let reloadChanged: Set<string> | null | undefined;
+    const debouncedProjectReload = (revision: string | null | undefined, changed?: string[] | null) => {
       if (reloadTimer) clearTimeout(reloadTimer);
       reloadRevision = revision;
+      reloadChanged = !Array.isArray(changed) || reloadChanged === null
+        ? null
+        : new Set([...(reloadChanged ?? []), ...changed]);
       reloadTimer = setTimeout(() => {
+        const moved = reloadChanged ? [...reloadChanged] : null;
+        reloadChanged = undefined;
         if (!reloadStillNeeded(useProjectStore.getState().revision, reloadRevision)) return;
         const before = useProjectStore.getState().project;
         useProjectStore.getState().load().then((refetched) => {
           // Same guard as syncOnConnect: the user may have started editing
           // during the debounce window, making load() skip the refetch.
           if (refetched) {
-            dropStaleUndoHistory(before);
+            dropStaleUndoHistory(before, moved);
           }
         });
       }, 300);

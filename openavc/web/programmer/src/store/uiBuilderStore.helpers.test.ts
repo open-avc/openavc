@@ -129,6 +129,19 @@ describe("undoHistoryIsStale", () => {
     ).toBe(false);
   });
 
+  it("takes the server's word for the sections a save moved", () => {
+    // This tab's copy and the server's write the same page differently, so
+    // comparing them reads as a change; the server says nothing it undoes moved.
+    const before = project({ ui: { pages: [{ id: "main", elements: [{ id: "f", type: "fader" }] }] } });
+    const after = project({ ui: { pages: [{ elements: [{ type: "fader", id: "f", min: 0 }], id: "main" }] } });
+    expect(undoHistoryIsStale([entry({ pages: PAGES })], before, after)).toBe(true);
+    expect(undoHistoryIsStale([entry({ pages: PAGES })], before, after, ["plugins"])).toBe(false);
+    expect(undoHistoryIsStale([entry({ pages: PAGES })], before, after, [])).toBe(false);
+    expect(undoHistoryIsStale([entry({ pages: PAGES })], before, after, ["ui"])).toBe(true);
+    expect(undoHistoryIsStale([entry({ macros: [] })], before, after, ["macros"])).toBe(true);
+    expect(undoHistoryIsStale([entry({ variables: [] })], before, after, ["ui"])).toBe(false);
+  });
+
   it("weighs redo entries too", () => {
     // A redo entry writes the same sections an undo entry does, so an
     // external change invalidates it the same way.

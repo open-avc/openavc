@@ -89,6 +89,18 @@ class ProjectDiff:
         press's unavailable mark follows a macro edit."""
         return self.ui or self.macros or self.device_groups
 
+    def sections(self) -> tuple[str, ...]:
+        """The sections that changed, named as the project file names them
+        (``project`` for its name and description): what ``project.reloaded``
+        tells an open IDE moved."""
+        names = (
+            ("devices", self.devices), ("connections", self.connections),
+            ("device_groups", self.device_groups), ("variables", self.variables),
+            ("macros", self.macros), ("plugins", self.plugins), ("ui", self.ui),
+            ("scripts", self.scripts), ("isc", self.isc), ("project", self.project_meta),
+        )
+        return tuple(name for name, moved in names if moved)
+
     @property
     def any_dirty(self) -> bool:
         return (

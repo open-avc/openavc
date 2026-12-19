@@ -554,7 +554,7 @@ async def test_a_queued_save_tells_open_tabs_and_the_bus(tmp_path):
     eng.schedule_bookkeeping_change(_rename)
     await eng._bookkeeping_task
 
-    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision}]
+    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision, "changed": ["project"]}]
     assert heard == ["system.project.reloaded"]
 
 
@@ -603,7 +603,7 @@ async def test_a_save_flushed_while_the_engine_stops_tells_open_tabs_but_not_the
     eng.schedule_bookkeeping_change(_rename)
     await eng._bookkeeping_task
 
-    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision}]
+    assert sent == [{"type": "project.reloaded", "revision": eng._project_revision, "changed": ["project"]}]
     assert heard == []
 
 

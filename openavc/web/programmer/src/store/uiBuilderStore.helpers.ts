@@ -45,6 +45,18 @@ const SCOPE_SECTIONS: Record<keyof UndoScope, (p: ProjectConfig) => unknown> = {
   variables: (p) => p.variables,
 };
 
+// The project section each undo scope writes, as the server names the
+// sections a save moved (project.reloaded's `changed`).
+const SCOPE_PROJECT_SECTION: Record<keyof UndoScope, string> = {
+  pages: "ui",
+  settings: "ui",
+  master_elements: "ui",
+  custom_css: "ui",
+  page_groups: "ui",
+  macros: "macros",
+  variables: "variables",
+};
+
 // Has an external change made these undo/redo entries unsafe to apply?
 //
 // Only the sections the entries would actually overwrite matter. The project
@@ -54,12 +66,19 @@ const SCOPE_SECTIONS: Record<keyof UndoScope, (p: ProjectConfig) => unknown> = {
 // once the section it writes has moved underneath it: rolling back would
 // then overwrite somebody else's change with a snapshot taken before it.
 //
-// Both projects come from the same server serializer, so a field-order-only
-// difference cannot happen and comparing the serialized form is safe.
+// The server names the sections a save moved (`changed`), and that answer
+// is taken when there is one. The project held before a refetch is this
+// tab's own copy, with the Builder's saved edits written as the Builder
+// writes them, so comparing it with the server's copy finds a difference in
+// a page nobody else touched: every save from anywhere else (a plugin's own
+// settings, a setting a device reported) then dropped the history and said
+// the project was modified externally. With no answer (a reconnect, an older
+// server), the sections are compared as before.
 export function undoHistoryIsStale(
   entries: UndoEntry[],
   before: ProjectConfig | null,
   after: ProjectConfig | null,
+  changed?: readonly string[] | null,
 ): boolean {
   if (!before || !after) return true;
   const touched = new Set<keyof UndoScope>();
@@ -67,6 +86,12 @@ export function undoHistoryIsStale(
     for (const key of Object.keys(entry.snapshot) as (keyof UndoScope)[]) {
       touched.add(key);
     }
+  }
+  if (changed) {
+    return [...touched].some((key) => {
+      const section = SCOPE_PROJECT_SECTION[key];
+      return section === undefined || changed.includes(section);
+    });
   }
   for (const key of touched) {
     const read = SCOPE_SECTIONS[key];

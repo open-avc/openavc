@@ -67,7 +67,7 @@ describe("reloadStillNeeded", () => {
 });
 
 describe("actOnProjectReload", () => {
-  const notice = { type: "project.reloaded" as const, revision: "r9", origin_client: "someone-else" };
+  const notice = { type: "project.reloaded" as const, revision: "r9", origin_client: "someone-else", changed: ["plugins"] };
 
   function effects(during: ProjectStoreSnapshot, after: ProjectStoreSnapshot) {
     let store = during;
@@ -96,7 +96,7 @@ describe("actOnProjectReload", () => {
     expect(fx.refetch).not.toHaveBeenCalled();
     settle();
     await acted;
-    expect(fx.refetch).toHaveBeenCalledWith("r9");
+    expect(fx.refetch).toHaveBeenCalledWith("r9", ["plugins"]);
     expect(fx.warn).not.toHaveBeenCalled();
   });
 

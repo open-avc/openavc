@@ -6,6 +6,9 @@ export interface ProjectReloadMessage {
   // The tab that made the change, when a Programmer request made it. Absent
   // for a persist nobody's tab made (a learned config, a cloud push).
   origin_client?: string | null;
+  // The project sections the change moved ("ui", "macros", "plugins", ...).
+  // Absent from a server that does not say.
+  changed?: string[] | null;
 }
 
 export interface ProjectStoreSnapshot {
@@ -22,7 +25,7 @@ export interface ProjectReloadEffects {
   getStore: () => ProjectStoreSnapshot;
   /** Settles once the save under way, and any it chains, is done. */
   whenSaved: () => Promise<void>;
-  refetch: (revision: string | null | undefined) => void;
+  refetch: (revision: string | null | undefined, changed?: string[] | null) => void;
   warn: (message: string) => void;
 }
 
@@ -99,7 +102,7 @@ export async function actOnProjectReload(
     await effects.whenSaved();
     if (!effects.getStore().conflictDetected) await actOnProjectReload(notice, effects, clientId);
   } else if (decision === "refetch") {
-    effects.refetch(notice.revision);
+    effects.refetch(notice.revision, notice.changed);
   } else if (decision === "warn-other-session") {
     effects.warn("Project modified by another session. Save may trigger a conflict. Consider reloading.");
   } else {

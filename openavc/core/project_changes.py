@@ -166,6 +166,8 @@ class ApplyOutcome:
     revision: str
     failed: tuple[FailedPart, ...] = ()
     plugin_moves: tuple[tuple[str, str], ...] = ()
+    #: The sections the change moved (``ProjectDiff.sections``).
+    changed: tuple[str, ...] = ()
 
     def plugin_move(self, plugin_id: str) -> str | None:
         """What this change did to ``plugin_id``: ``hot_applied``,
@@ -521,6 +523,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         and the revision back, takes back the logins it filed and raises.
         Caller holds ``_reload_lock``."""
         taken = self._take_in(proposed, ProjectOrigin.EDIT, True, None)
+        changed = ProjectDiff.compute(self.project, taken.project).sections()
         previous = (self.project, self._project_revision, self._revision_counter)
         self.project = taken.project
         self._project_revision = self._new_revision()
@@ -537,7 +540,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             "Project saved, but its settings could not be put on the running system",
         )
         await self._refresh_crash_copy(taken)
-        return ApplyOutcome(self._project_revision)
+        return ApplyOutcome(self._project_revision, changed=changed)
 
     async def reassign_installed_equipment(self, device_id, *, name=None, enabled=None) -> ApplyOutcome:
         """Explicitly apply a product's product hardware to existing programming."""
@@ -585,6 +588,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         run = await self._swap_in(taken, diff, origin)
         outcome = ApplyOutcome(
             self._project_revision, tuple(run.failed), tuple(run.plugin_moves.items()),
+            diff.sections(),
         )
         await self._announce_applied(diff, origin, outcome)
         return outcome
@@ -742,7 +746,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         )
         for part, what in parts:
             await _call_logged(part, f"Project applied, but {what} failed")
-        await self._announce_saved(outcome.revision, reload_origin(), echo=_an_echo())
+        await self._announce_saved(
+            outcome.revision, reload_origin(), echo=_an_echo(), changed=outcome.changed,
+        )
         applied = f"Project applied (origin={origin.value}, revision={outcome.revision})"
         if not outcome.failed:
             log.info(applied)
@@ -764,19 +770,24 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             if self.mdns_advertiser:
                 self.mdns_advertiser.update_name(self.project.project.name)
 
-    async def _announce_saved(self, revision: str, origin: dict[str, str], *, echo: bool) -> None:
+    async def _announce_saved(
+        self, revision: str, origin: dict[str, str], *, echo: bool, changed: tuple[str, ...],
+    ) -> None:
         """THE announcement of a saved change, from every door. Open tabs
         learn ``revision`` (``project.reloaded``, with ``origin``, the tab
-        that made the change, when one did), always, even for a change
-        they cannot see, so a stale copy is refused rather than saved over
-        it. Then ``system.project.reloaded`` on the event bus, which a
+        that made the change, when one did, and ``changed``, the sections
+        it moved), always, even for a change they cannot see, so a stale
+        copy is refused rather than saved over it. The UI Builder keeps its
+        undo history through a change that moved nothing it would undo. Then ``system.project.reloaded`` on the event bus, which a
         script, a trigger or a plugin may wait on: not for an ``echo``, a
         save made while a handler of that event ran (``_an_echo``), and not
         once the engine is stopping, when a trigger or a script would start
         work the stop is about to cancel. The file holds the change, so a
         part that fails is logged and the next still goes out."""
         await _call_logged(
-            partial(self.broadcast_ws, {"type": "project.reloaded", "revision": revision, **origin}),
+            partial(self.broadcast_ws, {
+                "type": "project.reloaded", "revision": revision, "changed": list(changed), **origin,
+            }),
             "Project saved, but announcing its revision failed",
         )
         if echo or self.stopping:
@@ -856,7 +867,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         echo = _an_echo()
         async with self._reload_lock:
             try:
-                revision = (await self._change_locked(mutate, reconcile=False)).revision
+                outcome = await self._change_locked(mutate, reconcile=False)
             except Exception:
                 if on_error is not None:
                     await _call(on_error)
@@ -864,8 +875,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             await _call_logged(
                 runtime_write, "Project saved, but the running system could not take the change",
             )
-        await self._announce_saved(revision, reload_origin(), echo=echo)
-        return revision
+        await self._announce_saved(
+            outcome.revision, reload_origin(), echo=echo, changed=outcome.changed,
+        )
+        return outcome.revision
 
     def schedule_bookkeeping_change(
         self, mutate, *, on_error=None, on_saved=None, runtime_write=None,
@@ -907,14 +920,14 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
     async def _flush_bookkeeping(self) -> None:
         """Save what is queued, one batch per pass, until nothing is."""
         while self._bookkeeping_queue:
-            batch, revision = await self._save_batch()
-            if revision is not None:
-                await self._after_batch_saved(batch, revision)
+            batch, outcome = await self._save_batch()
+            if outcome is not None:
+                await self._after_batch_saved(batch, outcome)
 
-    async def _save_batch(self) -> tuple[list[_Queued], str | None]:
+    async def _save_batch(self) -> tuple[list[_Queued], ApplyOutcome | None]:
         """Take everything queued and save it as one change, the running
         system taking each part once the file holds it; the batch and its
-        new revision, or ``None`` when nothing was saved. A refused or
+        outcome, or ``None`` when nothing was saved. A refused or
         failed change has changed nothing, and its callers hear so under
         the lock, before another change can land."""
         async with self._reload_lock:
@@ -936,12 +949,14 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
                     queued.runtime_write,
                     "Project saved, but the running system could not take the change",
                 )
-            return batch, outcome.revision
+            return batch, outcome
 
-    async def _after_batch_saved(self, batch: list[_Queued], revision: str) -> None:
+    async def _after_batch_saved(self, batch: list[_Queued], outcome: ApplyOutcome) -> None:
         for queued in batch:
             await _call_logged(queued.on_saved, "Bookkeeping on_saved callback failed")
-        await self._announce_saved(revision, {}, echo=all(queued.echo for queued in batch))
+        await self._announce_saved(
+            outcome.revision, {}, echo=all(queued.echo for queued in batch), changed=outcome.changed,
+        )
 
     async def _drain_bookkeeping(self, when: str) -> None:
         task = self._bookkeeping_task
