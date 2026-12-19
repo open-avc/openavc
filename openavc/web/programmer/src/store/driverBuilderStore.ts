@@ -5,6 +5,7 @@ import { apiErrorList, changedElsewhereRevision, parseApiError } from "../api/er
 import { showError } from "./toastStore";
 import { inUseDevices, type DeviceOnDriver } from "../components/shared/driverInUse";
 import type { SaveRefusal } from "../components/driver-builder/saveRefusal";
+import { withoutBlankFingerprintRows } from "../components/driver-builder/discoveryFingerprintForms";
 import {
   reconcileAfterSave,
   makeLatestWins,
@@ -289,17 +290,22 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
       }
       const savedId = capturedDraft.id;
       set({ saving: true, error: null, saveRefusal: null, changedElsewhere: null });
+      // A fingerprint row added and left empty is not sent
+      // (withoutBlankFingerprintRows); the tab then shows what was saved.
+      const sent = withoutBlankFingerprintRows(capturedDraft);
       try {
         const saved = selectionAtStart
-          ? await api.updateDriverDefinition(selectionAtStart, capturedDraft, readAt)
-          : await api.createDriverDefinition(capturedDraft);
+          ? await api.updateDriverDefinition(selectionAtStart, sent, readAt)
+          : await api.createDriverDefinition(sent);
+        const draftUnchanged = get().draft === capturedDraft;
         const patch = reconcileAfterSave({
           savedId,
-          draftUnchanged: get().draft === capturedDraft,
+          draftUnchanged,
           selectionUnchanged: get().selectedId === selectionAtStart,
         });
         set({
           ...patch,
+          ...(draftUnchanged && sent !== capturedDraft ? { draft: sent } : {}),
           // The editor still holds the driver this save stored, kept typing or
           // not: its next save names what this one stored, or it would be
           // refused against its own write.

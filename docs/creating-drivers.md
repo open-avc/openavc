@@ -207,7 +207,7 @@ A response rule can also switch its kind to **JSON body** for devices that reply
 
 Declarations the discovery engine uses to match found devices to this driver. The Discovery tab has four sections: **Fingerprints**, **Hints**, **Advanced**, and **Help**.
 
-**Fingerprints** identify the driver alone — one match is enough. Each "Add" button appends an editable row:
+**Fingerprints** identify the driver alone — one match is enough. Each "Add" button appends an editable row. A row added and left with nothing in it is left out when the driver is saved:
 
 - **mDNS service** — the service type the device announces (e.g. `_pjlink._tcp.local.`). Optional TXT-record filter when the service type is generic.
 - **SSDP device-type** — the UPnP device-type URN (e.g. `urn:acme-com:device:Switcher:1`). A generic type such as `urn:schemas-upnp-org:device:MediaRenderer:1` is announced by many makers' devices, so give it a `manufacturer` or `model` filter.
