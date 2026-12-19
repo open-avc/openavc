@@ -10,6 +10,11 @@
  * count is what the Live State table says lives in the panel above it and how
  * that panel hears its roster changed. The count ignores the filter.
  *
+ * A reading the driver declares that has never reported says so
+ * (`unreported`), and one live state has no key for at all (a device that is
+ * not running yet) is listed too, after the rest, so it can be monitored from
+ * here before its first value.
+ *
  * A value reads rounded to the precision the driver declares for it
  * (`readingText`), with the full value kept for a tooltip when rounding
  * shortened it. The filter matches a key or the value as shown.
@@ -30,6 +35,8 @@ export interface LiveStateRow {
   shown: string;
   /** The full value, when rounding shortened it. */
   full?: string;
+  /** A reading the driver declares that has not reported a value yet. */
+  unreported?: boolean;
 }
 
 /** The child types a driver declares (`child_entity_types`). */
@@ -48,7 +55,8 @@ export interface RowRules {
 }
 
 /** The rows Live State lists for a device, in the order live state holds
- *  them, and how many child keys it left to the Child Entities panel. */
+ *  them, then the declared readings it has no value for, and how many child
+ *  keys it left to the Child Entities panel. */
 export function deviceStateRows(
   liveState: Record<string, unknown>,
   deviceId: string,
@@ -67,7 +75,12 @@ export function deviceStateRows(
     const shown = readingText(value, declared[key]);
     if (!matchesFilter(key, shown, filter)) continue;
     const full = valueText(value);
-    rows.push({ key, value, shown, full: full !== shown ? full : undefined });
+    const unreported = (value === null || value === undefined) && key in declared;
+    rows.push({ key, value, shown, full: full !== shown ? full : undefined, unreported });
+  }
+  for (const key of Object.keys(declared)) {
+    if (`${prefix}${key}` in liveState || !matchesFilter(key, "", filter)) continue;
+    rows.push({ key, value: undefined, shown: "", unreported: true });
   }
   return { rows, childKeyCount };
 }

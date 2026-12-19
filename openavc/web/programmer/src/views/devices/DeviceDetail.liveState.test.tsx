@@ -285,6 +285,38 @@ describe("the device page's Live State", () => {
     expect(valueCell("power").getAttribute("title")).toBeNull();
   });
 
+  it("lists the installed driver's readings for a device nothing runs, so they can be monitored", async () => {
+    // A disabled device: the running system has no driver for it, so its
+    // answer declares nothing and live state holds none of its readings.
+    setInfo({ status: "disabled", enabled: false, driver_info: {} });
+    setLive({ "device.amp.enabled": false });
+    render(
+      <DeviceDetail
+        deviceId="amp" onEdit={() => {}} onDeleted={() => {}} onDuplicate={() => {}}
+        installedDriver={{ id: "acme_amp", state_variables: { lamp_hours: { label: "Lamp Hours" } } } as never}
+      />,
+    );
+    expect(await screen.findByTestId("live-state-lamp_hours")).toBeTruthy();
+    expect(rows()).toEqual([["enabled", "No"], ["lamp_hours", "—"]]);
+    expect(valueCell("lamp_hours").getAttribute("title")).toBe("Not reported yet");
+    expect(within(row("lamp_hours")).getByRole("button", { name: /Monitor/ })).toBeTruthy();
+  });
+
+  it("says a declared reading holding no value yet has not reported", async () => {
+    setInfo({ driver_info: { state_variables: { lamp_hours: {} } } });
+    setLive({ "device.amp.connected": true, "device.amp.lamp_hours": null, "device.amp.note": null });
+    await showPage();
+    expect(rows()).toEqual([["enabled", "Yes"], ["connected", "Yes"], ["lamp_hours", "—"], ["note", ""]]);
+    expect(valueCell("lamp_hours").getAttribute("title")).toBe("Not reported yet");
+  });
+
+  it("never marks a reading that has not reported as last heard", async () => {
+    setInfo({ driver_info: { state_variables: { lamp_hours: {} } } });
+    setLive({ "device.amp.offline_reason": "timeout" });
+    await showPage();
+    expect(within(row("lamp_hours")).queryByTestId("last-heard")).toBeNull();
+  });
+
   it("copies a row's full key", async () => {
     setLive({ "device.amp.power": "on" });
     await showPage();

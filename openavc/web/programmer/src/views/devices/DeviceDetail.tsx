@@ -97,7 +97,10 @@ export function DeviceDetail({
   // allowed values and precision. Monitor fills in from this, which is why
   // tagging lamp hours is one click rather than a form: the projector's
   // driver already said it is a number called "Lamp Hours" measured in hours.
-  const stateVariables = (deviceInfo?.driver_info?.state_variables ?? {}) as StateVariables;
+  // For a device nothing runs (disabled, say), the running system declares
+  // nothing, so they come from the installed driver, as the State tab reads them.
+  const declaringDriver = Object.keys(deviceInfo?.driver_info ?? {}).length > 0 ? deviceInfo?.driver_info : installedDriver;
+  const stateVariables = (declaringDriver?.state_variables ?? {}) as StateVariables;
   const { rows: stateRows, childKeyCount } = listedStateRows(answered, liveState, deviceId, {
     childTypes,
     declared: stateVariables,

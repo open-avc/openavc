@@ -20,6 +20,9 @@ import { sectionStyle, sectionTitleStyle, surfaceStyle } from "./deviceSectionSt
 import { optionFeedKeys, type LiveStateRow, type StateVariables } from "./liveStateRows";
 import { DEVICE_STALE_TITLE, LastHeard, staleValueStyle } from "./staleReading";
 
+/** What a declared reading's value cell says before its first value. */
+const NOT_REPORTED = "Not reported yet";
+
 export function LiveStateSection({
   deviceId,
   rows,
@@ -157,15 +160,16 @@ function StateRow({
           </span>
         </td>
         <td
-          title={stale ? DEVICE_STALE_TITLE : row.full}
+          title={row.unreported ? NOT_REPORTED : stale ? DEVICE_STALE_TITLE : row.full}
           style={{
             padding: "var(--space-sm) var(--space-md)",
             fontFamily: "var(--font-mono)",
             fontSize: "var(--font-size-sm)",
             ...(stale ? staleValueStyle : null),
+            ...(row.unreported ? { color: "var(--text-muted)" } : null),
           }}
         >
-          {isFeed ? <OptionFeedValue raw={row.shown} /> : row.shown}
+          {row.unreported ? "—" : isFeed ? <OptionFeedValue raw={row.shown} /> : row.shown}
           {stale && <LastHeard />}
         </td>
         {/* Most of what a room's health is lives here (lamp hours, fault
