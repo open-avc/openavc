@@ -99,6 +99,8 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
 
 - [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
+- [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
+  is emailed
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

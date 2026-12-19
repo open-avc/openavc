@@ -14,8 +14,8 @@ scripts work the same without the cloud, and continue if the internet connection
 - **Alerts.** Built-in alerts cover a system that stops reaching the cloud (**System offline**),
   devices going offline, and high CPU, memory or disk use. You can add your own rules on any
   device state or variable, such as a projector's lamp hours.
-  Alerts are sent by email or to a webhook
-  ([Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md)).
+  Alerts are listed in the portal and sent by email or to a webhook
+  ([Alerts and Notifications](cloud-alerts.md)).
 - **Remote access.** Open a system's touch panel with **Remote Panel**, or its Programmer with
   **Remote Programming**, from its page in the portal. No port is opened on the site's firewall:
   the system connects out to the cloud ([Remote Access](cloud-remote-access.md)).
@@ -63,4 +63,6 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
 - [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, inviting people and roles
+- [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
+  is emailed
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

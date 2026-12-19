@@ -108,8 +108,8 @@ Two kinds of people sign in to your account:
 | **Owner** | The person who registered the account | Everything. Only the owner invites and removes people on your team, changes how the account pays, sees its invoices, and closes the account. |
 | **Admin** | Your team | Every organization and space, and the **Branding**, **API Keys** and **Billing** pages. Connects and removes systems, and manages organizations and their people. |
 | **View only** | Your team | Sees what an admin sees and changes nothing. Cannot open a system's panel or Programmer. |
-| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, and invites and removes its people. Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
-| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts. Uses the tools its permissions turn on, except **Remote Programming**. |
+| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, acknowledges and resolves alerts, and invites and removes its people. Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
+| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts, and acknowledges and resolves alerts. Uses the tools its permissions turn on, except **Remote Programming**. |
 
 [Remote Access](cloud-remote-access.md#who-can-open-which) has who can open a system's panel or
 Programmer. [Dashboard and Monitoring](cloud-monitoring.md#what-a-client-organizations-users-see)
@@ -224,3 +224,5 @@ itself a year after it was removed. To use it again, create it again.
 - [Dashboard and Monitoring](cloud-monitoring.md): the Dashboard, the Systems list and a system's
   page
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
+- [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
+  is emailed

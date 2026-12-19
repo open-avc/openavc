@@ -18,6 +18,9 @@ An account owner or admin sets up the route in the portal:
    click **Create Route**.
 5. Click **Send test** on the new route. The result is shown under the route.
 
+Which alerts a route sends, and the other kinds of route, are on
+[Alerts and Notifications](cloud-alerts.md#who-is-notified).
+
 The URL must be reachable from the internet. One that resolves to a private, loopback or
 link-local address, such as `192.168.1.20` or `localhost`, is refused. Redirects are not
 followed, so your receiver must answer at that URL itself: a redirect, such as `http://` to

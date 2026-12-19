@@ -54,7 +54,8 @@ its connection closed or was lost, or **stopped responding** when it stopped rep
 When a system that has been online for a full day stays offline for 10 minutes, the built-in
 **System offline** alert is raised, at Critical, and cleared when the system connects again. The
 wait, from 5 minutes to 24 hours, is set on **Alert Rules**. On an account made before this
-alert existed, it is switched off there until someone turns it on.
+alert existed, it is switched off there until someone turns it on
+([System offline](cloud-alerts.md#system-offline)).
 
 ## Systems
 
@@ -132,7 +133,8 @@ and the counts are grey. Under the charts is how much of the period had no readi
 
 The system's last ten alerts, each with its severity, message and status. **All alerts for this
 space** opens every alert for the system on **Alerts**. **Pause or turn off** beside an open
-alert, **Mark them all resolved** and **Pause alerts for this space** are also on this card.
+alert, **Mark them all resolved** and **Pause alerts for this space** are also on this card
+([Alerts and Notifications](cloud-alerts.md)).
 
 ### Services
 
@@ -180,6 +182,8 @@ tools appear on the page is the integrator's choice
 - [Getting Started with OpenAVC Cloud](cloud-getting-started.md): from a new account to a
   connected system
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
+- [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
+  is emailed
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
