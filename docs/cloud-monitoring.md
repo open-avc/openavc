@@ -53,8 +53,8 @@ its connection closed or was lost, or **stopped responding** when it stopped rep
 
 When a system that has been online for a full day stays offline for 10 minutes, the built-in
 **System offline** alert is raised, at Critical, and cleared when the system connects again. The
-wait, from 5 minutes to 24 hours, is set on **Alert Rules**. An account made before this alert
-existed finds it switched off there.
+wait, from 5 minutes to 24 hours, is set on **Alert Rules**. On an account made before this
+alert existed, it is switched off there until someone turns it on.
 
 ## Systems
 

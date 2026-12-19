@@ -21,7 +21,6 @@ Each open session has a row:
 |-----|---------|
 | **Connecting...** (amber dot) | The system is opening the session. |
 | **Ready** (green dot) | Click its link to open it. |
-| **No answer** (red dot) | The system has not answered in 30 seconds. Click **Close** and try again. |
 
 A panel session and a Programmer session can be open at the same time. While a session of one
 kind is open, its button is replaced by the session's row. Everyone who can open that kind of session on the
@@ -126,9 +125,9 @@ session stays open until its eight hours are up.
 |--------------|------------|
 | No **Remote Panel** or **Remote Programming** button | The system is offline, or you cannot open that kind of session ([Who can open which](#who-can-open-which)). |
 | "The system is not connected right now." | Wait until the system is online. |
-| "The system did not answer in time." or "The system could not connect back to the cloud in time." | Try again in a minute. If it keeps happening, check the site's internet connection. |
+| "The system did not answer in time." or "The system could not connect back to the cloud in time." | Try again in a minute. If it happens again, check the site's internet connection. |
 | "The system could not find the cloud's address." | Check the DNS settings on the system's network, then try again. |
-| "The system's connection back to the cloud was refused." | Try again. If it keeps happening, check whether a firewall or proxy on the system's network blocks it. |
+| "The system's connection back to the cloud was refused." | Try again. If it happens again, check whether a firewall or proxy on the system's network blocks it. |
 | "The system could not make a secure connection back to the cloud." | Check that the system's date and time are correct, and that nothing on its network inspects secure connections. |
 | "The system did not open the session." | Try again. |
 | "Too many remote sessions open at once (50). Close one and try again." | Your account has 50 sessions open. Close ones nobody is using. |
@@ -136,7 +135,7 @@ session stays open until its eight hours are up.
 
 After an open that failed, the card shows when and why under the buttons, such as "The last
 Programmer session did not open (10:42 AM): the system did not answer in time.", until a session
-of that system opens.
+opens.
 
 ## OpenAVC support sessions
 

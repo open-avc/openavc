@@ -88,8 +88,7 @@ How the organization's systems take a new release:
 - **Manual** or **Notify**: a system installs an update only when someone starts one, from the
   portal or from the system's own Programmer.
 - **Auto (maintenance window)**: each system installs a new release on its own during the window,
-  such as `02:00` to `04:00` in `America/New_York`. A system with a panel or Programmer open at
-  the time installs in the next day's window instead. A system set to notify only in its own
+  such as `02:00` to `04:00` in `America/New_York`. A system set to notify only in its own
   update settings does not install during the window, and the tab lists any that are.
 
 Click **Save Policy**. Systems connected to the cloud get the change at once, and the others when
@@ -109,8 +108,8 @@ Two kinds of people sign in to your account:
 | **Owner** | The person who registered the account | Everything. Only the owner invites and removes people on your team, changes how the account pays, sees its invoices, and closes the account. |
 | **Admin** | Your team | Every organization and space, and the **Branding**, **API Keys** and **Billing** pages. Connects and removes systems, and manages organizations and their people. |
 | **View only** | Your team | Sees what an admin sees and changes nothing. Cannot open a system's panel or Programmer. |
-| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, and invites and removes its people. Opens what [its permissions](#what-a-clients-people-can-do) allow. |
-| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts. Opens what its permissions allow. |
+| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, and invites and removes its people. Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
+| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts. Uses the tools its permissions turn on, except **Remote Programming**. |
 
 [Remote Access](cloud-remote-access.md#who-can-open-which) has who can open a system's panel or
 Programmer. [Dashboard and Monitoring](cloud-monitoring.md#what-a-client-organizations-users-see)
@@ -165,23 +164,25 @@ Open **Organizations**, then **Permissions** for that organization. An owner or 
 account changes these; a view-only person sees them locked. They apply only to the
 organization's people, not to your team. Only **Panel UI (Remote)** is on for a new organization.
 
-| Switch | When it is on, the organization's people |
-|--------|-------------------------------------------|
-| **Panel UI (Remote)** | can open a system's touch panel from the portal |
-| **Programming UI** | can open a system's Programmer from the portal, and take and download a copy of its project under **Project Backups** |
-| **Device Diagnostics** | can run **Network Diagnostics** from a system |
-| **System Settings** | can rename their systems |
-| **Show OpenAVC support coverage** | can see which of their spaces have OpenAVC support. Your prices stay private. |
-| **Password-Free Programming** | can open the Programmer without the system's own password, once they turn it on too ([Remote Access](cloud-remote-access.md#password-free-programming)) |
-| **Require Two-Step Verification** | must sign in with a code from their phone as well as their password |
-| **Update Systems** | can update the software on their systems |
-| **Deploy Templates** | can deploy a configuration template, or send a project backup back, to their systems |
-| **Send Commands** | can send device commands to their systems |
+| Switch | When it is on, the organization's people get, on a system's page |
+|--------|------------------------------------------------------------------|
+| **Panel UI (Remote)** | **Remote Panel** |
+| **Programming UI** | **Remote Programming** (an organization admin, with **Panel UI (Remote)** on too), and **Back up now** and the downloads under **Project Backups** |
+| **Device Diagnostics** | **Network Diagnostics** |
+| **System Settings** | **Rename** |
+| **Show OpenAVC support coverage** | whether the space has OpenAVC support. Your prices stay private. |
+| **Password-Free Programming** | **Remote Programming** without the system's own password, once they turn it on too ([Remote Access](cloud-remote-access.md#password-free-programming)) |
+| **Update Systems** | **System Update** |
+| **Deploy Templates** | sending a stored project back to the system under **Project Backups**, and **Advanced** |
+| **Send Commands** | **Restart the system**, and the commands on the **Devices** card |
 
-Alerts, monitoring and system status are always available to an organization's people. When one
-of them tries something that is switched off, they see "Your organization cannot" and what it
-was, followed by "Ask your integrator if you need it." Turning **Panel UI (Remote)** or
-**Programming UI** off closes the sessions of that kind its people have open.
+**Require Two-Step Verification** is a requirement rather than a tool: the organization's people
+sign in with a code from their phone as well as their password.
+
+Alerts, monitoring and system status are always available to an organization's people. A tool
+that is off does not appear on their pages. At the bottom of a system's page they see that you
+choose which tools appear, and to ask you for one that is not there. Turning **Panel UI (Remote)**
+or **Programming UI** off closes the sessions of that kind its people have open.
 
 On an Organization account, the page covers the people limited to your organization, and has no
 **Show OpenAVC support coverage** or **Password-Free Programming** row.

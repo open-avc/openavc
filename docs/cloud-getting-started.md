@@ -40,7 +40,8 @@ owner or admin.
 1. Open **Systems**. On a new account, the **Add System** card is on that page.
 2. Check the organization. On a new account it is already filled in: the one made from the
    name you entered at signup. An integrator adds each client under **Organizations** > **New
-   Organization**, then chooses it under **Organization**. A space connected under the wrong
+   Organization** ([Organizations and Teams](cloud-organizations.md)), then chooses it under
+   **Organization**. A space connected under the wrong
    organization can be moved later with **Move** on its page.
 3. Click **Add System**. (An account with no organization is asked to type one first, and the
    button reads **Create and add system**.)
