@@ -44,6 +44,8 @@ A dropdown of common examples is available:
 
 Schedules run on the system's clock, in the system's time zone, which the schedule editor shows under the schedule as **This system's time zone**. A script that reads the time with `datetime.now()` gets the same clock, and so do the log's timestamps.
 
+Keep that clock on network time: a clock five minutes fast runs every schedule five minutes early. A system paired to OpenAVC Cloud shows on its page in the portal when its clock is more than 30 seconds off.
+
 | Install | Where the time zone comes from |
 |---------|-------------------------------|
 | Windows, Mac, Linux, Raspberry Pi | The computer's own time zone setting |
