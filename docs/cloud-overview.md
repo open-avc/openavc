@@ -53,7 +53,7 @@ You choose one when you sign up:
 ## What it costs
 
 Your first Cloud space is free. Each space after it has a monthly cost, shown before it connects
-([pricing](https://openavc.com/pricing)). A free account includes an allowance of AI Assistant
+([pricing](https://openavc.com/pricing), [Billing](cloud-billing.md)). A free account includes an allowance of AI Assistant
 use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.md)).
 
 ## Next steps
@@ -65,6 +65,8 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, inviting people and roles
 - [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
   is emailed
+- [Billing](cloud-billing.md): what Cloud costs, approving a paid space, support, payment and
+  invoices
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

@@ -73,8 +73,8 @@ uptime, alerts and reports.
 1. Install OpenAVC on the new system.
 2. On the old system's page, under **Danger Zone**, click **Unpair System**.
 3. The page now shows **Reconnect**. Click **Review Cloud cost**. When reconnecting adds to the
-   bill, the added cost is shown first: click **Confirm cost and create pairing code**. Copy the
-   token.
+   bill, the added cost is shown first: click **Approve cost and get pairing code**
+   ([Billing](cloud-billing.md#approve-the-cost-of-a-new-space)). Copy the token.
 4. In the new system's Programmer, click the cloud icon in the left menu to open
    **Cloud Connection**, paste the token into **Pairing Token**, and pair it
    ([Pair the system in the Programmer](cloud-getting-started.md#4-pair-the-system-in-the-programmer)).
@@ -139,5 +139,7 @@ A client organization's switches are set on its permissions page
   page
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, people and permissions
+- [Billing](cloud-billing.md): what Cloud costs, approving a paid space, support, payment and
+  invoices
 - [Cloud Security and Data Handling](cloud-security-and-data.md): where the cloud runs, encryption,
   and how long each kind of data is kept

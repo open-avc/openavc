@@ -106,10 +106,10 @@ Two kinds of people sign in to your account:
 
 | Role | Who | What they can do |
 |------|-----|------------------|
-| **Owner** | The person who registered the account | Everything. Only the owner invites and removes people on your team, changes how the account pays, sees its invoices, and closes the account. |
-| **Admin** | Your team | Every organization and space, and the **Branding**, **API Keys** and **Billing** pages. Connects and removes systems, and manages organizations and their people. |
+| **Owner** | The person who registered the account | Everything. Only the owner invites and removes people on your team, changes OpenAVC support, the billing frequency and how the account pays, and closes the account. |
+| **Admin** | Your team | Every organization and space, and the **Branding**, **API Keys** and **Billing** pages. Connects and removes systems, approves the cost of a paid space, and manages organizations and their people. |
 | **View only** | Your team | Sees what an admin sees and changes nothing. Cannot open a system's panel or Programmer. |
-| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, acknowledges and resolves alerts, and invites and removes its people. Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
+| **Admin** | An organization's people | Sees the organization's spaces, health and alerts, acknowledges and resolves alerts, and invites and removes its people. On an AV Integrator account, [requests a new space](cloud-billing.md#when-a-customer-asks-for-a-space). Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
 | **Viewer** | An organization's people | Sees the organization's spaces, health and alerts, and acknowledges and resolves alerts. Uses the tools its permissions turn on, except **Remote Programming**. |
 
 [Remote Access](cloud-remote-access.md#who-can-open-which) has who can open a system's panel or
@@ -200,8 +200,8 @@ time they sign in, and someone accepting an invitation sets it up before they re
 On an AV Integrator account, an owner or admin can hand a client an OpenAVC Cloud account of
 their own: open the organization and click **Transfer to customer**. The client needs an
 organization admin first, whose email address does not already have an OpenAVC Cloud account;
-the longest-standing admin is asked to accept. They review and accept their own Cloud cost and
-payment before anything moves. Until then you remain responsible, and their spaces, history and
+the longest-standing admin is asked to accept. They [review and accept their own Cloud cost and
+payment](cloud-billing.md#accept-a-transfer-from-your-integrator) before anything moves. Until then you remain responsible, and their spaces, history and
 people stay with you. Their spaces stay paired and keep their history. You can cancel a transfer
 that has not been accepted.
 
@@ -225,5 +225,7 @@ itself a year after it was removed. To use it again, create it again.
 - [Dashboard and Monitoring](cloud-monitoring.md): the Dashboard, the Systems list and a system's
   page
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
+- [Billing](cloud-billing.md): what Cloud costs, approving a paid space, support, payment and
+  invoices
 - [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
   is emailed

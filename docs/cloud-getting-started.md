@@ -22,7 +22,7 @@ Go to [cloud.openavc.com](https://cloud.openavc.com) and click **Register**.
 2. Enter your email and a password of at least 12 characters, and click **Create Account**.
 
 Your first Cloud space is free. The cost of each one after it is shown before it connects
-([pricing](https://openavc.com/pricing)).
+([pricing](https://openavc.com/pricing), [Billing](cloud-billing.md)).
 
 ## 2. Verify your email
 
@@ -53,9 +53,9 @@ The token for your first space expires 24 hours after it is made. Each token pai
 once.
 
 For each space after the first, click **Add System** at the top of **Systems**. The added
-monthly cost is shown under **Review Cloud cost before pairing**, and **Confirm cost and create
-pairing code** makes the token. If the account has no payment method yet, you are asked to add
-one first. A token that is never used is not charged. A token for a paid space expires sooner, at
+monthly cost is shown under **Review Cloud cost before pairing**, and **Approve cost and get
+pairing code** makes the token. If the account has no payment method yet, a Stripe page opens to
+save one first ([Approve the cost of a new space](cloud-billing.md#approve-the-cost-of-a-new-space)). A token that is never used is not charged. A token for a paid space expires sooner, at
 the time shown above it, so create it when you are ready to paste it in.
 
 ## 4. Pair the system in the Programmer
@@ -103,6 +103,8 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
   is emailed
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
+- [Billing](cloud-billing.md): what Cloud costs, approving a paid space, support, payment and
+  invoices
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
