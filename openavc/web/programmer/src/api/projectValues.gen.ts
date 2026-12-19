@@ -44,6 +44,9 @@
 // `default` what the step does with it left blank (a word it does not know
 // included), `most` the most characters of a text the step sends, and `min`
 // the fewest seconds. Validate reports a value outside them; the save keeps it.
+//
+// STATE_KEY_PREFIXES, from the state store (openavc/core/state_store.py), are
+// the first parts a state key may start with; a key under none is refused.
 
 /** One project value: what a blank one is, and the range it may hold. */
 export interface ProjectValue {
@@ -590,3 +593,12 @@ export const STEP_FIELDS = {
   },
   "help.clear": {}
 } as const;
+
+export const STATE_KEY_PREFIXES = [
+  "device.",
+  "var.",
+  "ui.",
+  "system.",
+  "isc.",
+  "plugin."
+] as const;

@@ -2,6 +2,7 @@
 // and the trigger group's rows can be unit-tested without React).
 
 import { FIRING_CONTEXTS, type FiringContext } from "../../api/firingContext.gen";
+import { STATE_KEY_PREFIXES } from "../../api/projectValues.gen";
 
 /**
  * Human-readable header for a state-key picker group id.
@@ -115,4 +116,25 @@ export function offeredLiveKeys(
   refusedPrefixes: readonly string[],
 ): string[] {
   return Object.keys(liveState).filter((key) => !refusedPrefixes.some((prefix) => key.startsWith(prefix)));
+}
+
+/** Whether every word of `search` is in one of `fields`, case ignored, each
+ *  in any of them and in any order: "projector connect" finds the Projector's
+ *  `connected`. An empty search holds every row. */
+export function holdsEveryWord(fields: readonly (string | undefined)[], search: string): boolean {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const texts = fields.filter((field): field is string => Boolean(field)).map((field) => field.toLowerCase());
+  return words.every((word) => texts.some((text) => text.includes(word)));
+}
+
+/** The search as a state key to pick as typed, when it is one: a single word
+ *  under one of the state store's first parts (STATE_KEY_PREFIXES) that names
+ *  something after it, and under no prefix the picked key is refused under.
+ *  Null for anything else. */
+export function typedStateKey(search: string, refusedPrefixes: readonly string[]): string | null {
+  const key = search.trim();
+  if (!key || /\s/.test(key) || key.endsWith(".")) return null;
+  const prefix = STATE_KEY_PREFIXES.find((first) => key.startsWith(first));
+  if (!prefix || key.length === prefix.length) return null;
+  return refusedPrefixes.some((refused) => key.startsWith(refused)) ? null : key;
 }

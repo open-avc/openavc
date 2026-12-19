@@ -3,12 +3,14 @@
  * Used in macro editors, UI Builder binding editors, and anywhere a state key is selected.
  */
 import { useState, useEffect, useMemo } from "react";
-import { Plus } from "lucide-react";
+import { CornerDownLeft, Plus } from "lucide-react";
 import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
-import { groupLabel, offeredLiveKeys, triggerFieldRows, typedTriggerFieldRow } from "./variableKeyPickerHelpers";
+import {
+  groupLabel, holdsEveryWord, offeredLiveKeys, triggerFieldRows, typedStateKey, typedTriggerFieldRow,
+} from "./variableKeyPickerHelpers";
 import { liveKeyRow, uiKeyRow } from "./liveKeyRows";
 import { usePeerNames } from "./peerNames";
 import { uiOverridesFor } from "./uiOverrideProperties";
@@ -101,16 +103,11 @@ function typedFieldEntries(
     : [{ ...row, group: "fired", groupDesc: FIRED_GROUP_DESC }];
 }
 
-/** Match on the raw key, the friendly label, or the owning device's name. */
+/** The rows holding every word of the search, each in the raw key, the
+ *  friendly label or the owning device's name. */
 function filterEntries(entries: KeyEntry[], search: string): KeyEntry[] {
-  if (!search) return entries;
-  const q = search.toLowerCase();
-  return entries.filter(
-    (e) =>
-      e.key.toLowerCase().includes(q) ||
-      e.label.toLowerCase().includes(q) ||
-      (e.deviceName && e.deviceName.toLowerCase().includes(q)),
-  );
+  if (!search.trim()) return entries;
+  return entries.filter((e) => holdsEveryWord([e.key, e.label, e.deviceName], search));
 }
 
 function groupEntries(entries: KeyEntry[]) {
@@ -416,6 +413,8 @@ export function VariableKeyPicker({
         const typedEntries = typedFieldEntries(search, allEntries, showTriggerContext, guardOf);
         const filteredEntries = [...filterEntries(allEntries, search), ...typedEntries];
         const groups = groupEntries(filteredEntries);
+        const typedKey = typedStateKey(search, refusedPrefixes);
+        const offerTypedKey = typedKey !== null && !allEntries.some((e) => e.key === typedKey);
         return (
           <>
             {!hasLiveData && showDeviceState && (
@@ -529,6 +528,8 @@ export function VariableKeyPicker({
               </div>
             ))}
 
+            {offerTypedKey && <TypedKeyRow typedKey={typedKey} onPick={() => handleSelect(typedKey, close)} />}
+
             {/* New Variable option */}
             {!showCreate && (
               <div
@@ -548,7 +549,35 @@ export function VariableKeyPicker({
   );
 }
 
+/** Pick a key nothing reports yet, as typed: a sub-unit's value before the
+ *  device connects, or a key a script writes. */
+function TypedKeyRow({ typedKey, onPick }: { typedKey: string; onPick: () => void }) {
+  return (
+    <div
+      onClick={onPick}
+      style={{ ...dropdownRowStyle, color: "var(--accent)", gap: 4, borderTop: "1px solid var(--border-color)" }}
+      onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
+      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+    >
+      <CornerDownLeft size={14} style={{ flexShrink: 0 }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div>Use this key as typed</div>
+        <div style={typedKeyStyle}>{typedKey}</div>
+      </div>
+    </div>
+  );
+}
+
 /* ── Styles ── */
+
+const typedKeyStyle: React.CSSProperties = {
+  fontSize: 10,
+  color: "var(--text-muted)",
+  fontFamily: "var(--font-mono)",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
 
 const createFormStyle: React.CSSProperties = {
   padding: "var(--space-sm) var(--space-md)",

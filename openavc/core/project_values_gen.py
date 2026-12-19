@@ -32,7 +32,9 @@ rename refuses with; the panel names no control. And it carries what each
 built-in macro step takes (``core/macro_validation.STEP_FIELDS``) as
 ``STEP_FIELDS`` (``step_fields_table``), which the macro editor's forms and
 Convert to Script read their choices, defaults and bounds from; the panel
-runs no macro.
+runs no macro. And the first parts a state key may start with
+(``core/state_store.VALID_KEY_PREFIXES``) as ``STATE_KEY_PREFIXES``, which the
+state key picker reads before it offers a typed key nothing reports yet.
 
 Data only. Run:  python -m openavc.core.project_values_gen
 A test compares both committed files against a fresh render, so a bound changed
@@ -52,6 +54,7 @@ from pydantic.types import AllowInfNan
 
 from openavc.core.macro_validation import STEP_FIELDS, StepField
 from openavc.core.project_loader import SECONDS_MIN, OneOf, ProjectConfig, UISettings, blank_rule
+from openavc.core.state_store import VALID_KEY_PREFIXES
 from openavc.ui.page_rules import page_rules_table
 from openavc.ui.page_structure import ELEMENT_ID_SENTENCE, ELEMENT_ID_SPELLING
 from openavc.utils.generated import write_artifacts
@@ -321,6 +324,9 @@ TS_ELEMENT_ID_NOTE = """
 // `default` what the step does with it left blank (a word it does not know
 // included), `most` the most characters of a text the step sends, and `min`
 // the fewest seconds. Validate reports a value outside them; the save keeps it.
+//
+// STATE_KEY_PREFIXES, from the state store (openavc/core/state_store.py), are
+// the first parts a state key may start with; a key under none is refused.
 """
 
 TS_BODY = """
@@ -346,6 +352,8 @@ export const PAGE_RULES = %(page_rules)s as const;
 export const ELEMENT_ID_RULE = %(element_id_rule)s as const;
 
 export const STEP_FIELDS = %(step_fields)s as const;
+
+export const STATE_KEY_PREFIXES = %(state_key_prefixes)s as const;
 """
 
 PANEL_BODY = """
@@ -398,9 +406,10 @@ def render(artifact: str) -> str:
     page_rules = json.dumps(page_rules_table(), indent=2, ensure_ascii=False)
     element_id = json.dumps(element_id_rule(), indent=2, ensure_ascii=False)
     step_fields = json.dumps(step_fields_table(), indent=2, ensure_ascii=False)
+    prefixes = json.dumps(list(VALID_KEY_PREFIXES), indent=2, ensure_ascii=False)
     return BANNER + _NOTES[artifact] + _BODIES[artifact] % {
         "table": table, "page_rules": page_rules, "element_id_rule": element_id,
-        "step_fields": step_fields,
+        "step_fields": step_fields, "state_key_prefixes": prefixes,
     }
 
 
