@@ -108,7 +108,7 @@ def test_a_temp_file_its_writer_built_is_put_in_place_the_same_way(tmp_path, mon
 
 
 def test_a_flush_that_fails_leaves_the_original_and_no_temp(tmp_path, monkeypatch):
-    from openavc.utils.fileio import atomic_write_bytes
+    from openavc.utils.fileio import TempName, atomic_write_bytes
 
     target = tmp_path / "state.json"
     target.write_bytes(b"old")
@@ -118,7 +118,7 @@ def test_a_flush_that_fails_leaves_the_original_and_no_temp(tmp_path, monkeypatc
 
     monkeypatch.setattr("openavc.utils.fileio.os.fsync", full)
     with pytest.raises(OSError):
-        atomic_write_bytes(target, b"new", prefix=".state_")
+        atomic_write_bytes(target, b"new", temp=TempName(".state_"))
 
     assert target.read_bytes() == b"old"
     assert [p.name for p in tmp_path.iterdir()] == ["state.json"]

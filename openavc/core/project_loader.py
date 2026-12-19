@@ -50,7 +50,7 @@ class _ForwardCompatModel(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, TempName
 from openavc.utils.logger import get_logger
 from openavc.cloud.protocol import vocabulary
 from openavc.core.plugin_config import with_defaults
@@ -1476,7 +1476,7 @@ def save_project(path: str | Path, project: ProjectConfig) -> None:
         # leaves the old file or the new one, never an empty one.
         try:
             atomic_write_bytes(
-                path, content.encode("utf-8"), prefix=".save_", suffix=".avc.tmp",
+                path, content.encode("utf-8"), temp=TempName(".save_", ".avc.tmp"),
             )
         except OSError as e:
             log.exception("Failed to save project atomically")

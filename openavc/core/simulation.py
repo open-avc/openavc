@@ -92,7 +92,7 @@ from openavc.drivers.transport_choice import effective_transport
 from openavc.drivers import plugin_drivers
 from openavc.system_config import APP_DIR, DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
 from openavc.utils.background import in_background
-from openavc.utils.fileio import atomic_write_text
+from openavc.utils.fileio import atomic_write_text, TempName
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
@@ -265,7 +265,7 @@ def _write_record(device_ids: list[str] | None) -> None:
     path = _record_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, json.dumps({"device_ids": device_ids}), prefix=".simulation-")
+        atomic_write_text(path, json.dumps({"device_ids": device_ids}), temp=TempName(".simulation-"))
     except OSError as e:
         log.warning("Could not write %s; simulation will not resume after a restart: %s",
                     RECORD_NAME, e)

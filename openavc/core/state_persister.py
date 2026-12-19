@@ -22,7 +22,7 @@ from typing import Any
 
 from openavc.core.state_store import is_flat_primitive
 from openavc.utils.background import failure_logger
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, TempName
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -266,7 +266,7 @@ class StatePersister:
                 return True
             try:
                 self._state_file.parent.mkdir(parents=True, exist_ok=True)
-                atomic_write_bytes(self._state_file, content, prefix=".state_")
+                atomic_write_bytes(self._state_file, content, temp=TempName(".state_"))
             except OSError:
                 log.exception("Failed to write state.json")
                 self._dirty = True

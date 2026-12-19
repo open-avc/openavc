@@ -53,7 +53,7 @@ from typing import TYPE_CHECKING, Any
 
 from openavc.core import project_identity
 from openavc.core.project_loader import ProjectConfig, ProjectMeta, load_project, save_project
-from openavc.utils.fileio import atomic_write_text
+from openavc.utils.fileio import atomic_write_text, TempName
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -190,7 +190,7 @@ def dismiss(state: StateStore, project_dir: Path) -> bool:
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    atomic_write_text(path, text, prefix=".recovery_")
+    atomic_write_text(path, text, temp=TempName(".recovery_"))
 
 
 # --- The load -----------------------------------------------------------------

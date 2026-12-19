@@ -54,7 +54,7 @@ from openavc.core.plugin_artifacts import (
 )
 from openavc.core.plugin_outcome import Unmet
 from openavc.system_config import PLUGIN_REPO_DIR
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, TempName
 from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 from openavc.utils.outbound import internet_client
@@ -428,7 +428,7 @@ def _place_helper(target: Path, payload: bytes, mode_bits: int | None) -> None:
     there, which another plugin may be running (the module docstring)."""
     if _holds(target, payload):
         return
-    atomic_write_bytes(target, payload, mode_bits or 0o644, prefix=f".{target.name}.", suffix="")
+    atomic_write_bytes(target, payload, mode_bits or 0o644, temp=TempName(f".{target.name}.", ""))
 
 
 def _holds(target: Path, payload: bytes) -> bool:

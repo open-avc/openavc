@@ -62,7 +62,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.core.panel_transfer import PanelTransfers
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, TempName
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import hash_api_key, verify_api_key
 
@@ -485,7 +485,7 @@ class PanelDeviceStore:
         ) + "\n"
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_bytes(self._path, content.encode("utf-8"), prefix=".panel_devices_")
+            atomic_write_bytes(self._path, content.encode("utf-8"), temp=TempName(".panel_devices_"))
         except OSError as e:
             log.error("Failed to save %s: %s", self._path, e)
 

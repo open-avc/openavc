@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.core.checked_names import checked_file_name
-from openavc.utils.fileio import atomic_write_bytes, make_private, private_dir
+from openavc.utils.fileio import atomic_write_bytes, make_private, private_dir, TempName
 
 log = logging.getLogger("audit.report_store")
 
@@ -35,7 +35,7 @@ AUDIT_REPORT_NAME = re.compile(r"^openavc-device-audit-[a-z0-9-]+\.zip$")
 def _write_private(path: Path, data: bytes) -> None:
     """``data`` in place as ``path``, whole (utils/fileio), readable by the
     server's account only from its first byte."""
-    atomic_write_bytes(path, data, prefix=f"{path.name}.", suffix=".part")
+    atomic_write_bytes(path, data, temp=TempName(f"{path.name}.", ".part"))
 
 
 class ReportStore:

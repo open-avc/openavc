@@ -27,6 +27,7 @@ import os
 import stat
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -107,14 +108,26 @@ def replace_durably(tmp: str | Path, path: str | Path) -> None:
     sync_folder(Path(path).parent)
 
 
+@dataclass(frozen=True)
+class TempName:
+    """How the temp file beside the target is named while it is written: a
+    leading dot keeps it out of a folder's listing, and a writer whose
+    folder is listed or swept by name picks what the listing passes over."""
+
+    prefix: str | None = None
+    suffix: str = ".tmp"
+
+
+_ANY_TEMP = TempName()
+
+
 def _write_through_temp(
-    path: Path, write: Callable[[int], None], mode: int | None,
-    prefix: str | None, suffix: str,
+    path: Path, write: Callable[[int], None], mode: int | None, temp: TempName,
 ) -> None:
     """A temp file beside ``path``, filled by ``write`` (handed its open
     descriptor, which it closes) and on disk, then put in place
     (``replace_durably``); the temp file removed on any failure."""
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=prefix, suffix=suffix)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=temp.prefix, suffix=temp.suffix)
     try:
         write(fd)
         if mode is not None:
@@ -130,8 +143,7 @@ def _write_through_temp(
 
 
 def atomic_write_bytes(
-    path: Path, data: bytes, mode: int | None = None, *,
-    prefix: str | None = None, suffix: str = ".tmp",
+    path: Path, data: bytes, mode: int | None = None, *, temp: TempName = _ANY_TEMP,
 ) -> None:
     """Write bytes to ``path`` so that a crash or a power cut at any moment
     leaves the old file or the new one, whole (``replace_durably``).
@@ -147,12 +159,11 @@ def atomic_write_bytes(
             f.flush()
             os.fsync(f.fileno())
 
-    _write_through_temp(path, write, mode, prefix, suffix)
+    _write_through_temp(path, write, mode, temp)
 
 
 def atomic_write_text(
-    path: Path, content: str, mode: int | None = None, *,
-    prefix: str | None = None, suffix: str = ".tmp",
+    path: Path, content: str, mode: int | None = None, *, temp: TempName = _ANY_TEMP,
 ) -> None:
     """``atomic_write_bytes`` for text, as UTF-8 with the platform's line
     endings (a text-mode write)."""
@@ -162,4 +173,4 @@ def atomic_write_text(
             f.flush()
             os.fsync(f.fileno())
 
-    _write_through_temp(path, write, mode, prefix, suffix)
+    _write_through_temp(path, write, mode, temp)

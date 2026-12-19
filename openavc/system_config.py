@@ -26,7 +26,7 @@ from typing import Any
 
 from openavc.cloud.address import DEFAULT_ENDPOINT
 from openavc.settings_across_releases import read_former_defaults, written_form
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, TempName
 
 log = logging.getLogger(__name__)
 
@@ -1033,7 +1033,7 @@ class SystemConfig:
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
             content = json.dumps(written_form(self._file_data, DEFAULTS), indent=4) + "\n"
-            atomic_write_bytes(self._file_path, content.encode("utf-8"), prefix=".system_")
+            atomic_write_bytes(self._file_path, content.encode("utf-8"), temp=TempName(".system_"))
             log.info("Saved system config to %s", self._file_path)
         except OSError as e:
             log.error("Failed to save system.json to %s: %s", self._file_path, e)

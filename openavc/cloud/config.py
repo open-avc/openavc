@@ -44,7 +44,7 @@ from typing import Any
 import openavc.config as cfg
 from openavc.core.project_unit import CLOUD_PAIRING_FILE
 from openavc.system_config import get_system_config
-from openavc.utils.fileio import atomic_write_text
+from openavc.utils.fileio import atomic_write_text, TempName
 
 log = logging.getLogger(__name__)
 
@@ -404,7 +404,7 @@ def save_cloud_config(config: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         # On disk whole before this returns (utils/fileio): a power cut
         # never leaves an empty file, which would read as unpaired.
-        atomic_write_text(path, json.dumps(config, indent=2), owner_only, prefix="cloud_")
+        atomic_write_text(path, json.dumps(config, indent=2), owner_only, temp=TempName("cloud_"))
         log.info("Saved cloud config to %s", path)
     except OSError as e:
         log.error("Failed to save cloud config to %s: %s", path, e)

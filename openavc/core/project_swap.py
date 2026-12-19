@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from openavc.core import project_unit
-from openavc.utils.fileio import atomic_write_text, flush_file, sync_folder
+from openavc.utils.fileio import atomic_write_text, flush_file, sync_folder, TempName
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -321,7 +321,7 @@ def write_marker(project_dir: Path, backup: str | None) -> None:
     if backup is not None:
         _sync_file(project_dir / backup)
     atomic_write_text(
-        project_dir / MARKER_NAME, json.dumps({"backup": backup}), prefix=".replace_",
+        project_dir / MARKER_NAME, json.dumps({"backup": backup}), temp=TempName(".replace_"),
     )
 
 
