@@ -214,8 +214,8 @@ def sign_system_request(system_key: bytes, system_id: str, timestamp: str, body:
     signature = HMAC-SHA256(auth_key, system_id || timestamp || hex(SHA-256(body)))
 
     ``timestamp`` is the ``X-Timestamp`` header's text exactly as sent; the
-    cloud refuses one more than a minute from both its own clock and the
-    system's, as measured at the system's last handshake.
+    cloud refuses one more than a minute from the system's own clock as it
+    measures it while the system is connected.
 
     Returns:
         Hex-encoded signature.
