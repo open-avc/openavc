@@ -603,9 +603,11 @@ The cloud connection uses a multi-step challenge-response handshake. After pairi
 4. Cloud derives the same key from its stored, encrypted copy of the system key and verifies the proof
 5. On success, cloud issues a session with a unique signing key
 
+The challenge is new for every connection and accepted once, so a recorded proof cannot be used again. A system's clock does not have to be right for it to connect: the cloud measures how far off it is, places the times the system sends on its own clock, and shows the difference on the system's page in the portal when it is more than 30 seconds.
+
 All subsequent messages are signed with HMAC-SHA256 using the session-specific signing key. Messages with invalid or missing signatures are rejected.
 
-A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, and a problem report someone chose to send. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from its own clock.
+A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, and a problem report someone chose to send. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from both its own clock and the system's clock as measured when the system last connected.
 
 **Key derivation:** HKDF-SHA256 (RFC 5869), stdlib-only implementation (no external crypto libraries)
 **Message signing:** HMAC-SHA256 with constant-time verification
