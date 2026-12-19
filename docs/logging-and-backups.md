@@ -95,14 +95,14 @@ On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, u
 
 ## Backups
 
-All of these are kept on the system's own disk, except a cloud Project Backup. For a copy somewhere else, use **Export**, pair the system with OpenAVC Cloud, or copy the backup folders with your own backup tool.
+All of these are kept on the system's own disk, except a cloud Project Backup. For a copy somewhere else, use **Export**, pair the system with OpenAVC Cloud (its copies hold the project file only), or copy the backup folders with your own backup tool.
 
 | Backup | Where | When it is taken | How many are kept |
 |---|---|---|---|
 | Project backup | `backups/` beside the project file | Every 30 minutes if the project has changed since the last one; before another project replaces it, an AI assistant change, a configuration push from the cloud, or a rollback; and on **Create Backup** | The newest 15 |
 | Before an update or rollback | `backups/` in the data folder, as `pre-update-v<version>-<date>.zip` or `pre-rollback-v<version>-<date>.zip` | Before every update and every rollback | The newest five of each kind |
 | Export | Downloaded by the person who presses **Export** in the Program view | On request | Not kept on the system |
-| Cloud Project Backup | OpenAVC Cloud, on a paired system | Once a day, and on **Back up now** | Up to 30 for each system, each older copy for 90 days ([How long data is kept](cloud-security-and-data.md#how-long-data-is-kept)) |
+| Cloud Project Backup | OpenAVC Cloud, on a paired system | Once a day if the project has changed; before the cloud changes the project; and on **Back up now** | Up to 30 for each system, each older copy for 90 days ([Project Backups](cloud-backups.md#how-long-copies-are-kept)) |
 
 What each holds, item by item, is in [What each backup holds](updates.md#what-each-backup-holds). In short: a project backup holds the project with its scripts, images, custom controls, themes and saved variable values, and its device logins sealed with this system's own key, so they open only on this system. A backup taken before an update or rollback holds the system's login file instead, and also `system.json`, the approved panels, the cloud pairing, and the installed drivers and plugins. No backup holds the key that seals the device logins, the HTTPS certificate or plugin data.
 
@@ -113,5 +113,5 @@ On Linux, the Raspberry Pi, macOS and Docker, each backup is readable only by th
 - **A project backup:** in the Program view, **Backups**, press **Restore** beside it. The running project is backed up first, as "Before restore" ([Backups](programmer-overview.md#backups)).
 - **After a failed update:** when the new version cannot start, the version before it is put back with the projects as they were, from the backup taken before the update ([Rollback](updates.md#rollback)).
 - **From an update's backup, without rolling back:** copy the zip off the system and import it with **Import to Library** in the Program view ([What each backup holds](updates.md#what-each-backup-holds)).
-- **Onto a replacement system:** import an export, or restore a cloud Project Backup. The device logins come back when they were included with a passphrase and the same passphrase is entered; otherwise each device's login is entered again on its page ([Program](programmer-overview.md#program)).
+- **Onto a replacement system:** import an export, or restore a cloud Project Backup ([Set up a replacement system](cloud-backups.md#set-up-a-replacement-system)). A cloud Project Backup is the project file alone: the scripts, assets, custom controls and custom themes come from an export. The device logins come back when they were included with a passphrase and the same passphrase is entered; otherwise each device's login is entered again on its page ([Program](programmer-overview.md#program)).
 - **After a power cut during a save:** OpenAVC starts on the most recent backup of the project that opens, and the Dashboard shows which one ([Backups](programmer-overview.md#backups)).

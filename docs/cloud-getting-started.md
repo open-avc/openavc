@@ -103,5 +103,7 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
   is emailed
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
+- [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
+  replacement system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
 - [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)

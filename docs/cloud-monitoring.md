@@ -164,7 +164,8 @@ list.
 - **Restart System**: restarts OpenAVC on the system.
 - **Network Diagnostics**: runs `ping`, `tcp_check`, `dns_lookup`, `traceroute` or `port_scan`
   from the system's own network, such as to check that it can reach a device.
-- **Project Backups**: the stored copies of the project, and **Back up now**.
+- **Project Backups**: the stored copies of the project, and **Back up now**
+  ([Project Backups](cloud-backups.md)).
 - **Advanced**, and **Unpair System** under **Danger Zone**.
 
 ## What a client organization's users see
@@ -186,4 +187,6 @@ tools appear on the page is the integrator's choice
   is emailed
 - [Receiving Cloud Alert Webhooks](cloud-alert-webhooks.md): sending alerts to a ticketing
   system or chat channel
+- [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
+  replacement system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

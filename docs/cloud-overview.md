@@ -21,7 +21,7 @@ scripts work the same without the cloud, and continue if the internet connection
   the system connects out to the cloud ([Remote Access](cloud-remote-access.md)).
 - **Project backups.** A copy of each connected system's project is stored every day it has
   changed, and when you click **Back up now**. A copy can be downloaded or sent back to the
-  system.
+  system ([Project Backups](cloud-backups.md)).
 - **System updates.** **Update Systems** updates one system or many: every outdated system, one
   organization, one building or a list you pick, now or at a scheduled time.
 - **Templates.** Save a running system's project as a template, then deploy it to other systems
@@ -65,4 +65,6 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, inviting people and roles
 - [Alerts and Notifications](cloud-alerts.md): the alerts the cloud raises, your own rules, and who
   is emailed
+- [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
+  replacement system
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
