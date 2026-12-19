@@ -296,7 +296,7 @@ All discovery traffic is confined to the local subnet(s) of the host's connected
 
 Driver-declared probes, UDP sends and TCP connections alike, are rate-limited to 10 per second across the whole scan. With an adapter chosen under Reach devices through, everything a scan sends (ping, the port scan, SNMP, NetBIOS and the probes) leaves through it. Each probe is sent once per scan, with no retries.
 
-**Devices already in the project are left alone.** A scan reads where each connected device in the project is connected when it starts, and neither the port scan nor any probe opens those ports.
+**Devices already in the project are left alone.** A scan reads where each connected device in the project is connected when it starts, and leaves those devices alone: none of their ports is scanned or probed, and they are sent no SNMP query. A small device can stop answering the connection it already has while its other ports are scanned.
 
 The mDNS, SSDP and AMX DDP groups above are joined per interface. With an adapter chosen under Reach devices through, they are joined and queried on that adapter only. With **Every connected adapter**, the default, they are joined on every non-loopback IPv4 interface the host has, so a machine with a foot on two segments (an AV VLAN and the campus LAN, say) queries both. Choosing the AV adapter is what confines them. The WS-Discovery Probe goes out only through an interface on a subnet the scan covers, and with an adapter chosen, through that adapter only.
 

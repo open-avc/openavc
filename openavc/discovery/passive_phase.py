@@ -267,9 +267,12 @@ class PassiveCollection:
         so its wait overlaps phase 7's collection window.
 
         The driver probes run in phase 7, after the passive collection, since
-        they need the full host inventory (passive-only devices included).
+        they need the full host inventory (passive-only devices included). A
+        host the scan leaves alone (``PortGuard.leaves_host_alone``) is not
+        asked.
         """
         await self._set_phase(6, "protocol_probe", "Identifying device protocols...")
+        alive_ips = [ip for ip in alive_ips if not self._guard.leaves_host_alone(ip)]
         if not (snmp.enabled and alive_ips):
             return
         background.snmp_scanner = SNMPScanner(source_ip=snmp.source_ip)

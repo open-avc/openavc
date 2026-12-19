@@ -18,6 +18,7 @@ import asyncio
 import logging
 import socket
 import time
+from unittest import mock
 from dataclasses import dataclass
 
 import pytest
@@ -252,34 +253,60 @@ class TestTheScanLeavesConnectedDevicesAlone:
         engine.held_connections = lambda: list(connections)
         return engine
 
-    async def test_a_held_port_is_neither_scanned_nor_probed(self):
+    async def test_a_host_with_a_held_port_is_left_alone_entirely(self):
+        """A small device's network stack can stop answering, and reset the
+        connection its driver holds, under a port scan of its other ports;
+        so a scan checks none of the ports of a host a connected project
+        device holds a port on."""
         async with _Port(greeting=b"ACME-WIDGET 3000\r\n") as held, \
-                _Port(greeting=b"ACME-WIDGET 3000\r\n") as free:
+                _Port(greeting=b"ACME-WIDGET 3000\r\n") as other:
             engine = self._engine([_Connection(HOST, held.port, "Lobby Widget")])
             engine.discovery_hints = [parse_driver_discovery({
                 "id": "acme_widget", "name": "Acme Widget", "manufacturer": "Acme",
                 "category": "utility", "transport": "tcp",
                 "discovery": {"tcp_probe": {"port": port, "expect": "ACME-WIDGET",
                                             "timeout_ms": 500}},
-            }) for port in (held.port, free.port)]
+            }) for port in (held.port, other.port)]
             await _start_guard(engine)
 
-            await engine._port_scan_hosts([HOST], PortScanSettings([held.port, free.port], 1, False))
+            await engine._port_scan_hosts([HOST], PortScanSettings([held.port, other.port], 1, False))
             device = engine.results[HOST]
-            assert device.open_ports == [free.port]
-            # An announcement can name a port the scan never opened.
-            device.open_ports = [held.port, free.port]
+            assert device.open_ports in (None, [])
+            # An announcement can name ports the scan never opened.
+            device.open_ports = [held.port, other.port]
             await engine._run_custom_probes(ScanScope((f"{HOST}/32",)), "")
             await engine._finalize_scan()
             await asyncio.sleep(0.1)
 
         assert held.accepted == 0
-        assert free.accepted >= 1
+        assert other.accepted == 0
         ports = device.to_dict()["port_probes"]
-        assert ports[str(held.port)]["in_use_by"] == "Lobby Widget"
-        assert [p["how"] for p in ports[str(held.port)]["probes"]] == [HOW_IN_USE]
-        assert "greeting" not in ports[str(held.port)]
-        assert [p["how"] for p in ports[str(free.port)]["probes"]] == [HOW_GREETING]
+        assert ports == {str(held.port): {"in_use_by": "Lobby Widget"}}
+
+    async def test_a_host_with_a_held_port_is_not_asked_over_snmp(self):
+        from openavc.discovery.passive_phase import BackgroundScans, _SnmpLaunch
+
+        engine = self._engine([_Connection("10.77.0.5", 4321, "Lobby Widget")])
+        await _start_guard(engine)
+        asked: list[str] = []
+
+        class _Snmp:
+            def __init__(self, **_kwargs):
+                pass
+
+            async def scan_devices(self, ips, **_kwargs):
+                asked.extend(ips)
+                return {}
+
+        background = BackgroundScans()
+        with mock.patch("openavc.discovery.passive_phase.SNMPScanner", _Snmp):
+            await engine._launch_snmp(
+                background, ["10.77.0.5", "10.77.0.6"],
+                _SnmpLaunch(enabled=True, community="public", source_ip="",
+                            concurrency=1, entity_mib=False),
+            )
+            await background.snmp
+        assert asked == ["10.77.0.6"]
 
     async def test_a_device_set_up_by_host_name_is_found_by_its_address(self):
         engine = self._engine([_Connection("localhost", 4321, "Lobby Widget")])
@@ -295,20 +322,21 @@ class TestTheScanLeavesConnectedDevicesAlone:
     async def test_no_project_means_nothing_is_held(self):
         assert await DiscoveryEngine()._held_ports() == {}
 
-    async def test_a_companion_is_not_offered_a_held_port(self):
+    async def test_a_companion_is_not_offered_a_host_with_a_held_port(self):
         engine = self._engine([_Connection(HOST, 4321, "Lobby Widget")])
         await _start_guard(engine)
-        device = engine._get_or_create(HOST)
-        device.alive = True
-        device.open_ports = [80, 4321]
+        for ip, ports in ((HOST, [80, 4321]), ("10.77.0.6", [80])):
+            device = engine._get_or_create(ip)
+            device.alive = True
+            device.open_ports = ports
         offered: dict = {}
 
         async def probe(ctx: ProbeContext) -> None:
             offered.update(ctx.hosts_by_open_port)
 
         engine._discovery_companions = {"acme_widget": probe}
-        await engine._run_custom_probes(ScanScope((f"{HOST}/32",)), "")
-        assert offered == {80: (HOST,)}
+        await engine._run_custom_probes(ScanScope((f"{HOST}/32", "10.77.0.6/32")), "")
+        assert offered == {80: ("10.77.0.6",)}
 
 
 class TestLiveConnections:

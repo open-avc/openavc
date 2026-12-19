@@ -139,10 +139,12 @@ class DriverProbes:
         return [h.tcp_probe for h in self.discovery_hints if h.tcp_probe is not None]
 
     def _hosts_with_port_open(self, port: int, scope: ScanScope) -> list[str]:
-        """The hosts ``scope`` covers whose port scan found ``port`` open."""
+        """The hosts ``scope`` covers whose port scan found ``port`` open,
+        less a host the scan leaves alone (``PortGuard.leaves_host_alone``)."""
         return [
             ip for ip, dev in self.results.items()
             if port in (dev.open_ports or []) and scope.covers(ip)
+            and not self._guard.leaves_host_alone(ip)
         ]
 
     def _tcp_probe_jobs(
@@ -372,15 +374,15 @@ class DriverProbes:
     def _hosts_by_open_port(self, scope: ScanScope) -> dict[int, tuple[str, ...]]:
         """Port -> the hosts ``scope`` covers with it open, built once and
         shared by every companion. A host only heard outside it is left out,
-        and so is a port a connected project device holds (an mDNS SRV
-        record can put either in open_ports without a port scan)."""
+        and so is a host with a port a connected project device holds (an
+        mDNS SRV record can put either in open_ports without a port scan)."""
         hosts: dict[int, list[str]] = {}
-        scanned = ((ip, dev) for ip, dev in self.results.items() if scope.covers(ip))
+        scanned = (
+            (ip, dev) for ip, dev in self.results.items()
+            if scope.covers(ip) and not self._guard.leaves_host_alone(ip)
+        )
         for ip, dev in scanned:
             for port in dev.open_ports or ():
-                if self._guard.held_by(ip, port) is not None:
-                    self._guard.note_in_use(ip, port)
-                    continue
                 hosts.setdefault(port, []).append(ip)
         return {port: tuple(ips) for port, ips in hosts.items()}
 

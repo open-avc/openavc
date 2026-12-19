@@ -9,7 +9,11 @@ check. Three jobs:
   displays and projectors serve one control connection at a time, and a new
   connection takes the port from the old one, often with no FIN or RST, so the
   driver keeps a socket that never answers again. The device is identified by
-  its driver already, so leaving the port alone costs the scan nothing. The
+  its driver already, so leaving the port alone costs the scan nothing. A
+  scan leaves the whole host alone too (``leaves_host_alone``): a small
+  device's network stack can stop answering under a port scan of its other
+  ports and then reset the connection its driver holds, so its other ports
+  get no port scan, check or companion, and it gets no SNMP question. The
   map is built when the scan starts (``DiscoveryEngine.held_connections``) by
   ``held_ports``, which the cloud diagnostics ``port_scan`` and ``tcp_check``,
   a device page's Test Connection and the AI's ``test_driver_command`` ask too
@@ -165,6 +169,14 @@ class PortGuard:
     def held_by(self, host: str, port: int) -> str | None:
         """The project device whose driver holds ``host:port``, or None."""
         return self._held.get((host, port))
+
+    def leaves_host_alone(self, host: str) -> bool:
+        """Whether a scan leaves ``host`` alone: a connected project device
+        holds one of its ports. Each such port is noted as left alone, so the
+        device's record names the project device holding it."""
+        held = [key for key in self._held if key[0] == host]
+        self._in_use_noted.update(held)
+        return bool(held)
 
     def note_in_use(self, host: str, port: int) -> None:
         """Record that something here left ``host:port`` alone because it is

@@ -15,7 +15,9 @@ The rules worth knowing before changing anything here:
   follow-up asks that, not whether it has open ports, since an mDNS record
   puts a port there without any scan.
 * A port a connected project device holds is never connected to: the port
-  guard (``discovery/port_guard.py``) goes with every scan.
+  guard (``discovery/port_guard.py``) goes with every scan. Nor is any other
+  port of that host (``PortGuard.leaves_host_alone``): it counts as scanned,
+  with no open ports.
 
 ``PortScan`` is a mixin that ``DiscoveryEngine`` inherits, so every name stays
 on the engine. From its host it needs ``discovery_hints``,
@@ -175,6 +177,9 @@ class PortScan:
         """One host: its open ports and their banners onto its record,
         announced when it had any open (or ``always_emit``)."""
         device = self._get_or_create(ip)
+        if self._guard.leaves_host_alone(ip):
+            self._port_scanned.add(ip)
+            return
         open_ports = await scan_host_ports(
             ip, settings.ports, timeout=1.0, source_ip=self._scan_source_ip,
             guard=self._guard,
