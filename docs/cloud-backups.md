@@ -85,7 +85,7 @@ uptime, alerts and reports.
      **Bring them in**. Without it, enter each device's login again on its page.
    - **Missing drivers** lists the community drivers the project uses that are not installed.
      Click its **Install** button.
-7. Put back the project's scripts, images, custom controls and custom themes from an
+7. Put back the project's scripts, images, audio, custom controls and custom themes from an
    [Export](programmer-overview.md#program) of the old system, if it has any. A cloud copy does
    not hold them.
 
@@ -96,7 +96,7 @@ variables, monitors, and plugin settings.
 
 A copy does not hold:
 
-- the project's script files, images, custom controls or custom themes
+- the project's script files, images, audio, custom controls or custom themes
 - the community drivers and plugins the project uses (after a restore, the Programmer's
   **Missing drivers** prompt installs them)
 - saved variable values, system settings, or the cloud pairing
