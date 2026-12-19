@@ -261,7 +261,9 @@ export function VariableKeyPicker({
         }
       }
 
-      const names = { devices: deviceNames, deviceLabels: deviceLabelsReader(liveState), peers: peerNames };
+      // Labels show only in the open list: a closed picker works none out.
+      const deviceLabels = open ? deviceLabelsReader(liveState) : () => undefined;
+      const names = { devices: deviceNames, deviceLabels, peers: peerNames };
       const places = { offered: offeredUiKeys, elements: uiElements, pageNames };
       for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
         const row = liveKeyRow(k, names) ?? uiKeyRow(k, places);
@@ -286,7 +288,7 @@ export function VariableKeyPicker({
     return entries;
     // labelsVersion re-runs this once lazily-fetched device labels land.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion]);
+  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion, open]);
 
   // Display text for collapsed state
   const selectedEntry = allEntries.find((e) => e.key === value);
@@ -413,7 +415,9 @@ export function VariableKeyPicker({
         const typedEntries = typedFieldEntries(search, allEntries, showTriggerContext, guardOf);
         const filteredEntries = [...filterEntries(allEntries, search), ...typedEntries];
         const groups = groupEntries(filteredEntries);
-        const typedKey = typedStateKey(search, refusedPrefixes);
+        // Only where device values are listed: a picker that leaves them out
+        // chooses a key to write, and a device's value is never written.
+        const typedKey = showDeviceState ? typedStateKey(search, refusedPrefixes) : null;
         const offerTypedKey = typedKey !== null && !allEntries.some((e) => e.key === typedKey);
         return (
           <>

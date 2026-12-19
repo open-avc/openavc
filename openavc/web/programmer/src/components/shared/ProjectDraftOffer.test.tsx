@@ -41,7 +41,7 @@ describe("the unsaved changes offer", () => {
   it("offers a moved project's changes to look at, not to save", () => {
     offer("stale");
     render(<ProjectDraftOffer />);
-    expect(screen.getByText(/cannot be saved over the newer project/)).toBeInTheDocument();
+    expect(screen.getByText(/then save them over the newer project or go back to it/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open them" })).toBeInTheDocument();
   });
 

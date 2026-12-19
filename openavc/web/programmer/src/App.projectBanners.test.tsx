@@ -128,6 +128,8 @@ describe("a save refused because the project changed elsewhere", () => {
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent("Project Not Saved");
     expect(dialog).toHaveTextContent("Another session saved");
+    expect(dialog).toHaveTextContent("Reload Theirs opens the project as it is saved now");
+    expect(dialog).not.toHaveTextContent("their change");
     for (const name of ["Keep Editing", "Reload Theirs", "Save Mine Over It"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }

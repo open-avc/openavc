@@ -7,6 +7,9 @@ interface ChangedElsewhereDialogProps {
   /** The server's sentence for the refused save ("This driver was changed by
    *  another session since you opened it."). */
   message: string;
+  /** What the two saving choices do; the driver editors' words unless the
+   *  copy saved now may be no one else's change. */
+  explanation?: string;
   /** Throw the unsaved edits away and open the copy that is saved now. */
   onReloadTheirs: () => void;
   /** Save the edits again over the copy that is saved now. */
@@ -14,6 +17,10 @@ interface ChangedElsewhereDialogProps {
   /** Close, keeping the unsaved edits in the editor. */
   onKeepEditing: () => void;
 }
+
+const THEIRS_OR_MINE =
+  "Reload theirs to see their change, and your unsaved edits are discarded. Save mine over it to " +
+  "keep your edits, and their change is replaced.";
 
 /**
  * A save refused because someone else saved the same thing first, and the
@@ -26,6 +33,7 @@ interface ChangedElsewhereDialogProps {
 export function ChangedElsewhereDialog({
   title = "Changed in Another Session",
   message,
+  explanation = THEIRS_OR_MINE,
   onReloadTheirs,
   onSaveMine,
   onKeepEditing,
@@ -36,10 +44,7 @@ export function ChangedElsewhereDialog({
       message={
         <>
           <p>{message}</p>
-          <p style={{ marginTop: "var(--space-md)" }}>
-            Reload theirs to see their change, and your unsaved edits are discarded. Save
-            mine over it to keep your edits, and their change is replaced.
-          </p>
+          <p style={{ marginTop: "var(--space-md)" }}>{explanation}</p>
         </>
       }
       cancelLabel="Keep Editing"

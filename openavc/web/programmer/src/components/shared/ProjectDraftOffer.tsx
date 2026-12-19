@@ -2,8 +2,9 @@
  * The question asked once, on the load after a reload that left a project
  * edit unsaved (store/projectDraft.ts): restore it or discard it. While the
  * system still has the revision the edit was made on, Restore puts it back
- * and saves it; once the project has moved, Open shows it in the conflict
- * state, where it cannot be saved over the newer project. Escape does not
+ * and saves it; once the project has moved, Open shows it with the choice a
+ * save refused for the same reason has (Reload Theirs, Save Mine Over It,
+ * Keep Editing: components/shared/ConflictBanner.tsx). Escape does not
  * answer it, so the edit is never discarded by a stray key.
  */
 import { discardDraft, restoreDraft, useDraftOffer, type DraftOffer } from "../../store/projectDraft";
@@ -21,8 +22,8 @@ export function draftOfferMessage(offer: DraftOffer): string {
   if (offer.kind === "stale") {
     return (
       "Changes you made to this project were not saved before the page was reloaded, and the project " +
-      "on this system has been saved or restarted since. You can open them to look at them, but they " +
-      "cannot be saved over the newer project."
+      "on this system has been saved or restarted since. Open them to look at them, then save them " +
+      "over the newer project or go back to it."
     );
   }
   const reenter = reenterSentence(offer.reenter);

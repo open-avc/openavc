@@ -14,6 +14,11 @@ import { bannerButtonStyle, ProjectBanner } from "./ProjectBanner";
 
 const NO_SENTENCE = "The project on this system changed since this page loaded it.";
 
+/** What the two saving choices do: the copy saved now may be another
+ *  session's, or the project as a restart left it. */
+const CHOICES = "Reload Theirs opens the project as it is saved now, and your unsaved changes are " +
+  "discarded. Save Mine Over It saves your changes over it.";
+
 export function ConflictBanner() {
   const conflictDetected = useProjectStore((s) => s.conflictDetected);
   const choiceOpen = useProjectStore((s) => s.conflictChoiceOpen);
@@ -27,6 +32,7 @@ export function ConflictBanner() {
       <ChangedElsewhereDialog
         title="Project Not Saved"
         message={message}
+        explanation={CHOICES}
         onReloadTheirs={() => { void forceReload(); }}
         onSaveMine={() => { void saveMineOverIt(); }}
         onKeepEditing={keepEditing}

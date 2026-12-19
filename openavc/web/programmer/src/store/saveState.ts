@@ -6,7 +6,7 @@
  * word, components/ui-builder/SaveStatusWord.tsx) once it has stopped trying;
  * while it waits to be tried again, both say that instead. A version conflict
  * is not shown here either: that has its own banner above the
- * whole app (App.tsx) with the only two answers that can work, and saying it
+ * whole app (App.tsx) with the three answers that can work, and saying it
  * again here would offer a retry that can only conflict again. A failed
  * project load is the store's `loadError`, never `error`, so it is never said
  * as a failed save.

@@ -59,10 +59,12 @@ def test_a_loadgroup_run_keeps_each_file_on_one_worker(tmp_path):
     for name in ("test_one", "test_two", "test_three"):
         (tmp_path / f"{name}.py").write_text(_INNER_TEST, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    # Its own temp folder, and stopped well inside this test's own time limit (pyproject's
+    # --timeout), which on Windows ends the worker this test runs on rather than the test.
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-n", "3", "--dist", "loadgroup", "-q", "-p", "no:cacheprovider",
-         "--rootdir", str(tmp_path), str(tmp_path)],
-        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120,
+         "--basetemp", str(tmp_path / "inner-tmp"), "--rootdir", str(tmp_path), str(tmp_path)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=90,
     )
     assert run.returncode == 0, run.stdout + run.stderr
     workers: dict[str, set[str]] = {}

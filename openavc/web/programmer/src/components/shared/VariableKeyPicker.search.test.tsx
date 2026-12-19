@@ -101,6 +101,11 @@ describe("a key nothing reports yet", () => {
     expect(screen.queryByText("Use this key as typed")).toBeNull();
   });
 
+  it("is not offered in a picker that leaves device values out, which chooses a key to write", async () => {
+    await openAndSearch("device.projector_1.input.03.level", { showDeviceState: false });
+    expect(screen.queryByText("Use this key as typed")).toBeNull();
+  });
+
   it("is not offered where keys under its first part are refused", async () => {
     await openAndSearch("system.ghost", { refusedPrefixes: ["system."] });
     expect(screen.queryByText("Use this key as typed")).toBeNull();
