@@ -42,5 +42,6 @@ pi_image  644  openavc:openavc always  -             pi/labwc-rc.xml            
 pi_image  644  root:root       present -             pi/labwc-system-autostart     /etc/xdg/labwc/autostart
 pi_image  644  root:root       always  -             pi/10-no-blanking.conf        /etc/X11/xorg.conf.d/10-no-blanking.conf
 pi_image  644  root:root       always  -             pi/motd                       /etc/motd
+pi_image  644  root:root       always  -             pi/chromium-kiosk-policy.json /etc/chromium/policies/managed/openavc-kiosk.json
 macos_app 644  root:wheel      always  -             com.openavc.server.plist      /Library/LaunchDaemons/com.openavc.server.plist
 macos_app 644  root:wheel      always  -             com.openavc.menubar.plist     /Library/LaunchAgents/com.openavc.menubar.plist
