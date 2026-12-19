@@ -85,11 +85,12 @@ taken out of it on each space's page.
 
 How the organization's systems take a new release:
 
-- **Manual** or **Notify**: a system installs an update only when someone starts one, from the
-  portal or from the system's own Programmer.
+- **Manual**: a system installs an update only when someone starts one, from the portal or from
+  the system's own Programmer.
 - **Auto (maintenance window)**: each system installs a new release on its own during the window,
-  such as `02:00` to `04:00` in `America/New_York`. A system set to notify only in its own
-  update settings does not install during the window, and the tab lists any that are.
+  such as `02:00` to `04:00` in `America/New_York`, whether or not anyone is using the space.
+  Choose hours when the spaces are empty, since the system restarts to install. A system set to notify only in its own update settings does not install during the window, and
+  the tab lists any that are, so set a space that must never restart on its own to notify only.
 
 Click **Save Policy**. Systems connected to the cloud get the change at once, and the others when
 they next connect.

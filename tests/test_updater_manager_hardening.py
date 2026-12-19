@@ -156,6 +156,49 @@ async def test_apply_policy_valid_schedules_one_task_and_reconfigures(tmp_path):
         assert task2.done()
 
 
+@pytest.mark.asyncio
+async def test_a_window_in_a_zone_this_system_does_not_know_schedules_nothing(tmp_path):
+    """Read in UTC instead, a 02:00-04:00 window in a zone west of it would
+    install in the evening. A policy naming no zone keeps UTC."""
+    mgr = _bare_manager(tmp_path)
+
+    async def _never(*_a, **_k):
+        await asyncio.sleep(3600)
+    mgr._maintenance_window_loop = _never
+
+    window = {"policy": "auto", "maintenance_window_start": "02:00", "maintenance_window_end": "04:00"}
+    with patch("openavc.updater.platform.can_self_update", return_value=True):
+        await mgr.apply_update_policy({**window, "maintenance_window_tz": "springfield"})
+        assert mgr._maintenance_task is None
+
+        await mgr.apply_update_policy({**window, "maintenance_window_tz": "America/Chicago"})
+        assert mgr._maintenance_task is not None
+        await mgr.apply_update_policy({"policy": "manual"})
+
+
+@pytest.mark.asyncio
+async def test_the_window_keeps_checking_after_a_week_with_no_release(tmp_path, monkeypatch):
+    mgr = _bare_manager(tmp_path)
+    monkeypatch.setattr(UpdateManager, "update_in_progress", property(lambda _self: False))
+    mgr.check_for_updates = AsyncMock(return_value={"update_available": False})
+    mgr.apply_checked_update = AsyncMock()
+    monkeypatch.setattr(mgr, "_in_window", lambda *_args: True)
+    nights = []
+
+    async def sleep(seconds):
+        nights.append(seconds)
+        if len(nights) == 10:
+            raise asyncio.CancelledError  # the policy changing ends the loop here
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    await mgr._maintenance_window_loop(dt_time(2), dt_time(4), None)
+
+    assert nights == [24 * 3600] * 10
+    assert mgr.check_for_updates.await_count == 10
+    mgr.apply_checked_update.assert_not_awaited()
+
+
 # ── history reconciliation ──
 
 def _write_history(mgr, entry):
