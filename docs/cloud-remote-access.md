@@ -8,7 +8,8 @@ each kind, password-free programming, and when a session ends.
 ## Open a session
 
 1. In the portal, open **Systems** and click the system. It must be online.
-2. Under **Remote Access**, click **Remote Panel** or **Remote Programming**.
+2. Under **Remote Access**, click **Remote Panel** or **Remote Programming**. The button shows
+   **Opening...** while the system opens the session, for up to 25 seconds.
 3. When the session is **Ready**, click **Open Panel** or **Open Programmer**. It opens in a new
    browser tab.
 
@@ -27,8 +28,8 @@ kind is open, its button is replaced by the session's row. Everyone who can open
 system sees the open session listed, with a link of their own, so a colleague can join it
 instead of opening another. **Close** ends the session for everyone in it.
 
-When the system is offline, the card shows "No active tunnels. System must be online to open a
-tunnel." and no buttons.
+When the system is offline, the card shows "No sessions open. The system must be online to open
+one." and no buttons.
 
 ## Remote Panel
 
@@ -124,10 +125,18 @@ session stays open until its eight hours are up.
 | What you see | What to do |
 |--------------|------------|
 | No **Remote Panel** or **Remote Programming** button | The system is offline, or you cannot open that kind of session ([Who can open which](#who-can-open-which)). |
-| "The system is not connected right now. Try again once it is online." | Wait until the system is online. |
-| "The system did not open the session. Try again." | Try again in a minute. |
-| "Too many tunnels open at once (50). Close one and try again." | Your account has 50 sessions open. Close ones nobody is using. |
+| "The system is not connected right now." | Wait until the system is online. |
+| "The system did not answer in time." or "The system could not connect back to the cloud in time." | Try again in a minute. If it keeps happening, check the site's internet connection. |
+| "The system could not find the cloud's address." | Check the DNS settings on the system's network, then try again. |
+| "The system's connection back to the cloud was refused." | Try again. If it keeps happening, check whether a firewall or proxy on the system's network blocks it. |
+| "The system could not make a secure connection back to the cloud." | Check that the system's date and time are correct, and that nothing on its network inspects secure connections. |
+| "The system did not open the session." | Try again. |
+| "Too many remote sessions open at once (50). Close one and try again." | Your account has 50 sessions open. Close ones nobody is using. |
 | "You do not have remote access to this system." | Your access has changed. Ask an owner or admin on your account, or your integrator. |
+
+After an open that failed, the card shows when and why under the buttons, such as "The last
+Programmer session did not open (10:42 AM): the system did not answer in time.", until a session
+of that system opens.
 
 ## OpenAVC support sessions
 
