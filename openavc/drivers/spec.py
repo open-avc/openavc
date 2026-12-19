@@ -832,7 +832,7 @@ CHILD_DRIVER_FAULT_CODES: frozenset[str] = frozenset({
 PLATFORM_DEVICE_KEYS: frozenset[str] = frozenset({
     "name", "enabled", "connected", "offline_reason", "offline_detail",
     "paused", "paused_for", "restarting", "asleep", "wake_command",
-    "orphaned", "orphan_reason", "presence", "reconnect_attempt",
+    "orphaned", "orphan_reason", "driver_not_loaded", "presence", "reconnect_attempt",
     "reconnect_failed", "web_ui_url",
 })
 

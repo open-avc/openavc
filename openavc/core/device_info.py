@@ -38,9 +38,8 @@ from openavc.core.device_config import DeviceConnection, connection_of, dialled_
 from openavc.core.device_errors import DeviceNotFoundError
 from openavc.core.device_logins import SAVED_LOGIN, login_fields, marked_fields
 from openavc.core.device_records import ORPHANED, RUNNING, DeviceRecord
-from openavc.core.installed_equipment import is_product_hardware_id, missing_driver_reason
+from openavc.core.installed_equipment import load_refusal, missing_driver_reason
 from openavc.core.setting_readback import readback_state_key
-from openavc.drivers.refused_files import refusal_for
 # The device.<id>.<key> keys the device manager writes for every device: the
 # driver contract's list, where a reply rule's gate reads it too. The AI's
 # property check and the device audit import it from here.
@@ -96,7 +95,7 @@ def _orphan_summary(record: DeviceRecord) -> dict[str, Any]:
         "orphaned": True,
         "orphan_reason": missing_driver_reason(driver_id),
     }
-    refusal = None if is_product_hardware_id(driver_id) else refusal_for(driver_id)
+    refusal = load_refusal(driver_id)
     if refusal is not None:
         summary["driver_load_error"] = refusal.detail
     return summary

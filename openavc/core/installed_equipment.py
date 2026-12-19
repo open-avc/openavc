@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 
-from openavc.drivers.refused_files import not_loaded_sentence
+from openavc.drivers.refused_files import Refusal, not_loaded_sentence, refusal_for
 
 
 def model_driver_id(model):
@@ -38,6 +38,12 @@ def missing_driver_reason(driver_id):
     if is_product_hardware_id(driver_id):
         return "Product hardware from another product model is not available on this server."
     return not_loaded_sentence(driver_id) or f"Driver '{driver_id}' is not installed"
+
+
+def load_refusal(driver_id) -> Refusal | None:
+    """Why the installed file of a device's missing driver did not load, or
+    None: no file is installed, or it is product hardware from another model."""
+    return None if is_product_hardware_id(driver_id) else refusal_for(driver_id)
 
 
 

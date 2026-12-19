@@ -236,6 +236,9 @@ async def test_the_device_page_of_a_device_that_needs_it_says_why(repo):
     await dm.add_device({"id": "d2", "driver": "acme_absent", "name": "D2", "config": {}})
 
     assert state.get("device.d1.orphan_reason") == _sentence(_bogus_reasons())
+    # The device list's row reads this to say "did not load", not "not installed".
+    assert state.get("device.d1.driver_not_loaded") is True
+    assert state.get("device.d2.driver_not_loaded") is False
     info = dm.get_device_info("d1")
     assert info["orphan_reason"] == _sentence(_bogus_reasons())
     assert info["driver_load_error"] == "; ".join(_bogus_reasons())

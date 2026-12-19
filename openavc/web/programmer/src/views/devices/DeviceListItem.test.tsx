@@ -65,4 +65,16 @@ describe("the device list's row", () => {
     row();
     expect(screen.getByText(/\(not installed\)/)).toBeTruthy();
   });
+
+  it("says the driver did not load when its file is here but was refused, as the page does", () => {
+    setLive({
+      "device.amp.presence": "waiting_for_driver",
+      "device.amp.offline_reason": null,
+      "device.amp.driver_not_loaded": true,
+    });
+    const { container } = row();
+    expect(screen.getByText(/\(did not load\)/)).toBeTruthy();
+    expect(screen.queryByText(/not installed/)).toBeNull();
+    expect(container.querySelector('[title="Driver did not load"]')).toBeTruthy();
+  });
 });

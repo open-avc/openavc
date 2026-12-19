@@ -26,7 +26,7 @@ from typing import Any, TYPE_CHECKING
 
 from openavc.core.device_errors import DeviceNotFoundError, DeviceNotOrphanedError
 from openavc.core.device_records import ORPHANED
-from openavc.core.installed_equipment import missing_driver_reason
+from openavc.core.installed_equipment import load_refusal, missing_driver_reason
 from openavc.drivers.registry import is_driver_registered
 from openavc.utils.logger import get_logger
 
@@ -65,6 +65,13 @@ class DeviceOrphansMixin:
         self.state.set(
             f"device.{device_id}.orphan_reason",
             missing_driver_reason(driver_id),
+            source="config",
+        )
+        # Whether the driver's file is here but did not load, which the
+        # device list says in place of "not installed".
+        self.state.set(
+            f"device.{device_id}.driver_not_loaded",
+            load_refusal(driver_id) is not None,
             source="config",
         )
         await self.events.emit("device.orphaned", {"device_id": device_id, "driver": driver_id})

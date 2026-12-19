@@ -12,6 +12,7 @@
 export const DEVICE_PLATFORM_PROPS = new Set([
     "asleep",
     "connected",
+    "driver_not_loaded",
     "enabled",
     "name",
     "offline_detail",

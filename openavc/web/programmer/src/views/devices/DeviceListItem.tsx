@@ -34,6 +34,11 @@ export function DeviceListItem({
     { presence, offlineReason: String(offlineReason ?? ""), offlineDetail: "" },
   ) === "needs_login";
   const waitingForDriver = presence === "waiting_for_driver";
+  // Its driver's file is here but did not load: the page says so, and so
+  // does the row, rather than call the driver missing.
+  const driverNotLoaded = useConnectionStore(
+    (s) => s.liveState[`device.${deviceId}.driver_not_loaded`],
+  ) === true;
   // Not running: turned off in the project, or its driver is not installed.
   const dimmed = presence === "disabled" || waitingForDriver;
 
@@ -54,7 +59,7 @@ export function DeviceListItem({
         opacity: dimmed ? 0.6 : 1,
       }}
     >
-      <DeviceStatusDot presence={presence} pausedFor={pausedFor} />
+      <DeviceStatusDot presence={presence} pausedFor={pausedFor} driverNotLoaded={driverNotLoaded} />
       <div style={{ minWidth: 0 }}>
         <div
           style={{
@@ -72,7 +77,7 @@ export function DeviceListItem({
           display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap",
         }}>
           <span style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {driverLabel(driver)}{waitingForDriver ? " (not installed)" : ""}
+            {driverLabel(driver)}{waitingForDriver ? (driverNotLoaded ? " (did not load)" : " (not installed)") : ""}
           </span>
           {needsLogin && (
             <span style={{ color: "var(--color-warning, #f59e0b)", whiteSpace: "nowrap" }}>

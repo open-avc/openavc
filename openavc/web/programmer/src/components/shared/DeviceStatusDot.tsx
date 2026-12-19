@@ -6,6 +6,10 @@ interface DeviceStatusDotProps {
   presence: PresenceWord;
   /** Who holds a pause (device.<id>.paused_for), named in the tooltip. */
   pausedFor?: unknown;
+  /** The driver's file is installed but did not load
+   *  (device.<id>.driver_not_loaded), said in the tooltip of a device
+   *  waiting for its driver. */
+  driverNotLoaded?: boolean;
   size?: number;
 }
 
@@ -47,8 +51,12 @@ const COLOR: Record<PresenceWord, string> = {
 };
 
 /** The dot's colour and tooltip. */
-function dotLook({ presence, pausedFor }: DeviceStatusDotProps): { color: string; title: string } {
-  const title = presence === "paused" ? pausedTitle(pausedFor) : PRESENCE_LABEL[presence];
+function dotLook({ presence, pausedFor, driverNotLoaded }: DeviceStatusDotProps): { color: string; title: string } {
+  const title = presence === "paused"
+    ? pausedTitle(pausedFor)
+    : presence === "waiting_for_driver" && driverNotLoaded
+      ? "Driver did not load"
+      : PRESENCE_LABEL[presence];
   return { color: COLOR[presence], title };
 }
 
