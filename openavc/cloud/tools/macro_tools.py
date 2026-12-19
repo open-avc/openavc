@@ -7,7 +7,7 @@ from openavc.core.macro_engine import RunEnd
 from openavc.core.macro_references import binding_slots, count_steps, ui_elements
 from openavc.core.monitors import drop_monitors_for_variable
 from openavc.core.throttle_rule import macro_settings_refusal
-from openavc.cloud.tools.key_reads import condition_reads, triggers_reading
+from openavc.cloud.tools.key_reads import condition_reads, plugin_settings_reading, triggers_reading
 from openavc.core.value_resolver import embedded_refs
 from openavc.ui.overrides import with_override_warning
 from openavc.utils.logger import get_logger
@@ -626,6 +626,9 @@ class MacroToolsMixin:
                 if uses:
                     result["macros"].append({"macro_id": m.id, "macro_name": m.name, "steps": uses})
             result["triggers"].extend(triggers_reading(p.macros, state_key))
+            # Plugin settings that read it (a message bridge's row, a control
+            # surface's key).
+            result["plugins"] = plugin_settings_reading(p, state_key)
             # Check scripts
             result["scripts"] = self._scan_scripts_for_ref(engine, ref_id)
 

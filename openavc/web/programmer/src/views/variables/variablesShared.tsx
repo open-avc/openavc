@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Activity, ChevronRight, ExternalLink, X, Zap, Layout, FileCode } from "lucide-react";
+import { Activity, ChevronRight, ExternalLink, X, Zap, Layout, FileCode, Plug } from "lucide-react";
 import { useNavigationStore, type FocusTarget } from "../../store/navigationStore";
 import type { ProjectConfig, ScriptReference } from "../../api/types";
-import { comparedWith, grantedVariables, masterLabel, masterNav, triggerKeys } from "./keysRead";
+import { comparedWith, grantedVariables, masterLabel, masterNav, pluginReadVariables, triggerKeys } from "./keysRead";
+import type { PluginSetting } from "../../api/pluginReferences";
 import type { ViewId } from "../../components/layout/Sidebar";
 import { scanBindingForVars, scanBindingForAllKeys, collectWildcardMatches, hasGlobChars, stepParamsResolveVars } from "./variablesShared.helpers";
 import { quotedValueText } from "../../components/shared/booleanWords";
@@ -12,7 +13,7 @@ import { quotedValueText } from "../../components/shared/booleanWords";
 // ==========================================================================
 
 export interface VariableUsage {
-  type: "macro" | "ui" | "script" | "monitor";
+  type: "macro" | "ui" | "script" | "monitor" | "plugin";
   icon: typeof Zap;
   label: string;
   detail: string;
@@ -47,6 +48,7 @@ export function UsageRow({ usage }: { usage: VariableUsage }) {
   const typeLabel = usage.type === "macro" ? "Macro"
     : usage.type === "ui" ? "UI"
     : usage.type === "monitor" ? "Monitor"
+    : usage.type === "plugin" ? "Plugin"
     : "Script";
 
   return (
@@ -156,8 +158,14 @@ function scanStepsForVarUsages(
   }
 }
 
-/** Build usage map for var.* keys only (used in Variables sub-tab) */
-export function buildUsageMap(project: ProjectConfig, scriptRefs: ScriptReference[] = []): Map<string, VariableUsage[]> {
+/** Build usage map for var.* keys only (used in Variables sub-tab).
+ *  `pluginSettings` is what the plugins' saved settings name
+ *  (`api/pluginReferences.ts`), which only the platform can read. */
+export function buildUsageMap(
+  project: ProjectConfig,
+  scriptRefs: ScriptReference[] = [],
+  pluginSettings: readonly PluginSetting[] = [],
+): Map<string, VariableUsage[]> {
   const map = new Map<string, VariableUsage[]>();
 
   const addUsage = (varId: string, usage: VariableUsage) => {
@@ -205,6 +213,7 @@ export function buildUsageMap(project: ProjectConfig, scriptRefs: ScriptReferenc
   }
   masterUsages(project, scanBindingForVars, addUsage);
   grantedVariables(project).forEach(({ varId, ...usage }) => addUsage(varId, { type: "ui", icon: Layout, ...usage }));
+  pluginReadVariables(pluginSettings).forEach(({ varId, ...usage }) => addUsage(varId, { type: "plugin", icon: Plug, ...usage }));
 
   // Script references — var.* keys. A wildcard reference (e.g. var.*) matches
   // against the project's variables, mirroring how the runtime subscribes.
@@ -351,6 +360,7 @@ export function usageColor(type: string): string {
     case "macro": return "#f59e0b";
     case "ui": return "#3b82f6";
     case "script": return "#10b981";
+    case "plugin": return "#a855f7";
     default: return "var(--text-muted)";
   }
 }

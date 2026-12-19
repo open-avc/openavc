@@ -94,3 +94,32 @@ describe("Used By counts a custom control's grant", () => {
     expect(vars.get("wanted")?.map((u) => [u.label, u.detail])).toEqual([["Main", "Granted to this custom page"]]);
   });
 });
+
+describe("Used By counts the plugin settings that read a variable", () => {
+  const setting = (plugin_id: string, plugin_name: string, type: string, value: string, place: string) => (
+    { plugin_id, plugin_name, type, value, place }
+  );
+
+  it("counts a state key setting on the variable, one use per place, with where it is", () => {
+    const uses = buildUsageMap(project({}), [], [
+      setting("acme_bridge", "Acme Bridge", "state_key", "var.shown", "Outbound, row 1, State Key"),
+      setting("acme_keypad", "Acme Keypad", "state_key", "var.shown", "Key 2"),
+      setting("acme_keypad", "Acme Keypad", "device_ref", "widget", "Key 2"),
+      setting("acme_keypad", "Acme Keypad", "state_key", "var.shown", "Key 2"),
+    ]).get("shown");
+    expect(uses?.map((u) => [u.type, u.label, u.detail])).toEqual([
+      ["plugin", "Acme Bridge", "Outbound, row 1, State Key"],
+      ["plugin", "Acme Keypad", "Key 2"],
+    ]);
+    expect(uses?.[0].nav).toEqual({ view: "plugins", focus: { type: "plugin", id: "acme_bridge" } });
+  });
+
+  it("counts nothing for a device's key, another setting type, or a variable it does not name", () => {
+    const uses = buildUsageMap(project({}), [], [
+      setting("acme_bridge", "Acme Bridge", "state_key", "device.widget.power", "Outbound, row 1, State Key"),
+      setting("acme_bridge", "Acme Bridge", "macro_ref", "var.shown", "Inbound, row 1, Macro"),
+      setting("acme_bridge", "Acme Bridge", "state_key", "var.shown_2", "Outbound, row 2, State Key"),
+    ]);
+    expect(uses.get("shown")).toBeUndefined();
+  });
+});

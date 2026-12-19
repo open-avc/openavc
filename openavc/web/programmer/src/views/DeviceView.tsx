@@ -16,7 +16,7 @@ import { useDropRemovedSelection } from "./devices/useDropRemovedSelection";
 import { answerFromDeviceList, mayManageDevice, type DeviceListRead } from "./devices/deviceManagement";
 import { AddDeviceDialog, EditDeviceDialog } from "./devices/DeviceDialogs";
 import { findDeviceReferences } from "./devices/deviceUtils";
-import { PLUGIN_SETTINGS_UNKNOWN } from "./devices/DeviceUses";
+import { PLUGIN_SETTINGS_UNKNOWN } from "../components/shared/pluginSettings";
 import { pluginReferences } from "../api/pluginReferences";
 import { devicesOnBridgePort } from "./devices/bridgePorts";
 import { STATUS_CHIPS, computeStatusCounts, deviceStatusOf, type DeviceListStatus } from "./deviceViewHelpers";

@@ -1,15 +1,19 @@
-"""Which parts of a macro's steps and triggers read a state key, for the AI's
-``check_references`` and ``delete_variable`` (``macro_tools``).
+"""Which parts of a macro's steps and triggers, and of the plugins' settings,
+read a state key, for the AI's ``check_references`` and ``delete_variable``
+(``macro_tools``).
 
 A condition reads its own key and the key its value names (``$var.wanted``,
 ``value_resolver.referenced_key``); a trigger reads the key it watches, the
-key a State Change trigger's own value names, and each guard's.
+key a State Change trigger's own value names, and each guard's. A plugin
+setting typed as a state key reads the key it holds.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from openavc.core.device_references import plugin_finding
+from openavc.core.plugin_config import project_config_references
 from openavc.core.value_resolver import referenced_key
 
 
@@ -45,3 +49,20 @@ def triggers_reading(macros: Any, key: str) -> list[dict[str, Any]]:
         for t in m.triggers
         for field in _trigger_fields_reading(t, key)
     ]
+
+
+def plugin_settings_reading(project: Any, key: str) -> list[dict[str, Any]]:
+    """Each place the project's plugins' saved settings name ``key`` (a setting
+    typed as a state key, ``plugin_config.project_config_references``), plugin
+    by plugin, one per place, reported as the device and macro walks report a
+    plugin setting (``device_references.plugin_finding``)."""
+    found: list[dict[str, Any]] = []
+    placed: set[tuple[str, str]] = set()
+    for setting in project_config_references(getattr(project, "plugins", None)):
+        place = (setting["plugin_id"], setting["place"])
+        if setting["type"] != "state_key" or setting["value"] != key or place in placed:
+            continue
+        placed.add(place)
+        message, where = plugin_finding(setting)
+        found.append({**where, "message": message})
+    return found

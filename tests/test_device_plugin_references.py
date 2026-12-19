@@ -235,3 +235,29 @@ def test_the_ai_is_told_of_the_plugin_settings_too(engine) -> None:
         'Plugin "Acme Bridge": Connection, Watch',
         'Plugin "Acme Keypad": Key 2',
     ]
+
+
+# --- A variable ---------------------------------------------------------------
+
+
+def test_a_variable_a_plugin_setting_names_is_reported_to_the_ai(engine) -> None:
+    """A state key setting on ``var.<name>`` reads the variable, as one on a
+    device's key reads the device: the AI is told before it deletes it."""
+    engine.project = _project(plugins={
+        **_plugins(),
+        "acme_keypad": {"config": {"keys": [{"shows": "var.mode"}, {"shows": "var.mode_2"}]}},
+    })
+    handler = AIToolHandler(MagicMock(), engine.devices, MagicMock())
+    impact = handler._find_references("variable", "mode")
+    assert impact["plugins"] == [
+        {"plugin_id": "acme_bridge", "plugin_name": "Acme Bridge",
+         "place": "Outbound, row 3, State Key", "field": "outbound[2].state_key",
+         "message": 'Plugin "Acme Bridge": Outbound, row 3, State Key'},
+        {"plugin_id": "acme_keypad", "plugin_name": "Acme Keypad", "place": "Key 1",
+         "message": 'Plugin "Acme Keypad": Key 1'},
+    ]
+
+
+def test_a_variable_no_plugin_setting_names_has_no_plugins_in_its_report(engine) -> None:
+    handler = AIToolHandler(MagicMock(), engine.devices, MagicMock())
+    assert "plugins" not in handler._find_references("variable", "spare")

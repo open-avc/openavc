@@ -1,12 +1,15 @@
 /**
- * The state keys a control, a macro step and a trigger read, each with the
- * words the Variables view's Used By list says it in: what Delete Unused
- * counts as a use. A condition reads its own key and the key its value names
- * (`$var.wanted`, `conditionKeys`); a value its operator does not read names
- * nothing.
+ * The state keys a control, a macro step, a trigger and a plugin's settings
+ * read, each with the words the Variables view's Used By list says it in:
+ * what Delete Unused counts as a use. A condition reads its own key and the
+ * key its value names (`$var.wanted`, `conditionKeys`); a value its operator
+ * does not read names nothing. A plugin setting typed as a state key reads
+ * the key it holds (`cloud/tools/key_reads.py` `plugin_settings_reading` is
+ * the AI's copy).
  */
 
 import type { ElementGrant, MacroStep, ProjectConfig, TriggerConfig } from "../../api/types";
+import type { PluginSetting } from "../../api/pluginReferences";
 import { conditionKeys, readsNoValue, referencedKey } from "../../api/conditionEval";
 import { ANY_CHANGE } from "../../api/conditionOperators.gen";
 import type { ViewId } from "../../components/layout/Sidebar";
@@ -89,6 +92,37 @@ export function masterLabel(mel: { id: string; label?: string; type: string }): 
 
 export function masterNav(mel: { id: string }): { view: ViewId; focus: FocusTarget } {
   return { view: "ui-builder", focus: { type: "element", id: mel.id, detail: "master" } };
+}
+
+/** A variable a plugin's saved settings read, as the Used By list names it:
+ *  the plugin, the place in its settings, and its settings to go to. */
+export interface PluginReadVariable {
+  varId: string;
+  label: string;
+  detail: string;
+  nav: { view: ViewId; focus: FocusTarget };
+}
+
+/** Every variable the plugins' saved settings read (`pluginReferences`): a
+ *  setting typed as a state key on `var.<name>`, one per place, plugin by
+ *  plugin in the platform's order. */
+export function pluginReadVariables(settings: readonly PluginSetting[]): PluginReadVariable[] {
+  const found: PluginReadVariable[] = [];
+  const placed = new Set<string>();
+  for (const setting of settings) {
+    if (setting.type !== "state_key" || !setting.value.startsWith("var.")) continue;
+    const varId = setting.value.slice(4);
+    const place = JSON.stringify([setting.plugin_id, setting.place, varId]);
+    if (placed.has(place)) continue;
+    placed.add(place);
+    found.push({
+      varId,
+      label: setting.plugin_name,
+      detail: setting.place,
+      nav: { view: "plugins", focus: { type: "plugin", id: setting.plugin_id } },
+    });
+  }
+  return found;
 }
 
 /** A variable a custom page, control or master element is granted, as the

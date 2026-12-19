@@ -13,6 +13,9 @@ import { useProjectStore } from "../../store/projectStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { readTruth } from "../../api/conditionEval";
 import { getScriptReferences } from "../../api/restClient";
+import { pluginReferences } from "../../api/pluginReferences";
+import { knownSettings, usePluginSettings } from "../../components/shared/pluginSettings";
+import { VariableUses } from "./VariableUses";
 import { setStateValue } from "../../api/stateClient";
 import type { VariableConfig, ScriptReference } from "../../api/types";
 import { showError } from "../../store/toastStore";
@@ -131,21 +134,37 @@ export function VariablesSubTab() {
     return () => { cancelled = true; };
   }, [scriptCount]);
 
+  // What the plugins' saved settings name (a message bridge's row, a control
+  // surface's key), which only the platform can read: for Used By. A delete
+  // reads them again as it asks, as the device delete does.
+  const pluginSettings = usePluginSettings(project?.plugins);
+
   const usageMap = useMemo(() => {
     if (!project) return new Map<string, VariableUsage[]>();
-    return buildUsageMap(project, scriptRefs);
-  }, [project, scriptRefs]);
+    return buildUsageMap(project, scriptRefs, knownSettings(pluginSettings));
+  }, [project, scriptRefs, pluginSettings]);
 
   // Listen for "delete unused" header button (10.7)
   useEffect(() => {
-    const handler = () => {
-      const currentUsageMap = buildUsageMap(useProjectStore.getState().project!, scriptRefs);
+    const handler = async () => {
+      const settings = await pluginReferences();
+      if (settings === undefined) {
+        // A variable only a plugin reads would count as unused.
+        setPendingConfirm({
+          title: "Could Not Check Plugin Settings",
+          message: "Plugin settings could not be checked, so nothing was deleted. Try again in a moment.",
+          confirmLabel: "OK",
+          onConfirm: () => setPendingConfirm(null),
+        });
+        return;
+      }
+      const currentUsageMap = buildUsageMap(useProjectStore.getState().project!, scriptRefs, settings);
       const currentVars = useProjectStore.getState().project?.variables ?? [];
       const unused = currentVars.filter((v) => (currentUsageMap.get(v.id) ?? []).length === 0);
       if (unused.length === 0) {
         setPendingConfirm({
           title: "No Unused Variables",
-          message: "All variables are referenced by at least one macro, UI element, or script.",
+          message: "All variables are referenced by at least one macro, UI element, script or plugin setting.",
           confirmLabel: "OK",
           onConfirm: () => setPendingConfirm(null),
         });
@@ -232,21 +251,9 @@ export function VariablesSubTab() {
 
   const handleDelete = useCallback(
     (id: string) => {
-      const usages = usageMap.get(id) ?? [];
-      const message = usages.length > 0
-        ? (
-          <>
-            <div>Variable "{id}" is used in {usages.length} place(s):</div>
-            <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: 12 }}>
-              {usages.slice(0, 5).map((u, i) => <li key={i}>{u.label}: {u.detail}</li>)}
-              {usages.length > 5 && <li>...and {usages.length - 5} more</li>}
-            </ul>
-          </>
-        )
-        : `Delete variable "${id}"?`;
       setPendingConfirm({
         title: "Delete Variable",
-        message,
+        message: <VariableUses varId={id} scriptRefs={scriptRefs} />,
         confirmLabel: "Delete",
         onConfirm: () => {
           setPendingConfirm(null);
@@ -264,7 +271,7 @@ export function VariablesSubTab() {
         },
       });
     },
-    [variables, monitors, usageMap, selectedId, updateWithUndo]
+    [variables, monitors, scriptRefs, selectedId, updateWithUndo]
   );
 
   const handleUpdate = useCallback(
@@ -925,6 +932,11 @@ export function VariablesSubTab() {
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, fontStyle: "italic" }}>
                   Script references (.py files) must be updated manually.
                 </div>
+                {renameTarget.usages.some((u) => u.type === "plugin") && (
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", fontStyle: "italic" }}>
+                    Plugin settings must be updated manually.
+                  </div>
+                )}
               </div>
             )}
             <div style={{ display: "flex", gap: "var(--space-sm)", justifyContent: "flex-end" }}>

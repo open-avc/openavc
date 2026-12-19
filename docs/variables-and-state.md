@@ -26,7 +26,7 @@ Keep in mind that device states are always re-polled from hardware when devices 
 
 **Renaming Variables:** Click the rename icon next to a variable's ID to rename it. The IDE previews every reference that will be updated (macros, triggers, UI bindings, scripts) before applying the change. All references are updated automatically.
 
-**Usage Cross-Reference:** Each variable shows a count and list of everywhere it is referenced: macros, UI elements, triggers, and scripts. Use the **Delete Unused** button in the header to bulk-remove variables with zero references (with confirmation showing which variables will be deleted).
+**Usage Cross-Reference:** Each variable shows a count and list of everywhere it is referenced: macros, UI elements, triggers, scripts, monitors and plugin settings (a message bridge's row, a control surface's key). Use the **Delete Unused** button in the header to bulk-remove variables with zero references (with confirmation showing which variables will be deleted). If the plugin settings cannot be checked, nothing is deleted; try again in a moment.
 
 **Source Binding:** Variables can optionally be *bound* to a device state key. Choose "Bound to state key" in the Source section of a variable's detail panel, select the device state to mirror, and optionally add a value map to translate hardware values into friendly text (e.g., `on` → `Ready`, `warming` → `Warming Up`). This eliminates the need for scripts for simple device-to-variable mirroring.
 
