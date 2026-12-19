@@ -1163,7 +1163,7 @@ def _said_of_itself(services: list[MDNSService]) -> dict[str, str]:
     for svc in sorted(services, key=_service_order):
         if svc.instance_name:
             info.setdefault("device_name", svc.instance_name)
-        for key, value in mdns_txt_identity(svc.txt_records).items():
+        for key, value in mdns_txt_identity(svc.txt_records, svc.service_type).items():
             info.setdefault(key, value)
     return info
 

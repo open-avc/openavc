@@ -327,3 +327,30 @@ class TestPassiveOnlyFollowUp:
         assert scanned == [DEVICE_IP]
         assert sorted(engine.results[DEVICE_IP].open_ports) == [23, 4999]
         assert probed == [(23, DEVICE_IP)]
+
+
+class TestModelFromTxt:
+    """Which TXT key names the model depends on the service: an audio
+    receiver's record (``_raop._tcp``) uses ``md`` for the metadata kinds it
+    takes, and names its model in ``am``."""
+
+    def test_an_audio_receiver_record_alone_is_not_named_by_its_metadata_kinds(self):
+        from openavc.discovery.mdns_scanner import _said_of_itself
+
+        receiver = MDNSService(
+            service_type="_raop._tcp.local.",
+            instance_name="AA11BB22CC33@Acme Room",
+            txt_records={"md": "0,1,2", "am": "Widget1,2"},
+        )
+        assert _said_of_itself([receiver])["model"] == "Widget1,2"
+
+    def test_an_audio_receiver_record_without_a_model_names_none(self):
+        from openavc.discovery.result import mdns_txt_identity
+
+        assert "model" not in mdns_txt_identity({"md": "0,1,2"}, "_RAOP._tcp")
+
+    def test_other_services_still_read_md_as_the_model(self):
+        from openavc.discovery.result import mdns_txt_identity
+
+        assert mdns_txt_identity({"md": "Acme Widget"}, VENDOR_TYPE)["model"] == "Acme Widget"
+        assert mdns_txt_identity({"md": "Acme Widget"})["model"] == "Acme Widget"

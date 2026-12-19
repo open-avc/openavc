@@ -428,7 +428,9 @@ def _model_of(device: "DiscoveredDevice") -> str | None:
     match = device.identification
     record = match.record if match is not None else None
     if record is not None and record.data.get("kind") == KIND_MDNS:
-        model = mdns_txt_identity(record.data.get("txt") or {}).get("model")
+        model = mdns_txt_identity(
+            record.data.get("txt") or {}, record.data.get("source_id"),
+        ).get("model")
         if model:
             return model
     return device.model
@@ -709,12 +711,31 @@ _MDNS_TXT_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
-def mdns_txt_identity(txt: dict[str, str]) -> dict[str, str]:
+# A service type whose short model key means something else, and the keys
+# its model is read from instead: an AirPlay audio record's ``md`` lists the
+# metadata kinds the receiver takes ("0,1,2"), and ``am`` names its model.
+_MDNS_MODEL_KEYS_BY_SERVICE: dict[str, tuple[str, ...]] = {
+    "_raop._tcp": ("model", "am"),
+}
+
+
+def _service_kind(service_type: str | None) -> str:
+    """The service type without its domain or case: ``_raop._tcp`` for
+    "_raop._tcp.local." and for "_RAOP._tcp"."""
+    kind = (service_type or "").strip().lower().rstrip(".")
+    return kind[: -len(".local")] if kind.endswith(".local") else kind
+
+
+def mdns_txt_identity(txt: dict[str, str], service_type: str | None = None) -> dict[str, str]:
     """What one mDNS service's TXT record says its device is: the maker,
     model, firmware and serial it names, by field. A key with an empty value
-    names nothing."""
+    names nothing. ``service_type`` decides which key names the model where
+    a service uses the usual one for something else."""
+    model_keys = _MDNS_MODEL_KEYS_BY_SERVICE.get(_service_kind(service_type))
     info: dict[str, str] = {}
     for name, keys in _MDNS_TXT_KEYS:
+        if name == "model" and model_keys is not None:
+            keys = model_keys
         value = next((txt[k] for k in keys if txt.get(k)), None)
         if value:
             info[name] = value
