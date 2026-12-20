@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 import openavc.core.project_library as plib
-from openavc.core import project_unit
+from openavc.core import project_unit, whole_project
 from openavc.core.project_library import (
     sanitize_id,
     list_projects,
@@ -807,8 +807,8 @@ class TestBundledPluginReporting:
         (pdir / "__init__.py").write_text(self._PLUGIN_SRC, encoding="utf-8")
         (pdir / "__pycache__" / "__init__.cpython-312.pyc").write_bytes(b"\x00" * 64)
 
-        packed = [name for name, _ in plib._find_plugin_files(
-            [{"plugin_id": "acme_widget"}]
+        packed = [name for name, _ in whole_project.plugin_files(
+            [{"plugin_id": "acme_widget"}], plugin_repo
         )]
         assert packed == ["plugins/acme_widget/__init__.py"]
 
@@ -845,31 +845,25 @@ class TestFindDriverFilesById:
         differ from its declared id. The export bundler must still find it
         (by declared id) — a stem-only match would drop it from the .zip and
         produce a broken handoff."""
-        from openavc.core.project_library import _find_driver_files
-
         repo = tmp_path / "driver_repo"
         repo.mkdir()
-        monkeypatch.setattr(plib, "_DRIVER_REPO_DIR", repo)
 
         (repo / "uploaded_file.avcdriver").write_text(
             "id: acme_widget\nname: Acme\ntransport: tcp\n", encoding="utf-8"
         )
         deps = [{"driver_id": "acme_widget", "source": "community"}]
-        found = _find_driver_files(deps)
+        found = whole_project.driver_files(deps, repo)
         assert found == [("uploaded_file.avcdriver", repo / "uploaded_file.avcdriver")]
 
     def test_skips_builtin_source(self, tmp_path, monkeypatch):
-        from openavc.core.project_library import _find_driver_files
-
         repo = tmp_path / "driver_repo"
         repo.mkdir()
-        monkeypatch.setattr(plib, "_DRIVER_REPO_DIR", repo)
 
         (repo / "uploaded_file.avcdriver").write_text(
             "id: acme_widget\nname: Acme\ntransport: tcp\n", encoding="utf-8"
         )
         deps = [{"driver_id": "acme_widget", "source": "builtin"}]
-        assert _find_driver_files(deps) == []
+        assert whole_project.driver_files(deps, repo) == []
 
 
 @pytest.mark.parametrize("export_source", ["active", "library"])
@@ -1339,7 +1333,7 @@ def test_an_export_copies_a_driver_file_byte_for_byte(tmp_path, monkeypatch):
     driver = tmp_path / "acme_widget.py"
     content = b"# -*- coding: latin-1 -*-\nNAME = 'Acme Caf\xe9'\n"
     driver.write_bytes(content)
-    monkeypatch.setattr(plib, "_find_driver_files", lambda _deps: [("acme_widget.py", driver)])
+    monkeypatch.setattr(whole_project, "driver_files", lambda _deps, _repo: [("acme_widget.py", driver)])
     data = {"project": {"id": "acme", "name": "Acme"}, "driver_dependencies": ["acme_widget"]}
     payload = plib._bundle_bytes(data, {}, tmp_path / "acme")
     with zipfile.ZipFile(io.BytesIO(payload)) as zf:

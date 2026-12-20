@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from openavc import config
-from openavc.core import asset_tree, project_unit, theme_tree
-from openavc.core.custom_ui import extract_from_zip, zip_entries
+from openavc.core import asset_tree, project_unit, theme_tree, whole_project
+from openavc.core.custom_ui import extract_from_zip
 from openavc.core import bundled_plugins, import_left_out, login_bundle, plugin_outcome, project_drivers, project_identity, project_update
 from openavc.core.bundled_plugins import Brought
 from openavc.core.device_logins import (
@@ -34,7 +34,6 @@ from openavc.core.device_logins import (
     move_logins,
     saved_logins_of,
 )
-from openavc.core.plugin_catalogs import export_files as plugin_export_files
 from openavc.core.project_replace import PreparedProject, replace_files
 from openavc.core.project_update import MigrationNotes
 from openavc.core.sent_project import migrated_sent_project
@@ -1016,69 +1015,12 @@ def _install_bundled_from_library(
     return installs
 
 
-def _find_driver_files(driver_deps: list[dict]) -> list[tuple[str, Path]]:
-    """Find non-builtin drivers and their simulator/discovery companions.
-
-    Returns list of (filename, filepath) tuples.
-    """
-    driver_repo = _DRIVER_REPO_DIR
-    if not driver_repo.exists():
-        return []
-
-    from openavc.drivers.driver_loader import (
-        _is_driver_file, driver_companions, serving_file,
-    )
-
-    files: dict[str, Path] = {}
-    for dep in driver_deps:
-        if dep.get("source") == "builtin":
-            continue
-        driver_id = dep.get("driver_id", "")
-        # The file that serves the driver (``serving_file``: either kind,
-        # the copy that loads, the one named for the id over a renamed copy),
-        # or the one that would when none loads. A file named for the id in
-        # some other spelling is the fallback for a driver whose id cannot
-        # be read.
-        main = serving_file([driver_repo], driver_id, refused_too=True) or next(
-            (
-                f for ext in (".avcdriver", ".py") for f in sorted(driver_repo.glob(f"*{ext}"))
-                if _is_driver_file(f) and driver_id in (f.stem, f.stem.replace("-", "_"))
-            ),
-            None,
-        )
-        if main is not None:
-            files[main.name] = main
-            for companion in driver_companions(main):
-                files[companion.name] = companion
-    return list(files.items())
-
-
-def _find_plugin_files(plugin_deps: list[dict]) -> list[tuple[str, Path]]:
-    """Find plugin directories on disk for non-builtin plugins.
-
-    Returns list of (archive_path, filepath) tuples for all plugin files.
-    """
-    plugin_repo = _PLUGIN_REPO_DIR
-    if not plugin_repo.exists():
-        return []
-
-    files = []
-    for dep in plugin_deps:
-        plugin_id = dep.get("plugin_id", "")
-        plugin_dir = plugin_repo / plugin_id
-        if not plugin_dir.is_dir():
-            continue
-        # Every file of the plugin that travels (core/plugin_catalogs.py).
-        for f in plugin_export_files(plugin_dir):
-            rel = f.relative_to(plugin_repo)
-            files.append((f"plugins/{rel.as_posix()}", f))
-    return files
-
-
 def _bundle_bytes(
     data: dict[str, Any], scripts: dict[str, str], project_dir: Path, sealed_logins: bytes | None = None,
 ) -> bytes:
-    """Build the project bundle: project.avc + everything it needs to run.
+    """Build the project bundle: every file of the whole project
+    (``core/whole_project``), the drivers and plugins it uses read from this
+    library's repos.
 
     One builder for both export doors -- the library's and the current
     project's. They used to be different code producing different things: the
@@ -1086,33 +1028,14 @@ def _bundle_bytes(
     obvious way to move a room to another machine was the one that left the
     custom controls, drivers and plugins behind.
     """
-    driver_files = _find_driver_files(data.get("driver_dependencies", []))
-    plugin_files = _find_plugin_files(data.get("plugin_dependencies", []))
-
-    asset_files = asset_tree.zip_entries(project_dir / "assets")
-
-    # Hand-written custom controls travel with the project: an export that
-    # left them behind would open on the other machine with empty boxes.
-    ui_files = zip_entries(project_dir / "ui")
-    theme_files = theme_tree.zip_entries(project_dir / "themes")
-
+    found = whole_project.members(
+        data, scripts, project_dir,
+        driver_repo=_DRIVER_REPO_DIR, plugin_repo=_PLUGIN_REPO_DIR, sealed_logins=sealed_logins,
+    )
     buf = io.BytesIO()
     with new_zip(buf) as zf:
-        zf.writestr("project.avc", json.dumps(data, indent=4, ensure_ascii=False))
-        for fname, source in scripts.items():
-            zf.writestr(f"scripts/{fname}", source)
-        for fname, fpath in driver_files:
-            zf.writestr(f"drivers/{fname}", fpath.read_bytes())
-        for archive_path, fpath in plugin_files:
-            zf.writestr(archive_path, fpath.read_bytes())
-        for archive_path, fpath in asset_files:
-            zf.writestr(archive_path, fpath.read_bytes())
-        for archive_path, fpath in ui_files:
-            zf.writestr(archive_path, fpath.read_bytes())
-        for archive_path, fpath in theme_files:
-            zf.writestr(archive_path, fpath.read_bytes())
-        if sealed_logins is not None:
-            zf.writestr(login_bundle.BUNDLE_MEMBER, sealed_logins)
+        for member in found:
+            member.write_into(zf)
     return buf.getvalue()
 
 

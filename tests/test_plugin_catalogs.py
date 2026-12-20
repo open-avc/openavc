@@ -39,6 +39,7 @@ from openavc.core import (
     plugin_outcome,
     project_library,
     system_plugins,
+    whole_project,
 )
 from openavc.core.plugin_catalogs import CATALOGS, COMMUNITY, OPENAVC, RECORD
 from openavc.core.plugin_import import purge_plugin_modules
@@ -618,7 +619,7 @@ async def test_a_plugin_that_arrives_with_a_project_keeps_its_catalog(github, cl
     (repo / PLUGIN_ID / ".install-error").write_text("left by an earlier attempt", encoding="utf-8")
     plugin_outcome.note_load(repo / PLUGIN_ID, "how it loaded on this system")
 
-    packed = dict(project_library._find_plugin_files([{"plugin_id": PLUGIN_ID}]))
+    packed = dict(whole_project.plugin_files([{"plugin_id": PLUGIN_ID}], repo))
 
     assert f"plugins/{PLUGIN_ID}/{RECORD}" in packed
     assert f"plugins/{PLUGIN_ID}/.install-error" not in packed
