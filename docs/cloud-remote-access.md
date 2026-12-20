@@ -151,5 +151,6 @@ covers what a support session can reach.
 
 - [Getting Started with OpenAVC Cloud](cloud-getting-started.md): connecting a system.
 - [Dashboard and Monitoring](cloud-monitoring.md): a system's page and its other cards.
+- [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair.
 - [Network & Security Cut Sheet](it-network-guide.md#remote-access-tunnels): what a session
   connects to, for the site's IT team.

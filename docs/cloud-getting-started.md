@@ -91,6 +91,8 @@ the portal. [Dashboard and Monitoring](cloud-monitoring.md) covers what the port
   [Network & Security Cut Sheet](it-network-guide.md#cloud-platform-optional) lists what to
   allow through a firewall or proxy.
 
+[Cloud Troubleshooting](cloud-troubleshooting.md) has every pairing message and connection state.
+
 To disconnect a system, click **Unpair** on its **Cloud Connection** page. It leaves the list on
 **Systems** and is counted under **unpaired**. To connect it again, generate a new token and
 choose it under **Space** in the **Add System** card. Its uptime, alerts and reports are kept.
@@ -107,5 +109,7 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
   invoices
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
+- [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
+  looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
 - [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)

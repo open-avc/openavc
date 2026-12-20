@@ -69,4 +69,6 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
   invoices
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
+- [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
+  looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

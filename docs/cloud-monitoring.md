@@ -162,8 +162,11 @@ list.
   its Programmer ([Remote Access](cloud-remote-access.md)).
 - **System Update**: the update available for the system.
 - **Restart System**: restarts OpenAVC on the system.
-- **Network Diagnostics**: runs `ping`, `tcp_check`, `dns_lookup`, `traceroute` or `port_scan`
-  from the system's own network, such as to check that it can reach a device.
+- **Network Diagnostics**: runs **Ping**, **TCP check**, **DNS lookup**, **Traceroute** or **Port
+  scan** from the system's own network, such as to check that it can reach a device.
+
+[Cloud Troubleshooting](cloud-troubleshooting.md#look-into-a-problem-from-the-portal) covers
+these tools and device **Commands**, with what each answer means.
 - **Project Backups**: the stored copies of the project, and **Back up now**
   ([Project Backups](cloud-backups.md)).
 - **Advanced**, and **Unpair System** under **Danger Zone**.
@@ -191,4 +194,6 @@ admin asks for a new space under **Space requests** on **Systems**
   system or chat channel
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
+- [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
+  looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
