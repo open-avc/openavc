@@ -105,7 +105,12 @@ async def _resolved_addresses(host: str, port: int) -> list[Any]:
             host, port, type=socket.SOCK_STREAM
         )
     except (OSError, socket.gaierror) as e:
-        raise _api_error(400, f"Could not resolve cloud API host '{host}'.", e)
+        raise _api_error(
+            400,
+            f"Could not resolve cloud API host '{host}'. Check the Cloud API URL, and the "
+            "DNS settings on this system's network.",
+            e,
+        )
     addresses = []
     for info in infos:
         try:
@@ -180,7 +185,12 @@ async def _post_token(cloud_api_url: str, cloud_name: str, body: dict[str, Any])
         async with internet_client(timeout=30.0) as client:
             resp = await client.post(f"{cloud_api_url}/api/v1/systems/pair", json=body)
     except httpx.HTTPError as e:
-        raise _api_error(502, f"Could not reach {cloud_name} to pair with it", e)
+        raise _api_error(
+            502,
+            f"Could not reach {cloud_name} to pair with it. Check this system's internet "
+            f"connection, and that the network's firewall or proxy allows connections to {cloud_name}.",
+            e,
+        )
     if resp.status_code != 200:
         raise HTTPException(
             status_code=resp.status_code,

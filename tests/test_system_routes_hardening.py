@@ -273,7 +273,29 @@ def test_an_unreachable_cloud_is_named_too(client, monkeypatch):
         "/api/cloud/pair", json={"token": "t", "cloud_api_url": "https://cloud.test"}
     )
     assert resp.status_code == 502
-    assert "cloud.test" in resp.json()["detail"]
+    assert resp.json()["detail"] == (
+        "Could not reach cloud.test to pair with it. Check this system's internet "
+        "connection, and that the network's firewall or proxy allows connections to cloud.test."
+    )
+
+
+def test_a_cloud_address_that_does_not_resolve_says_what_to_check(client, monkeypatch):
+    import socket
+
+    c, _ = client
+
+    def _no_such_host(*args, **kwargs):
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _no_such_host)
+    resp = c.post(
+        "/api/cloud/pair", json={"token": "t", "cloud_api_url": "https://cloud.test"}
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == (
+        "Could not resolve cloud API host 'cloud.test'. Check the Cloud API URL, and the "
+        "DNS settings on this system's network."
+    )
 
 
 def test_success_says_which_cloud_it_paired_with(client, monkeypatch):
