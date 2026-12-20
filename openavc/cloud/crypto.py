@@ -220,8 +220,14 @@ def sign_system_request(system_key: bytes, system_id: str, timestamp: str, body:
     Returns:
         Hex-encoded signature.
     """
-    body_hash = hashlib.sha256(body).hexdigest()
-    message = (system_id + timestamp + body_hash).encode("utf-8")
+    return sign_system_request_digest(system_key, system_id, timestamp, hashlib.sha256(body).hexdigest())
+
+
+def sign_system_request_digest(system_key: bytes, system_id: str, timestamp: str, body_sha256: str) -> str:
+    """``sign_system_request`` from the body's SHA-256 (hex) rather than its
+    bytes: a file uploaded from disk is signed without reading it into memory,
+    since its hash is known before it is sent."""
+    message = (system_id + timestamp + body_sha256).encode("utf-8")
     return compute_hmac(derive_auth_key(system_key, system_id), message)
 
 
@@ -258,9 +264,24 @@ def sign_system_request_target(
     Returns:
         Hex-encoded signature.
     """
-    body_hash = hashlib.sha256(body).hexdigest()
+    return sign_system_request_target_digest(
+        system_key, system_id, timestamp, method, path, query, hashlib.sha256(body).hexdigest(),
+    )
+
+
+def sign_system_request_target_digest(
+    system_key: bytes,
+    system_id: str,
+    timestamp: str,
+    method: str,
+    path: str,
+    query: str,
+    body_sha256: str,
+) -> str:
+    """``sign_system_request_target`` from the body's SHA-256 (hex) rather
+    than its bytes (``sign_system_request_digest`` says why)."""
     message = "\n".join(
-        (REQUEST_SIGNATURE_LABEL, method, path, query, system_id, timestamp, body_hash)
+        (REQUEST_SIGNATURE_LABEL, method, path, query, system_id, timestamp, body_sha256)
     ).encode("utf-8")
     return compute_hmac(derive_auth_key(system_key, system_id), message)
 

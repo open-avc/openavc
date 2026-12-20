@@ -13,12 +13,14 @@ If one of these fails, restore the behaviour; never change the vector
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
+
 import pytest
 
 from openavc.cloud import contract_gen, wire_vectors
@@ -30,7 +32,9 @@ from openavc.cloud.crypto import (
     hkdf_sha256,
     sign_message,
     sign_system_request,
+    sign_system_request_digest,
     sign_system_request_target,
+    sign_system_request_target_digest,
     verify_message_signature,
 )
 
@@ -134,6 +138,24 @@ def test_http_request_signature(v):
         v["method"], v["path"], v["query"], v["body"].encode("utf-8"),
     )
     assert signature == v["signature"]
+
+
+@pytest.mark.parametrize("v", _cases("http_system_signature"))
+def test_a_body_signed_from_its_hash_carries_the_vector_signature(v):
+    """An upload is signed from its file's SHA-256, never read whole to sign."""
+    digest = hashlib.sha256(v["body"].encode("utf-8")).hexdigest()
+    assert sign_system_request_digest(
+        bytes.fromhex(v["system_key_hex"]), v["system_id"], v["timestamp"], digest,
+    ) == v["signature"]
+
+
+@pytest.mark.parametrize("v", _cases("http_request_signature"))
+def test_a_request_signed_from_its_body_hash_carries_the_vector_signature(v):
+    digest = hashlib.sha256(v["body"].encode("utf-8")).hexdigest()
+    assert sign_system_request_target_digest(
+        bytes.fromhex(v["system_key_hex"]), v["system_id"], v["timestamp"],
+        v["method"], v["path"], v["query"], digest,
+    ) == v["signature"]
 
 
 def _frozen_at(monkeypatch, timestamp: str) -> None:
