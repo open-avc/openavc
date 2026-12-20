@@ -71,6 +71,7 @@ def _bare_agent() -> CloudAgent:
     agent._throttle_tasks = {}
     agent._throttle_deadlines = {}
     agent._ai_tool_handler = None
+    agent._command_handler = None
     agent._tunnel_handler = None
     agent._state_relay = None
     agent._alert_monitor = None
@@ -153,6 +154,23 @@ async def test_connect_accepts_wss_endpoint():
 
 
 # === shutdown cancels everything =================
+
+
+@pytest.mark.asyncio
+async def test_stop_stops_the_command_handler_so_a_backup_upload_ends():
+    """stop() ends the command handler's own work, such as a backup's files on their way up."""
+    agent = _bare_agent()
+    stopped = []
+
+    class _Handler:
+        async def stop(self):
+            stopped.append(True)
+
+    agent._command_handler = _Handler()
+
+    await agent.stop()
+
+    assert stopped == [True]
 
 
 @pytest.mark.asyncio
