@@ -68,9 +68,11 @@ One paid approval is handled at a time. Until the code is used or cancelled, app
 paid space shows "Finish the current connection or billing change in Billing before approving
 another paid space."
 
-If the cost changes before the code is used, so that the connection would cost more than you
-approved, the owner is emailed "Your space needs a new connection approval". Approve the space
-again.
+An approved code stops working if the connection would cost more than **Approved limit for this
+connection** when the system connects, or if the account's payment method changes before the code
+is used. Pairing is refused, and the space needs a new approval: review and approve it again on
+**Systems**. A payment method change also emails the owner "Your space needs a new connection
+approval".
 
 ## When a customer asks for a space
 
@@ -138,10 +140,10 @@ Prices are in US dollars, and payments are handled by Stripe.
 ### Automatic bank payment (ACH)
 
 1. Choose **Automatic bank payment (ACH)** and click **Continue to payment setup**. A Stripe page
-   opens to connect the bank account.
-2. If Stripe sends small deposits to check the account, the card shows "Verify the small deposits
-   in your bank account to finish setup." They can take 1 to 2 business days. Click **Verify bank
-   account** when they arrive.
+   opens: choose your bank, or **Enter bank details manually**, and click **Set up bank account**.
+2. When the account is checked with a small deposit, the card shows "Verify the small deposits in
+   your bank account to finish setup." The deposit can take 1 to 2 business days. When it arrives,
+   click **Verify bank account** and enter the six-character code from your bank statement.
 3. Once the card shows **Payment method verified**, click **Review payment method change** and
    confirm.
 
@@ -221,7 +223,8 @@ offered" with a link to the review.
    terms**.
 
 You become the account owner, and your integrator no longer has access. OpenAVC support can be
-added afterwards on **Billing**.
+added afterwards on **Billing**. **Cancel transfer** on the review cancels it, and
+the spaces and billing stay with your integrator.
 
 ## More about the cloud
 
