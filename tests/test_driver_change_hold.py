@@ -48,6 +48,7 @@ from openavc.drivers import driver_change, refused_files, registry
 from openavc.drivers.driver_change import DriverChange, DriverRefused
 from openavc.drivers.registry import get_driver_class, is_driver_registered
 from openavc.utils.community_integrity import ArtifactHashes
+from tests.helpers import multipart_upload
 
 DRIVER_ID = "acme_widget"
 CATALOG = "https://raw.githubusercontent.com/open-avc/openavc-drivers/main/utility/"
@@ -516,7 +517,7 @@ _DOORS = {
         {"driver_id": DRIVER_ID, "file_url": _INSTALL_URL}
     ),
     "project import": lambda: PROJECT.import_library_project(
-        _Request(upload=_Upload("acme_room.zip", _project_bundle("Imported with a project")))
+        multipart_upload("acme_room.zip", _project_bundle("Imported with a project"))
     ),
     "library open": lambda: _open_library_copy("Opened with a project"),
 }

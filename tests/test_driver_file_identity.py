@@ -325,10 +325,9 @@ def test_an_update_finds_a_python_driver_named_otherwise(tmp_path, isolated):
 
 @pytest.mark.parametrize("driver_id", IDS)
 def test_an_export_carries_the_file_that_runs(library, monkeypatch, driver_id):
-    from openavc.core import project_library
+    from openavc.core import whole_project
 
-    monkeypatch.setattr(project_library, "_DRIVER_REPO_DIR", library[1])
-    exported = project_library._find_driver_files([{"driver_id": driver_id, "source": "community"}])
+    exported = whole_project.driver_files([{"driver_id": driver_id, "source": "community"}], library[1])
     assert [_named(path) for _name, path in exported] == [_running(driver_id)]
 
 

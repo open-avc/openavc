@@ -260,7 +260,7 @@ export function ProjectView() {
 
   /** A file picked from Import: a bundle into the library and opened, a
    *  project file checked by the server and then adopted. */
-  const importCurrentFile = useCallback(async (file: File) => {
+  const importCurrentFile = async (file: File) => {
     if (file.name.toLowerCase().endsWith(".zip")) {
       await importBundle(file);
       return;
@@ -286,12 +286,9 @@ export function ProjectView() {
       announceImported(imported);
       announceNeedsLogin(imported.waiting);
     }
-  }, [forceReloadProject, importBundle]);
+  };
 
-  const handleImportCurrent = useCallback(
-    () => pickImportFile(".avc,.json,.zip", remote, showError, importCurrentFile),
-    [remote, importCurrentFile],
-  );
+  const handleImportCurrent = () => pickImportFile(".avc,.json,.zip", remote, showError, importCurrentFile);
 
   const handleSaveAs = async () => {
     if (!saveAsId.trim() || !saveAsName.trim()) return;

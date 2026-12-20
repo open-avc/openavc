@@ -421,7 +421,7 @@ async def _sealed_export(engine: Engine) -> bytes:
         answer = await project_routes.export_current_project_with_logins(
             LoginsPassphraseRequest(passphrase="a long enough passphrase"),
         )
-    return answer.body
+    return Path(answer.path).read_bytes()
 
 
 #: Each door that reads the project's files off the event loop outside a

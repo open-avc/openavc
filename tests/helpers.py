@@ -270,3 +270,36 @@ def pair_this_system(
         "enabled": True, "endpoint": endpoint, "system_key": system_key,
         "system_id": system_id, **changes,
     })
+
+
+def multipart_upload(filename: str, content: bytes, fields: dict[str, str] | None = None) -> Any:
+    """A request carrying one file in the ``file`` field of a multipart form,
+    and any text ``fields``, as a browser sends it to an upload door: for
+    calling a route function directly, without a test client."""
+    from starlette.requests import Request
+
+    boundary = "acmeboundary"
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in (fields or {}).items()
+    ]
+    parts.append(
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode() + content + b"\r\n"
+    )
+    body = b"".join(parts) + f"--{boundary}--\r\n".encode()
+    scope = {
+        "type": "http", "method": "POST", "path": "/",
+        "headers": [
+            (b"content-type", f"multipart/form-data; boundary={boundary}".encode()),
+            (b"content-length", str(len(body)).encode()),
+        ],
+    }
+    messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def receive() -> dict:
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    return Request(scope, receive)

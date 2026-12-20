@@ -11,6 +11,7 @@ from openavc.api import driver_catalog
 from openavc.api.routes import drivers, python_drivers
 from openavc.core.installed_equipment import InstalledEquipmentError
 from openavc.drivers import registry
+from tests.helpers import multipart_upload
 
 PROTECTED = 'acme_installed'
 
@@ -174,7 +175,7 @@ async def test_project_bundle_refusal_precedes_all_project_and_driver_writes(rep
     before = {str(p.relative_to(repo)): p.read_bytes() for p in repo.rglob('*') if p.is_file()}
     with pytest.raises(InstalledEquipmentError, match='manufacturer'):
         if door == 'import':
-            await import_library_project(upload('project.zip', buf.getvalue()))
+            await import_library_project(multipart_upload('project.zip', buf.getvalue()))
         elif door == 'install':
             with zipfile.ZipFile(buf) as archive:
                 library._install_bundled_drivers(archive)
