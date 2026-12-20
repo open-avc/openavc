@@ -465,9 +465,9 @@ An `httpx` client given a `transport=` ignores the `verify`, `cert`, `limits`, `
 
 ### Saying why a connection failed
 
-When a connection your plugin opened to a device fails before it opens, `api.describe_connection_failure(host, port, exc)` reads it the way a device card does. Pass what connecting raised (an `OSError`, an `asyncio.TimeoutError` or an `httpx` error). It returns `{"code": ..., "message": ...}`, where `code` is one of the device card's offline reasons (`unreachable`, `connection_refused`, `tls_cert_untrusted`, ...) and `message` is the card's sentence. It returns `None` when nothing is known beyond the error itself.
+When a connection your plugin opened to a device fails before it opens, pass what connecting raised (an `OSError`, an `asyncio.TimeoutError` or an `httpx` error) to `api.describe_connection_failure(host, port, exc)` to get the device card's wording for it. The result is `{"code": ..., "message": ...}`, where `code` is one of the device card's offline reasons (`unreachable`, `connection_refused`, `tls_cert_untrusted`, ...) and `message` is the card's sentence, or `None` when nothing is known beyond the error itself.
 
-Only OpenAVC can say some of these. For a device at a 169.254 address, when the adapter chosen in **Reach devices through** has no 169.254 address to reach it from, the sentence names the adapter and the fix. Some sentences name a device's settings, such as Verify SSL Certificate, so use the codes whose words fit what your plugin shows and keep your own words for the rest:
+Some of these sentences need information only OpenAVC has. For a device at a 169.254 address that the adapter chosen in **Reach devices through** has no 169.254 address to reach, the sentence gives the adapter's name and the fix. Some sentences mention a device setting, such as Verify SSL Certificate, so use the codes whose wording fits what your plugin shows, and your own wording for the rest:
 
 ```python
 describe = getattr(self.api, "describe_connection_failure", None)
@@ -476,7 +476,7 @@ if said and said["code"] in ("unreachable", "connection_refused"):
     reason = said["message"]
 ```
 
-`describe_connection_failure()` is new in OpenAVC releases after 0.42.1 and needs no capability. Feature-detect it with `getattr` as above, so the plugin keeps its own words on an earlier release, or set `min_openavc_version` to the release that has it. In tests, `PluginTestHarness` answers it by the same rule, with the 169.254 sentence decided by the `harness.reach_devices_address` and `harness.reach_devices_link_local_address` your test sets, never by this computer's settings.
+`describe_connection_failure()` is new in OpenAVC releases after 0.42.1 and needs no capability. Feature-detect it with `getattr` as above, so the plugin uses its own wording on an earlier release, or set `min_openavc_version` to the release that has it. In tests, `PluginTestHarness` gives the same result, with the 169.254 sentence decided by the `harness.reach_devices_address` and `harness.reach_devices_link_local_address` your test sets, never by this computer's settings.
 
 ### A listener of your own
 
