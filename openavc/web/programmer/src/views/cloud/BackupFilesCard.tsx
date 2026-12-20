@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { Toggle } from "../settings/settingsControls";
+import { cardStyle, headingStyle, textStyle } from "./cardStyles";
 
 /**
  * Whether OpenAVC Cloud's backups of this system include its project files
@@ -10,25 +11,6 @@ import { Toggle } from "../settings/settingsControls";
  * off here. Shown on a paired system whose cloud takes them, or while it is
  * off, so it can be turned back on.
  */
-
-const cardStyle: React.CSSProperties = {
-  background: "var(--bg-surface)",
-  border: "1px solid var(--border-color)",
-  borderRadius: "var(--border-radius)",
-  padding: "var(--space-lg)",
-  marginBottom: "var(--space-lg)",
-};
-const headingStyle: React.CSSProperties = {
-  fontSize: "var(--font-size-base)",
-  fontWeight: 600,
-  marginBottom: "var(--space-md)",
-};
-const textStyle: React.CSSProperties = {
-  fontSize: "var(--font-size-sm)",
-  color: "var(--text-secondary)",
-  lineHeight: 1.5,
-  marginBottom: "var(--space-md)",
-};
 
 const SWITCH_LABEL = "Include project files in cloud backups";
 
@@ -39,6 +21,11 @@ function statusSentence(included: boolean): string {
   }
   return "Left out. Cloud backups hold the project file only. A system restored from a backup "
     + "needs these files brought over another way, such as an Export from this Programmer.";
+}
+
+/** Shown while the cloud takes project files, or while they are left out, so they can be turned back on. */
+function shown(status: api.BackupFilesStatus): boolean {
+  return status.cloud_takes_them || !status.included;
 }
 
 export function BackupFilesCard({ paired = true }: { paired?: boolean }) {
@@ -73,7 +60,7 @@ function PairedBackupFilesCard() {
     }
   };
 
-  if (!status || !(status.cloud_takes_them || !status.included)) return null;
+  if (!status || !shown(status)) return null;
   return (
     <div style={cardStyle}>
       <h3 style={headingStyle}>Project Files in Cloud Backups</h3>

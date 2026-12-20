@@ -20,7 +20,7 @@ from openavc.cloud import whole_copy
 from openavc.cloud.command_handler import CommandHandler
 from openavc.cloud.crypto import sign_system_request_digest, sign_system_request_target_digest
 from openavc.cloud.protocol import BACKUP_FILES_CHANGED, PROJECT_DATA
-from openavc.cloud.whole_copy import CopyFailed, Signer, WholeCopies, paced
+from openavc.cloud.whole_copy import CopyFailed, Links, Repos, Signer, WholeCopies, paced
 
 SYSTEM_ID = "3f6e1c2a-9b8d-4e7f-a1b2-c3d4e5f60718"
 KEY = bytes(range(32))
@@ -49,31 +49,33 @@ class _Cloud:
         self.list_headers: list[httpx.Headers] = []
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
-        path = request.url.path
         body = await request.aread()
-        if request.method == "POST" and path == whole_copy.DOOR:
-            self.list_headers.append(request.headers)
-            sent = json.loads(body)
-            self.lists.append(sent)
-            if self.door_status != 200:
-                return httpx.Response(self.door_status, json={"detail": "no"})
-            lacking = [] if self.unchanged else sorted(
-                {f["sha256"] for f in sent["files"]} - self.held
-            )
-            return httpx.Response(200, json={"copy_id": "copy-1", "unchanged": self.unchanged,
-                                             "send": lacking})
-        if request.method == "PUT" and "/files/" in path:
-            digest = path.rsplit("/", 1)[1]
-            self.put_headers.append(request.headers)
-            if digest in self.refuse or _sha(body) != digest:
-                return httpx.Response(409, json={"detail": "changed"})
-            self.files[digest] = body
-            self.held.add(digest)
-            return httpx.Response(204)
-        if request.method == "POST" and path.endswith("/done"):
-            self.done.append(path)
-            return httpx.Response(200, json={})
-        return httpx.Response(404)
+        door = {"POST": self._list, "PUT": self._file}.get(request.method)
+        if request.url.path.endswith("/done"):
+            door = self._done
+        return door(request, body) if door else httpx.Response(404)
+
+    def _list(self, request: httpx.Request, body: bytes) -> httpx.Response:
+        self.list_headers.append(request.headers)
+        sent = json.loads(body)
+        self.lists.append(sent)
+        if self.door_status != 200:
+            return httpx.Response(self.door_status, json={"detail": "no"})
+        lacking = [] if self.unchanged else sorted({f["sha256"] for f in sent["files"]} - self.held)
+        return httpx.Response(200, json={"copy_id": "copy-1", "unchanged": self.unchanged, "send": lacking})
+
+    def _file(self, request: httpx.Request, body: bytes) -> httpx.Response:
+        digest = request.url.path.rsplit("/", 1)[1]
+        self.put_headers.append(request.headers)
+        if digest in self.refuse or _sha(body) != digest:
+            return httpx.Response(409, json={"detail": "changed"})
+        self.files[digest] = body
+        self.held.add(digest)
+        return httpx.Response(204)
+
+    def _done(self, request: httpx.Request, body: bytes) -> httpx.Response:
+        self.done.append(request.url.path)
+        return httpx.Response(200, json={})
 
 
 def _project_tree(tmp_path: Path) -> tuple[Path, dict[str, Any], dict[str, str]]:
@@ -87,15 +89,17 @@ def _project_tree(tmp_path: Path) -> tuple[Path, dict[str, Any], dict[str, str]]
     return project_dir, data, {"main.py": "print('hello')\n"}
 
 
-def _copies(tmp_path: Path, cloud: _Cloud, **kwargs: Any) -> WholeCopies:
-    """Whole copies of the project ``_project_tree`` made in ``tmp_path``."""
+def _copies(tmp_path: Path, cloud: Any, *, pace: int = 10**9) -> WholeCopies:
+    """Whole copies of the project ``_project_tree`` made in ``tmp_path``,
+    sent to ``cloud`` (an httpx mock transport's handler)."""
     return WholeCopies(
         lambda: tmp_path / "project",
-        signer=lambda: Signer(CLOUD, SYSTEM_ID, KEY),
-        client=lambda signer: httpx.AsyncClient(transport=httpx.MockTransport(cloud)),
-        driver_repo=tmp_path / "no_drivers", plugin_repo=tmp_path / "no_plugins",
-        pace=10**9, retry_wait=0,
-        **kwargs,
+        links=Links(
+            signer=lambda: Signer(CLOUD, SYSTEM_ID, KEY),
+            client=lambda signer: httpx.AsyncClient(transport=httpx.MockTransport(cloud)),
+            pace=pace, retry_wait=0,
+        ),
+        repos=Repos(tmp_path / "no_drivers", tmp_path / "no_plugins"),
     )
 
 
@@ -161,7 +165,7 @@ async def test_each_upload_is_signed_from_its_hash_with_its_length_and_never_rea
 
     def spying_open(self, *args, **kwargs):
         f = real_open(self, *args, **kwargs)
-        if self == logo_path and args and args[0] == "rb":
+        if self == logo_path and args[:1] == ("rb",):
             real_read = f.read
 
             class _Spy:
@@ -211,11 +215,10 @@ async def test_a_door_that_refuses_or_cannot_be_reached_fails_the_backup_in_its_
     def unreachable(request):
         raise httpx.ConnectError("no route")
 
-    copies = WholeCopies(lambda: tmp_path / "project", signer=lambda: Signer(CLOUD, SYSTEM_ID, KEY),
-                         client=lambda s: httpx.AsyncClient(transport=httpx.MockTransport(unreachable)))
+    copies = _copies(tmp_path, unreachable)
     with pytest.raises(CopyFailed, match=f"^{whole_copy.DOOR_UNREACHABLE}"):
         await copies.take("req-1", _read(data, scripts), {})
-    copies = WholeCopies(lambda: tmp_path / "project", signer=lambda: None)
+    copies = WholeCopies(lambda: tmp_path / "project", links=Links(signer=lambda: None))
     with pytest.raises(CopyFailed, match="holds no pairing"):
         await copies.take("req-1", _read(data, scripts), {})
 
@@ -243,8 +246,7 @@ async def test_a_daily_copy_of_unchanged_files_reads_none_of_them_again(tmp_path
 async def test_a_new_copy_stops_the_upload_before_it_and_a_stop_stops_one(tmp_path):
     _, data, scripts = _project_tree(tmp_path)
     cloud = _Cloud()
-    copies = _copies(tmp_path, cloud)
-    copies._pace = 1000  # the 200 KB image takes minutes at this pace
+    copies = _copies(tmp_path, cloud, pace=1000)  # the 200 KB image takes minutes at this pace
 
     await copies.take("req-1", _read(data, scripts), {})
     first = copies._upload
@@ -302,6 +304,8 @@ class _Taker:
 
     async def stop(self) -> None:
         pass
+
+    answer = WholeCopies.answer  # the real answer, around this taker's take
 
 
 def _handler(agent: _Agent, taker: Any, project: dict[str, Any]) -> CommandHandler:

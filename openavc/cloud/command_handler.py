@@ -16,6 +16,7 @@ from typing import Any, TYPE_CHECKING
 from pydantic import ValidationError
 
 from openavc import restart
+from openavc.cloud import whole_copy
 from openavc.cloud.backup_logins_answer import backup_logins_of, push_logins, take_deploy_logins
 from openavc.cloud.answer import (
     NOT_FINISHED, PUSH_ANSWER_ROOM, UPDATES_NOT_RUNNING, Answer, answer_value,
@@ -681,22 +682,17 @@ class CommandHandler:
     ) -> None:
         """Answer get_project with the project file and the revision it holds,
         read together (``read_fn``): a push built on the read sends the
-        revision back, and a save made since refuses it. A backup that asks
-        for the project's files (``include_files``) gets a whole copy
-        (``cloud/whole_copy.py``), unless this system's backups leave them
-        out, which the answer says."""
+        revision back, and a save made since refuses it. A backup asking for
+        the files gets a whole copy (``cloud/whole_copy.py``)."""
         log.info(f"Cloud get_project: {actor}")
         payload = read_payload(GET_PROJECT, payload)
-        from openavc.cloud.whole_copy import files_included
-
-        asked_files = payload["include_files"] and self.whole_copies is not None
-        whole = asked_files and files_included()
+        ask = whole_copy.asked(payload, self.whole_copies)
 
         if self._read_fn is None:
             await self._send_project_data(request_id, error="Project path not configured")
             return
         try:
-            read = await (self._read_fn(with_scripts=True) if whole else self._read_fn())
+            read = await self._read_fn(**ask.read_options)
         except FileNotFoundError:
             await self._send_project_data(request_id, error="Project file not found")
             return
@@ -706,10 +702,9 @@ class CommandHandler:
             return
 
         logins = backup_logins_of(self.logins, read.project_json, payload["include_sealed_logins"])
-        if whole:
-            await self._answer_whole_copy(request_id, read, logins)
+        if ask.whole:
+            await self.whole_copies.answer(self._agent.send_message, request_id, read, logins)
             return
-        switched_off = {"files_switched_off": True} if asked_files else {}
         # The reply must fit the 1 MB wire cap or the cloud drops it and
         # the ProjectFetcher burns its full timeout with no explanation.
         # Measure the embed as it will actually serialize on the wire, the
@@ -723,22 +718,7 @@ class CommandHandler:
             return
         await self._agent.send_message(PROJECT_DATA, {**build_project_data_payload(
             request_id, True, project_json=read.project_json, revision=read.revision,
-        ), **logins, **switched_off})
-
-    async def _answer_whole_copy(self, request_id: str, read: Any, logins: dict[str, Any]) -> None:
-        """Answer a backup with the whole copy the cloud's door named; its
-        files go up after the answer."""
-        from openavc.cloud.whole_copy import CopyFailed
-
-        try:
-            copy = await self.whole_copies.take(request_id, read, logins)
-        except CopyFailed as e:
-            log.warning(f"Cloud backup: the whole copy was not taken ({e})")
-            await self._send_project_data(request_id, error=str(e))
-            return
-        await self._agent.send_message(PROJECT_DATA, build_project_data_payload(
-            request_id, True, revision=read.revision, copy=copy,
-        ))
+        ), **logins, **ask.said})
 
     async def _send_project_data(self, request_id: str, *, error: str) -> None:
         """Answer get_project with why the project was not read."""

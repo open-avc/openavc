@@ -4,8 +4,7 @@ import { ViewContainer } from "../components/layout/ViewContainer";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { CopyButton } from "../components/shared/CopyButton";
 import { CloudUpgradeNotice } from "../components/shared/CloudUpgradeNotice";
-import { BackupFilesCard } from "./cloud/BackupFilesCard";
-import { BackupLoginsCard } from "./cloud/BackupLoginsCard";
+import { BackupCards } from "./cloud/BackupCards";
 import { useNavigationStore } from "../store/navigationStore";
 import {
   getCloudStatus,
@@ -341,8 +340,7 @@ export function CloudSettingsView() {
         {/* The next step the pairing answer named. */}
         {success?.nextStep === "trusted_certificate" && <TrustedCertificateNextStep />}
 
-        <BackupFilesCard paired={isPaired} />
-        <BackupLoginsCard paired={isPaired} />
+        <BackupCards paired={isPaired} />
         {!isPaired ? (
           <div style={cardStyle}>
             <h3

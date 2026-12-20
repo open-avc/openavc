@@ -414,10 +414,6 @@ class CloudAgent:
         # The requests still running end first, while the connection can
         # still carry their answers.
         await self._in_flight.stop()
-        # A whole backup's upload stops; the cloud finishes the copy next time.
-        stop_handler = getattr(self._command_handler, "stop", None)
-        if stop_handler is not None and asyncio.iscoroutinefunction(stop_handler):
-            await stop_handler()
 
         # Then the connection loop. If it's mid-reconnect this lands a
         # CancelledError on its current await (running _connect_and_run's finally,
@@ -442,15 +438,11 @@ class CloudAgent:
         self._throttle_tasks.clear()
         self._throttle_deadlines.clear()
 
-        # Stop subsystems
-        if self._tunnel_handler:
-            await self._tunnel_handler.stop()
-        if self._state_relay:
-            await self._state_relay.stop()
-        if self._alert_monitor:
-            await self._alert_monitor.stop()
-        if self._cert_manager:
-            await self._cert_manager.stop()
+        # Stop subsystems, the command handler's own work (a whole backup's upload) among them
+        subsystems = (self._command_handler, self._tunnel_handler, self._state_relay,
+                      self._alert_monitor, self._cert_manager)
+        for stop in filter(asyncio.iscoroutinefunction, (getattr(s, "stop", None) for s in subsystems)):
+            await stop()
 
         # Close WebSocket
         if self._ws:

@@ -3,6 +3,7 @@ import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { passphraseProblem, sealedDay } from "../projectLoginDialogs";
 import { RestoredLoginsPrompt } from "../../components/shared/RestoredLoginsWatcher";
+import { cardStyle, headingStyle, textStyle } from "./cardStyles";
 
 /**
  * Whether OpenAVC Cloud's backups of this system include its logins (devices',
@@ -13,24 +14,6 @@ import { RestoredLoginsPrompt } from "../../components/shared/RestoredLoginsWatc
  * wait for it, the card offers that prompt in place of a new passphrase.
  */
 
-const cardStyle: React.CSSProperties = {
-  background: "var(--bg-surface)",
-  border: "1px solid var(--border-color)",
-  borderRadius: "var(--border-radius)",
-  padding: "var(--space-lg)",
-  marginBottom: "var(--space-lg)",
-};
-const headingStyle: React.CSSProperties = {
-  fontSize: "var(--font-size-base)",
-  fontWeight: 600,
-  marginBottom: "var(--space-md)",
-};
-const textStyle: React.CSSProperties = {
-  fontSize: "var(--font-size-sm)",
-  color: "var(--text-secondary)",
-  lineHeight: 1.5,
-  marginBottom: "var(--space-md)",
-};
 const labelStyle: React.CSSProperties = {
   display: "block",
   fontSize: "var(--font-size-sm)",

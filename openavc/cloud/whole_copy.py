@@ -23,7 +23,8 @@ A whole copy, in order:
    whether the list matches a copy it already holds (then nothing is sent),
    and the files it lacks, each named by its SHA-256.
 3. ``take`` returns what the answer to get_project says of the copy: its id
-   and how many files and bytes go up now.
+   and how many files and bytes go up now, which ``answer`` sends as
+   project_data's ``copy``. ``asked`` reads what a get_project asks.
 4. The files go up in the background, one at a time, at most ``PACE`` bytes a
    second (2 Mbit/s), so control traffic and Remote Access are not slowed:
    ``PUT .../copies/<id>/files/<sha256>``, each read from disk in blocks as it
@@ -49,6 +50,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 import httpx
 
+from openavc.cloud.protocol import PROJECT_DATA, build_project_data_payload
 from openavc.core import whole_project
 from openavc.system_config import DRIVER_REPO_DIR, PLUGIN_REPO_DIR, get_system_config
 from openavc.utils.logger import get_logger
@@ -73,12 +75,40 @@ DOOR = "/api/v1/backups/system/copies"
 #: Project Backups card.
 DOOR_UNREACHABLE = "backup_door_unreachable"
 DOOR_REFUSED = "backup_door_refused"
+UNREADABLE = f"{DOOR_REFUSED}: the cloud's answer could not be read"
 
 
 def files_included() -> bool:
     """Whether this system's cloud backups include its project files (its
     Include project files in cloud backups setting)."""
     return get_system_config().get(*SETTING, True) is not False
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What a get_project asks of the files: ``files``, whether the backup
+    asked for them and this system can send them; ``whole``, whether it
+    sends them now (its backups include them)."""
+
+    files: bool
+    whole: bool
+
+    @property
+    def read_options(self) -> dict[str, Any]:
+        """What the project read takes: the scripts too, for a whole copy."""
+        return {"with_scripts": True} if self.whole else {}
+
+    @property
+    def said(self) -> dict[str, Any]:
+        """What a project-file answer adds: that this system leaves files out."""
+        return {"files_switched_off": True} if self.files and not self.whole else {}
+
+
+def asked(payload: dict[str, Any], copies: WholeCopies | None) -> Asked:
+    """What get_project's ``payload`` asks of the files, on a system whose
+    whole copies are ``copies`` (None: it answers the project file alone)."""
+    files = bool(payload.get("include_files")) and copies is not None
+    return Asked(files, files and files_included())
 
 
 class CopyFailed(Exception):
@@ -170,6 +200,25 @@ def _client_for(signer: Signer) -> httpx.AsyncClient:
     return internet_client(timeout=httpx.Timeout(60.0, connect=10.0))
 
 
+@dataclass(frozen=True)
+class Links:
+    """How a whole copy reaches the cloud: the pairing it is signed with, the
+    client it goes through, its pace and the wait before a file is tried again."""
+
+    signer: Callable[[], Signer | None] = held_signer
+    client: Callable[[Signer], httpx.AsyncClient] = _client_for
+    pace: int = PACE
+    retry_wait: float = RETRY_WAIT
+
+
+@dataclass(frozen=True)
+class Repos:
+    """Where the drivers and plugins a project uses are installed."""
+
+    drivers: Path = DRIVER_REPO_DIR
+    plugins: Path = PLUGIN_REPO_DIR
+
+
 async def paced(
     source: Path | bytes,
     *,
@@ -206,23 +255,11 @@ class WholeCopies:
     one paced upload at a time."""
 
     def __init__(
-        self,
-        project_dir: Callable[[], Path],
-        *,
-        signer: Callable[[], Signer | None] = held_signer,
-        client: Callable[[Signer], httpx.AsyncClient] = _client_for,
-        driver_repo: Path = DRIVER_REPO_DIR,
-        plugin_repo: Path = PLUGIN_REPO_DIR,
-        pace: int = PACE,
-        retry_wait: float = RETRY_WAIT,
+        self, project_dir: Callable[[], Path], *, links: Links | None = None, repos: Repos | None = None,
     ) -> None:
         self._project_dir = project_dir
-        self._signer = signer
-        self._client = client
-        self._driver_repo = driver_repo
-        self._plugin_repo = plugin_repo
-        self._pace = pace
-        self._retry_wait = retry_wait
+        self._links = links or Links()
+        self._repos = repos or Repos()
         self._hashes = _Hashes()
         self._upload: asyncio.Task | None = None
 
@@ -230,16 +267,34 @@ class WholeCopies:
     def uploading(self) -> bool:
         return self._upload is not None and not self._upload.done()
 
+    async def answer(
+        self, send: Callable[[str, dict[str, Any]], Awaitable[Any]], request_id: str, read: Any,
+        logins: dict[str, Any],
+    ) -> None:
+        """Answer a backup (``send`` it project_data) with the whole copy the
+        cloud's door named in the project's place; its files go up after the
+        answer. A copy not taken answers with its reason as the error."""
+        try:
+            copy = await self.take(request_id, read, logins)
+        except CopyFailed as e:
+            log.warning(f"Cloud backup: the whole copy was not taken ({e})")
+            await send(PROJECT_DATA, build_project_data_payload(request_id, False, error=str(e)))
+            return
+        payload = build_project_data_payload(request_id, True, revision=read.revision)
+        del payload["project_json"]
+        await send(PROJECT_DATA, {**payload, "copy": copy})
+
     async def take(self, request_id: str, read: Any, logins: dict[str, Any]) -> dict[str, Any]:
         """List the project ``read`` (a ``SavedRead`` with its scripts), send
         the list and ``logins`` (the sealed logins, when the backup asked) to
         the cloud's door, start uploading the files it lacks, and answer what
         project_data's ``copy`` says. Raises ``CopyFailed``."""
-        signer = self._signer()
+        signer = self._links.signer()
         if signer is None:
             raise CopyFailed(f"{DOOR_UNREACHABLE}: this system holds no pairing")
         listed = await asyncio.to_thread(self._list, read)
-        answer = await self._send_list(signer, request_id, read.revision, listed, logins)
+        sealed = {key: logins[key] for key in ("sealed_logins", "holds_logins") if key in logins}
+        answer = await self._send_list(signer, listed, {"request_id": request_id, "revision": read.revision, **sealed})
         wanted = set(answer["send"])
         plan = list({item.sha256: item for item in listed if item.sha256 in wanted}.values())
         await self._stop_upload()
@@ -259,25 +314,20 @@ class WholeCopies:
     def _list(self, read: Any) -> list[Listed]:
         members = whole_project.members(
             read.project_json, read.scripts or {}, self._project_dir(),
-            driver_repo=self._driver_repo, plugin_repo=self._plugin_repo,
+            driver_repo=self._repos.drivers, plugin_repo=self._repos.plugins,
         )
         return [self._hashes.listed(member) for member in members]
 
-    async def _send_list(
-        self, signer: Signer, request_id: str, revision: str, listed: list[Listed], logins: dict[str, Any],
-    ) -> dict[str, Any]:
+    async def _send_list(self, signer: Signer, listed: list[Listed], head: dict[str, Any]) -> dict[str, Any]:
+        """The list, with ``head`` (the request id, the revision, the sealed
+        logins) beside it, to the cloud's door; its answer read."""
         import json
 
         from openavc.api.ai_proxy import SystemSignature
 
-        body = json.dumps({
-            "request_id": request_id,
-            "revision": revision,
-            "files": [item.entry() for item in listed],
-            **{key: logins[key] for key in ("sealed_logins", "holds_logins") if key in logins},
-        }).encode("utf-8")
+        body = json.dumps({**head, "files": [item.entry() for item in listed]}).encode("utf-8")
         try:
-            async with self._client(signer) as client:
+            async with self._links.client(signer) as client:
                 response = await client.post(
                     signer.url(DOOR), content=body,
                     headers={"Content-Type": "application/json"},
@@ -298,7 +348,7 @@ class WholeCopies:
 
     async def _send_files(self, signer: Signer, copy_id: str, plan: list[Listed]) -> None:
         try:
-            async with self._client(signer) as client:
+            async with self._links.client(signer) as client:
                 for item in plan:
                     if not await self._send_one(client, signer, copy_id, item):
                         return
@@ -319,7 +369,7 @@ class WholeCopies:
             try:
                 response = await client.put(
                     url,
-                    content=paced(item.member.source, pace=self._pace),
+                    content=paced(item.member.source, pace=self._links.pace),
                     headers={
                         **signer.headers("PUT", url, item.sha256),
                         "Content-Type": "application/octet-stream",
@@ -330,7 +380,7 @@ class WholeCopies:
                 if attempt == ATTEMPTS:
                     log.warning(f"Cloud backup: {item.path} could not be sent ({type(e).__name__})")
                     return False
-                await asyncio.sleep(self._retry_wait * attempt)
+                await asyncio.sleep(self._links.retry_wait * attempt)
                 continue
             if response.status_code in (200, 201, 204):
                 return True
@@ -358,11 +408,14 @@ def _read_answer(response: httpx.Response) -> dict[str, Any]:
     to send. Raises ``CopyFailed`` for one that is not that."""
     try:
         answer = response.json()
-        copy_id = answer["copy_id"]
-        send = answer.get("send") or []
-        unchanged = answer.get("unchanged") is True
+        copy_id, send = answer["copy_id"], answer.get("send") or []
     except (ValueError, KeyError, TypeError) as e:
-        raise CopyFailed(f"{DOOR_REFUSED}: the cloud's answer could not be read") from e
-    if not isinstance(copy_id, str) or not isinstance(send, list) or not all(isinstance(h, str) for h in send):
-        raise CopyFailed(f"{DOOR_REFUSED}: the cloud's answer could not be read")
-    return {"copy_id": copy_id, "send": send, "unchanged": unchanged}
+        raise CopyFailed(UNREADABLE) from e
+    if not _all_text([copy_id], send):
+        raise CopyFailed(UNREADABLE)
+    return {"copy_id": copy_id, "send": send, "unchanged": answer.get("unchanged") is True}
+
+
+def _all_text(*lists: Any) -> bool:
+    """Whether each of ``lists`` is a list of strings."""
+    return all(isinstance(values, list) and all(isinstance(v, str) for v in values) for values in lists)

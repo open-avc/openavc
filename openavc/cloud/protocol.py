@@ -613,17 +613,12 @@ def build_project_data_payload(
     project_json: Any = None,
     error: str | None = None,
     revision: str | None = None,
-    copy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Result payload for get_project: on success the revision the project
-    was read at and the project, or for a whole backup the copy the cloud's
-    backup door named in its place (``cloud/whole_copy.py``); error otherwise."""
+    """Result payload for get_project: project_json and the revision it was
+    read at on success, error otherwise."""
     payload: dict[str, Any] = {"request_id": request_id, "success": success}
     if success:
-        if copy is not None:
-            payload["copy"] = copy
-        else:
-            payload["project_json"] = project_json
+        payload["project_json"] = project_json
         if revision is not None:
             payload["revision"] = revision
     else:
@@ -716,8 +711,7 @@ UPSTREAM_PAYLOAD_BUILDERS = {
     DIAGNOSTIC_RESULT: build_diagnostic_result_payload,
     AI_TOOL_RESULT: build_ai_tool_result_payload,
     PROJECT_DATA: build_project_data_payload,
-    BACKUP_LOGINS_CHANGED: lambda included: {"included": bool(included)},
-    BACKUP_FILES_CHANGED: lambda included: {"included": bool(included)},
+    **dict.fromkeys((BACKUP_LOGINS_CHANGED, BACKUP_FILES_CHANGED), lambda included: {"included": bool(included)}),
     DEVICE_COMMANDS_DATA: build_device_commands_data_payload,
     PONG: build_pong_payload,
     TUNNEL_READY: build_tunnel_ready_payload,

@@ -464,6 +464,26 @@ class RuntimeServicesMixin:
             await self.update_manager.stop_auto_check()
         self._mark("update_checks", OFF)
 
+    def _cloud_command_handler(self):
+        """The cloud agent's command handler, with the engine for the logins
+        a backup or push carries and whole backups of the project. At startup
+        both updaters are still None here and are handed over when they
+        start; a system paired while running has them already."""
+        from openavc.cloud.command_handler import CommandHandler
+        from openavc.cloud.whole_copy import WholeCopies
+
+        handler = CommandHandler(
+            self.cloud_agent, self.devices, self.events,
+            apply_fn=self.replace_project,
+            read_fn=self.read_saved_project,
+            update_manager=self.update_manager,
+            project_path=self.project_path,
+            panel_software=self.panel_software,
+        )
+        handler.logins = self
+        handler.whole_copies = WholeCopies(lambda: self.project_path.parent)
+        return handler
+
     async def _start_cloud_agent(self) -> bool:
         """Start the cloud agent from the pairing this system holds
         (cloud/config's ``pairing_to_start``), when it holds one. False when
@@ -478,7 +498,6 @@ class RuntimeServicesMixin:
             from openavc.cloud.agent import CloudAgent
             from openavc.cloud.heartbeat import HeartbeatCollector
             from openavc.cloud.state_relay import StateRelay
-            from openavc.cloud.command_handler import CommandHandler
             from openavc.cloud.alert_monitor import AlertMonitor
             from openavc.cloud.tunnel import TunnelHandler
 
@@ -507,20 +526,7 @@ class RuntimeServicesMixin:
             relay = StateRelay(self.cloud_agent, self.state)
             self.cloud_agent.set_state_relay(relay)
 
-            # At startup both updaters are still None here and are handed over
-            # when they start; a system paired while running has them already.
-            handler = CommandHandler(
-                self.cloud_agent, self.devices, self.events,
-                apply_fn=self.replace_project,
-                read_fn=self.read_saved_project,
-                update_manager=self.update_manager,
-                project_path=self.project_path,
-                panel_software=self.panel_software,
-            )
-            handler.logins = self
-            from openavc.cloud.whole_copy import WholeCopies
-            handler.whole_copies = WholeCopies(lambda: self.project_path.parent)
-            self.cloud_agent.set_command_handler(handler)
+            self.cloud_agent.set_command_handler(self._cloud_command_handler())
 
             from openavc.cloud.ai_tool_handler import AIToolHandler
             ai_tool_handler = AIToolHandler(
