@@ -13,8 +13,10 @@ Nothing here is decided again. Which commands the checker judges is its own
 rule; the names a template may fill from are the platform's
 (``declared_names.substitution_names``: the driver's config fields and the
 tokens the platform fills itself); the templates are the ones each send
-carries (``send_shape.send_templates``). One warning per command and name,
-at the first template that names it.
+carries (``send_shape.send_templates``) and those a command carries beside
+them, its read-back and its ``udp:`` block (``send_shape.command_side_templates``),
+as the checker reads them once a command declares parameters. One warning
+per command and name, at the first template that names it.
 
 Pure: the standard library and the contract modules it reads.
 """
@@ -24,7 +26,7 @@ from __future__ import annotations
 from typing import Any, Iterator
 
 from openavc.drivers.declared_names import UNEVALUATED_KEY, substitution_names
-from openavc.drivers.send_shape import COMMAND, sends, send_templates
+from openavc.drivers.send_shape import COMMAND, command_side_templates, sends, send_templates
 from openavc.drivers.spec import placeholder_names
 from openavc.drivers.substitution_checks import _commands_with_params
 
@@ -40,15 +42,15 @@ def unjudged_placeholder_issues(driver_def: dict[str, Any]) -> list[dict[str, st
     issues: list[dict[str, str]] = []
     for send in sends(driver_def):
         if send.origin == COMMAND and send.name not in judged:
-            issues.extend(_command_issues(send, names))
+            issues.extend(_command_issues(send, names, commands))
     return issues
 
 
-def _command_issues(send: Any, names: set[str]) -> list[dict[str, str]]:
+def _command_issues(send: Any, names: set[str], commands: Any) -> list[dict[str, str]]:
     """One warning per name the command's templates leave unfilled, at the
     first template that names it."""
     first: dict[str, str] = {}
-    for place, token in _unfilled(send, names):
+    for place, token in _unfilled(send, names, commands):
         first.setdefault(token, place)
     return [
         {
@@ -61,13 +63,16 @@ def _command_issues(send: Any, names: set[str]) -> list[dict[str, str]]:
     ]
 
 
-def _unfilled(send: Any, names: set[str]) -> Iterator[tuple[str, str]]:
+def _unfilled(send: Any, names: set[str], commands: Any) -> Iterator[tuple[str, str]]:
     """(the template's place, the name) for each placeholder of the send's
-    templates that names nothing in ``names``, in order."""
-    for template in send_templates(send):
-        if isinstance(template.text, str):
+    templates, then those beside them, that names nothing in ``names``, in
+    order."""
+    templates = [(t.place, t.text) for t in send_templates(send)]
+    templates.extend(command_side_templates(send, commands))
+    for place, text in templates:
+        if isinstance(text, str):
             yield from (
-                (template.place, token)
-                for token in placeholder_names(template.text)
+                (place, token)
+                for token in placeholder_names(text)
                 if token not in names
             )

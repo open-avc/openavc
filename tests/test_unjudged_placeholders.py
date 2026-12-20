@@ -122,3 +122,41 @@ async def test_the_validate_route_serves_it_beside_the_checkers_issues():
 async def test_a_clean_draft_stays_clean_through_the_route():
     definition = _d({"register": {"send": "CALLBACK {listener_port} {host}\r"}})
     assert await validate_driver_definition_draft(definition) == {"issues": []}
+
+
+def test_a_udp_send_and_a_read_back_are_heard_like_the_send():
+    """A command's udp: datagram and its read-back query carry templates
+    beside its send fields, filled from the same names, so an unfilled name
+    there is said the same way."""
+    definition = _d(
+        {
+            "wake": {"udp": {"payload": "WAKE {inptu}", "port": "{udp_prot}"}},
+            "mute_on": {"send": "MUTE 1\r", "read_back": "MUTE? {zoen}\r"},
+        },
+        transport="tcp",
+    )
+    assert _said(definition) == [
+        (
+            "commands.wake.udp.payload",
+            'Command "wake" references {inptu} but no parameter or config field '
+            "of that name is declared.",
+        ),
+        (
+            "commands.wake.udp.port",
+            'Command "wake" references {udp_prot} but no parameter or config field '
+            "of that name is declared.",
+        ),
+        (
+            "commands.mute_on.read_back",
+            'Command "mute_on" references {zoen} but no parameter or config field '
+            "of that name is declared.",
+        ),
+    ]
+
+
+def test_a_read_back_that_names_a_command_is_that_commands_to_fill():
+    definition = _d({
+        "mute_query": {"send": "MUTE? {zone}\r", "params": {"zone": {"type": "integer"}}},
+        "mute_on": {"send": "MUTE 1\r", "read_back": "mute_query"},
+    })
+    assert _said(definition) == []
