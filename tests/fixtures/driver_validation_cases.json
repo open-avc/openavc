@@ -10624,6 +10624,62 @@
   },
   "transport": "tcp"
  },
+ "shape_child_enum_value_with_only_a_label": {
+  "child_entity_types": {
+   "zone": {
+    "state_variables": {
+     "mode": {
+      "type": "enum",
+      "values": [
+       {
+        "label": "Auto"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "shape_child_enum_with_no_values": {
+  "child_entity_types": {
+   "zone": {
+    "state_variables": {
+     "mode": {
+      "type": "enum",
+      "values": []
+     }
+    }
+   }
+  },
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "shape_enum_value_with_only_a_label": {
   "commands": {
    "noop": {

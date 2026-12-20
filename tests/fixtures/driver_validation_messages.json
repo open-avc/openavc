@@ -1144,6 +1144,12 @@
  "setting_write_placeholder_names_nothing": [
   "device_settings.level.write.send: '{vlaue}' resolves to nothing (did you mean 'value'?). It names no config field and is not {value}, so it would be sent to the device as written"
  ],
+ "shape_child_enum_value_with_only_a_label": [
+  "child_entity_types.zone.state_variables.mode.values[0]: missing required 'value'"
+ ],
+ "shape_child_enum_with_no_values": [
+  "child_entity_types.zone.state_variables.mode.values: must list at least one entry"
+ ],
  "shape_enum_value_with_only_a_label": [
   "state_variables.power.values[0]: missing required 'value'"
  ],

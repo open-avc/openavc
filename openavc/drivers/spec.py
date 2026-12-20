@@ -1835,6 +1835,11 @@ DEFS = {
             },
             'values': {
                 'type': 'array',
+                'doc': f'Allowed values for enum type, at least one. Each is a bare value or a {{value, label}} pair. {_VALUES_ONCE}',
+                'min_items': 1,
+                'items': {
+                    'ref': 'enumValue',
+                },
             },
             'min': {
                 'type': 'number',

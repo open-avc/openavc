@@ -294,6 +294,16 @@ CASES: dict[str, Any] = {
     "shape_enum_value_with_only_a_label": _d(
         state_variables={"power": {"type": "enum", "label": "Power", "values": [{"label": "On"}]}}
     ),
+    "shape_child_enum_with_no_values": _d(
+        child_entity_types={
+            "zone": {"state_variables": {"mode": {"type": "enum", "values": []}}}
+        }
+    ),
+    "shape_child_enum_value_with_only_a_label": _d(
+        child_entity_types={
+            "zone": {"state_variables": {"mode": {"type": "enum", "values": [{"label": "Auto"}]}}}
+        }
+    ),
     "default_config_parity_no_reading": _d(
         transport="serial", default_config={"port": "", "parity": "X"}
     ),

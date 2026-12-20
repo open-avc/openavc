@@ -4430,8 +4430,9 @@ length the community catalog requires. A text is held to its form (a `version`
 written as three numbers, a `source_url` that starts with `http://` or
 `https://`, a lowercase `tags` entry, an OSC `address` that starts with `/`), a
 number to its range (a port from 1 to 65535), and a text or list that must not
-be empty to having something in it (an `enum` state variable lists at least one
-value, each a bare value or a `{value, label}` pair):
+be empty to having something in it (an `enum` state variable, a child type's
+included, lists at least one value, each a bare value or a `{value, label}`
+pair):
 
 ```
 my_driver.avcdriver: error: ports[0]: must be from 1 to 65535, not 70000

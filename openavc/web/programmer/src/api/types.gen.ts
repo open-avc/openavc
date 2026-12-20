@@ -1533,7 +1533,13 @@ export interface DriverChildStateVarDef {
   type?: string;
   label?: string;
   help?: string;
-  values?: unknown[];
+  /**
+   * Allowed values for enum type, at least one. Each is a bare value or a
+   * {value, label} pair. List each value once: two entries are one value when
+   * they are the same JSON value (1 and 1.0 are one number, true is never 1,
+   * text is compared exactly).
+   */
+  values?: EnumOption[];
   min?: number;
   max?: number;
   /**
