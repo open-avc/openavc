@@ -16,6 +16,7 @@ covered by the [privacy policy](https://openavc.com/privacy), and the AI assista
 | Application | A DigitalOcean server behind HTTPS (TLS certificates from Let's Encrypt) |
 | Database | DigitalOcean Managed PostgreSQL, encrypted at rest and in transit |
 | Cache | DigitalOcean Managed Valkey |
+| File storage | DigitalOcean Spaces, New York: the files a Project Backup holds beside the project file (scripts, images, audio, custom controls, themes, drivers and plugins), from OpenAVC 0.43.0 |
 | Operated by | OpenAVC LLC, with no 24-hour on-call |
 
 The service runs in one region with no standby elsewhere. If it cannot be reached, every paired
@@ -43,6 +44,9 @@ is restored from the hosting provider's database backups, normally within one bu
   projects and the copies kept to roll them back, template versions), each paired system's key,
   webhook signing secrets and two-step verification secrets. A system's certificate private key
   is made on the system and never sent.
+- **Project files in a backup:** each file is encrypted (AES-256-GCM) with a key of its own
+  before it leaves the application for file storage, and that key is kept in the database,
+  encrypted with the application's key. A copy of the file storage alone opens nothing.
 - **Stored only as a hash:** account passwords (bcrypt), API keys, sign-in sessions and pairing
   tokens.
 - **Device logins:** on OpenAVC 0.40.0 and later they stay on the system, and the project copies
@@ -80,13 +84,17 @@ The hosting provider takes daily database backups with point-in-time recovery. A
 from the service can remain in those backups for up to 30 days. A restore builds a new database
 from a backup, checks it, and moves the service onto it.
 
+File storage keeps the last version of a deleted or replaced project file for 30 days, so a
+database restore from the same window finds its files. That version cannot be opened without
+the file's key, which is deleted with the file's record.
+
 ## How long data is kept
 
 The portal states each of these where the data is shown.
 
 | Data | Kept |
 |---|---|
-| Project backups | The newest copy while the system is paired. Older copies are deleted 90 days after they were replaced, and at most 30 are kept for each system |
+| Project backups | The newest copy while the system is paired. Older copies are deleted 90 days after they were replaced, and at most 30 are kept for each system. A project file a copy holds is kept while any copy holds it, each file once, at most 2 GB of them for each system |
 | Health readings and monitored readings | 7 days |
 | Current device state values | 24 hours after the system last sends them |
 | Alerts | While open, then 90 days after they are resolved |

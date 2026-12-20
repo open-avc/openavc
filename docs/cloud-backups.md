@@ -3,7 +3,7 @@
 OpenAVC Cloud stores copies of each paired system's project. Use them to put a space back the way
 it was on an earlier day, or to set up a replacement system after the original fails. This page
 covers when a copy is stored, how long copies are kept, downloading and restoring a copy, setting
-up a replacement system, and what a copy holds.
+up a replacement system, what a copy holds, and the project files and logins in a copy.
 
 The copies are on the system's page in the portal: open **Systems**, click the system, and scroll
 to **Project Backups**.
@@ -25,9 +25,20 @@ Each row shows why its copy was stored:
 | **Taken by hand** | Someone clicked **Back up now**. |
 | **Taken before a config push** | Before the cloud changed the project: a restore, a template deploy, or a project sent under **Advanced**. The copy holds the project that was replaced. |
 | **Taken when Logins in Cloud Backups changed** | Someone turned **Logins in Cloud Backups** on or off on the system, or changed its passphrase ([Logins in a copy](#logins-in-a-copy)). |
+| **Taken when Project Files in Cloud Backups changed** | Someone turned **Include project files in cloud backups** on or off on the system ([Project files in a copy](#project-files-in-a-copy)). |
 
 **Back up now** stores a copy at once. The system must be online. When the project has not
 changed since the newest copy, no new copy is added.
+
+From OpenAVC 0.43.0, a copy holds the whole project ([What a copy holds](#what-a-copy-holds)). The
+system sends only the files the cloud does not hold yet, in the background at up to 2 Mbit/s, so
+the first copy of a project with large images or audio takes a while and later copies send only
+what changed. While it does, the card shows **Backing up: N of M files sent**, and the copy is
+listed once every file is in. A copy whose files stop arriving, because the system went offline,
+is finished by the next daily check.
+
+When a backup fails, the card says when and why under its heading until a later one works. A
+system that is offline is not a failure.
 
 ## How long copies are kept
 
@@ -46,7 +57,7 @@ How long the cloud holds each kind of data is in
 
 ## Download a copy
 
-**Download** on a row saves that copy as a `.avc` file named for the system and the day, such as
+**Download** on a row saves that copy's project file as a `.avc` file named for the system and the day, such as
 `Board-Room-2026-12-19.avc`. **Download all**, shown when there are two or more copies, saves
 every copy in one `.zip`, each file named for the date and time it was taken, in UTC.
 
@@ -85,26 +96,56 @@ uptime, alerts and reports.
      **Bring them in**. Without it, enter each device's login again on its page.
    - **Missing drivers** lists the community drivers the project uses that are not installed.
      Click its **Install** button.
-7. Put back the project's scripts, images, audio, custom controls and custom themes from an
-   [Export](programmer-overview.md#program) of the old system, if it has any. A cloud copy does
-   not hold them.
+7. Restore puts back the project file. Put back the project's scripts, images, audio, custom
+   controls and custom themes from an [Export](programmer-overview.md#program) of the old system,
+   if it has any.
 
 ## What a copy holds
 
-A copy is the system's project file: its devices and connections, pages, macros and triggers,
-variables, monitors, and plugin settings.
+From OpenAVC 0.43.0, a copy holds the whole project, as an Export does:
 
-A copy does not hold:
+- the project file: its devices and connections, pages, macros and triggers, variables, monitors,
+  and plugin settings
+- its script files, images, audio, custom controls and custom themes
+- the files of the drivers and plugins it uses, apart from those built into OpenAVC
 
-- the project's script files, images, audio, custom controls or custom themes
-- the community drivers and plugins the project uses (after a restore, the Programmer's
-  **Missing drivers** prompt installs them)
-- saved variable values, system settings, or the cloud pairing
-- the device logins, unless the system includes them with a passphrase
+On an earlier version, or with project files switched off, a copy is the project file alone.
 
-For a copy of the whole project, use **Export** in the Program view of the Programmer. Every
-backup a system makes, and where each is kept, is in
+A copy does not hold saved variable values, system settings or the cloud pairing, and holds the
+device logins only when the system includes them with a passphrase
+([Logins in a copy](#logins-in-a-copy)).
+
+Each row says what its copy holds:
+
+| Row | What it means |
+|-----|---------------|
+| **Whole project**, with its number of files and their size | Every file above. |
+| **Project file only: taken from an OpenAVC version that backs up the project file alone** | The system ran a version older than 0.43.0. Once a version that backs up everything is out, the card says to update the system. |
+| **Project file only: project files are switched off on this system** | **Include project files in cloud backups** was off ([Project files in a copy](#project-files-in-a-copy)). |
+| **Project file only: the project a config push replaced** | The copy taken before a config push, from the project the push replaced. A push changes the project file alone, so the system's other files stayed as they were. |
+| **Project file only: the cloud could not hold project files when it was taken** | The cloud's file storage was unavailable. |
+| **Project file only** | Taken before copies could hold the whole project. |
+
+Each file is stored once, however many copies hold it. A system's copies hold at most 2 GB of
+files between them. When a new copy needs more room, the files that only older copies hold are let
+go first, starting with the oldest; those copies keep their project file. When the newest copy is
+still over, its project file, scripts, drivers, plugins, custom controls and themes always go in,
+then its images and audio, smallest first, while they fit. A row names each file its copy leaves
+out, with its size and why: over the 2 GB, let go to make room for a newer copy, or changed on the
+system while the copy was taken (the next copy takes it).
+
+Every backup a system makes, and where each is kept, is in
 [Logging, Telemetry and Backups](logging-and-backups.md#backups).
+
+## Project files in a copy
+
+From OpenAVC 0.43.0, a system sends its project files to the cloud with each copy, unless someone
+turns that off. In the system's Programmer, open **Cloud Connection** and use the **Project Files
+in Cloud Backups** card: switch off **Include project files in cloud backups** to keep the files
+on site, and its copies hold the project file alone. Copies already stored keep what they hold
+until they are deleted. Turning it on or off takes a fresh copy at once. What leaves the site, and
+where the cloud keeps it, is in [What data is sent to the cloud](it-network-guide.md#what-data-is-sent-to-the-cloud)
+and [Where it runs](cloud-security-and-data.md#where-it-runs).
 
 ## Logins in a copy
 

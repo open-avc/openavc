@@ -607,7 +607,7 @@ The challenge is new for every connection and accepted once, so a recorded proof
 
 All subsequent messages are signed with HMAC-SHA256 using the session-specific signing key. Messages with invalid or missing signatures are rejected.
 
-A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, and a problem report someone chose to send. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from the system's own clock, which it measures while the system is connected (its own clock, for a system whose clock is right).
+A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, a problem report someone chose to send, and from OpenAVC 0.43.0 a Project Backup's list of files and the files themselves. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from the system's own clock, which it measures while the system is connected (its own clock, for a system whose clock is right).
 
 **Key derivation:** HKDF-SHA256 (RFC 5869), stdlib-only implementation (no external crypto libraries)
 **Message signing:** HMAC-SHA256 with constant-time verification
@@ -626,6 +626,8 @@ When cloud is enabled, the agent streams a small amount of telemetry automatical
 This telemetry is runtime state and metrics only. It never contains the project file, device connection settings, or any credential.
 
 **Project copies.** The cloud also asks a paired system for its project file: once a day for Project Backups, before each change pushed from the portal, when someone presses **Back up now**, captures a template or uses the AI assistant, and during a support session the customer grants. The AI assistant can also read the device and command list and recent log lines. The project file holds device names, IP addresses and connection settings. On OpenAVC 0.40.0 and later it holds no device logins: they stay in an encrypted file on the system, and the copy holds a placeholder in place of each one. A system on an earlier version includes them. One exception on 0.40.0: a stream key, password or PIN typed into a macro step or a control's action is saved in the project, so the copy includes it. From 0.41.0 it stays on the system too. From OpenAVC 0.42.0, a system whose Cloud Connection page has a backup passphrase set also sends its logins with each Project Backup, sealed with a key made from that passphrase; the system never sends the passphrase, and the cloud cannot open them. The cloud stores every copy encrypted and deletes older ones on a schedule ([OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md)). If your policy is that device configuration must never leave the site, do not pair the instance with the cloud.
+
+**Project files in a copy.** From OpenAVC 0.43.0, each Project Backup also holds the project's other files, as an Export does: its script files (Python code that runs on the system), images and audio, custom controls (HTML and JavaScript), custom themes, and the files of the drivers and plugins it uses. The system sends them to `cloud.openavc.com` over HTTPS, in the background at up to 2 Mbit/s, and only the files the cloud does not already hold, so after the first copy an unchanged project sends nothing. The cloud encrypts each file with a key of its own before storing it in DigitalOcean Spaces in New York, and holds at most 2 GB of these files for each system. This is on unless someone turns it off: to keep the files on site, switch off **Include project files in cloud backups** on the system's Cloud Connection page in the Programmer, and its copies hold the project file alone.
 
 **Never sent by the system, under any circumstance:** the system's cloud key or derived signing keys, the web-interface admin password or API key, device logins saved on the system in a form anyone can read (OpenAVC 0.40.0 and later; a backup passphrase seals them as above), a backup passphrase, and data from other systems on the network. A password someone types into the Programmer in a Remote Programming session passes through the cloud's encrypted connection to the system and is not kept.
 
@@ -740,7 +742,7 @@ Add to the typical rules:
 
 | Rule | Direction | Source | Destination | Port | Protocol |
 |------|-----------|--------|-------------|------|----------|
-| Cloud connection | Outbound | OpenAVC host | cloud.openavc.com | 443/tcp | WSS |
+| Cloud connection | Outbound | OpenAVC host | cloud.openavc.com | 443/tcp | WSS, HTTPS |
 | Remote access (browser) | Outbound | The computer opening Remote Access | *.t.openavc.net | 443/tcp | HTTPS, WSS |
 
 ### Multi-instance (ISC)

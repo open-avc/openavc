@@ -63,7 +63,7 @@
   <text x="810" y="623" font-size="14" fill="#4b5563" text-anchor="middle">while someone is using it</text>
 
   <!-- 1: the cloud connection, both directions, with what is sent each way -->
-  <rect x="330" y="88" width="310" height="198" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="330" y="88" width="310" height="214" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
   <circle cx="347" cy="106" r="10" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
   <text x="347" y="111" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">1</text>
   <text x="364" y="111" font-size="15" font-weight="700" fill="#1f2937">Sent to the cloud</text>
@@ -75,6 +75,7 @@
   <text x="346" y="231" font-size="14" fill="#1f2937">Device and command list, when asked</text>
   <text x="346" y="250" font-size="14" fill="#1f2937">Answers to commands and actions</text>
   <text x="346" y="269" font-size="14" fill="#1f2937">Certificate requests (no private key)</text>
+  <text x="346" y="288" font-size="14" fill="#1f2937">Project files, with each backup</text>
 
   <line x1="290" y1="310" x2="687" y2="310" stroke="#1f2937" stroke-width="2.5" marker-end="url(#arrow)"/>
   <line x1="690" y1="342" x2="293" y2="342" stroke="#1f2937" stroke-width="2.5" marker-end="url(#arrow)"/>

@@ -87,6 +87,7 @@ A plugin is code that runs on the server, and can open connections of its own. I
 | Alerts | As they are raised and resolved |
 | The readings chosen for watching in the project | On connecting, and each time the project changes |
 | A copy of the project file | Once a day; before each change pushed from the portal; and when someone backs it up, makes a template, uses the AI assistant or opens a support session |
+| The project's other files: scripts, images, audio, custom controls, themes, and the drivers and plugins it uses | From OpenAVC 0.43.0, with each Project Backup: only the files the cloud does not hold yet, in the background at up to 2 Mbit/s. **Include project files in cloud backups** on the Cloud Connection page leaves them out |
 | Recent log lines | Only while someone uses the AI assistant, when it needs them |
 
 On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, unless a backup passphrase seals them into the daily copy. What each item holds is in [What data is sent to the cloud](it-network-guide.md#what-data-is-sent-to-the-cloud), every connection is drawn in [Data Flows and Trust Boundaries](security-diagrams.md#diagram-2-a-system-paired-with-openavc-cloud), and how long the cloud keeps each kind of data is in [How long data is kept](cloud-security-and-data.md#how-long-data-is-kept).
@@ -95,7 +96,7 @@ On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, u
 
 ## Backups
 
-All of these are kept on the system's own disk, except a cloud Project Backup. For a copy somewhere else, use **Export**, pair the system with OpenAVC Cloud (its copies hold the project file only), or copy the backup folders with your own backup tool.
+All of these are kept on the system's own disk, except a cloud Project Backup. For a copy somewhere else, use **Export**, pair the system with OpenAVC Cloud (from OpenAVC 0.43.0 its copies hold the whole project, as an Export does; before that, the project file only), or copy the backup folders with your own backup tool.
 
 | Backup | Where | When it is taken | How many are kept |
 |---|---|---|---|
@@ -113,5 +114,5 @@ On Linux, the Raspberry Pi, macOS and Docker, each backup is readable only by th
 - **A project backup:** in the Program view, **Backups**, press **Restore** beside it. The running project is backed up first, as "Before restore" ([Backups](programmer-overview.md#backups)).
 - **After a failed update:** when the new version cannot start, the version before it is put back with the projects as they were, from the backup taken before the update ([Rollback](updates.md#rollback)).
 - **From an update's backup, without rolling back:** copy the zip off the system and import it with **Import to Library** in the Program view ([What each backup holds](updates.md#what-each-backup-holds)).
-- **Onto a replacement system:** import an export, or restore a cloud Project Backup ([Set up a replacement system](cloud-backups.md#set-up-a-replacement-system)). A cloud Project Backup is the project file alone: the scripts, assets, custom controls and custom themes come from an export. The device logins come back when they were included with a passphrase and the same passphrase is entered; otherwise each device's login is entered again on its page ([Program](programmer-overview.md#program)).
+- **Onto a replacement system:** import an export, or restore a cloud Project Backup ([Set up a replacement system](cloud-backups.md#set-up-a-replacement-system)). Restoring a cloud Project Backup puts back the project file: the scripts, assets, custom controls and custom themes come from an export. The device logins come back when they were included with a passphrase and the same passphrase is entered; otherwise each device's login is entered again on its page ([Program](programmer-overview.md#program)).
 - **After a power cut during a save:** OpenAVC starts on the most recent backup of the project that opens, and the Dashboard shows which one ([Backups](programmer-overview.md#backups)).
