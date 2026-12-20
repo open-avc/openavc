@@ -186,7 +186,9 @@ _COMMAND_RESULT_FIELDS = (
           "replaced project's sealed logins (previous_sealed_logins), what the new project "
           "leaves waiting for a login (needs_login: needs_login, plugins_need_login, "
           "isc_key_needed, saved_values_needed) and whether a restored backup's sealed logins "
-          "wait for their passphrase (sealed_logins_waiting). An update's, "
+          "wait for their passphrase (sealed_logins_waiting). From 0.43.0, a restored whole "
+          "backup's (config_push's copy) carries no previous_project_json and names what its "
+          "drivers and plugins came to (installed_drivers, installed_plugins, warnings). An update's, "
           "OpenAVC's or the panel software's, is null from 0.42.0: its sentence says "
           "what it did."),
     _RESULT_FIELDS[3],
@@ -656,8 +658,21 @@ MESSAGES: tuple[Message, ...] = (
         Field("mode", "string", "full_replace", "How.", vocabulary="config_push_modes",
               default="full_replace"),
         Field("project_json", "object", {"openavc_version": "0.17.0"},
-              "The project. A push without one, or with an empty one, is refused.",
+              "The project. A push without one, or with an empty one, is refused, unless it "
+              "names a whole backup to restore (copy).",
               default=None),
+        Field("copy", "object", {"id": "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f"},
+              "A whole backup to restore, in place of project_json: the system reads the copy's "
+              "list of files from the cloud's backup door, fetches each file it does not already "
+              "hold, and replaces the project with all of it as an import does (the project "
+              "file, scripts, images, audio, custom controls and themes, its drivers and "
+              "plugins installed), backing up the project it replaces first and keeping its "
+              "saved values. The answer carries no previous_project_json: the system's own "
+              "backup is the way back.", required=False, default=None, since="0.43.0",
+              announced_by="whole_project_backups", fields=(
+                  Field("id", "string", "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f",
+                        "The copy, as the cloud names it.", announced_by="whole_project_backups"),
+              )),
         Field("expected_revision", "string", "3f9a2c1b-12",
               "The revision of the project this push was built on (project_data's "
               "revision). A push whose system has saved its project since is refused and "
@@ -980,8 +995,9 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("whole_project_backups",
               "This release backs up the whole project when a backup asks (get_project's "
               "include_files): it posts its list of files to the cloud's backup door, sends the "
-              "files the cloud lacks, and says when its Include project files in cloud backups "
-              "setting changes (backup_files_changed).", since="0.43.0"),
+              "files the cloud lacks, says when its Include project files in cloud backups "
+              "setting changes (backup_files_changed), and restores a whole backup "
+              "(config_push's copy).", since="0.43.0"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (
