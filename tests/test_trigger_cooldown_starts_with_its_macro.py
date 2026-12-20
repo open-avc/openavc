@@ -255,6 +255,24 @@ async def test_a_trigger_that_survives_an_edit_keeps_its_cooldown(triggers, macr
     assert await _cooldown_skips_next_fire(triggers, events)
 
 
+async def test_a_trigger_edited_under_its_id_keeps_its_cooldown_and_last_run(
+    triggers, macros, core,
+):
+    """Editing a trigger (here its Cooldown and its delay) is the same trigger
+    saved again: it keeps waiting out its Cooldown, and its card keeps its
+    last run. Only deleting it ends both."""
+    state, events = core
+    _load(macros, triggers, _macro(GOOD_STEP))
+    await _fire(triggers)
+    fired = _status(triggers)["last_fired"]
+
+    _load(macros, triggers, _macro(GOOD_STEP), cooldown_seconds=45, delay_seconds=1)
+
+    assert state.get(STAMP_KEY) == triggers._triggers["trg"].last_fired > 0
+    assert _status(triggers)["last_fired"] == fired is not None
+    assert await _cooldown_skips_next_fire(triggers, events)
+
+
 async def test_a_reused_id_does_not_inherit_the_deleted_triggers_cooldown(
     triggers, macros, core,
 ):
