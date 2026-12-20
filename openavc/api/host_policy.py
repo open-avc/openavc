@@ -61,6 +61,16 @@ class _PolicyRevoked(asyncio.CancelledError):
     """
 
 
+def _take_back_own_cancel(task: asyncio.Task, cancelled_by_host: bool) -> None:
+    """Withdraw the watcher's cancel once the revocation it signalled is handled.
+
+    Left counted on the task, it reads as a cancel someone else asked for, and a
+    cancel scope around the connection's task re-raises it at its own exit.
+    """
+    if cancelled_by_host:
+        task.uncancel()
+
+
 @dataclass(frozen=True)
 class EndpointPolicy:
     category: HostCategory | CategoryResolver
@@ -277,6 +287,7 @@ class HTTPPolicy:
                     await watcher
                 except asyncio.CancelledError:
                     pass
+                _take_back_own_cancel(task, cancelled_by_host)
             if revoked:
                 if not started:
                     await _denied(scope, receive, send)
@@ -406,6 +417,7 @@ class WebSocketPolicy:
                     await watcher
                 except asyncio.CancelledError:
                     pass
+                _take_back_own_cancel(task, cancelled_by_host)
             if revoked:
                 await close()
         finally:
