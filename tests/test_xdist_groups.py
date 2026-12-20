@@ -30,7 +30,9 @@ def test_a_file_names_its_own_group_unless_it_spreads():
 
 
 # A run of three files that each record the worker every test of theirs ran on, marked into
-# groups by file as this suite's hook marks them (tests/conftest.py).
+# groups by file as this suite's hook marks them (tests/conftest.py). Each test writes a file of
+# its own: workers appending to one shared file overwrite each other on Windows, where an append
+# is a seek to the end and then a write.
 _INNER_CONFTEST = """
 import pytest
 
@@ -46,8 +48,9 @@ import os, time, pytest
 @pytest.mark.parametrize("n", range(4))
 def test_it(n):
     time.sleep(0.05)
-    with open(os.path.join(os.path.dirname(__file__), "workers.txt"), "a") as fh:
-        fh.write(f"{__name__} {os.environ['PYTEST_XDIST_WORKER']}\\n")
+    record = os.path.join(os.path.dirname(__file__), "workers", f"{__name__}-{n}.txt")
+    with open(record, "w") as fh:
+        fh.write(f"{__name__} {os.environ['PYTEST_XDIST_WORKER']}")
 """
 
 
@@ -56,6 +59,7 @@ def test_a_loadgroup_run_keeps_each_file_on_one_worker(tmp_path):
     # group, and every file's tests were spread across workers again. How xdist marks a group
     # is its own (3.9 stopped adding it to the test's id), so the run itself is checked.
     (tmp_path / "conftest.py").write_text(_INNER_CONFTEST, encoding="utf-8")
+    (tmp_path / "workers").mkdir()
     for name in ("test_one", "test_two", "test_three"):
         (tmp_path / f"{name}.py").write_text(_INNER_TEST, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
@@ -67,9 +71,11 @@ def test_a_loadgroup_run_keeps_each_file_on_one_worker(tmp_path):
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=90,
     )
     assert run.returncode == 0, run.stdout + run.stderr
+    records = sorted((tmp_path / "workers").iterdir())
+    assert len(records) == 12, [r.name for r in records]
     workers: dict[str, set[str]] = {}
-    for line in (tmp_path / "workers.txt").read_text(encoding="utf-8").splitlines():
-        module, worker = line.split()
+    for record in records:
+        module, worker = record.read_text(encoding="utf-8").split()
         workers.setdefault(module, set()).add(worker)
     assert sorted(workers) == ["test_one", "test_three", "test_two"]
     assert all(len(seen) == 1 for seen in workers.values()), workers
