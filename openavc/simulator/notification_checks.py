@@ -31,6 +31,7 @@ from collections.abc import Container
 from typing import Any
 
 from openavc.drivers.compiled_protocol import state_var_default
+from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.spec import is_value_type, transport_has
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.driver_sends import effective_config
@@ -200,7 +201,7 @@ class _NotificationCheck:
                 f"in YAML so they stay strings)"
             )
         if var_type == "enum" and trigger != "*":
-            valid = [str(v) for v in self.state_vars[key].get("values", [])]
+            valid = declared_enum_values(self.state_vars[key]) or []
             if valid and trigger not in valid:
                 self.result.warning(
                     "notifications",

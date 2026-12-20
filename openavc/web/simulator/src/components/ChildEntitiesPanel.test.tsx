@@ -75,6 +75,23 @@ describe("child properties are drawn as what they are", () => {
     expect(onStateChange).toHaveBeenCalledWith("channel.1.hiz_loz", "HiZ-70V");
   });
 
+  it("names an enum's choices by the labels the driver gave them", () => {
+    const d = device();
+    d.children!.channel.prop_defs!.hiz_loz = {
+      type: "enum", label: "Output Mode", values: ["HiZ-70V", "LoZ"], labels: { LoZ: "Low impedance" },
+    };
+    const onStateChange = vi.fn();
+    render(<ChildEntitiesPanel device={d} onStateChange={onStateChange} />);
+
+    const mode = screen.getByLabelText("Output Mode") as HTMLSelectElement;
+    expect([...mode.options].map((o) => [o.value, o.text])).toEqual([
+      ["HiZ-70V", "HiZ-70V"],
+      ["LoZ", "Low impedance"],
+    ]);
+    fireEvent.change(mode, { target: { value: "HiZ-70V" } });
+    expect(onStateChange).toHaveBeenCalledWith("channel.1.hiz_loz", "HiZ-70V");
+  });
+
   it("lets a name be typed a character at a time", () => {
     const onStateChange = vi.fn();
     render(<ChildEntitiesPanel device={device()} onStateChange={onStateChange} />);

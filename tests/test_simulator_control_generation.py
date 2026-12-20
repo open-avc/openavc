@@ -180,3 +180,40 @@ def test_the_plain_name_list_is_still_sent():
     info = child_info()
     assert info["props"] == list(info["prop_defs"])
     assert "mute" in info["props"]
+
+
+# ── Choices that carry labels ────────────────────────────────────────────
+
+
+def test_an_enum_with_labeled_choices_is_a_select_of_values_named_by_labels():
+    """A {value, label} choice: the button sets the value the device reports
+    and reads the label, never the pair."""
+    select = controls_for({
+        "front_lock": {"type": "enum", "label": "Front Panel Lock",
+                       "values": [{"value": "on", "label": "Locked"}, "off", {"value": 3}]},
+    })["front_lock"]
+    assert select["type"] == "select"
+    assert select["options"] == ["on", "off", 3]
+    assert select["labels"] == {"on": "Locked"}
+
+
+def test_an_enum_of_bare_choices_carries_no_labels():
+    select = controls_for({"mode": {"type": "enum", "label": "Mode", "values": ["a", "b"]}})["mode"]
+    assert select["options"] == ["a", "b"]
+    assert "labels" not in select
+
+
+def test_a_child_enum_with_labeled_choices_sends_its_values_and_their_labels():
+    types = {
+        "zone": {
+            "label": "Zone",
+            "id_format": {"type": "integer", "min": 1, "max": 2},
+            "instances": {"count": 2},
+            "state_variables": {
+                "mode": {"type": "enum", "values": [{"value": "a", "label": "Auto"}, "manual"]},
+            },
+        },
+    }
+    mode = build(child_entity_types=types).to_info_dict()["children"]["zone"]["prop_defs"]["mode"]
+    assert mode["values"] == ["a", "manual"]
+    assert mode["labels"] == {"a": "Auto"}

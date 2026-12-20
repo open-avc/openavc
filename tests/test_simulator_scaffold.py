@@ -112,3 +112,16 @@ def test_a_gpio_simulator_has_nothing_to_fill_in():
     ns: dict = {}
     exec(compile(skeleton, "<scaffold-gpio>", "exec"), ns)
     assert ns["SampleDriverSimulator"].LINE_LABELS == {}
+
+
+def test_an_enum_starts_at_its_first_choices_value_whatever_its_label():
+    """A {value, label} choice seeds the generated initial_state with the
+    value the device reports, never the pair."""
+    info = _sample_driver_info("tcp")
+    info["state_variables"]["front_lock"] = {
+        "type": "enum", "label": "Front Panel Lock",
+        "values": [{"value": "lock_on", "label": "Locked"}, "lock_off"],
+    }
+    ns: dict = {}
+    exec(compile(generate_skeleton(info, "sample_driver"), "<scaffold-enum>", "exec"), ns)
+    assert ns["SampleDriverSimulator"].SIMULATOR_INFO["initial_state"]["front_lock"] == "lock_on"

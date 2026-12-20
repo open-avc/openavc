@@ -549,6 +549,12 @@ def _declared_traits(var_name: str, var_type: object) -> ValueTypeTraits:
         raise ValueError(f"state variable {var_name!r}: {refused}") from None
 
 
+def choice_value(entry: object) -> object:
+    """A ``values:`` entry's value: a ``{value, label}`` choice's value, else
+    the entry; the label only names it in a picker."""
+    return entry.get("value") if isinstance(entry, dict) else entry
+
+
 def _initial_value_for(var_name: str, var_def: dict) -> str:
     """Pick a plausible starting value for a declared state variable.
 
@@ -565,7 +571,7 @@ def _initial_value_for(var_name: str, var_def: dict) -> str:
     if var_type == "enum":
         values = var_def.get("values")
         if isinstance(values, list) and values:
-            first = values[0]
+            first = choice_value(values[0])
             return f'"{first}"' if isinstance(first, str) else repr(first)
         # Declared as an enum but the values are computed — say so rather than
         # seeding "off", which may not be one of them. The note goes on its own

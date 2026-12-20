@@ -126,6 +126,8 @@ export interface ChildPropDef {
   step?: number;
   unit?: string;
   values?: string[];
+  /** The text shown for a choice, keyed by its value; the value when absent. */
+  labels?: Record<string, string>;
 }
 
 export interface LogEntry {

@@ -59,7 +59,7 @@ function PropRow({ name, def, value, onChange }: {
           {!def.values.includes(String(value ?? "")) && (
             <option value={String(value ?? "")}>{String(value ?? "")}</option>
           )}
-          {def.values.map((v) => <option key={v} value={v}>{v}</option>)}
+          {def.values.map((v) => <option key={v} value={v}>{def.labels?.[v] ?? v}</option>)}
         </select>
       </div>
     );

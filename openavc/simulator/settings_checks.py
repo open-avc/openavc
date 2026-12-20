@@ -45,6 +45,7 @@ import dataclasses
 from collections.abc import Callable
 from typing import Any
 
+from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.python_info import UNEVALUATED
 from openavc.drivers.spec import NUMERIC_TYPES, REAL_TYPES
 from openavc.simulator.capacity import capacity_problems
@@ -129,7 +130,8 @@ def _check_seed(result: ValidationResult, seed: _Seed) -> None:
 
 
 def _check_enum_seed(result: ValidationResult, seed: _Seed) -> None:
-    """An enum's seed against its values, compared as text."""
+    """An enum's seed against its values, compared as text; a
+    ``{value, label}`` choice by its value."""
     valid_values = seed.declaration.get("values", [])
     if not isinstance(valid_values, list):
         # Declared, but built from a constant or a call, so there is nothing
@@ -140,11 +142,13 @@ def _check_enum_seed(result: ValidationResult, seed: _Seed) -> None:
             f"State variable '{seed.name}' is an enum whose values are computed, "
             f"so its initial value {seed.value!r} could not be checked against them.",
         )
-    elif valid_values and str(seed.value) not in [str(v) for v in valid_values]:
+        return
+    declared = declared_enum_values(seed.declaration) or []
+    if declared and str(seed.value) not in declared:
         result.info(
             "type_consistency",
             f"State variable '{seed.name}' initial value {seed.value!r} not in enum "
-            f"values: {valid_values}. {_WIRE_FORM}",
+            f"values: {declared}. {_WIRE_FORM}",
         )
 
 

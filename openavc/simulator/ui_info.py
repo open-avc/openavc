@@ -67,12 +67,29 @@ def _slider_or_indicator(key: str, var_def: dict, label: str, *, integral: bool)
 def _enum_control(key: str, var_def: dict, label: str) -> dict:
     """``power`` is the card's power switch; any other enum with values a
     select, and one with none an indicator."""
-    values = var_def.get("values", [])
+    options, labels = choice_options(var_def.get("values"))
     if key == "power":
         return {"type": "power", "key": key}
-    if values:
-        return {"type": "select", "key": key, "label": label, "options": values}
-    return _indicator(key, label)
+    if not options:
+        return _indicator(key, label)
+    select = {"type": "select", "key": key, "label": label, "options": options}
+    return {**select, "labels": labels} if labels else select
+
+
+def choice_options(values: Any) -> tuple[list, dict[str, str]]:
+    """A ``values:`` list as the values a control sets, each as declared, and
+    the label of each choice that carries one, keyed by its value as text. A
+    ``{value, label}`` entry's value is the choice; one with no value is none."""
+    options: list = []
+    labels: dict[str, str] = {}
+    for entry in values if isinstance(values, list) else []:
+        if not isinstance(entry, dict):
+            options.append(entry)
+        elif "value" in entry:
+            options.append(entry["value"])
+            if entry.get("label"):
+                labels[str(entry["value"])] = str(entry["label"])
+    return options, labels
 
 
 def slider_step(v_min: float, v_max: float, declared, integral: bool):
@@ -181,7 +198,11 @@ _PROP_FIELDS = ("label", "min", "max", "step", "unit", "values")
 
 
 def prop_def(cdef: dict | None) -> dict:
-    """A child property's declared shape, the fields it leaves out omitted."""
+    """A child property's declared shape, the fields it leaves out omitted. An
+    enum's choices go as their values, with the labels any of them carry."""
     fields = cdef or {}
     shape = {"type": fields.get("type", "string"), **{k: fields.get(k) for k in _PROP_FIELDS}}
+    if "values" in fields:
+        options, labels = choice_options(fields["values"])
+        shape.update(values=[str(v) for v in options] or None, labels=labels or None)
     return {k: v for k, v in shape.items() if v is not None}
