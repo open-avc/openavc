@@ -25,7 +25,7 @@ import pytest
 from openavc.cloud.alert_monitor import AlertMonitor
 from openavc.cloud.heartbeat import HeartbeatCollector
 from openavc.core import device_sleep
-from openavc.core.connection_fault import UNREACHABLE, ConnectionFaultError
+from openavc.core.connection_fault import LOGIN_MISSING, UNREACHABLE, ConnectionFaultError
 from openavc.core.device_errors import DriverBuildError
 from openavc.core.device_manager import DeviceManager
 from openavc.core.device_presence import PAUSE_ON_PURPOSE_SECONDS
@@ -209,6 +209,42 @@ async def test_a_drop_after_a_sleeping_command(book_path, widget_class):
     assert readers.now() == {"quiet": True, "trouble": 0, "goes_out": False}
     assert readers.now("power_on")["goes_out"] is True
     assert readers.word() == "asleep"
+
+
+@pytest.mark.parametrize("command", ["power_off", "reboot"])
+async def test_a_fault_on_openavcs_side_while_away_on_purpose(book_path, widget_class, command):
+    # Its login is not saved here: the device never answered, so the sleep or
+    # the window is kept, but the fault is ours to fix and is judged as one.
+    dm, readers = await _manager(book_path)
+    driver = _connect(dm)
+    await dm.send_command("widget", command, {})
+    _drop(dm, driver)
+    word = readers.word()
+
+    _drop(dm, driver, code=LOGIN_MISSING)
+
+    assert readers.now() == {"quiet": False, "trouble": 1, "goes_out": False}
+    assert readers.word() == "offline"
+    _drop(dm, driver)
+    assert readers.now() == {"quiet": True, "trouble": 0, "goes_out": False}
+    assert readers.word() == word
+
+
+async def test_a_driver_that_cannot_set_up_a_sleeping_device(book_path, widget_class, monkeypatch):
+    dm, readers = await _manager(book_path)
+    driver = _connect(dm)
+    await dm.send_command("widget", "power_off", {})
+    _drop(dm, driver)
+
+    def _raise(self, *args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("the widget's driver could not start")
+
+    monkeypatch.setattr(_Widget, "__init__", _raise)
+    await dm.reload_driver(WIDGET)
+
+    assert readers.now() == {"quiet": False, "trouble": 1, "goes_out": False}
+    assert readers.word() == "offline"
+    assert dm.sleep_of("widget") is not None
 
 
 async def test_a_restart_sent_and_not_yet_gone(book_path, widget_class):

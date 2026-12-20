@@ -24,6 +24,7 @@ from openavc.cloud.alert_monitor import AlertMonitor
 from openavc.core import device_sleep
 from openavc.core.connection_fault import (
     AUTH_FAILED,
+    INVALID_CONFIG,
     LOGIN_MISSING,
     UNREACHABLE,
     ConnectionFaultError,
@@ -280,6 +281,19 @@ def test_another_command_to_a_sleeping_device_is_refused_in_words(book_path):
     )
 
 
+def test_a_command_under_a_fault_on_openavcs_side_is_not_refused_as_asleep(book_path):
+    # The login has to be saved before anything reaches it, so the sleep is
+    # not the reason a command cannot go out.
+    dm, driver, state = _manager()
+    asyncio.run(dm.send_command("widget", "power_off", {}))
+    _drop(dm, driver, state)
+    _drop(dm, driver, state, code=LOGIN_MISSING)
+    with pytest.raises(ConnectionError) as refused:
+        asyncio.run(dm.send_command("widget", "set_level", {}))
+    assert str(refused.value) == "Device 'widget' is not connected"
+    assert not hasattr(refused.value, "asleep_wake")
+
+
 def test_a_sleep_survives_a_restart_of_openavc(book_path):
     dm, driver, state = _manager()
     asyncio.run(dm.send_command("widget", "power_off", {}))
@@ -351,7 +365,8 @@ def test_an_asleep_device_raises_no_offline_alert_and_a_failed_wake_does(book_pa
     assert [t for t, _ in mon._queued] == ["alert"]
 
 
-def test_a_fault_on_openavcs_side_alerts_while_the_device_sleeps(book_path):
+@pytest.mark.parametrize("code", [LOGIN_MISSING, INVALID_CONFIG])
+def test_a_fault_on_openavcs_side_alerts_while_the_device_sleeps(book_path, code):
     dm, driver, state = _manager()
     mon = _monitor(state)
     state.subscribe("*", mon._on_state_change)
@@ -359,8 +374,13 @@ def test_a_fault_on_openavcs_side_alerts_while_the_device_sleeps(book_path):
     _drop(dm, driver, state)
     assert mon._queued == []
 
-    _drop(dm, driver, state, code=LOGIN_MISSING)
+    _drop(dm, driver, state, code=code)
+    assert [t for t, _ in mon._queued] == ["alert"]
 
+    # Fixed, with the device still asleep: quiet again, and nothing new is
+    # raised (the alert closes when the device reconnects).
+    _drop(dm, driver, state)
+    assert state.get("device.widget.presence") == "asleep"
     assert [t for t, _ in mon._queued] == ["alert"]
 
 

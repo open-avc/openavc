@@ -58,6 +58,7 @@ from openavc.core.command_gates import (
     shown_params,
     validate_command_params,
 )
+from openavc.core.connection_fault import is_own_side_fault
 from openavc.core.device_errors import (
     device_asleep,
     device_error_text,
@@ -236,10 +237,14 @@ class DeviceCommandsMixin:
         device, and the honest instruction there is to wait. The same for a
         device we put to sleep, which its wake command brings back. A pause
         comes first: it refuses the wake command too, and it outlasts a
-        restart window, since nothing reconnects a paused device.
+        restart window, since nothing reconnects a paused device. A fault on
+        OpenAVC's own side (a missing login) is the reason whatever window or
+        sleep is kept under it, so it is refused as not connected.
         """
         if self.is_paused(device_id):
             return device_paused(device_id, self.pause_holder(device_id))
+        if is_own_side_fault(self.state.get(f"device.{device_id}.offline_reason")):
+            return not_connected(device_id)
         remaining = self.restart_seconds_left(device_id)
         if remaining is not None:
             return device_restarting(device_id, remaining)
