@@ -13,12 +13,15 @@ The lifecycle, driven from the device manager's away status (``core/device_away.
 2. **Asleep.** The next connection loss while armed publishes
    ``device.<id>.asleep`` true, ``device.<id>.wake_command``, no
    ``offline_reason`` and "Asleep. <wake> wakes it." as ``offline_detail``,
-   instead of the classified fault. A permanent fault (a rejected login, an
-   untrusted certificate) means the device answered, so it ends the sleep and
-   publishes as itself.
+   instead of the classified fault. A fault that means the device answered (a
+   rejected login, an untrusted certificate) ends the sleep and publishes as
+   itself. A fault on OpenAVC's own side (its driver could not set the device
+   up, a missing login) publishes as itself and keeps the sleep, since the
+   device never answered (``connection_fault.is_own_side_fault``).
 3. **Ends** on a reconnect, on a successful send of the wake command (which
    opens that command's own ``restarts_device_for`` window, so a device that
-   does not come back reads as the real fault), on a permanent fault, on the
+   does not come back reads as the real fault), on a fault that means the
+   device answered, on the
    device's removal, and when a replacement moves it to another driver. A
    replacement on the same driver (an edit, a driver reload, its driver
    arriving) keeps it: core/device_manager.py ``_replace_device``.

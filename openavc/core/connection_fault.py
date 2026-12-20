@@ -247,6 +247,35 @@ def is_permanent_fault(code: str) -> bool:
     return code in _PERMANENT_FAULT_CODES
 
 
+# Of those, the ones only a device that answered can give: it refused the
+# login, or showed a host key or a certificate nobody trusts. The rest are on
+# OpenAVC's side (its driver could not set the device up, its settings, a
+# login or a client missing here) and are reached without a word from the
+# device, so they say nothing about whether it is asleep or still restarting.
+# Bad settings are counted as OpenAVC's side, though one of them (an SSH
+# server offering only older encryption) comes from a device that answered:
+# what fixes it is a setting here, and the first connect after the fix ends
+# a sleep the device was not in.
+_ANSWERED_FAULT_CODES = frozenset({
+    AUTH_FAILED,
+    HOST_KEY_REJECTED,
+    TLS_CERT_UNTRUSTED,
+})
+
+
+def means_device_answered(code: Any) -> bool:
+    """True when ``code`` names a fault that only a device that answered can
+    give, which ends its sleep or its commanded-restart window."""
+    return code in _ANSWERED_FAULT_CODES
+
+
+def is_own_side_fault(code: Any) -> bool:
+    """True when ``code`` names a permanent fault on OpenAVC's side: one the
+    device had no part in, published as itself without ending its sleep or
+    its restart window."""
+    return code in _PERMANENT_FAULT_CODES and code not in _ANSWERED_FAULT_CODES
+
+
 # --- Child entities ---------------------------------------------------------
 # A device's fault codes above answer "why did the CONNECTION fail". A child
 # entity's answer a different question, because by the time one is in trouble

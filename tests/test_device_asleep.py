@@ -22,7 +22,12 @@ import pytest
 from openavc.api.error_messages import friendly_error
 from openavc.cloud.alert_monitor import AlertMonitor
 from openavc.core import device_sleep
-from openavc.core.connection_fault import AUTH_FAILED, UNREACHABLE, ConnectionFaultError
+from openavc.core.connection_fault import (
+    AUTH_FAILED,
+    LOGIN_MISSING,
+    UNREACHABLE,
+    ConnectionFaultError,
+)
 from openavc.core.device_manager import DeviceManager, device_asleep
 from openavc.core.device_sleep import SleepBook, asleep_message
 from openavc.core.event_bus import EventBus
@@ -152,6 +157,38 @@ def test_a_permanent_fault_ends_the_sleep(book_path):
     assert state.get("device.widget.asleep") is None
     assert state.get("device.widget.offline_reason") == AUTH_FAILED
     assert dm.sleep_of("widget") is None
+
+
+def test_a_fault_on_openavcs_side_is_published_and_keeps_the_sleep(book_path):
+    # Its login is not saved here: the device never answered, so it is still
+    # asleep, and the fault reads as itself until the login is put back.
+    dm, driver, state = _manager()
+    asyncio.run(dm.send_command("widget", "power_off", {}))
+    _drop(dm, driver, state)
+    _drop(dm, driver, state, code=LOGIN_MISSING)
+    assert state.get("device.widget.offline_reason") == LOGIN_MISSING
+    assert state.get("device.widget.presence") == "offline"
+    assert dm.sleep_of("widget") is not None
+
+    _drop(dm, driver, state)
+
+    assert state.get("device.widget.asleep") is True
+    assert state.get("device.widget.offline_reason") is None
+    assert state.get("device.widget.presence") == "asleep"
+
+
+def test_a_fault_on_openavcs_side_keeps_a_commanded_restart_window(book_path):
+    dm, driver, state = _manager()
+    asyncio.run(dm.send_command("widget", "power_on", {}))
+    _drop(dm, driver, state, code=LOGIN_MISSING)
+    assert state.get("device.widget.offline_reason") == LOGIN_MISSING
+    assert state.get("device.widget.presence") == "offline"
+    assert dm.restart_seconds_left("widget") is not None
+
+    _drop(dm, driver, state)
+
+    assert state.get("device.widget.restarting") is True
+    assert state.get("device.widget.presence") == "restarting"
 
 
 def test_a_device_that_stayed_connected_did_not_go_to_sleep(book_path, monkeypatch):
@@ -311,6 +348,19 @@ def test_an_asleep_device_raises_no_offline_alert_and_a_failed_wake_does(book_pa
     asyncio.run(dm.send_command("widget", "power_on", {}))
     dm._restart_windows["widget"] = time.monotonic() - 1
     _drop(dm, driver, state)
+    assert [t for t, _ in mon._queued] == ["alert"]
+
+
+def test_a_fault_on_openavcs_side_alerts_while_the_device_sleeps(book_path):
+    dm, driver, state = _manager()
+    mon = _monitor(state)
+    state.subscribe("*", mon._on_state_change)
+    asyncio.run(dm.send_command("widget", "power_off", {}))
+    _drop(dm, driver, state)
+    assert mon._queued == []
+
+    _drop(dm, driver, state, code=LOGIN_MISSING)
+
     assert [t for t, _ in mon._queued] == ["alert"]
 
 

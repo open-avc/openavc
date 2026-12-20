@@ -51,7 +51,13 @@ class _Widget(BaseDriver):
         },
     }
     fail_next: BaseException | None = None
+    fail_build: bool = False
     written: list[tuple[str, Any]] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if type(self).fail_build:
+            raise ValueError("the driver could not read its declaration")
+        super().__init__(*args, **kwargs)
 
     async def connect(self) -> None:
         failure, type(self).fail_next = type(self).fail_next, None
@@ -83,6 +89,7 @@ def _drivers():
     _DRIVER_REGISTRY[DRIVER] = _Widget
     _DRIVER_REGISTRY[OTHER] = _Other
     _Widget.fail_next = None
+    _Widget.fail_build = False
     _Widget.written = []
     yield
     _DRIVER_REGISTRY.pop(DRIVER, None)
@@ -179,6 +186,28 @@ async def test_a_sleeping_device_replaced_on_its_driver_stays_asleep(dm, setup, 
     _Widget.fail_next = _absent()
 
     await replace(dm)
+
+    _reads_asleep(dm)
+
+
+async def test_a_driver_that_cannot_set_up_a_sleeping_device_does_not_end_its_sleep(dm):
+    """A driver author reloads a driver whose constructor raises while the
+    display sleeps, then fixes it. The display never answered, so the fault
+    in between is OpenAVC's own: it reads as itself, and the fixed reload
+    finds the display still asleep."""
+    await _asleep(dm)
+    _Widget.fail_build = True
+
+    await _reload(dm)
+
+    assert dm.state.get("device.w.offline_reason") == "driver_failed"
+    assert dm.state.get("device.w.presence") == "offline"
+    assert dm.state.get("device.w.asleep") is None
+    assert dm.sleep_of("w") is not None
+
+    _Widget.fail_build = False
+    _Widget.fail_next = _absent()
+    await _reload(dm)
 
     _reads_asleep(dm)
 

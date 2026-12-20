@@ -17,8 +17,12 @@ A command declaring ``restarts_device_for`` opens a commanded-restart window, an
 one declaring ``sleeps_device`` puts the device to sleep (core/device_sleep.py).
 While either holds, a failure that is only the device's absence publishes the
 window or the sleep instead, with ``offline_reason`` left None, so alerts and
-``offline_reason`` triggers stay quiet. A permanent fault (the device answered
-and refused us) ends both, and is published as itself.
+``offline_reason`` triggers stay quiet. A fault that means the device answered
+(it refused the login, or a certificate) ends both, and is published as itself.
+A fault on OpenAVC's own side (its driver could not set the device up, a
+missing login) is published as itself and ends neither, since the device never
+answered: the word is ``offline`` while it is published, so it alerts, and the
+sleep or the window is there again once it clears.
 
 Which fault it is follows one order: a device a running simulation cannot
 simulate, then a fault already typed (the exception chain, then the driver's
@@ -48,8 +52,9 @@ from openavc.core.connection_fault import (
     UNREACHABLE,
     ConnectionFault,
     classify_connection_fault,
-    is_permanent_fault,
+    is_own_side_fault,
     link_local_fault,
+    means_device_answered,
     restarting_message,
     typed_fault_from_exc,
 )
@@ -258,14 +263,19 @@ class DeviceAwayMixin:
             driver.get_state("connected") if driver is not None else part("connected")
         )
         status = self.status_of(device_id)
+        # OpenAVC's own fault is ours to fix whatever the device is doing,
+        # so it comes before a sleep or a restart window kept under it.
+        ours = is_own_side_fault(part("offline_reason")) or status in (DRIVER_FAILED, SETTINGS_FAILED)
         return presence_word(PresenceParts(
             # Turned off in the project, whatever else keeps it from running
             # (settings that could not be worked out keep the record's state).
             disabled=status == DISABLED or part("enabled") is False,
             waiting_for_driver=status == ORPHANED,
             online=bool(connected),
-            restarting=bool(part("restarting")) or self.restart_seconds_left(device_id) is not None,
-            asleep=bool(part("asleep")) or self._sent_to_sleep(device_id),
+            restarting=not ours and (
+                bool(part("restarting")) or self.restart_seconds_left(device_id) is not None
+            ),
+            asleep=not ours and (bool(part("asleep")) or self._sent_to_sleep(device_id)),
             paused=bool(part("paused")),
             offline=bool(part("offline_reason")) or status in (DRIVER_FAILED, SETTINGS_FAILED),
         ))
@@ -464,7 +474,6 @@ class DeviceAwayMixin:
         """
         if self._publish_restarting(device_id, fault):
             return fault.code
-        self._end_restart_window(device_id)
         if self._publish_asleep(device_id, driver, fault):
             return fault.code
         self._publish_status(device_id, _AwayStatus(
@@ -483,13 +492,17 @@ class DeviceAwayMixin:
         error tally, every alert rule and every `offline_reason` condition go
         quiet without one of them learning a new value.
 
-        A permanent fault breaks the window on the spot. Those mean the
-        device is REACHABLE and refusing us (a rejected login, a certificate
+        A fault that means the device answered breaks the window on the spot:
+        it is REACHABLE and refusing us (a rejected login, a certificate
         nobody trusts), which is positive evidence that it is not still
-        booting.
+        booting. A fault on OpenAVC's own side is published as itself and
+        leaves the window open, since the device never answered.
         """
         remaining = self.restart_seconds_left(device_id)
-        if remaining is None or is_permanent_fault(fault.code):
+        if remaining is None or is_own_side_fault(fault.code):
+            return False
+        if means_device_answered(fault.code):
+            self._end_restart_window(device_id)
             return False
         self._publish_status(device_id, _AwayStatus(
             restarting=True,
@@ -507,14 +520,18 @@ class DeviceAwayMixin:
 
         A device we put to sleep (sleeps_device) is asleep, not faulty, for
         every failure that is only its absence: the same None offline_reason
-        the restart window relies on. A permanent fault means it answered,
-        and a device still connected long after the sleeping command stayed
-        awake; either ends the sleep and the fault is published as itself.
+        the restart window relies on. A fault that means it answered, and a
+        device still connected long after the sleeping command stayed awake,
+        each end the sleep and the fault is published as itself. A fault on
+        OpenAVC's own side is published as itself with the sleep kept: the
+        device never answered.
         """
         sleep = self._sleep.get(device_id, self._driver_id(device_id, driver))
         if sleep is None:
             return False
-        if is_permanent_fault(fault.code) or self._sleep.stayed_awake(device_id):
+        if is_own_side_fault(fault.code):
+            return False
+        if means_device_answered(fault.code) or self._sleep.stayed_awake(device_id):
             self._sleep.end(device_id)
             return False
         if not sleep.asleep:

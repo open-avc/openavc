@@ -26,6 +26,12 @@ The words, first match wins:
 Restarting and asleep come before paused, so a device asleep or restarting
 on purpose stays quiet while Live Test or an audit pauses it.
 
+A fault on OpenAVC's own side (its driver could not set the device up, its
+settings, a login or a client missing here) is ``offline`` even while a sleep
+or a restart window is kept under it: the device never answered, so the
+sleep stays, but the fault is ours to fix and alerts. The device manager
+works that out as it reads the parts (core/device_away.py ``presence_of``).
+
 A pause is away on purpose for an hour (``PAUSE_ON_PURPOSE_SECONDS``), not
 for as long as it lasts: Live Test renews its pause while its panel is open,
 so a laptop left open in the rack would keep the device's offline alerts
