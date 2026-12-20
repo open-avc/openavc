@@ -15,6 +15,7 @@ import json
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import httpx
 import pytest
@@ -185,16 +186,18 @@ class _CutShort(httpx.AsyncByteStream):
 
 class _Cloud:
     """The cloud's backup door for one copy: its list, and each file by its
-    hash; every request recorded."""
+    hash; every request recorded. ``serve`` swaps in other bytes for a hash,
+    ``list_status`` answers the list with another status, ``extra`` lists
+    more files than are served, and ``cut_after`` drops every file's
+    connection after that many bytes."""
 
-    def __init__(self, files: dict[str, bytes], *, serve: dict[str, bytes] | None = None,
-                 list_status: int = 200, extra: list[dict] | None = None, cut_after: int | None = None) -> None:
+    def __init__(self, files: dict[str, bytes], **door: Any) -> None:
         self.listed = [{"path": path, "size": len(data), "sha256": _sha(data)} for path, data in files.items()]
-        self.listed += extra or []
+        self.listed += door.get("extra") or []
         self.bytes = {_sha(data): data for data in files.values()}
-        self.bytes.update(serve or {})
-        self.list_status = list_status
-        self.cut_after = cut_after
+        self.bytes.update(door.get("serve") or {})
+        self.list_status = door.get("list_status", 200)
+        self.cut_after = door.get("cut_after")
         self.requests: list[httpx.Request] = []
 
     def fetched(self) -> list[str]:
@@ -206,17 +209,23 @@ class _Cloud:
             return httpx.Response(405)
         path = request.url.path
         if "/files/" in path:
-            data = self.bytes.get(path.rsplit("/", 1)[1])
-            if data is None:
-                return httpx.Response(404)
-            if self.cut_after is not None:
-                return httpx.Response(200, stream=_CutShort(data[: self.cut_after]))
-            return httpx.Response(200, content=data)
+            return self._file(path.rsplit("/", 1)[1])
         if path == f"{whole_copy.DOOR}/copy-9":
-            if self.list_status != 200:
-                return httpx.Response(self.list_status, json={"detail": "no"})
-            return httpx.Response(200, json={"copy_id": "copy-9", "files": self.listed})
+            return self._list()
         return httpx.Response(404)
+
+    def _file(self, sha256: str) -> httpx.Response:
+        data = self.bytes.get(sha256)
+        if data is None:
+            return httpx.Response(404)
+        if self.cut_after is not None:
+            return httpx.Response(200, stream=_CutShort(data[: self.cut_after]))
+        return httpx.Response(200, content=data)
+
+    def _list(self) -> httpx.Response:
+        if self.list_status != 200:
+            return httpx.Response(self.list_status, json={"detail": "no"})
+        return httpx.Response(200, json={"copy_id": "copy-9", "files": self.listed})
 
 
 @pytest.fixture

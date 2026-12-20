@@ -135,17 +135,24 @@ def read_entries(answer: Any) -> list[Entry]:
     """The door's list, each file one ``Entry``; ``RestoreFailed`` for one
     that is not a list of files, or that holds no project file. A path no
     Export holds is left out, said in the log."""
-    try:
-        files = [Entry(str(f["path"]), int(f["size"]), str(f["sha256"])) for f in answer["files"]]
-    except (KeyError, TypeError, ValueError) as e:
-        raise RestoreFailed(UNREADABLE) from e
-    kept = [entry for entry in files if may_hold(entry.path)]
-    for entry in files:
-        if entry not in kept:
+    kept = []
+    for entry in _listed(answer):
+        if may_hold(entry.path):
+            kept.append(entry)
+        else:
             log.warning(f"Cloud restore: left out {entry.path!r}, which no project holds there")
     if not any(entry.path == whole_project.PROJECT_FILE for entry in kept):
         raise RestoreFailed(NO_PROJECT)
     return kept
+
+
+def _listed(answer: Any) -> list[Entry]:
+    """Every file the door's answer lists; ``RestoreFailed`` for an answer
+    that is not a list of files."""
+    try:
+        return [Entry(str(f["path"]), int(f["size"]), str(f["sha256"])) for f in answer["files"]]
+    except (KeyError, TypeError, ValueError) as e:
+        raise RestoreFailed(UNREADABLE) from e
 
 
 @dataclass
