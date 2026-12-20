@@ -110,6 +110,7 @@ From OpenAVC 0.43.0, a copy holds the whole project, as an Export does:
 - the files of the drivers and plugins it uses, apart from those built into OpenAVC
 
 On an earlier version, or with project files switched off, a copy is the project file alone.
+A script goes as written: a password typed into a script's code goes with it.
 
 A copy does not hold saved variable values, system settings or the cloud pairing, and holds the
 device logins only when the system includes them with a passphrase
@@ -120,7 +121,7 @@ Each row says what its copy holds:
 | Row | What it means |
 |-----|---------------|
 | **Whole project**, with its number of files and their size | Every file above. |
-| **Project file only: taken from an OpenAVC version that backs up the project file alone** | The system ran a version older than 0.43.0. Once a version that backs up everything is out, the card says to update the system. |
+| **Project file only: taken from an OpenAVC version that backs up the project file alone** | The system ran a version older than 0.43.0. The card says to update the system to 0.43.0 or later. |
 | **Project file only: project files are switched off on this system** | **Include project files in cloud backups** was off ([Project files in a copy](#project-files-in-a-copy)). |
 | **Project file only: the project a config push replaced** | The copy taken before a config push, from the project the push replaced. A push changes the project file alone, so the system's other files stayed as they were. |
 | **Project file only: the cloud could not hold project files when it was taken** | The cloud's file storage was unavailable. |

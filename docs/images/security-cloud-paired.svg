@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="760" viewBox="0 0 960 760" role="img" aria-labelledby="title desc" style="font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="title">A system paired with OpenAVC Cloud</title>
-  <desc id="desc">The OpenAVC system on your network holds one encrypted connection open to cloud.openavc.com on port 443, and opens a second one for each Remote Access session. Who the system is, health readings, state changes, alerts and its monitoring limits, the project file when asked, the device and command list when asked, answers, and certificate requests go to the cloud. Device commands, configuration pushes, AI assistant actions, software updates, panel software on appliance hardware, restarts, network diagnostics, alert rules, alerts closed in the portal, certificates, help requests being picked up, and Remote Access sessions come back. Pairing and reports use HTTPS to the same address. Updates download from github.com. OpenAVC Cloud sends the AI assistant's requests to Anthropic only while someone is using the assistant. People on your cloud account use the portal from a browser. The system never sends its cloud key, the Programmer password or API key, device logins unless a backup passphrase seals them, and the backup passphrase.</desc>
+  <desc id="desc">The OpenAVC system on your network holds one encrypted connection open to cloud.openavc.com on port 443, and opens a second one for each Remote Access session. Who the system is, health readings, state changes, alerts and its monitoring limits, the project file when asked, the device and command list when asked, answers, and certificate requests go to the cloud. Device commands, configuration pushes, AI assistant actions, software updates, panel software on appliance hardware, restarts, network diagnostics, alert rules, alerts closed in the portal, certificates, help requests being picked up, and Remote Access sessions come back. Pairing, reports and a backup's project files use HTTPS to the same address. Updates download from github.com. OpenAVC Cloud sends the AI assistant's requests to Anthropic only while someone is using the assistant. People on your cloud account use the portal from a browser. The system never sends its cloud key, the Programmer password or API key, device logins unless a backup passphrase seals them, and the backup passphrase.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M0,0 L10,5 L0,10 z" fill="#1f2937"/>
@@ -63,7 +63,7 @@
   <text x="810" y="623" font-size="14" fill="#4b5563" text-anchor="middle">while someone is using it</text>
 
   <!-- 1: the cloud connection, both directions, with what is sent each way -->
-  <rect x="330" y="88" width="310" height="214" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="330" y="88" width="310" height="198" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
   <circle cx="347" cy="106" r="10" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
   <text x="347" y="111" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">1</text>
   <text x="364" y="111" font-size="15" font-weight="700" fill="#1f2937">Sent to the cloud</text>
@@ -75,7 +75,6 @@
   <text x="346" y="231" font-size="14" fill="#1f2937">Device and command list, when asked</text>
   <text x="346" y="250" font-size="14" fill="#1f2937">Answers to commands and actions</text>
   <text x="346" y="269" font-size="14" fill="#1f2937">Certificate requests (no private key)</text>
-  <text x="346" y="288" font-size="14" fill="#1f2937">Project files, with each backup</text>
 
   <line x1="290" y1="310" x2="687" y2="310" stroke="#1f2937" stroke-width="2.5" marker-end="url(#arrow)"/>
   <line x1="690" y1="342" x2="293" y2="342" stroke="#1f2937" stroke-width="2.5" marker-end="url(#arrow)"/>
@@ -109,7 +108,7 @@
   <line x1="293" y1="410" x2="687" y2="410" stroke="#1f2937" stroke-width="1.5" stroke-dasharray="2 3" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
   <circle cx="352" cy="410" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
   <text x="352" y="415" font-size="14" font-weight="700" fill="#1f2937" text-anchor="middle">3</text>
-  <text x="372" y="403" font-size="14" fill="#1f2937">Pairing, once; a report, on Send</text>
+  <text x="372" y="403" font-size="14" fill="#1f2937">Pairing, once; a report; backup files</text>
 
   <!-- 4: update files from GitHub -->
   <path d="M688,70 L270,70 L270,282" fill="none" stroke="#1f2937" stroke-width="1.5" marker-end="url(#arrow)"/>

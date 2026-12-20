@@ -90,7 +90,7 @@ A plugin is code that runs on the server, and can open connections of its own. I
 | The project's other files: scripts, images, audio, custom controls, themes, and the drivers and plugins it uses | From OpenAVC 0.43.0, with each Project Backup: only the files the cloud does not hold yet, in the background at up to 2 Mbit/s. **Include project files in cloud backups** on the Cloud Connection page leaves them out |
 | Recent log lines | Only while someone uses the AI assistant, when it needs them |
 
-On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, unless a backup passphrase seals them into the daily copy. What each item holds is in [What data is sent to the cloud](it-network-guide.md#what-data-is-sent-to-the-cloud), every connection is drawn in [Data Flows and Trust Boundaries](security-diagrams.md#diagram-2-a-system-paired-with-openavc-cloud), and how long the cloud keeps each kind of data is in [How long data is kept](cloud-security-and-data.md#how-long-data-is-kept).
+On OpenAVC 0.41.0 and later, the logins the system holds are not in any of it, unless a backup passphrase seals them into the daily copy. A script goes as written, so a password typed into a script's code goes with the backup's files. What each item holds is in [What data is sent to the cloud](it-network-guide.md#what-data-is-sent-to-the-cloud), every connection is drawn in [Data Flows and Trust Boundaries](security-diagrams.md#diagram-2-a-system-paired-with-openavc-cloud), and how long the cloud keeps each kind of data is in [How long data is kept](cloud-security-and-data.md#how-long-data-is-kept).
 
 ---
 
