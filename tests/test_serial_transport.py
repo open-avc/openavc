@@ -246,15 +246,13 @@ async def test_send_and_wait_wakes_on_close():
         on_data=lambda d: None,
         on_disconnect=lambda: None,
     )
-    loop = asyncio.get_running_loop()
     waiter = asyncio.create_task(transport.send_and_wait(b"query\r", timeout=5.0))
     await asyncio.sleep(0.1)  # let the waiter park on the response queue
 
-    start = loop.time()
     await transport.close()
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         await waiter
-    assert loop.time() - start < 2.0
 
 
 async def test_send_and_wait_wakes_on_disconnect():
@@ -265,15 +263,13 @@ async def test_send_and_wait_wakes_on_disconnect():
         on_data=lambda d: None,
         on_disconnect=lambda: None,
     )
-    loop = asyncio.get_running_loop()
     waiter = asyncio.create_task(transport.send_and_wait(b"query\r", timeout=5.0))
     await asyncio.sleep(0.1)  # let the waiter park on the response queue
 
-    start = loop.time()
     await transport._handle_disconnect()
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         await waiter
-    assert loop.time() - start < 2.0
     await transport.close()
 
 

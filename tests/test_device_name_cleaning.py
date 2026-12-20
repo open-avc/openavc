@@ -89,6 +89,9 @@ def test_strip_markup_examples(text, expected):
 def test_a_long_run_with_no_closing_bracket_is_one_pass(text):
     started = time.perf_counter()
     assert strip_markup(text) == text
+    # wall-clock bound: a regular expression cannot be interrupted while it runs,
+    # so its complexity can only be timed. One pass takes milliseconds here and
+    # the backtracking it replaced takes seconds; the bound sits between.
     assert time.perf_counter() - started < _STRIP_BOUND_S
 
 
@@ -169,6 +172,9 @@ async def test_renaming_a_device_cleans_the_name_in_one_pass(rename_client):
     saved = load_project(engine.project_path).devices[0].name
     assert saved == sanitize_device_name(name)
     assert saved.startswith("Left Display <")
+    # wall-clock bound: a regular expression cannot be interrupted while it runs,
+    # so its complexity can only be timed. One pass takes milliseconds here and
+    # the backtracking it replaced takes seconds; the bound sits between.
     assert elapsed < _DOOR_BOUND_S
 
 
@@ -203,6 +209,9 @@ async def test_adding_a_discovered_device_cleans_the_name_in_one_pass(
         saved = engine.project.devices[-1].name
         assert saved == sanitize_device_name(name)
         assert saved.startswith("Hall Widget <")
+        # wall-clock bound: a regular expression cannot be interrupted while it runs,
+        # so its complexity can only be timed. One pass takes milliseconds here and
+        # the backtracking it replaced takes seconds; the bound sits between.
         assert elapsed < _DOOR_BOUND_S
     finally:
         await engine.devices.disconnect_all()

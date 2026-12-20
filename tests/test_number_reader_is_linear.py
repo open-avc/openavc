@@ -33,6 +33,9 @@ COPIES = (
 def test_a_long_run_of_digits_that_is_no_number_is_answered_at_once(text):
     started = time.perf_counter()
     assert as_number(text) is None
+    # wall-clock bound: a regular expression cannot be interrupted while it runs,
+    # so its complexity can only be timed. One pass takes milliseconds here and
+    # the backtracking it replaced takes seconds; the bound sits between.
     assert time.perf_counter() - started < 0.5
 
 

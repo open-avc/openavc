@@ -97,9 +97,8 @@ class TestListenWindow:
         engine = DiscoveryEngine()
         done = [asyncio.create_task(asyncio.sleep(0)) for _ in range(3)]
         await asyncio.sleep(0)
-        started = time.monotonic()
-        await engine._collect_passive_results(*done, wait_seconds=5.0)
-        assert time.monotonic() - started < 1.0
+        # A window no test outlasts: a collect that waited it out would not return.
+        await engine._collect_passive_results(*done, wait_seconds=3600.0)
 
     async def test_a_ws_discovery_question_still_running_keeps_the_window_open(self):
         """The three listeners could not start, but the WS-Discovery question

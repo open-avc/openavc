@@ -203,15 +203,13 @@ async def test_send_and_wait_wakes_on_close(udp_receiver):
     _, port = udp_receiver
     transport = UDPTransport(host="127.0.0.1", port=port, name="t")
     await transport.open()
-    loop = asyncio.get_running_loop()
     waiter = asyncio.create_task(transport.send_and_wait(b"q", timeout=5.0))
     await asyncio.sleep(0.1)  # let the waiter park on the response queue
 
-    start = loop.time()
     await transport.close()
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         await waiter
-    assert loop.time() - start < 2.0
 
 
 async def test_send_and_wait_wakes_on_socket_loss(udp_receiver):
@@ -220,15 +218,13 @@ async def test_send_and_wait_wakes_on_socket_loss(udp_receiver):
     _, port = udp_receiver
     transport = UDPTransport(host="127.0.0.1", port=port, name="t")
     await transport.open()
-    loop = asyncio.get_running_loop()
     waiter = asyncio.create_task(transport.send_and_wait(b"q", timeout=5.0))
     await asyncio.sleep(0.1)  # let the waiter park on the response queue
 
-    start = loop.time()
     transport._protocol.connection_lost(OSError("socket gone"))
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         await waiter
-    assert loop.time() - start < 2.0
     await transport.close()
 
 

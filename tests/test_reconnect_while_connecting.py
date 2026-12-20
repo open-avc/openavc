@@ -50,6 +50,10 @@ class AcmeConsoleDriver(BaseDriver):
         super().__init__(*args, **kwargs)
         self.prompt = asyncio.Event()
         self.handshakes = 0
+        # How each handshake that did not see its prompt ended: cut short by
+        # the platform, or by waiting out PROMPT_WAIT.
+        self.cut_short = 0
+        self.waited_out = 0
 
     async def on_data_received(self, data: bytes) -> None:
         if b"PROMPT>" in data:
@@ -64,7 +68,11 @@ class AcmeConsoleDriver(BaseDriver):
         try:
             await asyncio.wait_for(self.prompt.wait(), PROMPT_WAIT)
         except asyncio.TimeoutError:
+            self.waited_out += 1
             raise ConnectionError(f"[{self.device_id}] No prompt") from None
+        except asyncio.CancelledError:
+            self.cut_short += 1
+            raise
 
     async def send_command(self, command, params=None):
         return None
@@ -227,15 +235,16 @@ async def test_a_pause_while_the_bring_up_waits_ends_it(manager, core, console):
     server, port = await console(0.0)
     bring_up = await _bring_up_waiting(manager, server, port)
 
-    started = time.monotonic()
+    driver = manager._devices["console"]
     await manager.pause_device("console")
     await asyncio.wait_for(bring_up, 5)
     seen = (
-        f"bring-up returned +{time.monotonic() - started:.2f}s after the pause; "
+        f"handshakes cut short {driver.cut_short}, waited out {driver.waited_out}; "
         f"retries started {manager.retry_starts}; offline_reason "
         f"{state.get('device.console.offline_reason')}"
     )
-    assert time.monotonic() - started < 1.0, seen
+    # Ended by the pause, not by the handshake waiting out its prompt.
+    assert (driver.cut_short, driver.waited_out) == (1, 0), seen
 
     await asyncio.sleep(0.2)
     assert not server.open(0)
@@ -314,12 +323,11 @@ async def test_a_disconnect_while_the_transport_is_built_closes_what_it_built(
     connect = asyncio.ensure_future(driver.connect())
     await asyncio.sleep(0.1)
     await driver.disconnect()
-    started = time.monotonic()
 
     with pytest.raises(ConnectionError) as failed:
         await asyncio.wait_for(connect, 5)
     # Not the handshake waiting out its prompt on a driver already disconnected.
-    assert time.monotonic() - started < 1.0
+    assert driver.waited_out == 0
     assert type(failed.value) is base_module.ConnectEndedError
     await asyncio.sleep(0.2)
     assert driver.transport is None

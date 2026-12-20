@@ -744,17 +744,26 @@ async def test_a_name_the_driver_does_not_declare_is_sent_under_that_name():
 async def test_a_file_command_is_answered_as_soon_as_it_starts():
     conn = _Connection()
     never = asyncio.Event()
+    calling = asyncio.Event()
+    unwound = []
 
     async def hang(command, params):
-        await never.wait()
+        calling.set()
+        try:
+            await never.wait()
+        except asyncio.CancelledError:
+            unwound.append(command)
+            raise
 
     conn.call = hang
-    commands = _pass(conn, window_seconds=5.0)
+    # A window no test outlasts: a stop that waited for it would never return.
+    commands = _pass(conn, window_seconds=3600.0)
     trial = await commands.send("power_on", files={"image": "fw.bin"})
     assert trial.file_command and trial.status == SENDING
-    started = time.time()
+    await calling.wait()
     await commands.stop()
-    assert time.time() - started < 1.0
+    assert unwound == ["power_on"], "the stop left the command running"
+    assert trial.error == "The audit stopped before the command finished."
     assert trial.status == DONE
     assert trial.returned_at is not None and trial.finished_at >= trial.returned_at
 

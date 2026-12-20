@@ -111,6 +111,9 @@ def test_the_list_reader_takes_time_in_proportion_to_its_input():
     src = '["_"' + ' "_"' * 25
     started = time.perf_counter()
     assert _string_lists(src) == []
+    # wall-clock bound: a regular expression cannot be interrupted while it runs,
+    # so its complexity can only be timed. One pass takes milliseconds here and
+    # the backtracking it replaced takes seconds; the bound sits between.
     assert time.perf_counter() - started < 0.5
 
 

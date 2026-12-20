@@ -1080,13 +1080,11 @@ async def test_send_and_wait_wakes_on_remote_disconnect():
         delimiter=b"\r",
     )
 
-    loop = asyncio.get_running_loop()
-    start = loop.time()
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         # 5s timeout: pre-fix this blocks the full 5s; post-fix it returns as
         # soon as the reader loop detects EOF and wakes the waiter.
         await transport.send_and_wait(b"query\r", timeout=5.0)
-    assert loop.time() - start < 2.0
 
     await transport.close()
     server.close()
@@ -1119,15 +1117,13 @@ async def test_send_and_wait_wakes_on_close():
         delimiter=b"\r",
     )
 
-    loop = asyncio.get_running_loop()
     waiter = asyncio.create_task(transport.send_and_wait(b"query\r", timeout=5.0))
     await asyncio.sleep(0.1)  # let the waiter park on the response queue
 
-    start = loop.time()
     await transport.close()
+    # Woken at once: a waiter left to its timeout would raise TimeoutError.
     with pytest.raises(ConnectionError):
         await waiter
-    assert loop.time() - start < 2.0
 
     server.close()
     await server.wait_closed()

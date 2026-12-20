@@ -11,7 +11,6 @@ and the vendor is invented (Acme, prefix 02:ac:3e).
 from __future__ import annotations
 
 import asyncio
-import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -394,13 +393,19 @@ async def test_the_second_look_stops_at_its_time_limit_and_keeps_who_answered():
     engine = _engine()
     alive: list[str] = []
 
+    never = asyncio.Event()
+    cut_short: list[str] = []
+
     async def ping(ip, timeout=1.0, source_ip="", method=""):
         if ip == "10.20.0.9":
             return icmp.RESULT_ALIVE
-        await asyncio.sleep(30)
+        try:
+            await never.wait()  # a ping that never ends on its own
+        except asyncio.CancelledError:
+            cut_short.append(ip)
+            raise
         return icmp.RESULT_TIMEOUT
 
-    began = time.monotonic()
     with patch(f"{PHASE}._REPING_MAX_SECONDS", 0.2), \
          patch(f"{PHASE}.harvest_arp_table",
                AsyncMock(return_value={"10.20.0.9": OTHER_MAC, "10.20.0.10": OTHER_MAC})), \
@@ -409,7 +414,7 @@ async def test_the_second_look_stops_at_its_time_limit_and_keeps_who_answered():
          patch.object(icmp, "ping_host", side_effect=ping):
         await engine._arp_phase(alive, _plan())
 
-    assert time.monotonic() - began < 5
+    assert cut_short == ["10.20.0.10"], "the time limit did not end the ping still running"
     assert alive == ["10.20.0.9", "10.20.0.10"]
     assert engine._arp_provisional == {"10.20.0.10"}
     assert "10.20.0.9" not in engine._arp_provisional

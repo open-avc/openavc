@@ -303,13 +303,13 @@ async def test_a_scripts_top_level_writes_do_not_wait_on_the_loop(
     a call to it: a hand-off there waits out the whole load timeout."""
     state, _, _ = subsystems
     engine.SCRIPT_LOAD_TIMEOUT = 2
-    started = time.monotonic()
     _load(engine, script_dir, "top", """\
         from openavc import state, log
         state.set("var.loaded", True)
         log.info("loaded")
     """)
-    assert time.monotonic() - started < 1
+    # A write handed to the loop would wait out the load timeout, and the
+    # load would end as an error saying so.
     assert engine.get_load_errors() == {}
     assert state.get("var.loaded") is True
 

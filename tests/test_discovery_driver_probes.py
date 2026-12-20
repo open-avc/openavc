@@ -21,6 +21,7 @@ Covers:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import socket
 import ssl
@@ -362,15 +363,28 @@ class TestExtractRules:
 
 class TestRateLimiter:
     @pytest.mark.asyncio
-    async def test_paces_to_configured_rate(self):
+    async def test_paces_to_configured_rate(self, monkeypatch):
         # 10/sec means 100ms interval; first acquire is immediate.
         rl = RateLimiter(rate_per_sec=10)
-        t0 = time.monotonic()
+        loop = asyncio.get_running_loop()
+        waits: list[float] = []
+        sleep = asyncio.sleep
+
+        async def recorded_sleep(delay, *args, **kwargs):
+            waits.append(delay)
+            return await sleep(delay, *args, **kwargs)
+
+        monkeypatch.setattr(asyncio, "sleep", recorded_sleep)
+        granted = []
         for _ in range(5):
             await rl.acquire()
-        elapsed = time.monotonic() - t0
-        # 4 intervals of 100ms = 400ms minimum. Allow some scheduler slack.
-        assert 0.35 <= elapsed <= 0.9, f"unexpected pacing: {elapsed:.3f}s"
+            granted.append(loop.time())
+        # Each grant comes at least one interval after the last (less the
+        # loop's clock resolution, by which a timer may fire early) ...
+        gaps = [later - earlier for earlier, later in zip(granted, granted[1:])]
+        assert min(gaps) >= 0.1 - 0.02, f"unexpected pacing: {gaps}"
+        # ... and the limiter never asks to wait longer than one interval.
+        assert waits and max(waits) <= 0.1, f"over-paced: {waits}"
 
     def test_zero_rate_rejected(self):
         with pytest.raises(ValueError):
@@ -563,15 +577,14 @@ class TestProbeRunnerIntegration:
             "expect_regex": r"Controller\(h\)",
             "timeout_ms": 5000,
         })
-        t0 = time.monotonic()
+        # A budget no test outlasts: released on EOF or the quiet gap, the
+        # probe returns; one that waited out its budget would not.
+        spec = dataclasses.replace(h.tcp_probe, timeout_ms=3_600_000)
         ev = await run_tcp_active_probe(
-            h.tcp_probe, target="127.0.0.1",
+            spec, target="127.0.0.1",
             source_ip="127.0.0.1", stagger_ms=0,
         )
-        elapsed = time.monotonic() - t0
         assert ev is None
-        # Released on EOF / quiet gap, well under the 5s budget.
-        assert elapsed < 4.0, f"runner hung past the quiet gap: {elapsed:.2f}s"
 
 
 # ---------------------------------------------------------------------------
@@ -895,10 +908,10 @@ class TestCompanionLoader:
         with caplog.at_level(logging.WARNING, logger="discovery.companion"):
             await run_companion("hang", probes["hang"], ctx)
         elapsed = time.monotonic() - t0
-        # The hang sleeps 60s; the cap is 0.5s. The upper bound only
-        # needs to sit far below 60 while absorbing CI runner overhead.
-        assert 0.4 <= elapsed <= 4.0, f"timeout not enforced: {elapsed:.2f}"
+        # The hang sleeps 60s; the cap is 0.5s, and only the cap says it
+        # was exceeded. The cap is not cut short either.
         assert any("exceeded" in r.message for r in caplog.records)
+        assert elapsed >= 0.4, f"ended before the cap: {elapsed:.2f}"
 
 
 # A deliberately WRONG companion: parks its thread in C-level blocking
@@ -913,6 +926,21 @@ import time
 
 async def probe(ctx):
     time.sleep(20.0)
+'''
+
+# The same wrong companion, wedged until the test lets it go, so whether a
+# cancel waited for its blocking call is read from the call, not a clock.
+_WEDGED_COMPANION = '''
+import threading
+
+STARTED = threading.Event()
+RELEASE = threading.Event()
+RETURNED = []
+
+async def probe(ctx):
+    STARTED.set()
+    RELEASE.wait()  # blocking, and deaf to cancellation
+    RETURNED.append(True)
 '''
 
 
@@ -1010,24 +1038,17 @@ class TestCompanionThreadIsolation:
 
         ticker_task = asyncio.create_task(ticker())
         try:
-            t0 = time.monotonic()
             with caplog.at_level(
                 logging.WARNING, logger="discovery.companion",
             ):
                 await run_companion("block", probes["block"], ctx)
-            elapsed = time.monotonic() - t0
         finally:
             ticker_task.cancel()
 
-        # Isolated execution abandons the worker at cap+grace (~2.5s);
-        # inline execution would park the loop in time.sleep(20),
-        # returning only after the full sleep with the ticker starved.
-        # The bound sits far from both: wide enough that a slow CI
-        # runner's overhead can't trip it (4.5s flaked at 5.59s on a
-        # loaded runner), far below the 20s broken path.
-        assert elapsed < 10.0, (
-            f"blocking companion stalled run_companion for {elapsed:.2f}s"
-        )
+        # Isolated execution abandons the worker at cap+grace (~2.5s), and
+        # says so; inline execution would park the loop in time.sleep(20),
+        # returning only after the full sleep with the ticker starved and
+        # nothing abandoned.
         assert ticks >= 5, (
             "event loop was starved while the companion blocked"
         )
@@ -1037,8 +1058,9 @@ class TestCompanionThreadIsolation:
     async def test_blocking_companion_cancelled_promptly(self, tmp_path):
         # stop_scan / scan-level timeout deliver CancelledError; it must
         # take effect immediately even while the companion is wedged.
-        (tmp_path / "block_discovery.py").write_text(_BLOCKING_COMPANION)
+        (tmp_path / "block_discovery.py").write_text(_WEDGED_COMPANION)
         probes = load_discovery_companions([tmp_path])
+        wedged = probes["block"].__globals__
 
         async def emit(host, ev):
             pass
@@ -1052,19 +1074,20 @@ class TestCompanionThreadIsolation:
             _emit_for_host=emit,
         )
 
-        t0 = time.monotonic()
         task = asyncio.create_task(
             run_companion("block", probes["block"], ctx),
         )
-        await asyncio.sleep(0.3)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        elapsed = time.monotonic() - t0
-        assert elapsed < 3.0, (
-            f"cancel was not delivered until the blocking call "
-            f"returned ({elapsed:.2f}s)"
-        )
+        try:
+            while not wedged["STARTED"].is_set():
+                await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not wedged["RETURNED"], (
+                "cancel was not delivered until the blocking call returned"
+            )
+        finally:
+            wedged["RELEASE"].set()
 
     @pytest.mark.asyncio
     async def test_emit_marshalled_to_engine_loop_thread(self, tmp_path):

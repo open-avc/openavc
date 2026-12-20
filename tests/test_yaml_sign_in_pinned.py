@@ -12,6 +12,7 @@ device.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -292,7 +293,27 @@ async def test_a_handshake_with_no_success_pattern_waits_out_the_noise_and_succe
     assert driver._auth_mode is False
 
 
-async def test_noise_after_the_password_ends_the_drain_and_is_not_read_as_a_reply():
+@pytest.fixture
+def waits_that_ran_out(monkeypatch) -> list[float]:
+    """Every wait the sign-in gave up on at its timeout, rather than ended by
+    the bytes it was waiting for."""
+    ran_out: list[float] = []
+    wait_for = asyncio.wait_for
+
+    async def recorded(awaitable, *args, **kwargs):
+        try:
+            return await wait_for(awaitable, *args, **kwargs)
+        except asyncio.TimeoutError:
+            ran_out.append(kwargs.get("timeout", args[0] if args else None))
+            raise
+
+    monkeypatch.setattr(asyncio, "wait_for", recorded)
+    return ran_out
+
+
+async def test_noise_after_the_password_ends_the_drain_and_is_not_read_as_a_reply(
+    waits_that_ran_out,
+):
     driver = _driver()
     wire = _Wire(None)
     driver.transport = wire
@@ -307,9 +328,9 @@ async def test_noise_after_the_password_ends_the_drain_and_is_not_read_as_a_repl
             driver._take_sign_in_bytes(b"\r\nPWR=on\r\n")
 
     wire.send = answer
-    started = time.monotonic()
     await driver._perform_auth_handshake()
-    assert time.monotonic() - started < 0.3
+    # The noise ended the drain: not its half-second running out.
+    assert waits_that_ran_out == []
     assert driver.get_state("power") is None
     assert driver._auth_buffer == bytearray()
 
@@ -408,7 +429,9 @@ async def test_a_listen_that_sees_the_prompt_names_the_blank_setting():
     assert driver._auth_mode is False
 
 
-async def test_a_flood_ends_the_listen_and_replays_what_came_through_the_parser():
+async def test_a_flood_ends_the_listen_and_replays_what_came_through_the_parser(
+    waits_that_ran_out,
+):
     driver = _driver(username="")
     parser = _Parser()
     wire = _Wire(None)
@@ -417,10 +440,9 @@ async def test_a_flood_ends_the_listen_and_replays_what_came_through_the_parser(
     driver._auth_mode = True
     driver._auth_buffer = bytearray(b"PWR=on\r\nPWR=off\r\n")
     driver._auth_overflow = True
-    started = time.monotonic()
     await driver._refuse_unanswerable_prompt()
     # At once: not after the quiet window (0.5 s) a listen would sit out.
-    assert time.monotonic() - started < 0.3
+    assert waits_that_ran_out == []
     assert parser.fed == [b"PWR=on\r\nPWR=off\r\n"]
     assert driver.get_state("power") == "off"
     assert wire._frame_parser is parser

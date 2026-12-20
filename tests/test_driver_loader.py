@@ -2,7 +2,7 @@
 
 import logging
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -945,14 +945,17 @@ def test_list_python_drivers_reports_not_loaded(tmp_path, monkeypatch):
 # --- the empirical ReDoS probe is time-boxed ---
 
 
-class _SlowSearch:
-    """Stand-in for a compiled regex whose search backtracks for `delay` s."""
+class _RunawaySearch:
+    """Stand-in for a compiled regex whose search backtracks until the test
+    lets it go."""
 
-    def __init__(self, delay: float):
-        self.delay = delay
+    def __init__(self):
+        self.release = threading.Event()
+        self.returned = False
 
     def search(self, _s):
-        time.sleep(self.delay)
+        self.release.wait()
+        self.returned = True
         return None
 
 
@@ -961,16 +964,17 @@ def test_regex_search_is_time_boxed():
 
     The old code measured elapsed time only AFTER `search` returned, so a
     runaway probe blocked the caller for its full duration. The worker-thread
-    probe must hand control back within ~budget regardless of how long the
-    search runs (a deterministic 0.5s stub stands in for a catastrophic regex).
+    probe must hand control back at the budget however long the search runs
+    (a stub that runs until released stands in for a catastrophic regex).
     """
-    t0 = time.monotonic()
-    exceeded = _regex_search_exceeds(_SlowSearch(0.5), "x", 0.1)
-    elapsed = time.monotonic() - t0
+    runaway = _RunawaySearch()
+    try:
+        exceeded = _regex_search_exceeds(runaway, "x", 0.1)
 
-    assert exceeded is True
-    # Bounded by the budget (plus scheduling slack), NOT by the slow search.
-    assert elapsed < 0.4
+        assert exceeded is True
+        assert not runaway.returned, "control came back only once the search ended"
+    finally:
+        runaway.release.set()
 
 
 def test_regex_search_fast_pattern_within_budget():

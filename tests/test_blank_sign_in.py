@@ -20,7 +20,6 @@ device and its simulator talk over real loopback sockets, through a real
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Any
 
 import pytest
@@ -30,6 +29,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import register_driver, unregister_driver
+from openavc.drivers.sign_in import _BLANK_SIGN_IN_WINDOW_S, SignIn
 from openavc.simulator.yaml_auto import SIGN_IN_REQUIRED_MODE, YAMLAutoSimulator
 
 HOST = "127.0.0.1"
@@ -119,9 +119,8 @@ class _Rig:
         """What reached the simulated device from the driver."""
         return [e["data_text"] for e in self.sim.get_protocol_log(1000) if e["direction"] == "in"]
 
-    async def add(self, password: str = "") -> float:
-        """Add the device; seconds until add_device returned."""
-        started = time.monotonic()
+    async def add(self, password: str = "") -> None:
+        """Add the device."""
         await self.dm.add_device({
             "id": "sw1", "driver": "acme_switcher", "name": "Lobby Switcher",
             "config": {
@@ -129,7 +128,6 @@ class _Rig:
                 "poll_interval": 0.2,
             },
         })
-        return time.monotonic() - started
 
 
 @pytest.fixture
@@ -195,21 +193,41 @@ async def test_with_the_password_entered_the_same_unit_signs_in(rig):
 
 # ── A unit with no password set ─────────────────────────────────────────────
 
+@pytest.fixture
+def quiet_checks(monkeypatch) -> list[tuple[float, bool]]:
+    """Each wait the prompt listen made: how long it could wait, and whether
+    it ended because bytes had come and then the line went quiet."""
+    checks: list[tuple[float, bool]] = []
+    went_quiet = SignIn._went_quiet
+
+    async def recorded(self, remaining: float) -> bool:
+        quiet = await went_quiet(self, remaining)
+        checks.append((remaining, quiet))
+        return quiet
+
+    monkeypatch.setattr(SignIn, "_went_quiet", recorded)
+    return checks
+
+
 @pytest.mark.parametrize("rig", ["banner"], indirect=True)
-async def test_a_unit_with_no_password_connects_and_its_banner_still_counts(rig):
-    took = await rig.add(password="")
+async def test_a_unit_with_no_password_connects_and_its_banner_still_counts(rig, quiet_checks):
+    await rig.add(password="")
     assert rig.get("connected") is True
     # The banner arrived while the driver listened for a prompt, and still
-    # went through the response rules; the listening ended once it went quiet.
+    # went through the response rules; the listening ended once it went quiet,
+    # not at the end of its window.
     assert rig.get("firmware") == "V1.04"
-    assert took < 1.5
+    assert quiet_checks and quiet_checks[-1][1] is True, quiet_checks
     assert await _until(lambda: rig.get("input") == 3, 3.0)
 
 
-async def test_a_unit_that_sends_nothing_connects_after_the_short_wait(rig):
-    took = await rig.add(password="")
+async def test_a_unit_that_sends_nothing_connects_after_the_short_wait(rig, quiet_checks):
+    await rig.add(password="")
     assert rig.get("connected") is True
-    assert took < 4.0
+    # One wait, no longer than the listen's own window, with nothing heard.
+    assert len(quiet_checks) == 1, quiet_checks
+    remaining, quiet = quiet_checks[0]
+    assert remaining <= _BLANK_SIGN_IN_WINDOW_S and quiet is False
     assert await _until(lambda: rig.get("input") == 3, 3.0)
 
 

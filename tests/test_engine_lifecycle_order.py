@@ -1054,15 +1054,13 @@ async def test_a_stage_that_hangs_is_left_at_its_bound_and_the_equipment_still_l
     eng.triggers.stop = hangs_through_every_cancel
     _recorded_end(eng, order)
     monkeypatch.setattr(stop_stages, "EQUIPMENT_SECONDS", 1.0)
-    began = time.monotonic()
     try:
-        problems = await eng.stop(deadline=began + 2.0)
-        took = time.monotonic() - began
+        problems = await eng.stop(deadline=time.monotonic() + 2.0)
     finally:
         release.set()
 
-    # The run-up ends at its bound; the equipment still gets its own time.
-    assert took < 2.0
+    # The run-up ends at its bound and leaves the triggers (a wait that did
+    # not would never return); the equipment still gets its own time.
     assert problems[0] == "the triggers: did not finish in time and was left"
     assert "the plugins: not started, the stop ran out of time" in problems
     assert order == ["macros", "devices", "simulation"]
@@ -1119,12 +1117,10 @@ async def test_a_state_callback_that_never_ends_is_cancelled_and_the_equipment_s
     eng.state.set("var.v", "go", source="ui")
     _recorded_end(eng, order)
     monkeypatch.setattr(stop_stages, "EQUIPMENT_SECONDS", 1.0)
-    began = time.monotonic()
-    problems = await eng.stop(deadline=began + 2.0)
+    problems = await eng.stop(deadline=time.monotonic() + 2.0)
 
-    # The wait for it ends at the run-up's bound and cancels it; the
-    # equipment still gets its own time.
-    assert time.monotonic() - began < 2.0
+    # The wait for it ends at the run-up's bound and cancels it (a wait that
+    # did not would never return); the equipment still gets its own time.
     assert problems == ["the state callbacks: did not finish in time and was left"]
     assert ended == ["var.v"]
     assert order == ["macros", "devices", "simulation"]
@@ -1193,10 +1189,10 @@ async def test_a_stop_ends_a_reconnect_waiting_on_an_mdns_lookup_at_once(
     eng.devices._reconnect_tasks["d1"] = asyncio.create_task(resolving())
     await asyncio.sleep(0)
     monkeypatch.setattr(stop_stages, "EQUIPMENT_SECONDS", 1.0)
-    began = time.monotonic()
-    problems = await eng.stop(deadline=began + 2.0)
+    problems = await eng.stop(deadline=time.monotonic() + 2.0)
 
-    assert time.monotonic() - began < 1.0
+    # Ended inside the first window: a cancel that waited for it would have
+    # outlasted the devices stage's 1 s and been named as left.
     assert windows == [2.5]
     assert not [p for p in problems if p.startswith("the devices")]
 

@@ -14,7 +14,6 @@ The device is invented; each server here accepts on a port of its own.
 from __future__ import annotations
 
 import asyncio
-import time
 
 import pytest
 
@@ -160,13 +159,12 @@ async def test_a_connect_ends_when_its_connection_closes(core, device_server):
     driver = _driver(core, await device_server(_close_at_once))
     disconnects = _record_disconnects(events)
 
-    started = time.monotonic()
     with pytest.raises(ConnectionError) as failure:
         await driver.connect()
-    elapsed = time.monotonic() - started
     await asyncio.sleep(0.1)  # room for a disconnect the drop might still emit
 
-    assert elapsed < 1.0
+    # Ended by the drop: a handshake that waited out PROMPT_WAIT would have
+    # failed on its own with "No prompt", never been cancelled.
     assert driver.handshake_cancelled
     # A goodbye carries no words of its own, so the taxonomy's sentence.
     assert str(failure.value) == default_fault_message(TRANSPORT_DISCONNECTED)
@@ -181,11 +179,10 @@ async def test_the_connect_fails_with_what_the_transport_said(core):
         "shell", {"host": "192.0.2.10", "port": 22}, state, events,
     )
 
-    started = time.monotonic()
     with pytest.raises(ConnectionError) as failure:
         await driver.connect()
 
-    assert time.monotonic() - started < 1.0
+    assert driver.handshake_cancelled
     assert str(failure.value) == (
         "acme: connect to host 192.0.2.10 port 22: Connection refused"
     )
@@ -274,15 +271,14 @@ async def test_a_bring_up_whose_connection_closes_starts_one_retry(
 
     monkeypatch.setattr(manager, "_start_reconnect", counted)
 
-    started = time.monotonic()
     await _add(manager, port)
-    elapsed = time.monotonic() - started
 
-    assert elapsed < 1.0
     assert disconnects == []
     assert starts == ["console"]
     assert list(manager._reconnect_tasks) == ["console"]
-    assert state.get("device.console.offline_reason") is not None
+    # Ended by the drop, not by waiting out PROMPT_WAIT.
+    assert manager._devices["console"].handshake_cancelled
+    assert state.get("device.console.offline_reason") == TRANSPORT_DISCONNECTED
 
 
 async def test_a_refused_login_during_the_handshake_pauses_the_retries(
@@ -297,11 +293,10 @@ async def test_a_refused_login_during_the_handshake_pauses_the_retries(
 
     port = await device_server(refuse)
 
-    started = time.monotonic()
     await _add(manager, port)
-    elapsed = time.monotonic() - started
 
-    assert elapsed < 1.0
+    # Ended by the drop the refusal made, not by waiting out PROMPT_WAIT.
+    assert manager._devices["console"].handshake_cancelled
     assert state.get("device.console.offline_reason") == AUTH_FAILED
     assert state.get("device.console.offline_detail") == "Login rejected"
     assert state.get("device.console.reconnect_failed") is True

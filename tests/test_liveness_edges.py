@@ -649,39 +649,52 @@ async def test_a_poll_interval_of_zero_or_less_starts_no_loop() -> None:
     assert drv._poll_task is None
 
 
+NOW = 1000.0
+
+
+@pytest.fixture
+def waits_after_connect(monkeypatch) -> list[float]:
+    """The polling module on a clock that stands at NOW, and every sleep it
+    asks for, recorded rather than slept."""
+    from types import SimpleNamespace
+
+    from openavc.drivers import polling
+
+    asked: list[float] = []
+
+    async def recorded(delay, *args, **kwargs):
+        asked.append(delay)
+
+    monkeypatch.setattr(polling, "time", SimpleNamespace(monotonic=lambda: NOW))
+    monkeypatch.setattr(polling.asyncio, "sleep", recorded)
+    return asked
+
+
 @pytest.mark.parametrize(
-    ("polled", "waits"),
-    [(None, False), (-0.1, False), (0.0, True), (-100.0, False)],
+    ("moments", "waits"),
+    # (when this connect began, when its last poll started, the poll interval)
+    [
+        ((NOW, None, 0.3), []),
+        ((NOW, NOW - 0.1, 0.3), []),
+        ((NOW, NOW, 0.3), [0.3]),
+        ((NOW, NOW - 100.0, 0.3), []),
+        ((None, NOW, 5.0), []),
+        ((NOW - 10, NOW - 6, 5.0), []),
+    ],
+    ids=[
+        "no poll yet", "a poll before this connect", "a poll this connect ran",
+        "a poll long before this connect", "a connect with no start time polls at once",
+        "a start-up poll older than the interval leaves nothing to wait",
+    ],
 )
 async def test_the_loop_waits_only_after_a_poll_this_connect_ran(
-    polled: float | None, waits: bool,
+    moments: tuple[float | None, float | None, float], waits: list[float],
+    waits_after_connect: list[float],
 ) -> None:
     drv = _widget()
-    began = time.monotonic()
-    drv._connect_began_at = began
-    drv._last_poll_started_at = None if polled is None else began + polled
-    started = time.monotonic()
-    await drv._wait_after_connect_poll(0.3)
-    elapsed = time.monotonic() - started
-    assert (elapsed >= 0.2) is waits
-
-
-async def test_a_connect_with_no_start_time_polls_at_once() -> None:
-    drv = _widget()
-    drv._connect_began_at = None
-    drv._last_poll_started_at = time.monotonic()
-    started = time.monotonic()
-    await drv._wait_after_connect_poll(5.0)
-    assert time.monotonic() - started < 0.2
-
-
-async def test_a_start_up_poll_older_than_the_interval_leaves_nothing_to_wait() -> None:
-    drv = _widget()
-    drv._connect_began_at = time.monotonic() - 10
-    drv._last_poll_started_at = time.monotonic() - 6
-    started = time.monotonic()
-    await drv._wait_after_connect_poll(5.0)
-    assert time.monotonic() - started < 0.2
+    drv._connect_began_at, drv._last_poll_started_at, interval = moments
+    await drv._wait_after_connect_poll(interval)
+    assert waits_after_connect == waits
 
 
 def test_failed_polls_with_no_error_say_the_device_stopped_answering() -> None:

@@ -419,7 +419,7 @@ class TestSnapshotPacing:
             await relay.stop()
 
     @pytest.mark.asyncio
-    async def test_below_threshold_does_not_pace(self):
+    async def test_below_threshold_does_not_pace(self, monkeypatch):
         """A snapshot under ``state_batch_pace_threshold`` keys ships in
         chunks back-to-back (no inter-chunk sleep)."""
         state = StateStore()
@@ -438,18 +438,20 @@ class TestSnapshotPacing:
             "state_batch_interval_low": 60,
         })
         relay = StateRelay(agent, state)
+        slept: list[float] = []
+        sleep = asyncio.sleep
 
-        start = time.perf_counter()
+        async def recorded_sleep(delay, *args, **kwargs):
+            slept.append(delay)
+            return await sleep(delay, *args, **kwargs)
+
+        monkeypatch.setattr(asyncio, "sleep", recorded_sleep)
+
         await relay.start()
-        elapsed = time.perf_counter() - start
         try:
             assert len(agent.sent) == 2
-            # Paced, the second chunk would wait the whole 5 s delay; unpaced,
-            # two chunks take a fraction of a second even on a slow CI runner
-            # (0.34 s seen on Windows). Half the delay tells them apart.
-            assert elapsed < 2.5, (
-                f"below-threshold snapshot took {elapsed:.3f}s — pacing engaged"
-            )
+            # Paced, the second chunk would wait the whole 5 s delay first.
+            assert 5.0 not in slept, f"below-threshold snapshot paced: slept {slept}"
         finally:
             await relay.stop()
 
