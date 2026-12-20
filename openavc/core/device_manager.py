@@ -20,7 +20,8 @@ Its other jobs live in their own modules, mixed in so every name stays on the
 manager: sending a command (device_commands.py), retrying a dropped device
 (device_reconnect.py), Reconnect and a setup action's hold on the connection
 (device_manual_reconnect.py), ending the work that holds an instance before
-it goes (device_retire.py), saying why a device is away (device_away.py),
+it goes (device_retire.py), what a replacement keeps of what the device last
+reported (device_readings.py), saying why a device is away (device_away.py),
 writing settings, live or queued (pending_settings.py), the Open Web UI page
 (device_web_ui.py), devices on a bridge port (device_bridges.py), a device
 paused on purpose (device_pause.py), the one record of every project device
@@ -51,6 +52,7 @@ from openavc.core.connection_fault import (
 from openavc.core.device_away import DeviceAwayMixin
 from openavc.core.device_bridges import DeviceBridgesMixin
 from openavc.core.device_build_failures import DeviceBuildFailuresMixin
+from openavc.core.device_readings import DeviceReadingsMixin
 from openavc.core.device_commands import DeviceCommandsMixin
 from openavc.core.device_errors import (  # noqa: F401  (re-exported: the path the platform imports)
     DeviceNotFoundError,
@@ -116,7 +118,7 @@ class DeviceManager(
     DeviceWebUiMixin,
     DeviceBridgesMixin, DevicePauseMixin, DeviceRecordsMixin, DeviceOrphansMixin,
     DeviceBuildFailuresMixin, DeviceInfoMixin, DeviceCommandsMixin, DeviceManualReconnectMixin,
-    DeviceRetireMixin, DeviceStopMixin,
+    DeviceRetireMixin, DeviceStopMixin, DeviceReadingsMixin,
 ):
     """Manages all device driver instances."""
 
@@ -192,6 +194,7 @@ class DeviceManager(
         device_config: dict[str, Any],
         carry_pause: CarriedPause | None = None,
         *,
+        carry_readings: frozenset[str] = frozenset(),
         defer_connect: bool = False,
     ) -> None:
         """
@@ -203,6 +206,10 @@ class DeviceManager(
                 driver is registered but not connected, and the pause is
                 re-armed with what it had. Only :meth:`_replace_device`
                 passes it; a genuine add is never paused.
+            carry_readings: The readings (``power``, ``zone.01.mode``) the
+                device's last instance left in the store for this one. The
+                new driver starts each it declares at the value held; the
+                rest are deleted. Only :meth:`_replace_device` passes them.
             defer_connect: Register the device but leave it on the deferred
                 list for :meth:`bring_up` to dial. The project reconcile uses
                 this so a save answers before the fleet is on the wire.
@@ -235,6 +242,7 @@ class DeviceManager(
             return
         driver_class = get_driver_class(driver_id)
         if driver_class is None:
+            self._drop_uncarried(device_id, carry_readings, None)
             await self._register_orphan(device_id, device_config, name)
             return
 
@@ -247,6 +255,7 @@ class DeviceManager(
         # (core/device_build_failures.py) and raises DriverBuildError.
         self._publish_word_before_build(device_id, paused=carry_pause is not None)
         driver = self._build_driver(device_config, driver_class, config, carry_pause)
+        self._drop_uncarried(device_id, carry_readings, driver)
         # A device a driver runs has no record of another state.
         self._not_running.pop(device_id, None)
         self._devices[device_id] = driver
@@ -368,10 +377,8 @@ class DeviceManager(
             await driver.disconnect()
         except Exception:
             log.debug(f"Error discarding superseded '{device_id}'", exc_info=True)
-        prefix = f"device.{device_id}."
         if self.device_record(device_id) is None:
-            for key in self.state.get_namespace(prefix):
-                self.state.delete(f"{prefix}{key}")
+            self._clear_device_state(device_id)
         elif current is not None:
             current.set_state("connected", current.reachable)
         return False
@@ -424,8 +431,11 @@ class DeviceManager(
         await self._take_down(device_id, RETIRED_REMOVED)
         self._forget_away(device_id)
 
-    async def _take_down(self, device_id: str, why: str) -> None:
-        """Disconnect a device and drop what its instance had."""
+    async def _take_down(
+        self, device_id: str, why: str, *, keep: frozenset[str] = frozenset(),
+    ) -> None:
+        """Disconnect a device and drop what its instance had, its state keys
+        but the readings named in ``keep`` (:meth:`_replace_device`)."""
         await self._retire(device_id, why)
         # Cancel reconnect if running — await so reconnect loop finishes
         await self._cancel_reconnect(device_id)
@@ -468,10 +478,9 @@ class DeviceManager(
         # (config may have changed the host/scheme), and cancel any in-flight probe.
         self._forget_web_ui(device_id)
 
-        # Clear all state keys for this device
-        device_keys = self.state.get_namespace(f"device.{device_id}.")
-        for key in device_keys:
-            self.state.delete(f"device.{device_id}.{key}")
+        # Clear the device's state keys, but the readings its next instance
+        # keeps (core/device_readings.py).
+        self._clear_device_state(device_id, keep)
 
         log.info(f"Removed device '{device_id}'")
 
@@ -506,26 +515,31 @@ class DeviceManager(
         # runs it after; its sleep and commanded-restart window while it stays
         # on the driver whose commands declared them, each ending by its own
         # rules (core/device_away.py); its queue, in ``config``, checked before
-        # it is sent (core/pending_settings.py). The rest of the instance starts
-        # fresh (_take_down). Raises DriverBuildError when the driver cannot set
-        # the device up (it is kept, with why).
+        # it is sent (core/pending_settings.py); what it last reported, while
+        # a driver runs it on the same driver at the same address
+        # (_readings_to_carry). The rest of the instance starts fresh
+        # (_take_down). Raises DriverBuildError when the driver cannot set the
+        # device up (it is kept, with why).
         before = self.device_record(device_id)
         if before is None:
             raise DeviceNotFoundError(f"Device '{device_id}' not found")
         if self._hold_rebuild(device_id, config):
             return
         carried = self._pause_to_carry(device_id)
+        readings = self._readings_to_carry(device_id, before.config, config)
         if before.status == DISABLED:
             self._forget_record(device_id)
         else:
-            await self._take_down(device_id, RETIRED_REPLACED)
+            await self._take_down(device_id, RETIRED_REPLACED, keep=readings)
         if before.config.get("driver") != config.get("driver"):
             self._forget_away(device_id)
         if not config.get("enabled", True):
             # The disabled path builds nothing to hold paused; the backstop
             # stays cancelled.
             carried = None
-        await self.add_device(config, carry_pause=carried, defer_connect=defer_connect)
+        await self.add_device(
+            config, carry_pause=carried, carry_readings=readings, defer_connect=defer_connect,
+        )
 
     def get_device_configs(self) -> dict[str, dict[str, Any]]:
         """Return a shallow copy of the device config dict (device_id → config)."""

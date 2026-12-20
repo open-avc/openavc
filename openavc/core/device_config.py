@@ -303,6 +303,25 @@ def connection_of(
     )
 
 
+def reaches_same_unit(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether two records of one device, each as set, reach the same unit:
+    the same driver, and the same address (:func:`connection_of`'s, with the
+    bridge port a binding names, since two emitters on one bridge face two
+    units, and the path of a host written as a URL, since one gateway can
+    serve several units at several paths). Asked before a replacement keeps what the device last reported
+    (core/device_manager.py ``_replace_device``): a change of either may
+    put another unit on the other end."""
+    if old.get("driver") != new.get("driver"):
+        return False
+    return _unit_address(old) == _unit_address(new)
+
+
+def _unit_address(record: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
+    cfg = record.get("config") or {}
+    url = url_address(cfg.get("host"))
+    return connection_of(record).address(), bridge_binding(cfg).port, url.path if url else ""
+
+
 def driver_connection(driver: Any) -> DeviceConnection:
     """Where a running driver dials now: :func:`connection_of` over the
     driver's own config and definition.

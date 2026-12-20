@@ -670,12 +670,15 @@ class ChildEntities(ChildRegistration):
         unknown would leave every Child Entities row, the ``N down`` count and
         the device banner unable to say anything; ``online`` seeded True on a
         ``reported`` roster drew a green dot for each of seven empty extension
-        slots on a mixer. Every other prop has no reading yet.
+        slots on a mixer. Every other prop has no reading yet, unless the
+        store still holds one for it (``_held_reading``: a replacement of the
+        same device kept it).
         """
         seeded = {
             **self._seed_presence(child_type, overrides),
             "label": self._project_child_label(child_type, local_id),
         }
+        padded = self._format_child_id(child_type, local_id)
         values: dict[str, Any] = {}
         for prop, var_def in eff_schema.items():
             if prop in overrides:
@@ -683,8 +686,23 @@ class ChildEntities(ChildRegistration):
             elif prop in seeded:
                 values[prop] = seeded[prop]
             else:
-                values[prop] = self._default_for_var_def(var_def)
+                values[prop] = self._held_reading(f"{child_type}.{padded}.{prop}", var_def)
         return self._child_named(child_type, local_id, values)
+
+    def _child_reading_names(self) -> set[str]:
+        """The name under the device (``zone.01.mode``) of every reading a
+        registered child declares now: its schema's props but the reserved
+        ones, which are the platform's statements about the child. A child
+        whose id no longer fits its type has no key to name, and is left out."""
+        names: set[str] = set()
+        for child_type, local_id in self._registered_children():
+            schema = self._effective_child_schema(child_type, local_id)
+            readings = {prop: None for prop in schema if prop not in self._CHILD_RESERVED_PROPS}
+            try:
+                names.update(self._child_named(child_type, local_id, readings))
+            except (TypeError, ValueError):
+                continue
+        return names
 
     def _seed_presence(
         self, child_type: str, overrides: dict[str, Any],

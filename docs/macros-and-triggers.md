@@ -416,6 +416,8 @@ Triggers automatically execute macros based on conditions. The **Triggers** sect
 
 A **State Change** trigger does not have to match a value. Leave the operator on **Changes (any value)** and it fires every time the key changes, whatever it changed to, which is what you want for "something moved, go and look" automation. Pick an operator to narrow it to a value instead.
 
+Editing a device's settings in the Programmer reconnects it. When its driver and address stay the same, its readings are kept, so a trigger on `device.projector.power` fires only if the power itself changes, not because of the edit. When the driver or the address changes, every reading starts empty, as for a new device. A trigger on a child unit's reading, such as one outlet of a power strip, can still fire after an edit when that unit's reading comes back.
+
 The schedule trigger includes a visual cron builder with two modes: a **field-by-field editor** (separate inputs for minute, hour, day, month, weekday with labels) and a raw expression editor. A dropdown of common examples ("Every weekday at 8am", "First Monday of month", "Every 15 minutes during business hours") lets you start from a template. Times are in the system's time zone, shown under the schedule (see [Time Zone](scheduling-guide.md#time-zone)).
 
 **Fire Now:** Click the **Fire Now** button on any trigger to manually execute it immediately, without waiting for the condition to be met. Useful for testing. The macro reads what the trigger can supply (see [Reading what ran the macro](#reading-what-ran-the-macro)), and the message says which values it was given.

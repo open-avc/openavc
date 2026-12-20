@@ -87,8 +87,9 @@ class DeviceBuildFailuresMixin:
     (DeviceManager) it reads ``state``, ``events`` and
     ``installed_equipment``, and asks ``status_of``, ``_keep_record``,
     ``_set_up_again``, ``_set_device_state`` and ``_publish_offline``
-    (core/device_away.py), and ``_keep_pause`` and ``_let_go_of_kept_pause``
-    (core/device_pause.py).
+    (core/device_away.py), ``_keep_pause`` and ``_let_go_of_kept_pause``
+    (core/device_pause.py), and ``_clear_device_state``
+    (core/device_readings.py).
     """
 
     state: StateStore
@@ -141,9 +142,8 @@ class DeviceBuildFailuresMixin:
         product = bool(self.installed_equipment and self.installed_equipment.owns(device_id))
         fault = driver_failed_fault(driver_id, error, product=product)
         self._keep_record(device_id, device_records.DRIVER_FAILED, device_config, fault)
+        self._clear_device_state(device_id)
         prefix = f"device.{device_id}."
-        for key in self.state.get_namespace(prefix):
-            self.state.delete(f"{prefix}{key}")
         name = device_config.get("name", device_id)
         self.state.set(f"{prefix}name", name, source="config")
         self._set_device_state(device_id, "enabled", True, source="config")

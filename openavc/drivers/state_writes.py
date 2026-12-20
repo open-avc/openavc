@@ -52,7 +52,7 @@ from openavc.core.state_store import StateStore, is_flat_primitive
 from openavc.drivers.contract_events import TYPE_MISMATCH, UNDECLARED_STATE
 from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.secret_params import reported_secret_values
-from openavc.drivers.spec import PLATFORM_STATE_PROPS
+from openavc.drivers.spec import PLATFORM_DEVICE_KEYS, PLATFORM_STATE_PROPS
 from openavc.utils.log_redaction import get_secret_registry
 from openavc.utils.logger import get_logger
 
@@ -185,12 +185,43 @@ class StateWrites:
         ``connected`` is the exception, and it is not a reading: the platform
         knows for a fact that a driver being constructed is not connected yet,
         so ``False`` is a statement rather than a guess.
+
+        A reading the store still holds for this device starts at that value
+        instead (:meth:`_held_reading`).
         """
         state_vars = self.DRIVER_INFO.get("state_variables", {})
         for prop_name, prop_info in state_vars.items():
-            self.set_state(prop_name, self._default_for_var_def(prop_info))
+            self.set_state(prop_name, self._held_reading(prop_name, prop_info))
         # Always set a connected state
         self.set_state("connected", False)
+
+    def _held_reading(self, name: str, var_def: dict[str, Any]) -> Any:
+        """What a declared reading named ``name`` under this device
+        (``power``, ``zone.01.mode``) starts at: the value the store holds
+        for it, else :meth:`_default_for_var_def`'s ``None``.
+
+        The store holds one only when this instance replaces another of the
+        same device on the same driver and address, which kept what the
+        device last reported (core/device_manager.py ``_replace_device``).
+        Written again as it is, it changes nothing, so nothing watching it
+        hears a change the device never made. Every other new instance finds
+        the device's keys cleared: a new device, another address, another
+        driver, one taken down for good.
+        """
+        key = f"device.{self.device_id}.{name}"
+        if self.state.has(key):
+            return self.state.get(key)
+        return self._default_for_var_def(var_def)
+
+    def reading_names(self) -> set[str]:
+        """The name under this device of every reading this instance
+        declares now: its own state variables (``power``) and each registered
+        child's (``zone.01.mode``). The platform's own keys are not readings:
+        ``connected`` and the rest of ``PLATFORM_DEVICE_KEYS``, and a child's
+        presence and label. What a replacement of the same device keeps
+        (core/device_manager.py ``_replace_device``)."""
+        own = set(self.DRIVER_INFO.get("state_variables", {})) - PLATFORM_DEVICE_KEYS
+        return own | self._child_reading_names()
 
     @staticmethod
     def _default_for_var_def(var_def: dict[str, Any]) -> Any:
