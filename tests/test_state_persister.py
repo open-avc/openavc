@@ -53,8 +53,9 @@ async def test_persist_debounce(tmp_state_file, store, persister):
     # The debounced flush hasn't fired yet (1s delay)
     assert not tmp_state_file.exists()
 
-    # Wait for debounce
-    await asyncio.sleep(1.5)
+    # Wait for the debounced save itself: it runs in a worker thread after the
+    # delay, and a slow disk holds it past any fixed wait.
+    await persister._flush_task
 
     # Now the file should exist with the final value
     data = json.loads(tmp_state_file.read_text())
