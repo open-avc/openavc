@@ -160,10 +160,12 @@ class DeviceSettleMixin:
         self, device_id: str, driver: BaseDriver, attempt: Attempt | None,
     ) -> None:
         """Settle a bring-up's first attempt. None when a Reconnect, a pause
-        or a removal ended it: that door owns the device now, and a rebuild's
-        hold ends on the connection as it stands."""
+        or a removal ended it: that door owns the device now. A Reconnect's
+        own attempt settles a rebuild's hold and a removal drops it, so only
+        a pause ends it here, on the connection as it stands."""
         if attempt is None:
-            self.connection_hold.settle(device_id, driver)
+            if self.is_paused(device_id):
+                self.connection_hold.settle(device_id, driver)
             return
         await self._settle_attempt(device_id, driver, BRING_UP, attempt)
 

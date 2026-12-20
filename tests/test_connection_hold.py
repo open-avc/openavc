@@ -18,6 +18,7 @@ import pytest
 from openavc.core import device_sleep
 from openavc.core.connection_hold import ConnectionHold
 from openavc.core.device_manager import DeviceManager
+from openavc.core.device_settle import BRING_UP as _BRING_UP
 from openavc.core.device_sleep import SleepBook
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
@@ -231,3 +232,27 @@ async def test_removing_a_device_mid_rebuild_judges_nothing(dm):
 async def test_a_bare_device_manager_holds_nothing():
     manager = DeviceManager(StateStore(), EventBus())
     assert not manager.connection_hold.is_held("w")
+
+
+async def test_a_bring_up_a_reconnect_ended_leaves_the_hold_to_the_reconnect(dm):
+    """The Reconnect's own attempt is on the same instance and settles the
+    rebuild; settling as the bring-up ended would judge the moment between."""
+    await dm.update_device("w", _cfg(name="Renamed"), defer_connect=True)
+    driver = dm.get_driver("w")
+
+    await dm._settle_first("w", driver, None)
+
+    assert dm.connection_hold.is_held("w")
+    await dm._attempt_through("w", driver, _BRING_UP)  # the Reconnect's dial
+    assert not dm.connection_hold.is_held("w")
+    assert dm.judged.changes == []
+
+
+async def test_a_bring_up_a_pause_ended_settles_as_published(dm):
+    await dm.update_device("w", _cfg(name="Renamed"), defer_connect=True)
+    driver = dm.get_driver("w")
+    await dm.pause_device("w", purpose="audit")
+
+    await dm._settle_first("w", driver, None)
+
+    assert not dm.connection_hold.is_held("w")
