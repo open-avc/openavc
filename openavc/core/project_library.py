@@ -12,7 +12,9 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import shutil
+import tempfile
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -1051,12 +1053,13 @@ def _install_bundled_from_library(
     return installs
 
 
-def _bundle_bytes(
+def _write_bundle(
+    target: Path | io.BytesIO,
     data: dict[str, Any], scripts: dict[str, str], project_dir: Path, sealed_logins: bytes | None = None,
-) -> bytes:
-    """Build the project bundle: every file of the whole project
-    (``core/whole_project``), the drivers and plugins it uses read from this
-    library's repos.
+) -> None:
+    """Write the project bundle into ``target``: every file of the whole
+    project (``core/whole_project``), the drivers and plugins it uses read
+    from this library's repos, each copied from disk in blocks.
 
     One builder for both export doors -- the library's and the current
     project's. They used to be different code producing different things: the
@@ -1068,11 +1071,58 @@ def _bundle_bytes(
         data, scripts, project_dir,
         driver_repo=_DRIVER_REPO_DIR, plugin_repo=_PLUGIN_REPO_DIR, sealed_logins=sealed_logins,
     )
-    buf = io.BytesIO()
-    with new_zip(buf) as zf:
+    with new_zip(target) as zf:
         for member in found:
             member.write_into(zf)
+
+
+def _bundle_bytes(
+    data: dict[str, Any], scripts: dict[str, str], project_dir: Path, sealed_logins: bytes | None = None,
+) -> bytes:
+    """The project bundle in memory (``_write_bundle``)."""
+    buf = io.BytesIO()
+    _write_bundle(buf, data, scripts, project_dir, sealed_logins)
     return buf.getvalue()
+
+
+def _bundle_file(
+    folder: Path,
+    data: dict[str, Any], scripts: dict[str, str], project_dir: Path, sealed_logins: bytes | None = None,
+) -> Path:
+    """The project bundle written to a new file in ``folder``, which the
+    caller removes once it is sent; nothing is left of one that fails."""
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=folder, prefix="export-", suffix=".zip")
+    os.close(fd)
+    path = Path(name)
+    try:
+        _write_bundle(path, data, scripts, project_dir, sealed_logins)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _library_export(project_id: str, logins_passphrase: str | None) -> tuple[dict, dict, Path, bytes | None, str]:
+    """What a saved project's export holds: its project, scripts, folder,
+    sealed logins (with ``logins_passphrase``) and the bundle's file name."""
+    data, scripts = get_project(project_id)
+    sid = sanitize_id(project_id)
+    sealed = None
+    if logins_passphrase is not None:
+        sealed = _sealed_logins(data, _library_login(sid), logins_passphrase)
+    return data, scripts, _lib_dir() / sid, sealed, f"{sid}.zip"
+
+
+def _active_export(project_path: Path, logins_passphrase: str | None) -> tuple[dict, dict, Path, bytes | None, str]:
+    """What the running project's export holds, read from disk."""
+    data = _load_avc(project_path)
+    scripts = _read_scripts_dir(project_path.parent / "scripts")
+    sid = sanitize_id(data.get("project", {}).get("id") or "project")
+    sealed = None
+    if logins_passphrase is not None:
+        sealed = _sealed_logins(data, StoreView(device_logins()), logins_passphrase)
+    return data, scripts, project_path.parent, sealed, f"{sid}.zip"
 
 
 def export_project(project_id: str, logins_passphrase: str | None = None) -> tuple[bytes, str, str]:
@@ -1082,12 +1132,17 @@ def export_project(project_id: str, logins_passphrase: str | None = None) -> tup
     copy would get if opened here, sealed with it (``core.login_bundle``).
     Returns (content_bytes, filename, content_type).
     """
-    data, scripts = get_project(project_id)
-    sid = sanitize_id(project_id)
-    sealed = None
-    if logins_passphrase is not None:
-        sealed = _sealed_logins(data, _library_login(sid), logins_passphrase)
-    return _bundle_bytes(data, scripts, _lib_dir() / sid, sealed), f"{sid}.zip", "application/zip"
+    *parts, filename = _library_export(project_id, logins_passphrase)
+    return _bundle_bytes(*parts), filename, "application/zip"
+
+
+def export_project_to(
+    folder: Path, project_id: str, logins_passphrase: str | None = None,
+) -> tuple[Path, str]:
+    """``export_project`` written to a new file in ``folder`` rather than
+    held in memory: (the file, the name to send it as)."""
+    *parts, filename = _library_export(project_id, logins_passphrase)
+    return _bundle_file(folder, *parts), filename
 
 
 def export_active_project(
@@ -1099,17 +1154,22 @@ def export_active_project(
     saves first -- see the export route. With ``logins_passphrase``, the
     bundle also holds the project's saved device logins, sealed with it.
     """
-    data = _load_avc(project_path)
-    scripts = _read_scripts_dir(project_path.parent / "scripts")
-    sid = sanitize_id(data.get("project", {}).get("id") or "project")
-    sealed = None
-    if logins_passphrase is not None:
-        sealed = _sealed_logins(data, StoreView(device_logins()), logins_passphrase)
-    return (
-        _bundle_bytes(data, scripts, project_path.parent, sealed),
-        f"{sid}.zip",
-        "application/zip",
-    )
+    *parts, filename = _active_export(project_path, logins_passphrase)
+    return _bundle_bytes(*parts), filename, "application/zip"
+
+
+def export_active_project_to(
+    folder: Path, project_path: Path, logins_passphrase: str | None = None,
+) -> tuple[Path, str]:
+    """``export_active_project`` written to a new file in ``folder``."""
+    *parts, filename = _active_export(project_path, logins_passphrase)
+    return _bundle_file(folder, *parts), filename
+
+
+def outgoing_folder() -> Path:
+    """Where an export waits while it is sent: beside the library's copies,
+    on the data disk, dot-named, so no listing takes it for a project."""
+    return _lib_dir() / ".outgoing"
 
 
 def import_project(

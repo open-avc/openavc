@@ -1,5 +1,6 @@
 """Project, library, backup, and log REST API endpoints."""
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any, Literal
@@ -545,29 +546,37 @@ async def export_current_project():
     another machine. Built from what is on disk, so an IDE with unsaved
     changes saves before it asks for this.
     """
-    from fastapi.responses import Response
-    from openavc.core.project_library import export_active_project
+    from openavc.core.project_library import export_active_project_to
 
     engine = _get_engine()
     try:
-        content, filename, content_type = export_active_project(engine.project_path)
+        return await _sent_export(
+            lambda folder: engine.read_project_files(
+                lambda: asyncio.to_thread(export_active_project_to, folder, engine.project_path)
+            )
+        )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="No project file to export")
 
-    return Response(
-        content=content,
-        media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
+async def _sent_export(build: Any) -> Any:
+    """An export built in a file in the library's outgoing folder, off the
+    event loop (``build`` of that folder, awaited, answers the file and the
+    name to send it as), sent from there and removed once it is sent. A
+    project of gigabytes is never held in memory."""
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
 
-def _zip_response(content: bytes, filename: str, content_type: str):
-    from fastapi.responses import Response
+    from openavc.api import upload_to_disk
+    from openavc.core.project_library import outgoing_folder
 
-    return Response(
-        content=content,
-        media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    folder = outgoing_folder()
+    upload_to_disk.remove_left_behind(folder)
+    with failed_write_answered("The project was not exported."):
+        path, filename = await build(folder)
+    return FileResponse(
+        path, media_type="application/zip", filename=filename,
+        background=BackgroundTask(upload_to_disk.remove_sent, path),
     )
 
 
@@ -575,21 +584,20 @@ def _zip_response(content: bytes, filename: str, content_type: str):
 async def export_current_project_with_logins(data: LoginsPassphraseRequest):
     """The running project's .zip bundle with its saved device logins sealed
     with the passphrase (core/login_bundle.py). Without logins, GET."""
-    import asyncio
-
     from openavc.core.login_bundle import PassphraseTooShort
-    from openavc.core.project_library import NoLoginsToInclude, export_active_project
+    from openavc.core.project_library import NoLoginsToInclude, export_active_project_to
 
     engine = _get_engine()
     try:
-        content, filename, content_type = await engine.read_project_files(
-            lambda: asyncio.to_thread(export_active_project, engine.project_path, data.passphrase)
+        return await _sent_export(
+            lambda folder: engine.read_project_files(
+                lambda: asyncio.to_thread(export_active_project_to, folder, engine.project_path, data.passphrase)
+            )
         )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="No project file to export")
     except (PassphraseTooShort, NoLoginsToInclude) as e:
         raise HTTPException(status_code=422, detail=str(e))
-    return _zip_response(content, filename, content_type)
 
 
 # --- Project Library ---
@@ -715,40 +723,30 @@ async def duplicate_library_project(
 
 @router.get("/library/{project_id}/export")
 async def export_library_project(project_id: str):
-    """Download a saved project as .avc or .zip."""
-    from fastapi.responses import Response
-    from openavc.core.project_library import export_project
+    """Download a saved project as a .zip bundle."""
+    from openavc.core.project_library import export_project_to
 
     try:
-        content, filename, content_type = export_project(project_id)
+        return await _sent_export(lambda folder: asyncio.to_thread(export_project_to, folder, project_id))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
-
-    return Response(
-        content=content,
-        media_type=content_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
 
 
 @router.post("/library/{project_id}/export")
 async def export_library_project_with_logins(project_id: str, data: LoginsPassphraseRequest):
     """A saved project's .zip bundle with the device logins it would get if
     opened here, sealed with the passphrase. Without logins, GET."""
-    import asyncio
-
     from openavc.core.login_bundle import PassphraseTooShort
-    from openavc.core.project_library import NoLoginsToInclude, export_project
+    from openavc.core.project_library import NoLoginsToInclude, export_project_to
 
     try:
-        content, filename, content_type = await asyncio.to_thread(
-            export_project, project_id, data.passphrase
+        return await _sent_export(
+            lambda folder: asyncio.to_thread(export_project_to, folder, project_id, data.passphrase)
         )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
     except (PassphraseTooShort, NoLoginsToInclude) as e:
         raise HTTPException(status_code=422, detail=str(e))
-    return _zip_response(content, filename, content_type)
 
 
 @router.post("/library/{project_id}/logins")

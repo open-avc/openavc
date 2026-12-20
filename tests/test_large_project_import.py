@@ -254,3 +254,54 @@ def test_a_project_file_on_its_own_still_imports_through_the_door(library, tmp_p
 
     assert answer.status_code == 200, answer.text
     assert (library / "lobby" / "project.avc").is_file()
+
+
+# --- the Export it came from -------------------------------------------------
+
+
+def test_a_library_export_is_built_in_a_file_without_holding_it(library, tmp_path):
+    import_project(_bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 24 * MB}), "lobby.zip")
+    outgoing = tmp_path / "outgoing"
+    outgoing.mkdir()
+
+    tracemalloc.start()
+    try:
+        built, filename = plib.export_project_to(outgoing, "lobby")
+        _now, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert filename == "lobby.zip"
+    assert built.parent == outgoing
+    with zipfile.ZipFile(built) as zf:
+        assert zf.getinfo("assets/walkthrough.wav").file_size == 24 * MB
+    assert peak < 8 * MB
+
+
+def test_a_library_export_is_sent_from_its_file_and_the_file_removed(library, tmp_path):
+    import_project(_bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 2 * MB}), "lobby.zip")
+
+    answer = _client().get("/api/library/lobby/export")
+
+    assert answer.status_code == 200, answer.text
+    assert answer.headers["content-disposition"] == 'attachment; filename="lobby.zip"'
+    assert not (library / ".outgoing").exists()
+    received = tmp_path / "received.zip"
+    received.write_bytes(answer.content)
+    import_project(received, "received.zip", override_id="lobby_again")
+    assert (library / "lobby_again" / "assets" / "walkthrough.wav").stat().st_size == 2 * MB
+
+
+def test_an_export_builds_its_file_off_the_event_loop(library, tmp_path, monkeypatch):
+    import_project(_bundle(tmp_path / "lobby.zip", "lobby", {}), "lobby.zip")
+    threads = []
+    write = plib._write_bundle
+
+    def spy(*args, **kwargs):
+        threads.append(threading.current_thread() is threading.main_thread())
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(plib, "_write_bundle", spy)
+
+    assert _client().get("/api/library/lobby/export").status_code == 200
+    assert threads == [False]

@@ -11,9 +11,11 @@ read, the bytes are counted as they arrive, and the file is written straight
 into the door's folder, off the event loop, a block at a time. What arrived is
 the door's to remove (:meth:`Received.remove`) once it has read it; a file
 left behind by a server that stopped mid-upload is removed by the next
-upload into the same folder, a day later.
+upload into the same folder, a day later (:func:`remove_left_behind`, which a
+door that sends a large file from a folder of its own asks too).
 
-Its door: the Project Library's import (``api/routes/project.py``).
+Its doors: the Project Library's import, and its exports' folder
+(``api/routes/project.py``).
 """
 
 from __future__ import annotations
@@ -64,8 +66,14 @@ class Received:
 
     def remove(self) -> None:
         """The file removed, and its folder with it when nothing else waits there."""
-        self.path.unlink(missing_ok=True)
-        _remove_if_empty(self.path.parent)
+        remove_sent(self.path)
+
+
+def remove_sent(path: Path) -> None:
+    """A file that has passed through its folder (an upload read, a download
+    sent) removed, and the folder with it when nothing else waits there."""
+    path.unlink(missing_ok=True)
+    _remove_if_empty(path.parent)
 
 
 async def receive(
@@ -84,8 +92,8 @@ async def receive(
     ``most_bytes`` arrives; with ``no_file`` (422) when it holds no file in
     that field. A disk that fills part way raises its ``OSError``; nothing of
     a refused or failed upload is left in ``folder``."""
+    remove_left_behind(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    _remove_left_behind(folder)
     declared = _declared_length(request)
     if declared is not None:
         try:
@@ -209,7 +217,11 @@ def _remove_if_empty(folder: Path) -> None:
         pass
 
 
-def _remove_left_behind(folder: Path) -> None:
+def remove_left_behind(folder: Path) -> None:
+    """Each file in ``folder`` older than a day, left by a server that
+    stopped while it passed through (an upload, a download), removed."""
+    if not folder.is_dir():
+        return
     cutoff = time.time() - _LEFT_BEHIND_SECONDS
     for leftover in folder.iterdir():
         try:
