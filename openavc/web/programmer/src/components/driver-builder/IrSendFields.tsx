@@ -1,6 +1,7 @@
-/** A command's `ir:` block in the Driver Builder: an IR code sent through the
- *  IR bridge port a device of the driver is bound to, never over a connection
- *  of its own. The runtime half is `_send_ir_command` in the YAML driver
+/** A command's `ir:` block in the Driver Builder, or one code of the code-set
+ *  an IR driver ships: an IR code sent through the IR bridge port a device of
+ *  the driver is bound to, never over a connection of its own. Every key the
+ *  fields do not show is kept. The runtime half is `_send_ir_command` in the YAML driver
  *  runtime; the server's checker holds the code to the contract
  *  (drivers/ir_code.py: a code to send, a repeat from IR_REPEAT_MIN to
  *  IR_REPEAT_MAX) and says so in the issue list. A repeat cleared is removed
@@ -18,14 +19,14 @@ function repeatOf(text: string): number | undefined {
   return text.trim() === "" ? undefined : Number(text);
 }
 
-export function IrSendFields({
+export function IrSendFields<T extends IrBlock>({
   ir,
   onChange,
 }: {
-  ir: IrBlock | undefined;
-  onChange: (ir: IrBlock) => void;
+  ir: T | undefined;
+  onChange: (ir: T) => void;
 }) {
-  const block: IrBlock = ir ?? { pronto: "" };
+  const block = ir ?? ({ pronto: "" } as T);
   return (
     <div style={{ marginBottom: "var(--space-md)" }}>
       <label style={FIELD_LABEL}>IR Code</label>
@@ -51,7 +52,7 @@ export function IrSendFields({
         onChange={(e) => {
           const { repeat: _old, ...rest } = block;
           const repeat = repeatOf(e.target.value);
-          onChange(repeat === undefined ? rest : { ...rest, repeat });
+          onChange((repeat === undefined ? rest : { ...rest, repeat }) as T);
         }}
         style={{ width: 90 }}
       />

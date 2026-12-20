@@ -132,7 +132,7 @@ The other Connection sub-sections are optional:
 
 Order matters here. Build them in the order they appear:
 
-**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below).
+**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, for an enum the values the device reports (each with an optional label that pickers show in its place), and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below).
 
 | Variable ID | Label | Type | Notes |
 |-------------|-------|------|-------|
@@ -2857,6 +2857,8 @@ default_config:
     vol_up:   { label: "Volume Up",   pronto: "0000 006D 0000 0022 ...", repeat: 2 }
     hdmi1:    { label: "Input HDMI1", pronto: "0000 006D 0000 0022 ...", repeat: 1 }
 ```
+
+In the Driver Builder, tick **IR code-set device** on the General tab and the **IR Codes** list appears under it: add a code, give it a command name and a label, and paste its Pronto hex and repeat. Each device of the driver starts with these codes, and its own code of the same name replaces one.
 
 An **IR bridge** declares `kind: ir` ports. Unlike a serial port, an IR port has no transparent pipe, so it needs a Python driver that emits and (optionally) learns: override `bridge_emit` to convert a Pronto code to the hardware's wire format and send it, and the `bridge_learn_*` methods plus `can_learn` to capture codes from a remote. Use `openavc.transport.ir_codec` for the Pronto step. The Global Cache iTach IP2IR driver is a complete example.
 

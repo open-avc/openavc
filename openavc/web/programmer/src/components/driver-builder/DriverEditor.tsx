@@ -39,6 +39,7 @@ import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { sendsRawLines } from "../shared/transportTraits";
 import { IssueList } from "./IssueList";
+import { ShippedIrCodesEditor } from "./ShippedIrCodesEditor";
 import {
   validateDriverSafely,
   issuesFor,
@@ -776,12 +777,15 @@ export function DriverEditor({
                 }}
               >
                 A device controlled by an infrared remote through an IR
-                bridge. Codes are authored on the device page (learn, paste
-                Pronto hex, type a sendir string, or search a code database)
-                and sent through an IR bridge port. Each code becomes a
-                device command. A community IR driver ships its code-set in
-                default config. Use the Bridge transport with this.
+                bridge. Codes are sent through an IR bridge port, and each
+                code becomes a device command. Each device's codes are edited
+                on its device page (learn, paste Pronto hex, type a sendir
+                string, or search a code database). Use the Bridge transport
+                with this.
               </div>
+              {(draft.ir_codes === true || draft.default_config?.ir_codes) && (
+                <ShippedIrCodesEditor draft={draft} onUpdate={onUpdate} />
+              )}
             </div>
 
             <HelpFieldsSection draft={draft} onUpdate={onUpdate} />
