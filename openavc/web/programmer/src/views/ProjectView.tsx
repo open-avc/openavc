@@ -24,6 +24,7 @@ import { parseApiError } from "../api/errors";
 import { showError, showInfo, showLastingWarning, showSuccess } from "../store/toastStore";
 import { projectHoldsSavedLogin, waitingSentence } from "./devices/deviceLogins";
 import { ExportProjectDialog, ImportLoginsDialog } from "./projectLoginDialogs";
+import { REMOTE_IMPORT_NOTE, remoteImportRefusal, throughRemoteAccess } from "./remoteImportLimit";
 
 /** After a project came in from somewhere else: name what waits for a login
  *  or a saved value on this system (devices, plugins, the Inter-System key,
@@ -86,6 +87,7 @@ export function ProjectView() {
   const [library, setLibrary] = useState<LibraryProject[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const remote = throughRemoteAccess();
 
   // Dialog states
   const [showSaveAs, setShowSaveAs] = useState(false);
@@ -263,6 +265,11 @@ export function ProjectView() {
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
+      const refusal = remoteImportRefusal(file, remote);
+      if (refusal) {
+        showError(refusal);
+        return;
+      }
       if (file.name.toLowerCase().endsWith(".zip")) {
         await importBundle(file);
         return;
@@ -290,7 +297,7 @@ export function ProjectView() {
       }
     };
     input.click();
-  }, [forceReloadProject, importBundle]);
+  }, [forceReloadProject, importBundle, remote]);
 
   const handleSaveAs = async () => {
     if (!saveAsId.trim() || !saveAsName.trim()) return;
@@ -391,6 +398,11 @@ export function ProjectView() {
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
+      const refusal = remoteImportRefusal(file, remote);
+      if (refusal) {
+        showError(refusal);
+        return;
+      }
       setBusy(true);
       showInfo("Importing project...");
       try {
@@ -591,6 +603,18 @@ export function ProjectView() {
             <Upload size={14} /> Import to Library
           </button>
         </div>
+
+        {remote && (
+          <p
+            style={{
+              color: "var(--text-muted)",
+              fontSize: "var(--font-size-sm)",
+              margin: "0 0 var(--space-md)",
+            }}
+          >
+            {REMOTE_IMPORT_NOTE}
+          </p>
+        )}
 
         <div
           style={{

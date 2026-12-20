@@ -212,3 +212,66 @@ describe("Opening a library copy", () => {
     expect(showLastingWarning).not.toHaveBeenCalled();
   });
 });
+
+describe("Importing through Remote Access", () => {
+  // The cloud carries an upload to the system in one message, so a large
+  // Export is imported from the system's own network. The page says so before
+  // a file is picked, and a file over the limit is never sent.
+  beforeEach(() => {
+    vi.clearAllMocks();
+    storeState.dirty = false;
+  });
+  afterEach(() => {
+    window.history.pushState({}, "", "/programmer/");
+  });
+
+  function largeExport(): File {
+    const file = new File([new Uint8Array([0x50, 0x4b])], "lobby.zip", { type: "application/zip" });
+    Object.defineProperty(file, "size", { value: 48_200_000 });
+    return file;
+  }
+
+  it("says the 12 MB limit and where to import a larger file, before a file is picked", async () => {
+    window.history.pushState({}, "", "/tunnel/abc123/programmer/");
+    render(<ProjectView />);
+
+    expect(
+      await screen.findByText(/Through Remote Access, files over 12 MB can't be imported/),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing of it on the system's own network", async () => {
+    window.history.pushState({}, "", "/programmer/");
+    render(<ProjectView />);
+
+    await waitFor(() => expect(listLibrary).toHaveBeenCalled());
+    expect(screen.queryByText(/Through Remote Access/)).not.toBeInTheDocument();
+  });
+
+  it("refuses an Export over the limit before sending it", async () => {
+    window.history.pushState({}, "", "/tunnel/abc123/programmer/");
+    const capture = fileInputCapture();
+    render(<ProjectView />);
+    await userEvent.click(screen.getByRole("button", { name: /^import$/i }));
+
+    await capture.choose(largeExport());
+
+    expect(importToLibrary).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      "lobby.zip is 48 MB. Files over 12 MB can't be imported through Remote Access. " +
+        "Import it from a computer on the system's own network.",
+    );
+  });
+
+  it("refuses it the same way from Import to Library", async () => {
+    window.history.pushState({}, "", "/tunnel/abc123/programmer/");
+    const capture = fileInputCapture();
+    render(<ProjectView />);
+    await userEvent.click(screen.getByRole("button", { name: /import to library/i }));
+
+    await capture.choose(largeExport());
+
+    expect(importToLibrary).not.toHaveBeenCalled();
+    expect(showError.mock.calls[0][0]).toMatch(/can't be imported through Remote Access/);
+  });
+});
