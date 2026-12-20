@@ -56,6 +56,13 @@ def _is_seconds_above_zero(value: Any) -> bool:
     return 0 < value < math.inf
 
 
+def fault_answer(fault: Any) -> dict[str, str] | None:
+    """A connection fault as ``describe_connection_failure`` answers it."""
+    if fault is None:
+        return None
+    return {"code": fault.code, "message": fault.message}
+
+
 class PluginAPI:
     """
     Scoped API provided to each plugin instance.
@@ -372,10 +379,7 @@ class PluginAPI:
         """
         from openavc.core.connection_fault import failed_connect_fault
 
-        fault = failed_connect_fault(exc, str(host or ""), port)
-        if fault is None:
-            return None
-        return {"code": fault.code, "message": fault.message}
+        return fault_answer(failed_connect_fault(exc, str(host or ""), port))
 
     def listen_address(self) -> str:
         """The address a listener this plugin opens for the network binds, as

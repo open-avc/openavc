@@ -476,7 +476,7 @@ if said and said["code"] in ("unreachable", "connection_refused"):
     reason = said["message"]
 ```
 
-`describe_connection_failure()` is new in OpenAVC releases after 0.42.1 and needs no capability. Feature-detect it with `getattr` as above, so the plugin keeps its own words on an earlier release, or set `min_openavc_version` to the release that has it.
+`describe_connection_failure()` is new in OpenAVC releases after 0.42.1 and needs no capability. Feature-detect it with `getattr` as above, so the plugin keeps its own words on an earlier release, or set `min_openavc_version` to the release that has it. In tests, `PluginTestHarness` answers it by the same rule, with the 169.254 sentence decided by the `harness.reach_devices_address` and `harness.reach_devices_link_local_address` your test sets, never by this computer's settings.
 
 ### A listener of your own
 

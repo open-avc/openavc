@@ -96,3 +96,35 @@ def test_a_connection_that_went_unanswered_with_nothing_more_known_is_none(
 ):
     assert _api().describe_connection_failure(ROUTED, 8080, httpx.ConnectTimeout("")) is None
 
+
+
+async def test_the_test_harness_answers_from_what_the_test_set_not_this_computer():
+    from openavc.core.plugin_test_harness import PluginTestHarness
+
+    class AcmeEncoderPlugin:
+        PLUGIN_INFO = {
+            "id": "acme_encoder", "name": "Acme Encoder", "version": "0.1.0",
+            "author": "Test", "description": "Pulls an Acme encoder's preview.",
+            "category": "integration", "license": "MIT", "capabilities": [],
+        }
+
+        async def start(self, api):
+            self.api = api
+
+        async def stop(self):
+            pass
+
+    harness = PluginTestHarness()
+    api = await harness.start_plugin(AcmeEncoderPlugin())
+    timeout = httpx.ConnectTimeout("")
+    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) is None
+
+    harness.reach_devices_address = "192.168.1.78"
+    said = api.describe_connection_failure(LINK_LOCAL, 8080, timeout)
+    assert said["code"] == "unreachable"
+    assert said["message"].startswith(
+        f"Can't reach {LINK_LOCAL}:8080. The adapter chosen in Settings > Network > "
+        "Reach devices through has no 169.254 address to reach it from.")
+
+    harness.reach_devices_link_local_address = "169.254.7.7"
+    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) is None

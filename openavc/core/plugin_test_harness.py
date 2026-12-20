@@ -9,12 +9,17 @@ plugin behavior.
 
 from typing import Any
 
+from openavc.core.connection_fault import (
+    ConnectionFault,
+    adapter_has_no_link_local,
+    failed_connect_fault,
+)
 from openavc.core.event_bus import EventBus
-from openavc.core.plugin_api import PluginAPI
+from openavc.core.plugin_api import PluginAPI, fault_answer
 from openavc.core.plugin_registry import PluginRegistry
 from openavc.core.plugin_stop import STOP_REASONS, call_stop, tell_switched_off
 from openavc.core.state_store import StateStore
-from openavc.transport.endpoint import local_address_for
+from openavc.transport.endpoint import is_link_local, local_address_for
 
 
 class MockMacroEngine:
@@ -166,6 +171,20 @@ class PluginTestHarness:
             )
 
         api.local_address = _stub_local_address
+
+        # The same reading of a failed connection, its 169.254 sentence said
+        # from the addresses the test set rather than this computer's Settings.
+        def _stub_link_local(host: str, port: object) -> ConnectionFault | None:
+            if not self.reach_devices_address or self.reach_devices_link_local_address:
+                return None
+            if not is_link_local(host):
+                return None
+            return adapter_has_no_link_local(host, port, "")
+
+        def _stub_describe(host: str, port: int | None, exc: BaseException) -> dict[str, str] | None:
+            return fault_answer(failed_connect_fault(exc, host, port, link_local=_stub_link_local))
+
+        api.describe_connection_failure = _stub_describe
         api.listen_address = lambda: self.accept_connections_address
 
         # Record add_device instead of changing a project.

@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -1044,8 +1044,15 @@ def link_local_fault(host: str, port: object = None) -> ConnectionFault | None:
     choice = reach_devices.missing_link_local(host)
     if choice is None:
         return None
+    return adapter_has_no_link_local(host, port, choice.adapter_name)
+
+
+def adapter_has_no_link_local(host: str, port: object, adapter_name: str) -> ConnectionFault:
+    """The sentence :func:`link_local_fault` says, for an adapter already
+    known to hold no 169.254 address to reach ``host`` from ("" when its name
+    is not known). The plugin test harness says it from what a test set."""
     where = _endpoint(host, port)
-    name = (choice.adapter_name or "").strip()
+    name = (adapter_name or "").strip()
     if name:
         message = (
             f"Can't reach {where}. {name}, chosen in Settings > Network > Reach "
@@ -1065,6 +1072,7 @@ def link_local_fault(host: str, port: object = None) -> ConnectionFault | None:
 
 def failed_connect_fault(
     exc: BaseException | None, host: str, port: object = None, transport: str = "",
+    *, link_local: Callable[[str, object], ConnectionFault | None] = link_local_fault,
 ) -> ConnectionFault | None:
     """Why a connection that never opened failed, as the device card says it,
     or None when nothing is known beyond the error itself.
@@ -1074,14 +1082,15 @@ def failed_connect_fault(
     asks it (``PluginAPI.describe_connection_failure``). The classifier's
     fallbacks describe a connection that dropped while in use, which this one
     never had, and an unanswered connect lands in them, so all three can be a
-    169.254 device the chosen adapter cannot reach (:func:`link_local_fault`);
-    any other fallback is None.
+    169.254 device the chosen adapter cannot reach (``link_local``, which
+    reads this computer's Settings unless a test hands it another); any other
+    fallback is None.
     """
     fault = classify_connection_fault(
         last_error=None, exc=exc, host=host, port=port, transport=transport,
     )
     if fault.code in (UNREACHABLE, NO_RESPONSE, TRANSPORT_DISCONNECTED):
-        fault = link_local_fault(host, port) or fault
+        fault = link_local(host, port) or fault
     if fault.code in (NO_RESPONSE, TRANSPORT_DISCONNECTED):
         return None
     return fault
