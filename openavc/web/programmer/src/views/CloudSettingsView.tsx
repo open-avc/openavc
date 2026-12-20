@@ -6,6 +6,7 @@ import { CopyButton } from "../components/shared/CopyButton";
 import { CloudUpgradeNotice } from "../components/shared/CloudUpgradeNotice";
 import { BackupCards } from "./cloud/BackupCards";
 import { useNavigationStore } from "../store/navigationStore";
+import { useConnectionStore } from "../store/connectionStore";
 import {
   getCloudStatus,
   cloudPair,
@@ -14,7 +15,9 @@ import {
   type CloudStatus,
 } from "../api/restClient";
 import { parseApiError } from "../api/errors";
-import { cloudLabel, cloudPaired, cloudSentence, cloudStopSentence, cloudTone, type CloudTone } from "../components/shared/cloudPairing";
+import {
+  cloudLabel, cloudPaired, cloudRetryReason, cloudSentence, cloudStopSentence, cloudTone, type CloudTone,
+} from "../components/shared/cloudPairing";
 
 function formatUptime(s: number): string {
   if (s < 60) return `${Math.floor(s)}s`;
@@ -151,6 +154,9 @@ export function CloudSettingsView() {
   // two are shown and cleared together.
   const [success, setSuccess] = useState<{ text: string; nextStep?: CloudPairResult["next_step"] } | null>(null);
   const [showUnpairConfirm, setShowUnpairConfirm] = useState(false);
+  // Why the connection's last try failed, from its service record (the Dashboard's Services line).
+  const serviceState = useConnectionStore((s) => s.liveState["system.service.cloud_agent.state"]);
+  const serviceReason = useConnectionStore((s) => s.liveState["system.service.cloud_agent.reason"]);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -227,6 +233,7 @@ export function CloudSettingsView() {
 
   const isPaired = cloudPaired(status);
   const sentence = cloudSentence(status);
+  const retryReason = cloudRetryReason(serviceState, serviceReason);
   const stopSentence = cloudStopSentence(status);
 
   return (
@@ -255,6 +262,11 @@ export function CloudSettingsView() {
             >
               {stopSentence}
             </div>
+          )}
+          {status?.state === "connecting" && !!retryReason && (
+            <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-xs)", color: "var(--color-warning, #f59e0b)" }}>
+              {retryReason}
+            </p>
           )}
           {status?.state === "connecting" && !!sentence && (
             <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-md)" }}>{sentence}</p>

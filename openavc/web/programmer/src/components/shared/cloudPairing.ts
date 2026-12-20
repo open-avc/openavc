@@ -44,3 +44,10 @@ export function cloudStopSentence(status: CloudStatus | null | undefined): strin
 export function cloudSentence(status: CloudStatus | null | undefined): string {
   return status?.state_sentence || "";
 }
+
+/** Why the connection's last try failed, from the cloud connection's service
+ *  record (`system.service.cloud_agent.*`, the Dashboard's Services line),
+ *  while it is retrying; "" otherwise. */
+export function cloudRetryReason(serviceState: unknown, serviceReason: unknown): string {
+  return serviceState === "retrying" && typeof serviceReason === "string" ? serviceReason : "";
+}
