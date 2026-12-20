@@ -4,10 +4,14 @@ Editing a device so it is rebuilt (its poll interval, a login, a protocol
 setting) gives it a new driver instance and a new connection. When the edit
 keeps its driver and its address, the new instance is the same device on the
 same unit, so it keeps what the device last reported: a reading that comes
-back the same changes nothing, and no State Change trigger on it runs. The
-rebuild reads as a drop and a return, which is what it is. An edit that moves
-the address (or changes the driver) may now reach another unit, so its
-readings start again from nothing, as a new device's do.
+back the same changes nothing, and no State Change trigger on it runs. An
+edit that moves the address (or changes the driver) may now reach another
+unit, so its readings start again from nothing, as a new device's do.
+
+An edit or a driver update is one change to the device's connection: a
+trigger on ``connected`` is judged once, on the connection before the rebuild
+and the outcome of its first connect (core/connection_hold.py). A device that
+comes back fires nothing; one left offline fires "went offline" once.
 
 The edit goes through ``Engine.apply_project_edit``, the door the
 Programmer's device save takes, with the invented Acme Display and its
@@ -67,6 +71,7 @@ def _project(port: int) -> dict[str, Any]:
                 _trigger("went_offline", connected, "eq", False),
                 _trigger("power_off", POWER, "eq", "off"),
                 _trigger("power_changed", POWER, "any"),
+                _trigger("presence_changed", f"device.{DEVICE}.presence", "any"),
             ],
         }],
     }
@@ -142,33 +147,119 @@ def _set_poll(seconds: float):
     return mutate
 
 
-async def test_an_edit_that_keeps_the_driver_and_address_fires_no_reading_trigger(engine):
+async def test_an_edit_that_keeps_the_driver_and_address_fires_no_trigger(engine):
     old_driver = engine.devices.get_driver(DEVICE)
     watch = _Watch(engine)
 
     await engine.apply_project_edit(_set_poll(0.5))
-    await _rebuilt(engine, old_driver, watch, ["came_online"])
+    await _rebuilt(engine, old_driver, watch, [])
 
-    # A new connection, so "came online" runs; its "went offline" is held by
-    # the save's pause. Nothing the display reports changed.
-    assert watch.fired == ["came_online"]
+    # Connected before, connected after: nothing changed for a trigger, and
+    # nothing the display reports changed.
+    assert watch.fired == []
     assert watch.power_changes == []
     assert engine.state.get(POWER) == "off"
+    assert engine.state.get(f"device.{DEVICE}.connected") is True
 
 
-async def test_the_same_edit_outside_a_save_reads_as_a_drop_and_a_return(engine):
+async def test_the_same_edit_outside_a_save_fires_nothing_either(engine):
     """Called on the device manager, where no save pauses the triggers: the
-    connection's two fires, and nothing from the reading."""
+    old instance's disconnect and the key written again are steps of the
+    rebuild, not its outcome."""
     old_driver = engine.devices.get_driver(DEVICE)
     config = copy.deepcopy(engine.devices.get_device_config(DEVICE))
     config["config"]["poll_interval"] = 0.5
     watch = _Watch(engine)
 
     await engine.devices.update_device(DEVICE, config)
-    await _rebuilt(engine, old_driver, watch, ["went_offline", "came_online"])
+    await _rebuilt(engine, old_driver, watch, [])
 
-    assert watch.fired == ["went_offline", "came_online"]
+    assert watch.fired == []
     assert watch.power_changes == []
+
+
+async def test_a_driver_update_that_brings_the_device_back_fires_nothing(engine):
+    old_driver = engine.devices.get_driver(DEVICE)
+    watch = _Watch(engine)
+
+    await engine.devices.reload_driver("acme_display")
+    await _rebuilt(engine, old_driver, watch, [])
+
+    assert watch.fired == []
+
+
+async def _settled_offline(engine: Engine, watch: _Watch) -> None:
+    """Once "went offline" has run, with a moment more for a second one."""
+    await _until(lambda: "went_offline" in watch.fired, "went offline", timeout=10.0)
+    await asyncio.sleep(0.5)
+    await engine.state.flush_pending_events()
+
+
+async def test_a_saved_edit_that_leaves_the_device_offline_fires_went_offline_once(engine):
+    watch = _Watch(engine)
+
+    def nowhere(project) -> None:
+        device = next(d for d in project.devices if d.id == DEVICE)
+        device.config["port"] = _unused_port()
+
+    await engine.apply_project_edit(nowhere)
+    await _settled_offline(engine, watch)
+
+    # The presence word too, once: online to offline.
+    assert sorted(watch.fired) == ["presence_changed", "went_offline"]
+    assert engine.state.get(f"device.{DEVICE}.presence") == "offline"
+
+
+async def test_a_saved_edit_that_turns_the_device_off_fires_went_offline_once(engine):
+    watch = _Watch(engine)
+
+    def turn_off(project) -> None:
+        next(d for d in project.devices if d.id == DEVICE).enabled = False
+
+    await engine.apply_project_edit(turn_off)
+    await _settled_offline(engine, watch)
+
+    assert sorted(watch.fired) == ["presence_changed", "went_offline"]
+    assert engine.state.get(f"device.{DEVICE}.presence") == "disabled"
+
+
+async def test_a_driver_update_its_driver_cannot_set_up_fires_went_offline_once(engine, monkeypatch):
+    from openavc.drivers.registry import get_driver_class
+
+    def cannot(self, *args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("the display's driver could not start")
+
+    monkeypatch.setattr(get_driver_class("acme_display"), "__init__", cannot)
+    watch = _Watch(engine)
+
+    await engine.devices.reload_driver("acme_display")
+    await _settled_offline(engine, watch)
+
+    # Its readings go with the instance its driver could not build.
+    assert sorted(f for f in watch.fired if f != "power_changed") == ["presence_changed", "went_offline"]
+    assert engine.state.get(f"device.{DEVICE}.offline_reason") == "driver_failed"
+
+
+async def test_a_real_drop_still_fires_and_a_driver_update_while_offline_adds_nothing(engine, sim):
+    watch = _Watch(engine)
+    await sim.stop()
+    await _settled_offline(engine, watch)
+    dropped = sorted(watch.fired)
+    assert dropped == ["presence_changed", "went_offline"]
+
+    await engine.devices.reload_driver("acme_display")
+    await asyncio.sleep(1.0)
+    await engine.state.flush_pending_events()
+
+    assert sorted(watch.fired) == dropped
+
+
+def _unused_port() -> int:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 async def test_an_edit_that_moves_the_address_starts_the_readings_again(engine):
@@ -184,9 +275,9 @@ async def test_an_edit_that_moves_the_address_starts_the_readings_again(engine):
             device.config["port"] = other.port
 
         await engine.apply_project_edit(move)
-        await _rebuilt(engine, old_driver, watch, ["came_online", "power_changed", "power_off"])
+        await _rebuilt(engine, old_driver, watch, ["power_changed", "power_off"])
 
-        assert sorted(watch.fired) == ["came_online", "power_changed", "power_off"]
+        assert sorted(watch.fired) == ["power_changed", "power_off"]
         assert watch.power_changes[0] == ("off", None)
         assert watch.power_changes[-1] == (None, "off")
     finally:

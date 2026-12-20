@@ -49,6 +49,7 @@ from openavc.core.connection_fault import (
     SimulatorGap,
     no_simulator_fault,
 )
+from openavc.core.connection_hold import NO_HOLD
 from openavc.core.device_away import DeviceAwayMixin
 from openavc.core.device_bridges import DeviceBridgesMixin
 from openavc.core.device_build_failures import DeviceBuildFailuresMixin
@@ -178,6 +179,10 @@ class DeviceManager(
         # of a driver can listen for pushes on a port the old one did not
         # (core/push_ports.py). None in a bare manager.
         self.on_driver_reloaded: Callable[[], None] | None = None
+        # Set by the engine to the trigger engine's: a rebuild's `connected`
+        # changes are judged once, at its first connect's outcome
+        # (core/connection_hold.py). A bare manager holds nothing.
+        self.connection_hold = NO_HOLD
 
         # Auto-reconnect when a device transport drops mid-session
         self.events.on(
@@ -255,6 +260,7 @@ class DeviceManager(
         # (core/device_build_failures.py) and raises DriverBuildError.
         self._publish_word_before_build(device_id, paused=carry_pause is not None)
         driver = self._build_driver(device_config, driver_class, config, carry_pause)
+        self.connection_hold.own(device_id, driver)
         self._drop_uncarried(device_id, carry_readings, driver)
         # A device a driver runs has no record of another state.
         self._not_running.pop(device_id, None)
@@ -326,6 +332,10 @@ class DeviceManager(
             return
         if attempt is not None:
             await self._settle_attempt(device_id, driver, BRING_UP, attempt)
+        else:
+            # The door that ended it owns the device now; the rebuild's hold
+            # ends on the connection as it stands.
+            self.connection_hold.settle(device_id, driver)
         # Auto-detect an Open Web UI for the device. Runs whether or not the
         # control protocol connected — a device can be offline for control yet
         # still serve a reachable admin page.
@@ -411,6 +421,8 @@ class DeviceManager(
         }
         batches, unsplit = bridges_first(configs)
         _log_bring_up_failures(unsplit.items())
+        for did in unsplit:
+            self.connection_hold.settle(did)
         for batch in batches:
             results = await asyncio.gather(
                 *(self._bring_up_device(did) for did in batch),
@@ -430,6 +442,7 @@ class DeviceManager(
         device. The same device on a new instance is :meth:`_replace_device`."""
         await self._take_down(device_id, RETIRED_REMOVED)
         self._forget_away(device_id)
+        self.connection_hold.drop(device_id)
 
     async def _take_down(
         self, device_id: str, why: str, *, keep: frozenset[str] = frozenset(),
@@ -525,6 +538,17 @@ class DeviceManager(
             raise DeviceNotFoundError(f"Device '{device_id}' not found")
         if self._hold_rebuild(device_id, config):
             return
+        self.connection_hold.begin(device_id)
+        try:
+            await self._rebuild(device_id, before, config, defer_connect)
+        finally:
+            self._settle_unless_dialing(device_id)
+
+    async def _rebuild(
+        self, device_id: str, before: Any, config: dict[str, Any], defer_connect: bool,
+    ) -> None:
+        """Take the device's instance down and add it again from ``config``,
+        keeping what :meth:`_replace_device` says it keeps."""
         carried = self._pause_to_carry(device_id)
         readings = self._readings_to_carry(device_id, before.config, config)
         if before.status == DISABLED:
@@ -540,6 +564,14 @@ class DeviceManager(
         await self.add_device(
             config, carry_pause=carried, carry_readings=readings, defer_connect=defer_connect,
         )
+
+    def _settle_unless_dialing(self, device_id: str) -> None:
+        """A rebuild that ended with no connect still to come (turned off,
+        waiting for its driver, paused, not set up) settles its hold on the
+        connection as published; one left for the bring-up round settles
+        there, at its first attempt."""
+        if device_id not in self._deferred_connects:
+            self.connection_hold.settle(device_id)
 
     def get_device_configs(self) -> dict[str, dict[str, Any]]:
         """Return a shallow copy of the device config dict (device_id → config)."""

@@ -155,6 +155,7 @@ class Engine(
             ),
         )
         self.triggers = TriggerEngine(self.state, self.events, self.macros)
+        self.devices.connection_hold = self.triggers.connection_hold
         self.scripts: ScriptEngine | None = None
         self.plugin_loader = self._make_plugin_loader()
         self.persister: StatePersister | None = None

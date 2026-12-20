@@ -34,6 +34,7 @@ from openavc.drivers.base import ConnectEndedError
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
+    from openavc.core.connection_hold import ConnectionHold
     from openavc.core.device_reconnect import _ReconnectRun
     from openavc.core.state_store import StateStore
     from openavc.drivers.base import BaseDriver
@@ -134,15 +135,21 @@ class DeviceSettleMixin:
     """
 
     state: StateStore
+    connection_hold: ConnectionHold
 
     async def _settle_attempt(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,
         attempt: Attempt = RETURNED,
     ) -> Settled:
-        """Settle what ``door``'s ``attempt`` on ``driver`` came to."""
+        """Settle what ``door``'s ``attempt`` on ``driver`` came to. The first
+        attempt of the instance a rebuild built is the rebuild's outcome
+        (core/connection_hold.py)."""
         if attempt.returned:
-            return await self._settle_returned(device_id, driver, door, attempt)
-        return self._settle_failed(device_id, driver, door, attempt)
+            settled = await self._settle_returned(device_id, driver, door, attempt)
+        else:
+            settled = self._settle_failed(device_id, driver, door, attempt)
+        self.connection_hold.settle(device_id, driver)
+        return settled
 
     async def _attempt_through(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,
