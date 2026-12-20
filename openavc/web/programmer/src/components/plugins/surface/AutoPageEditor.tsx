@@ -3,6 +3,7 @@
  */
 import { ConditionGroupEditor, type ConditionGroup } from "../../shared/ConditionGroupEditor";
 import type { SurfaceLayout } from "./types";
+import { ruleNumberStyle } from "./styles";
 
 interface AutoPageRule {
   page?: number;
@@ -69,6 +70,7 @@ export function AutoPageEditor({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
+              <span style={ruleNumberStyle}>Rule {i + 1}</span>
               <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Switch to</span>
               <select
                 value={rule.page ?? 0}

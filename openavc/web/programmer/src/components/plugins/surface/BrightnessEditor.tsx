@@ -3,6 +3,7 @@
  */
 import { ConditionGroupEditor, type ConditionGroup } from "../../shared/ConditionGroupEditor";
 import { NumericInput } from "../../shared/NumericInput";
+import { ruleNumberStyle } from "./styles";
 
 // The idle dim delay box's floor, in seconds. The deck never dims on a delay
 // that is not above 0, and the plugin refuses a save that adds one, so the
@@ -168,6 +169,7 @@ export function BrightnessEditor({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}>
+              <span style={ruleNumberStyle}>Rule {i + 1}</span>
               <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Set brightness to</span>
               <input
                 type="number" min={0} max={100}

@@ -124,3 +124,15 @@ describe("a level or delay the deck has none of", () => {
     expect(screen.queryByDisplayValue("70")).toBeNull();
   });
 });
+
+// Each brightness rule shows its number, by its place in the list, which is
+// how the Stream Deck plugin names it when a device or variable it reads is
+// deleted ("Brightness automation, Rule 2").
+describe("the brightness rules", () => {
+  it("are numbered by their place in the list", () => {
+    const reads = { key: "var.night", operator: "truthy" };
+    render(<Deck initial={{ auto_brightness: [{ level: 20, when: reads }, { level: 90, when: reads }] }}
+      onConfigChange={vi.fn()} />);
+    expect(screen.getAllByText(/^Rule \d+$/).map((el) => el.textContent)).toEqual(["Rule 1", "Rule 2"]);
+  });
+});
