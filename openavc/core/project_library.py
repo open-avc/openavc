@@ -117,21 +117,31 @@ def _check_zip_safety(zf: zipfile.ZipFile) -> None:
     infos = zf.infolist()
     if len(infos) > _MAX_ZIP_MEMBERS:
         raise ValueError(f"Archive has too many entries (max {_MAX_ZIP_MEMBERS}).")
+    prefix = _assets_prefix(zf)
     total = sum(info.file_size for info in infos)
+    media = sum(info.file_size for info in infos if info.filename.startswith(prefix))
+    refusal = _size_refusal(total, media)
+    if refusal:
+        raise ValueError(refusal)
+
+
+def _size_refusal(total: int, media: int) -> str | None:
+    """Why a bundle that unpacks to ``total`` bytes, ``media`` of them its
+    images and sound, is more than a project can be; None when it is not."""
     if total > _MAX_DECOMPRESSED_SIZE:
-        raise ValueError(_larger_than_a_project(total))
-    media = sum(info.file_size for info in infos if info.filename.startswith(_assets_prefix(zf)))
+        return _larger_than_a_project(total)
     if media > asset_tree.MAX_TOTAL_SIZE:
-        raise ValueError(
+        return (
             f"This file holds more images and sound than a project can: {describe_size(media)}, "
             f"and a project holds at most {describe_size(asset_tree.MAX_TOTAL_SIZE)}."
         )
     if total - media > whole_project.REST_BYTES:
-        raise ValueError(
+        return (
             f"This file holds more than a project's scripts, custom controls, themes, drivers and plugins "
             f"can come to: {describe_size(total - media)}, and they come to at most "
             f"{describe_size(whole_project.REST_BYTES)}."
         )
+    return None
 
 
 def _assets_prefix(zf: zipfile.ZipFile) -> str:
