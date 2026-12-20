@@ -347,6 +347,12 @@ class LoginsPassphraseRequest(BaseModel):
     passphrase: str
 
 
+class BackupFilesRequest(BaseModel):
+    """Whether OpenAVC Cloud's backups of this system include its project files."""
+
+    included: bool
+
+
 class LibraryDuplicateRequest(BaseModel):
     new_id: str
     new_name: str

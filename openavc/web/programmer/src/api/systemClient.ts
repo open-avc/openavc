@@ -68,6 +68,28 @@ export async function cloudUnpair(): Promise<{ status: string; portal_removed?: 
   return request<{ status: string; portal_removed?: boolean }>("/cloud/unpair", { method: "POST" });
 }
 
+// --- Project files in cloud backups ---
+
+/** Whether OpenAVC Cloud's backups of this system include its project files
+ *  (scripts, images, audio, custom controls, themes, and the drivers and
+ *  plugins the project uses), and whether the cloud it is paired with takes
+ *  them. */
+export interface BackupFilesStatus {
+  included: boolean;
+  cloud_takes_them: boolean;
+}
+
+export async function getBackupFiles(): Promise<BackupFilesStatus> {
+  return request<BackupFilesStatus>("/cloud/backup-files");
+}
+
+export async function setBackupFiles(included: boolean): Promise<BackupFilesStatus> {
+  return request<BackupFilesStatus>("/cloud/backup-files", {
+    method: "PUT",
+    body: JSON.stringify({ included }),
+  });
+}
+
 // --- Logins in cloud backups ---
 
 /** Whether OpenAVC Cloud's backups of this system include its logins, sealed
