@@ -607,7 +607,7 @@ The challenge is new for every connection and accepted once, so a recorded proof
 
 All subsequent messages are signed with HMAC-SHA256 using the session-specific signing key. Messages with invalid or missing signatures are rejected.
 
-A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, a problem report someone chose to send, and from OpenAVC 0.43.0 a Project Backup's list of files and the files themselves. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from the system's own clock, which it measures while the system is connected (its own clock, for a system whose clock is right).
+A paired system also sends the cloud a few HTTPS requests of its own: the AI assistant's, the notice that it has been unpaired, a problem report someone chose to send, and from OpenAVC 0.43.0 a Project Backup's list of files and the files themselves, and the same fetched back when someone restores a backup. Each is signed with HMAC-SHA256 under the same derived authentication key, over its body and the time it was sent, and from OpenAVC 0.42.1 over its method, path and query as well. The cloud refuses one whose time is more than a minute from the system's own clock, which it measures while the system is connected (its own clock, for a system whose clock is right).
 
 **Key derivation:** HKDF-SHA256 (RFC 5869), stdlib-only implementation (no external crypto libraries)
 **Message signing:** HMAC-SHA256 with constant-time verification
@@ -642,7 +642,7 @@ When an instance is paired, the cloud console can send it the following:
 | Software update | Trigger a software update check and install. Only a release signed by OpenAVC is installed: a file whose signature does not check out is refused before it runs ([System Updates](updates.md#installing-an-update)) |
 | Panel software update | Appliance hardware only: download a newer release of the panel's own software over HTTPS, checked against its checksum, to where the panel installs it from. The panel installs it itself, and only a release signed with the panel's own key and newer than the one it has |
 | Restart | Restart the OpenAVC service |
-| Configuration push | Replace or update the project file on the device (a backup is taken first, then the engine reloads) |
+| Configuration push | Replace or update the project file on the device (a backup is taken first, then the engine reloads). From OpenAVC 0.43.0, restoring a Project Backup that holds the whole project replaces all of it: the system fetches the backup's files from the cloud over HTTPS and installs the drivers and plugins it carries, which can include scripts and plugin code that run on the host |
 | Alert rules | Push alert rule definitions to be evaluated locally |
 | Remote access tunnel | Open a proxied connection to the local web interface (see below) |
 | AI-assisted management | Run the same management actions an administrator has in the Programmer — read project state, change state and send device commands, start a discovery scan, install drivers and plugins, and create or edit drivers and **scripts, which run on the host**. It never reads a device login saved on the system and cannot enter or change one: logins are entered on the device's page in the Programmer |

@@ -57,31 +57,46 @@ How long the cloud holds each kind of data is in
 
 ## Download a copy
 
-**Download** on a row saves that copy's project file as a `.avc` file named for the system and the day, such as
-`Board-Room-2026-12-19.avc`. **Download all**, shown when there are two or more copies, saves
-every copy in one `.zip`, each file named for the date and time it was taken, in UTC.
+**Download** on a row saves that copy, named for the system and the day. A copy that holds the
+whole project saves as a `.zip`, such as `Board-Room-2026-12-19.zip`, holding everything an Export
+holds; a copy of the project file alone saves as a `.avc` file. The browser shows the download's
+progress, so a large copy can be left to finish.
 
 To open a downloaded copy on any OpenAVC system, use **Import** in the Program view of its
-Programmer ([Program](programmer-overview.md#program)).
+Programmer ([Program](programmer-overview.md#program)). A `.zip` copy that includes logins asks for
+the backup passphrase as it opens.
+
+**Download all project files**, shown when there are two or more copies, saves every copy's project
+file in one `.zip`, each named for the date and time it was taken, in UTC. It holds the project
+files alone: download a copy from its own row for its scripts, images and other files.
 
 ## Restore a copy
 
 1. On the copy's row, click **Restore**. The system must be online.
-2. The confirmation shows the copy's date and the system. Click **Send it back**.
+2. The confirmation shows the copy's date, the system and what comes back. Click **Send it back**.
 3. The card shows **Restore started.** Click **Watch it run** to follow the restore on its own
-   page.
+   page. A copy with large images or audio takes a few minutes to arrive.
 
-The copy replaces the project the system is running. Before it does, the system saves its running
-project in its own Backups list in the Programmer, and the cloud stores it as a copy marked
-**Taken before a config push**, so a restore can be undone by restoring that copy. Your account's
-people also find each restore under **Activity**.
+A copy that holds the whole project replaces the project the system is running with all of it: the
+project file, scripts, images, audio, custom controls and themes, and the drivers and plugins it
+uses, which the system installs as an import does. The system keeps its saved variable values. A
+file the copy's row names as left out does not come back. A system running a version older than
+0.43.0 puts back the project file alone, and the confirmation says so first.
+
+A copy of the project file alone replaces the project file, and the system keeps its other files
+as they are.
+
+Before a restore, the system saves the project it was running in its own Backups list in the
+Programmer. To undo a restore, restore that backup there, or restore an earlier copy here. When a
+copy of the project file alone is restored, the project it replaced is also stored here, marked
+**Taken before a config push**. Your account's people find each restore under **Activity**.
 
 ## Set up a replacement system
 
 When a system fails, a new one can take its place in the portal, with the old system's copies,
 uptime, alerts and reports.
 
-1. Install OpenAVC on the new system.
+1. Install OpenAVC on the new system. To bring back the whole project, install 0.43.0 or later.
 2. On the old system's page, under **Danger Zone**, click **Unpair System**.
 3. The page now shows **Reconnect**. Click **Review Cloud cost**. When reconnecting adds to the
    bill, the added cost is shown first: click **Approve cost and get pairing code**
@@ -91,14 +106,14 @@ uptime, alerts and reports.
    ([Pair the system in the Programmer](cloud-getting-started.md#4-pair-the-system-in-the-programmer)).
 5. Once the system is online, find the last copy from the old system by its date and click
    **Restore**. A copy of the new system's own project may already be listed above it.
-6. In the new system's Programmer:
-   - If the copy includes logins, a **Logins** prompt opens. Enter the backup passphrase and click
-     **Bring them in**. Without it, enter each device's login again on its page.
-   - **Missing drivers** lists the community drivers the project uses that are not installed.
-     Click its **Install** button.
-7. Restore puts back the project file. Put back the project's scripts, images, audio, custom
-   controls and custom themes from an [Export](programmer-overview.md#program) of the old system,
-   if it has any.
+6. If the copy includes logins, the new system's Programmer opens a **Logins** prompt. Enter the
+   backup passphrase and click **Bring them in**. Without it, enter each device's login again on
+   its page.
+7. A whole copy brings back the drivers and plugins the project uses. After a copy of the project
+   file alone, open the new system's Programmer: **Missing drivers** lists the community drivers the
+   project uses that are not installed (click its **Install** button), and the project's scripts,
+   images, audio, custom controls and custom themes come back from an
+   [Export](programmer-overview.md#program) of the old system, if it has one.
 
 ## What a copy holds
 
