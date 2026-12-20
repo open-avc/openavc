@@ -4,6 +4,7 @@
  *  own on its device page. The server's checker holds each code to the
  *  contract (drivers/ir_code.py) and says so in the issue list. */
 
+import type { CSSProperties } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { DriverDefinition } from "../../api/types";
 import { IdRenameInput } from "./IdRenameInput";
@@ -17,6 +18,48 @@ import {
   shippedIrCodes,
   updateIrCode,
 } from "./shippedIrCodes";
+
+/** The General tab's IR code-set row: the checkbox that marks the driver an
+ *  IR code-set device, what that means, and, once it is one (or it already
+ *  ships codes), the codes it ships. */
+export function IrCodeSetSection({
+  draft,
+  onUpdate,
+  style,
+}: {
+  draft: DriverDefinition;
+  onUpdate: (partial: Partial<DriverDefinition>) => void;
+  style?: CSSProperties;
+}) {
+  const showCodes = draft.ir_codes === true || Object.keys(shippedIrCodes(draft)).length > 0;
+  return (
+    <div style={style}>
+      <label
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "var(--space-xs)",
+          fontSize: "var(--font-size-sm)",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={draft.ir_codes === true}
+          onChange={(e) => onUpdate({ ir_codes: e.target.checked || undefined })}
+        />
+        IR code-set device
+      </label>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "var(--space-xs)" }}>
+        A device controlled by an infrared remote through an IR bridge. Codes
+        are sent through an IR bridge port, and each code becomes a device
+        command. Each device's codes are edited on its device page (learn,
+        paste Pronto hex, type a sendir string, or search a code database).
+        Use the Bridge transport with this.
+      </div>
+      {showCodes && <ShippedIrCodesEditor draft={draft} onUpdate={onUpdate} />}
+    </div>
+  );
+}
 
 export function ShippedIrCodesEditor({
   draft,

@@ -30,9 +30,15 @@ export function choiceValue(entry: unknown): unknown {
  *  brackets when it has one. */
 export function choiceText(entry: unknown): string {
   const value = String(choiceValue(entry));
-  if (entry === null || typeof entry !== "object" || !("label" in entry)) return value;
-  const label = (entry as { label: unknown }).label;
-  return typeof label === "string" && label !== "" && label !== value ? `${value} (${label})` : value;
+  const label = choiceLabel(entry);
+  return label && label !== value ? `${value} (${label})` : value;
+}
+
+/** A `{value, label}` entry's label, when it has one that is text. */
+function choiceLabel(entry: unknown): string | undefined {
+  if (entry === null || typeof entry !== "object") return undefined;
+  const label = (entry as { label?: unknown }).label;
+  return typeof label === "string" ? label : undefined;
 }
 
 function isScalar(value: unknown): value is string | number | boolean {

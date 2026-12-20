@@ -6,7 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 // and removed, each code keeping the keys the list does not show, and the
 // rest of default_config left alone.
 
-import { ShippedIrCodesEditor } from "./ShippedIrCodesEditor";
+import { IrCodeSetSection, ShippedIrCodesEditor } from "./ShippedIrCodesEditor";
 import type { DriverDefinition } from "../../api/types";
 
 function draft(codes?: NonNullable<DriverDefinition["default_config"]>["ir_codes"]): DriverDefinition {
@@ -74,5 +74,23 @@ describe("the IR codes a driver ships, in the Driver Builder", () => {
     const onUpdate = open(draft({ power_on: { pronto: POWER } }));
     fireEvent.click(screen.getByTitle("Remove code"));
     expect(written(onUpdate)).toEqual({ poll_interval: 0 });
+  });
+});
+
+describe("the General tab's IR code-set row", () => {
+  it("shows the IR Codes list once the driver is an IR code-set device", () => {
+    const onUpdate = vi.fn();
+    const plain = { ...draft(), ir_codes: undefined };
+    const { rerender } = render(<IrCodeSetSection draft={plain} onUpdate={onUpdate} />);
+    expect(screen.queryByRole("button", { name: /Add IR Code/ })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "IR code-set device" }));
+    expect(onUpdate.mock.calls.at(-1)?.[0]).toEqual({ ir_codes: true });
+    rerender(<IrCodeSetSection draft={draft()} onUpdate={onUpdate} />);
+    expect(screen.getByRole("button", { name: /Add IR Code/ })).toBeTruthy();
+  });
+
+  it("keeps showing codes the driver ships with the box unticked", () => {
+    render(<IrCodeSetSection draft={{ ...draft({ power_on: { pronto: POWER } }), ir_codes: undefined }} onUpdate={vi.fn()} />);
+    expect(screen.getByDisplayValue("power_on")).toBeTruthy();
   });
 });

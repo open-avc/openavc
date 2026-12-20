@@ -39,7 +39,7 @@ import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { sendsRawLines } from "../shared/transportTraits";
 import { IssueList } from "./IssueList";
-import { ShippedIrCodesEditor } from "./ShippedIrCodesEditor";
+import { IrCodeSetSection } from "./ShippedIrCodesEditor";
 import {
   validateDriverSafely,
   issuesFor,
@@ -751,42 +751,7 @@ export function DriverEditor({
               />
             </div>
 
-            <div style={rowStyle}>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-xs)",
-                  fontSize: "var(--font-size-sm)",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={draft.ir_codes === true}
-                  onChange={(e) =>
-                    onUpdate({ ir_codes: e.target.checked || undefined })
-                  }
-                />
-                IR code-set device
-              </label>
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "var(--text-muted)",
-                  marginTop: "var(--space-xs)",
-                }}
-              >
-                A device controlled by an infrared remote through an IR
-                bridge. Codes are sent through an IR bridge port, and each
-                code becomes a device command. Each device's codes are edited
-                on its device page (learn, paste Pronto hex, type a sendir
-                string, or search a code database). Use the Bridge transport
-                with this.
-              </div>
-              {(draft.ir_codes === true || draft.default_config?.ir_codes) && (
-                <ShippedIrCodesEditor draft={draft} onUpdate={onUpdate} />
-              )}
-            </div>
+            <IrCodeSetSection draft={draft} onUpdate={onUpdate} style={rowStyle} />
 
             <HelpFieldsSection draft={draft} onUpdate={onUpdate} />
 
