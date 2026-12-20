@@ -17,6 +17,7 @@ import type {
   DeviceInfo,
   UIElement,
   ChildEntitiesListResponse,
+  EnumOption,
 } from "../../../api/types";
 import { CHILD_RESERVED_PROPS } from "../../../api/types";
 import { childDisplayName, childSchemaFor, childVarDefForSuffix } from "../../../api/childStateVars";
@@ -42,7 +43,7 @@ import { useLiveChildNames } from "../../shared/useLiveChildNames";
 export interface DeviceStateVarDef {
   type?: string;
   label?: string;
-  values?: string[];
+  values?: EnumOption[];
   help?: string;
   min?: number;
   max?: number;

@@ -10,7 +10,7 @@ import {
   listChildEntities,
 } from "../../api/restClient";
 import type {
-  ChildEntitiesListResponse, DriverInfo, ScriptReference,
+  ChildEntitiesListResponse, DriverInfo, EnumOption, ScriptReference,
 } from "../../api/types";
 import { useSettled } from "../../components/shared/useSettled";
 import { useChildReadingDeclarations } from "../../components/shared/useChildReadingDeclarations";
@@ -18,6 +18,7 @@ import { MonitorControl } from "../../components/shared/MonitorControl";
 import { useMonitorEdits } from "../../components/shared/useMonitorEdits";
 import { HelpBanner, UsageRow, buildStateUsageMap, typeBadgeStyle, sectionTitle } from "./variablesShared";
 import { valueText } from "../../components/shared/booleanWords";
+import { choiceText } from "../../components/shared/keptChoices";
 import { driverLabel } from "../../components/shared/driverLabel";
 import { PRESENCE_LABEL, presenceIn, presenceNote } from "../../components/shared/devicePresence";
 
@@ -26,7 +27,7 @@ import { PRESENCE_LABEL, presenceIn, presenceNote } from "../../components/share
 type StateVarMeta = {
   type?: string;
   label?: string;
-  values?: string[];
+  values?: EnumOption[];
   unit?: string;
   min?: number;
   max?: number;
@@ -381,7 +382,7 @@ export function DeviceStatesSubTab() {
                           )}
                           {meta?.values && (
                             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: "var(--space-sm)" }}>
-                              Possible values: {meta.values.join(", ")}
+                              Possible values: {meta.values.map(choiceText).join(", ")}
                             </div>
                           )}
 

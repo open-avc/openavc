@@ -8,7 +8,7 @@ import {
 } from "./stateVariableHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
-import { keptChoices } from "../shared/keptChoices";
+import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 
 const sanitizeVariableName = (raw: string) =>
   raw.replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
@@ -272,21 +272,9 @@ export function StateVariableEditor({
                   borderLeft: "2px solid var(--border-color)",
                 }}
               >
-                <input
-                  value={(v.values ?? []).join(", ")}
-                  onChange={(e) => {
-                    const words = e.target.value
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean);
-                    updateVariable(name, "values", keptChoices(v.values, words));
-                  }}
-                  placeholder="Comma-separated values, e.g.: off, on, warming, cooling"
-                  style={{
-                    width: "100%",
-                    fontSize: "var(--font-size-sm)",
-                    fontFamily: "var(--font-mono)",
-                  }}
+                <EnumValuesEditor
+                  values={v.values}
+                  onChange={(values) => updateVariable(name, "values", values)}
                 />
                 <div
                   style={{
@@ -295,7 +283,8 @@ export function StateVariableEditor({
                     marginTop: 2,
                   }}
                 >
-                  Allowed values for this enum, separated by commas.
+                  The values the device reports for this variable. A label is
+                  what pickers show in its place.
                 </div>
               </div>
             )}

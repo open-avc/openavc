@@ -26,6 +26,15 @@ export function choiceValue(entry: unknown): unknown {
     : entry;
 }
 
+/** A choice as one line of text: its value, and its label after it in
+ *  brackets when it has one. */
+export function choiceText(entry: unknown): string {
+  const value = String(choiceValue(entry));
+  if (entry === null || typeof entry !== "object" || !("label" in entry)) return value;
+  const label = (entry as { label: unknown }).label;
+  return typeof label === "string" && label !== "" && label !== value ? `${value} (${label})` : value;
+}
+
 function isScalar(value: unknown): value is string | number | boolean {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }

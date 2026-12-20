@@ -22,10 +22,11 @@
 
 import { useRef, useState } from "react";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
-import type { MonitorConfig, MonitorStateEntry } from "../../api/types";
+import type { EnumOption, MonitorConfig, MonitorStateEntry } from "../../api/types";
 import { monitorStatus, hasLimits, normalValues, ABNORMAL } from "../../api/monitorHelpers";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { booleanWord } from "./booleanWords";
+import { choiceValue } from "./keptChoices";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { NumericInput } from "./NumericInput";
 import type { MonitorEdit } from "./useMonitorEdits";
@@ -43,8 +44,9 @@ export interface DeclaredReading {
   type?: string;
   min?: number | null;
   max?: number | null;
-  /** enum: the values the driver says this key can take */
-  values?: string[];
+  /** enum: the values the driver says this key can take, each bare or a
+   *  {value, label} pair */
+  values?: readonly EnumOption[];
 }
 
 interface Props {
@@ -84,7 +86,7 @@ function candidateValues(monitor: MonitorConfig, declared?: DeclaredReading): st
   const add = (v: string) => {
     if (!seen.has(v)) { seen.add(v); out.push(v); }
   };
-  for (const v of declared?.values ?? []) add(v);
+  for (const v of declared?.values ?? []) add(String(choiceValue(v)));
   if (monitor.type === "boolean" || declared?.type === "boolean") {
     add("true");
     add("false");
@@ -93,13 +95,25 @@ function candidateValues(monitor: MonitorConfig, declared?: DeclaredReading): st
   return out;
 }
 
-/** The word shown for a value in the authoring list. Falls back to Yes/No for a
- *  bare boolean so the author never has to read `true` either. */
-function wordFor(monitor: MonitorConfig, value: string): string {
+/** The word shown for a value in the authoring list: the author's, else the
+ *  driver's label for that choice. Falls back to Yes/No for a bare boolean so
+ *  the author never has to read `true` either. */
+function wordFor(monitor: MonitorConfig, value: string, declared?: DeclaredReading): string {
   const entry = monitor.states?.[value];
   if (entry?.label) return entry.label;
+  const declaredLabel = declaredLabelFor(declared, value);
+  if (declaredLabel) return declaredLabel;
   if (value === "true" || value === "false") return booleanWord(value === "true");
   return value;
+}
+
+/** The label the driver gives the choice whose value is `value`, if any. */
+function declaredLabelFor(declared: DeclaredReading | undefined, value: string): string | undefined {
+  for (const option of declared?.values ?? []) {
+    if (typeof option !== "object" || option === null) continue;
+    if (String(option.value) === value && option.label) return option.label;
+  }
+  return undefined;
 }
 
 /** What the reading is called wherever the form names it (Stop's question,
@@ -200,7 +214,7 @@ export function MonitorControl({
             }}
           >
             {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            {monitor && statusWord(monitor, status)}
+            {monitor && statusWord(monitor, status, declared)}
           </button>
         )}
       </div>
@@ -291,15 +305,15 @@ export function MonitorLimitsPanel({
  *  what normal looks like" — so the same slot read as a noun on one row and a
  *  verdict on the next. The verdict is still here, but only in the case worth
  *  interrupting for: the reading is outside normal right now. */
-function statusWord(monitor: MonitorConfig, status: string | null): string {
+function statusWord(monitor: MonitorConfig, status: string | null, declared?: DeclaredReading): string {
   if (!hasLimits(monitor)) return "Set what normal looks like";
-  const summary = limitSummary(monitor);
+  const summary = limitSummary(monitor, declared);
   return status === ABNORMAL ? `${summary} · outside now` : summary;
 }
 
 /** "Normal 0–80 %" / "Normal up to 2000 hours" / "Normal: Healthy, Standby". */
-function limitSummary(monitor: MonitorConfig): string {
-  const words = normalValues(monitor).map((v) => wordFor(monitor, v));
+function limitSummary(monitor: MonitorConfig, declared?: DeclaredReading): string {
+  const words = normalValues(monitor).map((v) => wordFor(monitor, v, declared));
   if (words.length > 0) {
     const shown = words.slice(0, 2).join(", ");
     return `Normal: ${shown}${words.length > 2 ? ` +${words.length - 2}` : ""}`;
@@ -411,11 +425,11 @@ function MonitorLimits({
                     checked={monitor.states?.[value]?.normal === true}
                     onChange={(e) => setStateEntry(value, { normal: e.target.checked ? true : null })}
                   />
-                  <span style={{ fontSize: "var(--font-size-sm)" }}>{wordFor(monitor, value)}</span>
+                  <span style={{ fontSize: "var(--font-size-sm)" }}>{wordFor(monitor, value, declared)}</span>
                 </label>
                 <input
                   value={monitor.states?.[value]?.label ?? ""}
-                  placeholder={`Call it something ("${wordFor(monitor, value)}")`}
+                  placeholder={`Call it something ("${wordFor(monitor, value, declared)}")`}
                   onChange={(e) => setStateEntry(value, { label: e.target.value }, typing.current())}
                   style={{ ...inputStyle, flex: 1 }}
                 />

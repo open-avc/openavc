@@ -19,7 +19,7 @@ import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
 import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
-import { keptChoices } from "../shared/keptChoices";
+import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { ChoiceOptions } from "./ChoiceOptions";
 import {
   CHILD_ID_TYPE_CHOICES,
@@ -1030,28 +1030,13 @@ function StateVarsSection({
                 )}
                 {isEnum && (
                   <div>
-                    <input
-                      value={(v.values ?? []).join(", ")}
-                      onChange={(e) => {
-                        const words = e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean);
-                        updateVar(
-                          name,
-                          "values",
-                          words.length ? keptChoices(v.values, words) : undefined,
-                        );
-                      }}
-                      placeholder="Comma-separated values, e.g.: idle, active, fault"
-                      style={{
-                        width: "100%",
-                        fontSize: "var(--font-size-sm)",
-                        fontFamily: "var(--font-mono)",
-                      }}
+                    <EnumValuesEditor
+                      values={v.values}
+                      onChange={(values) => updateVar(name, "values", values)}
                     />
                     <div style={helpStyle}>
-                      Allowed enum values, separated by commas.
+                      The values the device reports for this property. A label
+                      is what pickers show in its place.
                     </div>
                   </div>
                 )}

@@ -912,7 +912,7 @@ export interface LoginsWaiting {
 export interface ChildEntityStateVarDef {
   type: string;
   label?: string;
-  values?: string[];
+  values?: EnumOption[];
   min?: number;
   max?: number;
   step?: number;
