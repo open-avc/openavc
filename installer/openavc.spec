@@ -12,7 +12,9 @@ Output: dist/openavc/
 import importlib.util
 import os
 import sys
+import sysconfig
 from pathlib import Path
+from PyInstaller.compat import PY3_BASE_MODULES
 from PyInstaller.utils.hooks import collect_submodules
 
 block_cipher = None
@@ -385,6 +387,20 @@ if _not_found:
     )
 hiddenimports += promised_modules
 
+# Every pure-Python module of the standard library ships too, but the parts the
+# build leaves out (openavc/drivers/driver_packages.py). The analysis bundles
+# only what each operating system's own code imports, so the Windows installer
+# and the macOS app held different parts of it, and a driver importing a part
+# only one of them held failed to load on the other. The interpreter's start-up
+# modules (PY3_BASE_MODULES) always ship, in base_library.zip, which the
+# analysis keeps apart from the modules it lists.
+standard_library = [
+    name
+    for name in driver_packages.standard_library_modules(Path(sysconfig.get_paths()['stdlib']))
+    if name.split('.')[0] not in PY3_BASE_MODULES
+]
+hiddenimports += standard_library
+
 a = Analysis(
     [str(PROJECT_ROOT / 'openavc' / 'main.py')],
     pathex=[str(PROJECT_ROOT)],
@@ -415,7 +431,7 @@ def _bundled_modules(analysis):
 
 # A promised module the analysis could not bundle fails the build here, not on
 # an integrator's machine when a driver imports it.
-_left_out = sorted(set(promised_modules) - _bundled_modules(a))
+_left_out = sorted(set(promised_modules + standard_library) - _bundled_modules(a))
 if _left_out:
     raise SystemExit(
         'The frozen build leaves out modules drivers may import '

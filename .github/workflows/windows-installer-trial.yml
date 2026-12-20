@@ -66,6 +66,12 @@ jobs:
       - name: Bundle server with PyInstaller
         run: pyinstaller installer/openavc.spec --noconfirm --clean
 
+      # What the bundle holds, published with the release: the modules a
+      # community driver may import on the Windows installer. Read before the
+      # executable is signed.
+      - name: List the modules the server bundle holds
+        run: python installer/frozen_modules.py dist/openavc dist/openavc-${{ env.VERSION }}-windows-modules.txt
+
       - name: Sign server executable
         if: env.SIGNING_ENABLED != ''
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -214,4 +220,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer
-          path: dist/OpenAVC-Setup-*.exe
+          path: |
+            dist/OpenAVC-Setup-*.exe
+            dist/openavc-*-windows-modules.txt

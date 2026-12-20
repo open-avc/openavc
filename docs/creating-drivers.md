@@ -2870,6 +2870,10 @@ Python drivers give you full control. Use this method when:
 - The device uses a **non-standard transport** (UDP, HTTP, etc.).
 - The device must be **provisioned before it will connect** — e.g. a control interface that ships switched off. A Python driver can declare a setup action (a Quick Action with `kind: "setup"`) and implement `run_setup_action`, a wizard that runs while the device is offline, talks to the device over its own connection, and can rewrite the device config and reconnect when done. See [Setup actions](#setup-actions-provisioning-wizards) below.
 
+### What a Python driver may import
+
+A Python driver, its simulator and its discovery companion may import Python's standard library and the packages OpenAVC installs for drivers, by import name: `httpx`, `httpcore`, `websockets`, `aiohttp`, `defusedxml`, `cryptography`, `Cryptodome`, `yaml`, `serial`, `serial_asyncio`, `gmqtt`, `croniter`, `ifaddr`, `psutil`, `pydantic`, `packaging`, `certifi`, `tzdata`, `bacpypes3`, `xknx`, `pyzipper`, and `openavc` itself. Every install type holds all of them, the Windows installer and the macOS app included, except `tkinter`, `unittest` and the other modules no build ships, and a module that exists on one operating system only. Releases up to 0.42.1 are the exception: their Windows installer and macOS app hold only the parts of the standard library the platform itself uses, and not the same parts (the macOS app has `plistlib`, the Windows installer does not), so the community library holds each driver to what every release it is offered to holds.
+
 ### Minimal Example: Simple TCP Device
 
 If your device uses a text protocol over TCP with `\r` delimiters, you can rely on the auto-transport system and only implement `send_command()`:

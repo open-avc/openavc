@@ -244,6 +244,14 @@ def _build_macos_update_tarball(root: Path, server_says: str, stubs: Path) -> Pa
     """
     frozen = root / "frozen-stand-ins"
     _write_program(frozen / "openavc" / "openavc-server", f"echo '{server_says}'\n")
+    lister = root / "installer" / "frozen_modules.py"
+    if lister.exists():
+        # The module list is read from a PyInstaller bundle, which the stand-in
+        # server is not; the list is published beside the tarball, never in it.
+        lister.write_text(
+            "import pathlib, sys\nout = pathlib.Path(sys.argv[2])\n"
+            "out.parent.mkdir(parents=True, exist_ok=True)\nout.write_text('openavc.drivers.base\\n')\n"
+        )
     _write_program(frozen / "openavc-menubar" / "openavc-menubar", "exit 0\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("APPLE_")}
     env.update(

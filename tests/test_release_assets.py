@@ -126,11 +126,18 @@ def _macos_arches() -> list[str]:
 def _names_each_job_writes() -> dict[str, set[str]]:
     """The files each build job writes, by job, with the corpus's version."""
     windows = _render(_one(r"^OutputBaseFilename=(\S+)\s*$", SETUP_ISS, "installer/setup.iss")) + ".exe"
+    windows_modules = _render(_one(
+        r"frozen_modules\.py dist/openavc dist/(.+\.txt)$",
+        _step("windows", "List the modules the server bundle holds")["run"], "the windows job",
+    ))
     pkg = _one(r'^FINAL_PKG="\$DIST/([^"]+)"$', BUILD_MACOS, "installer/build-macos.sh")
     tarball = _one(r'^TARBALL="\$DIST/([^"]+)"$', BUILD_MACOS, "installer/build-macos.sh")
+    macos_modules = _one(r'^MODULES="\$DIST/([^"]+)"$', BUILD_MACOS, "installer/build-macos.sh")
     written = {
-        "windows": {windows},
-        "macos": {_render(template, arch) for template in (pkg, tarball) for arch in _macos_arches()},
+        "windows": {windows, windows_modules},
+        "macos": {
+            _render(template, arch) for template in (pkg, tarball, macos_modules) for arch in _macos_arches()
+        },
     }
     for job in ("linux-amd64", "linux-arm64"):
         written[job] = {_render(_one(r'ARCHIVE="([^"]+)"', _run_text(job), f"the {job} job"))}
@@ -147,8 +154,19 @@ def test_the_windows_signature_check_reads_the_installer_the_build_writes():
     """The release refuses an installer the updater would refuse, by its name."""
     run = _step("windows", "Check the updater accepts the installer")["run"]
     checked = _render(Path(_one(r"installer_signature (.+\.exe)", run, "the windows job")).name)
-    assert {checked} == _names_each_job_writes()["windows"]
+    assert {checked} == {name for name in _names_each_job_writes()["windows"] if name.endswith(".exe")}
 
+
+
+def test_each_frozen_build_lists_its_modules_from_the_bundle_it_ships():
+    """The Windows list is read from the bundle before its executable is
+    signed, the macOS one from the frozen server the app is made from, each
+    by installer/frozen_modules.py."""
+    names = [step.get("name") for step in _steps("windows")]
+    listed = names.index("List the modules the server bundle holds")
+    assert names.index("Bundle server with PyInstaller") < listed < names.index("Sign server executable")
+    assert '"$PYTHON" installer/frozen_modules.py "$FROZEN" "$MODULES"' in BUILD_MACOS
+    assert BUILD_MACOS.index('frozen_modules.py "$FROZEN"') < BUILD_MACOS.index('cp -a "$FROZEN"')
 
 def test_the_macos_matrix_builds_each_arch_the_build_script_names():
     matrix = JOBS["macos"]["strategy"]["matrix"]["include"]

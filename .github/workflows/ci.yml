@@ -64,8 +64,9 @@ jobs:
             echo "ide=false" >> "$GITHUB_OUTPUT"
           fi
           # What decides what the frozen server bundle holds: its spec, the
-          # packages drivers may import, and the requirements it is built from.
-          if printf '%s\n' "$files" | grep -qE '^(installer/openavc\.spec|openavc/drivers/driver_packages\.py|requirements\.txt|\.github/workflows/ci\.yml)$'; then
+          # packages drivers may import, and the requirements it is built from;
+          # and the reader of the module list a release publishes from it.
+          if printf '%s\n' "$files" | grep -qE '^(installer/openavc\.spec|installer/frozen_modules\.py|openavc/drivers/driver_packages\.py|requirements\.txt|\.github/workflows/ci\.yml)$'; then
             echo "frozen=true" >> "$GITHUB_OUTPUT"
           else
             echo "No frozen-build path changed; the frozen build waits for the nightly run."
@@ -283,6 +284,10 @@ jobs:
 
       - name: Bundle server with PyInstaller
         run: pyinstaller installer/openavc.spec --noconfirm --clean
+
+      # The list a release publishes beside the installer, read the same way.
+      - name: List the modules the server bundle holds
+        run: python installer/frozen_modules.py dist/openavc dist/frozen-modules.txt
 
   browser-tests:
     name: Browser tests (IDE in Chromium)

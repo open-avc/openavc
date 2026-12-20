@@ -51,6 +51,11 @@ else
 fi
 [ -x "$FROZEN/openavc-server" ] || { echo "FAILED: frozen server not at $FROZEN/openavc-server"; exit 1; }
 
+# What the bundle holds, published with the release: the modules a community
+# driver may import on this Mac app (installer/frozen_modules.py).
+MODULES="$DIST/openavc-$VERSION-macos-$ARCH-modules.txt"
+"$PYTHON" installer/frozen_modules.py "$FROZEN" "$MODULES"
+
 # --- 1b. Freeze the menu-bar app (rumps) ------------------------------------
 MENUBAR_FROZEN="${OPENAVC_PREBUILT_MENUBAR:-$DIST/openavc-menubar}"
 if [ -n "${OPENAVC_PREBUILT_MENUBAR:-}" ]; then

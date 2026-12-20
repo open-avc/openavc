@@ -21,6 +21,8 @@ from openavc.drivers.driver_packages import (
     DRIVER_PACKAGES,
     FROZEN_BUILD_EXCLUDES,
     promised_module,
+    promised_standard_library_module,
+    standard_library_modules,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -55,12 +57,19 @@ class _Analysis:
         _Analysis.last = self
 
 
+#: PyInstaller's start-up modules, which go into base_library.zip.
+_BASE_MODULES = {"encodings", "os", "re", "collections"}
+
+
 def _run_spec(monkeypatch: pytest.MonkeyPatch) -> _Analysis:
     hooks = types.ModuleType("PyInstaller.utils.hooks")
     hooks.collect_submodules = _collect_submodules  # type: ignore[attr-defined]
+    compat = types.ModuleType("PyInstaller.compat")
+    compat.PY3_BASE_MODULES = _BASE_MODULES  # type: ignore[attr-defined]
     for name in ("PyInstaller", "PyInstaller.utils"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "PyInstaller.utils.hooks", hooks)
+    monkeypatch.setitem(sys.modules, "PyInstaller.compat", compat)
     namespace = {
         "__file__": str(SPEC_PATH),
         "SPECPATH": str(SPEC_PATH.parent),
@@ -111,6 +120,50 @@ def test_a_promised_module_the_bundle_lacks_fails_the_build(monkeypatch):
 def test_a_promised_module_bundled_as_a_compiled_file_counts(monkeypatch):
     _Analysis.as_binaries = {"cryptography.inner.deep", "Cryptodome.part"}
     _run_spec(monkeypatch)
+
+
+def test_the_standard_library_ships_whole_but_the_parts_the_build_leaves_out(monkeypatch):
+    """Both frozen builds hold the same standard library: every pure-Python
+    module but the excluded ones, the tools and the tests. The start-up
+    modules ship in base_library.zip, so they are not asked for again."""
+    hidden = set(_run_spec(monkeypatch).kwargs["hiddenimports"])
+    for name in ("plistlib", "mailbox", "json.tool", "email.mime.text", "asyncio.windows_events"):
+        assert name in hidden, name
+    for name in ("unittest", "tkinter", "idlelib", "test.support", "os", "encodings.utf_8", "site"):
+        assert name not in hidden, name
+
+
+def test_a_standard_library_module_the_bundle_lacks_fails_the_build(monkeypatch):
+    _Analysis.leave_out = {"plistlib"}
+    with pytest.raises(SystemExit, match=r"leaves out modules drivers may import .*plistlib"):
+        _run_spec(monkeypatch)
+
+
+def test_the_standard_library_is_read_from_its_file_names(tmp_path):
+    for relative in (
+        "plistlib.py", "json/__init__.py", "json/tool.py", "asyncio/windows_events.py",
+        "unittest/case.py", "idlelib/editor.py", "ctypes/test/test_x.py", "sqlite3/tests/t.py",
+        "site-packages/httpx/__init__.py", "config-3.12-darwin/x.py", "lib-dynload/readme.py",
+        "site.py", "sitecustomize.py",
+    ):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    assert standard_library_modules(tmp_path) == ["asyncio.windows_events", "json", "json.tool", "plistlib"]
+
+
+@pytest.mark.parametrize(("name", "promised"), [
+    ("plistlib", True),
+    ("xml.dom.minidom", True),
+    ("tkinter.ttk", False),
+    ("unittest.mock", False),
+    ("lib2to3.pgen2", False),
+    ("idlelib.idle_test.test_x", False),
+    ("ctypes.test.test_bytes", False),
+    ("turtle", False),
+])
+def test_what_of_the_standard_library_a_driver_is_promised(name, promised):
+    assert promised_standard_library_module(name) is promised
 
 
 @pytest.mark.parametrize(("name", "promised"), [
@@ -164,3 +217,10 @@ def test_every_driver_package_is_one_the_platform_installs():
     for package in DRIVER_PACKAGES - {"openavc"}:
         distributions = {d.lower().replace("_", "-") for d in by_import.get(package, [])}
         assert distributions & installed, f"'{package}' is not installed by requirements.txt"
+
+
+def test_the_driver_guide_names_every_package_a_driver_may_import():
+    guide = (REPO_ROOT / "docs" / "creating-drivers.md").read_text(encoding="utf-8")
+    section = guide.split("### What a Python driver may import", 1)[1].split("\n### ", 1)[0]
+    named = set(re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", section))
+    assert DRIVER_PACKAGES <= named, sorted(DRIVER_PACKAGES - named)

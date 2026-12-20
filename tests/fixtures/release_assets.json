@@ -11,6 +11,7 @@
     "final_release_adds: what release-pi.yml uploads to a final release afterwards, spelled with this",
     "version; no installed system updates from them, and SHA256SUMS.txt never lists them.",
     "The SBOM (openavc-<version>.cdx.json) is listed, signed and attested like the rest; no install reads it.",
+    "Each frozen build's module list (openavc-<version>-<windows|macos-arch>-modules.txt, installer/frozen_modules.py) is listed, signed and attested like the rest; no install reads it.",
     "Renaming a release file: change the workflow, this list and the updater together."
   ],
   "version": "0.41.0-rc1",
@@ -90,6 +91,21 @@
       "name": "openavc-0.41.0-rc1.cdx.json",
       "kind": null,
       "installed_by": []
+    },
+    {
+      "name": "openavc-0.41.0-rc1-windows-modules.txt",
+      "kind": null,
+      "installed_by": []
+    },
+    {
+      "name": "openavc-0.41.0-rc1-macos-arm64-modules.txt",
+      "kind": null,
+      "installed_by": []
+    },
+    {
+      "name": "openavc-0.41.0-rc1-macos-x86_64-modules.txt",
+      "kind": null,
+      "installed_by": []
     }
   ],
   "published": [
@@ -105,10 +121,16 @@
     "openavc-0.41.0-rc1-linux-amd64.tar.gz.sig",
     "openavc-0.41.0-rc1-linux-arm64.tar.gz",
     "openavc-0.41.0-rc1-linux-arm64.tar.gz.sig",
+    "openavc-0.41.0-rc1-macos-arm64-modules.txt",
+    "openavc-0.41.0-rc1-macos-arm64-modules.txt.sig",
     "openavc-0.41.0-rc1-macos-arm64.tar.gz",
     "openavc-0.41.0-rc1-macos-arm64.tar.gz.sig",
+    "openavc-0.41.0-rc1-macos-x86_64-modules.txt",
+    "openavc-0.41.0-rc1-macos-x86_64-modules.txt.sig",
     "openavc-0.41.0-rc1-macos-x86_64.tar.gz",
     "openavc-0.41.0-rc1-macos-x86_64.tar.gz.sig",
+    "openavc-0.41.0-rc1-windows-modules.txt",
+    "openavc-0.41.0-rc1-windows-modules.txt.sig",
     "openavc-0.41.0-rc1.cdx.json",
     "openavc-0.41.0-rc1.cdx.json.sig"
   ],
@@ -122,8 +144,11 @@
     "a47bbdf54480656ed5d9fe4db8e18220e88e183d82b7fd53ec0719f2a40b31de  OpenAVC-Setup-0.41.0-rc1.exe",
     "3e7c15c5e5433a5485256f19e9c9740fa6a89718c2a8c4326184051f8fca8483  openavc-0.41.0-rc1-linux-amd64.tar.gz",
     "2b6c5e5e47f1df790a73a71120c6bd60cf17f1d0ab483693d9f1e8a31fe082f6  openavc-0.41.0-rc1-linux-arm64.tar.gz",
+    "96eba3bbff8b74d7dcc38428e7f87c11a84633b295a2dfe8af1c58efd2962dc9  openavc-0.41.0-rc1-macos-arm64-modules.txt",
     "aca8f6cd74a50291e4624d2bf5c5ee7a925100707726ffbee5ed7afa049e41d4  openavc-0.41.0-rc1-macos-arm64.tar.gz",
+    "8f78470c85434c55a8bb3621588016ce776c69eee7eba616d05e9a09a610a0dc  openavc-0.41.0-rc1-macos-x86_64-modules.txt",
     "b1429f23cd9053eb2511e75f78cc64952e3c810e490b51c0f75be2b674418f14  openavc-0.41.0-rc1-macos-x86_64.tar.gz",
+    "578b14b0e41720a8f6bc3b8bf0d84263ec0dfa885446fc5d87143bb84be60f45  openavc-0.41.0-rc1-windows-modules.txt",
     "d8d4ee4861cdcad05bd70daa25ce0da5cb4fa233628dced39780849ff348a22c  openavc-0.41.0-rc1.cdx.json"
   ]
 }
