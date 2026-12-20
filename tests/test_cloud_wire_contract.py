@@ -41,7 +41,7 @@ def test_message_sets_are_the_agents_own():
         "heartbeat", "state_batch", "alert", "alert_resolved", "active_alerts",
         "command_result", "tunnel_ready", "tunnel_failed", "tunnel_closed", "diagnostic_result",
         "pong", "ai_tool_result", "project_data", "monitors", "device_commands_data", "gap_report",
-        "cert_request", "cert_status", "backup_logins_changed",
+        "cert_request", "cert_status", "backup_logins_changed", "backup_files_changed",
     }
     assert protocol.DOWNSTREAM_TYPES == {
         "ack", "session_rotate", "session_invalid", "config_update",
@@ -71,7 +71,7 @@ def test_buffer_priorities_are_unchanged():
         "active_alerts": 4, "command_result": 5, "tunnel_ready": 5, "tunnel_failed": 5,
         "tunnel_closed": 5, "diagnostic_result": 5, "ai_tool_result": 5, "project_data": 5,
         "device_commands_data": 5, "gap_report": 7, "cert_request": 5, "cert_status": 5,
-        "backup_logins_changed": 5, "pong": 6, "session_rotate": 10, "ack": 9, "session_invalid": 9,
+        "backup_logins_changed": 5, "backup_files_changed": 5, "pong": 6, "session_rotate": 10, "ack": 9, "session_invalid": 9,
         "config_update": 7, "capabilities_update": 7, "command": 7, "config_push": 7,
         "restart": 8, "ping": 6, "tunnel_open": 5, "tunnel_close": 5, "diagnostic": 4,
         "software_update": 4, "panel_software_update": 4, "alert_rules_update": 4,
@@ -112,6 +112,7 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
         "trusted_certs", "tunnel_video", "saved_logins", "saved_command_params",
         "panel_software_update", "person_here", "alert_comparison", "alert_redelivery",
         "alert_forget", "sealed_backup_logins", "deploy_logins", "signed_request_path",
+        "whole_project_backups",
     ]
     for capability in CAPABILITY_GATED.values():
         assert capability in DEFAULT_CAPABILITIES

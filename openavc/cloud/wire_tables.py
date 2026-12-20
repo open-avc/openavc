@@ -476,6 +476,24 @@ MESSAGES: tuple[Message, ...] = (
         Field("holds_logins", "boolean", True,
               "Whether the project marks a login this system has saved; present when get_project "
               "asked for sealed logins.", required=False, since="0.42.0"),
+        Field("copy", "object", {"id": "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f", "files": 3,
+                                 "bytes": 482133, "unchanged": False},
+              "The whole copy this backup takes, as the cloud's backup door answered the "
+              "system's list of files: present when get_project asked for files and this system "
+              "sends them, in place of project_json and the sealed logins, which went to the door "
+              "with the list.", required=False, since="0.43.0", fields=(
+                  Field("id", "string", "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f",
+                        "The copy, as the door named it."),
+                  Field("files", "integer", 3, "How many files the system sends the cloud now."),
+                  Field("bytes", "integer", 482133, "How many bytes those files come to."),
+                  Field("unchanged", "boolean", False,
+                        "Whether the list matched a copy the cloud already holds, so nothing "
+                        "is sent and no new copy is made."),
+              )),
+        Field("files_switched_off", "boolean", True,
+              "True when get_project asked for files and this system's backups leave them out "
+              "(its Include project files in cloud backups setting is off): the project comes "
+              "alone, as project_json.", required=False, since="0.43.0"),
         Field("error", "string", doc="Why not; present on failure only.", required=False),
     ), priority=5),
     Message("backup_logins_changed", "up", "session",
@@ -484,6 +502,12 @@ MESSAGES: tuple[Message, ...] = (
             "cloud can take a fresh copy at once.", (
                 Field("included", "boolean", True, "Whether backups include logins now."),
             ), priority=5, since="0.42.0"),
+    Message("backup_files_changed", "up", "session",
+            "Whether this system's cloud backups include its project files changed (its Include "
+            "project files in cloud backups setting); sent only when the session granted "
+            "whole_project_backups, so the cloud can take a fresh copy at once.", (
+                Field("included", "boolean", True, "Whether backups include project files now."),
+            ), priority=5, since="0.43.0"),
     Message("device_commands_data", "up", "session", "Answers get_device_commands.", (
         _request_id(),
         Field("success", "boolean", True, "Whether the devices were read."),
@@ -780,6 +804,16 @@ MESSAGES: tuple[Message, ...] = (
               required=False, default=False, since="0.42.0", ignorable=True,
               announced_by="sealed_backup_logins",
               why="An older agent answers the project alone, a backup without logins."),
+        Field("include_files", "boolean", True,
+              "Whether this backup takes the whole project: the system posts its list of files "
+              "(the project file, scripts, images, audio, custom controls, themes and the drivers "
+              "and plugins it uses) to the cloud's backup door, answers with the copy the door "
+              "named, then sends the files the door asked for. Asked by a backup alone, of a "
+              "system whose cloud keeps project files; a system whose backups leave them out "
+              "answers the project alone (files_switched_off).",
+              required=False, default=False, since="0.43.0", ignorable=True,
+              announced_by="whole_project_backups",
+              why="An older agent answers the project alone, a copy of the project file."),
     ), priority=5, answer="project_data"),
     Message("get_device_commands", "down", "session",
             "Asks for every device and the commands it takes.", (
@@ -943,6 +977,11 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "This release signs the method, path and query of every HTTP request it sends "
               "the cloud (X-Request-Signature) beside the body signature (X-Signature), so "
               "the cloud can refuse one of its requests that comes without it.", since="0.42.1"),
+        Entry("whole_project_backups",
+              "This release backs up the whole project when a backup asks (get_project's "
+              "include_files): it posts its list of files to the cloud's backup door, sends the "
+              "files the cloud lacks, and says when its Include project files in cloud backups "
+              "setting changes (backup_files_changed).", since="0.43.0"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

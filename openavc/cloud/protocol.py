@@ -132,6 +132,9 @@ MONITORS = "monitors"
 #: Whether this system's cloud backups include its logins changed
 #: (core/cloud_backup_logins.py).
 BACKUP_LOGINS_CHANGED = "backup_logins_changed"
+#: Whether this system's cloud backups include its project files changed
+#: (cloud/whole_copy.py).
+BACKUP_FILES_CHANGED = "backup_files_changed"
 #: Everything this instance currently has firing, sent once per connection.
 #: An alert resolves when the reading recovers -- and the record of what is
 #: firing lives in memory, so a restart loses it and the resolve is never sent.
@@ -709,6 +712,7 @@ UPSTREAM_PAYLOAD_BUILDERS = {
     AI_TOOL_RESULT: build_ai_tool_result_payload,
     PROJECT_DATA: build_project_data_payload,
     BACKUP_LOGINS_CHANGED: lambda included: {"included": bool(included)},
+    BACKUP_FILES_CHANGED: lambda included: {"included": bool(included)},
     DEVICE_COMMANDS_DATA: build_device_commands_data_payload,
     PONG: build_pong_payload,
     TUNNEL_READY: build_tunnel_ready_payload,

@@ -194,7 +194,8 @@
                 "alert_forget",
                 "sealed_backup_logins",
                 "deploy_logins",
-                "signed_request_path"
+                "signed_request_path",
+                "whole_project_backups"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -525,7 +526,8 @@
                 "alert_forget",
                 "sealed_backup_logins",
                 "deploy_logins",
-                "signed_request_path"
+                "signed_request_path",
+                "whole_project_backups"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -576,7 +578,8 @@
                     "alert_forget",
                     "sealed_backup_logins",
                     "deploy_logins",
-                    "signed_request_path"
+                    "signed_request_path",
+                    "whole_project_backups"
                   ]
                 },
                 "x-vocabulary": "capabilities",
@@ -1475,6 +1478,45 @@
             "description": "Whether the project marks a login this system has saved; present when get_project asked for sealed logins.",
             "x-since": "0.42.0"
           },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The copy, as the door named it.",
+                "x-since": "0.43.0"
+              },
+              "files": {
+                "type": "integer",
+                "description": "How many files the system sends the cloud now.",
+                "x-since": "0.43.0"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "How many bytes those files come to.",
+                "x-since": "0.43.0"
+              },
+              "unchanged": {
+                "type": "boolean",
+                "description": "Whether the list matched a copy the cloud already holds, so nothing is sent and no new copy is made.",
+                "x-since": "0.43.0"
+              }
+            },
+            "required": [
+              "id",
+              "files",
+              "bytes",
+              "unchanged"
+            ],
+            "additionalProperties": false,
+            "description": "The whole copy this backup takes, as the cloud's backup door answered the system's list of files: present when get_project asked for files and this system sends them, in place of project_json and the sealed logins, which went to the door with the list.",
+            "x-since": "0.43.0"
+          },
+          "files_switched_off": {
+            "type": "boolean",
+            "description": "True when get_project asked for files and this system's backups leave them out (its Include project files in cloud backups setting is off): the project comes alone, as project_json.",
+            "x-since": "0.43.0"
+          },
           "error": {
             "type": "string",
             "description": "Why not; present on failure only.",
@@ -1500,9 +1542,16 @@
           },
           "revision": "3f9a2c1b-12",
           "sealed_logins": "{\"format\": \"openavc-sealed-logins\", ...}",
-          "holds_logins": true
+          "holds_logins": true,
+          "copy": {
+            "id": "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f",
+            "files": 3,
+            "bytes": 482133,
+            "unchanged": false
+          },
+          "files_switched_off": true
         },
-        "sig": "08680c87778c098cd8012a02e32147c3457075434959bcb2f5064cb76620c0ee"
+        "sig": "6e30e3c73fb7a8ce46650f6ca92ad56b8aa305e2fadc61a05a3b889a380ab7ec"
       }
     },
     "backup_logins_changed": {
@@ -1534,6 +1583,37 @@
           "included": true
         },
         "sig": "1ac1a508e8e6dc594a64eb4fcb03028f0f42177f0943e6e1a63902f6e664f7eb"
+      }
+    },
+    "backup_files_changed": {
+      "direction": "up",
+      "phase": "session",
+      "since": "0.43.0",
+      "description": "Whether this system's cloud backups include its project files changed (its Include project files in cloud backups setting); sent only when the session granted whole_project_backups, so the cloud can take a fresh copy at once.",
+      "priority": 5,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "included": {
+            "type": "boolean",
+            "description": "Whether backups include project files now.",
+            "x-since": "0.43.0"
+          }
+        },
+        "required": [
+          "included"
+        ],
+        "additionalProperties": true
+      },
+      "example": {
+        "type": "backup_files_changed",
+        "ts": "2026-11-17T15:46:00.000Z",
+        "seq": 1,
+        "session": "st_7c1e9a3b5d",
+        "payload": {
+          "included": true
+        },
+        "sig": "528eb91e767b9a0b4c078bc6428ce4004f93639690285d3e3ffe7c0bac325254"
       }
     },
     "device_commands_data": {
@@ -2175,7 +2255,8 @@
                 "alert_forget",
                 "sealed_backup_logins",
                 "deploy_logins",
-                "signed_request_path"
+                "signed_request_path",
+                "whole_project_backups"
               ]
             },
             "x-vocabulary": "capabilities",
@@ -3306,6 +3387,15 @@
             "x-ignorable": true,
             "x-why": "An older agent answers the project alone, a backup without logins.",
             "x-announced-by": "sealed_backup_logins"
+          },
+          "include_files": {
+            "type": "boolean",
+            "description": "Whether this backup takes the whole project: the system posts its list of files (the project file, scripts, images, audio, custom controls, themes and the drivers and plugins it uses) to the cloud's backup door, answers with the copy the door named, then sends the files the door asked for. Asked by a backup alone, of a system whose cloud keeps project files; a system whose backups leave them out answers the project alone (files_switched_off).",
+            "default": false,
+            "x-since": "0.43.0",
+            "x-ignorable": true,
+            "x-why": "An older agent answers the project alone, a copy of the project file.",
+            "x-announced-by": "whole_project_backups"
           }
         },
         "required": [
@@ -3320,9 +3410,10 @@
         "session": "st_7c1e9a3b5d",
         "payload": {
           "request_id": "8f7c2a90-3d1e-4b6a-9c55-1f0e2d3c4b5a",
-          "include_sealed_logins": true
+          "include_sealed_logins": true,
+          "include_files": true
         },
-        "sig": "215027e44daef08b9729e20c8773274429d9da86aad8acd828558a06f30541b1"
+        "sig": "28a3d1f8748e4f66fca5ae520837e05ab79549a1a2fb42915b862ab4d60c3f78"
       }
     },
     "get_device_commands": {
@@ -4007,6 +4098,11 @@
         "value": "signed_request_path",
         "since": "0.42.1",
         "description": "This release signs the method, path and query of every HTTP request it sends the cloud (X-Request-Signature) beside the body signature (X-Signature), so the cloud can refuse one of its requests that comes without it."
+      },
+      {
+        "value": "whole_project_backups",
+        "since": "0.43.0",
+        "description": "This release backs up the whole project when a backup asks (get_project's include_files): it posts its list of files to the cloud's backup door, sends the files the cloud lacks, and says when its Include project files in cloud backups setting changes (backup_files_changed)."
       }
     ],
     "deployment_modes": [
