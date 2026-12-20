@@ -463,6 +463,21 @@ It returns the chosen adapter's address, or `None` when no adapter is chosen and
 
 An `httpx` client given a `transport=` ignores the `verify`, `cert`, `limits`, `http2` and `trust_env` you pass the client itself, so pass those to `AsyncHTTPTransport` instead. `local_address()` is new in OpenAVC 0.37.0: set `min_openavc_version` to at least `"0.37.0"` in a plugin that calls it.
 
+### Saying why a connection failed
+
+When a connection your plugin opened to a device fails before it opens, `api.describe_connection_failure(host, port, exc)` reads it the way a device card does. Pass what connecting raised (an `OSError`, an `asyncio.TimeoutError` or an `httpx` error). It returns `{"code": ..., "message": ...}`, where `code` is one of the device card's offline reasons (`unreachable`, `connection_refused`, `tls_cert_untrusted`, ...) and `message` is the card's sentence. It returns `None` when nothing is known beyond the error itself.
+
+Only OpenAVC can say some of these. For a device at a 169.254 address, when the adapter chosen in **Reach devices through** has no 169.254 address to reach it from, the sentence names the adapter and the fix. Some sentences name a device's settings, such as Verify SSL Certificate, so use the codes whose words fit what your plugin shows and keep your own words for the rest:
+
+```python
+describe = getattr(self.api, "describe_connection_failure", None)
+said = describe(host, port, exc) if describe else None
+if said and said["code"] in ("unreachable", "connection_refused"):
+    reason = said["message"]
+```
+
+`describe_connection_failure()` is new in OpenAVC releases after 0.42.1 and needs no capability. Feature-detect it with `getattr` as above, so the plugin keeps its own words on an earlier release, or set `min_openavc_version` to the release that has it.
+
 ### A listener of your own
 
 Routes your plugin registers are served by OpenAVC itself and follow Settings > Network > **Accept connections from**. A port your plugin opens itself (a media server, a receiver for a protocol of its own) binds to `api.listen_address()`:

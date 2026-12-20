@@ -84,7 +84,7 @@ CAPABILITIES: tuple[Capability, ...] = (
 #: The public PluginAPI methods and properties that take no capability.
 UNGATED_METHODS = frozenset({
     "state_unsubscribe", "event_unsubscribe",
-    "add_device", "local_address", "listen_address",
+    "add_device", "local_address", "describe_connection_failure", "listen_address",
     "create_task", "create_periodic_task", "cancel_task",
     "config", "save_config", "plugin_id", "platform", "data_dir", "log",
 })

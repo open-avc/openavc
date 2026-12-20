@@ -86,11 +86,8 @@ from openavc.core.connection_fault import (
     no_address_message,
     no_port_message,
     no_serial_port_message,
-    NO_RESPONSE,
-    TRANSPORT_DISCONNECTED,
-    UNREACHABLE,
     _endpoint,
-    classify_connection_fault,
+    failed_connect_fault,
     link_local_fault,
 )
 from openavc.core.device_config import connection_of, resolve_device_config
@@ -350,18 +347,11 @@ async def check_reachability(
 
 
 def _in_words(exc: BaseException, host: str, port: Any, transport: str) -> str:
-    """The classifier's sentence for a failed probe, the one the device card
-    shows. Its fallbacks describe a connection that dropped while in use,
-    which a test never had, so those keep the error's own text, after the
-    address it was dialing."""
-    fault = classify_connection_fault(
-        last_error=None, exc=exc, host=host, port=port, transport=transport,
-    )
-    # A test that failed with nothing more specific never connected (httpx's
-    # connect timeout lands in the fallback), so all three can be the reason.
-    if fault.code in (UNREACHABLE, NO_RESPONSE, TRANSPORT_DISCONNECTED):
-        fault = link_local_fault(host, port) or fault
-    if fault.code in (NO_RESPONSE, TRANSPORT_DISCONNECTED):
+    """The device card's sentence for a failed probe
+    (``connection_fault.failed_connect_fault``). With nothing known beyond
+    the error, the error's own text, after the address it was dialing."""
+    fault = failed_connect_fault(exc, host, port, transport)
+    if fault is None:
         return f"Could not connect to {_endpoint(host, port)}: {str(exc) or type(exc).__name__}"
     return fault.message
 

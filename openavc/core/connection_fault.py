@@ -1063,6 +1063,30 @@ def link_local_fault(host: str, port: object = None) -> ConnectionFault | None:
     return ConnectionFault(UNREACHABLE, message)
 
 
+def failed_connect_fault(
+    exc: BaseException | None, host: str, port: object = None, transport: str = "",
+) -> ConnectionFault | None:
+    """Why a connection that never opened failed, as the device card says it,
+    or None when nothing is known beyond the error itself.
+
+    THE reading for a connection a test or a plugin opened once: the
+    connection test words its failure from it, and a plugin's own connection
+    asks it (``PluginAPI.describe_connection_failure``). The classifier's
+    fallbacks describe a connection that dropped while in use, which this one
+    never had, and an unanswered connect lands in them, so all three can be a
+    169.254 device the chosen adapter cannot reach (:func:`link_local_fault`);
+    any other fallback is None.
+    """
+    fault = classify_connection_fault(
+        last_error=None, exc=exc, host=host, port=port, transport=transport,
+    )
+    if fault.code in (UNREACHABLE, NO_RESPONSE, TRANSPORT_DISCONNECTED):
+        fault = link_local_fault(host, port) or fault
+    if fault.code in (NO_RESPONSE, TRANSPORT_DISCONNECTED):
+        return None
+    return fault
+
+
 # --- Why a running simulation has no simulator for a device ----------------
 # The cause beside a NO_SIMULATOR fault. The simulator decides the first three
 # when it turns a device down (SimulatorManager.start_device in
