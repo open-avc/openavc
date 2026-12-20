@@ -402,4 +402,53 @@ async def test_a_backups_upload_under_way_is_stopped_before_the_restore(hall, tm
 
     await restores.restore("r-1", _push())
 
-    assert stopped == [True]
+    assert stopped == [True, True]  # before the fetch, and again just before the replace
+
+
+async def test_a_disk_with_no_room_for_the_backup_of_the_running_project_refuses_too(
+    hall, tmp_path, library, monkeypatch,
+):
+    files = _lobby_files()
+    cloud = _Cloud(files)
+    copy = sum(len(d) for d in files.values())
+    monkeypatch.setattr(whole_restore.shutil, "disk_usage",
+                        lambda path: SimpleNamespace(free=2 * copy + whole_restore.MARGIN))
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert "does not have room for the backup" in answer.sentence
+    assert cloud.fetched() == []
+
+
+async def test_what_the_backups_drivers_came_to_is_said_and_listed(hall, tmp_path, library, monkeypatch):
+    import sys
+
+    from openavc.drivers import registry
+
+    repo = tmp_path / "driver_repo"
+    repo.mkdir()
+    monkeypatch.setattr(project_library, "_DRIVER_REPO_DIR", repo)
+    monkeypatch.setattr(registry, "_DRIVER_REGISTRY",
+                        {k: v for k, v in registry._DRIVER_REGISTRY.items() if not k.startswith("acme")})
+    monkeypatch.setitem(sys.modules, "openavc_driver_acme_widget", None)  # put back after
+    files = {**_lobby_files(), "drivers/acme_widget.py": _DRIVER.encode()}
+
+    answer = await _restores(hall, tmp_path, _Cloud(files)).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert answer.sentence == f"{APPLIED} Installed from the backup: 1 driver."
+    assert answer.result["installed_drivers"] == ["acme_widget"]
+
+
+def test_what_was_installed_leaves_as_the_cloud_may_carry_it(monkeypatch):
+    from openavc.utils import secret_exits
+
+    seen = []
+    monkeypatch.setattr(secret_exits, "message_as", lambda where, message: seen.append(message) or {"masked": True})
+    installs = SimpleNamespace(installed_drivers=["a"], installed_plugins=["b", "c"], warnings=["w"])
+
+    answer = whole_restore.restored_answer("r-1", [], {}, installs)
+
+    assert seen[0] == {"installed_drivers": ["a"], "installed_plugins": ["b", "c"], "warnings": ["w"]}
+    assert answer.result == {"masked": True}
+    assert answer.sentence == f"{APPLIED} Installed from the backup: 1 driver and 2 plugins."

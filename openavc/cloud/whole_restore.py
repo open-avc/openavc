@@ -14,8 +14,9 @@ place of a project, sent only to a system with whole project backups. In order:
    copied from here; every other is fetched (``GET .../copies/<id>/files/
    <sha256>``) at full speed, since someone asked and is waiting, and checked
    against its size and hash as it is written. A file whose path no Export
-   holds is left out. A disk with no room for the bundle and the copy staged
-   beside the project refuses the restore before anything is fetched.
+   holds is left out. A disk with no room for the bundle, the copy staged
+   beside the project and the backup of the running project refuses the
+   restore before anything is fetched.
 2. ``restore``: the project file read as a push is (``pushed_project``), the
    bundle's drivers and plugins brought in (``project_library.bring_bundle``,
    their ids held), the project replaced by the whole of it
@@ -27,8 +28,14 @@ place of a project, sent only to a system with whole project backups. In order:
 
 The answer is an applied push's (``answer.applied_push_answer``) with no copy
 of the project it replaced, since the system's own backup is the way back,
-and what the bundle's drivers and plugins came to (``installed_drivers``,
-``installed_plugins``, ``warnings``). Anything that stops it answers not
+and what the bundle's drivers and plugins came to (``restored_answer``: a
+count in the sentence, and ``installed_drivers``, ``installed_plugins`` and
+``warnings`` in the result). A driver or plugin already installed here stays
+as it is, as an import leaves it.
+
+A file the cloud stops sending part way fails the restore, which starts again
+from the start when it is sent again; the files this system already holds are
+never fetched. Anything that stops it answers not
 applied, the previous project still running. The bundle is removed whatever
 happens, and a start clears one a stop left
 (``project_library.clear_passing_folders``).
@@ -78,7 +85,7 @@ UNREACHABLE = (
     "this system could not fetch the backup's files from the cloud. Check its internet "
     "connection, then restore again."
 )
-REFUSED = "the cloud did not hand this system the backup's files. Restore again in a few minutes."
+REFUSED = "the cloud would not send this system the backup's files. The Programmer's Log has the reason."
 UNREADABLE = "the cloud's list of the backup's files could not be read."
 NO_PROJECT = "the backup holds no project file."
 CHANGED = "a file the cloud sent was not the file the backup names. Restore again."
@@ -183,7 +190,7 @@ class WholeRestores:
                 staged.remove()
         await take_deploy_logins(self._engine, payload)
         said = push_logins(self._engine, payload, None)
-        return applied_push_answer(request_id, None, outcome.failed, {**said, **_installs_said(installs)})
+        return restored_answer(request_id, outcome.failed, said, installs)
 
     async def _replace(self, staged: Staged, project: Any, notes: Any) -> tuple[Any, Any]:
         from openavc.core import project_library, project_replace
@@ -192,6 +199,8 @@ class WholeRestores:
         devices = staged.project_json.get("devices") or []
         async with holding(*project_library.bundled_driver_ids(staged.path)):
             installs = await project_library.bring_bundle(staged.path, devices, again=AGAIN)
+        # Again: a backup may have started an upload while the copy came.
+        await self._copies.stop()
         prepared = project_replace.from_whole_copy(staged.path, project, notes, self._engine.project_path)
         outcome = await self._engine.replace_with(prepared)
         # Told again once the restored project runs, so the devices each
@@ -213,7 +222,7 @@ class WholeRestores:
             entries = read_entries(await self._get_json(client, signer, f"{DOOR}/{copy_id}"))
             held = await self._copies.held(await self._engine.read_saved_project(with_scripts=True))
             folder = project_library.incoming_folder()
-            await asyncio.to_thread(_check_room, folder, entries)
+            await asyncio.to_thread(_check_room, folder, entries, sum(item.size for item in held.values()))
             path = folder / f"restore-{secrets.token_hex(8)}.zip"
             try:
                 await _Bundle(path, client, signer, copy_id).write(entries, held)
@@ -230,21 +239,42 @@ class WholeRestores:
             raise RestoreFailed(UNREADABLE) from e
 
 
-def _installs_said(installs: Any) -> dict[str, list[str]]:
-    """What the bundle's drivers and plugins came to, for the answer."""
-    said = {
-        "installed_drivers": list(installs.installed_drivers),
-        "installed_plugins": list(installs.installed_plugins),
-        "warnings": list(installs.warnings),
-    }
-    return {key: value for key, value in said.items() if value}
+def restored_answer(request_id: str, failed: Any, logins: dict[str, Any], installs: Any) -> Answer:
+    """An applied restore's answer: an applied push's, with no copy of the
+    project it replaced, and what the bundle's drivers and plugins came to,
+    in the sentence and listed in the result (``installed_drivers``,
+    ``installed_plugins``, ``warnings``), masked as the cloud may carry
+    them."""
+    from dataclasses import replace
+
+    from openavc.utils.secret_audience import Exit
+    from openavc.utils.secret_exits import message_as
+
+    said = message_as(Exit.CLOUD, {key: list(value) for key, value in (
+        ("installed_drivers", installs.installed_drivers),
+        ("installed_plugins", installs.installed_plugins),
+        ("warnings", installs.warnings),
+    ) if value})
+    answer = applied_push_answer(request_id, None, failed, {**logins, **said})
+    installed = _installed_words(len(installs.installed_drivers), len(installs.installed_plugins))
+    return replace(answer, sentence=f"{answer.sentence} {installed}") if installed else answer
 
 
-def _check_room(folder: Path, entries: list[Entry]) -> None:
+def _installed_words(drivers: int, plugins: int) -> str:
+    """"Installed from the backup: 2 drivers and 1 plugin.", or nothing."""
+    def count(n: int, word: str) -> str:
+        return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+    parts = [count(n, word) for n, word in ((drivers, "driver"), (plugins, "plugin")) if n]
+    return f"Installed from the backup: {' and '.join(parts)}." if parts else ""
+
+
+def _check_room(folder: Path, entries: list[Entry], running: int) -> None:
     """Refuse a copy the disk holding ``folder`` has no room for: the bundle,
-    and the copy staged beside the project as the replace writes it."""
+    the copy staged beside the project as the replace writes it, and the
+    backup the replace takes of the running project (``running`` bytes)."""
     folder.mkdir(parents=True, exist_ok=True)
-    needed = 2 * sum(entry.size for entry in entries) + MARGIN
+    needed = 2 * sum(entry.size for entry in entries) + running + MARGIN
     free = shutil.disk_usage(folder).free
     if free < needed:
         raise RestoreFailed(_no_room(needed, free))

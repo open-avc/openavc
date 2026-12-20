@@ -187,7 +187,7 @@ _COMMAND_RESULT_FIELDS = (
           "leaves waiting for a login (needs_login: needs_login, plugins_need_login, "
           "isc_key_needed, saved_values_needed) and whether a restored backup's sealed logins "
           "wait for their passphrase (sealed_logins_waiting). From 0.43.0, a restored whole "
-          "backup's (config_push's copy) carries no previous_project_json and names what its "
+          "backup's (config_push's copy) carries no previous_project_json and lists what its "
           "drivers and plugins came to (installed_drivers, installed_plugins, warnings). An update's, "
           "OpenAVC's or the panel software's, is null from 0.42.0: its sentence says "
           "what it did."),
@@ -665,9 +665,9 @@ MESSAGES: tuple[Message, ...] = (
               "A whole backup to restore, in place of project_json: the system reads the copy's "
               "list of files from the cloud's backup door, fetches each file it does not already "
               "hold, and replaces the project with all of it as an import does (the project "
-              "file, scripts, images, audio, custom controls and themes, its drivers and "
-              "plugins installed), backing up the project it replaces first and keeping its "
-              "saved values. The answer carries no previous_project_json: the system's own "
+              "file, scripts, images, audio, custom controls and themes, and the drivers and "
+              "plugins it uses that this system does not have), backing up the project it "
+              "replaces first and keeping its saved values. The answer carries no previous_project_json: the system's own "
               "backup is the way back.", required=False, default=None, since="0.43.0",
               announced_by="whole_project_backups", fields=(
                   Field("id", "string", "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f",

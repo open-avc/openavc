@@ -78,9 +78,9 @@ files alone: download a copy from its own row for its scripts, images and other 
    page. A copy with large images or audio takes a few minutes to arrive.
 
 A copy that holds the whole project replaces the project the system is running with all of it: the
-project file, scripts, images, audio, custom controls and themes, and the drivers and plugins it
-uses, which the system installs as an import does. The system keeps its saved variable values. A
-file the copy's row names as left out does not come back. A system running a version older than
+project file, scripts, images, audio, custom controls and themes. The drivers and plugins it uses
+are installed where the system does not have them; one the system has already stays as it is. The
+system keeps its saved variable values. A file the copy's row names as left out does not come back. A system running a version older than
 0.43.0 puts back the project file alone, and the confirmation says so first.
 
 A copy of the project file alone replaces the project file, and the system keeps its other files
