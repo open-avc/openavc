@@ -24,7 +24,7 @@ import { parseApiError } from "../api/errors";
 import { showError, showInfo, showLastingWarning, showSuccess } from "../store/toastStore";
 import { projectHoldsSavedLogin, waitingSentence } from "./devices/deviceLogins";
 import { ExportProjectDialog, ImportLoginsDialog } from "./projectLoginDialogs";
-import { REMOTE_IMPORT_NOTE, remoteImportRefusal, throughRemoteAccess } from "./remoteImportLimit";
+import { REMOTE_IMPORT_NOTE, pickImportFile, throughRemoteAccess } from "./remoteImportLimit";
 
 /** After a project came in from somewhere else: name what waits for a login
  *  or a saved value on this system (devices, plugins, the Inter-System key,
@@ -259,17 +259,7 @@ export function ProjectView() {
   }, [forceReloadProject, askForImportedLogins]);
 
   const handleImportCurrent = useCallback(() => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".avc,.json,.zip";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const refusal = remoteImportRefusal(file, remote);
-      if (refusal) {
-        showError(refusal);
-        return;
-      }
+    pickImportFile(".avc,.json,.zip", remote, showError, async (file) => {
       if (file.name.toLowerCase().endsWith(".zip")) {
         await importBundle(file);
         return;
@@ -295,8 +285,7 @@ export function ProjectView() {
         announceImported(imported);
         announceNeedsLogin(imported.waiting);
       }
-    };
-    input.click();
+    });
   }, [forceReloadProject, importBundle, remote]);
 
   const handleSaveAs = async () => {
@@ -392,17 +381,7 @@ export function ProjectView() {
   };
 
   const handleImportLib = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".avc,.zip";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const refusal = remoteImportRefusal(file, remote);
-      if (refusal) {
-        showError(refusal);
-        return;
-      }
+    pickImportFile(".avc,.zip", remote, showError, async (file) => {
       setBusy(true);
       showInfo("Importing project...");
       try {
@@ -429,8 +408,7 @@ export function ProjectView() {
       } finally {
         setBusy(false);
       }
-    };
-    input.click();
+    });
   };
 
   const handleRestore = async (backup: api.BackupInfo) => {

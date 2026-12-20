@@ -76,43 +76,65 @@ def remove_sent(path: Path) -> None:
     _remove_if_empty(path.parent)
 
 
-async def receive(
-    request: Request,
-    folder: Path,
-    *,
-    file_field: str,
-    most_bytes: int,
-    too_large: Callable[[int], str],
-    no_file: str,
-) -> Received:
-    """The multipart upload of ``request``, its ``file_field`` file written
-    into ``folder``. Refused (:class:`UploadRefused`) before anything is read
-    when it declares more than ``most_bytes`` (413, ``too_large`` of the
-    size) or more than the disk has room for (507), and as soon as more than
-    ``most_bytes`` arrives; with ``no_file`` (422) when it holds no file in
-    that field. A disk that fills part way raises its ``OSError``; nothing of
-    a refused or failed upload is left in ``folder``."""
+@dataclass(frozen=True)
+class UploadRules:
+    """What a door takes: the form field its file arrives in, the most bytes
+    it takes and the sentence for a larger one (of its size), and the
+    sentence for a request with no file in that field."""
+
+    file_field: str
+    most_bytes: int
+    too_large: Callable[[int], str]
+    no_file: str
+
+
+async def receive(request: Request, folder: Path, rules: UploadRules) -> Received:
+    """The multipart upload of ``request``, the file in ``rules.file_field``
+    written into ``folder``. Refused (:class:`UploadRefused`) before anything
+    is read when it declares more than ``rules.most_bytes`` (413) or more
+    than the disk has room for (507), and as soon as more than that arrives;
+    422 when it holds no file in that field. A disk that fills part way
+    raises its ``OSError``; nothing of a refused or failed upload is left in
+    ``folder``."""
     remove_left_behind(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    declared = _declared_length(request)
-    if declared is not None:
-        try:
-            if declared > most_bytes:
-                raise UploadRefused(413, too_large(declared))
-            _check_room(folder, declared)
-        except UploadRefused:
-            _remove_if_empty(folder)
-            raise
-
     files: list = []
     fields: dict[str, str] = {}
+    try:
+        _refuse_by_declared_size(request, folder, rules)
+        parser = _form_parser(request, folder, files, fields, rules)
+        await _feed(request, parser, rules)
+        await asyncio.to_thread(_on_disk, files)
+        return _the_file(files, fields, rules)
+    except BaseException:
+        _discard(files)
+        _remove_if_empty(folder)
+        raise
+
+
+def _refuse_by_declared_size(request: Request, folder: Path, rules: UploadRules) -> None:
+    """The size the request declares, held to what the door takes and to
+    the disk's free space before a byte is read."""
+    value = request.headers.get("content-length", "")
+    if not value.isdigit():
+        return
+    declared = int(value)
+    if declared > rules.most_bytes:
+        raise UploadRefused(413, rules.too_large(declared))
+    _check_room(folder, declared)
+
+
+def _form_parser(request: Request, folder: Path, files: list, fields: dict[str, str], rules: UploadRules):
+    """A multipart parser that writes each file part into ``folder`` from
+    its first byte (into ``files``) and keeps each text field (into
+    ``fields``, each at most ``_FIELD_MAX``)."""
 
     def on_field(f) -> None:
         if f.field_name:
             fields[f.field_name.decode("utf-8", "replace")] = (f.value or b"").decode("utf-8", "replace")
 
     try:
-        parser = create_form_parser(
+        return create_form_parser(
             request.headers, on_field, files.append,
             config={
                 "UPLOAD_DIR": str(folder),
@@ -122,27 +144,19 @@ async def receive(
             },
         )
     except ValueError:
-        raise UploadRefused(422, no_file) from None
-    try:
-        await _feed(request, parser, most_bytes, too_large)
-        await asyncio.to_thread(_on_disk, files)
-        return _the_file(files, fields, file_field, no_file)
-    except BaseException:
-        _discard(files)
-        _remove_if_empty(folder)
-        raise
+        raise UploadRefused(422, rules.no_file) from None
 
 
-async def _feed(request: Request, parser, most_bytes: int, too_large: Callable[[int], str]) -> None:
+async def _feed(request: Request, parser, rules: UploadRules) -> None:
     """The body into ``parser`` a block at a time, the writes off the event
-    loop, refused once more than ``most_bytes`` has arrived."""
+    loop, refused once more than ``rules.most_bytes`` has arrived."""
     received = 0
     block = bytearray()
     try:
         async for chunk in request.stream():
             received += len(chunk)
-            if received > most_bytes:
-                raise UploadRefused(413, too_large(received))
+            if received > rules.most_bytes:
+                raise UploadRefused(413, rules.too_large(received))
             block += chunk
             if len(block) >= _BLOCK:
                 await asyncio.to_thread(parser.write, bytes(block))
@@ -163,16 +177,16 @@ def _on_disk(files: list) -> None:
         f.close()
 
 
-def _the_file(files: list, fields: dict[str, str], file_field: str, no_file: str) -> Received:
-    """The one file in ``file_field``; every other file part removed."""
+def _the_file(files: list, fields: dict[str, str], rules: UploadRules) -> Received:
+    """The one file in ``rules.file_field``; every other file part removed."""
     wanted = None
     for f in files:
-        if wanted is None and f.field_name == file_field.encode():
+        if wanted is None and f.field_name == rules.file_field.encode():
             wanted = f
         else:
             _path_of(f).unlink(missing_ok=True)
     if wanted is None:
-        raise UploadRefused(422, no_file)
+        raise UploadRefused(422, rules.no_file)
     name = (wanted.file_name or b"").decode("utf-8", "replace")
     return Received(_path_of(wanted), name, fields)
 
@@ -190,11 +204,6 @@ def _discard(files: list) -> None:
 def _path_of(f) -> Path:
     name = f.actual_file_name
     return Path(name.decode() if isinstance(name, bytes) else name)
-
-
-def _declared_length(request: Request) -> int | None:
-    value = request.headers.get("content-length", "")
-    return int(value) if value.isdigit() else None
 
 
 def _check_room(folder: Path, size: int) -> None:

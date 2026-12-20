@@ -160,24 +160,34 @@ def extract_from_zip(
     written: list[str] = []
     marker = f"{prefix}/"
     for name in zf.namelist():
-        if not name.startswith(marker) or name.endswith("/"):
-            continue
-        relpath = name[len(marker):].replace("\\", "/").strip("/")
-        if not relpath or _rejected(relpath):
-            continue
-        if not is_asset_type(relpath):
-            log.warning("Skipping an asset that is not an image or sound: %r", name)
-            continue
-        target = safe_path_within(dest_dir, relpath)
-        if target is None:
-            continue
-        if relpath.lower().endswith(".svg"):
-            if not _extract_svg(zf, name, target):
-                continue
-        else:
-            _copy_member(zf, name, target)
-        written.append(relpath)
+        relpath = _asset_relpath(name, marker)
+        target = safe_path_within(dest_dir, relpath) if relpath else None
+        if target is not None and _extract_member(zf, name, target):
+            written.append(relpath)
     return written
+
+
+def _asset_relpath(name: str, marker: str) -> str | None:
+    """Where member ``name`` goes in the tree, or None for one the tree does
+    not take: outside ``marker``, a folder, noise, or not an image or sound."""
+    if not name.startswith(marker) or name.endswith("/"):
+        return None
+    relpath = name[len(marker):].replace("\\", "/").strip("/")
+    if not relpath or _rejected(relpath):
+        return None
+    if not is_asset_type(relpath):
+        log.warning("Skipping an asset that is not an image or sound: %r", name)
+        return None
+    return relpath
+
+
+def _extract_member(zf: zipfile.ZipFile, name: str, target: Path) -> bool:
+    """Member ``name`` written to ``target``: an SVG once it passes its check,
+    anything else copied in blocks. False when it was skipped."""
+    if name.lower().endswith(".svg"):
+        return _extract_svg(zf, name, target)
+    _copy_member(zf, name, target)
+    return True
 
 
 def _extract_svg(zf: zipfile.ZipFile, name: str, target: Path) -> bool:

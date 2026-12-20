@@ -33,3 +33,24 @@ export function remoteImportRefusal(
     "through Remote Access. Import it from a computer on the system's own network."
   );
 }
+
+/** Open a file picker for `accept`; the file picked goes to `use`, unless it
+ *  is one Remote Access cannot carry, which goes to `refuse` in words. */
+export function pickImportFile(
+  accept: string,
+  remote: boolean,
+  refuse: (message: string) => void,
+  use: (file: File) => Promise<void>,
+): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = accept;
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const refusal = remoteImportRefusal(file, remote);
+    if (refusal) refuse(refusal);
+    else await use(file);
+  };
+  input.click();
+}

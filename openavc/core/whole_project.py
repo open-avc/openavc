@@ -127,25 +127,33 @@ def driver_files(driver_deps: list[dict], driver_repo: Path) -> list[tuple[str, 
     if not driver_repo.exists():
         return []
 
-    from openavc.drivers.driver_loader import _is_driver_file, driver_companions, serving_file
+    from openavc.drivers.driver_loader import driver_companions
 
     files: dict[str, Path] = {}
     for dep in driver_deps:
         if dep.get("source") == "builtin":
             continue
-        driver_id = dep.get("driver_id", "")
-        main = serving_file([driver_repo], driver_id, refused_too=True) or next(
-            (
-                f for ext in (".avcdriver", ".py") for f in sorted(driver_repo.glob(f"*{ext}"))
-                if _is_driver_file(f) and driver_id in (f.stem, f.stem.replace("-", "_"))
-            ),
-            None,
-        )
-        if main is not None:
-            files[main.name] = main
-            for companion in driver_companions(main):
-                files[companion.name] = companion
+        main = _driver_file(driver_repo, dep.get("driver_id", ""))
+        if main is None:
+            continue
+        files[main.name] = main
+        for companion in driver_companions(main):
+            files[companion.name] = companion
     return list(files.items())
+
+
+def _driver_file(driver_repo: Path, driver_id: str) -> Path | None:
+    """The file in ``driver_repo`` that serves ``driver_id``, or the one that
+    would when none loads, or a file named for the id in another spelling."""
+    from openavc.drivers.driver_loader import _is_driver_file, serving_file
+
+    return serving_file([driver_repo], driver_id, refused_too=True) or next(
+        (
+            f for ext in (".avcdriver", ".py") for f in sorted(driver_repo.glob(f"*{ext}"))
+            if _is_driver_file(f) and driver_id in (f.stem, f.stem.replace("-", "_"))
+        ),
+        None,
+    )
 
 
 def plugin_files(plugin_deps: list[dict], plugin_repo: Path) -> list[tuple[str, Path]]:

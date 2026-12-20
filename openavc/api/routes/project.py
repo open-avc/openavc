@@ -843,10 +843,12 @@ async def _received_import(request: Request) -> Any:
             return await upload_to_disk.receive(
                 request,
                 project_library.incoming_folder(),
-                file_field="file",
-                most_bytes=project_library._MAX_DECOMPRESSED_SIZE,
-                too_large=project_library.larger_than_a_project,
-                no_file="No file provided. Use 'file' field in multipart form.",
+                upload_to_disk.UploadRules(
+                    file_field="file",
+                    most_bytes=project_library._MAX_DECOMPRESSED_SIZE,
+                    too_large=project_library.larger_than_a_project,
+                    no_file="No file provided. Use 'file' field in multipart form.",
+                ),
             )
     except upload_to_disk.UploadRefused as refused:
         raise HTTPException(status_code=refused.status, detail=str(refused)) from None
