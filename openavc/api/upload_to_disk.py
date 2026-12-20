@@ -30,8 +30,12 @@ from pathlib import Path
 from python_multipart.exceptions import FormParserError
 from python_multipart.multipart import create_form_parser
 from starlette.requests import Request
+from starlette.responses import FileResponse
 
 from openavc.drivers.command_files import describe_size
+from openavc.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 #: Free space an upload leaves on the disk.
 FREE_SPACE_MARGIN = 64 * 1024 * 1024
@@ -71,9 +75,27 @@ class Received:
 
 def remove_sent(path: Path) -> None:
     """A file that has passed through its folder (an upload read, a download
-    sent) removed, and the folder with it when nothing else waits there."""
-    path.unlink(missing_ok=True)
+    sent) removed, and the folder with it when nothing else waits there. One
+    that cannot be removed now (held open on Windows) is logged and left for
+    the next start (``project_library.clear_passing_folders``): what it
+    passed through has already worked."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("Could not remove %s after it was used: %s", path.name, e)
+        return
     _remove_if_empty(path.parent)
+
+
+class SentFileResponse(FileResponse):
+    """A file sent once and removed after, whether the download finished or
+    the browser went away part way."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            remove_sent(Path(self.path))
 
 
 @dataclass(frozen=True)

@@ -562,11 +562,8 @@ async def export_current_project():
 async def _sent_export(build: Any) -> Any:
     """An export built in a file in the library's outgoing folder, off the
     event loop (``build`` of that folder, awaited, answers the file and the
-    name to send it as), sent from there and removed once it is sent. A
-    project of gigabytes is never held in memory."""
-    from fastapi.responses import FileResponse
-    from starlette.background import BackgroundTask
-
+    name to send it as), sent from there and removed once it is sent or the
+    download is cancelled. A project of gigabytes is never held in memory."""
     from openavc.api import upload_to_disk
     from openavc.core.project_library import outgoing_folder
 
@@ -574,10 +571,7 @@ async def _sent_export(build: Any) -> Any:
     upload_to_disk.remove_left_behind(folder)
     with failed_write_answered("The project was not exported."):
         path, filename = await build(folder)
-    return FileResponse(
-        path, media_type="application/zip", filename=filename,
-        background=BackgroundTask(upload_to_disk.remove_sent, path),
-    )
+    return upload_to_disk.SentFileResponse(path, media_type="application/zip", filename=filename)
 
 
 @router.post("/project/export")

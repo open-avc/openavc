@@ -41,13 +41,16 @@ DRIVERS_DIR = "drivers"
 #: The folder a bundle carries its plugins in.
 PLUGINS_DIR = "plugins"
 
-#: Room for the parts with no limit of their own: the project file (no save
-#: makes one over 10 MB), its scripts, themes, drivers, plugins and sealed logins.
-_REST_BYTES = 1024 * 1024 * 1024
+#: The most everything but the images and sound may come to: the project file
+#: (no save makes one over 10 MB), its scripts, custom controls (at most
+#: custom_ui.MAX_TOTAL_SIZE), themes, drivers, plugins and sealed logins. An
+#: import reads each of these whole, so together they stay bounded however
+#: large the images and sound are, which are copied in blocks.
+REST_BYTES = 250 * 1024 * 1024
 
-#: The most a whole project can be: every image and sound a project may hold,
-#: every custom control, and room for the rest. What Import takes at most.
-MOST_BYTES = asset_tree.MAX_TOTAL_SIZE + custom_ui.MAX_TOTAL_SIZE + _REST_BYTES
+#: The most a whole project can be: every image and sound a project may hold
+#: and the rest. What Import takes at most.
+MOST_BYTES = asset_tree.MAX_TOTAL_SIZE + REST_BYTES
 
 _HASH_BLOCK = 1024 * 1024
 

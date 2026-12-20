@@ -13,6 +13,7 @@ import asyncio
 import io
 import json
 import os
+import secrets
 import shutil
 import tempfile
 import zipfile
@@ -119,6 +120,26 @@ def _check_zip_safety(zf: zipfile.ZipFile) -> None:
     total = sum(info.file_size for info in infos)
     if total > _MAX_DECOMPRESSED_SIZE:
         raise ValueError(_larger_than_a_project(total))
+    media = sum(info.file_size for info in infos if info.filename.startswith(_assets_prefix(zf)))
+    if media > asset_tree.MAX_TOTAL_SIZE:
+        raise ValueError(
+            f"This file holds more images and sound than a project can: {describe_size(media)}, "
+            f"and a project holds at most {describe_size(asset_tree.MAX_TOTAL_SIZE)}."
+        )
+    if total - media > whole_project.REST_BYTES:
+        raise ValueError(
+            f"This file holds more than a project's scripts, custom controls, themes, drivers and plugins "
+            f"can come to: {describe_size(total - media)}, and they come to at most "
+            f"{describe_size(whole_project.REST_BYTES)}."
+        )
+
+
+def _assets_prefix(zf: zipfile.ZipFile) -> str:
+    """Where the images and sound an import copies in blocks sit in the zip:
+    the assets/ beside the project file it takes (``import_left_out``)."""
+    member = import_left_out.project_member(zf.namelist())
+    folder = import_left_out.folder_of(member) if member else ""
+    return f"{folder}{project_unit.ASSETS_DIR}/"
 
 
 def _larger_than_a_project(size: int) -> str:
@@ -1552,18 +1573,43 @@ def _write_zip_copy(source: Path | bytes, override_id: str | None) -> _WrittenCo
         # repos. Driver/plugin install mutates process-global state and the
         # filesystem; doing it after the project is safely on disk means a
         # failed import can't leave half-installed artifacts with no project.
+        # Written in a dot-named folder beside the copies, which no listing
+        # takes for a project, and renamed into place once whole: the copy
+        # is not listed, opened or deleted while its files are still coming.
         project_dir = _lib_dir() / pid
-        with _new_copy(project_dir):
-            project_dir.mkdir(parents=True, exist_ok=True)
+        staging = _lib_dir() / f".{pid}.{secrets.token_hex(4)}.importing"
+        with _new_copy(staging):
+            staging.mkdir(parents=True)
             data["project"]["modified"] = datetime.now().isoformat()
             _atomic_write_text(
-                project_dir / "project.avc",
+                staging / "project.avc",
                 json.dumps(data, indent=4, ensure_ascii=False),
             )
-            _extract_beside(zf, member, project_dir)
+            _extract_beside(zf, member, staging)
+            _move_in(staging, project_dir, pid)
         # What the migration changed waits beside the copy until it is opened.
         project_update.record(project_dir, notes)
     return _WrittenCopy(pid, data, member)
+
+
+def _move_in(staging: Path, project_dir: Path, pid: str) -> None:
+    """A copy written in ``staging`` renamed to ``project_dir``; another
+    import that finished it first is the collision it would have been."""
+    try:
+        staging.rename(project_dir)
+    except OSError:
+        if project_dir.exists():
+            raise ProjectExistsError(pid) from None
+        raise
+
+
+def clear_passing_folders() -> None:
+    """At a start, what a server that stopped part way left in the library:
+    an upload being read, an export being sent, a copy being imported."""
+    shutil.rmtree(incoming_folder(), ignore_errors=True)
+    shutil.rmtree(outgoing_folder(), ignore_errors=True)
+    for staging in _lib_dir().glob(".*.importing"):
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _finish_zip_import(source: Path | bytes, copy: _WrittenCopy) -> dict[str, Any]:

@@ -10,6 +10,7 @@ so first when the disk has no room for it.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import threading
@@ -305,3 +306,120 @@ def test_an_export_builds_its_file_off_the_event_loop(library, tmp_path, monkeyp
 
     assert _client().get("/api/library/lobby/export").status_code == 200
     assert threads == [False]
+
+
+# --- what is still read whole, a copy in progress, files passing through ------
+
+
+def _deflated(path: Path, files: dict[str, bytes], pid: str = "lobby") -> Path:
+    data = create_blank_project(pid, pid).model_dump(mode="json")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("project.avc", json.dumps(data))
+        for name, content in files.items():
+            zf.writestr(name, content)
+    return path
+
+
+def test_a_script_that_unpacks_past_what_is_read_whole_is_refused(library, tmp_path, monkeypatch):
+    """Only images and sound are copied in blocks: a script, theme, driver or
+    plugin file is read whole, so those together stay bounded however large
+    the images and sound may be. A few kilobytes of zeros can unpack to that."""
+    monkeypatch.setattr(whole_project, "REST_BYTES", 1 * MB)
+    bundle = _deflated(tmp_path / "lobby.zip", {"scripts/main.py": b"0" * (3 * MB)})
+    assert bundle.stat().st_size < 64 * 1024
+
+    with pytest.raises(ValueError, match="scripts, custom controls, themes, drivers and plugins"):
+        import_project(bundle, "lobby.zip")
+
+    assert not (library / "lobby").exists()
+
+
+def test_images_and_sound_are_held_to_what_a_project_may_hold(library, tmp_path, monkeypatch):
+    monkeypatch.setattr(asset_tree, "MAX_TOTAL_SIZE", 1 * MB)
+    bundle = _deflated(tmp_path / "lobby.zip", {"assets/walkthrough.wav": b"0" * (2 * MB)})
+
+    with pytest.raises(ValueError, match="images and sound"):
+        import_project(bundle, "lobby.zip")
+
+
+def test_the_library_lists_no_copy_while_its_files_are_written(library, tmp_path, monkeypatch):
+    listed_meanwhile = []
+    extract = plib._extract_beside
+
+    def watching(zf, member, project_dir):
+        extract(zf, member, project_dir)
+        listed_meanwhile.extend(p["id"] for p in plib.list_projects())
+
+    monkeypatch.setattr(plib, "_extract_beside", watching)
+
+    import_project(_bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 1 * MB}), "lobby.zip")
+
+    assert "lobby" not in listed_meanwhile
+    assert [p["id"] for p in plib.list_projects()] == ["lobby"]
+    assert sorted(p.name for p in library.iterdir()) == ["lobby"]
+
+
+def test_a_copy_that_another_import_finished_first_is_a_collision(library, tmp_path, monkeypatch):
+    extract = plib._extract_beside
+
+    def racing(zf, member, project_dir):
+        extract(zf, member, project_dir)
+        (library / "lobby").mkdir()
+        (library / "lobby" / "project.avc").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(plib, "_extract_beside", racing)
+
+    with pytest.raises(plib.ProjectExistsError):
+        import_project(_bundle(tmp_path / "lobby.zip", "lobby", {}), "lobby.zip")
+
+    assert sorted(p.name for p in library.iterdir()) == ["lobby"]
+
+
+async def test_a_cancelled_download_leaves_no_export_file(library, tmp_path):
+    from openavc.api.routes import project as project_routes
+
+    import_project(_bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 2 * MB}), "lobby.zip")
+    answer = await project_routes.export_library_project("lobby")
+    sent = Path(answer.path)
+    assert sent.parent == library / ".outgoing" and sent.exists()
+
+    async def receive():
+        await asyncio.Event().wait()
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            raise OSError("the browser went away")
+
+    scope = {"type": "http", "method": "GET", "headers": [], "path": "/"}
+    with pytest.raises(OSError):
+        await answer(scope, receive, send)
+
+    assert not sent.exists()
+    assert not (library / ".outgoing").exists()
+
+
+def test_a_start_clears_what_uploads_exports_and_copies_left(library):
+    (library / "lobby").mkdir()
+    (library / "lobby" / "project.avc").write_text("{}", encoding="utf-8")
+    for leftover in (".incoming/upload.tmp", ".outgoing/export-1.zip", ".lobby.1a2b.importing/project.avc"):
+        (library / leftover).parent.mkdir(parents=True, exist_ok=True)
+        (library / leftover).write_bytes(b"left")
+
+    plib.clear_passing_folders()
+
+    assert sorted(p.name for p in library.iterdir()) == ["lobby"]
+
+
+def test_a_file_that_cannot_be_removed_does_not_fail_what_it_passed_through(tmp_path, monkeypatch):
+    from openavc.api import upload_to_disk
+
+    passed = tmp_path / "incoming" / "upload.tmp"
+    passed.parent.mkdir()
+    passed.write_bytes(b"x")
+
+    def refuse(self, missing_ok=False):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+
+    upload_to_disk.remove_sent(passed)

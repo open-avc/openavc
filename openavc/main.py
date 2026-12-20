@@ -124,8 +124,9 @@ _FORWARDED_ALLOW_IPS = list(UVICORN_FORWARDED_ALLOW_IPS)
 logging.getLogger().setLevel(getattr(logging, config.LOG_LEVEL.upper(), logging.INFO))
 
 # Seed starter projects on first run
-from openavc.core.project_library import ensure_starter_projects
+from openavc.core.project_library import clear_passing_folders, ensure_starter_projects
 ensure_starter_projects()
+clear_passing_folders()
 
 # Create engine
 engine = Engine(config.PROJECT_PATH)
