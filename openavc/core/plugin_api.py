@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Coroutine
 
 from openavc.core import plugin_devices, plugin_network
+from openavc.core.failed_connect import describe_connection_failure
 from openavc.core.plugin_capabilities import capability_for
 from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a plugin imports)
     PluginPermissionError,
@@ -54,13 +55,6 @@ def _is_seconds_above_zero(value: Any) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     return 0 < value < math.inf
-
-
-def fault_answer(fault: Any) -> dict[str, str] | None:
-    """A connection fault as ``describe_connection_failure`` answers it."""
-    if fault is None:
-        return None
-    return {"code": fault.code, "message": fault.message}
 
 
 class PluginAPI:
@@ -358,28 +352,9 @@ class PluginAPI:
 
         return control_bind_address(host)
 
-    def describe_connection_failure(
-        self, host: str, port: int | None, exc: BaseException,
-    ) -> dict[str, str] | None:
-        """Why this plugin's own connection to a device at ``host``:``port``
-        failed, as the device card would say it: ``{"code": ..., "message":
-        ...}``, or None when nothing is known beyond ``exc`` itself.
-
-        For a connection that never opened (``exc`` is what connecting
-        raised, an ``OSError``, an ``asyncio.TimeoutError`` or an httpx
-        error). ``code`` is one of the device card's offline reasons
-        (``unreachable``, ``connection_refused``, ``tls_cert_untrusted``, ...)
-        and ``message`` its sentence, which names the address but never a
-        login or a path. Among them is what only the platform knows: a device
-        at a 169.254 address that the adapter chosen in Settings > Network >
-        Reach devices through has no 169.254 address to reach. Some sentences
-        name a device's settings (Verify SSL Certificate); use the codes whose
-        words fit what the plugin shows, and its own words for the rest. Needs
-        no capability.
-        """
-        from openavc.core.connection_fault import failed_connect_fault
-
-        return fault_answer(failed_connect_fault(exc, str(host or ""), port))
+    # Why a connection the plugin opened to a device failed, as the device
+    # card says it (core/failed_connect.py). No capability.
+    describe_connection_failure = staticmethod(describe_connection_failure)
 
     def listen_address(self) -> str:
         """The address a listener this plugin opens for the network binds, as

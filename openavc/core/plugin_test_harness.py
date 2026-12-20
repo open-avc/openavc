@@ -9,13 +9,10 @@ plugin behavior.
 
 from typing import Any
 
-from openavc.core.connection_fault import (
-    ConnectionFault,
-    adapter_has_no_link_local,
-    failed_connect_fault,
-)
+from openavc.core.connection_fault import ConnectionFault, classify_connection_fault
 from openavc.core.event_bus import EventBus
-from openavc.core.plugin_api import PluginAPI, fault_answer
+from openavc.core.failed_connect import adapter_has_no_link_local, plugin_answer, read_failed_connect
+from openavc.core.plugin_api import PluginAPI
 from openavc.core.plugin_registry import PluginRegistry
 from openavc.core.plugin_stop import STOP_REASONS, call_stop, tell_switched_off
 from openavc.core.state_store import StateStore
@@ -182,7 +179,8 @@ class PluginTestHarness:
             return adapter_has_no_link_local(host, port, "")
 
         def _stub_describe(host: str, port: int | None, exc: BaseException) -> dict[str, str] | None:
-            return fault_answer(failed_connect_fault(exc, host, port, link_local=_stub_link_local))
+            fault = classify_connection_fault(last_error=None, exc=exc, host=host, port=port)
+            return plugin_answer(read_failed_connect(fault, host, port, _stub_link_local))
 
         api.describe_connection_failure = _stub_describe
         api.listen_address = lambda: self.accept_connections_address

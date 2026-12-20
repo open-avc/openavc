@@ -23,7 +23,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from openavc import listen, reach_devices
-from openavc.core.connection_fault import CONNECTION_REFUSED, UNREACHABLE, link_local_fault
+from openavc.core.connection_fault import CONNECTION_REFUSED, UNREACHABLE
+from openavc.core.failed_connect import link_local_fault
 from openavc.listen import Adapter, ListenChoice, ListenWatcher
 from openavc.system_config import SystemConfig
 from openavc.transport.endpoint import control_bind_address, is_link_local, local_address_for

@@ -87,9 +87,8 @@ from openavc.core.connection_fault import (
     no_port_message,
     no_serial_port_message,
     _endpoint,
-    failed_connect_fault,
-    link_local_fault,
 )
+from openavc.core.failed_connect import failed_connect_fault, link_local_fault
 from openavc.core.device_config import connection_of, resolve_device_config
 from openavc.discovery.network_scanner import resolve_address
 from openavc.discovery.port_guard import held_ports
@@ -348,7 +347,7 @@ async def check_reachability(
 
 def _in_words(exc: BaseException, host: str, port: Any, transport: str) -> str:
     """The device card's sentence for a failed probe
-    (``connection_fault.failed_connect_fault``). With nothing known beyond
+    (``failed_connect.failed_connect_fault``). With nothing known beyond
     the error, the error's own text, after the address it was dialing."""
     fault = failed_connect_fault(exc, host, port, transport)
     if fault is None:

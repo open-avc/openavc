@@ -41,7 +41,10 @@ device manager on its own holds nothing (``NO_HOLD``).
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass, field
+from fnmatch import fnmatch
+from functools import cached_property
 from typing import Any, Callable
 
 # How long a rebuild's hold waits for its first connect to settle before the
@@ -53,12 +56,20 @@ HOLD_SECONDS = 120.0
 HELD_PROPS = ("connected", "presence")
 
 
+_HELD_KEY = re.compile(rf"device\.([^.]+)\.(?:{'|'.join(HELD_PROPS)})")
+
+
 def _held_device(key: str) -> str | None:
     """The device id of a held key, else None."""
-    parts = key.split(".")
-    if len(parts) == 3 and parts[0] == "device" and parts[2] in HELD_PROPS:
-        return parts[1]
-    return None
+    match = _HELD_KEY.fullmatch(key)
+    return match.group(1) if match else None
+
+
+def _settles(held: _Held, owner: Any) -> bool:
+    """Whether ``owner`` (None for an ending with no attempt) may settle."""
+    if owner is None:
+        return True
+    return held.owner in (None, owner)
 
 
 def _value(prop: str, value: Any) -> Any:
@@ -133,7 +144,7 @@ class ConnectionHold:
         """The rebuild's first connect has come to what the store now holds.
         With ``owner``, only the instance the rebuild built settles it."""
         held = self._held.get(device_id)
-        if held is None or (owner is not None and held.owner is not None and owner is not held.owner):
+        if held is None or not _settles(held, owner):
             return
         self._release(device_id, held)
         self._hand_on(device_id, _Waiting(held.before, self._values(device_id)))
@@ -179,6 +190,47 @@ class ConnectionHold:
     def _expire(self, device_id: str, held: _Held) -> None:
         if self._held.get(device_id) is held:
             self.settle(device_id)
+
+
+def watches(trigger: dict[str, Any], key: str) -> bool:
+    """Whether ``trigger`` is an enabled State Change trigger on ``key``, its
+    key written out or a pattern, matched as the state store matches one."""
+    from openavc.core.project_loader import TriggerConfig, reads_as
+
+    if not trigger.get("enabled", True):
+        return False
+    if reads_as(TriggerConfig, "type", trigger.get("type")) != "state_change":
+        return False
+    pattern = trigger.get("state_key", "")
+    return bool(pattern) and (pattern == key or fnmatch(key, pattern))
+
+
+class HeldConnections:
+    """The trigger engine's side (core/trigger_engine.py): its hold, made on
+    first use and kept across every rebuild of the triggers, and the judging
+    of what a hold hands on, through the same path as a change to the key."""
+
+    @cached_property
+    def connection_hold(self) -> ConnectionHold:
+        return ConnectionHold(self._judge_held_change, lambda: self._running, self.state.get)
+
+    def _judge_held_change(self, key: str, before: Any, outcome: Any) -> None:
+        """A rebuilt device's connection, judged as one change from before to
+        its outcome, by every State Change trigger watching ``key``."""
+        for ts in list(self._triggers.values()):
+            if watches(ts.trigger, key):
+                self._on_state_change(ts, key, before, outcome, "device_manager")
+
+    def _hold_nothing(self) -> None:
+        """A stop: no fire waits for a start, and no rebuild is held."""
+        self._unpaused.set()
+        self.connection_hold.clear()
+
+    def _resume_held(self) -> None:
+        """The triggers run again after a pause: a fire whose wait ended goes
+        on, and what settled meanwhile is judged."""
+        self.connection_hold.flush()
+        self._unpaused.set()
 
 
 class _NoHold:

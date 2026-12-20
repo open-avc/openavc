@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import datetime, timezone
-from fnmatch import fnmatch
 from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 
 from openavc.core.condition_eval import (
@@ -39,7 +38,7 @@ from openavc.core.macro_engine import (
 from openavc.core.macro_text import skip_reason
 from openavc.core.macro_validation import cron_problem
 from openavc.core import trigger_records
-from openavc.core.connection_hold import ConnectionHold
+from openavc.core.connection_hold import HeldConnections
 from openavc.core.trigger_records import TriggerRecords, stamp_key, stamp_of
 from openavc.core.trigger_context import (
     CHANGED_VALUE,
@@ -202,7 +201,7 @@ def _last_run_fields(run: LastRun | None) -> dict[str, Any]:
     }
 
 
-class TriggerEngine:
+class TriggerEngine(HeldConnections):
     """Manages automatic macro triggers: schedules, state changes, events, startup."""
 
     def __init__(
@@ -256,12 +255,6 @@ class TriggerEngine:
         # nightly failure can rely on.
         self._last_run: dict[str, LastRun] = {}
         self._running = False
-        # A rebuilt device's `connected` and `presence` changes, held until its
-        # first connect settles (core/connection_hold.py); the engine wires it
-        # to the device manager.
-        self.connection_hold = ConnectionHold(
-            self._judge_held_change, lambda: self._running, self.state.get,
-        )
         # Clear while a rebuild has the triggers paused (pause() to start()):
         # a fire whose wait ends then waits for it (_wait_out_a_pause).
         self._unpaused = asyncio.Event()
@@ -415,10 +408,9 @@ class TriggerEngine:
         elif has_cron and not HAS_CRONITER:
             log.warning("Schedule triggers defined but croniter not installed")
 
-        # A rebuild that settled during a pause is judged on the triggers as saved.
-        self.connection_hold.flush()
-        # A fire whose wait ended during a pause goes on now (_wait_out_a_pause).
-        self._unpaused.set()
+        # A fire whose wait ended during a pause goes on now (_wait_out_a_pause),
+        # and a rebuild that settled during it is judged on the triggers as saved.
+        self._resume_held()
         log.info("TriggerEngine started")
 
     def _begin_startup_fire(self, ts: _TriggerState) -> None:
@@ -457,7 +449,6 @@ class TriggerEngine:
         teardown never proceeds while cancelled fires are still unwinding.
         """
         await self._halt(cancel_waits=True)
-        self.connection_hold.clear()
 
     async def _halt(self, *, cancel_waits: bool) -> None:
         """``stop`` with ``cancel_waits``, ``pause`` without."""
@@ -465,7 +456,7 @@ class TriggerEngine:
         # A pause holds a fire whose wait ends; after a stop nothing is held,
         # since every waiting fire is cancelled.
         if cancel_waits:
-            self._unpaused.set()
+            self._hold_nothing()
         else:
             self._unpaused.clear()
         await self._end_cron_loop()
@@ -560,17 +551,6 @@ class TriggerEngine:
             return
 
         self._initiate_fire(ts, context)
-
-    def _judge_held_change(self, key: str, before: Any, outcome: Any) -> None:
-        """A rebuilt device's connection, judged as one change from before to
-        its outcome, by every State Change trigger watching ``key``."""
-        for ts in list(self._triggers.values()):
-            t = ts.trigger
-            if not t.get("enabled", True) or reads_as(TriggerConfig, "type", t.get("type")) != "state_change":
-                continue
-            pattern = t.get("state_key", "")
-            if pattern and (pattern == key or fnmatch(key, pattern)):
-                self._on_state_change(ts, key, before, outcome, "device_manager")
 
     async def _on_event(
         self, ts: _TriggerState, event: str, payload: dict[str, Any]

@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from openavc import reach_devices
-from openavc.core.connection_fault import link_local_fault
+from openavc.core.failed_connect import link_local_fault
 from openavc.core.event_bus import EventBus
 from openavc.core.plugin_api import PluginAPI
 from openavc.core.plugin_registry import PluginRegistry

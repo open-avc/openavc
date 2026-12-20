@@ -28,13 +28,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from openavc.core.connection_hold import NO_HOLD
 from openavc.drivers.base import ConnectEndedError
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
-    from openavc.core.connection_hold import ConnectionHold
+    from collections.abc import Collection
+
     from openavc.core.device_reconnect import _ReconnectRun
     from openavc.core.state_store import StateStore
     from openavc.drivers.base import BaseDriver
@@ -135,7 +137,10 @@ class DeviceSettleMixin:
     """
 
     state: StateStore
-    connection_hold: ConnectionHold
+    # Set by the engine to the trigger engine's: a rebuild's connection is
+    # judged once, at its first connect's outcome (core/connection_hold.py).
+    # A bare manager holds nothing.
+    connection_hold: Any = NO_HOLD
 
     async def _settle_attempt(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,
@@ -150,6 +155,38 @@ class DeviceSettleMixin:
             settled = self._settle_failed(device_id, driver, door, attempt)
         self.connection_hold.settle(device_id, driver)
         return settled
+
+    async def _settle_first(
+        self, device_id: str, driver: BaseDriver, attempt: Attempt | None,
+    ) -> None:
+        """Settle a bring-up's first attempt. None when a Reconnect, a pause
+        or a removal ended it: that door owns the device now, and a rebuild's
+        hold ends on the connection as it stands."""
+        if attempt is None:
+            self.connection_hold.settle(device_id, driver)
+            return
+        await self._settle_attempt(device_id, driver, BRING_UP, attempt)
+
+    def _settle_skipped(self, device_ids: Collection[str]) -> None:
+        """A bring-up round dialed none of these: their rebuilds' holds end on
+        the connection as published."""
+        for device_id in device_ids:
+            self.connection_hold.settle(device_id)
+
+    async def _add_again(
+        self, config: dict[str, Any], carried: Any, readings: frozenset[str], defer_connect: bool,
+    ) -> None:
+        """Add a rebuilt device again (``add_device``). A rebuild with no
+        connect still to come (turned off, waiting for its driver, paused,
+        not set up) ends its hold on the connection as published; one left
+        for the bring-up round ends it at its first attempt."""
+        try:
+            await self.add_device(
+                config, carry_pause=carried, carry_readings=readings, defer_connect=defer_connect,
+            )
+        finally:
+            if config["id"] not in self._deferred_connects:
+                self.connection_hold.settle(config["id"])
 
     async def _attempt_through(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,

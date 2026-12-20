@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import functools
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, TYPE_CHECKING
 
@@ -53,11 +53,11 @@ from openavc.core.connection_fault import (
     ConnectionFault,
     classify_connection_fault,
     is_own_side_fault,
-    link_local_fault,
     means_device_answered,
     restarting_message,
     typed_fault_from_exc,
 )
+from openavc.core.failed_connect import link_local_fault
 from openavc.core.device_config import driver_connection
 from openavc.core.device_presence import PresenceParts, presence_word
 from openavc.core.device_records import DISABLED, DRIVER_FAILED, ORPHANED, SETTINGS_FAILED
@@ -263,22 +263,29 @@ class DeviceAwayMixin:
             driver.get_state("connected") if driver is not None else part("connected")
         )
         status = self.status_of(device_id)
-        # OpenAVC's own fault is ours to fix whatever the device is doing,
-        # so it comes before a sleep or a restart window kept under it.
-        ours = is_own_side_fault(part("offline_reason")) or status in (DRIVER_FAILED, SETTINGS_FAILED)
+        restarting, asleep = self._on_purpose_parts(device_id, part, status)
         return presence_word(PresenceParts(
             # Turned off in the project, whatever else keeps it from running
             # (settings that could not be worked out keep the record's state).
             disabled=status == DISABLED or part("enabled") is False,
             waiting_for_driver=status == ORPHANED,
             online=bool(connected),
-            restarting=not ours and (
-                bool(part("restarting")) or self.restart_seconds_left(device_id) is not None
-            ),
-            asleep=not ours and (bool(part("asleep")) or self._sent_to_sleep(device_id)),
+            restarting=restarting,
+            asleep=asleep,
             paused=bool(part("paused")),
             offline=bool(part("offline_reason")) or status in (DRIVER_FAILED, SETTINGS_FAILED),
         ))
+
+    def _on_purpose_parts(
+        self, device_id: str, part: Callable[[str], Any], status: str | None,
+    ) -> tuple[bool, bool]:
+        """Whether the device is restarting and asleep on purpose, for its
+        word. A fault on OpenAVC's own side is ours to fix whatever the device
+        is doing, so it comes before a window or a sleep kept under it."""
+        if is_own_side_fault(part("offline_reason")) or status in (DRIVER_FAILED, SETTINGS_FAILED):
+            return False, False
+        restarting = bool(part("restarting")) or self.restart_seconds_left(device_id) is not None
+        return restarting, bool(part("asleep")) or self._sent_to_sleep(device_id)
 
     def _set_device_state(
         self, device_id: str, prop: str, value: Any, source: str = "device_manager",

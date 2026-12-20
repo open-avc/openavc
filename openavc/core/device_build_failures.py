@@ -114,6 +114,7 @@ class DeviceBuildFailuresMixin:
         try:
             driver = driver_class(device_id, config, self.state, self.events)
             driver.set_project_child_entities(device_config.get("child_entities") or {})
+            self.connection_hold.own(device_id, driver)
         except Exception as error:  # Catch-all: whatever a driver raises, the device is kept with it
             self._keep_build_failure(device_config, driver_class, config, error)
             if carry_pause is not None:
