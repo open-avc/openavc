@@ -120,6 +120,16 @@ def members(
     return found
 
 
+def read_scripts(scripts_dir: Path) -> dict[str, str]:
+    """The project's scripts by file name, read from ``scripts_dir``: the
+    ``scripts`` that :func:`members` takes."""
+    found: dict[str, str] = {}
+    if scripts_dir.exists():
+        for f in sorted(scripts_dir.glob("*.py")):
+            found[f.name] = f.read_text(encoding="utf-8")
+    return found
+
+
 def driver_files(driver_deps: list[dict], driver_repo: Path) -> list[tuple[str, Path]]:
     """The installed file of each driver the project uses that is not part of
     OpenAVC, and its simulator and discovery companions, as ``(file name,

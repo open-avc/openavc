@@ -60,6 +60,9 @@ class SavedRead:
 
     project_json: Any
     revision: str
+    #: The project's scripts by file name, read under the same lock, when
+    #: the read asked for them (a whole cloud backup); None otherwise.
+    scripts: dict[str, str] | None = None
 
 
 class ProjectRevisionMixin:
@@ -82,7 +85,7 @@ class ProjectRevisionMixin:
         self._revision_counter: int = 0  # saves committed this run
         self._project_revision: str = f"{self._boot_id}-0"
 
-    async def read_saved_project(self) -> SavedRead:
+    async def read_saved_project(self, *, with_scripts: bool = False) -> SavedRead:
         """THE read a change built elsewhere starts from (the cloud reads the
         project, merges a template into it and pushes the result back): the
         project file and the revision it holds, read together under
@@ -90,11 +93,20 @@ class ProjectRevisionMixin:
         written (``ProjectChangesMixin._swap_in``), so a read made beside the
         lock could pair the file as it was with the new revision, and a
         change built on it would pass the revision check and replace that
-        change. Raises what the read raises (``FileNotFoundError``, a
-        ``ValueError`` for a file that is not JSON)."""
+        change. ``with_scripts`` reads the project's scripts under the same
+        lock (``SavedRead.scripts``), so a whole cloud backup's list holds the
+        scripts the project file names. Raises what the read raises
+        (``FileNotFoundError``, a ``ValueError`` for a file that is not JSON)."""
         async with self._reload_lock:
             text = await asyncio.to_thread(self.project_path.read_text, encoding="utf-8")
-            return SavedRead(json.loads(text), self._project_revision)
+            scripts = None
+            if with_scripts:
+                from openavc.core import project_unit, whole_project
+
+                scripts = await asyncio.to_thread(
+                    whole_project.read_scripts, self.project_path.parent / project_unit.SCRIPTS_DIR,
+                )
+            return SavedRead(json.loads(text), self._project_revision, scripts)
 
     def _check_revision(self, expected_revision: str | None) -> None:
         """Refuse a save made against a revision this run has moved past;

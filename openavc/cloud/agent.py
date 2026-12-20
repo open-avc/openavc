@@ -414,6 +414,10 @@ class CloudAgent:
         # The requests still running end first, while the connection can
         # still carry their answers.
         await self._in_flight.stop()
+        # A whole backup's upload stops; the cloud finishes the copy next time.
+        stop_handler = getattr(self._command_handler, "stop", None)
+        if stop_handler is not None and asyncio.iscoroutinefunction(stop_handler):
+            await stop_handler()
 
         # Then the connection loop. If it's mid-reconnect this lands a
         # CancelledError on its current await (running _connect_and_run's finally,

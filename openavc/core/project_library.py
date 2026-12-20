@@ -211,12 +211,8 @@ def _load_avc(path: Path) -> dict[str, Any]:
 
 
 def _read_scripts_dir(scripts_dir: Path) -> dict[str, str]:
-    """Read all .py files from a scripts directory."""
-    result: dict[str, str] = {}
-    if scripts_dir.exists():
-        for f in sorted(scripts_dir.glob("*.py")):
-            result[f.name] = f.read_text(encoding="utf-8")
-    return result
+    """Read all .py files from a scripts directory (``whole_project.read_scripts``)."""
+    return whole_project.read_scripts(scripts_dir)
 
 
 # --- Device logins ---

@@ -324,6 +324,11 @@ DEFAULTS: dict[str, Any] = {
         "endpoint": DEFAULT_ENDPOINT,
         "system_key": "",
         "system_id": "",
+        # Whether OpenAVC Cloud's backups of this system include its project
+        # files (scripts, images, audio, custom controls, themes, the drivers
+        # and plugins it uses) beside the project file: the Cloud page's
+        # Include project files in cloud backups (cloud/whole_copy.py).
+        "backup_files": True,
     },
     "kiosk": {
         "enabled": False,
@@ -463,6 +468,8 @@ APPLIES: dict[tuple[str, str], str] = {
     ("cloud", "endpoint"): RESTART,
     ("cloud", "system_key"): RESTART,
     ("cloud", "system_id"): RESTART,
+    # Read at each backup the cloud asks for.
+    ("cloud", "backup_files"): LIVE,
     ("kiosk", "enabled"): REBOOT,
     ("kiosk", "target_url"): REBOOT,
     ("kiosk", "cursor_visible"): REBOOT,

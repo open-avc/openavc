@@ -518,6 +518,8 @@ class RuntimeServicesMixin:
                 panel_software=self.panel_software,
             )
             handler.logins = self
+            from openavc.cloud.whole_copy import WholeCopies
+            handler.whole_copies = WholeCopies(lambda: self.project_path.parent)
             self.cloud_agent.set_command_handler(handler)
 
             from openavc.cloud.ai_tool_handler import AIToolHandler
