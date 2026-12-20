@@ -379,12 +379,14 @@ class TestRateLimiter:
         for _ in range(5):
             await rl.acquire()
             granted.append(loop.time())
-        # Each grant comes at least one interval after the last (less the
-        # loop's clock resolution, by which a timer may fire early) ...
+        # A timer may fire up to the loop's clock resolution early (15.6 ms on
+        # Windows), and the wait after it is longer by as much.
+        tick = time.get_clock_info("monotonic").resolution
+        # Each grant comes at least one interval after the last ...
         gaps = [later - earlier for earlier, later in zip(granted, granted[1:])]
-        assert min(gaps) >= 0.1 - 0.02, f"unexpected pacing: {gaps}"
+        assert min(gaps) >= 0.1 - tick - 1e-6, f"unexpected pacing: {gaps}"
         # ... and the limiter never asks to wait longer than one interval.
-        assert waits and max(waits) <= 0.1, f"over-paced: {waits}"
+        assert waits and max(waits) <= 0.1 + tick + 1e-6, f"over-paced: {waits}"
 
     def test_zero_rate_rejected(self):
         with pytest.raises(ValueError):

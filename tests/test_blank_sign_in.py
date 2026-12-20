@@ -224,10 +224,12 @@ async def test_a_unit_with_no_password_connects_and_its_banner_still_counts(rig,
 async def test_a_unit_that_sends_nothing_connects_after_the_short_wait(rig, quiet_checks):
     await rig.add(password="")
     assert rig.get("connected") is True
-    # One wait, no longer than the listen's own window, with nothing heard.
-    assert len(quiet_checks) == 1, quiet_checks
-    remaining, quiet = quiet_checks[0]
-    assert remaining <= _BLANK_SIGN_IN_WINDOW_S and quiet is False
+    # Waits no longer than the listen's own window, none ended by a quiet line
+    # (nothing was heard). A timer that fires a clock tick early leaves a sliver
+    # of the window, so a second wait may follow the first.
+    assert quiet_checks, quiet_checks
+    assert all(remaining <= _BLANK_SIGN_IN_WINDOW_S for remaining, _ in quiet_checks), quiet_checks
+    assert not any(quiet for _, quiet in quiet_checks), quiet_checks
     assert await _until(lambda: rig.get("input") == 3, 3.0)
 
 
