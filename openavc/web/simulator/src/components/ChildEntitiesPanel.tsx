@@ -24,6 +24,28 @@ function coerce(v: string): unknown {
  *  mute was something you turned on by typing the word "true", one round trip
  *  per letter. The driver has always declared these types; they just were not
  *  being sent. */
+/** An enum property: a select of the values the driver declared, each shown
+ *  by its label when it has one; a value the device holds outside them is
+ *  kept as the first option. */
+function ChoiceRow({ label, values, labels, value, onChange }: {
+  label: string;
+  values: string[];
+  labels?: Record<string, string>;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const current = String(value ?? "");
+  return (
+    <div className="state-row">
+      <span className="state-key" style={{ paddingLeft: 10 }} title={label}>{label}</span>
+      <select value={current} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+        {!values.includes(current) && <option value={current}>{current}</option>}
+        {values.map((v) => <option key={v} value={v}>{labels?.[v] ?? v}</option>)}
+      </select>
+    </div>
+  );
+}
+
 function PropRow({ name, def, value, onChange }: {
   name: string;
   def: ChildPropDef | undefined;
@@ -48,21 +70,7 @@ function PropRow({ name, def, value, onChange }: {
   }
 
   if (traits.control === "choice" && def?.values?.length) {
-    return (
-      <div className="state-row">
-        <span className="state-key" style={{ paddingLeft: 10 }} title={label}>{label}</span>
-        <select
-          value={String(value ?? "")}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-        >
-          {!def.values.includes(String(value ?? "")) && (
-            <option value={String(value ?? "")}>{String(value ?? "")}</option>
-          )}
-          {def.values.map((v) => <option key={v} value={v}>{def.labels?.[v] ?? v}</option>)}
-        </select>
-      </div>
-    );
+    return <ChoiceRow label={label} values={def.values} labels={def.labels} value={value} onChange={onChange} />;
   }
 
   const bounded =

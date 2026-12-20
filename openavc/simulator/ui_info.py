@@ -80,16 +80,19 @@ def choice_options(values: Any) -> tuple[list, dict[str, str]]:
     """A ``values:`` list as the values a control sets, each as declared, and
     the label of each choice that carries one, keyed by its value as text. A
     ``{value, label}`` entry's value is the choice; one with no value is none."""
-    options: list = []
-    labels: dict[str, str] = {}
-    for entry in values if isinstance(values, list) else []:
-        if not isinstance(entry, dict):
-            options.append(entry)
-        elif "value" in entry:
-            options.append(entry["value"])
-            if entry.get("label"):
-                labels[str(entry["value"])] = str(entry["label"])
-    return options, labels
+    choices = [_choice(entry) for entry in (values if isinstance(values, list) else [])]
+    kept = [choice for choice in choices if choice is not None]
+    return [value for value, _ in kept], {str(value): label for value, label in kept if label}
+
+
+def _choice(entry: Any) -> tuple[Any, str | None] | None:
+    """One ``values:`` entry as (value, label), or None for a mapping with no value."""
+    if not isinstance(entry, dict):
+        return entry, None
+    if "value" not in entry:
+        return None
+    label = entry.get("label")
+    return entry["value"], str(label) if label else None
 
 
 def slider_step(v_min: float, v_max: float, declared, integral: bool):
