@@ -24,6 +24,7 @@ from typing import Any, Callable, NamedTuple
 from openavc.drivers.spec import value_type_traits_or_text
 from openavc.drivers.usable_number import number_value
 from openavc.simulator.child_roster import roster_id
+from openavc.simulator.enum_choices import child_choice_fields, select_fields
 
 #: A slider never gets more stops than this from a step the simulator invents.
 MAX_STOPS = 500
@@ -67,32 +68,12 @@ def _slider_or_indicator(key: str, var_def: dict, label: str, *, integral: bool)
 def _enum_control(key: str, var_def: dict, label: str) -> dict:
     """``power`` is the card's power switch; any other enum with values a
     select, and one with none an indicator."""
-    options, labels = choice_options(var_def.get("values"))
     if key == "power":
         return {"type": "power", "key": key}
-    if not options:
+    fields = select_fields(var_def.get("values"))
+    if not fields:
         return _indicator(key, label)
-    select = {"type": "select", "key": key, "label": label, "options": options}
-    return {**select, "labels": labels} if labels else select
-
-
-def choice_options(values: Any) -> tuple[list, dict[str, str]]:
-    """A ``values:`` list as the values a control sets, each as declared, and
-    the label of each choice that carries one, keyed by its value as text. A
-    ``{value, label}`` entry's value is the choice; one with no value is none."""
-    choices = [_choice(entry) for entry in (values if isinstance(values, list) else [])]
-    kept = [choice for choice in choices if choice is not None]
-    return [value for value, _ in kept], {str(value): label for value, label in kept if label}
-
-
-def _choice(entry: Any) -> tuple[Any, str | None] | None:
-    """One ``values:`` entry as (value, label), or None for a mapping with no value."""
-    if not isinstance(entry, dict):
-        return entry, None
-    if "value" not in entry:
-        return None
-    label = entry.get("label")
-    return entry["value"], str(label) if label else None
+    return {"type": "select", "key": key, "label": label, **fields}
 
 
 def slider_step(v_min: float, v_max: float, declared, integral: bool):
@@ -196,8 +177,9 @@ def _project_labels(tdef: dict, entries: dict[str, Any]) -> dict[str, str]:
     return labels
 
 
-#: The declared fields a child property's shape carries after its type.
-_PROP_FIELDS = ("label", "min", "max", "step", "unit", "values")
+#: The declared fields a child property's shape carries after its type; an
+#: enum's choices are added by ``child_choice_fields``.
+_PROP_FIELDS = ("label", "min", "max", "step", "unit")
 
 
 def prop_def(cdef: dict | None) -> dict:
@@ -205,7 +187,5 @@ def prop_def(cdef: dict | None) -> dict:
     enum's choices go as their values, with the labels any of them carry."""
     fields = cdef or {}
     shape = {"type": fields.get("type", "string"), **{k: fields.get(k) for k in _PROP_FIELDS}}
-    if "values" in fields:
-        options, labels = choice_options(fields["values"])
-        shape.update(values=[str(v) for v in options] or None, labels=labels or None)
-    return {k: v for k, v in shape.items() if v is not None}
+    kept = {k: v for k, v in shape.items() if v is not None}
+    return {**kept, **child_choice_fields(fields.get("values"))}
