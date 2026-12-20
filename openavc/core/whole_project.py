@@ -30,8 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from openavc.core import asset_tree, login_bundle, project_unit, theme_tree
-from openavc.core.custom_ui import zip_entries as ui_zip_entries
+from openavc.core import asset_tree, custom_ui, login_bundle, project_unit, theme_tree
 from openavc.core.plugin_catalogs import export_files as plugin_export_files
 from openavc.system_config import DRIVER_REPO_DIR, PLUGIN_REPO_DIR
 
@@ -41,6 +40,14 @@ PROJECT_FILE = "project.avc"
 DRIVERS_DIR = "drivers"
 #: The folder a bundle carries its plugins in.
 PLUGINS_DIR = "plugins"
+
+#: Room for the parts with no limit of their own: the project file (no save
+#: makes one over 10 MB), its scripts, themes, drivers, plugins and sealed logins.
+_REST_BYTES = 1024 * 1024 * 1024
+
+#: The most a whole project can be: every image and sound a project may hold,
+#: every custom control, and room for the rest. What Import takes at most.
+MOST_BYTES = asset_tree.MAX_TOTAL_SIZE + custom_ui.MAX_TOTAL_SIZE + _REST_BYTES
 
 _HASH_BLOCK = 1024 * 1024
 
@@ -103,7 +110,7 @@ def members(
     ]
     found += [Member(path, file) for path, file in plugin_files(data.get("plugin_dependencies", []), plugin_repo)]
     found += [Member(path, file) for path, file in asset_tree.zip_entries(project_dir / project_unit.ASSETS_DIR)]
-    found += [Member(path, file) for path, file in ui_zip_entries(project_dir / project_unit.UI_DIR)]
+    found += [Member(path, file) for path, file in custom_ui.zip_entries(project_dir / project_unit.UI_DIR)]
     found += [Member(path, file) for path, file in theme_tree.zip_entries(project_dir / project_unit.THEMES_DIR)]
     if sealed_logins is not None:
         found.append(Member(login_bundle.BUNDLE_MEMBER, sealed_logins))

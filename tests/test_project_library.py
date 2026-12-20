@@ -618,7 +618,7 @@ class TestZipBombGuard:
 
     def test_import_rejects_oversize_decompressed(self, tmp_lib, monkeypatch):
         monkeypatch.setattr(plib, "_MAX_DECOMPRESSED_SIZE", 50)  # avc alone exceeds this
-        with pytest.raises(ValueError, match="too large uncompressed"):
+        with pytest.raises(ValueError, match="larger than a project can be"):
             import_project(_zip_bytes({"project.avc": _valid_avc()}), "x.zip")
 
 

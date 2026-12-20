@@ -55,16 +55,36 @@ from openavc.utils.fileio import atomic_write_text as _atomic_write_text
 from openavc.utils.fileio import private_dir
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import files_below, plain_file_in, sanitize_id
+from openavc.drivers.command_files import describe_size
 from openavc.drivers.registry import is_driver_registered
 
 log = get_logger(__name__)
 
 _SEED_DIR = SEED_TEMPLATES_DIR
-_MAX_IMPORT_SIZE = 10 * 1024 * 1024  # 10 MB compressed
-# Zip-bomb guards for archive extraction (generous — a real project bundle is
-# text + already-compressed images; these only stop pathological archives).
-_MAX_DECOMPRESSED_SIZE = 250 * 1024 * 1024  # 250 MB total uncompressed
+# A project file on its own (.avc, .json): the size a project save takes.
+_MAX_IMPORT_SIZE = 10 * 1024 * 1024
+# A bundle: what it unpacks to may be no more than a whole project can be
+# (core/whole_project.MOST_BYTES, the platform's own limits added up), and the
+# file itself no larger. zipfile gives no more of a member than the archive
+# declares for it, so the declared sizes bound what an import writes.
+_MAX_DECOMPRESSED_SIZE = whole_project.MOST_BYTES
 _MAX_ZIP_MEMBERS = 10_000
+# Free space an import leaves on the disk.
+_FREE_SPACE_MARGIN = 64 * 1024 * 1024
+
+
+class NoRoomForImport(ValueError):
+    """The disk has no room for what a bundle unpacks to, said before any of
+    it is written. Its own type: the file is fine, the disk is full."""
+
+    def __init__(self, needed: int, free: int) -> None:
+        super().__init__(
+            f"The OpenAVC server doesn't have room for this project: it needs "
+            f"{describe_size(needed)} and {describe_size(free)} is free. "
+            f"Free up disk space and import again."
+        )
+        self.needed = needed
+        self.free = free
 
 
 class ProjectExistsError(ValueError):
@@ -87,19 +107,34 @@ class ProjectExistsError(ValueError):
 
 
 def _check_zip_safety(zf: zipfile.ZipFile) -> None:
-    """Reject archives whose member count or total uncompressed size would make
-    extraction a DoS (zip bomb). Uses the central-directory declared sizes."""
+    """Reject archives whose member count or total uncompressed size is more
+    than a whole project can be (a zip bomb among them). Uses the
+    central-directory declared sizes, which bound what zipfile reads."""
     infos = zf.infolist()
     if len(infos) > _MAX_ZIP_MEMBERS:
         raise ValueError(f"Archive has too many entries (max {_MAX_ZIP_MEMBERS}).")
-    total = 0
-    for info in infos:
-        total += info.file_size
-        if total > _MAX_DECOMPRESSED_SIZE:
-            raise ValueError(
-                f"Archive is too large uncompressed "
-                f"(max {_MAX_DECOMPRESSED_SIZE // (1024 * 1024)} MB)."
-            )
+    total = sum(info.file_size for info in infos)
+    if total > _MAX_DECOMPRESSED_SIZE:
+        raise ValueError(_larger_than_a_project(total))
+
+
+def _larger_than_a_project(size: int) -> str:
+    return (
+        f"This file is larger than a project can be: it holds {describe_size(size)}, "
+        f"and a project holds at most {describe_size(_MAX_DECOMPRESSED_SIZE)}."
+    )
+
+
+def _check_room(zf: zipfile.ZipFile, folder: Path) -> None:
+    """Refuse, before anything is written, a bundle whose files the disk
+    holding ``folder`` has no room for (``NoRoomForImport``)."""
+    needed = sum(info.file_size for info in zf.infolist())
+    try:
+        free = shutil.disk_usage(folder).free
+    except OSError:
+        return
+    if needed + _FREE_SPACE_MARGIN > free:
+        raise NoRoomForImport(needed, free)
 
 
 def _copy_tree(src: Path, dest: Path) -> None:
@@ -1077,23 +1112,29 @@ def export_active_project(
 
 
 def import_project(
-    file_content: bytes, filename: str, override_id: str | None = None
+    source: Path | bytes, filename: str, override_id: str | None = None
 ) -> dict[str, Any]:
-    """Import a .avc or .zip file into the library.
+    """Import a .avc or .zip file into the library: the file on disk at
+    ``source``, which a .zip is read from as it is unpacked, or its bytes.
 
     Returns dict with: id, installed_drivers, missing_drivers,
     missing_plugins, warnings, and a .zip's sealed_logins. A .zip's plugins
     are not installed here: its door awaits ``bring_imported_plugins`` next.
     """
-    if len(file_content) > _MAX_IMPORT_SIZE:
-        raise ValueError("File too large (max 10 MB)")
-
     if filename.endswith(".zip"):
-        return _import_zip(file_content, override_id)
+        return _import_zip(source, override_id)
     elif filename.endswith((".avc", ".json")):
-        return _import_avc(file_content, override_id)
+        return _import_avc(_project_file_bytes(source), override_id)
     else:
         raise ValueError("File must be .avc, .json, or .zip")
+
+
+def _project_file_bytes(source: Path | bytes) -> bytes:
+    """A project file's bytes, refused past the size a project save takes."""
+    size = source.stat().st_size if isinstance(source, Path) else len(source)
+    if size > _MAX_IMPORT_SIZE:
+        raise ValueError("File too large (max 10 MB)")
+    return source.read_bytes() if isinstance(source, Path) else source
 
 
 def _check_missing_drivers(data: dict) -> list[dict[str, Any]]:
@@ -1260,13 +1301,12 @@ def bundled_driver_ids(bundle: Path | bytes | None) -> list[str]:
 
 
 def _readable(bundle: Path | bytes) -> Path | io.BytesIO:
-    """A bundle as ``zipfile`` reads it; one sent larger than an import takes
-    is refused."""
-    if isinstance(bundle, Path):
-        return bundle
-    if len(bundle) > _MAX_IMPORT_SIZE:
-        raise ValueError("File too large (max 10 MB)")
-    return io.BytesIO(bundle)
+    """A bundle as ``zipfile`` reads it: a file on disk is read from where it
+    is; one larger than a whole project can be is refused."""
+    size = bundle.stat().st_size if isinstance(bundle, Path) else len(bundle)
+    if size > _MAX_DECOMPRESSED_SIZE:
+        raise ValueError(_larger_than_a_project(size))
+    return bundle if isinstance(bundle, Path) else io.BytesIO(bundle)
 
 
 def library_bundle(project_id: str) -> Path | None:
@@ -1382,9 +1422,8 @@ def _extract_beside(zf: zipfile.ZipFile, member: str, project_dir: Path) -> None
     theme_tree.extract_from_zip(zf, project_dir / project_unit.THEMES_DIR, folder + project_unit.THEMES_DIR)
 
 
-def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
-    buf = io.BytesIO(content)
-    with zipfile.ZipFile(buf, "r") as zf:
+def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]:
+    with zipfile.ZipFile(_readable(source), "r") as zf:
         _check_zip_safety(zf)  # zip-bomb guard
         _check_bundled_driver_identity(zf)
 
@@ -1400,6 +1439,7 @@ def _import_zip(content: bytes, override_id: str | None) -> dict[str, Any]:
 
         if (_lib_dir() / pid / "project.avc").exists():
             raise ProjectExistsError(pid)
+        _check_room(zf, _lib_dir())
 
         # Write the project (validated) + its scripts/assets as a unit that is
         # rolled back on any failure, BEFORE touching the shared driver/plugin
