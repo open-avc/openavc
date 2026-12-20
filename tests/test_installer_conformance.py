@@ -17,15 +17,17 @@ their own, and these tests hold them to what the library decides:
 - the data folder is the system's, and neither installer deletes from it
   beyond those records.
 
-Both lay the release over the old copy where the library unpacks it into a
-fresh folder, so a file a release removed stays unless the installer deletes
-it by name. The two delete the same names: the layout releases before 0.25.0
-left in the bundle.
+The library unpacks a release into a fresh folder, so a file the release
+before shipped and this one does not is gone after it. macOS Installer does
+the same for the .pkg: it replaces the app bundle on disk whole (the
+"upgrade" overwrite action build-macos.sh sets). Inno Setup copies over what
+is there and never deletes, so the Windows installer clears its bundle first,
+keeping only the folders the first releases kept a person's own files in.
 
 The .pkg's scripts run here for real in a sandbox: OPENAVC_APP and
 OPENAVC_DATA_DIR point into a temporary folder, which also keeps them off the
 launchd of the Mac running the tests. Installer's own step between them,
-laying the payload over the app, is a copy over it. The Windows installer is
+laying the payload, replaces the app with it. The Windows installer is
 read: Inno Setup runs only on Windows, and what it deletes and caches is
 declared in its sections.
 """
@@ -116,10 +118,12 @@ def _payload(tmp_path: Path, version: str) -> Path:
 
 
 def _install_pkg(tmp_path: Path, app: Path, data: Path, version: str) -> None:
-    """A .pkg install: preinstall, Installer laying the payload over the app
-    (it merges into a bundle that is there), postinstall."""
+    """A .pkg install: preinstall, Installer laying the payload (it replaces
+    the bundle on disk whole: the overwrite action build-macos.sh sets),
+    postinstall."""
     _run_script(PREINSTALL, app, data)
-    shutil.copytree(_payload(tmp_path, version), app, dirs_exist_ok=True)
+    shutil.rmtree(app, ignore_errors=True)
+    shutil.copytree(_payload(tmp_path, version), app)
     _run_script(POSTINSTALL, app, data)
 
 
@@ -267,7 +271,7 @@ def test_the_installed_pkg_stops_its_services_with_the_system_launchctl():
     assert 'APP="${OPENAVC_APP:-/Applications/OpenAVC.app}"' in postinstall
 
 
-# --- What both installers delete in the bundle -------------------------------
+# --- What an install leaves in the bundle -----------------------------------
 
 
 def _iss_section(name: str) -> str:
@@ -277,41 +281,101 @@ def _iss_section(name: str) -> str:
     return found.group(1)
 
 
-def _windows_stale_layout() -> list[str]:
-    names = re.findall(
-        r'^Type: filesandordirs; Name: "\{app\}\\_internal\\([^"\\]+)"$',
-        _iss_section("InstallDelete"), re.M,
-    )
-    assert names, "setup.iss's [InstallDelete] names nothing in {app}\\_internal; this reads the wrong lines"
-    return sorted(names)
+def _tree(root: Path) -> list[str]:
+    return sorted(str(path.relative_to(root)) for path in root.rglob("*"))
 
 
-def _pkg_stale_layout() -> list[str]:
-    found = re.search(r"^for stale in ([^;]+); do$", PREINSTALL.read_text(encoding="utf-8"), re.M)
-    assert found, "preinstall has no `for stale in ...; do` loop; this reads the wrong lines"
-    return sorted(found.group(1).split())
-
-
-def test_both_installers_delete_the_same_layouts_releases_left_behind():
-    """One bundle is built for both (installer/openavc.spec), so a name a
-    release removed from it is deleted by both or it stays on one."""
-    assert _pkg_stale_layout() == _windows_stale_layout()
+def test_the_pkg_replaces_the_app_whole():
+    """What the sandbox's Installer step stands for: the component plist asks
+    Installer to replace the bundle on disk, not merge into it ("update")."""
+    build = (REPO_ROOT / "installer" / "build-macos.sh").read_text(encoding="utf-8")
+    assert '    c["BundleOverwriteAction"] = "upgrade"\n' in build
 
 
 @needs_bash
-def test_the_pkg_deletes_them_after_it_keeps_the_app_as_it_ran(tmp_path):
+def test_the_pkg_leaves_the_app_where_it_is_for_installer(tmp_path):
+    """Installer decides whether to lay the release before preinstall runs,
+    and skips the app when a newer one is installed: an app preinstall moved
+    aside would then be left with nothing in its place."""
     data, app, previous = _mac_install_with_a_previous_copy(tmp_path)
-    stale = _pkg_stale_layout()
-    for name in [*stale, "openavc"]:
-        (app / INTERNAL / name).mkdir(parents=True)
-        (app / INTERNAL / name / "__init__.py").write_text("")
+    ran = _tree(app)
 
     _run_script(PREINSTALL, app, data)
 
-    assert sorted(p.name for p in (app / INTERNAL).iterdir()) == ["openavc"]
-    assert sorted(p.name for p in (previous / INTERNAL).iterdir()) == sorted([*stale, "openavc"]), (
-        "the copy kept to roll back to is not the app as it ran"
+    assert _tree(app) == ran, "preinstall changed the app Installer may not replace"
+    assert _tree(previous) == ran
+
+
+@needs_bash
+def test_a_pkg_install_leaves_the_app_holding_only_what_the_release_ships(tmp_path):
+    """A file the release before shipped and this one does not (a hashed web
+    asset, a library's old metadata folder) is gone after the .pkg, as it is
+    after an update through the library, and kept in the copy to roll back to."""
+    data, app, previous = _mac_install_with_a_previous_copy(tmp_path)
+    for name in ("openavc/web/programmer/dist/assets/index-0ld.js", "library-1.0.dist-info/METADATA"):
+        (app / INTERNAL / name).parent.mkdir(parents=True, exist_ok=True)
+        (app / INTERNAL / name).write_text("")
+    ran = _tree(app)
+
+    _install_pkg(tmp_path, app, data, "2.0.0")
+
+    assert _tree(app) == _tree(_payload(tmp_path, "2.0.0")), (
+        "the .pkg laid the release over the app it replaced, and kept what that release had"
     )
+    assert _tree(previous) == ran, "the copy kept to roll back to is not the app as it ran"
+
+
+def _kept_in_the_windows_bundle() -> list[str]:
+    found = re.search(
+        r"^  BundleUserFolders = '([^']+)';$", SETUP_ISS.read_text(encoding="utf-8"), re.M,
+    )
+    assert found, "setup.iss names no BundleUserFolders; this reads the wrong lines"
+    return sorted(found.group(1).split(","))
+
+
+def test_the_windows_installer_clears_the_release_it_replaces_before_laying_this_one():
+    """Inno Setup copies over {app} and never deletes on its own, so the
+    install clears the bundle the release before left, as the library's fresh
+    folder does, once PrepareToInstall has stopped what holds it."""
+    install_step = re.search(
+        r"if CurStep = ssInstall then\s*(.*?);", _code_routine("CurStepChanged"), re.S,
+    )
+    assert install_step and install_step.group(1) == "ClearBundle(ExpandConstant('{app}\\_internal'))", (
+        "the install no longer clears the bundle before its files are laid down"
+    )
+    assert not re.search(r"^Type: \w+; Name: \"\{app\}\\_internal", _iss_section("InstallDelete"), re.M), (
+        "a name in the bundle is deleted by hand again; the clear already takes it"
+    )
+
+
+def test_the_windows_installer_keeps_the_folders_older_releases_kept_user_data_in():
+    """Releases before the data folder kept installed drivers, plugins and
+    projects in the bundle, and the server's first start moves them out
+    (openavc/system_config.py's migrations), so the clear before it leaves
+    exactly those: the two repositories and user templates the server still
+    names, the default project's folder migrate_legacy_project_dir moves, and
+    the first release's saved projects."""
+    from openavc import system_config
+
+    assert _kept_in_the_windows_bundle() == sorted({
+        system_config._LEGACY_DRIVER_REPO_DIR.name,
+        system_config._LEGACY_PLUGIN_REPO_DIR.name,
+        system_config.USER_TEMPLATES_DIR.name,
+        "projects",
+        "saved_projects",
+    })
+
+
+def test_no_part_of_the_windows_bundle_waits_on_a_component():
+    """Every install clears the bundle, and Inno Setup skips a Components:
+    line on an upgrade whose recorded components are empty, so a gated line
+    into the bundle would leave its files out."""
+    into_the_bundle = [
+        line for line in _iss_section("Files").splitlines()
+        if 'DestDir: "{app}\\_internal"' in line
+    ]
+    assert len(into_the_bundle) == 2, into_the_bundle
+    assert not [line for line in into_the_bundle if "Components:" in line], into_the_bundle
 
 
 # --- The Windows installer: the copy it keeps, and the data folder -----------

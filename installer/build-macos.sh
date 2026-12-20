@@ -205,6 +205,10 @@ with open(path, "rb") as f:
     comps = plistlib.load(f)
 for c in comps:
     c["BundleIsRelocatable"] = False
+    # Lay the app by replacing the bundle on disk whole, so a file the release
+    # before shipped and this one does not is gone after a .pkg install, as it
+    # is after an in-app update (pkgbuild's default; stated so it stays).
+    c["BundleOverwriteAction"] = "upgrade"
 with open(path, "wb") as f:
     plistlib.dump(comps, f)
 PY

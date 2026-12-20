@@ -11,6 +11,7 @@ it builds a release.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -31,6 +32,14 @@ def iscc() -> str | None:
     return next((str(path) for path in candidates if path.is_file()), None)
 
 
+def _section_start(setup_iss: str, name: str) -> int:
+    """Where the line that opens a section is: a comment or a Format call that
+    names the section in brackets is not it."""
+    found = re.search(rf"^\[{name}\][ \t]*$", setup_iss, re.M)
+    assert found, f"setup.iss has no [{name}] section"
+    return found.start()
+
+
 def code_harness(
     setup_iss: str, title: str, body: list[str], *,
     variables: Sequence[str] = (), run_as_invoker: bool = False,
@@ -42,11 +51,11 @@ def code_harness(
     runs with the token of the process that starts it and never asks for
     elevation, so a test that needs none can run it from an ordinary shell.
     """
-    code = setup_iss[setup_iss.index("[Code]"):]
+    code = setup_iss[_section_start(setup_iss, "Code"):]
     assert "function InitializeSetup" not in code, (
         "setup.iss now has its own InitializeSetup; give this harness another way in"
     )
-    setup = setup_iss[setup_iss.index("[Setup]"):setup_iss.index("[Code]")]
+    setup = setup_iss[_section_start(setup_iss, "Setup"):_section_start(setup_iss, "Code")]
     privileges = (
         "PrivilegesRequired=lowest" if run_as_invoker else next(
             line for line in setup.splitlines() if line.startswith("PrivilegesRequired=")

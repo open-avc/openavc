@@ -68,17 +68,8 @@ Name: "shortcuts"; Description: "Desktop and Start Menu shortcuts"; Types: full
 ; anything. Its files and setup/removal steps below are therefore ungated.
 
 [InstallDelete]
-; 0.24.1 and earlier laid the bundled data out as _internal\server,
-; _internal\simulator, _internal\web and _internal\themes; 0.25.0 puts all of
-; it under _internal\openavc. Inno copies over what is there and never removes
-; anything, so without this the old set survives the upgrade -- and _internal
-; is on the frozen app's sys.path, so a driver's _sim.py that still says
-; `from simulator.…` would import the stale 0.24.1 copy instead of failing
-; with the message that tells the user to update the driver.
-Type: filesandordirs; Name: "{app}\_internal\server"
-Type: filesandordirs; Name: "{app}\_internal\simulator"
-Type: filesandordirs; Name: "{app}\_internal\web"
-Type: filesandordirs; Name: "{app}\_internal\themes"
+; What the release before left in _internal is cleared by ClearBundle (below),
+; which keeps the folders a person's own files may be in.
 ; The Programmer and Panel shortcuts were fixed http://localhost:8080 links
 ; (.url files) before they went through the tray (.lnk). Remove the old ones so
 ; an upgrade does not leave both. Recreated below when the tray is not installed.
@@ -92,9 +83,13 @@ Type: files; Name: "{group}\OpenAVC Panel.url"
 ; when the registry Inno_SelectedComponents value is empty).
 Source: "..\dist\openavc\openavc-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\openavc\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs
-; Tray app bundle (merge into same directory to share DLLs)
+; Tray app bundle (merge into same directory to share DLLs). Its _internal part
+; is ungated like the server's: every install clears _internal (ClearBundle,
+; below), and a Components:-gated line skipped on an upgrade whose registry
+; Inno_SelectedComponents value is empty would leave the tray without its
+; libraries.
 Source: "..\dist\openavc-tray\openavc-tray.exe"; DestDir: "{app}"; Flags: ignoreversion; Components: tray
-Source: "..\dist\openavc-tray\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist; Components: tray
+Source: "..\dist\openavc-tray\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 ; NSSM + service scripts - always installed (the service is mandatory, and like
 ; the server bundle above, Components:-gating these would let Inno silently skip
 ; them on silent upgrades when the registry Inno_SelectedComponents value is empty).
@@ -466,6 +461,54 @@ end;
 function HeldFileReason(const FileName: String): String;
 begin
   Result := 'could not replace ' + FileName + ', which another program has open';
+end;
+
+// The bundle the release before left.
+//
+// Inno Setup copies this release over {app} and never deletes a file on its
+// own, so a file the release before shipped and this one does not would stay
+// in _internal, which is on the frozen server's import path (an update on
+// Linux or a Mac unpacks a release into a fresh folder instead). So the
+// install clears _internal first, once PrepareToInstall has stopped what
+// holds it and moved aside what another program still has open. It keeps the
+// folders the first releases kept a person's projects, drivers and plugins in
+// (the legacy folders in openavc/system_config.py): the server's first start
+// moves them into the data folder. A file that cannot be deleted stays, and
+// this release is laid over it.
+const
+  BundleUserFolders = 'driver_repo,plugin_repo,projects,saved_projects,user_templates';
+
+function IsBundleUserFolder(const Name: String): Boolean;
+begin
+  Result := Pos(',' + Lowercase(Name) + ',', ',' + BundleUserFolders + ',') > 0;
+end;
+
+procedure ClearBundle(const Bundle: String);
+var
+  FindRec: TFindRec;
+  Path: String;
+begin
+  if not FindFirst(Bundle + '\*', FindRec) then
+    Exit;
+  try
+    repeat
+      Path := Bundle + '\' + FindRec.Name;
+      if IsSubfolder(FindRec) then
+      begin
+        if IsBundleUserFolder(FindRec.Name) then
+          Log('Kept in the bundle: ' + Path)
+        else if not DelTree(Path, True, True, True) then
+          Log('Could not delete all of ' + Path);
+      end
+      else if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and not IsMovedAside(FindRec.Name) then
+      begin
+        if not DeleteFile(Path) then
+          Log('Could not delete ' + Path);
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
 end;
 
 // The firewall's own rule store: one string value per rule, shaped
@@ -985,6 +1028,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then
+    ClearBundle(ExpandConstant('{app}\_internal'));
   if CurStep = ssPostInstall then
   begin
     InstallFinished := True;
