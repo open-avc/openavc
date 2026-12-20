@@ -9,9 +9,11 @@ Open **Billing** in the portal's left menu.
 
 ## What Cloud costs
 
-Every account's first space is free. Each space after it has one flat monthly price, billed
-annually or monthly. Every Cloud feature is included with every space. OpenAVC support is
-optional and charged separately ([OpenAVC support](#openavc-support)).
+Every account's first space is free. Each space after it has one flat price, which depends on
+whether you are billed annually or monthly. Every Cloud feature is included with every space. A
+free account has an allowance of AI Assistant use, and adding a paid space lifts it
+([How AI Usage Works](how-ai-usage-works.md)). OpenAVC support is optional and charged separately
+([OpenAVC support](#openavc-support)).
 
 A space counts while its system is paired, whether the system is online or offline. An unpaired
 space is not counted.
@@ -44,6 +46,8 @@ An admin or view-only person reads "Only the account owner can change subscripti
 ## Approve the cost of a new space
 
 1. Click **Add System** at the top of **Systems**, or **Connect another space** on **Billing**.
+   Choose the **Organization** if you have more than one, and click **Review Cloud cost**. When the
+   organization has an unpaired space, first choose **A new space** or that space under **Space**.
 2. When the space is within your free allowance, the card shows **No Cloud charge** and the
    pairing token at once
    ([Getting Started](cloud-getting-started.md#3-generate-a-pairing-token)). Otherwise **Review Cloud

@@ -176,7 +176,9 @@ Dashboard has **Your Systems** in place of **Total Systems**, no **Organizations
 was **Connected since**, and its health in plain words: **Equipment** that is **responding**,
 **Running for** in place of **Uptime**, and **Panels open** in place of **Active clients**. Which
 tools appear on the page is the integrator's choice
-([What a client's people can do](cloud-organizations.md#what-a-clients-people-can-do)).
+([What a client's people can do](cloud-organizations.md#what-a-clients-people-can-do)). A client's
+admin asks for a new space under **Space requests** on **Systems**
+([When a customer asks for a space](cloud-billing.md#when-a-customer-asks-for-a-space)).
 
 ## More about the cloud
 
