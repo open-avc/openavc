@@ -310,6 +310,7 @@ async def _send(client: httpx.AsyncClient, signer: Signer, path: str, *, stream:
             break
         except httpx.TransportError as e:
             if attempt == ATTEMPTS:
+                log.warning(f"Cloud restore: no answer from the cloud for {path}: {e!r}")
                 raise RestoreFailed(UNREACHABLE) from e
             await asyncio.sleep(attempt)
     if response.status_code != 200:
@@ -362,8 +363,10 @@ class _Bundle:
             finally:
                 await asyncio.to_thread(out.close)
         except httpx.TransportError as e:
+            log.warning(f"Cloud restore: {entry.path!r} stopped arriving before its end: {e!r}")
             raise RestoreFailed(UNREACHABLE) from e
         finally:
             await response.aclose()
         if (count, digest.hexdigest()) != (entry.size, entry.sha256):
+            log.warning(f"Cloud restore: {entry.path!r} arrived as {count} bytes that are not the file named")
             raise RestoreFailed(CHANGED)

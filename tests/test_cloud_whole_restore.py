@@ -172,17 +172,29 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+class _CutShort(httpx.AsyncByteStream):
+    """A body whose connection drops after its first bytes."""
+
+    def __init__(self, first: bytes) -> None:
+        self._first = first
+
+    async def __aiter__(self):
+        yield self._first
+        raise httpx.ReadError("connection dropped")
+
+
 class _Cloud:
     """The cloud's backup door for one copy: its list, and each file by its
     hash; every request recorded."""
 
     def __init__(self, files: dict[str, bytes], *, serve: dict[str, bytes] | None = None,
-                 list_status: int = 200, extra: list[dict] | None = None) -> None:
+                 list_status: int = 200, extra: list[dict] | None = None, cut_after: int | None = None) -> None:
         self.listed = [{"path": path, "size": len(data), "sha256": _sha(data)} for path, data in files.items()]
         self.listed += extra or []
         self.bytes = {_sha(data): data for data in files.values()}
         self.bytes.update(serve or {})
         self.list_status = list_status
+        self.cut_after = cut_after
         self.requests: list[httpx.Request] = []
 
     def fetched(self) -> list[str]:
@@ -195,7 +207,11 @@ class _Cloud:
         path = request.url.path
         if "/files/" in path:
             data = self.bytes.get(path.rsplit("/", 1)[1])
-            return httpx.Response(200, content=data) if data is not None else httpx.Response(404)
+            if data is None:
+                return httpx.Response(404)
+            if self.cut_after is not None:
+                return httpx.Response(200, stream=_CutShort(data[: self.cut_after]))
+            return httpx.Response(200, content=data)
         if path == f"{whole_copy.DOOR}/copy-9":
             if self.list_status != 200:
                 return httpx.Response(self.list_status, json={"detail": "no"})
@@ -452,3 +468,15 @@ def test_what_was_installed_leaves_as_the_cloud_may_carry_it(monkeypatch):
     assert seen[0] == {"installed_drivers": ["a"], "installed_plugins": ["b", "c"], "warnings": ["w"]}
     assert answer.result == {"masked": True}
     assert answer.sentence == f"{APPLIED} Installed from the backup: 1 driver and 2 plugins."
+
+
+async def test_a_file_that_stops_arriving_fails_the_restore_and_says_why_in_the_log(
+    hall, tmp_path, library, caplog,
+):
+    files = _lobby_files()
+    cloud = _Cloud(files, cut_after=10)
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.sentence.startswith("Not applied: this system could not fetch the backup's files")
+    assert "stopped arriving before its end: ReadError('connection dropped')" in caplog.text
