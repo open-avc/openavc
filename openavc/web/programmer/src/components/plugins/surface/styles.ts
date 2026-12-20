@@ -50,11 +50,3 @@ export const pageMenuConfirmStyle: React.CSSProperties = {
   cursor: "pointer",
   fontSize: 12,
 };
-
-// A paging or brightness rule's number, which a delete warning names it by
-// ("Page automation, Rule 2").
-export const ruleNumberStyle: React.CSSProperties = {
-  fontSize: 11,
-  fontWeight: 600,
-  color: "var(--text-secondary)",
-};
