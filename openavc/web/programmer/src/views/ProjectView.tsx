@@ -258,35 +258,40 @@ export function ProjectView() {
     }
   }, [forceReloadProject, askForImportedLogins]);
 
-  const handleImportCurrent = useCallback(() => {
-    pickImportFile(".avc,.json,.zip", remote, showError, async (file) => {
-      if (file.name.toLowerCase().endsWith(".zip")) {
-        await importBundle(file);
-        return;
-      }
-      let parsed: ProjectConfig;
-      try {
-        parsed = JSON.parse(await file.text());
-      } catch {
-        showError("Invalid project file: the file isn't valid JSON.");
-        return;
-      }
-      // Validate through the server before adopting into the store — see
-      // importParsedProject. A wrong/corrupt file can't reach the live store.
-      const imported = await importParsedProject(parsed, {
-        getEtag: () => useProjectStore.getState().etag ?? undefined,
-        saveProject: (project, etag) => api.saveProject(project, etag, "import"),
-        forceReload: forceReloadProject,
-        isConflict: (e) => e instanceof api.ConflictError,
-        errorMessage: parseApiError,
-        onError: showError,
-      });
-      if (imported) {
-        announceImported(imported);
-        announceNeedsLogin(imported.waiting);
-      }
+  /** A file picked from Import: a bundle into the library and opened, a
+   *  project file checked by the server and then adopted. */
+  const importCurrentFile = useCallback(async (file: File) => {
+    if (file.name.toLowerCase().endsWith(".zip")) {
+      await importBundle(file);
+      return;
+    }
+    let parsed: ProjectConfig;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      showError("Invalid project file: the file isn't valid JSON.");
+      return;
+    }
+    // Validate through the server before adopting into the store — see
+    // importParsedProject. A wrong/corrupt file can't reach the live store.
+    const imported = await importParsedProject(parsed, {
+      getEtag: () => useProjectStore.getState().etag ?? undefined,
+      saveProject: (project, etag) => api.saveProject(project, etag, "import"),
+      forceReload: forceReloadProject,
+      isConflict: (e) => e instanceof api.ConflictError,
+      errorMessage: parseApiError,
+      onError: showError,
     });
-  }, [forceReloadProject, importBundle, remote]);
+    if (imported) {
+      announceImported(imported);
+      announceNeedsLogin(imported.waiting);
+    }
+  }, [forceReloadProject, importBundle]);
+
+  const handleImportCurrent = useCallback(
+    () => pickImportFile(".avc,.json,.zip", remote, showError, importCurrentFile),
+    [remote, importCurrentFile],
+  );
 
   const handleSaveAs = async () => {
     if (!saveAsId.trim() || !saveAsName.trim()) return;
@@ -380,36 +385,37 @@ export function ProjectView() {
     }
   };
 
-  const handleImportLib = () => {
-    pickImportFile(".avc,.zip", remote, showError, async (file) => {
-      setBusy(true);
-      showInfo("Importing project...");
-      try {
-        const result = await api.importToLibrary(file);
-        await askForImportedLogins(result.project_id, result.sealed_logins);
-        await refreshLibrary();
-        // Show driver installation/warning info
-        const msgs: string[] = [];
-        if (result.installed_drivers && result.installed_drivers.length > 0) {
-          msgs.push(`Installed ${result.installed_drivers.length} bundled driver(s): ${result.installed_drivers.join(", ")}`);
-        }
-        if (result.installed_plugins && result.installed_plugins.length > 0) {
-          msgs.push(`Installed ${result.installed_plugins.length} bundled plugin(s): ${result.installed_plugins.join(", ")}`);
-        }
-        if (msgs.length > 0) {
-          showInfo("Project imported. " + msgs.join(" "));
-        }
-        if (result.warnings?.length) {
-          announceWarnings([...result.warnings,
-            "Devices using missing drivers will appear as orphaned. Install drivers from Community Drivers to activate them."]);
-        }
-      } catch (e) {
-        showError(parseApiError(e));
-      } finally {
-        setBusy(false);
+  /** A file picked from Import to Library, added to the library. */
+  const importLibFile = async (file: File) => {
+    setBusy(true);
+    showInfo("Importing project...");
+    try {
+      const result = await api.importToLibrary(file);
+      await askForImportedLogins(result.project_id, result.sealed_logins);
+      await refreshLibrary();
+      // Show driver installation/warning info
+      const msgs: string[] = [];
+      if (result.installed_drivers && result.installed_drivers.length > 0) {
+        msgs.push(`Installed ${result.installed_drivers.length} bundled driver(s): ${result.installed_drivers.join(", ")}`);
       }
-    });
+      if (result.installed_plugins && result.installed_plugins.length > 0) {
+        msgs.push(`Installed ${result.installed_plugins.length} bundled plugin(s): ${result.installed_plugins.join(", ")}`);
+      }
+      if (msgs.length > 0) {
+        showInfo("Project imported. " + msgs.join(" "));
+      }
+      if (result.warnings?.length) {
+        announceWarnings([...result.warnings,
+          "Devices using missing drivers will appear as orphaned. Install drivers from Community Drivers to activate them."]);
+      }
+    } catch (e) {
+      showError(parseApiError(e));
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const handleImportLib = () => pickImportFile(".avc,.zip", remote, showError, importLibFile);
 
   const handleRestore = async (backup: api.BackupInfo) => {
     setBusy(true);
