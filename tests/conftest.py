@@ -212,16 +212,17 @@ def _isolated_system_config(tmp_path_factory):
     only at one of its own names (``utils/system_names.py``), so this is how
     the suite's anonymous tests reach it, as a browser at the system's own
     name would. A test of a name that is not one uses another host.
+
+    Yields the folder, which every test is given back
+    (``put_back_the_session_system_config``).
     """
     from openavc.system_config import reset_system_config
     data_dir = tmp_path_factory.mktemp("openavc_test_data")
-    (data_dir / "system.json").write_text(
-        json.dumps({"network": {"host_names": [TEST_CLIENT_NAME]}}), encoding="utf-8",
-    )
+    _write_session_system_json(data_dir)
     prior = os.environ.get("OPENAVC_DATA_DIR")
     os.environ["OPENAVC_DATA_DIR"] = str(data_dir)
     reset_system_config()
-    yield
+    yield data_dir
     if prior is None:
         os.environ.pop("OPENAVC_DATA_DIR", None)
     else:
@@ -257,7 +258,7 @@ def _isolated_launch_file_sweep(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def _reset_global_state():
+def _reset_global_state(_isolated_system_config):
     """Reset all global module-level state after each test to prevent leakage."""
     yield
     # Reset API module engine references
@@ -322,19 +323,71 @@ def _reset_global_state():
     # the same worker, whatever device that test names.
     from openavc.utils.log_redaction import get_secret_registry
     get_secret_registry().clear()
-    _forget_a_system_config_read_elsewhere()
+    left = put_back_the_session_system_config(_isolated_system_config)
+    if left:
+        pytest.fail(
+            "This test left " + "; ".join(left) + ". Put back for the next test, which "
+            "would otherwise be refused as reached at a name the system does not "
+            "answer to; restore it in the test's own teardown.",
+            pytrace=False,
+        )
 
 
-def _forget_a_system_config_read_elsewhere():
-    """Forget the system config a test read from a data folder of its own.
+def _write_session_system_json(data_dir) -> None:
+    (data_dir / "system.json").write_text(
+        json.dumps({"network": {"host_names": [TEST_CLIENT_NAME]}}), encoding="utf-8",
+    )
 
-    Kept, it holds that folder's settings for every later test on the worker,
-    which lack the name the test client uses (``_isolated_system_config``),
-    so their requests are refused as made at another name."""
+
+def _lists_the_test_client(settings) -> bool:
+    network = settings.get("network") if isinstance(settings, dict) else None
+    names = network.get("host_names") if isinstance(network, dict) else None
+    return isinstance(names, list) and TEST_CLIENT_NAME in names
+
+
+def _file_lists_the_test_client(path) -> bool:
+    try:
+        return _lists_the_test_client(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return False
+
+
+def put_back_the_session_system_config(data_dir) -> list[str]:
+    """Give the next test the session's system config, in ``data_dir``
+    (``_isolated_system_config``), and say what this test left otherwise.
+
+    Left otherwise, the settings lack the name the test client uses, and every
+    later anonymous request on the worker is refused as made at another name.
+    Three things can be left, each put back and named: OPENAVC_DATA_DIR
+    pointing elsewhere, the session's ``system.json`` without the name (every
+    later fresh read of the settings loses it), and the loaded settings
+    without it. A config a test read from a data folder of its own is
+    forgotten without a word: a test that points OPENAVC_DATA_DIR at its own
+    folder through ``monkeypatch`` has it put back before this runs, and the
+    settings it read there go with it. Reads the loaded settings without
+    loading them, so a test that never read them still starts the next one
+    unloaded."""
     from openavc import system_config
-    held = system_config._instance
-    if held is not None and held.data_dir != system_config.get_data_dir():
+
+    left: list[str] = []
+    session = str(data_dir)
+    pointed = os.environ.get("OPENAVC_DATA_DIR")
+    if pointed != session:
+        left.append(f"OPENAVC_DATA_DIR pointing at {pointed!r}")
+        os.environ["OPENAVC_DATA_DIR"] = session
+    if not _file_lists_the_test_client(data_dir / "system.json"):
+        left.append(f"the session's system.json without {TEST_CLIENT_NAME!r} under host_names")
+        _write_session_system_json(data_dir)
         system_config.reset_system_config()
+    held = system_config._instance
+    if held is None:
+        return left
+    if held.data_dir != data_dir:
+        system_config.reset_system_config()
+    elif not _lists_the_test_client(held._data):
+        left.append(f"the loaded system config without {TEST_CLIENT_NAME!r} under host_names")
+        system_config.reset_system_config()
+    return left
 
 
 @pytest.fixture(autouse=True)
