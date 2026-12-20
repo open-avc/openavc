@@ -36,6 +36,7 @@ shape works.
 from __future__ import annotations
 
 import re
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -53,10 +54,25 @@ IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", 
 AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".ogg", ".m4a"})
 ALLOWED_EXTENSIONS = IMAGE_EXTENSIONS | AUDIO_EXTENSIONS
 
+#: How large one asset may be by its kind, and all of a project's together:
+#: the upload's limits (``api/assets.py``), and what a whole project's
+#: images and audio come to at most (``core/whole_project``).
+MAX_IMAGE_SIZE = 50 * 1024 * 1024
+MAX_AUDIO_SIZE = 200 * 1024 * 1024
+MAX_TOTAL_SIZE = 5 * 1024 * 1024 * 1024
+
+#: The block a file is copied out of an archive in.
+_COPY_BLOCK = 1024 * 1024
+
 
 def is_asset_type(relpath: str) -> bool:
     """True when the file's extension is one an asset may have."""
     return Path(relpath).suffix.lower() in ALLOWED_EXTENSIONS
+
+
+def max_size_for(ext: str) -> int:
+    """How large one asset with extension ``ext`` (lower-cased, with its dot) may be."""
+    return MAX_AUDIO_SIZE if ext in AUDIO_EXTENSIONS else MAX_IMAGE_SIZE
 
 
 # An SVG is a document that can carry script. Opened at its own URL, the open
@@ -155,12 +171,35 @@ def extract_from_zip(
         target = safe_path_within(dest_dir, relpath)
         if target is None:
             continue
-        with zf.open(name) as src:
-            data = src.read()
-        if relpath.lower().endswith(".svg") and svg_problem(data):
-            log.warning("Skipping an SVG asset the upload would refuse: %r", name)
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        if relpath.lower().endswith(".svg"):
+            if not _extract_svg(zf, name, target):
+                continue
+        else:
+            _copy_member(zf, name, target)
         written.append(relpath)
     return written
+
+
+def _extract_svg(zf: zipfile.ZipFile, name: str, target: Path) -> bool:
+    """An SVG member to ``target`` once it passes the upload's content check,
+    which reads it whole; one larger than an image may be is not read."""
+    if zf.getinfo(name).file_size > MAX_IMAGE_SIZE:
+        log.warning("Skipping an SVG asset larger than an image may be: %r", name)
+        return False
+    data = zf.read(name)
+    if svg_problem(data):
+        log.warning("Skipping an SVG asset the upload would refuse: %r", name)
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return True
+
+
+def _copy_member(zf: zipfile.ZipFile, name: str, target: Path) -> None:
+    """A member to ``target`` in blocks, never held whole: an image or a
+    sound can be hundreds of megabytes. ``zipfile`` gives no more than the
+    size the archive declares for the member, and refuses one whose bytes
+    do not match its checksum."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zf.open(name) as src, target.open("wb") as dst:
+        shutil.copyfileobj(src, dst, _COPY_BLOCK)

@@ -199,3 +199,51 @@ def test_extract_overwrites_rather_than_merging_into_a_stale_name(tmp_path: Path
     asset_tree.extract_from_zip(_zip({"assets/rooms/plan.png": b"new"}), dest)
 
     assert (dest / "rooms" / "plan.png").read_bytes() == b"new"
+
+
+# --- a large file on its way in ----------------------------------------------
+
+
+def test_extract_writes_a_large_sound_without_holding_it(tmp_path: Path):
+    """A 24 MB sound goes from the archive to disk in blocks: the copy's
+    memory stays a small part of the file's size."""
+    import os
+    import tracemalloc
+
+    bundle = tmp_path / "bundle.zip"
+    payload = os.urandom(24 * 1024 * 1024)
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("assets/announce.wav", payload)
+    del payload
+
+    with zipfile.ZipFile(bundle) as zf:
+        tracemalloc.start()
+        try:
+            asset_tree.extract_from_zip(zf, tmp_path / "assets")
+            _now, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+    assert (tmp_path / "assets" / "announce.wav").stat().st_size == 24 * 1024 * 1024
+    assert peak < 4 * 1024 * 1024
+
+
+def test_extract_skips_an_svg_larger_than_an_image_may_be(tmp_path: Path, monkeypatch):
+    """An SVG is read whole for its content check, so one past the image
+    limit is skipped rather than read."""
+    monkeypatch.setattr(asset_tree, "MAX_IMAGE_SIZE", 64)
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg">' + b" " * 100 + b"</svg>"
+
+    written = asset_tree.extract_from_zip(_zip({"assets/big.svg": svg, "assets/ok.png": b"png"}), tmp_path)
+
+    assert written == ["ok.png"]
+    assert not (tmp_path / "big.svg").exists()
+
+
+def test_the_limits_an_asset_upload_takes_are_the_tree_s():
+    from openavc.api import assets as asset_routes
+
+    assert asset_routes.max_size_for is asset_tree.max_size_for
+    assert asset_routes.MAX_TOTAL_SIZE is asset_tree.MAX_TOTAL_SIZE
+    assert asset_tree.max_size_for(".mp3") == asset_tree.MAX_AUDIO_SIZE
+    assert asset_tree.max_size_for(".png") == asset_tree.MAX_IMAGE_SIZE

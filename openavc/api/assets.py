@@ -20,12 +20,14 @@ from openavc.api.auth import require_programmer_auth
 from openavc.core import file_news
 from openavc.core.checked_names import checked_file_name
 from openavc.core.asset_references import asset_users
-# The file types an asset may be, and the SVG check, live with the tree's other
-# rules, because an import and a backup restore ask them too.
+# The file types an asset may be, how large it may be, and the SVG check, live
+# with the tree's other rules, because an import and a backup restore ask them too.
 from openavc.core.asset_tree import (
     ALLOWED_EXTENSIONS,
     AUDIO_EXTENSIONS,
+    MAX_TOTAL_SIZE,
     is_asset_type,
+    max_size_for,
     svg_problem,
 )
 from openavc.utils.fileio import atomic_write_bytes
@@ -52,9 +54,6 @@ AUDIO_MIME_TYPES = {
 }
 ALLOWED_MIME_TYPES = IMAGE_MIME_TYPES | AUDIO_MIME_TYPES
 
-MAX_IMAGE_SIZE = 50 * 1024 * 1024     # 50 MB per image
-MAX_AUDIO_SIZE = 200 * 1024 * 1024    # 200 MB per audio file
-MAX_TOTAL_SIZE = 5 * 1024 * 1024 * 1024  # 5 GB per project (shared across types)
 FILENAME_PATTERN = re.compile(r"^[a-zA-Z0-9_\-][a-zA-Z0-9_\-. ]*\.[a-zA-Z0-9]+$")
 
 
@@ -63,13 +62,6 @@ def _asset_type(ext: str) -> str:
     if ext in AUDIO_EXTENSIONS:
         return "audio"
     return "image"
-
-
-def _max_size_for(ext: str) -> int:
-    """Per-file size limit for the given extension."""
-    if ext in AUDIO_EXTENSIONS:
-        return MAX_AUDIO_SIZE
-    return MAX_IMAGE_SIZE
 
 
 def set_engine(engine) -> None:
@@ -282,7 +274,7 @@ async def upload_asset(project_id: str, file: UploadFile = File(...)) -> dict[st
             detail=f"File type {ext} not allowed. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
         )
 
-    max_size = _max_size_for(ext)
+    max_size = max_size_for(ext)
 
     # Read content
     content = await file.read()
