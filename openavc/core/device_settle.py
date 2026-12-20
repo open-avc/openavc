@@ -177,16 +177,20 @@ class DeviceSettleMixin:
         self, config: dict[str, Any], carried: Any, readings: frozenset[str], defer_connect: bool,
     ) -> None:
         """Add a rebuilt device again (``add_device``). A rebuild with no
-        connect still to come (turned off, waiting for its driver, paused,
-        not set up) ends its hold on the connection as published; one left
-        for the bring-up round ends it at its first attempt."""
+        connect still to come (waiting for its driver, paused, not set up)
+        ends its hold on the connection as published, and one left for the
+        bring-up round at its first attempt. One that turns the device off
+        judges nothing: it is switched off on purpose."""
+        device_id = config["id"]
         try:
             await self.add_device(
                 config, carry_pause=carried, carry_readings=readings, defer_connect=defer_connect,
             )
         finally:
-            if config["id"] not in self._deferred_connects:
-                self.connection_hold.settle(config["id"])
+            if not config.get("enabled", True):
+                self.connection_hold.drop(device_id)
+            elif device_id not in self._deferred_connects:
+                self.connection_hold.settle(device_id)
 
     async def _attempt_through(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,

@@ -210,17 +210,20 @@ async def test_a_saved_edit_that_leaves_the_device_offline_fires_went_offline_on
     assert engine.state.get(f"device.{DEVICE}.presence") == "offline"
 
 
-async def test_a_saved_edit_that_turns_the_device_off_fires_went_offline_once(engine):
+async def test_a_saved_edit_that_turns_the_device_off_fires_nothing(engine):
+    """Switched off on purpose, which is not the device going offline."""
     watch = _Watch(engine)
 
     def turn_off(project) -> None:
         next(d for d in project.devices if d.id == DEVICE).enabled = False
 
     await engine.apply_project_edit(turn_off)
-    await _settled_offline(engine, watch)
+    await _until(lambda: engine.state.get(f"device.{DEVICE}.presence") == "disabled", "disabled")
+    await asyncio.sleep(0.5)
+    await engine.state.flush_pending_events()
 
-    assert sorted(watch.fired) == ["presence_changed", "went_offline"]
-    assert engine.state.get(f"device.{DEVICE}.presence") == "disabled"
+    assert watch.fired == []
+    assert not engine.triggers.connection_hold.is_held(DEVICE)
 
 
 async def test_a_driver_update_its_driver_cannot_set_up_fires_went_offline_once(engine, monkeypatch):

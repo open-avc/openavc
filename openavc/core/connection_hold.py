@@ -23,9 +23,9 @@ where setup a device needs on each connection belongs.
 
 Each way a rebuild can end settles it: the new instance's first attempt by any
 door (core/device_settle.py), and, with no attempt, a rebuild that leaves the
-device turned off, waiting for its driver, paused or not set up, or a bring-up
-that skips it. Only a removal drops it without judging, since the device is
-gone. A second rebuild before the first settles keeps the first's values
+device waiting for its driver, paused or not set up, or a bring-up that skips
+it. A removal, and a rebuild that turns the device off, drop it without
+judging: the device is gone, or switched off on purpose. A second rebuild before the first settles keeps the first's values
 before, and an instance a newer one replaced settles nothing (``owner``). A
 hold nobody settles is settled from the published values after
 ``HOLD_SECONDS``, so a hold left behind by mistake cannot silence a device's
