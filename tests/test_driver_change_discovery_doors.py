@@ -29,6 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import yaml
+from starlette.requests import Request
 
 import openavc.system_config as system_config
 from openavc.api import discovery as discovery_api
@@ -93,23 +94,27 @@ def _project_bundle() -> bytes:
     return buffer.getvalue()
 
 
-class _Upload:
-    """A file as a browser sends it to the library's import."""
+def _upload(filename: str, content: bytes) -> Request:
+    """A file as a browser sends it to the library's import: one multipart
+    request with a ``file`` field."""
+    boundary = "acmeboundary"
+    body = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
+    scope = {
+        "type": "http", "method": "POST", "path": "/api/library/import",
+        "headers": [
+            (b"content-type", f"multipart/form-data; boundary={boundary}".encode()),
+            (b"content-length", str(len(body)).encode()),
+        ],
+    }
+    messages = [{"type": "http.request", "body": body, "more_body": False}]
 
-    def __init__(self, filename: str, content: bytes) -> None:
-        self.filename = filename
-        self._content = content
+    async def receive() -> dict:
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
 
-    async def read(self) -> bytes:
-        return self._content
-
-
-class _Request:
-    def __init__(self, upload: _Upload) -> None:
-        self._upload = upload
-
-    async def form(self) -> dict:
-        return {"file": self._upload}
+    return Request(scope, receive)
 
 
 # --- the world ---------------------------------------------------------------
@@ -301,7 +306,7 @@ async def test_a_project_imported_with_its_driver_matches_the_found_device(world
     world.devices.on = {"waiting": DRIVER_ID}
 
     answer = await PROJECT.import_library_project(
-        _Request(_Upload("acme_room.zip", _project_bundle()))
+        _upload("acme_room.zip", _project_bundle())
     )
 
     assert answer["installed_drivers"] == [DRIVER_ID]
@@ -318,7 +323,7 @@ async def test_a_project_imported_with_no_driver_changes_nothing(world):
     project = project_library.create_blank_project("acme_room", "Acme Room").model_dump(mode="json")
 
     await PROJECT.import_library_project(
-        _Request(_Upload("acme_room.avc", json.dumps(project).encode()))
+        _upload("acme_room.avc", json.dumps(project).encode())
     )
 
     assert world.events == []

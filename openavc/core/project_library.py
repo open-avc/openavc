@@ -9,6 +9,7 @@ No distinction between bundled and user projects — all are equal.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import shutil
@@ -1423,6 +1424,51 @@ def _extract_beside(zf: zipfile.ZipFile, member: str, project_dir: Path) -> None
 
 
 def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]:
+    return _finish_zip_import(source, _write_zip_copy(source, override_id))
+
+
+async def import_into_library(
+    source: Path | bytes, filename: str, override_id: str | None = None,
+) -> dict[str, Any]:
+    """``import_project`` for a door on the event loop: a bundle's library
+    copy (its project file, scripts and file trees, which can be gigabytes)
+    is written in a worker thread, and its drivers installed on the loop,
+    where every other driver change runs (``drivers/driver_change``)."""
+    if not filename.endswith(".zip"):
+        return import_project(source, filename, override_id)
+    copy = await asyncio.to_thread(_write_zip_copy, source, override_id)
+    return _finish_zip_import(source, copy)
+
+
+def incoming_folder() -> Path:
+    """Where an upload to the library waits while it is read
+    (``api/upload_to_disk``): beside the copies, on the disk they go to,
+    and dot-named, so no listing takes it for a project."""
+    return _lib_dir() / ".incoming"
+
+
+def larger_than_a_project(size: int) -> str:
+    """What an import says of a file of ``size`` bytes past the most a
+    whole project can be."""
+    return _larger_than_a_project(size)
+
+
+@dataclass
+class _WrittenCopy:
+    """A bundle's library copy, written: its id, its migrated project and
+    the zip member it was read from."""
+
+    pid: str
+    data: dict[str, Any]
+    member: str
+
+
+def _write_zip_copy(source: Path | bytes, override_id: str | None) -> _WrittenCopy:
+    """A bundle's project file, scripts and file trees written into the
+    library as one copy, checked first (the archive's size and entries, its
+    drivers' ids, a project file in it, no copy of that id already, room on
+    the disk) and removed whole if any write fails. Touches nothing outside
+    the copy's own folder, so it may run off the event loop."""
     with zipfile.ZipFile(_readable(source), "r") as zf:
         _check_zip_safety(zf)  # zip-bomb guard
         _check_bundled_driver_identity(zf)
@@ -1457,7 +1503,14 @@ def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]
             _extract_beside(zf, member, project_dir)
         # What the migration changed waits beside the copy until it is opened.
         project_update.record(project_dir, notes)
+    return _WrittenCopy(pid, data, member)
 
+
+def _finish_zip_import(source: Path | bytes, copy: _WrittenCopy) -> dict[str, Any]:
+    """What follows a bundle's copy into the library: its drivers installed,
+    its sealed logins held, and the answer naming what is still missing."""
+    pid, data, member = copy.pid, copy.data, copy.member
+    with zipfile.ZipFile(_readable(source), "r") as zf:
         # Project committed — now install bundled drivers (shared,
         # idempotent). A driver refused here leaves the project intact, and
         # is reported below with why, beside the devices that use it. The
@@ -1467,6 +1520,7 @@ def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]
         carried = bundled_plugins.carried(zf)
 
         sealed_logins, sealed_problem = _held_sealed_logins(zf, pid)
+        names = zf.namelist()
 
     # After the drivers, which say which of their settings are logins.
     _move_copy_logins(pid)
@@ -1488,7 +1542,7 @@ def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]
 
     if sealed_problem:
         warnings.append(sealed_problem)
-    warnings += import_left_out.left_out(zf.namelist(), member)
+    warnings += import_left_out.left_out(names, member)
 
     log.info(f"Imported project '{pid}' from .zip bundle")
     result: dict[str, Any] = {

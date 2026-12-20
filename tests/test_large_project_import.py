@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import tracemalloc
 import zipfile
 from collections import namedtuple
@@ -134,4 +135,122 @@ def test_the_import_route_answers_no_room_in_words(library, tmp_path, monkeypatc
     )
 
     assert answer.status_code == 507, answer.text
-    assert "doesn't have room for this project" in answer.json()["detail"]
+    assert "doesn't have room" in answer.json()["detail"]
+
+
+# --- the upload, as the Import door receives it ------------------------------
+
+
+def _client():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from openavc.api.routes import project as project_routes
+
+    app = FastAPI()
+    app.include_router(project_routes.router, prefix="/api")
+    return TestClient(app)
+
+
+def test_the_upload_lands_in_the_library_s_own_folder_and_is_gone_after(library, tmp_path, monkeypatch):
+    """Not the system's temporary folder, which some Linux systems hold in
+    memory: the library's incoming folder, on the disk the copy goes to."""
+    seen = []
+    write_copy = plib._write_zip_copy
+
+    def spy(source, override_id):
+        seen.append((Path(source), Path(source).exists(), threading.current_thread() is threading.main_thread()))
+        return write_copy(source, override_id)
+
+    monkeypatch.setattr(plib, "_write_zip_copy", spy)
+    bundle = _bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 12 * MB})
+
+    answer = _client().post("/api/library/import", files={"file": ("lobby.zip", bundle.read_bytes())})
+
+    assert answer.status_code == 200, answer.text
+    (landed, existed, on_main_thread), = seen
+    assert landed.parent == library / ".incoming"
+    assert existed
+    assert not landed.exists()
+    assert (library / "lobby" / "assets" / "walkthrough.wav").stat().st_size == 12 * MB
+
+
+def test_the_copy_is_written_off_the_event_loop(library, tmp_path, monkeypatch):
+    threads = []
+    write_copy = plib._write_zip_copy
+
+    def spy(source, override_id):
+        threads.append(threading.current_thread().name)
+        return write_copy(source, override_id)
+
+    monkeypatch.setattr(plib, "_write_zip_copy", spy)
+    loop_thread = []
+
+    async def loop_name():
+        loop_thread.append(threading.current_thread().name)
+
+    from openavc.api.routes import project as project_routes
+    real = project_routes._received_import
+
+    async def received(request):
+        await loop_name()
+        return await real(request)
+
+    monkeypatch.setattr(project_routes, "_received_import", received)
+    bundle = _bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 1 * MB})
+
+    assert _client().post("/api/library/import", files={"file": ("lobby.zip", bundle.read_bytes())}).status_code == 200
+    assert threads and loop_thread and threads[0] != loop_thread[0]
+
+
+def test_an_upload_larger_than_a_project_can_be_is_refused_before_it_is_read(library, tmp_path, monkeypatch):
+    monkeypatch.setattr(plib, "_MAX_DECOMPRESSED_SIZE", 1 * MB)
+    bundle = _bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 2 * MB})
+
+    answer = _client().post("/api/library/import", files={"file": ("lobby.zip", bundle.read_bytes())})
+
+    assert answer.status_code == 413, answer.text
+    assert "larger than a project can be" in answer.json()["detail"]
+    assert list((library / ".incoming").glob("*")) == []
+
+
+def test_an_upload_the_disk_has_no_room_for_is_refused_before_it_is_read(library, tmp_path, monkeypatch):
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(plib.shutil, "disk_usage", lambda _path: usage(100 * MB, 99 * MB, 1 * MB))
+    copies = []
+    monkeypatch.setattr(plib, "_write_zip_copy", lambda *args: copies.append(args))
+    bundle = _bundle(tmp_path / "lobby.zip", "lobby", {"walkthrough.wav": 2 * MB})
+
+    answer = _client().post("/api/library/import", files={"file": ("lobby.zip", bundle.read_bytes())})
+
+    assert answer.status_code == 507, answer.text
+    assert "doesn't have room" in answer.json()["detail"]
+    assert copies == []
+    assert list((library / ".incoming").glob("*")) == []
+
+
+def test_the_id_field_still_names_the_copy(library, tmp_path):
+    bundle = _bundle(tmp_path / "lobby.zip", "lobby", {})
+
+    answer = _client().post(
+        "/api/library/import", files={"file": ("lobby.zip", bundle.read_bytes())}, data={"id": "east_lobby"},
+    )
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["project_id"] == "east_lobby"
+
+
+def test_an_upload_with_no_file_says_how_to_send_one(library):
+    answer = _client().post("/api/library/import", data={"id": "east_lobby"})
+
+    assert answer.status_code == 422, answer.text
+    assert "'file'" in answer.json()["detail"]
+
+
+def test_a_project_file_on_its_own_still_imports_through_the_door(library, tmp_path):
+    data = create_blank_project("lobby", "Lobby").model_dump(mode="json")
+
+    answer = _client().post("/api/library/import", files={"file": ("lobby.avc", json.dumps(data).encode())})
+
+    assert answer.status_code == 200, answer.text
+    assert (library / "lobby" / "project.avc").is_file()

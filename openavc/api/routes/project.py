@@ -802,26 +802,23 @@ async def import_library_project(request: Request) -> dict[str, Any]:
     that brings a driver in."""
     from openavc.core.project_library import bring_imported_plugins, bundled_driver_ids
 
-    form = await request.form()
-    upload = form.get("file")
-    if upload is None:
-        raise HTTPException(status_code=422, detail="No file provided. Use 'file' field in multipart form.")
+    staged = await _received_import(request)
+    try:
+        filename = staged.filename or "unknown.avc"
+        if not filename.endswith((".avc", ".zip")):
+            raise HTTPException(status_code=422, detail="File must be .avc or .zip")
+        override_id = staged.fields.get("id")
 
-    filename = upload.filename or "unknown.avc"
-    if not filename.endswith((".avc", ".zip")):
-        raise HTTPException(status_code=422, detail="File must be .avc or .zip")
-
-    content = await upload.read()
-    override_id = form.get("id")
-
-    async with holding(*bundled_driver_ids(content)):
-        result = _import_into_library(content, filename, override_id)
-        if result.get("installed_drivers"):
-            await changed(*result["installed_drivers"])
-        # Its plugins once the project is in the library: each through the
-        # install transaction, which waits on pip.
-        plugins = await bring_imported_plugins(content, filename)
-        await plugin_drivers.follow_plugins(plugins.installed)
+        async with holding(*bundled_driver_ids(staged.path)):
+            result = await _import_into_library(staged.path, filename, override_id)
+            if result.get("installed_drivers"):
+                await changed(*result["installed_drivers"])
+            # Its plugins once the project is in the library: each through the
+            # install transaction, which waits on pip.
+            plugins = await bring_imported_plugins(staged.path, filename)
+            await plugin_drivers.follow_plugins(plugins.installed)
+    finally:
+        staged.remove()
 
     return {
         "status": "imported",
@@ -835,13 +832,35 @@ async def import_library_project(request: Request) -> dict[str, Any]:
     }
 
 
-def _import_into_library(content: bytes, filename: str, override_id: Any) -> dict[str, Any]:
-    """``project_library.import_project``, its refusals as this API answers them."""
-    from openavc.core.project_library import import_project
+async def _received_import(request: Request) -> Any:
+    """The uploaded file, written into the library's incoming folder as it
+    arrives (``api/upload_to_disk``): never held in memory or in the system's
+    temporary folder, and refused before it is read when it is larger than a
+    whole project can be or the disk has no room for it."""
+    from openavc.api import upload_to_disk
+    from openavc.core import project_library
 
     try:
         with failed_write_answered("The project was not imported."):
-            return import_project(content, filename, override_id)
+            return await upload_to_disk.receive(
+                request,
+                project_library.incoming_folder(),
+                file_field="file",
+                most_bytes=project_library._MAX_DECOMPRESSED_SIZE,
+                too_large=project_library.larger_than_a_project,
+                no_file="No file provided. Use 'file' field in multipart form.",
+            )
+    except upload_to_disk.UploadRefused as refused:
+        raise HTTPException(status_code=refused.status, detail=str(refused)) from None
+
+
+async def _import_into_library(source: Path, filename: str, override_id: Any) -> dict[str, Any]:
+    """``project_library.import_into_library``, its refusals as this API answers them."""
+    from openavc.core.project_library import import_into_library
+
+    try:
+        with failed_write_answered("The project was not imported."):
+            return await import_into_library(source, filename, override_id)
     except ValueError as e:
         raise _import_refusal(filename, e)
 
