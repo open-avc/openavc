@@ -553,6 +553,8 @@ From OpenAVC 0.42.0, a package in `dependencies` or a library in `native_depende
 
 A download in `native_dependencies` that names a `sha256` (the SHA-256 of the file at its `url`) is installed only when the file matches it, from OpenAVC 0.42.1; a file that does not match is not installed, and the plugin's page names the library under **Needs Attention**.
 
+From OpenAVC releases after 0.42.1, a file such a download put in place is not downloaded again while it is unchanged: installing or updating a plugin, or a **Retry**, leaves the file as it is when its entry names the same `sha256` and `extract`, so two plugins that bundle the same build fetch it once. Change the `url` and `sha256` and the file is downloaded again. Plugins share one `.deps` folder, so two that name different downloads of the same file replace each other's copy on each install: pin the same build as the other plugin.
+
 `PluginRefusal` is new in OpenAVC 0.38.0. With the import above, the plugin still installs and runs on earlier releases, where the card shows the sentence as before, so it needs no `min_openavc_version`.
 
 ## Knowing Why a Plugin Is Stopped

@@ -7,7 +7,9 @@ the running platform: check whether the thing is already present, and if not
 install it either by pulling one file out of a release archive or by running
 the platform's own package-manager command. An archive entry that names a
 ``sha256`` is installed only when the download has that SHA-256 (any case);
-one that does not is unmet, with nothing written.
+one that does not is unmet, with nothing written. A file such an entry put in
+place is recorded, and an install that names the same download again fetches
+nothing while the file is unchanged (core/plugin_native_record.py).
 
 A helper is never written into the file already at its place, since another
 plugin may be running it (two plugins can name the same MediaMTX or FFmpeg):
@@ -52,6 +54,7 @@ from openavc.core.plugin_artifacts import (
     _validate_download_request,
     _validate_download_url,
 )
+from openavc.core.plugin_native_record import already_here, pinned_digest, remember
 from openavc.core.plugin_outcome import Unmet
 from openavc.system_config import PLUGIN_REPO_DIR
 from openavc.utils.fileio import atomic_write_bytes, TempName
@@ -323,6 +326,11 @@ async def _install_native_dep_archive(
     extract_path = platform_info.get("extract", "")
     if not url or not extract_path:
         raise ValueError(f"Missing url or extract path for '{dep_name}'")
+    target = deps_dir / Path(extract_path).name
+    # to_thread: reads the whole file, which can be a large program
+    if await asyncio.to_thread(already_here, dep_name, target, platform_info):
+        log.info(f"Native dep '{dep_name}' is already in {deps_dir}; not downloaded again")
+        return
 
     # SSRF guard: the URL comes from plugin-declared native_dependencies and
     # points at an arbitrary host (not the catalog), so reject anything that
@@ -341,18 +349,19 @@ async def _install_native_dep_archive(
     _check_digest(dep_name, platform_info, data)
 
     # Decompress + extract off the event loop (xz/gzip payloads are CPU-bound)
-    await asyncio.to_thread(
+    written = await asyncio.to_thread(
         _extract_native_dep_file, dep_name, url, data, extract_path, deps_dir
     )
+    remember(target, platform_info, written)
 
 
 def _check_digest(dep_name: str, platform_info: dict, data: bytes) -> None:
     """Raise DigestMismatch when the entry names a sha256 the download lacks."""
-    expected = platform_info.get("sha256")
-    if not expected:
+    expected = pinned_digest(platform_info)
+    if expected is None:
         return
     actual = hashlib.sha256(data).hexdigest()
-    if actual != str(expected).strip().lower():
+    if actual != expected:
         raise DigestMismatch(
             f"the download of '{dep_name}' has SHA-256 {actual}, not the {expected} its entry names"
         )
@@ -360,8 +369,9 @@ def _check_digest(dep_name: str, platform_info: dict, data: bytes) -> None:
 
 def _extract_native_dep_file(
     dep_name: str, url: str, data: bytes, extract_path: str, deps_dir: Path
-) -> None:
-    """Extract one file from a native-dep archive (sync; run via to_thread)."""
+) -> str:
+    """Extract one file from a native-dep archive (sync; run via to_thread):
+    the SHA-256 of the file now in place."""
     target_filename = Path(extract_path).name
     fmt = _detect_archive_format(url, data)
     if fmt == "zip":
@@ -370,6 +380,7 @@ def _extract_native_dep_file(
         payload, mode_bits = _read_tar_member(dep_name, fmt, data, extract_path)
     _place_helper(deps_dir / target_filename, payload, mode_bits)
     log.info(f"Extracted {target_filename} ({len(payload)} bytes) to {deps_dir}")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _read_zip_member(dep_name: str, data: bytes, extract_path: str) -> bytes:
