@@ -1035,8 +1035,8 @@ function StateVarsSection({
                       onChange={(values) => updateVar(name, "values", values)}
                     />
                     <div style={helpStyle}>
-                      The values the device reports for this property. A label
-                      is what pickers show in its place.
+                      The values the device reports for this property. A label,
+                      when given, is shown in pickers in place of the value.
                     </div>
                   </div>
                 )}

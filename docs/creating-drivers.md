@@ -132,7 +132,7 @@ The other Connection sub-sections are optional:
 
 Order matters here. Build them in the order they appear:
 
-**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, for an enum the values the device reports (each with an optional label that pickers show in its place), and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below).
+**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, for an enum the values the device reports (each with an optional label, shown in pickers in place of the value), and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below).
 
 | Variable ID | Label | Type | Notes |
 |-------------|-------|------|-------|

@@ -283,8 +283,8 @@ export function StateVariableEditor({
                     marginTop: 2,
                   }}
                 >
-                  The values the device reports for this variable. A label is
-                  what pickers show in its place.
+                  The values the device reports for this variable. A label,
+                  when given, is shown in pickers in place of the value.
                 </div>
               </div>
             )}
