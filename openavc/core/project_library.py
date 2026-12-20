@@ -1410,6 +1410,48 @@ def _install_bundled_drivers(zf: zipfile.ZipFile) -> project_drivers.BundledDriv
     return project_drivers.install(zf, _DRIVER_REPO_DIR)
 
 
+async def bring_bundle(bundle: Path, devices: Sequence[dict], *, again: str) -> BundleInstalls:
+    """A bundle's drivers and plugins brought in on the running system, before
+    the project they come with replaces the running one in place (a restored
+    whole cloud backup, ``cloud/whole_restore``): its drivers installed as an
+    import's are (a protected driver file anywhere in it refuses all of it,
+    raised), then its plugins through the install transaction, which waits on
+    pip, then what follows both (``follow_bundle``), whatever came of the
+    plugins. What each came to, with the ``devices`` that use a driver left
+    out. The caller holds the drivers' ids (``bundled_driver_ids``) from
+    before this to after it; ``again`` is what a plugin's warning says to do
+    to try it once more."""
+    installs = BundleInstalls()
+    try:
+        with zipfile.ZipFile(_readable(bundle), "r") as zf:
+            _check_zip_safety(zf)
+            installs.add_drivers(_install_bundled_drivers(zf), devices)
+        installs.add_plugins(await _bring(bundle, again=again))
+    finally:
+        await follow_bundle(installs)
+    return installs
+
+
+async def follow_bundle(installs: BundleInstalls) -> None:
+    """What follows a bundle's drivers and plugins coming in on a running
+    system (``driver_change.changed`` for the drivers it installed,
+    ``plugin_drivers.follow_plugins`` for the plugins), at once, whatever
+    came of the rest of the open or the restore: they are this server's from
+    the moment they are in.
+
+    Before the project reload, which builds the incoming project's devices
+    from the drivers there now, so none of them is built twice, and a
+    running simulation reads the new drivers before those devices first come
+    up. The project being replaced is still running, so a device of its
+    waiting for one of them comes up until the reload replaces it."""
+    from openavc.drivers import plugin_drivers
+    from openavc.drivers.driver_change import changed
+
+    if installs.installed_drivers:
+        await changed(*installs.installed_drivers)
+    await plugin_drivers.follow_plugins(installs.installed_plugins)
+
+
 async def bring_imported_plugins(file_content: bytes, filename: str) -> Brought:
     """The plugins an imported ``.zip`` carries, each through the install
     transaction (core/bundled_plugins.py): the second half of

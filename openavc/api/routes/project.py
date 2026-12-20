@@ -956,19 +956,12 @@ async def _open_library_copy(data: LibraryOpenRequest, opened: Any) -> Any:
 
 
 async def _follow_bundled_drivers(opened: Any) -> None:
-    """What follows a driver change, for the drivers an open installed
-    (``driver_change.changed``), at once, whatever came of the rest of the
-    open: they are this server's from the moment they are in.
+    """What follows a driver change, for the drivers and plugins an open
+    installed (``project_library.follow_bundle``), at once, whatever came of
+    the rest of the open, and before the project reload."""
+    from openavc.core.project_library import follow_bundle
 
-    Before the project reload, which builds the opened project's devices
-    from the drivers there now, so none of them is built twice, and a
-    running simulation reads the new drivers before those devices first
-    come up. The project the open replaces is still running, so a device of
-    its waiting for one of them comes up until the reload replaces it."""
-    installed = opened.installs.installed_drivers
-    if installed:
-        await changed(*installed)
-    await plugin_drivers.follow_plugins(opened.installs.installed_plugins)
+    await follow_bundle(opened.installs)
 
 
 @router.post("/project/create-blank")

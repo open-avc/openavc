@@ -1,6 +1,7 @@
 """THE replace of the running project by another whole project, its files
-included: a restore, opening a copy from the library, a blank project, an
-import of a project file on its own.
+included: a restore (of a backup on this system, ``from_backup``, or of a
+whole cloud backup, ``from_whole_copy``), opening a copy from the library, a
+blank project, an import of a project file on its own.
 
 A door prepares what comes in (``PreparedProject``): the project migrated and
 checked as a load reads it, before anything is written, so one this system
@@ -57,6 +58,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +66,7 @@ from typing import TypeVar
 
 from pydantic import ValidationError
 
-from openavc.core import backup_manager, file_news, project_identity, project_recovery, project_swap
+from openavc.core import backup_manager, file_news, project_identity, project_recovery, project_swap, project_unit
 from openavc.core.project_loader import ProjectConfig, load_project, project_text
 from openavc.core.project_update import MigrationNotes
 from openavc.utils.logger import get_logger
@@ -181,6 +183,29 @@ def from_backup(backup_path: Path) -> PreparedProject:
         after_swap=lambda project_file: backup_manager.restore_backup_logins(backup_path, project_file),
         spare=backup_path,
     )
+
+
+def from_whole_copy(
+    bundle: Path, project: ProjectConfig, notes: MigrationNotes, project_file: Path,
+) -> PreparedProject:
+    """A whole cloud backup prepared to replace the running project at
+    ``project_file``: ``bundle`` is the copy's files laid out as an Export
+    lays them out (``core/whole_project``), ``project`` its project file as
+    the push read it. Its scripts and file trees come from the bundle
+    (``backup_manager.backup_filler`` reads the same layout); the running
+    project's saved values are kept, as a restore of the project file alone
+    keeps them; and the project is its own, its id and stamp as the copy
+    holds them, since a restore puts back the project the copy was taken of.
+    Its drivers and plugins are the door's (``project_library.bring_bundle``)."""
+    trees = backup_manager.backup_filler(bundle)
+    values = project_file.parent / project_unit.STATE_FILE
+
+    def fill(dest: Path) -> None:
+        trees(dest)
+        if values.is_file():
+            shutil.copyfile(values, dest / project_unit.STATE_FILE)
+
+    return PreparedProject(project, notes, "Before restoring a cloud backup", fill=fill)
 
 
 def blank(project: ProjectConfig) -> PreparedProject:
