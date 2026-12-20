@@ -306,6 +306,11 @@ CASES: dict[str, Any] = {
     "default_config_stopbits_null": _d(
         transport="serial", default_config={"port": "", "stopbits": None}
     ),
+    # A spelling the releases before every spelling was read misread, on a
+    # driver offered to them.
+    "default_config_parity_word_below_its_release": _d(
+        transport="serial", default_config={"port": "", "parity": "Even"}, min_platform_version="0.40.0"
+    ),
     "response_json_child_set_entry_not_mapping": _resp(
         json=True, set={"power": "$.p"}, child_set=["zone"]
     ),

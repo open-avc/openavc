@@ -263,7 +263,7 @@ async def test_a_project_bundle_s_driver_loads_with_its_notices_on_the_installed
 PY_RELAY = "State variable 'relay': unknown type 'bool'; use 'boolean'"
 
 
-def _py(state_type: str = "boolean") -> bytes:
+def _py(state_type: str = "boolean", extra: str = "") -> bytes:
     return (
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeWidget(BaseDriver):\n"
@@ -272,6 +272,7 @@ def _py(state_type: str = "boolean") -> bytes:
         "        'name': 'Acme Widget',\n"
         "        'transport': 'tcp',\n"
         f"        'state_variables': {{'relay': {{'type': '{state_type}', 'label': 'Relay'}}}},\n"
+        f"{extra}"
         "    }\n"
     ).encode()
 
@@ -282,6 +283,16 @@ async def test_the_start_up_pass_loads_a_python_driver_and_lists_its_notices(rep
     entry = (await _installed(repo))["acme_widget.py"]
     assert entry["load_error"] is None
     assert entry["load_notices"] == [PY_RELAY]
+
+
+async def test_a_python_driver_declaring_a_release_it_cannot_load_on_still_loads(repo) -> None:
+    """A copy installed before its floor was raised keeps loading, and its
+    Installed entry says what to raise the floor to."""
+    (repo / "acme_widget.py").write_bytes(_py(extra="        'min_platform_version': '0.24.0',\n"))
+    assert driver_loader.load_all_drivers([repo]) == 1
+    entry = (await _installed(repo))["acme_widget.py"]
+    assert entry["load_error"] is None
+    assert [notice for notice in entry["load_notices"] if 'Raise it to "0.25.0"' in notice]
 
 
 async def test_a_clean_python_driver_has_no_notices(repo) -> None:

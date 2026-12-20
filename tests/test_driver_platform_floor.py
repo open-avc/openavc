@@ -210,13 +210,90 @@ def test_a_python_driver_gets_the_same_verdict():
         "id": "acme_widget",
         "name": "Acme Widget",
         "transport": "tcp",
-        "min_platform_version": "0.22.0",
-        "push": {"type": "multicast", "group": "239.0.0.100", "port": 17000},
+        "min_platform_version": "0.36.0",
+        "state_variables": {"level": {"type": "number", "label": "Level", "scale": 0.1}},
     }
-    assert any("0.23.0" in issue for issue in python_driver_info_issues(info))
+    assert any("0.37.0" in issue and "scale" in issue for issue in python_driver_info_issues(info))
 
-    info["min_platform_version"] = "0.23.0"
+    info["min_platform_version"] = "0.37.0"
     assert not any("min_platform_version" in i for i in python_driver_info_issues(info))
+
+
+# --- the floors that are not a field -----------------------------------------
+
+
+def _python(**over):
+    info = {"id": "acme_widget", "name": "Acme Widget", "transport": "tcp"}
+    info.update(over)
+    return info
+
+
+def test_a_python_driver_loads_only_from_0_25_0():
+    """0.24.x and earlier shipped the platform under another package name, so
+    a Python driver, which imports openavc, loads on none of them."""
+    (message,) = platform_version_errors(_python(min_platform_version="0.24.0"), tier="python")
+    assert 'min_platform_version is "0.24.0"' in message
+    assert "Python driver" in message and 'Raise it to "0.25.0"' in message
+    assert any("0.25.0" in i for i in python_driver_info_issues(_python(min_platform_version="0.24.1")))
+
+    assert platform_version_errors(_python(min_platform_version="0.25.0"), tier="python") == []
+    assert platform_version_errors(_d(min_platform_version="0.24.0")) == []
+
+
+def test_a_python_driver_needs_no_declaration_for_its_format_alone():
+    """The format sets the floor a declaration may not undershoot; it asks
+    for no declaration where nothing else does."""
+    assert platform_version_errors(_python(), tier="python") == []
+    assert platform_version_errors(_python(), require_declaration=True, tier="python") == []
+    scaled = _python(state_variables={"level": {"type": "number", "label": "Level", "scale": 0.1}})
+    (message,) = platform_version_errors(scaled, require_declaration=True, tier="python")
+    assert 'Add min_platform_version: "0.37.0"' in message
+
+
+def test_a_serial_setting_written_as_a_word_needs_the_release_that_reads_words():
+    serial = {"transport": "serial", "default_config": {"parity": "Even", "baudrate": 9600}}
+    (message,) = platform_version_errors(_d(min_platform_version="0.40.0", **serial))
+    assert 'default_config.parity written "Even"' in message
+    assert 'Write it "E"' in message
+    assert 'raise min_platform_version to "0.41.0"' in message
+
+    assert platform_version_errors(_d(min_platform_version="0.41.0", **serial)) == []
+    lettered = {"transport": "serial", "default_config": {"parity": "e"}}
+    assert platform_version_errors(_d(min_platform_version="0.40.0", **lettered)) == []
+
+
+def test_every_misread_setting_is_named_with_its_fix():
+    config = {"parity": "Odd", "baudrate": "19200.0"}
+    (message,) = platform_version_errors(
+        _d(transport="serial", default_config=config, min_platform_version="0.30.0")
+    )
+    assert 'default_config.baudrate written "19200.0" or default_config.parity written "Odd"' in message
+    assert 'Write them 19200 and "O"' in message
+
+
+def test_a_word_spelling_with_no_declaration_is_only_a_publishing_error():
+    definition = _d(transport="serial", default_config={"flow_control": "Hardware (RTS/CTS)"})
+    assert platform_version_errors(definition) == []
+    (message,) = platform_version_errors(definition, require_declaration=True)
+    assert 'Write it "hardware"' in message
+    assert 'add min_platform_version: "0.41.0"' in message
+
+
+def test_a_python_drivers_serial_settings_are_held_to_the_same_forms():
+    info = _python(transport="serial", default_config={"parity": "Even"}, min_platform_version="0.40.0")
+    assert any("0.41.0" in i and '"Even"' in i for i in python_driver_info_issues(info))
+
+
+def test_the_highest_floor_is_the_one_named():
+    """One sentence: the floor that covers every other. Fixing it the other
+    way (writing the letter) shows the next."""
+    info = _python(transport="serial", default_config={"parity": "Even"}, min_platform_version="0.24.0")
+    (message,) = platform_version_errors(info, tier="python")
+    assert "0.41.0" in message and "0.25.0" not in message
+
+    info["default_config"] = {"parity": "E"}
+    (message,) = platform_version_errors(info, tier="python")
+    assert "0.25.0" in message
 
 
 # --- the annotations themselves ----------------------------------------------

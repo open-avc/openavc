@@ -4119,6 +4119,27 @@
   },
   "transport": "serial"
  },
+ "default_config_parity_word_below_its_release": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "parity": "Even",
+   "port": ""
+  },
+  "id": "acme_widget",
+  "min_platform_version": "0.40.0",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "serial"
+ },
  "default_config_stopbits_null": {
   "commands": {
    "noop": {

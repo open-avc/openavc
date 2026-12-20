@@ -29,7 +29,9 @@ from tests import gates
 
 from openavc.drivers.serial_line import (
     SERIAL_LINE_SETTINGS,
+    SPELLINGS_SINCE,
     read_line_setting,
+    spelling_floors,
     with_line_settings_read,
 )
 
@@ -83,6 +85,66 @@ def test_each_refusal_names_every_choice():
         for choice in setting.get("choices", ()):
             assert str(choice["value"]) in setting["allowed"], (key, choice["value"])
 
+
+
+# --- the forms the releases before SPELLINGS_SINCE read ----------------------
+#
+# Until SPELLINGS_SINCE a release read parity as its letter in any capitals,
+# the baud rate and data bits as whole numbers, stop bits as any number, and
+# flow control as none, hardware or software or their short spellings, with
+# anything else there taken as none. A driver offered to those releases writes
+# its default_config the way they read it.
+
+@pytest.mark.parametrize(
+    ("key", "written", "write_instead"),
+    [
+        ("parity", "Even", "E"),
+        ("parity", "none", "N"),
+        ("parity", " O", "O"),
+        ("baudrate", "19200.0", 19200),
+        ("bytesize", "8.0", 8),
+        ("flow_control", "Hardware (RTS/CTS)", "hardware"),
+        ("flow_control", "Software (XON/XOFF)", "software"),
+    ],
+)
+def test_a_spelling_the_older_releases_misread_names_the_form_they_read(key, written, write_instead):
+    assert spelling_floors({key: written}) == [(key, written, write_instead)]
+
+
+@pytest.mark.parametrize(
+    ("key", "written"),
+    [
+        ("parity", "E"),
+        ("parity", "e"),
+        ("baudrate", 19200),
+        ("baudrate", "19200"),
+        ("baudrate", 19200.0),
+        ("bytesize", " 8 "),
+        ("stopbits", "1.5"),
+        ("stopbits", 2),
+        ("flow_control", "RTS/CTS"),
+        ("flow_control", "None"),
+        ("flow_control", "xonxoff"),
+    ],
+)
+def test_a_form_the_older_releases_read_needs_nothing_newer(key, written):
+    assert spelling_floors({key: written}) == []
+
+
+def test_a_setting_with_no_reading_is_the_refusals_not_a_floor():
+    """The author's doors refuse it already (line_setting_errors); no release
+    reads it, so it raises no floor."""
+    assert spelling_floors({"parity": "Sideways", "baudrate": 0}) == []
+
+
+def test_the_floors_come_in_the_tables_order_and_ignore_other_keys():
+    config = {"flow_control": "Hardware (RTS/CTS)", "host": "Even", "parity": "Odd"}
+    assert [key for key, _, _ in spelling_floors(config)] == ["parity", "flow_control"]
+    assert spelling_floors(None) == []
+
+
+def test_the_spellings_floor_is_the_release_that_first_read_them():
+    assert SPELLINGS_SINCE == "0.41.0"
 
 def test_the_settings_a_bridge_is_handed_are_read_by_the_table():
     config = {

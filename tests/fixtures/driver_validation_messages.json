@@ -429,6 +429,9 @@
  "default_config_parity_no_reading": [
   "default_config.parity: a serial port can't use 'X' as its parity; write N (none), E (even), O (odd), M (mark) or S (space)"
  ],
+ "default_config_parity_word_below_its_release": [
+  "min_platform_version is \"0.40.0\", but platform releases before 0.41.0 can't read default_config.parity written \"Even\". Write it \"E\", or raise min_platform_version to \"0.41.0\"."
+ ],
  "default_config_stopbits_null": [
   "default_config.stopbits: a serial port can't use null as its stop bits; write 1, 1.5 or 2"
  ],

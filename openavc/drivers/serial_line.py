@@ -9,6 +9,9 @@ one reading, so ``Even``, ``even`` and ``E`` are one parity at every reader:
 * the checker refuses, at the author's doors, a line setting a driver's
   ``default_config`` holds with no reading (``line_setting_errors``, asked by
   ``avcdriver_semantic`` and ``python_info``), and names it where one loads;
+* a driver offered to releases before ``SPELLINGS_SINCE``, which read fewer
+  spellings, writes its ``default_config`` the way they read it
+  (``spelling_floors``, asked by ``platform_floor_checks``);
 * a bridge is handed the settings as read (``with_line_settings_read``, asked
   by ``core/device_bridges.py``), so its own table says only what its
   hardware takes;
@@ -167,6 +170,74 @@ def line_setting_errors(default_config: object) -> list[tuple[str, str]]:
         if key in default_config and read_line_setting(key, default_config[key]) is None
     ]
 
+
+
+# --- the releases before every spelling was read ---------------------------
+
+#: The first release whose readers read every spelling ``read_line_setting``
+#: reads. The releases before it read a line setting as ``_BEFORE_SPELLINGS``
+#: does, and refuse or misread the rest.
+SPELLINGS_SINCE = "0.41.0"
+
+_PARITY_LETTERS = ("N", "E", "O", "M", "S")
+_FLOW_BEFORE_SPELLINGS = {
+    "hardware": "hardware", "rtscts": "hardware", "rts/cts": "hardware",
+    "software": "software", "xonxoff": "software", "xon/xoff": "software",
+}
+
+
+def _whole_before_spellings(value: object) -> object:
+    try:
+        return int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return None
+
+
+def _parity_before_spellings(value: object) -> object:
+    letter = str(value).upper()
+    return letter if letter in _PARITY_LETTERS else None
+
+
+def _stop_bits_before_spellings(value: object) -> object:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def _flow_before_spellings(value: object) -> object:
+    return _FLOW_BEFORE_SPELLINGS.get(str(value).strip().lower(), "none")
+
+
+#: How a release before ``SPELLINGS_SINCE`` read each setting: the baud rate
+#: and data bits by ``int()``, parity as its letter in any capitals, stop bits
+#: by ``float()``, and flow control by its short words, anything else as none.
+_BEFORE_SPELLINGS = {
+    "baudrate": _whole_before_spellings,
+    "bytesize": _whole_before_spellings,
+    "parity": _parity_before_spellings,
+    "stopbits": _stop_bits_before_spellings,
+    "flow_control": _flow_before_spellings,
+}
+
+
+def spelling_floors(default_config: object) -> list[tuple[str, object, object]]:
+    """Each line setting in a driver's ``default_config`` that the releases
+    before ``SPELLINGS_SINCE`` do not read as it means, as ``(key, written,
+    reading)`` in the table's order. The reading is the way to write it that
+    every release reads alike. A setting with no reading is
+    ``line_setting_errors``' to refuse, not a floor."""
+    if not isinstance(default_config, dict):
+        return []
+    floors = []
+    for key in SERIAL_LINE_SETTINGS:
+        if key not in default_config:
+            continue
+        written = default_config[key]
+        reading = read_line_setting(key, written)
+        if reading is not None and _BEFORE_SPELLINGS[key](written) != reading:
+            floors.append((key, written, reading))
+    return floors
 
 def _refusal(key: str, value: object) -> str:
     setting = SERIAL_LINE_SETTINGS[key]
