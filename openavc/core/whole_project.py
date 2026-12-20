@@ -80,12 +80,13 @@ class Member:
                 digest.update(block)
         return digest.hexdigest()
 
-    def write_into(self, zf: zipfile.ZipFile) -> None:
-        """Into a zip open for writing, a file copied from disk in blocks."""
+    def write_into(self, zf: zipfile.ZipFile, path: str | None = None) -> None:
+        """Into a zip open for writing, at ``path`` (its own when None), a file
+        copied from disk in blocks."""
         if isinstance(self.source, bytes):
-            zf.writestr(self.path, self.source)
+            zf.writestr(path or self.path, self.source)
         else:
-            zf.write(self.source, self.path)
+            zf.write(self.source, path or self.path)
 
 
 def members(

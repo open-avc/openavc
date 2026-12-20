@@ -311,6 +311,14 @@ class WholeCopies:
         """Stop an upload under way; the cloud finishes its copy on its next pass."""
         await self._stop_upload()
 
+    async def held(self, read: Any) -> dict[str, Listed]:
+        """Every file of the project ``read`` (a ``SavedRead`` with its
+        scripts) by its SHA-256, each hash kept while its file stays the same:
+        what a restore takes from this system rather than fetching
+        (``cloud/whole_restore``)."""
+        listed = await asyncio.to_thread(self._list, read)
+        return {item.sha256: item for item in listed}
+
     def _list(self, read: Any) -> list[Listed]:
         members = whole_project.members(
             read.project_json, read.scripts or {}, self._project_dir(),

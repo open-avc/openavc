@@ -142,6 +142,9 @@ class CommandHandler:
         # Whole backups of the project (cloud/whole_copy.WholeCopies); None
         # answers a backup with the project file alone.
         self.whole_copies = None
+        # Whole backups restored (cloud/whole_restore.WholeRestores); None
+        # takes no whole backup, so a push naming one carries no project.
+        self.whole_restores = None
 
     @property
     def update_manager(self):
@@ -280,6 +283,12 @@ class CommandHandler:
             "user_id": payload["user_id"],
             "request_id": request_id,
         })
+
+        if payload["copy"] is not None and self.whole_restores is not None:
+            # A whole backup (cloud/whole_restore.py): its files fetched from
+            # the cloud and the project replaced by all of them.
+            await self._send_answer(request_id, await self.whole_restores.restore(request_id, payload))
+            return
 
         if not project_json:
             # Missing, null or {}: there is nothing to apply, and answering

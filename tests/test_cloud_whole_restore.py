@@ -10,12 +10,22 @@ is left out (``tests/test_project_replace.py`` does the same)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from openavc.api.error_messages import not_applied
+from openavc.cloud import whole_copy, whole_restore
+from openavc.cloud.answer import APPLIED
+from openavc.cloud.command_handler import CommandHandler
+from openavc.cloud.protocol import CONFIG_PUSH, read_payload
+from openavc.cloud.whole_copy import Links, Repos, Signer, WholeCopies
+from openavc.cloud.whole_restore import WholeRestores
 from openavc.core import backup_manager, project_library, project_replace
 from openavc.core.sent_project import read_sent_project
 
@@ -149,3 +159,247 @@ async def test_a_bundle_with_no_drivers_or_plugins_brings_nothing(tmp_path):
     installs = await project_library.bring_bundle(bundle, [], again="restore the backup again")
 
     assert (installs.installed_drivers, installs.installed_plugins, installs.warnings) == ([], [], [])
+
+
+# --- the system's half: the copy fetched and restored -----------------------------------------
+
+SYSTEM_ID = "3f6e1c2a-9b8d-4e7f-a1b2-c3d4e5f60718"
+KEY = bytes(range(32))
+CLOUD = "https://cloud.example.test"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class _Cloud:
+    """The cloud's backup door for one copy: its list, and each file by its
+    hash; every request recorded."""
+
+    def __init__(self, files: dict[str, bytes], *, serve: dict[str, bytes] | None = None,
+                 list_status: int = 200, extra: list[dict] | None = None) -> None:
+        self.listed = [{"path": path, "size": len(data), "sha256": _sha(data)} for path, data in files.items()]
+        self.listed += extra or []
+        self.bytes = {_sha(data): data for data in files.values()}
+        self.bytes.update(serve or {})
+        self.list_status = list_status
+        self.requests: list[httpx.Request] = []
+
+    def fetched(self) -> list[str]:
+        return [r.url.path.rsplit("/", 1)[1] for r in self.requests if "/files/" in r.url.path]
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.method != "GET":
+            return httpx.Response(405)
+        path = request.url.path
+        if "/files/" in path:
+            data = self.bytes.get(path.rsplit("/", 1)[1])
+            return httpx.Response(200, content=data) if data is not None else httpx.Response(404)
+        if path == f"{whole_copy.DOOR}/copy-9":
+            if self.list_status != 200:
+                return httpx.Response(self.list_status, json={"detail": "no"})
+            return httpx.Response(200, json={"copy_id": "copy-9", "files": self.listed})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def library(tmp_path: Path, monkeypatch) -> Path:
+    lib = tmp_path / "saved_projects"
+    monkeypatch.setattr(project_library.config, "SAVED_PROJECTS_DIR", lib)
+    return lib
+
+
+def _restores(engine, tmp_path: Path, cloud: _Cloud) -> WholeRestores:
+    links = Links(
+        signer=lambda: Signer(CLOUD, SYSTEM_ID, KEY),
+        client=lambda signer: httpx.AsyncClient(transport=httpx.MockTransport(cloud)),
+        retry_wait=0,
+    )
+    copies = WholeCopies(lambda: engine.project_path.parent, links=links,
+                         repos=Repos(tmp_path / "no_drivers", tmp_path / "no_plugins"))
+    return WholeRestores(engine, copies, links=links)
+
+
+def _push(**fields) -> dict:
+    return read_payload(CONFIG_PUSH, {"request_id": "r-1", "mode": "full_replace", "copy": {"id": "copy-9"}, **fields})
+
+
+def _lobby_files() -> dict[str, bytes]:
+    return {
+        "project.avc": json.dumps(_lobby()).encode(),
+        "scripts/main.py": b"# the lobby's script\n",
+        "assets/logo.png": b"PNG-lobby",
+        "assets/rooms/floor.png": b"PNG-floor",
+    }
+
+
+async def test_a_whole_copy_is_fetched_and_restored_with_no_copy_sent_back(hall, tmp_path, library):
+    cloud = _Cloud(_lobby_files())
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert answer.sentence == APPLIED
+    assert "previous_project_json" not in (answer.result if isinstance(answer.result, dict) else {})
+    assert hall.project.project.id == "lobby"
+    assert (tmp_path / "scripts" / "main.py").read_bytes() == b"# the lobby's script\n"
+    assert (tmp_path / "assets" / "rooms" / "floor.png").read_bytes() == b"PNG-floor"
+    assert _saved(tmp_path) == {"var.level": 7, "var.mode": "on"}
+    assert list((library / ".incoming").iterdir()) == []
+    assert not any(p.name != ".incoming" for p in library.iterdir())
+
+
+async def test_each_request_is_signed_as_this_system(hall, tmp_path, library):
+    cloud = _Cloud(_lobby_files())
+
+    await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert cloud.requests
+    for request in cloud.requests:
+        assert request.headers["X-System-ID"] == SYSTEM_ID
+        assert request.headers["X-Signature"] and request.headers["X-Request-Signature"]
+
+
+async def test_a_file_this_system_holds_already_is_taken_from_here_not_fetched(hall, tmp_path, library):
+    files = {**_lobby_files(), "assets/logo.png": b"PNG-hall"}
+    cloud = _Cloud(files)
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert _sha(b"PNG-hall") not in cloud.fetched()
+    assert _sha(b"PNG-floor") in cloud.fetched()
+    assert (tmp_path / "assets" / "logo.png").read_bytes() == b"PNG-hall"
+
+
+async def test_the_same_copy_restores_twice(hall, tmp_path, library):
+    cloud = _Cloud(_lobby_files())
+    restores = _restores(hall, tmp_path, cloud)
+
+    first = await restores.restore("r-1", _push())
+    second = await restores.restore("r-2", _push())
+
+    assert first.success and second.success, (first.sentence, second.sentence)
+    assert hall.project.project.id == "lobby"
+
+
+async def test_a_file_that_is_not_the_one_named_is_refused_with_nothing_changed(hall, tmp_path, library):
+    files = _lobby_files()
+    cloud = _Cloud(files, serve={_sha(b"PNG-floor"): b"PNG-something-else"})
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert not answer.success
+    assert answer.sentence == not_applied(whole_restore.CHANGED)
+    assert hall.project.project.id == "hall"
+    assert (tmp_path / "assets" / "logo.png").read_bytes() == b"PNG-hall"
+    assert list((library / ".incoming").iterdir()) == []
+
+
+async def test_a_copy_with_no_project_file_is_refused(hall, tmp_path, library):
+    files = {k: v for k, v in _lobby_files().items() if k != "project.avc"}
+
+    answer = await _restores(hall, tmp_path, _Cloud(files)).restore("r-1", _push())
+
+    assert answer.sentence == not_applied(whole_restore.NO_PROJECT)
+    assert hall.project.project.id == "hall"
+
+
+async def test_a_list_the_cloud_will_not_give_is_refused_in_words(hall, tmp_path, library):
+    answer = await _restores(hall, tmp_path, _Cloud(_lobby_files(), list_status=404)).restore("r-1", _push())
+
+    assert answer.sentence == not_applied(whole_restore.REFUSED)
+    assert hall.project.project.id == "hall"
+
+
+async def test_a_disk_with_no_room_refuses_before_anything_is_fetched(hall, tmp_path, library, monkeypatch):
+    cloud = _Cloud(_lobby_files())
+    monkeypatch.setattr(whole_restore.shutil, "disk_usage", lambda path: SimpleNamespace(free=1024))
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert not answer.success
+    assert "does not have room for the backup" in answer.sentence
+    assert cloud.fetched() == []
+    assert hall.project.project.id == "hall"
+
+
+async def test_a_path_no_project_holds_is_left_out(hall, tmp_path, library):
+    stray = b"not a project file"
+    cloud = _Cloud(_lobby_files(), extra=[
+        {"path": "../outside.txt", "size": len(stray), "sha256": _sha(stray)},
+        {"path": "state.json", "size": len(stray), "sha256": _sha(stray)},
+    ], serve={_sha(stray): stray})
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert _sha(stray) not in cloud.fetched()
+    assert not (tmp_path.parent / "outside.txt").exists()
+    assert _saved(tmp_path) == {"var.level": 7, "var.mode": "on"}
+
+
+async def test_a_restored_backups_sealed_logins_are_kept_after_the_replace(hall, tmp_path, library, monkeypatch):
+    order: list[str] = []
+    monkeypatch.setattr(hall.backup_logins, "drop_restored", lambda: order.append("dropped"))
+    monkeypatch.setattr(hall.backup_logins, "keep_restored", lambda sealed: order.append(f"kept {sealed}"))
+    monkeypatch.setattr(hall.backup_logins, "lacks_logins", lambda project: True)
+
+    answer = await _restores(hall, tmp_path, _Cloud(_lobby_files())).restore(
+        "r-1", _push(sealed_logins="sealed-text", report_logins_needed=True),
+    )
+
+    assert answer.success, answer.sentence
+    assert order[-1] == "kept sealed-text"
+    assert answer.result["sealed_logins_waiting"] is True
+
+
+async def test_a_config_push_naming_a_copy_is_restored_through_the_handler(hall, tmp_path, library):
+    sent: list[dict] = []
+    agent = SimpleNamespace(send_message=_record(sent))
+    handler = CommandHandler(agent, SimpleNamespace(), SimpleNamespace(emit=_nothing))
+    handler.whole_restores = _restores(hall, tmp_path, _Cloud(_lobby_files()))
+
+    await handler.handle({"type": CONFIG_PUSH, "payload": {
+        "request_id": "r-1", "mode": "full_replace", "copy": {"id": "copy-9"},
+        "user_id": "u", "user_name": "Ann"}})
+
+    assert sent[-1]["success"] is True, sent[-1]
+    assert hall.project.project.id == "lobby"
+
+
+async def test_a_push_naming_a_copy_to_a_system_that_takes_none_carries_no_project(hall, tmp_path):
+    sent: list[dict] = []
+    handler = CommandHandler(SimpleNamespace(send_message=_record(sent)), SimpleNamespace(),
+                             SimpleNamespace(emit=_nothing))
+
+    await handler.handle({"type": CONFIG_PUSH, "payload": {
+        "request_id": "r-1", "mode": "full_replace", "copy": {"id": "copy-9"}}})
+
+    assert sent[-1]["success"] is False
+    assert "carried no project" in sent[-1]["error"]
+
+
+def _record(sent: list[dict]):
+    async def send(_type: str, payload: dict) -> None:
+        sent.append(payload)
+    return send
+
+
+async def _nothing(*_args, **_kwargs) -> None:
+    return None
+
+
+async def test_a_backups_upload_under_way_is_stopped_before_the_restore(hall, tmp_path, library, monkeypatch):
+    restores = _restores(hall, tmp_path, _Cloud(_lobby_files()))
+    stopped: list[bool] = []
+
+    async def stop() -> None:
+        stopped.append(hall.project.project.id == "hall")
+
+    monkeypatch.setattr(restores._copies, "stop", stop)
+
+    await restores.restore("r-1", _push())
+
+    assert stopped == [True]

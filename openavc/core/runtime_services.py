@@ -471,6 +471,7 @@ class RuntimeServicesMixin:
         start; a system paired while running has them already."""
         from openavc.cloud.command_handler import CommandHandler
         from openavc.cloud.whole_copy import WholeCopies
+        from openavc.cloud.whole_restore import WholeRestores
 
         handler = CommandHandler(
             self.cloud_agent, self.devices, self.events,
@@ -482,6 +483,7 @@ class RuntimeServicesMixin:
         )
         handler.logins = self
         handler.whole_copies = WholeCopies(lambda: self.project_path.parent)
+        handler.whole_restores = WholeRestores(self, handler.whole_copies)
         return handler
 
     async def _start_cloud_agent(self) -> bool:
