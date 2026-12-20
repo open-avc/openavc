@@ -38,11 +38,6 @@ _DRIVER = (
 )
 
 
-@pytest.fixture
-def all_ports_bindable(monkeypatch):
-    monkeypatch.setattr(SimulatorManager, "_port_is_bindable", lambda self, port: True)
-
-
 def _manager(tmp_path, driver_text: str = _DRIVER) -> SimulatorManager:
     (tmp_path / "acme_widget.avcdriver").write_text(driver_text, encoding="utf-8")
     manager = SimulatorManager()
@@ -66,7 +61,7 @@ async def _refusal(manager: SimulatorManager, driver_id: str = "acme_widget") ->
     return refused.value
 
 
-async def test_a_simulator_that_cannot_be_built_says_so_with_its_error(tmp_path, all_ports_bindable):
+async def test_a_simulator_that_cannot_be_built_says_so_with_its_error(tmp_path):
     manager = _breaks_when_built(_manager(tmp_path))
     refusal = await _refusal(manager)
     assert refusal.cause == SimulatorCause.BUILD_FAILED
@@ -75,7 +70,7 @@ async def test_a_simulator_that_cannot_be_built_says_so_with_its_error(tmp_path,
     assert manager.list_refusals() == [refusal]
 
 
-async def test_a_driver_with_no_simulator_says_it_has_none(tmp_path, all_ports_bindable):
+async def test_a_driver_with_no_simulator_says_it_has_none(tmp_path):
     manager = _manager(tmp_path)
     refusal = await _refusal(manager, "acme_absent")
     assert refusal.cause == SimulatorCause.MISSING
@@ -83,7 +78,7 @@ async def test_a_driver_with_no_simulator_says_it_has_none(tmp_path, all_ports_b
 
 
 async def test_a_sim_file_that_fails_to_import_is_a_build_failure_not_a_missing_simulator(
-    tmp_path, all_ports_bindable,
+    tmp_path,
 ):
     (tmp_path / "acme_gadget_sim.py").write_text(
         "raise RuntimeError('the gadget table is missing')\n", encoding="utf-8",
@@ -102,7 +97,7 @@ async def test_a_simulator_that_cannot_start_says_so_with_its_error(tmp_path, mo
     assert "No available ports" in refusal.detail
 
 
-async def test_an_error_with_no_text_is_named_by_its_type(tmp_path, all_ports_bindable):
+async def test_an_error_with_no_text_is_named_by_its_type(tmp_path):
     manager = _manager(tmp_path)
 
     def build(info, device_id, config):
@@ -114,7 +109,7 @@ async def test_an_error_with_no_text_is_named_by_its_type(tmp_path, all_ports_bi
     assert refusal.detail == "KeyError"
 
 
-async def test_a_later_start_clears_the_refusal(tmp_path, all_ports_bindable):
+async def test_a_later_start_clears_the_refusal(tmp_path):
     manager = _breaks_when_built(_manager(tmp_path))
     await _refusal(manager)
     del manager._create_instance  # the driver is fixed: the real builder again
@@ -129,7 +124,7 @@ async def test_a_later_start_clears_the_refusal(tmp_path, all_ports_bindable):
 
 
 @pytest.fixture
-def api(tmp_path, all_ports_bindable, monkeypatch):
+def api(tmp_path, monkeypatch):
     manager = _breaks_when_built(_manager(tmp_path))
     monkeypatch.setattr(sim_api, "_manager", manager)
     app = FastAPI()
@@ -156,7 +151,7 @@ def test_the_device_list_names_each_device_it_could_not_run(api):
     }
 
 
-async def test_a_launch_starts_the_rest_and_keeps_why_each_refused_one_did_not(tmp_path, all_ports_bindable):
+async def test_a_launch_starts_the_rest_and_keeps_why_each_refused_one_did_not(tmp_path):
     manager = _manager(tmp_path)
     await manager.start_requested([
         {"device_id": "dev1", "driver_id": "acme_widget"},

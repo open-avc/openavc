@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -76,11 +75,6 @@ _DEFINITION = (
 )
 
 
-@pytest.fixture
-def all_ports_bindable(monkeypatch):
-    monkeypatch.setattr(SimulatorManager, "_port_is_bindable", lambda self, port: True)
-
-
 def _manager(tmp_path, *, definition: bool = False) -> SimulatorManager:
     (tmp_path / "acme_widget_sim.py").write_text(_SIMULATOR, encoding="utf-8")
     if definition:
@@ -98,7 +92,7 @@ def _started(manager: SimulatorManager, **declared):
     return asyncio.run(start())
 
 
-def test_a_hand_written_simulator_holds_a_write_to_the_declared_range(tmp_path, all_ports_bindable):
+def test_a_hand_written_simulator_holds_a_write_to_the_declared_range(tmp_path):
     sim = _started(
         _manager(tmp_path), state_variables=_STATE_VARIABLES, child_entity_types=_CHILD_TYPES,
     )
@@ -121,7 +115,7 @@ def test_a_hand_written_simulator_holds_a_write_to_the_declared_range(tmp_path, 
     assert sim.get_state("volume") is True
 
 
-def test_a_child_value_is_held_to_its_type_s_declared_range(tmp_path, all_ports_bindable):
+def test_a_child_value_is_held_to_its_type_s_declared_range(tmp_path):
     sim = _started(
         _manager(tmp_path), state_variables=_STATE_VARIABLES, child_entity_types=_CHILD_TYPES,
     )
@@ -132,14 +126,14 @@ def test_a_child_value_is_held_to_its_type_s_declared_range(tmp_path, all_ports_
     assert sim.get_state("zone.2.level") == -80
 
 
-def test_the_simulator_s_own_code_is_held_too(tmp_path, all_ports_bindable):
+def test_the_simulator_s_own_code_is_held_too(tmp_path):
     sim = _started(_manager(tmp_path), state_variables=_STATE_VARIABLES)
 
     assert sim.handle_command(b"VOL 500") == b"OK\r"
     assert sim.get_state("volume") == 100
 
 
-def test_a_write_held_to_the_range_tells_the_simulator_ui_what_it_holds(tmp_path, all_ports_bindable):
+def test_a_write_held_to_the_range_tells_the_simulator_ui_what_it_holds(tmp_path):
     sim = _started(_manager(tmp_path), state_variables=_STATE_VARIABLES)
     told = []
     sim.add_change_listener(lambda kind, data: told.append((kind, data)))
@@ -150,7 +144,7 @@ def test_a_write_held_to_the_range_tells_the_simulator_ui_what_it_holds(tmp_path
     assert [data["value"] for kind, data in told if kind == "state"] == [100]
 
 
-def test_the_simulator_api_holds_a_write_to_the_declared_range(tmp_path, all_ports_bindable, monkeypatch):
+def test_the_simulator_api_holds_a_write_to_the_declared_range(tmp_path, monkeypatch):
     manager = _manager(tmp_path)
     monkeypatch.setattr(sim_api, "_manager", manager)
     app = FastAPI()
@@ -172,7 +166,7 @@ def test_the_simulator_api_holds_a_write_to_the_declared_range(tmp_path, all_por
             client.post("/api/devices/w1/stop")
 
 
-def test_a_launch_config_hands_the_declaration_over(tmp_path, all_ports_bindable):
+def test_a_launch_config_hands_the_declaration_over(tmp_path):
     manager = _manager(tmp_path)
 
     async def launch():
@@ -191,7 +185,7 @@ def test_a_launch_config_hands_the_declaration_over(tmp_path, all_ports_bindable
     assert sim.get_state("volume") == 100
 
 
-def test_a_definition_s_hand_written_simulator_is_held_to_its_range(tmp_path, all_ports_bindable):
+def test_a_definition_s_hand_written_simulator_is_held_to_its_range(tmp_path):
     """A definition with a hand-written simulator of the same id: the
     hand-written one is served, and holds the definition's range."""
     manager = _manager(tmp_path, definition=True)
@@ -202,7 +196,7 @@ def test_a_definition_s_hand_written_simulator_is_held_to_its_range(tmp_path, al
     assert sim.get_state("volume") == 100
 
 
-def test_with_nothing_declared_a_hand_written_simulator_stores_what_it_is_given(tmp_path, all_ports_bindable):
+def test_with_nothing_declared_a_hand_written_simulator_stores_what_it_is_given(tmp_path):
     sim = _started(_manager(tmp_path))
 
     sim.set_state("volume", 500)
