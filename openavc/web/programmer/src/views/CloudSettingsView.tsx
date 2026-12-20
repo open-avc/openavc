@@ -142,6 +142,29 @@ function TrustedCertificateNextStep() {
   );
 }
 
+/** While the system is trying to reach the cloud: why its last try failed,
+ *  from the cloud connection's service record (the Dashboard's Services
+ *  line), then what happens next. Nothing otherwise. */
+function ConnectingLines({ status }: { status: CloudStatus | null }) {
+  const serviceState = useConnectionStore((s) => s.liveState["system.service.cloud_agent.state"]);
+  const serviceReason = useConnectionStore((s) => s.liveState["system.service.cloud_agent.reason"]);
+  if (status?.state !== "connecting") return null;
+  const reason = cloudRetryReason(serviceState, serviceReason);
+  const sentence = cloudSentence(status);
+  return (
+    <>
+      {!!reason && (
+        <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-xs)", color: "var(--color-warning, #f59e0b)" }}>
+          {reason}
+        </p>
+      )}
+      {!!sentence && (
+        <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-md)" }}>{sentence}</p>
+      )}
+    </>
+  );
+}
+
 export function CloudSettingsView() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -154,9 +177,6 @@ export function CloudSettingsView() {
   // two are shown and cleared together.
   const [success, setSuccess] = useState<{ text: string; nextStep?: CloudPairResult["next_step"] } | null>(null);
   const [showUnpairConfirm, setShowUnpairConfirm] = useState(false);
-  // Why the connection's last try failed, from its service record (the Dashboard's Services line).
-  const serviceState = useConnectionStore((s) => s.liveState["system.service.cloud_agent.state"]);
-  const serviceReason = useConnectionStore((s) => s.liveState["system.service.cloud_agent.reason"]);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -232,8 +252,6 @@ export function CloudSettingsView() {
   }
 
   const isPaired = cloudPaired(status);
-  const sentence = cloudSentence(status);
-  const retryReason = cloudRetryReason(serviceState, serviceReason);
   const stopSentence = cloudStopSentence(status);
 
   return (
@@ -263,14 +281,7 @@ export function CloudSettingsView() {
               {stopSentence}
             </div>
           )}
-          {status?.state === "connecting" && !!retryReason && (
-            <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-xs)", color: "var(--color-warning, #f59e0b)" }}>
-              {retryReason}
-            </p>
-          )}
-          {status?.state === "connecting" && !!sentence && (
-            <p style={{ ...helpTextStyle, marginTop: 0, marginBottom: "var(--space-md)" }}>{sentence}</p>
-          )}
+          <ConnectingLines status={status} />
 
           {isPaired && <CloudUpgradeNotice style={{ margin: "var(--space-sm) 0 var(--space-md)" }} />}
 
